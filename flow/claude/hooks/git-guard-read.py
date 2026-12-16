@@ -3,7 +3,10 @@ footgun_tokenize.py, so quoted text, comments and heredoc bodies are data.
 Prints one answer line; the guard treats anything but the clean answer,
 a crash included, as a hit.
 
-  cd    `cd` when the shell runs a cd or pushd, else `none`
+  cd                  `cd` when the shell runs a cd or pushd, else `none`
+  flags [--handed]    `clean`, `branch` or `push` for a git call whose flags
+                      destroy work or force a push, else `none`. `--handed`
+                      also reads each word holding blanks as a script.
 """
 
 import sys
@@ -11,7 +14,17 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from footgun_shell import launched, scan_commands  # noqa: E402
+from footgun_hook_bypass import git_call  # noqa: E402
+from footgun_shell import MAX_DEPTH, launched, scan_commands  # noqa: E402
+
+# Per verb, the short flag that takes a value (the rest of its group, else the
+# next word) and the long ones that take the next word.
+VALUE_SHORT = {"clean": "e", "branch": "u", "push": "o"}
+VALUE_LONG = {
+    "clean": {"--exclude"},
+    "branch": {"--set-upstream-to"},
+    "push": {"--repo", "--push-option", "--receive-pack", "--exec"},
+}
 
 
 def run_commands(text):
@@ -36,10 +49,75 @@ def changes_directory(words):
     return bool(words) and words[0] in ("cd", "pushd")
 
 
+def flags_of(verb, args):
+    """(short flag letters, long options, operands) of a git `verb`'s args."""
+    short, long, operands, is_value = set(), [], [], False
+    for i, w in enumerate(args):
+        if is_value:
+            is_value = False
+        elif w == "--":
+            operands += args[i + 1 :]
+            break
+        elif w.startswith("--"):
+            long.append(w.partition("=")[0])
+            is_value = w in VALUE_LONG[verb]
+        elif w.startswith("-") and len(w) > 1:
+            for j, c in enumerate(w[1:], 1):
+                short.add(c)
+                if c == VALUE_SHORT[verb]:
+                    is_value = j == len(w) - 1
+                    break
+        else:
+            operands.append(w)
+    return short, long, operands
+
+
+def has_long(long, name):
+    """Is `name`, or an abbreviation git may take for it, among `long`?"""
+    return any(len(o) > 3 and name.startswith(o) for o in long)
+
+
+def destroys(words):
+    """`clean`, `branch` or `push` when `words` run git to destroy work or to
+    force a push, else None."""
+    call = git_call(words)
+    if not call or call[1] not in VALUE_SHORT:
+        return None
+    _, verb, args = call
+    short, long, operands = flags_of(verb, args)
+    if verb == "clean":
+        force = "f" in short or has_long(long, "--force")
+        dry = "n" in short or has_long(long, "--dry-run")
+        return verb if force and not dry else None
+    if verb == "branch":
+        delete = "d" in short or has_long(long, "--delete")
+        force = "f" in short or has_long(long, "--force")
+        return verb if "D" in short or (delete and force) else None
+    lease = any(o.startswith("--force-w") for o in long)
+    plus = any(o.startswith("+") for o in operands)
+    # `--force` exactly: git calls a shorter `--forc` ambiguous.
+    return verb if "f" in short or "--force" in long or (plus and not lease) else None
+
+
+def handed_commands(text, depth=0):
+    """`run_commands`, and each word holding blanks read as a script too: what
+    a shell handed the text may run."""
+    for words in run_commands(text):
+        yield words
+        if depth < MAX_DEPTH:
+            for w in words:
+                if any(c.isspace() for c in w):
+                    yield from handed_commands(w, depth + 1)
+
+
 def main():
     text = sys.stdin.read()
     if sys.argv[1:] == ["cd"]:
         print("cd" if any(map(changes_directory, run_commands(text))) else "none")
+        return 0
+    if sys.argv[1:2] == ["flags"]:
+        read = handed_commands if sys.argv[2:] == ["--handed"] else run_commands
+        print(next(filter(None, map(destroys, read(text))), "none"))
         return 0
     return 2
 

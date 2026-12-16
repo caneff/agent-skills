@@ -297,4 +297,28 @@ printf '#!/bin/sh\nexit 1\n' > "$tmp/bin/python3"; chmod +x "$tmp/bin/python3"
 run "bypass: a broken python3 blocks" 2 "git log -n 3" "could not scan"
 rm "$tmp/bin/python3"
 
+# The destroyers and the force-push are read by git's flags, not by adjacency
+# (#2859).
+for cmd in "git clean -df" "git clean -xfd" "git clean --force" "git -C /tmp clean -fd" \
+    "git -C /tmp branch -D foo" "git branch --delete --force foo" "git branch -d -f foo" \
+    "git branch -qD foo" "git push -uf origin main" "git push -fu origin main" \
+    "git push origin +main" "git -c a=b push -qf origin main" "ls && git clean -df" \
+    "eval \"git clean -df\"" "echo 'git push -uf origin main' | bash" \
+    "bash <<EOF
+git -C /tmp clean -df
+EOF" "echo \"\$(git clean -df)\""; do
+  run "destroyer blocked: $cmd" 2 "$cmd" "BLOCKED"
+done
+for cmd in "git clean -n" "git clean -dn" "git clean -e '*.f' -n" "git push --force-with-lease origin main" \
+    "git push --force-with-lease origin +main" "git branch -d merged" "git push -o f=1 origin main" \
+    "git commit -m 'run git clean -df and git push -uf'"; do
+  run "allowed: $cmd" 0 "$cmd"
+done
+rm -rf "$tmp/noreader"; mkdir -p "$tmp/noreader"
+copy_hooks "$tmp/noreader"
+rm -f "$tmp/noreader/git-guard-read.py"
+hook_saved=$hook; hook="$tmp/noreader/block-dangerous-git.sh"
+run "clean blocked when the flag reader cannot run" 2 "git clean -dn" "could not scan"
+hook=$hook_saved
+
 finish
