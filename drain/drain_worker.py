@@ -317,39 +317,40 @@ def wait_for_worker(ctx, branch, agent, bundle, spec=None, resumed=None):
                     if status in drain_config.STALLED or agent in resumed
                     else "idle grace, then nudge",
                 )
-            if stalled:
-                if time.monotonic() - stalled_since >= drain_config.IDLE_GRACE_SECONDS:
-                    if spec and status in drain_config.IDLE and not held:
-                        blockers = spec_waiting_on(ctx, spec)
-                        if blockers:
-                            raise drain_errors.Waiting(blockers)
-                    if status in drain_config.IDLE and agent not in resumed:
-                        resumed.add(
-                            agent
-                        )  # before the prompt: one that failed was still the one
-                        stalled_since = None
-                        drain_work.resume_slices(ctx, spec, held)
-                        try:
-                            drain_work.resume(ctx, agent, spec)
-                        except drain_errors.WorkerGone:
-                            raise
-                        except (
-                            drain_errors.DrainError
-                        ) as exc:  # the one resume was this prompt
-                            raise drain_errors.IdleAfterResume(
-                                f"the worker {agent} is {status} with no PR, and drain's one "
-                                f"resume prompt failed: {one_line(exc, 150)}"
-                            ) from None
-                    elif agent in resumed:
+            if stalled and (
+                time.monotonic() - stalled_since >= drain_config.IDLE_GRACE_SECONDS
+            ):
+                if spec and status in drain_config.IDLE and not held:
+                    blockers = spec_waiting_on(ctx, spec)
+                    if blockers:
+                        raise drain_errors.Waiting(blockers)
+                if status in drain_config.IDLE and agent not in resumed:
+                    resumed.add(
+                        agent
+                    )  # before the prompt: one that failed was still the one
+                    stalled_since = None
+                    drain_work.resume_slices(ctx, spec, held)
+                    try:
+                        drain_work.resume(ctx, agent, spec)
+                    except drain_errors.WorkerGone:
+                        raise
+                    except (
+                        drain_errors.DrainError
+                    ) as exc:  # the one resume was this prompt
                         raise drain_errors.IdleAfterResume(
                             f"the worker {agent} is {status} with no PR, and drain's one "
-                            "resume prompt did not help"
-                        )
-                    else:  # blocked: a prompt would be typed into a dialog, so hand it over
-                        raise drain_errors.IdleAfterResume(
-                            f"the worker {agent} is {status} with no PR past the grace, "
-                            "waiting on something drain cannot answer"
-                        )
+                            f"resume prompt failed: {one_line(exc, 150)}"
+                        ) from None
+                elif agent in resumed:
+                    raise drain_errors.IdleAfterResume(
+                        f"the worker {agent} is {status} with no PR, and drain's one "
+                        "resume prompt did not help"
+                    )
+                else:  # blocked: a prompt would be typed into a dialog, so hand it over
+                    raise drain_errors.IdleAfterResume(
+                        f"the worker {agent} is {status} with no PR past the grace, "
+                        "waiting on something drain cannot answer"
+                    )
         if time.monotonic() > deadline:
             raise drain_errors.DrainError(
                 f"the worker {agent} passed the {limit}s wall clock"
