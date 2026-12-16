@@ -44,6 +44,7 @@ class IndexModel:
     comparisons: dict = dataclasses.field(
         default_factory=dict
     )  # audit -> second_opinion.Comparison, or None for "not compared" (#2481)
+    agy_ran: list = dataclasses.field(default_factory=list)  # primary runs on agy
 
 
 def _numbers_table(rows):
@@ -126,6 +127,8 @@ def build_index(model):
             f'<tr><td>mutation</td><td><a href="mutation/index.html">open report</a></td><td>{verdict}</td>{_second_cell(second, "")}</tr>\n'
         )
     out.append("</tbody></table></div>\n")
+    if model.agy_ran:
+        out.append(f"<p>Run on agy: {', '.join(model.agy_ran)}</p>\n")
     if model.numbers:
         out.append(_numbers_table(model.numbers))
     with Path(model.collection, "index.html").open("w", encoding="utf-8") as f:

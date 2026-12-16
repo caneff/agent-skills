@@ -104,11 +104,15 @@ _Avoid_: progress page, run page, summary page
 
 **Audit record**:
 The GitHub issue a `multi` sweep opens in the swept repo, labelled with its triage label, holding every finding and every fact about the sweep as text (body, then ordered comments past GitHub's length limit). One per repo per sweep, and only when the sweep found something or an audit failed. Its stored sweep keeps the issue number in `audit-record.json`; closing it, which `/all-audits triage` does, frees that stored sweep for deletion.
-_Avoid_: report (one audit's HTML), manifest (one audit's `claude -p` answer), finding (one row inside a record)
+_Avoid_: report (one audit's HTML), manifest (one audit run's answer), finding (one row inside a record)
 
 **Mechanism**:
 The code, hook, test, scheduled job, or reliably triggered skill step that carries out a stated rule. A skill step counts only when something invokes that skill on the rule's occasion (a slash command the flow runs, a calling skill, a hook); a rule whose only carrier is someone remembering has none.
 _Avoid_: enforcement, backing, guard (a guard is one kind of mechanism)
+
+**Backend**:
+What a sweep's audits run on: `claude` or `agy`, picked by `--backend` or by the caller (`all-audits/references/backends.md`). A second opinion is not a backend of the sweep: it runs beside Claude's.
+_Avoid_: engine, provider
 
 **Second opinion**:
 Every selected audit run a second time on `agy` by `driver.py sweep --second-opinion`, in a pool of its own, its report and status shown beside Claude's on the sweep index. It never fails the sweep: the failed list, the exit status and the sweep numbers read Claude alone. Where it runs and what it spends: `all-audits/SKILL.md` § Run.

@@ -6,10 +6,12 @@ import os
 import subprocess
 import sys
 import threading
+from functools import partial
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, str(Path(__file__).parent / "harness"))
+import agy_half
 import auditlib
 import mutation_run
 import pagelib
@@ -24,17 +26,26 @@ from audit_run import (
     inconclusive_reason,
     manifest_instruction,
     manifest_path_for,
+    mark_backend,
     module_slug,
     mutation_answer_failure,
     record_inconclusive,
     report_failure,
+    verdict,
     write_setup_failure_report,
 )
 from index import open_index, render_mutation_subindex, scan_mutation
-from procs import CLAUDE_FLAGS, audit_failure, claude_env, scrubbed_env
+from procs import (
+    AGY,
+    CLAUDE,
+    CLAUDE_FLAGS,
+    audit_failure,
+    claude_env,
+    scrubbed_env,
+)
 from procs import run as _run
 from records import _abspath, _record_file, load_record, record_mutation
-from sweep import RunDir, _jobs_from_env
+from sweep import RunDir, _positive_from_env, agy_timeout
 
 
 def mutation_prepass_prompt(repo, candidates):
@@ -50,16 +61,16 @@ def mutation_prepass_prompt(repo, candidates):
 
 def mutation_jobs():
     """`MUTATION_JOBS`: how many modules run at once."""
-    return _jobs_from_env("MUTATION_JOBS")
+    return _positive_from_env("MUTATION_JOBS")
 
 
 def check_mutation_concurrency():
     """`MUTATION_CONCURRENCY` is read by `mutation-audit/audit.py`; a bad value
     stops the sweep here, before any module starts, as `MUTATION_JOBS` does."""
-    _jobs_from_env("MUTATION_CONCURRENCY", "2")
+    _positive_from_env("MUTATION_CONCURRENCY", "2")
 
 
-def mutation_cost_estimate(n, jobs=1, timeout_s=None):
+def mutation_cost_estimate(n, jobs=1, timeout_s=None, backend=CLAUDE):
     """The line printed before a whole-repo run: the module count and the
     worst case. `audit.py` bounds each of its commands by
     `MUTATION_AUDIT_TIMEOUT` seconds and a mutmut module runs two (`run`, then
@@ -70,24 +81,27 @@ def mutation_cost_estimate(n, jobs=1, timeout_s=None):
     hours = rounds * 2 * timeout_s / 3600
     return (
         f"mutation-all: {n} module{'s' if n != 1 else ''} to mutate, {jobs} at a time; "
-        f"up to {hours:g}h worst case (2 x {timeout_s:g}s per module), plus one `claude` run per module"
+        f"up to {hours:g}h worst case (2 x {timeout_s:g}s per module), plus one `{backend}` run per module"
     )
 
 
-def _prepass_ranker(repo):
+def _prepass_ranker(repo, backend=CLAUDE, timeout=None):
     """The `rank_fn` of `mutation_run.run`: the model prepass's order of the
     candidates, which only breaks ties. A failed prepass is named and gives no
     ranking, so the order is recency alone."""
 
     def rank(candidates):
-        result = _run(
-            ["claude", *CLAUDE_FLAGS, mutation_prepass_prompt(repo, candidates)],
-            env=claude_env(),
-        )
-        ranked = mutation_run.parse_rank(result.stdout, candidates)
-        if result.returncode != 0 or not ranked:
+        prompt = mutation_prepass_prompt(repo, candidates)
+        if backend == AGY:
+            text, why = agy_half.ask(prompt, repo, timeout)
+        else:
+            result = _run(["claude", *CLAUDE_FLAGS, prompt], env=claude_env())
+            text = result.stdout
+            why = f"exit {result.returncode}" if result.returncode != 0 else None
+        ranked = mutation_run.parse_rank(text, candidates)
+        if why or not ranked:
             print(
-                f"mutation prepass gave no ranking (exit {result.returncode}); "
+                f"mutation prepass gave no ranking ({why or 'no module named'}); "
                 "ordering by recency alone",
                 file=sys.stderr,
             )
@@ -96,10 +110,11 @@ def _prepass_ranker(repo):
     return rank
 
 
-def mutation_mode(repo, modules, out, whole_repo=False):
+def mutation_mode(repo, modules, out, whole_repo=False, backend=CLAUDE):
     """`whole_repo`: every candidate, no `MUTATION_MAX` cut and no model
     prepass, so the order is the recency order alone."""
     repo = _abspath(repo)
+    timeout = agy_timeout() if backend == AGY else None
 
     use_prepass = not whole_repo and os.environ.get("AUDITS_NO_SYNTH", "0") != "1"
     try:
@@ -107,7 +122,7 @@ def mutation_mode(repo, modules, out, whole_repo=False):
             repo,
             load_record(_record_file(repo)),
             modules=modules,
-            rank_fn=_prepass_ranker(repo) if use_prepass else None,
+            rank_fn=_prepass_ranker(repo, backend, timeout) if use_prepass else None,
         )
     except Exception as e:  # named below, never an empty target list
         if modules is None:
@@ -162,15 +177,18 @@ def mutation_mode(repo, modules, out, whole_repo=False):
         )
 
     if whole_repo:
-        print(mutation_cost_estimate(len(final_targets), jobs))
+        print(mutation_cost_estimate(len(final_targets), jobs, backend=backend))
 
+    agy = (agy_half.backend(timeout), agy_half.Gate()) if backend == AGY else None
+    audit = partial(_guarded_mutation_module, agy=agy) if agy else None
     failed = []
     try:
         if final_targets:
             with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
                 results = list(
                     pool.map(
-                        lambda m: _guarded_mutation_module(repo, m, run), final_targets
+                        lambda m: (audit or _guarded_mutation_module)(repo, m, run),
+                        final_targets,
                     )
                 )
             failed = [
@@ -207,11 +225,11 @@ def mutation_mode(repo, modules, out, whole_repo=False):
 _RECORD_LOCK = threading.Lock()
 
 
-def _guarded_mutation_module(repo, module, run):
+def _guarded_mutation_module(repo, module, run, agy=None):
     """One pool task: a crash inside a module is that module's failure, so the
     other modules still run and it is listed under FAILED modules."""
     try:
-        return _run_mutation_module(repo, module, run)
+        return _run_mutation_module(repo, module, run, agy)
     except Exception as e:  # reported by name, never swallowed
         reason = f"crashed: {e!r}"
         print(f"[mutation:{module}] FAILED: {reason}")
@@ -255,10 +273,25 @@ def _resolve_env(wt, module, log):
     return f"{name} failed" if r.returncode != 0 else None
 
 
-def _run_mutation_module(repo, module, run):
-    """Audit one module in its own worktree. Returns None on success, else
-    the failure reason — a setup failure, a nonzero `claude` exit or no
-    manifest, the sweep's `run_one` rule; `done` prints only on success."""
+def _audit_on_agy(agy, prompt, wt, log, answered):
+    """One module's audit on `agy`, `agy` being `(Backend, Gate)`: the failure
+    reason, or None. `answered()` judges the manifest, as for `claude`."""
+    backend, gate = agy
+    refusal = gate.refusal()
+    if refusal:
+        Path(log).write_text(f"{refusal}\n", encoding="utf-8")
+        return refusal
+    prompt = f"{prompt}\n{agy_half.AGY_PROMPT_INSTRUCTION}"
+    reason = verdict(backend, log, backend.launch(prompt, wt, log) or answered())
+    gate.note(reason)
+    return reason
+
+
+def _run_mutation_module(repo, module, run, agy=None):
+    """Audit one module in its own worktree, on `claude` or, with `agy`
+    (`(Backend, Gate)`), on `agy`. Returns None on success, else the failure
+    reason — a setup failure, a failed run or no manifest, the sweep's
+    `run_one` rule; `done` prints only on success."""
     slug = module_slug(module)
     collection = run.collection
     wt = str(Path(run.worktrees, slug))
@@ -285,22 +318,25 @@ def _run_mutation_module(repo, module, run):
                     f"/mutation-audit {module}\n{NO_OPEN_INSTRUCTION}"
                     f"{manifest_instruction(manifest)}{INCONCLUSIVE_INSTRUCTION}"
                 )
-                with Path(log).open("a", encoding="utf-8") as f:
-                    r = subprocess.run(
-                        ["claude", *CLAUDE_FLAGS, prompt],
-                        cwd=wt,
-                        stdout=f,
-                        stderr=subprocess.STDOUT,
-                        check=False,
-                        env=claude_env(),
-                    )
-                reason = audit_failure(
-                    r.returncode,
-                    lambda: (
-                        mutation_answer_failure(run.manifests, slug)
-                        or collect_from_manifest(run.manifests, slug, collection, slug)
-                    ),
-                )
+
+                def answered():
+                    return mutation_answer_failure(
+                        run.manifests, slug
+                    ) or collect_from_manifest(run.manifests, slug, collection, slug)
+
+                if agy:
+                    reason = _audit_on_agy(agy, prompt, wt, log, answered)
+                else:
+                    with Path(log).open("a", encoding="utf-8") as f:
+                        r = subprocess.run(
+                            ["claude", *CLAUDE_FLAGS, prompt],
+                            cwd=wt,
+                            stdout=f,
+                            stderr=subprocess.STDOUT,
+                            check=False,
+                            env=claude_env(),
+                        )
+                    reason = audit_failure(r.returncode, answered)
                 if not reason:
                     record_inconclusive(run.manifests, slug, collection)
     except shellcmd.CmdError as e:
@@ -312,7 +348,11 @@ def _run_mutation_module(repo, module, run):
     if reason:
         report_failure(f"mutation:{module}", reason, log)
         write_setup_failure_report(collection, module, reason)
+        if agy:
+            mark_backend(collection, slug)
         return reason
+    if agy:
+        mark_backend(collection, slug)
     why = inconclusive_reason(collection, slug)
     if why is None:
         with _RECORD_LOCK:

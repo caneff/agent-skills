@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, str(Path(__file__).parent / "harness"))
 from index import collect, open_index
 from multi_index import NOT_YET_RUN, MultiIndexError, RepoRow, write_multi_page
+from procs import AGY, CLAUDE
 from records import _abspath, cache_base, repo_key
 from stored_sweeps import (
     MULTI_DIR,
@@ -19,7 +20,14 @@ from stored_sweeps import (
     repo_identity,
     resume_unposted,
 )
-from sweep import RUN_TTL_DAYS, Plan, RunDir, agy_limits, sweep_jobs
+from sweep import (
+    RUN_TTL_DAYS,
+    Plan,
+    RunDir,
+    agy_limits,
+    agy_timeout,
+    sweep_jobs,
+)
 from sweep_record import SWEEP_STATE_FILE, _sweep_origin_default
 
 
@@ -27,7 +35,17 @@ def _path_label(repo):
     return Path(repo.rstrip("/")).name or repo
 
 
-def _multi_one(repo, base, sweep_id, only, short, force, seen, second_opinion=False):
+def _multi_one(
+    repo,
+    base,
+    sweep_id,
+    only,
+    short,
+    force,
+    seen,
+    second_opinion=False,
+    backend=CLAUDE,
+):
     """One repo of a multi-repo sweep: (its RepoRow, whether it failed)."""
     slug, refusal = repo_identity(repo)
     label = slug.split("/", 1)[1] if slug else _path_label(repo)
@@ -66,6 +84,7 @@ def _multi_one(repo, base, sweep_id, only, short, force, seen, second_opinion=Fa
         force,
         open_record,
         second_opinion,
+        backend=backend,
     )
     if o.status == "refused":
         return RepoRow(label, "refused", o.reason), False
@@ -74,7 +93,7 @@ def _multi_one(repo, base, sweep_id, only, short, force, seen, second_opinion=Fa
     ), o.status == "failed"
 
 
-def multi_mode(repos, out, only, short, force, second_opinion=False):
+def multi_mode(repos, out, only, short, force, second_opinion=False, backend=CLAUDE):
     """Sweep each repo in turn (never overlapping); one summary line per repo.
     Exits 1 if any repo failed; a refused repo is reported, not a failure. A
     repo that crashes is that repo's failure, and the rest still run. The
@@ -82,6 +101,8 @@ def multi_mode(repos, out, only, short, force, second_opinion=False):
     sweep_jobs()  # a bad SWEEP_JOBS stops the run before any repo is touched
     if second_opinion:
         agy_limits()
+    if backend == AGY:
+        agy_timeout()
     prune_closed_sweeps(RUN_TTL_DAYS)
     sweep_id = _dt.datetime.now().strftime("%Y%m%d-%H%M%S")
     base = _abspath(out) if out else str(Path(cache_base(), "multi-" + sweep_id))
@@ -94,7 +115,15 @@ def multi_mode(repos, out, only, short, force, second_opinion=False):
     for i, repo in enumerate(paths):
         try:
             rows[i], bad = _multi_one(
-                repo, base, sweep_id, only, short, force, seen, second_opinion
+                repo,
+                base,
+                sweep_id,
+                only,
+                short,
+                force,
+                seen,
+                second_opinion,
+                backend,
             )
         except Exception as e:  # reported by name, never swallowed
             rows[i], bad = RepoRow(_path_label(repo), "failed", f"crashed: {e!r}"), True

@@ -79,7 +79,7 @@ direct commit to main. Carry this into any new audit skill.
 ## The runnable sweep — `driver.py`
 
 `driver.py` is the Python orchestrator that runs each guarded audit as its own
-`claude -p "/name"` process and collects the reports. Each mode is a
+`claude -p "/name"` (or `agy -p`, § Run) process and collects the reports. Each mode is a
 subcommand with only its own flags — `sweep`, `index`, `multi`,
 `multi-index`, `load`, `suggest`, `mutation` — and argparse refuses a flag
 its mode does not take. `driver.py --help` lists the modes, from the module
@@ -187,7 +187,15 @@ The script, not a subagent, runs the audits: several set
 a subagent fan-out loses them; a `-p "/name"` process is an explicit
 slash invocation the gate honors.
 
-From a terminal, run `driver.py` directly for its flags and the cache.
+A sweep runs on one of two backends, `claude` or `agy`
+([`references/backends.md`](references/backends.md)). **If you are not Claude
+Code** (agy, or any other agent), add `--backend agy` to every `driver.py` line
+in this file, and run no `claude` command.
+
+From a terminal, run `driver.py` directly for its flags and the cache. A
+terminal with no agent defaults to `agy`, so name the backend:
+`python3 ~/.agents/skills/all-audits/driver.py sweep --backend claude <repo>`,
+or `--backend agy`. `--second-opinion` needs `--backend claude` there.
 
 `--second-opinion` (`sweep`, `multi`) also runs every selected audit on `agy`
 and shows both reports: an index column, files under `agy/` in `manifests/`,
@@ -199,6 +207,7 @@ budget gate, and may leave files its tools create (a `.venv`) in the swept
 checkout. It cannot fail the sweep: a logged-out `agy`, a quota
 refusal (the audits not yet started are skipped), a timeout or a missing report
 is that audit's named status; the exit status and numbers read Claude alone.
+The `agy` backend refuses the flag.
 
 When you are invoked in-session as `/all-audits [path]`:
 
@@ -213,6 +222,7 @@ When you are invoked in-session as `/all-audits [path]`:
    check, lower on a busy box. Then launch under `job-run` and end the turn per
    `flow/claude/OPERATIONS.md` § Wait:
    `job-run --name all-audits-<repo> --timeout 0 --memory 12G -- env SWEEP_JOBS=<k> python3 ~/.agents/skills/all-audits/driver.py sweep [--short] <repo>`.
+   Under any other agent it ends `driver.py sweep --backend agy [--short] <repo>`.
    In `--name`, `<repo>` is the repo's folder name, with each character other
    than a letter, digit, dot, dash or underscore replaced by `-`. Keep
    `job-run` first, so the background-job hook does not wrap the call again.
@@ -263,6 +273,7 @@ each repo finishes): <path>`, and last, as `index: <path>`.
    question of the run.
 3. **Launch it under `job-run`, then end the turn.**
    `job-run --name all-audits-multi --timeout 0 --memory 12G -- driver.py multi <path> <path>…`.
+   Under any other agent, `driver.py multi --backend agy <path> <path>…`.
    Do not poll or sleep; completion wakes you.
 4. **On wake, report from the page.** Read the pass's `index:` line, the last
    line of the job's progress (`job-run --status all-audits-multi`), and give

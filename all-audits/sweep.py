@@ -15,7 +15,12 @@ sys.path.insert(0, str(Path(__file__).parent / "harness"))
 import agy_half
 import auditlib
 import ignore_match
-from audit_run import run_one
+from audit_run import (
+    clear_manifest,
+    manifest_path_for,
+    report_failure,
+    run_one,
+)
 from audits_data import (
     AUDIT_LANGUAGES,
     AUDIT_NAMES,
@@ -24,6 +29,7 @@ from audits_data import (
     SHORT_SET,
 )
 from index import collect, open_index
+from procs import AGY, CLAUDE, cache_entry
 from records import _abspath, cache_base, decide
 from stored_sweeps import prune_closed_sweeps, write_json
 
@@ -100,15 +106,18 @@ class Plan:
     )  # {audit: language} (#1751)
 
 
-def plan_sweep(repo, selected, force, base=None, key=None, second_opinion=False):
+def plan_sweep(
+    repo, selected, force, base=None, key=None, second_opinion=False, backend=CLAUDE
+):
     """Ask the staleness cache which of `selected` still needs a run, and
     which of those list languages (`audits_data`) the repo holds none of, or
     need a repo name it lacks."""
     base = base or cache_base()
     plan = Plan()
+    entry = cache_entry(backend)
     for name in selected:
         if name in GATED and not force:
-            d = decide(repo, name, GATED[name], base=base, key=key)
+            d = decide(repo, name, GATED[name], base=base, key=key, backend=entry)
             if not d.run:
                 if d.report_dir and Path(d.report_dir).is_dir():
                     plan.reused[name] = d.report_dir
@@ -146,9 +155,9 @@ def plan_sweep(repo, selected, force, base=None, key=None, second_opinion=False)
     return plan
 
 
-def _jobs_from_env(name, default="4"):
-    """A positive-integer concurrency cap from the environment (default 4). A
-    value that is not one stops the run with exit 2; it is never rounded to a
+def _positive_from_env(name, default="4"):
+    """A positive integer from the environment (default 4): a concurrency cap
+    or a timeout in seconds. A value that is not one stops the run with exit 2; it is never rounded to a
     default."""
     raw = os.environ.get(name, default)
     try:
@@ -163,7 +172,7 @@ def _jobs_from_env(name, default="4"):
 
 def sweep_jobs():
     """`SWEEP_JOBS`: how many audits a sweep runs at once."""
-    return _jobs_from_env("SWEEP_JOBS")
+    return _positive_from_env("SWEEP_JOBS")
 
 
 def agy_limits():
@@ -171,9 +180,59 @@ def agy_limits():
     is: the second opinion's pool size (default 1) and print timeout in
     seconds (default 3000)."""
     return (
-        _jobs_from_env("SWEEP_AGY_JOBS", "1"),
-        _jobs_from_env("SWEEP_AGY_TIMEOUT", agy_half.PRINT_TIMEOUT_DEFAULT),
+        _positive_from_env("SWEEP_AGY_JOBS", "1"),
+        _positive_from_env("SWEEP_AGY_TIMEOUT", agy_half.PRINT_TIMEOUT_DEFAULT),
     )
+
+
+def agy_timeout():
+    """`SWEEP_AGY_TIMEOUT`: one `agy` run's print timeout in seconds."""
+    return _positive_from_env("SWEEP_AGY_TIMEOUT", agy_half.PRINT_TIMEOUT_DEFAULT)
+
+
+def _write_plan(run, plan):
+    """Which audits this sweep starts, for an audit that waits on another's
+    output: performance reads crap-audit's suite run, and must not wait
+    for one that was never started (#2012)."""
+    write_json(
+        str(Path(run.root, PLAN_FILE)),
+        {"spawned": [n for n in plan.to_run if n not in plan.not_applicable]},
+    )
+
+
+def _execute_agy(repo, plan, run, jobs, timeout):
+    """The planned audits on `agy` alone (#2932): `{audit: why it failed}`.
+    No smoke test, whose guard is Claude's."""
+    _write_plan(run, plan)
+    gate, backend = agy_half.Gate(), agy_half.backend(timeout)
+
+    def one(name):
+        not_applicable = plan.not_applicable.get(name)
+        refusal = None if not_applicable else gate.refusal()
+        if refusal:  # an earlier sweep's manifest must not stand for this one
+            clear_manifest(manifest_path_for(run.manifests, name))
+            log = Path(run.logs, f"{name}.log")
+            log.write_text(f"{refusal}\n", encoding="utf-8")
+            report_failure(f"{name}:{backend.name}", refusal, log)
+            return refusal
+        try:
+            reason = run_one(
+                name, repo, run.logs, run.manifests, not_applicable, backend
+            )
+        except Exception as e:  # that audit's failure; the rest still run
+            reason = f"crashed: {type(e).__name__}: {e}"
+            log = Path(run.logs, f"{name}.log")
+            report_failure(f"{name}:{backend.name}", reason, log)
+        gate.note(reason)
+        return reason
+
+    if not plan.to_run:
+        return {}
+    with concurrent.futures.ThreadPoolExecutor(
+        max_workers=min(jobs, len(plan.to_run))
+    ) as ex:
+        results = list(ex.map(one, plan.to_run))
+    return {n: why for n, why in zip(plan.to_run, results, strict=True) if why}
 
 
 def execute(repo, plan, run, jobs, agy=None):
@@ -194,13 +253,7 @@ def execute(repo, plan, run, jobs, agy=None):
     )
     if not plan.to_run:
         return [], half.finish() if half else {}
-    # Which audits this sweep starts, for an audit that waits on another's
-    # output: performance reads crap-audit's suite run, and must not wait
-    # for one that was never started (#2012).
-    write_json(
-        str(Path(run.root, PLAN_FILE)),
-        {"spawned": [n for n in plan.to_run if n not in plan.not_applicable]},
-    )
+    _write_plan(run, plan)
 
     def one(name):
         return run_one(
@@ -258,6 +311,8 @@ class SweepResult:
     plan: Plan
     failed: list
     agy: dict = dataclasses.field(default_factory=dict)  # second opinion, never failed
+    backend: str = CLAUDE
+    reasons: dict = dataclasses.field(default_factory=dict)  # agy run: audit -> why
 
 
 def load_ignore(repo):
@@ -277,6 +332,7 @@ def run_sweep(
     stored_name=None,
     sweep_id=None,
     second_opinion=False,
+    backend=CLAUDE,
 ):
     """Plan, execute and collect one sweep. Standalone, it prints its index as
     `index:` and opens it; a `multi` repo prints `repo index:` and opens
@@ -285,12 +341,21 @@ def run_sweep(
     selected = only if only is not None else (SHORT_SET if short else list(AUDIT_NAMES))
     jobs = sweep_jobs()  # before the run dir exists, as mutation_mode does
     agy = agy_limits() if second_opinion else None
+    timeout = agy_timeout() if backend == AGY else None
     run = RunDir.create(out)
     _announce(run, repo)
     for error in ignore.errors:
         print(f"{ignore_match.IGNORE_FILE} {error}: drops nothing")
-    plan = plan_sweep(repo, selected, force, key=key, second_opinion=second_opinion)
-    failed, second = execute(repo, plan, run, jobs, agy)
+    plan = plan_sweep(
+        repo, selected, force, key=key, second_opinion=second_opinion, backend=backend
+    )
+    reasons, second = {}, {}
+    if backend == AGY:
+        print("backend: agy")
+        reasons = _execute_agy(repo, plan, run, jobs, timeout)
+        failed = list(reasons)
+    else:
+        failed, second = execute(repo, plan, run, jobs, agy)
     index = collect(
         run,
         repo,
@@ -303,26 +368,46 @@ def run_sweep(
         time_seam=only is None and not short,
         matches=ignore.matches,
         agy=second,
+        backend=backend,
+        reasons=reasons,
+        synth_timeout=timeout,
     )
     if standalone:
         open_index(index)
-    return SweepResult(run, plan, failed, second)
+    return SweepResult(run, plan, failed, second, backend, reasons)
 
 
-def sweep(repo, out, only, short, force, second_opinion=False):
+def sweep(repo, out, only, short, force, second_opinion=False, backend=CLAUDE):
     prune_closed_sweeps(RUN_TTL_DAYS)
     ignore = load_ignore(_abspath(repo))
     failed = run_sweep(
-        repo, out, only, short, force, ignore, second_opinion=second_opinion
+        repo,
+        out,
+        only,
+        short,
+        force,
+        ignore,
+        second_opinion=second_opinion,
+        backend=backend,
     ).failed
     if failed:
         print(f"FAILED audits: {', '.join(failed)}", file=sys.stderr)
         sys.exit(1)
 
 
-def rebuild_index(repo, out):
+def rebuild_index(repo, out, backend=CLAUDE):
     """`index --out DIR`: collect over a finished collection, nothing else."""
     repo = _abspath(repo)
+    # read first: a bad value stops before anything is rebuilt
+    timeout = agy_timeout() if backend == AGY else None
     run = RunDir.create(out)
     _announce(run, repo)
-    open_index(collect(run, repo, Plan(), recompute_numbers=False))
+    index = collect(
+        run,
+        repo,
+        Plan(),
+        recompute_numbers=False,
+        backend=backend,
+        synth_timeout=timeout,
+    )
+    open_index(index)
