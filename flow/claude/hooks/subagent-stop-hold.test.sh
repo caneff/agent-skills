@@ -73,4 +73,17 @@ fresh_home '{}'
 out=$(echo 'garbage' | HOME="$home" bash "$hook" 2>&1); rc=$?
 expect_pass "an unreadable event goes through"
 
+fresh_home '{"pr_up":950}'
+run ag1 $'PR up: https://x/pull/1\nTip: abc'
+[ "$rc" = 0 ] && [[ "$(jq -r .reason <<<"$out" 2>/dev/null)" == *"Seam run at"* ]] \
+  && pass "a PR up with no seam line is blocked, naming the line" || fail "PR up without seam line — want a block"
+run ag1 $'PR up: https://x/pull/1\nTip: abc'
+expect_pass "the second such stop goes through"
+
+fresh_home '{"pr_up":950}'
+run ag1 $'PR up: https://x/pull/1\nSeam run at: 0123'
+expect_pass "a PR up with Seam run at goes through"
+run ag1 $'PR up: https://x/pull/1\nSeam deferred at: 0123 | x'
+expect_pass "a PR up with Seam deferred at goes through"
+
 exit "$fails"
