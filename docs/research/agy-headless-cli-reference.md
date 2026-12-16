@@ -271,9 +271,11 @@ over.
   cannot be read. Rules saved per project are not read.
 
 **`job-run` under `agy`.** A command sees no `XDG_RUNTIME_DIR` and no
-`/run/user/<uid>/bus`, so `job-run`'s default memory cap refuses the job.
-`job-run --memory 0` runs and records it. The rewritten command looks for the bus itself and
-adds `--memory 0` only without one, so a background job under `agy` has no memory cap.
+`/run/user/<uid>/bus`, and `job-run`'s default memory cap then refused the job.
+`job-run --memory 0` ran and recorded it. Since #2903, `job-run` refuses
+`--memory 0` wherever a capped scope can be made, so the rewritten command tries
+`systemd-run --user --scope` itself and adds `--memory 0` only when that fails.
+Whether an `agy` command can make a scope without the bus was not re-measured.
 
 **Left out: `name-slice-ask.sh`.** It renames a prompt Claude was already going to show.
 `agy` has no way to set the text of a pending prompt without deciding it: `ask` is swallowed

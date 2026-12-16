@@ -30,7 +30,7 @@ load() { # load <part> <function>...
 }
 load status alive verdict
 load checks cmd_index locate_script refuse_script refuse_poll_loop harden
-load admit prune require_cap unclaimed admit_measure admit_fits admit_refusal reset_record now wait_write wait_line wait_exit wait_pause wait_lock await_admit
+load admit prune scope_for capped_scope_works mem_available_kb refuse_uncapped require_cap unclaimed admit_measure admit_fits admit_refusal reset_record now wait_write wait_line wait_exit wait_pause wait_lock await_admit
 load serve ts published_state listeners withdraw unpublished publish publish_when_listening
 
 name="" status="" wait_for="" group="" group_given=0 agent="" timeout="${JOB_RUN_TIMEOUT:-$DEFAULT_TIMEOUT}" pass_stdin=0 check_only=0 port="" timeout_given=0 stop_name="" await="" waited=0 argc=$# memory="${JOB_RUN_MEMORY-$DEFAULT_MEMORY}"
@@ -178,8 +178,9 @@ harden "$@"
 # systemd-run reaches the user manager through this directory; cron and a
 # scrubbed environment leave it unset.
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
-# The one spelling of a capped scope: require_cap checks what the launch runs.
-SCOPE=(systemd-run --user --scope --quiet -p MemoryMax="$cap" -p MemorySwapMax=0)
+# DEFAULT_MEMORY is <n>M, and is what the check for `--memory 0` asks for.
+[ "$cap" -gt 0 ] || refuse_uncapped $((${DEFAULT_MEMORY%M} * 1024 * 1024))
+scope_for "$cap"
 
 # A name collision against a live pid is a refusal, never a quietly different
 # name: the path the caller predicted has to be the path that exists. Against a

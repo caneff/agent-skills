@@ -103,7 +103,9 @@ way still counts toward its limit.
 
 Each job runs in its own `systemd-run --user --scope` cgroup with a memory cap
 and no swap (#2367): DEFAULT_MEMORY (2560M), set per run with
-`--memory <n>M|<n>G` or for the shell with $JOB_RUN_MEMORY; `0` means no cap.
+`--memory <n>M|<n>G` or for the shell with $JOB_RUN_MEMORY; `0` means no cap,
+and is refused with exit status 2 while capping works (#2903): it is the
+fallback for when a capped scope cannot be made or MemAvailable cannot be read.
 The cap covers the job and every process under it, the browsers it starts
 included: size
 `--memory` for them too. The job's DBUS_SESSION_BUS_ADDRESS reaches nothing
@@ -118,7 +120,7 @@ cap less the anonymous memory it already holds), exceeds MemAvailable
 ($JOB_RUN_MEMINFO, default /proc/meminfo). A lock makes two launches at once
 see each other. A launch is also refused when the cap cannot be applied (no
 user systemd, or no delegated memory controller): an uncapped run happens only
-on `--memory 0`, which skips both checks. Not counted: `--memory 0` runs, runs
+on `--memory 0` during such an outage. Not counted: `--memory 0` runs, runs
 under another HOME, and a job whose wrapper was SIGKILLed. A job-run inside a
 job gets a sibling scope with its own cap, not a share of the outer one.
 

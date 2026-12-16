@@ -187,16 +187,17 @@ def test_a_ci_download_in_an_edited_workflow_is_warned_about(
     assert len(texts) == 1 and "downloads a tool on every run" in texts[0], texts
 
 
-def test_the_wrapped_job_drops_the_memory_cap_where_there_is_no_user_bus(
-    tmp_path: Path,
+@pytest.mark.parametrize(("scope_rc", "starts"), [(1, "--memory 0 --name "), (0, "--name ")])
+def test_the_wrapped_job_drops_the_memory_cap_only_where_no_scope_can_be_made(
+    tmp_path: Path, scope_rc: int, starts: str
 ) -> None:
-    """`agy` runs commands with no user systemd bus, where `job-run`'s default
-    cap refuses the job (reference note, section 10)."""
+    """`agy` runs commands where `job-run`'s default cap may not be available
+    (reference note, section 10), and `job-run` refuses `--memory 0` where it
+    is (#2903), so the command's own shell asks for a scope."""
     out = _pre(tmp_path, "wrap-background-jobs.sh", "sleep 30", IsDaemon=True)
     stubs = tmp_path / "stubs"
     stubs.mkdir()
-    # A uid with no /run/user directory stands in for the missing bus.
-    for name, body in (("id", "echo 999999"), ("job-run", 'echo "$@"')):
+    for name, body in (("systemd-run", f"exit {scope_rc}"), ("job-run", 'echo "$@"')):
         (stubs / name).write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
         (stubs / name).chmod(0o755)
     env = isolated_env(tmp_path)
@@ -209,7 +210,7 @@ def test_the_wrapped_job_drops_the_memory_cap_where_there_is_no_user_bus(
         timeout=10,
         check=True,
     )
-    assert res.stdout.startswith("--memory 0 --name "), res.stdout
+    assert res.stdout.lstrip().startswith(starts), res.stdout
 
 
 def test_an_edit_that_names_no_file_is_said_to_be_unchecked(tmp_path: Path) -> None:
