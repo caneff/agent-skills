@@ -114,3 +114,17 @@ test('a row the session refuses holds the prompt back, and both are sent once it
   await w.clock.advance(POLL)
   expect(w.order).toEqual(['append', 'submit'])
 })
+
+test("a group's failure-line wake and its end wake each append their own row", async ($, on) => {
+  const w = world(on)
+  await bash($, w, START, () => {
+    w.jobs.a = job('1', ALIVE, { group: 'g', progress: ['t Killed'] })
+    w.jobs.b = job('2', ALIVE, { group: 'g' })
+  })
+  await w.clock.advance(POLL)
+  w.at('a').status = ended('a')
+  w.at('b').status = ended('b')
+  await w.clock.advance(POLL)
+  expect(w.rows.length).toBe(2)
+  expect(w.rows[1]).toStartWith('job-wake: group g: all 2 jobs ended')
+})
