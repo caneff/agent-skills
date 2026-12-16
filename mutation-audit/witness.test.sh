@@ -48,6 +48,9 @@ cat >"$scratch/bin/herdr" <<'STUB'
 echo '{"result": {"agents": [{"agent_status": "idle", "agent_session": {"value": "sid-1"}}]}}'
 STUB
 chmod +x "$scratch/bin/ps" "$scratch/bin/herdr"
+# job-run's admission reads free memory; a roomy fake keeps a loaded box from refusing the suite.
+printf 'MemAvailable: 67108864 kB\n' >"$scratch/meminfo.roomy"
+export JOB_RUN_MEMINFO="$scratch/meminfo.roomy"
 run() { # <out-name> <args...>: runs the tool from inside the reviewed tree
   local name="$1"; shift
   ( cd "$repo" && HOME="$scratch/home" PATH="$scratch/bin:$PATH" bash "$tool" "$@" ) >"$scratch/$name.out" 2>&1
@@ -93,6 +96,12 @@ expect noexec unknown
 grep -qx 'outcome: red' "$scratch/rel.out" ||
   { echo "FAIL: a relative --patch path did not reach the witness" >&2; cat "$scratch/rel.out" >&2; fail=1; }
 
+# The memory flags reach the witness check, which refuses a cap of 0 and a wait of 0 with exit 2.
+for flag in --memory --await-memory; do
+  run "bad$flag" --patch "$scratch/breaks.patch" --test 'python3 test_mod.py' --no-ledger "$flag" 0
+  [ "$(cat "$scratch/bad$flag.rc")" = 2 ] && grep -q -e "^witness check: $flag needs" "$scratch/bad$flag.out" ||
+    { echo "FAIL: $flag 0 did not reach the witness check's refusal (exit $(cat "$scratch/bad$flag.rc"))" >&2; cat "$scratch/bad$flag.out" >&2; fail=1; }
+done
 # A witness check whose report has no line for the id is refused, never an outcome.
 mkdir -p "$scratch/stub/mutation-audit" "$scratch/stub/multi-axis-code-review"
 cp "$tool" "$scratch/stub/mutation-audit/"
