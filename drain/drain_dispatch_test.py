@@ -53,7 +53,7 @@ def test_a_plain_bundle_is_prepared_as_a_subagent_and_handed_to_the_host_session
     assert "/implement 1 --tier heavy --controller subagent --run drain-1" in hand[3]
     assert 'isolation "worktree"' in hand[3]
     assert "runfile.py clump drain-1 --tickets 1 " in hand[3]
-    assert (Path(sb.home) / ".cache" / "spec-run" / "drain-1.json").exists()
+    assert (Path(sb.env["SPEC_RUN_CACHE_DIR"]) / "drain-1.json").exists()
 
 
 def test_a_spec_parent_is_handed_to_the_host_session_as_a_spec_run(sb):

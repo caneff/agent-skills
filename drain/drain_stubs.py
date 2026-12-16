@@ -63,6 +63,10 @@ if "--branch-only" in argv:  # a spec's integration branch alone: the host sessi
     if env.get("BRANCH_READ_FAIL"):
         sys.stderr.write("implement-dispatch: could not read #1's sub-issues: timed out\n"); sys.exit(75)
     ib = "spec-%s" % argv[argv.index("--spec") + 1]
+    if env.get("CLAIM_ON_BRANCH"):  # another session claims the spec while drain starts it
+        st = json.load(open(env["FAKE_STATE"]))
+        st["issues"][ib[5:]]["labels"].append("in-progress")
+        json.dump(st, open(env["FAKE_STATE"], "w"))
     subprocess.run(["git", "push", "-q", "origin", "origin/main:refs/heads/" + ib], cwd=repo, check=True)
     subprocess.run(["git", "fetch", "-q", "origin"], cwd=repo, check=True)
     print("integration branch: %s (created)" % ib); sys.exit(0)
@@ -189,7 +193,16 @@ with open(env["HERDR_LOG"], "a") as f:
 if args[:2] == ["agent", "prompt"] and args[3].startswith("/implement-spec "):  # the host is handed a spec run: it builds
     import subprocess
     subprocess.run(["implement-dispatch", "--repo", env["HERDR_REPO"], "--spec", args[3].split()[1], "--stub-run"], check=True)
-elif args[:2] == ["agent", "prompt"] and env.get("PR_ON_PROMPT") and not args[3].startswith("Unattended drain, no controller above you"):  # not the hand of the bundle
+elif args[:2] == ["agent", "prompt"] and args[3].startswith("Unattended drain, no controller above you"):
+    # the hand of a plain bundle: the host registers its subagent, agent id `a<lowest>`, whose
+    # isolation worktree is `agent-a<lowest>` (the stub dispatch built in `implement-<n>`)
+    import re, subprocess
+    run_id, tickets = re.search(r"runfile\.py clump (\S+) --tickets (\S+)", args[3]).groups()
+    lowest = min(int(t) for t in tickets.split(","))
+    tree = os.path.join(env["HERDR_REPO"], ".claude", "worktrees", "agent-a%d" % lowest)
+    subprocess.run([sys.executable, env["RUNFILE"], "clump", run_id, "--tickets", tickets,
+                    "--agent", "a%d" % lowest, "--workspace", tree], check=True, stdout=subprocess.DEVNULL)
+elif args[:2] == ["agent", "prompt"] and env.get("PR_ON_PROMPT"):  # not the hand of the bundle
     st = json.load(open(env["FAKE_STATE"]))
     st["prs"].update(st.pop("held_prs", {}))
     json.dump(st, open(env["FAKE_STATE"], "w"))

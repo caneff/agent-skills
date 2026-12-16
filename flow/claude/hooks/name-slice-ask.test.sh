@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Contract test for name-slice-ask.sh: a synthetic PreToolUse event on stdin,
 # a scratch HOME holding settings.json and run files -> an `ask` whose reason
-# names the worker (a slice or a plain ticket's), or no output at all. Also the two lines of the repo's
-# settings.json that ship with it (#2397). Runs offline; no real session or
+# names the worker (a slice or a plain ticket's), or no output at all. Also
+# the two lines of the repo's settings.json that ship with it (#2397). Runs offline; no real session or
 # run file is touched.
 # Run: bash flow/claude/hooks/name-slice-ask.test.sh
 set -uo pipefail

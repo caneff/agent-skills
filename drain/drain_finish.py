@@ -145,7 +145,7 @@ def finish(ctx, anchor, branch, view, kind):
         ]["oid"]
     except (drain_errors.DrainError, KeyError, TypeError) as exc:
         notes.append(f"squash sha unread, head shown: {one_line(exc, 100)}")
-    notes += drain_merge.cleanup_notes(ctx, branch)
+    notes += drain_merge.cleanup_notes(ctx, branch, view["number"])
     try:
         for n in set(drain_claims.bundle_of(ctx, anchor, kind)) - set(view["closes"]):
             drain_shell.relabel(ctx, n, drain_config.READY)

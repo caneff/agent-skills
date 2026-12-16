@@ -13,6 +13,7 @@ import drain_config
 import drain_dispatch
 import drain_errors
 import drain_shell
+import runfile
 from scratch_run import one_line
 
 # A spec run's slots: `implement-dispatch --spec`'s own default.
@@ -83,8 +84,10 @@ def prepare_spec(ctx, n):
             raise drain_errors.DrainStop(
                 f"#{n} was claimed while drain was starting it"
             )
-        drain_shell.asked(
-            ctx.tracker.relabel, n, [drain_config.CLAIMED], [drain_config.READY]
+        drain_shell.asked(  # as `implement-dispatch`'s claim: labelled and assigned
+            lambda: ctx.tracker.relabel(
+                n, [drain_config.CLAIMED], [drain_config.READY], assign="@me"
+            )
         )
     tree = drain_claims.workspace_of(ctx, branch)
     ignore_workspaces(ctx)
@@ -122,6 +125,9 @@ def hand_spec(ctx, n, resume=False):
     bundle's failed build."""
     host = drain_dispatch.ensure_host(ctx)
     if not resume:
+        # the spec-run and box caps hold as for a dispatched spec run (#2152)
+        while drain_dispatch.await_slot(ctx, spec=n) == drain_dispatch.AT_CAP_EXIT:
+            drain_shell.say(f"waiting: #{n} no spec-run slot yet")
         prepare_spec(ctx, n)
     try:
         drain_dispatch.prompt(ctx, host, spec_brief(n, resume))
@@ -133,17 +139,37 @@ def hand_spec(ctx, n, resume=False):
 
 def restart_text(ctx, anchor):
     """What a host session started again is told about a plain bundle: its run file, where its
-    worker is listed, and the prompt the worker first had."""
+    worker is listed, and how to start a worker that died with the old session again: in the
+    dead worker's kept worktree, which holds the branch `implement-<anchor>` and its commits,
+    since a new isolation worktree could not check that branch out (git refuses a branch
+    another worktree holds). A first prompt that was not kept, or a clump that cannot be read,
+    is said in the text, never left out."""
+    branch = drain_claims.branch_of(anchor, drain_config.TICKET)
+    missing = "its run file has no clump for it"
     try:
         first = drain_dispatch.prompt_file(ctx, anchor).read_text()
-    except OSError:
-        first = ""
-    again = (
-        f" A worker that does not answer died with the old session, and its kept workspace holds its "
-        f"commits: start it again exactly as this was handed to the host before:\n<<<\n{first}\n>>>"
-        if first
-        else ""
-    )
+    except OSError as exc:
+        first, missing = "", f"its first prompt was not kept ({one_line(exc, 100)})"
+    try:
+        worker = drain_claims.subagent_clump(ctx, branch)
+    except runfile.RunFileError as exc:
+        worker, missing = None, f"its run file cannot be read ({one_line(exc, 100)})"
+    if first and worker:
+        tree = worker[1]["workspace"]
+        again = (
+            " A worker that does not answer died with the old session. Start it again with one Agent "
+            "call, run_in_background true and NO isolation, its prompt this line followed by the "
+            f"prompt below: `Your workspace is {tree}, already on {branch} with the last worker's "
+            "commits: cd there and work only there, and skip your brief's step that creates the "
+            "branch.` Then run `python3 ~/.agents/skills/implement-spec/runfile.py clump "
+            f"{drain_dispatch.run_id(anchor)} --tickets {','.join(map(str, worker[1]['tickets']))} "
+            f"--agent <new agent id> --workspace {tree}`. The prompt:\n<<<\n{first}\n>>>"
+        )
+    else:
+        again = (
+            f" A worker that does not answer died with the old session, and {missing}: say so in "
+            "one line and end your turn, starting nothing."
+        )
     return (
         "Unattended drain host, started again: the session that held this bundle's worker was lost. "
         f"Run `python3 ~/.agents/skills/implement-spec/runfile.py resume --repo {ctx.root}` to list "

@@ -72,15 +72,9 @@ def slice_names(agent_id):
     when none is found and some run file could not be read, since the clump
     may be in that one."""
     names, unread = [], None
-    for path in sorted(Path(runfile.cache_root(runfile.env_root())).glob("*.json")):
-        try:
-            data = json.loads(path.read_text())
-            # The cache also holds lists and other records beside run files.
-            if not (isinstance(data, dict) and "clumps" in data):
-                continue
-            run = runfile.load(path.stem, runfile.env_root())
-        except (OSError, ValueError, runfile.RunFileError) as exc:
-            unread = exc
+    for _, run, error in runfile.run_files(runfile.env_root()):
+        if error is not None:
+            unread = error
             continue
         for clump in run["clumps"]:
             if clump["agent"] == agent_id:

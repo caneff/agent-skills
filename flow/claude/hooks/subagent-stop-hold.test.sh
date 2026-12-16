@@ -46,7 +46,7 @@ expect_pass "a stop already continued by a hook goes through"
 
 fresh_home '{"pr_up":950}'
 run ag1 "done"
-expect_pass "a PR up goes through"
+expect_pass "a clump with a PR recorded goes through"
 
 fresh_home '{"job":{"state":"running","cores":8}}'
 run ag1 "waiting"
@@ -55,6 +55,10 @@ expect_pass "a live job goes through"
 fresh_home '{}'
 run ag1 $'Blocked.\nShould I rename the flag?'
 expect_pass "a question in the last message goes through"
+
+fresh_home '{}'
+run ag1 "#2907 is blocked: the seam needs a herdr that is down"
+expect_pass "a one-line stop saying what blocks it goes through"
 
 fresh_home '{"landed":"abc123"}'
 run ag1 "done"
@@ -85,5 +89,43 @@ run ag1 $'PR up: https://x/pull/1\nSeam run at: 0123'
 expect_pass "a PR up with Seam run at goes through"
 run ag1 $'PR up: https://x/pull/1\nSeam deferred at: 0123 | x'
 expect_pass "a PR up with Seam deferred at goes through"
+
+# The live path (#2583, review C1): the run file only as `runfile.py start` and
+# `clump` leave it, and the literal pr.md "PR up" block. Nothing has recorded
+# a PR when the worker stops, so the stop goes through on the report itself,
+# and the hook records the PR on the clump for cleanup to read.
+runfile="$here/../../../implement-spec/runfile.py"
+live_home() { # live_home [AGENTS.md text] -> HOME and a checkout /repo with clump #2907 of run plain-2907, agent ag1
+  n=$((n + 1)); home="$tmp/home$n"; repo="$tmp/repo$n"
+  mkdir -p "$home" "$repo"
+  git -C "$repo" init -q
+  [ -n "${1:-}" ] && printf '%s\n' "$1" > "$repo/AGENTS.md"
+  HOME="$home" env -u SPEC_RUN_CACHE_DIR python3 "$runfile" start plain-2907 --repo "$repo" >/dev/null &&
+  HOME="$home" env -u SPEC_RUN_CACHE_DIR python3 "$runfile" clump plain-2907 --tickets 2907 \
+    --workspace "$repo/.claude/worktrees/agent-ag1" --agent ag1 >/dev/null
+}
+recorded_pr() { jq -r '.clumps[0].pr_up' "$home/.cache/spec-run/plain-2907.json"; }
+report=$'PR up: https://github.com/caneff/agent-skills/pull/950\nLast reviewed sha: abc\nCLEAN observed at: abc\nSeam run at: 0123\nController: you dispatched me; merge this PR, then run:\n  cd /r && merge-cleanup --repo /r implement-2907'
+
+live_home
+run ag1 "$report"
+expect_pass "a complete PR up from a clump as runfile.py leaves it goes through"
+[ "$(recorded_pr)" = 950 ] && pass "the PR the report names is recorded on the clump" \
+  || { out=$(recorded_pr); fail "pr_up not recorded"; }
+
+live_home
+run ag1 $'PR up: https://x/pull/951\nLast reviewed sha: n/a — slice of spec-2583, no review wave'
+[ "$rc" = 0 ] && [[ "$(jq -r .reason <<<"$out" 2>/dev/null)" == *"Seam run at"* ]] \
+  && pass "a slice PR up with no seam line, CI not declared, is held" || fail "slice without CI — want a seam hold"
+
+live_home $'## End-to-end seam\n\n- **Seam**: `bash t.sh`\n- **CI**: runs the seam on PRs into spec-<p>'
+run ag1 $'PR up: https://x/pull/951\nLast reviewed sha: n/a — slice of spec-2583, no review wave'
+expect_pass "a slice PR up with no seam line in a repo whose CI runs the seam goes through"
+[ "$(recorded_pr)" = 951 ] && pass "that slice's PR is recorded" || { out=$(recorded_pr); fail "slice pr_up not recorded"; }
+
+# The wiring (#2583, review C9): settings.json runs this hook on SubagentStop.
+out=$(jq -r '.hooks.SubagentStop[].hooks[].command' "$here/../settings.json" 2>&1); rc=$?
+[[ "$out" == *"/flow/claude/hooks/subagent-stop-hold.sh" ]] \
+  && pass "settings.json wires the hook to SubagentStop" || fail "SubagentStop does not run subagent-stop-hold.sh"
 
 exit "$fails"

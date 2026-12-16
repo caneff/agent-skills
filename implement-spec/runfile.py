@@ -72,6 +72,7 @@ from run_store import (
     load,
     locked,
     path,
+    run_files,
     save,
     target_repo,
 )
@@ -100,6 +101,7 @@ __all__ = [
     "render",
     "render_resume",
     "resume",
+    "run_files",
     "settled",
     "start",
     "target_repo",
@@ -179,13 +181,10 @@ def session_workers(repo, root=None):
     `repo`, plain and slice, as `(run_id, clump)` pairs, plus the run files
     that could not be read: a run file this code refuses is reported, never
     skipped, because a skipped one reads as a worker that is not there."""
-    base = Path(cache_root(root))
     workers, unreadable = [], []
-    for target in sorted(base.glob("*.json")) if base.is_dir() else []:
-        try:
-            run = load(target.stem, root)
-        except RunFileError as exc:
-            unreadable.append(f"{target.name}: {exc}")
+    for target, run, error in run_files(root):
+        if error is not None:
+            unreadable.append(f"{target.name}: {error}")
             continue
         if run.get("repo") != repo:
             continue
@@ -465,9 +464,18 @@ def main(argv):
         elif args.command == "show":
             print(render(load(args.run_id, root)))
         elif args.command == "resume" and args.run_id is None:
+            if args.live or args.controller:
+                raise RunFileError(
+                    "resume with no run id lists the session's workers: --live and "
+                    "--controller take a run id"
+                )
             repo = checkout_top(args.repo or ".")
             print(render_session_workers(*session_workers(repo, root)))
         elif args.command == "resume":
+            if args.repo:
+                raise RunFileError(
+                    "resume <run-id> reads that run's own target: --repo takes no run id"
+                )
             live = args.live.replace(",", " ").split()
             print(render_resume(resume(args.run_id, live, args.controller, root)))
     except RunFileError as exc:

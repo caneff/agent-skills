@@ -1,6 +1,5 @@
 """The bundle chooser and the dispatch of a worker. The contract: `drain/CONTRACT.md`."""
 
-import contextlib
 import json
 import os
 import re
@@ -24,13 +23,18 @@ def agent_name(ctx, lead, kind):
     directory name cut to fit 32 characters with `-<lead>` (`-spec-<lead>` for a
     spec run), as that command does (`implement_dispatch/caps.rs`)."""
     suffix = f"-spec-{lead}" if kind == drain_config.SPEC else f"-{lead}"
+    return suffixed(ctx, suffix)
+
+
+def suffixed(ctx, suffix):
+    """The checkout's directory name cut so that it and `suffix` fit 32 characters."""
     return Path(ctx.root).name[: 32 - len(suffix)] + suffix
 
 
 def host_name(ctx):
     """The herdr agent of the repo's one controller session, the host of every plain
     bundle's subagent worker (spec #2583)."""
-    return Path(ctx.root).name[: 32 - len("-host")] + "-host"
+    return suffixed(ctx, "-host")
 
 
 def run_id(anchor):
@@ -53,7 +57,7 @@ def agent_status(name):
     return info and info["agent_status"]
 
 
-def prompt(ctx, agent, text, wait="30000"):
+def prompt(ctx, agent, text):
     """Submit `text` to herdr agent `agent` and wait for it to start working or block."""
     code, out = drain_shell.run_group(
         [
@@ -68,7 +72,7 @@ def prompt(ctx, agent, text, wait="30000"):
             "--until",
             "blocked",
             "--timeout",
-            wait,
+            "30000",
         ],
         ctx.root,
         60,
@@ -383,10 +387,11 @@ def dispatch(ctx, bundle):
     Several numbers are one clump only when the caller says so (#1701)."""
     which = (["--clump"] if len(bundle) > 1 else []) + [str(n) for n in bundle]
     host = ensure_host(ctx)  # before the claim: a host that cannot start claims nothing
-    try:
-        runfile.start(run_id(bundle[0]), repo=ctx.root)
-    except runfile.RunFileError as exc:
-        if "already has a file" not in str(exc):  # a retried bundle reuses its run
+    root = runfile.env_root()
+    if not Path(runfile.path(run_id(bundle[0]), root)).exists():  # a retried bundle reuses its run
+        try:
+            runfile.start(run_id(bundle[0]), repo=ctx.root, root=root)
+        except runfile.RunFileError as exc:
             raise drain_errors.DrainStop(f"run file: {one_line(exc, 200)}") from None
     while True:
         out = subprocess.run(
@@ -423,8 +428,13 @@ def dispatch(ctx, bundle):
             f"implement-dispatch --subagent printed no worker prompt: {one_line(out.stdout, 200)}"
         )
     hand = host_prompt(ctx, bundle, model.group(1), text)
-    with contextlib.suppress(OSError):  # a restarted host is handed it again
+    try:  # a restarted host is handed it again
         prompt_file(ctx, bundle[0]).write_text(hand)
+    except OSError as exc:
+        drain_shell.say(
+            f"not kept: #{bundle[0]}'s host prompt ({one_line(exc, 150)}): a restarted host "
+            "cannot start its worker again"
+        )
     try:
         prompt(ctx, host, hand)
     except (
@@ -435,12 +445,14 @@ def dispatch(ctx, bundle):
         ) from None
 
 
-def await_slot(ctx):
-    """Block until `implement-dispatch` has room for a worker, or until its wait reaches its
-    own bound (exit `AT_CAP_EXIT`): the caller dispatches again either way, and a box still
-    full is said again."""
+def await_slot(ctx, spec=None):
+    """Block until `implement-dispatch` has room for a worker (a spec run's slot too when
+    `spec` is its number), or until its wait reaches its own bound: the exit, 0 or
+    `AT_CAP_EXIT`. The caller dispatches or waits again, and a box still full is said
+    again."""
     out = subprocess.run(
-        ["implement-dispatch", "--repo", ctx.root, "--await-slot"],
+        ["implement-dispatch", "--repo", ctx.root, "--await-slot"]
+        + (["--spec", str(spec)] if spec else []),
         capture_output=True,
         text=True,
     )
@@ -448,3 +460,4 @@ def await_slot(ctx):
         raise drain_errors.DrainStop(
             f"implement-dispatch --await-slot failed: {one_line(out.stderr or out.stdout, 250)}"
         )
+    return out.returncode

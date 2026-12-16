@@ -116,18 +116,13 @@ def nudge_text(reason, pr_up, kind):
     )
 
 
-def worker_text(reason, pr_up, kind):
-    """What a nudge says to the agent it prompts: the worker for a spec run, whose pane it is,
-    the host session for a plain bundle."""
-    text = nudge_text(reason, pr_up, kind)
-    return text if kind == drain_config.SPEC else drain_dispatch.via_host(text)
-
-
 def nudge(ctx, agent, branch, reason, kind):
     """Prompt the worker with why the first try failed and wait for it to start
     working, so the next look at it is not the idle it was in before the prompt."""
+    # a spec run is the pane prompted; a plain bundle's worker is the host session's subagent
+    text = nudge_text(reason, bool(drain_worker.open_pr(ctx, branch)), kind)
     prompt_agent(
-        ctx, agent, worker_text(reason, bool(drain_worker.open_pr(ctx, branch)), kind)
+        ctx, agent, text if kind == drain_config.SPEC else drain_dispatch.via_host(text)
     )
 
 
@@ -166,7 +161,7 @@ def chris_lines(ctx, branch, view):
         f"`! cd {root} && git pull --ff-only && python3 "
         "~/.agents/skills/implement/selector_check.py deploy --root . "
         f"--before {view['before']}` then "
-        f"`! cd {root} && merge-cleanup --repo {root} {branch}`"
+        f"`! {drain_merge.cleanup_line(ctx, branch)}`"
     )
 
 
@@ -426,6 +421,8 @@ def hand_to_chris(ctx, anchor, reason, kind, tries=()):
         + ("the" if kind == drain_config.SPEC else "a subagent of the")
         + " repo's host session's, which stays up: check it by hand"
     )
+    kept = drain_claims.kept_workspace(ctx, anchor, kind)
+    kept = Path(kept).name if kept and not kept.startswith("(") else branch
     for n in bundle:
         drain_shell.relabel(
             ctx, n, drain_config.HUMAN, also_remove=[drain_config.READY]
@@ -435,7 +432,7 @@ def hand_to_chris(ctx, anchor, reason, kind, tries=()):
             n,
             drain_config.status(
                 f"{drain_config.HANDED_NOTE} this ticket (bundle {drain_shell.refs(bundle)}). "
-                f"Last failure: {reason} The worktree {branch} is kept for inspection and {pane}; "
+                f"Last failure: {reason} The worktree {kept} is kept for inspection and {pane}; "
                 "drain skips this ticket until that worktree is removed."
                 + unread
                 + drain_tries.section(tries)

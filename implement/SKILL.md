@@ -152,8 +152,8 @@ worker is not listed, and a worker that was running when the session died
 continues from its last commit. Read the list from the run file, never the
 recalled conversation.
 
-**A controller named `drain` or `subagent` takes no message** (a plain ticket's worker is a `subagent` too, since #2905): before you send
-or
+**A controller named `drain` or `subagent` takes no message** (a plain
+ticket's worker is a `subagent` too, since #2905): before you send or
 launch anything, read
 [`references/controller-variants.md`](references/controller-variants.md) § Control
 ler variants, which replaces the send rules above.

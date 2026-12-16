@@ -56,9 +56,13 @@ order:
 The worker reports by returning, so end the turn; its return wakes you.
 Answers and findings follow the `subagent` paragraph of
 `controller-variants.md`, and the merge follows `merge.md`; a returned
-subagent's cleanup line carries `--unlock-agent <agent id>`. `drain` still
-starts a pane worker through plain `implement-dispatch`, whose report has a
-`send to (SendMessage):` line, never the `agent:` line's herdr name.
+subagent's cleanup line carries `--unlock-agent <agent id>`. Its "PR up"
+return is recorded on the clump by the `SubagentStop` hook
+(`flow/claude/hooks/subagent-stop-hold.py`), which is what lets
+`merge-cleanup` remove the worktree. `drain` hands its plain bundles to the
+repo's host session the same way (`drain/CONTRACT.md`). A pane dispatch, with
+neither flag, still prints a `send to (SendMessage):` line, never the
+`agent:` line's herdr name.
 On a `ready-for-human` ticket the report says "Chris merges"
 (`implement/SKILL.md` § The brief):
 the claim keeps that label alongside `in-progress`, so `merge.md` § The merge:

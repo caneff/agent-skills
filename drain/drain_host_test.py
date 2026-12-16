@@ -36,6 +36,7 @@ def test_a_lost_host_is_started_again_and_handed_the_run_file_and_the_bundle_con
     assert (
         "/implement 1 --tier heavy --controller subagent --run drain-1" in prompt[3]
     ), "a worker that died with the old session is started again from its first prompt"
+    assert "agent-a1, already on implement-1" in prompt[3], "in its kept worktree"
     assert len(starts(sb)) == 2, "the host was started, lost, and started again"
     assert (
         "restarted: the host session repo-host was gone with #1 unfinished" in r.stdout

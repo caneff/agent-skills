@@ -225,10 +225,14 @@ def host_status(ctx, agent, bundle):
     """A plain bundle's worker is a subagent of the repo's host session: its state is the run
     file's and its worktree's, never a pane's. `working` while a subagent clump of the bundle
     has live work in its worktree (`live_work`), so a quiet host tab is no failed build; else
-    the host session's own herdr status, `None` when it is gone."""
-    trees = subagent_trees(ctx)[0]
+    the host session's own herdr status, `None` when it is gone. A run file of this checkout
+    that cannot be read is a look that errors (`DrainError`), never no live work: the wait
+    tries it again and ends after `LOOK_ERRORS` in a row."""
+    trees, _, unread = subagent_trees(ctx)
     if any(live_work(t, subagent=True) for n in bundle for t in trees.get(n, ())):
         return "working"
+    if unread:
+        raise drain_errors.DrainError(f"a run file cannot be read: {unread}")
     return drain_dispatch.agent_status(agent)
 
 

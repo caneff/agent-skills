@@ -173,6 +173,7 @@ class Sandbox:
             "CLEANUP_LOG": self.cleanup_log,
             "HERDR_LOG": self.herdr_log,
             "HERDR_REPO": self.repo,
+            "RUNFILE": str(Path(DRAIN).parent.parent / "implement-spec" / "runfile.py"),
             "SEAM_LOG": self.seam_log,
             "CHOOSER_LOG": self.chooser_log,
             "JUDGE_LOG": str(Path(self.tmp, "judge.log")),
