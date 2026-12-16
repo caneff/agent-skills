@@ -174,6 +174,47 @@ def resume(run_id, live_agents, controller=None, root=None):
     return reconcile(run, live_agents)
 
 
+def session_workers(repo, root=None):
+    """Every unsettled subagent worker of every run file whose target is
+    `repo`, plain and slice, as `(run_id, clump)` pairs, plus the run files
+    that could not be read: a run file this code refuses is reported, never
+    skipped, because a skipped one reads as a worker that is not there."""
+    base = Path(cache_root(root))
+    workers, unreadable = [], []
+    for target in sorted(base.glob("*.json")) if base.is_dir() else []:
+        try:
+            run = load(target.stem, root)
+        except RunFileError as exc:
+            unreadable.append(f"{target.name}: {exc}")
+            continue
+        if run.get("repo") != repo:
+            continue
+        workers.extend(
+            (run["run_id"], entry)
+            for entry in run["clumps"]
+            if entry["kind"] == SUBAGENT and not settled(entry)
+        )
+    return workers, unreadable
+
+
+def render_session_workers(workers, unreadable):
+    """The session's workers as a resumed controller reads them: one line per
+    worker with its agent id, tickets, state and run, under the line that says
+    how to wake them. An empty list says so, so silence is never the answer."""
+    if not workers:
+        lines = ["no unsettled subagent workers in this repo's run files"]
+    else:
+        lines = ["resume by `SendMessage` to the agent id:"]
+        lines.extend(
+            f"  subagent   {entry['agent']}  {tickets_of(entry)}  in flight  "
+            f"{render_job(entry.get('job'))}  {render_pr_up(entry.get('pr_up'))}  "
+            f"run {run_id}  {entry['workspace']}"
+            for run_id, entry in workers
+        )
+    lines.extend(f"unreadable   {line}" for line in unreadable)
+    return "\n".join(lines)
+
+
 def render(run):
     """The run as the controller reads it back: one header line, one line per
     clump, landings marked with their sha and closes with their reason."""
@@ -372,7 +413,14 @@ def main(argv):
     out.add_argument("run_id")
 
     back = subs.add_parser("resume", help="reconcile against the live agents")
-    back.add_argument("run_id")
+    back.add_argument(
+        "run_id",
+        nargs="?",
+        help="omit to list this repo's unsettled subagent workers in every run file",
+    )
+    back.add_argument(
+        "--repo", help="with no run id: the checkout to list (default: the cwd's)"
+    )
     back.add_argument(
         "--live", default="", help="comma-separated herdr agent names that are alive"
     )
@@ -416,6 +464,9 @@ def main(argv):
             print(render(hold(args.run_id, args.ticket, args.reason, root)))
         elif args.command == "show":
             print(render(load(args.run_id, root)))
+        elif args.command == "resume" and args.run_id is None:
+            repo = checkout_top(args.repo or ".")
+            print(render_session_workers(*session_workers(repo, root)))
         elif args.command == "resume":
             live = args.live.replace(",", " ").split()
             print(render_resume(resume(args.run_id, live, args.controller, root)))
