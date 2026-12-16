@@ -113,7 +113,7 @@ SIBLINGS = {
             "station-picker.mjs",
             "focus-hand-back.mjs",
         ],
-        "exclude": ["*.e2e.stub.user.js", "*.test.mjs"],
+        "exclude": ["*.e2e.stub.user.js"],
     },
     "sudokumaker-custom-constraints": {
         "what": "the examples: one directory each under examples/, all held to one layout",
