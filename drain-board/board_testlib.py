@@ -1,6 +1,8 @@
 """What the board suites share to talk to a running board: its state once the counts
 are in, its event stream, and the token its page carries."""
 
+# test-only: the drain board suites' shared helpers
+
 import json
 import re
 import socket

@@ -273,17 +273,13 @@ worker: <state> <branch>[  until <UTC> (<limit>)]
 `<branch>` is the bundle's worker branch (`implement-<n>` or `spec-<n>`). `<UTC>` is an absolute
 time, `YYYY-MM-DDTHH:MM:SSZ`; `until` appears only where a deadline applies, after two spaces.
 
-- `step:` is written once on entering a step, and a step drain never reaches writes nothing. The
-  steps, with the deadline each carries: `choose` (`chooser limit`), `build` (`wall clock`, once
-  per wait on the worker), `PR checks` (`checks limit`), `seam` (`wall clock`), `live gate`,
-  `merge`, `deploy` (`deploy limit`, written only when the repo declares a deploy), `cleanup`.
-  `live gate` is written only when the seam command's own output has a line starting `live gate`:
-  drain looks at that output every second while the run runs and writes the line once, the first
-  time it sees one, and a run whose output has no such line is `seam` only.
-- `worker:` is written when the worker's state or its limit changes as drain looks at it, never
-  for a repeated look at an unchanged one: an idle worker still idle after its nudge gets a new
-  `idle` line with its new deadline. The states: `working` (`wall clock`; also an idle worker with live
-  work in its workspace), `idle` and `blocked` (`idle grace, then nudge` for an idle worker not
-  yet prompted, `idle grace, then hand over` for a blocked or already-prompted one) and `PR up`
-  (no deadline). The `build` wait writes them, so each wait on a worker starts again from no
-  state said.
+- `step:` is written on entering a step; a step never reached writes nothing. Steps and
+  deadlines: `choose` (`chooser limit`), `build` (`wall clock`, per wait on the worker),
+  `PR checks` (`checks limit`), `seam` (`wall clock`), `live gate`, `merge`, `deploy`
+  (`deploy limit`, only when the repo declares one), `cleanup`. `live gate` is written once,
+  within a second of the seam command's own output first having a line starting `live gate`.
+- `worker:` is written when the worker's state or limit changes, never for a look at an
+  unchanged one. States: `working` (`wall clock`; also an idle worker with live work in its
+  workspace), `idle` and `blocked` (`idle grace, then nudge` for an idle worker not yet
+  prompted, `idle grace, then hand over` for a blocked or already-prompted one) and `PR up`
+  (no deadline). Each wait on a worker starts from no state said.
