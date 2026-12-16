@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Skipping the git hooks.
-# (git-guard-destroyers-lib.sh).
+# Skipping the git hooks is refused (git-guard-destroyers-lib.sh, which asks
+# footgun_hook_bypass.py).
 # Run: bash flow/claude/hooks/git-guard-hook-bypass.test.sh
 set -uo pipefail
 # shellcheck source=git-guard-testlib.sh
@@ -57,7 +57,7 @@ run "bypass: -n after a long option that takes it allowed" 0 "git commit --messa
 run "bypass: an ordinary alias allowed" 0 "git config alias.st 'status -sb'"
 # core.hooksPath is read on every verb that runs a hook (#2857), and `-c` also
 # with its value attached.
-for cmd in "merge topic" "pull" "rebase main" "am p.mbox" "cherry-pick abc" "revert HEAD" \
+for cmd in "restore f" "bisect start HEAD HEAD~1" "submodule update" "merge topic" "pull" "rebase main" "am p.mbox" "cherry-pick abc" "revert HEAD" \
     "checkout -b x" "switch x" "clone u d" "worktree add ../w" "gc --auto" "send-email p" "p4 submit"; do
   run "bypass: -c core.hooksPath on '$cmd' blocked" 2 "git -c core.hooksPath=/dev/null $cmd" "$bypass"
 done
@@ -66,8 +66,15 @@ run "bypass: attached -c core.hooksPath blocked" 2 "git -ccore.hooksPath=/dev/nu
 run "bypass: attached -c alias blocked" 2 "git -calias.x='commit --no-verify' x" "$bypass"
 run "bypass: merge --no-verify names the alternatives" 2 "git merge --no-verify topic" "git merge --no-commit"
 run "bypass: merge hooksPath names the alternatives" 2 "git -c core.hooksPath=/dev/null merge topic" "git merge --no-edit"
+# An override reaches an alias's expansion, so the alias is judged with it.
+run "bypass: override carried into an alias" 2 "git -c core.hooksPath=/dev/null -c alias.m=merge m topic" "$bypass"
+run "bypass: override carried into a shell alias" 2 "git -c core.hooksPath=/dev/null -c 'alias.m=!git merge topic' m" "$bypass"
+run "bypass: exported override carried into an alias" 2 "export GIT_CONFIG_PARAMETERS=\"'core.hooksPath=/dev/null'\"; git -c alias.ci=commit ci -m x" "$bypass"
+run "bypass: override with a read alias allowed" 0 "git -c core.hooksPath=/dev/null -c alias.l=log l"
+RUN_FORBID="git merge --no-commit" run "bypass: a commit refusal leaves the merge advice out" 2 "git commit --no-verify -m x" "$bypass"
+run "bypass: exported override names the merge alternatives" 2 "export GIT_CONFIG_PARAMETERS=\"'core.hooksPath=/dev/null'\"; git merge topic" "git merge --no-commit"
 run "bypass: merge --no-commit allowed" 0 "git merge --no-commit topic"
-run "bypass: another -c setting allowed" 0 "git -c user.email=x@y.invalid log"
+run "bypass: another -c setting on commit allowed" 0 "git -c user.name=x commit -m y"
 run "bypass: -c core.hooksPath on a read allowed" 0 "git -c core.hooksPath=/dev/null log -1"
 run "bypass: -c core.hooksPath on worktree list allowed" 0 "git -c core.hooksPath=/dev/null worktree list"
 

@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# `git stash` in a linked worktree.
-# (git-guard-destroyers-lib.sh).
+# `git stash` in a linked worktree is refused (git-guard-destroyers-lib.sh).
 # Run: bash flow/claude/hooks/git-guard-stash.test.sh
 set -uo pipefail
 # shellcheck source=git-guard-testlib.sh

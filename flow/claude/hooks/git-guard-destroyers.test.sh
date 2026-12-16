@@ -231,8 +231,7 @@ reads_clean_force() { git -C "$pr/w" clean "$1" >/dev/null 2>&1; [ ! -e "$pr/w/u
 reads_clean_dry() { git -C "$pr/w" clean -f "$1" >/dev/null 2>&1 && [ -e "$pr/w/untracked" ]; }
 reads_branch_delete() { git -C "$pr/w" branch "$1" -f side >/dev/null 2>&1; gone; }
 reads_branch_force() { git -C "$pr/w" branch -d "$1" side >/dev/null 2>&1; gone; }
-reads_push_force() { git -C "$pr/w" push -q "$1" origin main >/dev/null 2>&1; forced; }
-reads_push_lease() { git -C "$pr/w" push -q "$1" origin main >/dev/null 2>&1; forced; }
+reads_push() { git -C "$pr/w" push -q "$1" origin main >/dev/null 2>&1; forced; }
 # prefixes <option> <oracle> <verdict when git reads it> <when git refuses it>
 # <command, %s for the prefix> [<refused prefixes the guard blocks anyway>]
 prefixes() {
@@ -255,9 +254,9 @@ prefixes --force reads_clean_force 2 0 "git clean %s"
 prefixes --dry-run reads_clean_dry 0 2 "git clean %s -f"
 prefixes --delete reads_branch_delete 2 0 "git branch %s -f side"
 prefixes --force reads_branch_force 2 0 "git branch -d %s side" "--f --fo --for"
-prefixes --force reads_push_force 2 0 "git push %s origin main"
+prefixes --force reads_push 2 0 "git push %s origin main"
 # `+main` forces by itself, so only a prefix git reads as a lease is allowed.
 # `--force` alone is the bare force, which the push lines above cover.
-prefixes --force-with-lease reads_push_lease 0 2 "git push %s origin +main" "--force"
+prefixes --force-with-lease reads_push 0 2 "git push %s origin +main" "--force"
 
 finish
