@@ -167,6 +167,17 @@ def ensure_host(ctx):
     return name
 
 
+def via_host(text):
+    """`text`, written to a worker, put to the host session that holds it (spec #2583): a
+    plain bundle's worker is a subagent, reached by `SendMessage` to its agent id."""
+    return (
+        "Unattended drain host: the bundle's worker is a subagent of yours, and it is not "
+        "done. Run `python3 ~/.agents/skills/implement-spec/runfile.py resume` to list your "
+        "unsettled workers with their agent ids, `SendMessage` each one this text, then end "
+        f"your turn: {text}"
+    )
+
+
 def host_prompt(ctx, bundle, model, worker_prompt):
     """What the host session is handed for a bundle: the dispatcher's steps 3 and 4
     (`implement/references/dispatch.md`), which `implement-dispatch --subagent` leaves to the

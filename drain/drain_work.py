@@ -37,21 +37,10 @@ def resume(ctx, agent, spec=None):
         f"Unattended drain, no controller: you are idle with no {missing}. "
         f"{FINISH[kind]}. {NO_PR_STEP} Send no messages."
     )
-    prompt_agent(ctx, agent, text if spec else via_host(text))
+    prompt_agent(ctx, agent, text if spec else drain_dispatch.via_host(text))
     drain_shell.say(
         f"resumed: {agent} was idle with no {missing}; sent it one prompt and "
         "restarted the idle grace"
-    )
-
-
-def via_host(text):
-    """`text`, written to a worker, put to the host session that holds it (spec #2583): a
-    plain bundle's worker is a subagent, reached by `SendMessage` to its agent id."""
-    return (
-        "Unattended drain host: the bundle's worker is a subagent of yours, and it is not "
-        "done. Run `python3 ~/.agents/skills/implement-spec/runfile.py resume` to list your "
-        "unsettled workers with their agent ids, `SendMessage` each one this text, then end "
-        f"your turn: {text}"
     )
 
 
@@ -130,7 +119,7 @@ def worker_text(reason, pr_up, kind):
     """What a nudge says to the agent it prompts: the worker for a spec run, whose pane it is,
     the host session for a plain bundle."""
     text = nudge_text(reason, pr_up, kind)
-    return text if kind == drain_config.SPEC else via_host(text)
+    return text if kind == drain_config.SPEC else drain_dispatch.via_host(text)
 
 
 def nudge(ctx, agent, branch, reason, kind):

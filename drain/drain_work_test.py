@@ -98,12 +98,12 @@ def test_a_plain_worker_idle_with_no_pr_is_prompted_and_not_handed_off_yet_2151(
     d, ctx, monkeypatch
 ):
     rig = ResumeRig(d, ctx, monkeypatch, pr_at=5)
-    assert drain_worker.wait_for_worker(ctx, "implement-1", "repo-1", [1]) == "pr"
+    assert drain_worker.wait_for_worker(ctx, "implement-1", "repo-host", [1]) == "pr"
     assert len(rig.prompts) == 1
-    assert rig.prompts[0][:4] == ["herdr", "agent", "prompt", "repo-1"]
+    assert rig.prompts[0][:4] == ["herdr", "agent", "prompt", "repo-host"]
     assert "Finish /implement" in rig.prompts[0][4]
     assert "integration PR" not in rig.prompts[0][4]
-    assert [t for t in rig.said if t.startswith("resumed: repo-1 ")], rig.said
+    assert [t for t in rig.said if t.startswith("resumed: repo-host ")], rig.said
 
 
 def test_a_plain_worker_idle_again_after_the_resume_is_a_failed_build_2151(
@@ -111,7 +111,7 @@ def test_a_plain_worker_idle_again_after_the_resume_is_a_failed_build_2151(
 ):
     rig = ResumeRig(d, ctx, monkeypatch)
     with pytest.raises(drain_errors.IdleAfterResume) as caught:
-        drain_worker.wait_for_worker(ctx, "implement-1", "repo-1", [1])
+        drain_worker.wait_for_worker(ctx, "implement-1", "repo-host", [1])
     assert len(rig.prompts) == 1
     assert "drain's one resume prompt did not help" in str(caught.value)
     assert rig.clock.tick >= 6, "two full graces, not one"
@@ -122,7 +122,7 @@ def test_a_plain_worker_idle_beside_a_live_job_is_not_resumed_2151(d, ctx, monke
     monkeypatch.setattr(
         drain_worker, "live_job", lambda ws: "sweep-1" if rig.clock.tick < 6 else None
     )
-    assert drain_worker.wait_for_worker(ctx, "implement-1", "repo-1", [1]) == "pr"
+    assert drain_worker.wait_for_worker(ctx, "implement-1", "repo-host", [1]) == "pr"
     assert rig.prompts == []
 
 

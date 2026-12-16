@@ -75,9 +75,7 @@ def test_a_spec_run_idle_with_no_pr_whose_open_slices_are_all_blocked_is_waiting
     assert "in-progress" in sb.labels(1) and "ready-for-human" not in sb.labels(1)
     assert sb.handed_comment(1) == []
     assert Path(sb.repo, ".claude", "worktrees", "spec-1").is_dir()
-    assert not [c for c in sb.herdr_calls() if c[:2] == ["agent", "prompt"]], (
-        "a spec run waiting on a blocker is not prompted to finish"
-    )
+    assert not sb.prompts(), "a spec run waiting on a blocker is not prompted to finish"
 
 
 def test_a_spec_run_with_a_ready_slice_left_is_still_a_failed_build_2317(sb):
