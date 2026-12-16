@@ -17,7 +17,7 @@ import drain_config
 import drain_errors
 import scratch_run
 import shellcmd
-import tracker
+import tracker_core
 
 
 def refs(tickets):
@@ -34,10 +34,11 @@ def git(args, cwd, ok=(0,)):
 
 
 def labels_of(issue):
-    """The label names of a REST or `gh issue view` issue, the one parser (`tracker.labels`)."""
+    """The label names of a REST or `gh issue view` issue, the one parser
+    (`tracker_core.labels`)."""
     try:
-        return tracker.labels(issue)
-    except tracker.TrackerError as exc:
+        return tracker_core.labels(issue)
+    except tracker_core.TrackerError as exc:
         raise drain_errors.DrainError(str(exc)) from exc
 
 
@@ -45,7 +46,7 @@ def asked(call, *args):
     """`call(*args)`, a call on `ctx.tracker`; a tracker that cannot answer is a `DrainError`."""
     try:
         return call(*args)
-    except tracker.TrackerError as exc:
+    except tracker_core.TrackerError as exc:
         raise drain_errors.DrainError(str(exc)) from None
 
 

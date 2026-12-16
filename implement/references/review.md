@@ -19,12 +19,20 @@ round follows steps 2–3 below keyed on the spec number:
    subagents and return to you. Nothing is fixed until every reviewer you
    started has finished.
 
-   `render-brief.py --spec` is passed the rendered ticket: body plus quoted
-   comments, every ticket of a clump, rendered as in
-   `implement/SKILL.md` § The brief. Write it
-   with your file-write tool to its own file under `.scratch/`.
+   **Launch it in one call**, from the workspace, after committing:
 
-   Pass the reviewers every ruled or other-ticket item as settled
+   ```
+   python3 ~/.agents/skills/multi-axis-code-review/review_launch.py --ticket <n> [--ticket <m>]
+   ```
+
+   It runs the usage gate, fetches and captures the diff, reads every ticket
+   named with its comments (the render of `implement/SKILL.md` § The brief),
+   renders the three briefs and prints the three `Agent` prompts, each passed
+   unedited. Do none of those steps by hand. Exit 20 is a capped axis: spawn
+   none and stop the lane as `multi-axis-code-review/SKILL.md` § 4 says. Exit 1
+   names what failed: fix it and run it again.
+
+   Pass every ruled or other-ticket item as `--ruling "<text>"`
    (`multi-axis-code-review/SKILL.md` § 4's Settled decisions). A choice you
    made yourself goes as `--choice` and a check you ran as `--claim`, never as
    settled (`multi-axis-code-review/SKILL.md` § 4's *A "Settled decisions"
@@ -81,16 +89,25 @@ round follows steps 2–3 below keyed on the spec number:
 
    Write the file even when every reviewer found nothing: it is then empty,
    and its absence is not a clean review. One line per finding id; a changed
-   disposition rewrites its line. Then bring the branch up to current
-   `origin/<default>` with `git fetch origin && git merge --no-edit
-   origin/<default>` (a merge, not a rebase: a rebase rewrites the shas the
-   `fixed` dispositions name), and run what
-   `python3 ~/.agents/skills/implement/selector_check.py command --root .`
-   prints: the repo's per-change command, its `AGENTS.md` § End-to-end seam's
-   `**Narrowed**` command, else its `**Seam**` (#1593). Green is the exit,
-   red is fixed and rerun, and exit 75 is a deferral, not red (the end of this
-   step). A non-zero exit of the resolver names what the section lacks: send
-   it to the controller and run nothing on a guess. When, per the repo's
+   disposition rewrites its line. Then commit, and run the seam in one call:
+
+   ```
+   job-run --name seam-<n> -- python3 ~/.agents/skills/implement/revalidate.py --cores <k> [--run <run-id> --clump <n>]
+   ```
+
+   with `run_in_background: true`. Keep `job-run` on the line yourself: the
+   script does not start it. It fetches, merges `origin/<default>` (a merge, not
+   a rebase: a rebase rewrites the shas the `fixed` dispositions name), and
+   runs what `selector_check.py command` prints: the repo's per-change command,
+   the `**Narrowed**` command of its `AGENTS.md` § End-to-end seam, else its
+   `**Seam**` (#1593). Its last line is the verdict: `Seam run at: <sha>`,
+   `Seam deferred at: <sha> | <line>` (exit 75, not red: the end of this step),
+   or red, which you fix, commit and run again with the same call. A merge
+   conflict is left in the tree: resolve it, commit, run it again. A resolver
+   refusal names what the section lacks: send it to the controller and run
+   nothing on a guess. A scope below is the same call with `--command
+   '<command>'`, an extra run with `--extra '<command>'`, which runs on HEAD as
+   it is, with no merge, so the seam's sha still names the tip. When, per the repo's
    `AGENTS.md` § End-to-end seam, the repo scopes the run for this kind of
    change, that scope governs instead of this default, and the default
    applies only when the section names none (Chris's ruling 2026-10-14,
@@ -110,11 +127,12 @@ round follows steps 2–3 below keyed on the spec number:
    run, just before "PR up"; the merger runs the same command again on the PR
    merged into current `<default>` before it merges
    (`merge-seam.md` § The seam at merge).
-   The run is a parallel job (`implement/SKILL.md` § Control): set
-   `TESTS_JOBS=<k>` on it and
-   declare `<k>` cores before you launch. `tests/all.sh` caps an unset
+   The run is a parallel job (`implement/SKILL.md` § Control): `--cores <k>`
+   sets `TESTS_JOBS=<k>`, and `--run <run-id> --clump <n>` (the brief's
+   `--run`) declares those `<k>` cores before the command starts and closes the
+   record after it. `tests/all.sh` caps an unset
    `TESTS_JOBS` in a linked worktree (#1808); a cap is not a declaration, and
-   the run file charges zero until you write the record.
+   the run file charges zero until the record is written.
    `fix-check.sh <n>` (and the pre-report gate that runs it) checks the
    rest mechanically: every finding id in the three findings sidecars has
    exactly one disposition, every `fixed` sha is a commit on

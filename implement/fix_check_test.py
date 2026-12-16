@@ -20,8 +20,9 @@ import time
 from pathlib import Path
 
 import fix_check
+import fix_check_findings
 import pytest
-import tracker
+import tracker_memory
 from fix_check_testlib import (  # noqa: F401 (fixtures are taken by name)
     CHECK,
     age,
@@ -281,7 +282,7 @@ def test_no_ticket_number_is_a_usage_error(world):
 
 
 def test_the_slice_prs_and_moved_state_read_through_the_tracker(monkeypatch):
-    t = tracker.MemoryTracker(
+    t = tracker_memory.MemoryTracker(
         [{"number": 77, "state": "closed", "labels": []}],
         prs=[{"number": 40, "url": "u", "head": "implement-5", "base": "spec-3"}],
     )
@@ -294,9 +295,11 @@ def test_the_slice_prs_and_moved_state_read_through_the_tracker(monkeypatch):
 def test_a_tracker_that_cannot_answer_is_unanswerable_never_an_empty_answer(
     monkeypatch,
 ):
-    t = tracker.MemoryTracker(broken={"open_prs": "gh down", "issue": "gh down"})
+    t = tracker_memory.MemoryTracker(broken={"open_prs": "gh down", "issue": "gh down"})
     monkeypatch.setattr(fix_check, "tracker", lambda: t)
-    with pytest.raises(fix_check.Unanswerable, match="gh down"):
+    with pytest.raises(fix_check_findings.Unanswerable, match="gh down"):
         fix_check.slice_prs(5)
-    with pytest.raises(fix_check.Unanswerable, match="`gh issue view 77` failed"):
+    with pytest.raises(
+        fix_check_findings.Unanswerable, match="`gh issue view 77` failed"
+    ):
         fix_check.moved_state(77)

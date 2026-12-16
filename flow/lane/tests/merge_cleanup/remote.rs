@@ -72,7 +72,7 @@ fn a_hung_remote_branch_lookup_is_killed_at_its_bound_and_fails_the_run() {
     assert!(start.elapsed() < std::time::Duration::from_secs(30), "took {:?}: {}", start.elapsed(), run.text());
     assert!(!run.ok, "a lookup that never answered must fail the run: {}", run.text());
     assert!(c.has_branch(&origin, "caneff/merged-one"), "nothing should have deleted the remote branch");
-    assert!(run.stderr.contains("ls-remote --exit-code --heads origin caneff/merged-one timed out after"), "{}", run.text());
+    assert!(run.stderr.contains("ls-remote --exit-code --heads origin refs/heads/caneff/merged-one timed out after"), "{}", run.text());
     assert!(run.stderr.contains("could not look up remote branch caneff/merged-one on origin"), "{}", run.text());
 }
 

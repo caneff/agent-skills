@@ -5,30 +5,23 @@ comments, issues and merges back (#1785, #1786, spec #1730).
 a test of a caller drives the real seam without faking a binary. A `gh` that cannot answer (it
 failed, timed out, printed nothing, or printed something that is not the shape asked for) raises
 `TrackerError`: never an empty answer, since an empty queue and an unreadable one are different
-facts. Issues are GitHub REST objects."""
+facts. Issues are GitHub REST objects. `TrackerError` and the other names both adapters share are
+`tracker_core`'s, and a caller imports them from there."""
 
 import json
 import re
 from urllib.parse import quote
 
 import shellcmd
-import tracker_core
 from tracker_core import (
     CLAIMED_LABEL,
-    BlockedByEdgeError,  # noqa: F401  (re-export)
     TrackerError,
     add_edges,
-    blocker_name,  # noqa: F401  (re-export)
     blocker_refs,
     edge_target,
-    is_foreign_blocker,  # noqa: F401  (re-export)
     read_text,
     with_blocked_by,
 )
-from tracker_memory import MemoryTracker  # noqa: F401
-
-# Bound, not imported: ruff reads `create_issue(..., labels)` as redefining an import (F811).
-labels = tracker_core.labels
 
 
 def gh_text(args, cwd=None):
@@ -339,8 +332,7 @@ class GhTracker:
         )
 
     def relabel(self, number, add, remove, unassign=None, assign=None):
-        """Add labels `add`, drop `remove`, unassign `unassign`, assign `assign`
-        (logins or `@me`): one `gh issue edit`."""
+        """One `gh issue edit`: labels `add`/`remove`, logins `assign`/`unassign`."""
         args = ["issue", "edit", str(number), "--repo", self.repo]
         for label in remove:
             args += ["--remove-label", label]
@@ -473,6 +465,16 @@ class GhTracker:
             )
             for e in files
         ]
+
+    def file_text(self, path, ref):
+        """The text of `path` as committed at `ref`; `None` when gh answers 404 for it."""
+        where = self._path(f"contents/{quote(path)}?ref={quote(ref, safe='')}")
+        try:
+            return self._run(["api", "-H", "Accept: application/vnd.github.raw", where])
+        except TrackerError as exc:
+            if not re.search(r"\(HTTP 404\)\s*$", str(exc)):
+                raise
+            return None
 
     def viewer_login(self):
         """The login `gh` is authenticated as."""

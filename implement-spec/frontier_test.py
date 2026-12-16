@@ -11,6 +11,8 @@ from pathlib import Path
 import frontier as F
 import pytest
 import tracker as T
+import tracker_core
+import tracker_memory
 from frontier_testlib import (
     EMPTY,
     gh_tracker,
@@ -392,7 +394,7 @@ def test_each_blocker_state_is_read_once_per_number():
         issue(2, body="## Blocked by\n\n- #7\n"),
     ]
 
-    class Counting(T.MemoryTracker):
+    class Counting(tracker_memory.MemoryTracker):
         def issues(self, label):
             return issues
 
@@ -440,7 +442,7 @@ def test_a_gh_call_that_answers_nothing_is_an_error_not_an_empty_queue():
     # native blockers", unblocking a ticket on a call that said nothing.
     quiet = T.GhTracker("owner/repo", run=lambda args: "")
     for call in (lambda: quiet.issues("l"), lambda: quiet.native_blockers(issue(2))):
-        with pytest.raises(T.TrackerError, match="pages"):
+        with pytest.raises(tracker_core.TrackerError, match="pages"):
             call()
 
 
@@ -471,7 +473,9 @@ def test_the_cli_reports_a_failed_gh_call_on_one_line():
     ids=["empty", "all-claimed"],
 )
 def test_an_empty_frontier_names_the_label_2485(monkeypatch, capsys, listing, why):
-    monkeypatch.setattr(T, "GhTracker", lambda repo: T.MemoryTracker(listing))
+    monkeypatch.setattr(
+        T, "GhTracker", lambda repo: tracker_memory.MemoryTracker(listing)
+    )
     assert F.main(["frontier.py", "owner/repo", "ready-for-agent"]) == 0
     said = capsys.readouterr().out
     assert "`ready-for-agent`" in said and why in said, said

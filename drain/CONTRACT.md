@@ -46,46 +46,9 @@ second nudge (#1710,
 resumed or nudged: it is handed over once the grace has passed. `drain` does no directory or closure
 grouping.
 
-A **spec parent** is a bundle of its own (#1477). The frontier's `spec` bucket holds the parents
-`implement-dispatch --spec` accepts (`ready-for-agent`, not claimed, not blocked), so only they
-anchor: a spec without the ready label, or one a session already runs, leaves its slices
-unbuilt, as a slice never is built as a lone ticket. `drain` hands it to the host session with
-no chooser, since the spec's slices are its bundle: it runs `implement-dispatch --spec <n>
---branch-only` (the integration branch), claims the spec under the claim lock, makes its
-`spec-<n>` workspace, and types the host session `/implement-spec <n> --slots 5 --controller
-"drain"`, after `implement-dispatch --await-slot --spec <n>` returns, so the spec-run and box
-caps hold as for a dispatched run (#2152). This is a stopgap (#2865, ruling 4). A spec with no
-unblocked slice on the frontier (none at all, or every one blocked, a blocker in another repo
-included) never anchors: it is a `passed over:` line naming its blocked slices and their
-blockers, since its run would open with nothing to build and end idle with no PR (#1974). So
-does a spec with any open slice labelled `ready-for-human` or `needs-info`, blocked or not and
-with or without `ready-for-agent` (`--anchor` on it included). A `ready-for-human` slice's PR
-needs Chris's merge and `drain` has no controller session to hand it to, so the run would idle
-and be handed to Chris as a failed build (#2006). A `needs-info` slice is never dispatched, so
-the run's integration PR would close it unbuilt (#2333). Either is a `passed over: #<spec> slice
-#<n> is <label>` line (`slices #<n>, #<m> are <label>` for several, the two labels joined by `;
-`). Waiting on Chris would hold the serial queue on a person. A spec with a blocked slice that
-waits on a slice of another spec, merged into that spec's `spec-<m>` branch and not yet on main,
-anchors only after spec #<m>:
-#<m> is anchored first when it is startable, else the spec is a `passed over:` line naming #<m>
-and its branch, since nothing else lands that blocker (#2166). When nothing else is startable, a
-`waiting:` line names each spec whose slices are ready but which `drain` cannot start. The spec
-run is the worker: the host session, workspace and branch `spec-<n>`, and it drives its slices
-itself (`implement-spec/SKILL.md`). Its stop is the integration PR up and the host session idle,
-and the wait differs in two ways: the half-hour idle grace does not run while a slice worker is
-`working` or idle beside live work in its workspace, the one resume also prompts each idle slice
-worker with no PR (#2350), the wall clock is twelve hours (`SPEC_WALL_CLOCK_SECONDS`), and the
-PR must close the spec and may close any number of its slices (a ticket whose parent is the
-spec), with no `--bundle-max` cap, since the spec's size is its own. A failed spec run is handed
-to Chris with the spec, its claimed slices and every pane of the slices closed; the host session
-stays up. A spec with one slice has no integration branch and no `spec-<n>` PR: its run lands
-the slice itself, and `drain` reports the spec as landed with no PR, its own PR check never
-having run. A spec run is waited on with the slices it claims, and a spec closed with no PR is
-recorded with them, each counted toward `--max`; a slice still claimed when its spec closes is a
-failed build, handed to Chris with its pane closed (#2302). `--anchor` on a spec that waits on
-an upstream spec is refused, and a wanted anchor whose dispatch exits 75 or is lost stops the
-drain rather than building another ticket (#2301). `--max` stops the loop after that many
-tickets (a bundle counts all of its tickets); `--once` stops after one bundle.
+A **spec parent** is a bundle of its own (#1477), handed to the host session as a spec run, and
+resumed after a drain that stopped mid-spec: [`SPEC.md`](SPEC.md). `--max` stops the loop after
+that many tickets (a bundle counts all of its tickets); `--once` stops after one bundle.
 
 A PR whose body does not call its door two-way (`pr_settle.door_refusal`, #2424)
 is not merged, except a slice PR into a spec's `spec-<p>` branch: the
@@ -94,48 +57,61 @@ integration PR carries the door (`implement-spec/references/finish.md` step 5,
 with that reason and the merge, deploy and cleanup lines, with no retry. Nothing failed,
 so it ends a run of failures, as a merge does.
 
-Then it checks (the PR is not draft, CLEAN once `implement/pr_settle.py` has waited out UNKNOWN
-and running checks (#1526), closes the anchor within the bundle cap, and the repo's per-change
-command passes on the PR merged into current main), squash-merges, runs `merge-cleanup` (which
-closes the worker's pane; for a plain bundle's subagent it first records the merged PR on the
-clump with `runfile.py pr-up`, or closes the clump when every ticket closed with no PR, since
-`merge-cleanup` refuses a subagent its run file shows working, and passes `--unlock-agent <agent
-id>` for the locked isolation worktree), and returns any ticket the worker claimed but the PR
-did not close to the queue. The per-change command is what `implement/selector_check.py command`
-reads from current main's `AGENTS.md` § End-to-end seam, never the merged tree's, so a PR that
-edits that section does not choose its own gate: its `Narrowed` command, else its `Seam`
-(#1597). It runs on every merge but one the worker's green run already covered: the PR body's
-`Seam run at: <sha>` line names the head, current main is in that head, and the seam section is
-unchanged and declares a command. That merge skips the run with a `seam rerun skipped:` comment
-on the PR, the lane's merge step's #1616 skip (#1949). A main that moved by the fetch before the
-merge is checked again. A run that happens has `TESTS_JOBS` at most `SEAM_JOBS`, and a repo that
-declares a `Narrowed` line gets that run's listing, or `not checked` with nothing run where the
-section names no command that only lists (#2240), as one `selector:` comment on the PR, posted
-before the command, as the lane's merge step does (#1593). Each run writes `<branch>-seam.log`
-in the log directory (an extra run, `<branch>-seam-extra-<i>.log`), over the last one. A failed
-run's log, `DEFER_EXIT` apart, is also copied beside it as `...-red-<k>.log`, the first `k` not
-taken (#2803); a `seam failed: log kept at <path>` progress line names the copy, and so does a
-failure reason that names a log. A run that exits non-zero, `DEFER_EXIT` apart, is compared with
-the same command on main (#2622, `main_red.py`), the extra runs' included: a red scenario on
-main must not read as the PR's break. main's run is current main plus one commit marking each
-path the PR changes as changed (the executable bit set, or one newline on a file that already
-has it), so a command narrowed by the diff selects there what it selected on the PR; a path the
-PR adds is not on main. A check that reads file modes or trailing blank lines can go red from
-the mark itself. The two outputs' `FAIL <name>` and `PASS <name>` lines split the PR's failures
-into `already red on main <sha>:`, `red only on the PR:` and `main's run did not report:` (main
-is red, and the name is on neither line). A main run that cannot be made, exits `DEFER_EXIT`,
-126 or 127, or exits non-zero with no `FAIL` or `PASS` line at all, reads `main not checked:`,
-never a pass and never a red main; the last of these says main may be red, since a gate that
-prints neither word (pytest's `FAILED`) lands there. An exit 0 is main passing, result lines or
-none. A second try reuses a run already made. The split is part of the failure's reason, and
-nothing about the gate changes: a red PR never merges. A section that declares no command merges
-nothing. No full seam runs in drain: the nightly backstop (`backstop/`) is the only full run. A
-section that names an **extra run** (#2211; `implement-spec/references/closing-ticket.md` words
-one) also gets one headless `claude -p` call saying which the PR's diff triggers, read from
-current main's section; a command the PR body's `Extra run at:` lines name is owed besides. Each
-one owed runs on the PR merged into main, after the per-change command or its skip, and is named
-in an `extra run passed:` comment, unless the skip covers it and the body's line vouches for it
-(`selector_check.py extra-ran`,
+Then it checks (the PR is not draft, CLEAN once `implement/pr_settle.py` has
+waited out UNKNOWN and running checks (#1526), bar those the base declares
+advisory (#2888), closes the anchor within the
+bundle cap, and the repo's per-change command passes on the PR merged into
+current main), squash-merges, runs `merge-cleanup` (which closes the worker's
+pane; for a plain bundle's subagent it first records the merged PR on the
+clump with `runfile.py pr-up`, or closes the clump when every ticket closed
+with no PR, since `merge-cleanup` refuses a subagent its run file shows
+working, and passes `--unlock-agent <agent id>` for the locked isolation
+worktree), and returns any ticket the worker claimed but the PR did not close to
+the queue. The per-change command is what `implement/selector_check.py
+command` reads from current main's `AGENTS.md` § End-to-end seam, never the
+merged tree's, so a PR that edits that section does not choose its own gate:
+its `Narrowed` command, else its `Seam` (#1597). It runs on every merge
+but one the worker's green run already covered: the PR body's `Seam run at:
+<sha>` line names the head, current main is in that head, and the seam
+section is unchanged and declares a command. That merge skips the run with a
+`seam rerun skipped:` comment on the PR, the lane's merge step's #1616 skip
+(#1949). A main that moved by the fetch before the merge is checked again. A
+run that happens has `TESTS_JOBS` at most `SEAM_JOBS`, and a repo that
+declares a `Narrowed` line gets that run's listing, or `not checked` with
+nothing run where the section names no command that only lists (#2240), as one
+`selector:` comment on the PR, posted before the command, as the lane's merge
+step does (#1593).
+Each run writes `<branch>-seam.log` in the log directory (an extra run,
+`<branch>-seam-extra-<i>.log`), over the last one. A failed run's log,
+`DEFER_EXIT` apart, is also copied beside it as `...-red-<k>.log`,
+the first `k` not taken (#2803); a `seam failed: log kept at <path>` progress
+line names the copy, and so does a failure reason that names a log.
+A run that exits non-zero, `DEFER_EXIT` apart, is compared with the same
+command on main (#2622, `main_red.py`), the extra runs' included: a red
+scenario on main must not read as the PR's break. main's run is current main
+plus one commit marking each path the PR changes as changed (the executable bit
+set, or one newline on a file that already has it), so a command narrowed by
+the diff selects there what it selected on the PR; a path the PR adds is not on
+main. A check that reads file modes or trailing blank lines can go red from the
+mark itself. The two outputs' `FAIL <name>` and `PASS <name>` lines split the
+PR's failures into `already red on main <sha>:`, `red only on the PR:` and
+`main's run did not report:` (main is red, and the name is on neither line). A
+main run that cannot be made, exits `DEFER_EXIT`, 126 or 127, or exits non-zero
+with no `FAIL` or `PASS` line at all, reads `main not checked:`, never a pass
+and never a red main; the last of these says main may be red, since a gate that
+prints neither word (pytest's `FAILED`) lands there. An exit 0 is main passing,
+result lines or none. A second try reuses a run already made. The split is part
+of the failure's reason, and nothing about the gate changes: a red PR never
+merges.
+A section that declares no command merges nothing. No full seam runs in
+drain: the nightly backstop (`backstop/`) is the only full run.
+A section that names an **extra run** (#2211;
+`implement-spec/references/closing-ticket.md` words one) also gets one headless
+`claude -p` call saying which the PR's diff triggers, read from current main's
+section; a command the PR body's `Extra run at:` lines name is owed besides.
+Each one owed runs on the PR merged into main, after the per-change command or
+its skip, and is named in an `extra run passed:` comment, unless the skip
+covers it and the body's line vouches for it (`selector_check.py extra-ran`,
 #2066): then the skip comment names it. A red one is a failed build and a
 `DEFER_EXIT` one defers the PR, as the per-change run's do. A judge that
 fails, times out or answers unreadably, or names a command no extra-run block
@@ -187,15 +163,6 @@ merged. An output line starting with the repo's `- **Owed marker**: `<text>``
 (backticked, any number) or the default `owed:` is carried into the summary
 as `    deploy: <line>` under its merged ticket. A repo with no `Deploy` line runs
 nothing and prints nothing more.
-A drain that stops mid-spec (a failed GitHub call, herdr down, a kill) leaves the spec
-`in-progress` with its `drain anchor:` note and its `spec-<n>` workspace and run file
-kept, and no pane; the next drain takes it up first (#2131). A resumed spec whose
-kept workspace has no run (the host session gone or idle, no slice working, no PR) is not a gone
-worker: drain types the host session (started first when it is gone) the spec run's brief with
-`-- Resumed run:` on its end, which tells the run to reopen its run file (`runfile.py resume`), and
-waits for it as for any run. That hand-over is the one try the resume gets: if it fails, it stops
-the drain (the bundle stays resumable, and counts toward no handoff), and a restarted run that then
-ends with no PR is handed over as any failed build is.
 
 A host session gone mid-bundle is started again once and handed the run file:
 [`HOST.md`](HOST.md). A PR whose settle fails only on a failed check first has that check's

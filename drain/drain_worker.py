@@ -19,7 +19,7 @@ import drain_shell
 import drain_work
 import frontier
 import runfile
-import tracker
+import tracker_core
 from scratch_run import one_line
 
 
@@ -59,9 +59,11 @@ def spec_waiting_on(ctx, spec):
                 if not named:
                     return []
                 # a blocker in another repo is no ticket here to wait on (nor an int to sort)
-                blockers.update(b for b in named if not tracker.is_foreign_blocker(b))
+                blockers.update(
+                    b for b in named if not tracker_core.is_foreign_blocker(b)
+                )
         return sorted(blockers)
-    except (drain_errors.DrainError, tracker.TrackerError):
+    except (drain_errors.DrainError, tracker_core.TrackerError):
         return []
 
 

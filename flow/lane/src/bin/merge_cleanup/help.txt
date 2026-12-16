@@ -29,7 +29,11 @@ the cleanup. Concurrent runs install one at a time, and one that has to wait
 says so. --dry-run installs nothing; --quiet still prints that wait and an
 install that ran or failed.
 
---sweep walks every git repo one level under <dir> (default ~/src), prints
+--sweep walks every git repo one level under <dir> (default ~/src), each once
+however many of its worktrees sit there. It never cleans a branch named main,
+master, dev, develop, release* or prod*, nor one origin has that no agent cut
+(an agent's starts implement-, spec-, prototype/, worktree-, worktree/ or
+sandcastle/): each is printed as kept, with why. It prints
 the merged local branches it would clean — each with what proved it merged,
 how many commits sit past that proof (0 is healthy), and the modified,
 untracked, ignored and cache file counts of the worktree holding it — and

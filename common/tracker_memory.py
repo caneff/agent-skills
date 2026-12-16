@@ -1,5 +1,6 @@
 """`MemoryTracker`: `tracker.GhTracker`'s answers from a list, for a test of a caller. Callers
-import it from `tracker`."""
+import it from here: `tracker` does not pass it on."""
+# test-only: the suites' in-memory tracker adapter
 
 import datetime
 
@@ -23,8 +24,9 @@ class MemoryTracker:
     `runs` is the workflow-run list and `logs` maps a run id to its failed log.
     `comments`, `merges` and the issues `create_issue` adds record what was written; a comment is
     also appended to its issue's own `comments`, as `issue_view` reads it back. An issue may carry
-    `events` (its timeline). `identity` is the `(owner, name)` every checkout answers, `workflows` the text of
-    each workflow file, and `labels_defined` the repo's label names."""
+    `events` (its timeline). `identity` is the `(owner, name)` every checkout
+    answers, `workflows` the text of each workflow file, `files` maps `(ref, path)`
+    to a file's text, and `labels_defined` the repo's label names."""
 
     def __init__(
         self,
@@ -41,6 +43,7 @@ class MemoryTracker:
         identity=None,
         labels_defined=(),
         workflows=(),
+        files=None,
     ):
         self.repo = repo
         self._issues = {i["number"]: i for i in issues}
@@ -54,6 +57,7 @@ class MemoryTracker:
         self._logs = logs or {}
         self._identity = identity
         self._workflows = list(workflows)
+        self._files = files or {}
         self._labels_defined = set(labels_defined)
         self.edges = []  # (issue number, blocker as written) per native blocked-by edge added
         self.comments = []
@@ -215,7 +219,7 @@ class MemoryTracker:
     def comment_from_file(self, number, body_file):
         self.comment(number, read_text(body_file))
 
-    def relabel(self, number, add, remove, unassign=None):
+    def relabel(self, number, add, remove, unassign=None, assign=None):
         self._check("relabel", number)
         if number not in self._issues:
             raise TrackerError(f"issue #{number}: Not Found (HTTP 404)")
@@ -229,6 +233,9 @@ class MemoryTracker:
             i["assignees"] = [
                 a for a in i.get("assignees", []) if a.get("login") != login
             ]
+        if assign:
+            login = self._viewer if assign == "@me" else assign
+            i.setdefault("assignees", []).append({"login": login})
 
     def closed_events(self, number):
         self._check("closed_events", number)
@@ -249,6 +256,10 @@ class MemoryTracker:
     def workflow_texts(self):
         self._check("workflow_texts")
         return list(self._workflows)
+
+    def file_text(self, path, ref):
+        self._check("file_text")
+        return self._files.get((ref, path))
 
     def label_names(self):
         self._check("label_names")

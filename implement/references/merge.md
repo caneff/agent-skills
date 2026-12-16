@@ -32,7 +32,10 @@ substitutions:
   step 5 has no closed issue to confirm.
 
 Not-draft, CLEAN, fix-check and `--match-head-commit` still apply, and step
-4's `merge-cleanup` line is unchanged: it reads the same recorded base.
+4's `merge-cleanup` reads the same recorded base. A spec run runs step 2's
+checks as `loop.py pr-check` (`implement-spec/SKILL.md` § The loop step 8)
+and steps 4 to 6 as `loop.py tail`
+(`implement-spec/references/merge-tail.md` § A slice's tail in one call).
 
 **The integration PR** (base `<default>`, head `spec-<p>`) merges by these
 steps unchanged, its merge check keyed on the spec number:
@@ -52,7 +55,7 @@ closed.
    dispatch report — do not decide alone either way: hand Chris the merge
    line and the cleanup line as in the exception below, and name the
    disagreement.
-2. **The PR is still not-draft, CLEAN, closes what it should, and every
+2. **The PR is still not-draft, CLEAN (`pr_settle.py` exit 0, #2888), closes what it should, and every
    finding is disposed** — the
    same check as `pr.md` § Before the PR: step 6 (`pr_settle.py` with no
    `--merge`
@@ -95,7 +98,9 @@ closed.
    It settles the PR to CLEAN again, then runs `gh pr merge --squash
    --match-head-commit <headRefOid>`, retrying GitHub's "Base branch was
    modified" refusal (#1526), and exits non-zero naming the last state on any
-   limit. Exit 3 (checks still running at `--checks-seconds`) is rerun as it
+   limit. After a merge it prints `merged=<sha>`, the squash commit.
+   `merged=unread` means it merged, and the `gh pr view` line on stderr reads
+   the sha. Exit 3 (checks still running at `--checks-seconds`) is rerun as it
    stands, never wrapped in a wait loop of your own (#2139). **Exit 4 is a
    one-way door** (#2424): the PR body has no bare `Door: two-way` line, or
    has a `Door:` line of any other value (a line in a list, fence, quote or
@@ -140,9 +145,9 @@ closed.
    assignee; with the cleanup refusing, clear the claim by hand
    (`gh issue edit <n> --repo <owner/name> --remove-label in-progress
    --remove-assignee <login>`).
-6. Record "merged, sha X" for the closing report, X being the squash commit on
-   the default branch (`gh pr view <pr> --repo <owner/name> --json
-   mergeCommit`). Chris is sent nothing per merge (`implement-spec/SKILL.md` § What
+6. Record "merged, sha X" for the closing report, X being step 3's
+   `merged=<sha>`, the squash commit on the base branch.
+   Chris is sent nothing per merge (`implement-spec/SKILL.md` § What
    the controller says to Chris): he reads `/landed` after.
 
 7. **Deploy** (#2296). A slice deploys nothing: it merges into `spec-<p>`,

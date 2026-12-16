@@ -188,60 +188,49 @@ slices) and take the resume path, never `runfile.py start`.
 6. **Full re-exploration fires on one trigger**: a landing whose diff touched
    a **hub** — a file two or more candidates' closures share
    (`loop.py hub`). Every other landing gets step 5 and nothing more.
-7. **Box check before every dispatch** — read `uptime` and `free -g`, and
-   pass the committed `ulimit -v` GB to `loop.py dispatch` as `--committed-gb`:
-   the sum of the `ulimit -v` caps of the jobs now running on the box, 0 when
-   none, not `free -g`'s `used`. `loop.py dispatch` weighs every
-   worker the tick would start, takes only as many as the box has room for,
-   and refuses outright when that is none. The **28** cap is on **Claude
-   sessions**, subagents included, across the whole shared box, not this
-   run's and **not OS processes**. What
-   `loop.py` counts as a session, and what it falls back to when herdr cannot
-   answer: `references/loop.md` § The box check. `--processes <n>` overrides
-   both. A box it
-   cannot measure by either counter, or a process listing no `claude` at all (the
-   controller is one), is refused, never read as empty; pass `--processes`
-   with a count you took. The ~**24 GB**
-   ceiling is on the sum of the per-process `ulimit -v` caps. A slot the box
-   cannot afford stays empty; that is not a reason to dispatch into it
-   anyway. A slot is budgeted at its **peak**, not its steady state (#933):
-   `references/loop.md` § The box check, and `loop.py dispatch` prints the
-   `peak:` line that goes in the status line
-   (`references/liveness-rules.md` § Liveness). `loop.py box` takes
-   `--live <n>`, the workers already running; omitting it is refused.
-8. Dispatch and merge through
-   `implement/references/dispatch.md` § Dispatch, which
-   claims the clump and starts the worker, passing `--run <run-id>` on
-   every `implement-dispatch`: run the `command` line `loop.py
-   dispatch` prints under each pick, which carries it;
-   `implement/references/merge.md` § The merge,
-   which merges and cleans up, is the controller's own step there. A dispatch
-   that exits **69** is at a cap (the box's session cap, or the repo's declared worker cap), not a failure:
-   register nothing, park nothing, and dispatch it again on the next tick.
-   With no worker of this run live nothing wakes that tick, so start the wait
-   in the background and end the turn; its completion, room or 30 minutes
-   still full, is the tick:
+7. **Box check before every dispatch** — `loop.py dispatch` runs it, so
+   read neither `uptime` nor `free` for it. Pass the committed `ulimit -v`
+   GB as `--committed-gb`: the sum of the `ulimit -v` caps of the jobs now
+   running on the box, 0 when none, not `free -g`'s `used`. It takes only
+   as many workers as the box has room for and refuses when that is none,
+   against **28 Claude sessions**, subagents included, across the whole
+   shared box, and ~**24 GB** of `ulimit -v` caps. A slot the box cannot
+   afford stays empty. What counts as a session, the `--processes <n>`
+   override for a box it cannot measure (a count you took) and why a slot
+   is budgeted at its peak: `references/loop.md` § The box check. The
+   `peak:` line it prints goes in the status line
+   (`references/liveness-rules.md` § Liveness). `loop.py box --live <n>
+   --committed-gb <g>` is the same check for a subagent you start outside a
+   dispatch (a fix or review worker), `<n>` the workers already running.
+8. **Dispatch in one call.** `loop.py dispatch --start subagent` (a spec with
+   more than one slice) or `--start pane` (a one-slice spec) picks, and runs
+   each pick's `implement-dispatch`; `pane` also registers each worker in
+   the run file, and a `subagent` pick is registered after its `Agent` call
+   (`references/subagent-slice.md`). What `implement-dispatch` does and
+   refuses: `implement/references/dispatch.md` § Dispatch. Merging and
+   cleanup are the controller's own: `implement/references/merge.md` § The merge. A dispatch that exits **69** is at a cap (the box's session
+   cap, or the repo's declared worker cap), not a failure: register nothing,
+   park nothing, and dispatch it again on the next tick. With no worker of
+   this run live nothing wakes that tick, so start the wait in the
+   background and end the turn; its completion, room or 30 minutes still
+   full, is the tick:
    `job-run --name await-slot-<run-id> --timeout 0 -- implement-dispatch --repo <checkout> --await-slot`.
-   When two in-flight branches turn out to touch
-   the same files, the collision procedure, the closure defect it implies,
-   and the rule that every outstanding worker question is answered **before**
-   cleanup: [`references/merge-tail.md`](references/merge-tail.md). Register
-   each dispatched clump with
-   `runfile.py clump` — its workspace and its worker's herdr agent name, or
-   step 1's resume has nothing to re-announce to — each landing with
-   `runfile.py land`, each clump that finishes with no landing of its own
-   (its ticket found already fixed on `main`) with
-   `runfile.py close <run-id> --clump <n> --reason <text>`, never
-   a `land` at `main`'s tip (why, and the recovery when one was recorded:
-   `references/run-file.md`), and each "PR up" with `runfile.py pr-up <run-id>
-   --clump <n> --pr <n>` as it arrives, for `references/liveness-rules.md` §
-   Liveness, so a
-   restart can pick the run back up with nothing transcribed by hand. The
-   controller clears the
-   PR-up record with `runfile.py pr-up <run-id> --clump <n> --clear` whenever
-   it hands findings back to the worker (a red seam's failure, or any ruling
-   that sends it back to work), since the PR stays open through the fix round,
-   and records it again on the next "PR up".
+   When two in-flight branches turn out to touch the same files, the
+   collision procedure, the closure defect it implies, and the rule that
+   every outstanding worker question is answered **before** cleanup:
+   [`references/merge-tail.md`](references/merge-tail.md). A clump the run
+   file does not hold leaves step 1's resume nothing to re-announce to, so
+   act on any `NOT registered` line. A clump that finishes with no landing
+   of its own (its ticket found already fixed on `main`) is recorded with
+   `runfile.py close <run-id> --clump <n> --reason <text>`, never a `land`
+   at `main`'s tip (why, and the recovery when one was recorded:
+   `references/run-file.md`). On each "PR up", run `loop.py pr-check
+   <run-id> --clump <n> --pr <n> --seam-run-at <sha>` (the report's `Seam
+   run at:` line; no flag when it has none) and, in the same turn,
+   `runfile.py pr-up <run-id> --clump <n> --pr <n>`. When you hand findings
+   back to the worker (a red seam, or any ruling that sends it back to
+   work), clear it with `runfile.py pr-up <run-id> --clump <n> --clear`:
+   the PR stays open through the fix round.
 
    Subagent behaviour question: before the docs, read
    `~/.agents/skills/docs/research/2026-12-13-pane-removal-feasibility.md`.
@@ -251,13 +240,15 @@ slices) and take the resume path, never `runfile.py start`.
    [`references/subagent-slice.md`](references/subagent-slice.md): it changes
    this step's lines. A one-slice spec's slice takes the pane path above.
 
-9. **Wait on the wake, and sweep on an idle one.** The loop waits by being
-   idle, never inside a tool call: a controller in one hears no worker until
-   it returns. What it trusts while it waits, in rank order, and the bounded
-   backstop it runs when it wakes with nothing else to do:
-    `references/liveness-rules.md` § Liveness. A
-   clump that cannot go on parks, and a run that parks twice with no landing
-   between stops: `references/rulings.md` § Parking and escalation.
+9. **Wait on the wake, and sweep pane workers on an idle one** (a subagent
+   has no pane). The loop waits by being idle, never inside a tool call: a
+   controller in one hears no worker until it returns. A `job-run` wake
+   carries the end of the job's output, so read no file for what it shows.
+   What it trusts while it waits, in rank order, and the bounded backstop it
+   runs when it wakes with nothing else to do:
+   `references/liveness-rules.md` § Liveness. A clump that cannot go on
+   parks, and a run that parks twice with no landing between stops:
+   `references/rulings.md` § Parking and escalation.
 10. **When the last slice has landed**, finish the spec
     (`references/finish.md` § The integration branch), and
     **at run close send the closing report**

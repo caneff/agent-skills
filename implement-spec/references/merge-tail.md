@@ -152,9 +152,10 @@ learns, and each run pays this tail again.
 Every outstanding worker question is answered **before cleanup**, and
 **cleanup is the last act** of a landing. The merge may come before or after
 the answer. `landing.landing_steps` lists the answers, then the merge, then
-cleanup, and `python3 implement-spec/loop.py landing --clump <n> --agent <name>
-[--outstanding <question>]` prints what is owed and refuses cleanup while
-anything is.
+cleanup, and `loop.py tail` (below) refuses cleanup while anything is owed.
+`python3 implement-spec/loop.py landing --clump <n> --agent <name>
+[--outstanding <question>]` is the same gate alone, for a merge whose cleanup
+`tail` does not run.
 
 Merging with a question outstanding is survivable; `merge-cleanup` is not,
 because cleanup **closes the worker's pane** and with it the only channel
@@ -173,6 +174,23 @@ worker never receives is not a ruling.
 
 The same ordering is the single-ticket lane's, at the step that runs cleanup:
 [`implement/references/merge.md`](~/.agents/skills/implement/references/merge.md) § The merge.
+
+## A slice's tail in one call
+
+After a slice's PR merges, with the `merged=<sha>` the merge line printed:
+
+```
+python3 implement-spec/loop.py tail <run-id> --clump <n> --sha <sha> \
+  (--no-outstanding | --outstanding "<question>" ...)
+```
+
+It holds the gate above, then runs `merge-cleanup` (with `--unlock-agent`
+for a subagent), `runfile.py land`, the hub check (`../SKILL.md` § The loop
+step 6) and the frontier, and prints a line for each. `--sha` must be on the
+base branch, so a PR's head is refused. `hub ... unknown` or `frontier ...
+unknown` (exit 1) is a read that failed after the landing was recorded: run
+the same line again, which skips the cleanup and repeats the two reads. Never
+read `unknown` as nothing there.
 
 ## The slice gate
 

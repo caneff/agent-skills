@@ -19,6 +19,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import shellcmd
 import tracker as issue_tracker
+import tracker_core
 
 LIST = "tests/file-size-exceptions.txt"
 MARKER = "<!-- ratchet -->"
@@ -83,7 +84,7 @@ def file_if_none_open(tracker):
             if MARKER in (issue.get("body") or ""):
                 return f"ratchet: #{issue['number']} is already open"
         if len(issues) >= LIMIT:
-            raise issue_tracker.TrackerError(
+            raise tracker_core.TrackerError(
                 f"the open-issue listing reached {LIMIT} and may be incomplete"
             )
         path = owed(listed)[0]
@@ -96,7 +97,7 @@ def file_if_none_open(tracker):
 def run(tracker):
     try:
         print(file_if_none_open(tracker))
-    except (OSError, issue_tracker.TrackerError) as exc:
+    except (OSError, tracker_core.TrackerError) as exc:
         print(f"owed: ratchet ticket not filed: {' '.join(str(exc).split())}")
     return 0
 

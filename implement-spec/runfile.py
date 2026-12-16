@@ -57,6 +57,7 @@ from run_records import (
     waive,
 )
 from run_schema import (
+    AGENT_TREE_PREFIX,
     DEFAULT_SLOTS,
     SUBAGENT,
     WAIVABLE,
@@ -113,6 +114,19 @@ __all__ = [
 # `int()` then rejects with a traceback, and for `٩`, which `int()` accepts
 # as 9 — so `٩01` would register a ticket the brief never named.
 _TICKET = re.compile(r"[0-9]+\Z")
+
+
+def agent_tree(run_id, agent, root=None):
+    """The isolation worktree Claude Code made for subagent `agent` in the
+    run's target repo. Refused when there is none, so an id typed wrong, or a
+    pane worker's name, never registers a path that does not exist."""
+    repo = target_repo(load(run_id, root))
+    tree = Path(repo) / ".claude" / "worktrees" / f"{AGENT_TREE_PREFIX}{agent}"
+    if not tree.is_dir():
+        raise RunFileError(
+            f"no worktree at {tree}: name a pane worker's with --workspace"
+        )
+    return str(tree)
 
 
 def settled(entry):
@@ -336,7 +350,10 @@ def main(argv):
     reg = subs.add_parser("clump", help="register or re-register a clump")
     reg.add_argument("run_id")
     reg.add_argument("--tickets", required=True, help="e.g. 901,902")
-    reg.add_argument("--workspace", required=True)
+    reg.add_argument(
+        "--workspace",
+        help="omitted for a subagent: <target repo>/.claude/worktrees/agent-<id>",
+    )
     reg.add_argument(
         "--agent",
         required=True,
@@ -440,7 +457,7 @@ def main(argv):
                     clump(
                         args.run_id,
                         parse_tickets(args.tickets),
-                        args.workspace,
+                        args.workspace or agent_tree(args.run_id, args.agent, root),
                         args.agent,
                         root,
                     )

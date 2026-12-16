@@ -11,6 +11,8 @@ import frontier as F
 import frontier_fetch
 import pytest
 import tracker as T
+import tracker_core
+import tracker_memory
 from frontier_testlib import (
     blocker,
     gh_tracker,
@@ -38,7 +40,7 @@ def test_the_paginated_fetch_asks_gh_to_slurp_the_pages():
     ids=["error-object", "flat-list"],
 )
 def test_an_answer_that_is_not_pages_of_issues_is_an_error(answer):
-    with pytest.raises(T.TrackerError) as excinfo:
+    with pytest.raises(tracker_core.TrackerError) as excinfo:
         gh_tracker(lambda args: answer).issues("l")
     assert "pages" in str(excinfo.value), excinfo.value
 
@@ -75,14 +77,14 @@ def test_fetch_landed_ignores_a_mention_that_is_not_a_closes_line():
 
 def test_fetch_landed_lets_a_failed_lookup_raise():
     def run(args):
-        raise T.TrackerError("gh down")
+        raise tracker_core.TrackerError("gh down")
 
-    with pytest.raises(T.TrackerError):
+    with pytest.raises(tracker_core.TrackerError):
         F.fetch_landed(gh_tracker(run), "spec-483")
 
 
 def test_fetch_landed_refuses_an_answer_that_is_not_a_list():
-    with pytest.raises(T.TrackerError):
+    with pytest.raises(tracker_core.TrackerError):
         F.fetch_landed(gh_tracker(lambda a: {"message": "x"}), "spec-483")
 
 
@@ -129,7 +131,7 @@ def test_fetch_native_blockers_meets_a_closed_blocker_whose_repo_cannot_be_read(
 def test_fetch_native_blockers_refuses_a_foreign_blocker_with_no_readable_repo():
     bad = blocker(9)
     bad["repository_url"] = "https://example.com/elsewhere"
-    with pytest.raises(T.TrackerError):
+    with pytest.raises(tracker_core.TrackerError):
         gh_tracker(native_run([bad])).native_blockers(issue(2))
 
 
@@ -139,16 +141,16 @@ def test_fetch_native_blockers_refuses_a_foreign_blocker_with_no_readable_repo()
     ids=["no-number", "not-a-dict", "string-number"],
 )
 def test_fetch_native_blockers_refuses_a_malformed_entry(bad):
-    with pytest.raises(T.TrackerError):
+    with pytest.raises(tracker_core.TrackerError):
         gh_tracker(native_run(bad)).native_blockers(issue(2))
 
 
 def test_fetch_native_blockers_refuses_an_answer_that_is_not_pages():
-    with pytest.raises(T.TrackerError):
+    with pytest.raises(tracker_core.TrackerError):
         gh_tracker(lambda a: {"message": "x"}).native_blockers(issue(2))
 
 
-class Flaky(T.MemoryTracker):
+class Flaky(tracker_memory.MemoryTracker):
     """A listing that answers `reads` in turn, one per call, the last one
     repeating: a label edit just before the read made the listing miss a
     ticket the issue read still shows (#1897)."""
@@ -184,7 +186,7 @@ def test_a_re_read_that_names_no_state_fails_the_frontier():
     stateless = ticket(1)
     del stateless["state"]
     t = Flaky([ticket(2), stateless], [[1, 2], [2]])
-    with pytest.raises(T.TrackerError):
+    with pytest.raises(tracker_core.TrackerError):
         F.frontier("owner/repo", "ready-for-agent", tracker=t)
 
 
@@ -219,7 +221,7 @@ def test_a_ticket_that_left_the_queue_between_the_reads_is_not_kept():
 
 def test_a_ticket_that_cannot_be_re_read_fails_the_frontier_rather_than_vanish():
     t = Flaky([ticket(1), ticket(2)], [[1, 2], [2]], broken={"issue": "HTTP 502"})
-    with pytest.raises(T.TrackerError):
+    with pytest.raises(tracker_core.TrackerError):
         F.frontier("owner/repo", "ready-for-agent", tracker=t)
 
 
@@ -258,16 +260,16 @@ def test_merged_prs_reads_each_merged_pr_number_and_body():
 
 
 def test_merged_prs_refuses_an_answer_that_is_not_a_list():
-    with pytest.raises(T.TrackerError, match="not a list"):
+    with pytest.raises(tracker_core.TrackerError, match="not a list"):
         gh_tracker(lambda args: {"message": "x"}).merged_prs("spec-7")
 
 
 def test_merged_prs_refuses_an_entry_with_no_number():
-    with pytest.raises(T.TrackerError, match="no number"):
+    with pytest.raises(tracker_core.TrackerError, match="no number"):
         gh_tracker(lambda args: [{"body": "x"}]).merged_prs("spec-7")
 
 
 def test_merged_prs_refuses_a_list_that_may_be_cut_off():
     full = [{"number": n, "body": ""} for n in range(T.MERGED_LIMIT)]
-    with pytest.raises(T.TrackerError, match="cut off"):
+    with pytest.raises(tracker_core.TrackerError, match="cut off"):
         gh_tracker(lambda args: full).merged_prs("spec-7")

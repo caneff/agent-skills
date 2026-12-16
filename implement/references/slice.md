@@ -6,9 +6,11 @@ branch dispatch recorded on a spec's integration branch:
 so. The spec is reviewed once on `spec-<p>` after its last slice lands, so a
 slice keeps `implement/SKILL.md` § Build: TDD with mutation and reuse before
 writing. Then it does
-three things. It merges `origin/spec-<p>` in with
-`git fetch origin && git merge --no-edit origin/spec-<p>`. It runs what
-`python3 ~/.agents/skills/implement/selector_check.py command --root . --slice --base origin/spec-<p>`
+two things. It runs the one-call revalidation,
+`job-run --name seam-<n> -- python3 ~/.agents/skills/implement/revalidate.py`
+with the flags of `review.md` § Review step 3, which for a slice merges
+`origin/spec-<p>` in and runs what
+`selector_check.py command --root . --slice --base origin/spec-<p>`
 prints as its one suite run (none in a repo that declares its CI, below):
 the repo's `Slice` command when it declares one (below), else the per-change
 command. `--base`
@@ -16,8 +18,8 @@ points the narrowed command's `--changed <ref>` at `origin/spec-<p>`, so the
 run selects the slice's own changes and not what earlier slices landed there
 (#1895). A command with no `--changed <ref>` runs as declared, as wide as it
 is, and the resolver says so on stderr: a wider run than the slice alone,
-never a narrower one. It passes `pr.md` § Before the PR step 5's pre-report
-gate.
+never a narrower one. Then it opens its PR with `pr.md` § The PR's one call,
+which passes `pr.md` § Before the PR step 5's pre-report gate.
 No review wave, no `dispositions-<n>.jsonl`, and no
 review row in the review ledger, not even a skip row: a skip row would read as
 an ablated review in the escape count. Rows typed `worker-mutation`

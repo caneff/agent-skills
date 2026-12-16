@@ -24,7 +24,7 @@ import drain_tries
 import drain_worker
 import frontier
 import pr_settle
-import tracker
+import tracker_core
 from scratch_run import one_line
 
 
@@ -303,6 +303,8 @@ def work(ctx, anchor, others, resumed, started, kind, tries=None):
                     pr_settle.gh_merger(view["number"], ctx.repo, tracker=ctx.tracker),
                     view["headRefOid"],
                     ci=lambda: pr_settle.runs_on_pull_request(ctx.tracker),
+                    advisory=lambda base: pr_settle.advisory_checks(ctx.tracker, base),
+                    comment=lambda body, n=view["number"]: ctx.tracker.comment(n, body),
                     merged_prs=ctx.tracker.merged_prs,
                 )
             except pr_settle.OneWayError as exc:
@@ -379,7 +381,7 @@ def defer(ctx, tickets, exc):
             drain_seam.DEFERRED_NOTE,
             f"{drain_seam.DEFERRED_NOTE} {exc.line}",
         )
-    except tracker.TrackerError as err:
+    except tracker_core.TrackerError as err:
         note = f"note not posted: {one_line(err, 150)}"
     return {
         "tickets": tickets,

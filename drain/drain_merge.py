@@ -23,7 +23,7 @@ import pr_settle
 import runfile
 import scratch_run
 import seam_declaration
-import tracker
+import tracker_core
 import visual
 from scratch_run import one_line
 
@@ -47,6 +47,7 @@ def verify_pr(ctx, branch, anchor, kind):
                 tracker=ctx.tracker,
             ),
             ci=lambda: pr_settle.runs_on_pull_request(ctx.tracker),
+            advisory=lambda base: pr_settle.advisory_checks(ctx.tracker, base),
         )
 
     drain_shell.say_where(
@@ -131,14 +132,26 @@ def rerun_failed_checks(ctx, branch, exc):
     # `gh run rerun --failed` is refused while the run still has a job going, and
     # `settle` fails on the first red check: wait for the siblings to finish.
     deadline = time.monotonic() + pr_settle.CHECKS_SECONDS
-    while pr_settle.classify(read()["statusCheckRollup"])[0]:
+
+    def unfinished():
+        # an advisory job in a run being re-run holds the refusal too
+        return pr_settle.classify(
+            [
+                c
+                for c in read()["statusCheckRollup"]
+                if pr_settle.check_name(c) not in exc.advisory
+                or pr_settle.run_id(c) in runs
+            ]
+        )[0]
+
+    while unfinished():
         if time.monotonic() >= deadline:
             return False
         time.sleep(pr_settle.POLL_SECONDS)
     try:
         for run_id in runs:
             ctx.tracker.rerun_failed(run_id)
-    except tracker.TrackerError as err:
+    except tracker_core.TrackerError as err:
         drain_shell.say(
             f"re-run of failed checks refused on {view.get('url') or branch}: {err}"
         )
@@ -150,7 +163,8 @@ def rerun_failed_checks(ctx, branch, exc):
     )
     deadline = time.monotonic() + RERUN_WAIT_SECONDS
     while time.monotonic() < deadline:
-        if not pr_settle.classify(read()["statusCheckRollup"])[1]:
+        rollup = read()["statusCheckRollup"]
+        if not pr_settle.classify(pr_settle.without(rollup, exc.advisory))[1]:
             break
         time.sleep(pr_settle.POLL_SECONDS)
     return True
@@ -276,7 +290,7 @@ def visual_check(ctx, branch, view):
                 + "; ".join(lines)
                 + f"\nimages: {base_dir} and {head_dir}",
             )
-        except tracker.TrackerError as exc:
+        except tracker_core.TrackerError as exc:
             raise drain_errors.VisualHold(
                 f"the verdicts could not be recorded on the PR: {one_line(exc, 150)}"
             ) from exc

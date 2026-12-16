@@ -14,8 +14,8 @@ Most of these are user-invoked, so name the command for the user to type.
 Non-trivial work runs these in order (the rule is
 `~/.agents/skills/flow/RULES.md` § Work):
 
-1. `/grill-with-docs`: sharpen the plan, writing the glossary and ADRs as it
-   goes.
+1. `/grilling` + `/domain-modeling`: sharpen the plan, writing the glossary
+   and ADRs as it goes.
 2. `/to-spec`: publish the conversation as a spec.
 3. `/to-tickets`: slice the spec into tickets with blocking edges.
 4. `/implement`: build a ticket. `/implement-spec` drives a whole sliced spec

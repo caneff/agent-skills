@@ -200,12 +200,12 @@ def wait_outcome(ctx, branch, agent, bundle, spec=None):
 
 
 def _barren_ctx(issues, broken=None):
-    import tracker
+    import tracker_memory
 
     return type(
         "Ctx",
         (),
-        {"repo": "o/r", "tracker": tracker.MemoryTracker(issues, broken=broken)},
+        {"repo": "o/r", "tracker": tracker_memory.MemoryTracker(issues, broken=broken)},
     )()
 
 

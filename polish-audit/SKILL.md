@@ -53,7 +53,7 @@ what they claim. It touches no code and fixes nothing.
    open issue, `path:line` on every side, verified or suspected):
    - [`lens-users-read.md`](lens-users-read.md): what users read.
    - [`lens-siblings.md`](lens-siblings.md): sibling units, from `SIBLINGS` in
-     [`polish.py`](polish.py). Run `python3 ~/.agents/skills/polish-audit/polish.py
+     [`sibling_lists.py`](sibling_lists.py). Run `python3 ~/.agents/skills/polish-audit/polish.py
      lenses <repo-name>` first: a repo with no sibling entry gets this lens
      skipped, and the report says the printed reason.
    - [`lens-tooling.md`](lens-tooling.md): tooling and test layout.

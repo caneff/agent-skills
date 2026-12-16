@@ -6,6 +6,10 @@ memory:
     python3 implement-spec/loop.py seat
     python3 implement-spec/loop.py box [--processes <n>] --committed-gb <g>
     python3 implement-spec/loop.py sweep --run <run-id> | --workers <clumps.json>
+    python3 implement-spec/loop.py dispatch ... [--start pane|subagent]   (`start.py`)
+    python3 implement-spec/loop.py pr-check <run-id> --clump <n> --pr <n>   (`pr_check.py`)
+    python3 implement-spec/loop.py tail <run-id> --clump <n> --sha <sha>    (`tail.py`)
+        (--no-outstanding | --outstanding <question>)
 
 The judgment steps stay in the skill. What lives here is what a run got wrong
 by hand: which clumps are dispatchable once the live workspaces are excluded,
@@ -44,10 +48,14 @@ from dispatch_view import (
     with_workspace_diffs,
     without_claimed,
 )
-from holds import LoopError, frontier, hub_landing, hubs, picks
+from holds import LoopError, frontier, picks, re_explore
 from landing import cleanup_ready, landing_steps
+from pr_check import cmd_pr_check
+from run_schema import PANE, SUBAGENT
 from seat_box import core_room, git, render_cores, seat
+from start import start_picks
 from sweep_view import SWEEP_BUDGET, render_sweep, sweep
+from tail import cmd_tail
 
 
 def cmd_seat(args):
@@ -148,6 +156,9 @@ def cmd_dispatch(args):
     if room < cores["room"]:
         lines = f"box: room for {room} of {cores['room']}\n{lines}"
     print(lines)
+    if args.start and picked:
+        sys.stdout.flush()
+        return start_picks(picked, args.run, repo, args.start, root)
     return 0
 
 
@@ -213,17 +224,12 @@ def cmd_sweep(args):
 
 def cmd_hub(args):
     landed = [p for p in args.landed.replace(",", " ").split() if p]
-    hub_files = hubs(read_clumps(args.candidates))
-    if hub_landing(landed, hub_files):
-        print(
-            "re-explore: this landing touched "
-            + ", ".join(sorted(set(landed) & hub_files))
-        )
-    else:
-        print(
-            "no hub touched: re-resolve the next clump's own "
-            "closure, one hop, and dispatch"
-        )
+    said = re_explore(landed, read_clumps(args.candidates))
+    print(
+        said
+        or "no hub touched: re-resolve the next clump's own "
+        "closure, one hop, and dispatch"
+    )
     return 0
 
 
@@ -281,6 +287,13 @@ def build_parser():
     )
     dispatch.add_argument("--free", type=int, required=True)
     dispatch.add_argument(
+        "--start",
+        choices=(PANE, SUBAGENT),
+        help="also run each pick's implement-dispatch: `pane` registers the "
+        "worker in the run file, `subagent` prepares the slice and prints its "
+        "prompt",
+    )
+    dispatch.add_argument(
         "--no-workspace-diff",
         action="store_true",
         help="skip reading each in-flight workspace's git "
@@ -326,6 +339,43 @@ def build_parser():
         help="a worker question still unanswered; repeatable",
     )
     landing.set_defaults(func=cmd_landing)
+    tail = subs.add_parser(
+        "tail",
+        help="a merged slice: cleanup, the run file's landing, hub and frontier",
+    )
+    tail.add_argument("run", help="the run id")
+    tail.add_argument(
+        "--clump", type=int, required=True, help="the clump's lowest ticket"
+    )
+    tail.add_argument("--sha", required=True, help="the merge commit sha")
+    # One of the two is required: an omitted flag must not read as "no
+    # question is owed".
+    owed = tail.add_mutually_exclusive_group(required=True)
+    owed.add_argument(
+        "--outstanding",
+        action="append",
+        help="a worker question still unanswered; repeatable",
+    )
+    owed.add_argument(
+        "--no-outstanding",
+        dest="outstanding",
+        action="store_const",
+        const=[],
+        help="every question this worker asked is answered",
+    )
+    tail.set_defaults(func=cmd_tail)
+    check = subs.add_parser(
+        "pr-check", help='the mechanical checks on a "PR up", one verdict each'
+    )
+    check.add_argument("run", help="the run id")
+    check.add_argument(
+        "--clump", type=int, required=True, help="the clump's lowest ticket"
+    )
+    check.add_argument("--pr", type=int, required=True)
+    check.add_argument(
+        "--seam-run-at", help="the sha on the report's `Seam run at:` line"
+    )
+    check.set_defaults(func=cmd_pr_check)
     return parser
 
 

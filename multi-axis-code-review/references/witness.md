@@ -115,13 +115,13 @@ is that wrapper). `--test` runs from the witness's top level under `bash -o
 pipefail -c`; the script puts the mutation in, then runs it, and writes the
 covering command's own exit status down as the outcome. A command that fails
 having printed nothing (`grep -q`, `cmp -s`) reads `unknown`, so make it
-print. `--call-site` and `--worker` are not both. To run several mutations,
-loop in your shell over calls to the script, never a loop that does the
-mutating itself:
-
-```
-for spec in ...; do bash ~/.agents/skills/multi-axis-code-review/witness-check.sh ... ; done
-```
+print. `--call-site` and `--worker` are not both. To run several mutations in one
+call, list them in a JSON file and pass it first, `witness-check.sh --list
+<file> <the flags every mutation takes>`; a worker records every green's
+disposition with `--dispose <file>` (#2866). Both list formats are
+[`witness_list.py`](../witness_list.py)'s docstring's. It runs this script once
+per entry, in order. Never write a loop or runner that does the mutating
+itself.
 
 *The time limit* (#1854). One mutant that hangs must not stall the review (a
 4739 s mutant once cost 88 minutes). Pass `--baseline-seconds <s>`, the

@@ -166,7 +166,7 @@ Two consequences, which a run with hold requests still has:
 
 ## The box check
 
-Two readings, `uptime` and `free -g`, before **every** dispatch, against the
+`loop.py dispatch` checks the box before **every** dispatch, against the
 two caps `flow/claude/OPERATIONS.md` sets and `box_caps.box_check` holds
 as its constants — a process count over the shared box, and the sum of the
 per-process `ulimit -v` caps. The numbers live there, once. Two WSL crashes
@@ -224,6 +224,19 @@ scripts and hook shims.
 Before every dispatch, not once at the start: the box is shared, and the
 process that puts it over the cap is as likely to be another agent's as this
 run's.
+
+## The commands four runs never called
+
+The count behind #2861 (`docs/research/2026-12-15-spec-controller-token-share.md`)
+found no call of these:
+
+- `loop.py box`: `loop.py dispatch` runs the same check. Step 7 asked for
+  `uptime` and `free` by hand and named `box` only in passing.
+- `loop.py sweep`: it probes herdr panes, and every slice of those runs was a
+  subagent, which it reports `not probed`. It is for pane workers.
+- `loop.py landing`: only `merge-tail.md` named it, not the step a controller
+  was on. `loop.py tail` now holds its gate.
+- `runfile.py resume`: the restart path, and those runs had no restart.
 
 ## What resume owes each worker
 

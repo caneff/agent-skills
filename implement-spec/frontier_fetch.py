@@ -11,7 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 
-import tracker as tracker_mod
+import tracker_core
 from body_grammar import _parent_number
 
 _CLOSES = re.compile(r"^[ \t]*Closes[ \t]+#(\d+)[ \t]*$", re.IGNORECASE | re.MULTILINE)
@@ -70,9 +70,9 @@ def settled_listing(tracker, label):
         now = tracker.issue(issue["number"])
         state = now.get("state")
         if state not in ("open", "closed"):
-            raise tracker_mod.TrackerError(
+            raise tracker_core.TrackerError(
                 f"issue #{issue['number']}: re-read answered state {state!r}"
             )
-        if state == "open" and label in tracker_mod.labels(now):
+        if state == "open" and label in tracker_core.labels(now):
             kept.append(now)
     return sorted(kept, key=lambda i: i["number"])

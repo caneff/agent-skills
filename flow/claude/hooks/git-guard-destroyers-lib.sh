@@ -189,7 +189,9 @@ if printf '%s\n' "$COMMAND" | tr -d "'\"\\\\" | grep -qiE 'no-veri|hookspath|ali
   scanner="$hooks_dir/block-footguns.py"
   found=$(printf '%s' "$COMMAND" | python3 "$scanner" --git-hook-bypass 2>&1); rc=$?
   if [ "$rc" = 3 ]; then
-    echo "BLOCKED: '$COMMAND' skips the git hooks ($found), and the commit-identity guard is one. Run it without that; if a hook refuses, fix what it names. A legitimate other identity: COMMIT_IDENTITY_OVERRIDE=\"<why>\". Anything else is the user's: hand them the exact '! ' line." >&2
+    local advice=""
+    [[ "$found" != *"git merge"* ]] || advice=" To test a merge without making a commit, use 'git merge --no-commit'; to merge, plain 'git merge --no-edit', with the hooks on."
+    echo "BLOCKED: '$COMMAND' skips the git hooks ($found), and the commit-identity guard is one. Run it without that; if a hook refuses, fix what it names.$advice A legitimate other identity: COMMIT_IDENTITY_OVERRIDE=\"<why>\". Anything else is the user's: hand them the exact '! ' line." >&2
     exit 2
   elif [ "$rc" != 0 ]; then
     echo "BLOCKED: could not scan '$COMMAND' for a git hook bypass (python3 $scanner exited $rc): $found" >&2

@@ -501,5 +501,5 @@ def test_a_named_caller_parses_labels_through_the_tracker(path):
         and "['name']" in ast.unparse(n)
     ]
     assert parsers == [], (
-        f"{path} parses label names itself at lines {parsers}; tracker.labels is the one parser"
+        f"{path} parses label names itself at lines {parsers}; tracker_core.labels is the one parser"
     )

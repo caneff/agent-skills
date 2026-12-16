@@ -267,6 +267,7 @@ def test_a_while_loop_that_rebinds_the_parsed_name_is_not_a_repeated_parse(tmp_p
 
 from perf_timing import (
     repo_name,
+    run_timing_script_in,
     runtime_rows,
     time_command,
     tool_rows,
@@ -390,15 +391,11 @@ def test_shipped_runtime_findings_are_numbers_against_the_baseline(tmp_path):
 
 
 def test_a_timing_script_that_prints_garbage_fails_the_audit(tmp_path):
-    import audit
-
     (tmp_path / "perf-baseline.json").write_text(
         json.dumps({"script": "true", "metrics": {"a": 1.0}})
     )
     with pytest.raises(DurationsFailed):
-        runtime_rows(
-            str(tmp_path), "penpa-edit", audit.run_timing_script_in(str(tmp_path))
-        )
+        runtime_rows(str(tmp_path), "penpa-edit", run_timing_script_in(str(tmp_path)))
 
 
 def test_time_mode_refuses_above_the_limit_before_timing_anything(

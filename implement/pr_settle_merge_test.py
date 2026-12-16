@@ -3,7 +3,7 @@
 import owners
 import pr_settle
 import pytest
-import tracker
+import tracker_memory
 from pr_settle_testlib import BASE, SHA, Clock, run_check, view
 
 
@@ -31,6 +31,8 @@ def merge_with(outcomes, views=None, ci=lambda: False, merged=None):
             now=clock.now,
             poll=5,
             ci=ci,
+            advisory=lambda base: set(),
+            comment=lambda body: None,
             merged_prs=lambda base: (merged or {}).get(base, []),
         )
     except pr_settle.SettleError as exc:
@@ -90,41 +92,45 @@ def test_merge_binds_to_the_head_it_was_given():
 
 
 def test_the_reader_reads_the_view_through_the_tracker_with_the_extra_fields():
-    t = tracker.MemoryTracker(pr_views={7: view("CLEAN")})
+    t = tracker_memory.MemoryTracker(pr_views={7: view("CLEAN")})
     assert pr_settle.gh_reader(7, "o/r", "number", tracker=t)() == view("CLEAN")
 
 
 def test_a_reader_whose_tracker_cannot_answer_is_a_settle_error_not_a_view():
-    t = tracker.MemoryTracker(broken={"pr_view": "gh down"})
+    t = tracker_memory.MemoryTracker(broken={"pr_view": "gh down"})
     with pytest.raises(pr_settle.SettleError, match="gh pr view failed: gh down"):
         pr_settle.gh_reader(7, "o/r", tracker=t)()
 
 
 def test_the_merger_squashes_at_the_head_and_reports_zero():
-    t = tracker.MemoryTracker()
+    t = tracker_memory.MemoryTracker()
     assert pr_settle.gh_merger(7, "o/r", tracker=t)(SHA) == (0, "")
     assert t.merges == [(7, SHA)]
 
 
 def test_the_merger_hands_back_the_refusal_text_the_retry_reads():
-    t = tracker.MemoryTracker(broken={"merge": BASE[1]})
+    t = tracker_memory.MemoryTracker(broken={"merge": BASE[1]})
     code, text = pr_settle.gh_merger(7, "o/r", tracker=t)(SHA)
     assert code == 1 and pr_settle.BASE_MODIFIED in text
 
 
 def test_the_ownership_check_passes_the_owner_and_refuses_anyone_else():
-    pr_settle.require_own_repo("Me/r", tracker=tracker.MemoryTracker(viewer="me"))
+    pr_settle.require_own_repo(
+        "Me/r", tracker=tracker_memory.MemoryTracker(viewer="me")
+    )
     with pytest.raises(pr_settle.SettleError, match="not the gh login"):
-        pr_settle.require_own_repo("o/r", tracker=tracker.MemoryTracker(viewer="me"))
+        pr_settle.require_own_repo(
+            "o/r", tracker=tracker_memory.MemoryTracker(viewer="me")
+        )
 
 
 def test_the_ownership_check_passes_an_owner_on_the_owned_list_and_no_other_org():
     pr_settle.require_own_repo(
-        "ChinStrap45/r", tracker=tracker.MemoryTracker(viewer="caneff")
+        "ChinStrap45/r", tracker=tracker_memory.MemoryTracker(viewer="caneff")
     )
     with pytest.raises(pr_settle.SettleError, match="nor on the owned-owners list"):
         pr_settle.require_own_repo(
-            "chinstrap46/r", tracker=tracker.MemoryTracker(viewer="caneff")
+            "chinstrap46/r", tracker=tracker_memory.MemoryTracker(viewer="caneff")
         )
 
 
@@ -136,14 +142,15 @@ def test_the_ownership_check_refuses_when_the_owned_list_cannot_be_read(
         pr_settle.SettleError, match=r"owned-owners list .* cannot be read"
     ):
         pr_settle.require_own_repo(
-            "chinstrap45/r", tracker=tracker.MemoryTracker(viewer="caneff")
+            "chinstrap45/r", tracker=tracker_memory.MemoryTracker(viewer="caneff")
         )
 
 
 def test_the_ownership_check_refuses_when_the_login_cannot_be_read():
     with pytest.raises(pr_settle.SettleError, match="could not read the gh login"):
         pr_settle.require_own_repo(
-            "o/r", tracker=tracker.MemoryTracker(broken={"viewer_login": "no auth"})
+            "o/r",
+            tracker=tracker_memory.MemoryTracker(broken={"viewer_login": "no auth"}),
         )
 
 

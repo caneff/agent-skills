@@ -83,6 +83,9 @@ fn mc_with_late(c: &Cleanup, r: &std::path::Path, extra: &[&str], late: &str) ->
 fn sweep_root(c: &Cleanup) -> std::path::PathBuf {
     let root = c.root().join("src");
     let other = c.mkfixture("src/other");
+    // As a host that deletes a merged head branch leaves it: the sweep never
+    // plans a branch no agent cut while origin still has it.
+    c.git_ok(&["-C", s(&other), "push", "-q", "origin", "--delete", "caneff/merged-one", "caneff/ff-merged"]);
     let nr = root.join("noremote");
     std::fs::create_dir_all(&nr).unwrap();
     c.git_ok(&["init", "-q", "-b", "main", s(&nr)]);

@@ -38,7 +38,7 @@ HERE = Path(__file__).absolute().parent
 sys.path.insert(0, str(HERE))
 import driver
 import stored_sweeps
-import tracker
+import tracker_core
 from audits_data import AUDIT_NAMES
 
 CAP = 3
@@ -102,7 +102,7 @@ def open_records(slug):
             str(i["title"]).startswith(stored_sweeps.RECORD_TITLE_PREFIX)
             for i in issues
         )
-    except (tracker.TrackerError, KeyError, TypeError) as e:
+    except (tracker_core.TrackerError, KeyError, TypeError) as e:
         raise Unreadable(f"{slug}: open-record count failed ({e})") from None
     if count < CAP and len(issues) >= stored_sweeps.SPEC_LIST_LIMIT:
         raise Unreadable(f"{slug}: open-record count may be incomplete")
