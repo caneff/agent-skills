@@ -87,7 +87,7 @@ Query the issue tracker and present five buckets, oldest first:
 
 **A bare `/triage` grills the maintainer's own `needs-info` tickets** in the same
 round, whether bucket 3 or bucket 5 lists them. Take them one ticket at a time:
-gather context and verify the claim, then go straight to step 4 and grill until
+gather context and verify the claim, then go straight to step 4, open with step 3's ticket summary, and grill until
 the ticket has a route. Starting the grilling is how its contested question is
 asked, so never ask first whether to grill. A ticket whose notes name an event
 it waits on, with no question left for the maintainer (a bot-filed nightly
@@ -184,7 +184,7 @@ rejection decided by the maintainer's answer is applied then, not before.
 
    **Second pass**, for a ticket filed from an outside review (a Gemini or agy fresh-eyes review, an audit sweep) whose proposed fix fails its check. The check tested the fix, and the problem under the ticket is still unexamined. Before recommending, read the code for that problem, list every way the area costs anything (failures, refusals in session transcripts, model calls and tokens, wall time, commit churn), measure each (counts, sizes, how often it bites), and look for a cheaper fix. Step 3 then presents both passes. Recommend `wontfix` only when the second pass also finds nothing worth doing, and say what it looked at. Whether the reported failure recurs is one measurement, never the whole pass.
 
-3. **Recommend.** Tell the maintainer your category and state recommendation with reasoning, the verification result, and a brief codebase summary relevant to the request — including whether it's already implemented. Wait for direction, except on a ticket a bare `/triage` grills (§ Show what needs attention).
+3. **Recommend.** An item taken one at a time (a walk, a contested item, a large-list bucket 1 item, a grilled `needs-info` ticket) opens its first message with the **ticket summary**, so the maintainer can rule from the reply alone: its number, title, category and source (who or what filed it, an audit by name), then in plain words the problem it reports and the change it asks for. After the summary, tell the maintainer your category and state recommendation with reasoning, the verification result, and a brief codebase summary relevant to the request — including whether it's already implemented. Wait for direction, except on a ticket a bare `/triage` grills (§ Show what needs attention).
 
 4. **Grill (if needed).** If the request needs fleshing out, call the Skill tool twice, for "grilling" and "domain-modeling", and grill it into shape a round of questions at a time, sharpening domain terms and updating `GLOSSARY.md`/ADRs inline as decisions land.
 
