@@ -269,4 +269,16 @@ git -C "$fork" config remote.origin.gh-resolved base
 RUN_CWD="$solo" run "merge after a cd to a standalone fork allowed" 0 "cd $fork && gh pr merge 12"
 git -C "$fork" config --unset remote.origin.gh-resolved
 
+# Every spelling of the repo flag gh takes is read (#2856).
+rm -rf "$XDG_CACHE_HOME"
+for flag in "-Rsomeone-else/repo" "-R=someone-else/repo" "--repo  someone-else/repo" \
+    "-R   someone-else/repo" $'--repo \\\n someone-else/repo'; do
+  RUN_CWD="$solo" run "merge naming someone else's repo as '$flag' blocked" 2 \
+    "gh pr merge 12 $flag" "BLOCKED"
+done
+RUN_CWD="$solo" run "create naming someone else's repo with an attached -R blocked" 2 \
+  "gh pr create -Rsomeone-else/repo" "BLOCKED"
+RUN_CWD="$solo" run "ls -R beside an owned merge allowed" 0 "ls -R && gh pr merge 12"
+RUN_CWD="$solo" run "a flag only ending in -R names no repo" 0 "gh pr merge 12 && tool --x-Ra/b"
+
 finish

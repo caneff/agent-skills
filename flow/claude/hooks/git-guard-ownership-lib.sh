@@ -185,6 +185,12 @@ runs_gh() {
   # A shell handed text: `sh -c`, `eval`, a pipe or a heredoc into a shell.
   printf '%s\n' "$BARE" | grep -qE "$shell_handed"
 }
+# Every spelling of the repo flag gh takes (pflag: `-Ro/r`, `-R=o/r`, any run
+# of blanks), up to the value. `-R` only as its own word, so another flag
+# ending in it is not one (#2856).
+# A repo value: everything up to a space or a separator.
+repo_value='[^[:space:];&|)]'
+repo_flag='(--repo([[:space:]]+|=)|(^|[[:space:]])-R(=|[[:space:]]*)|GH_REPO=)'
 # Owners the text $1 names: `--repo`/`-R` values ([HOST/]OWNER/REPO),
 # GH_REPO=, and PR URLs, read with quotes dropped so a quoted value counts. A
 # value led by `/`, `~` or `.`, or outside two-to-three segments, is not a
@@ -198,9 +204,10 @@ runs_gh() {
 # anything else with that '@...:' shape prints '?' and fails closed, rather
 # than being dropped as "not a repo name" the way a bare path is.
 named_owners() {
-  printf '%s\n' "$1" | tr -d "'\"" \
-    | grep -oE '(--repo[= ]|-R[[:space:]]+|GH_REPO=)[^[:space:];&|)]+' \
-    | sed -E 's/^(--repo[= ]|-R[[:space:]]+|GH_REPO=)//' \
+  local text=${1//\\$'\n'/ }
+  printf '%s\n' "$text" | tr -d "'\"" \
+    | grep -oE "${repo_flag}${repo_value}+" \
+    | sed -E "s#^[[:space:]]*${repo_flag}##" \
     | awk -F/ '
         sub(/^[A-Za-z][A-Za-z0-9+.-]*:\/\//, "") { print ($2 != "" ? $2 : "?"); next }
         $1 ~ /@[^\/]*:/ {
@@ -270,8 +277,6 @@ merge_is_owned() {
   # The checkout is already verified; what is left unread is the named repo.
   command_owners_are_owned
 }
-# A repo value: everything up to a space or a separator.
-repo_value='[^[:space:];&|)]'
 # The command a repo name is read from, into COMMAND_TEXT: heredoc bodies
 # stripped, unless a shell is handed the text.
 read_command_text() {
@@ -289,7 +294,7 @@ repo_is_expanded() {
   read_command_text
   text=${COMMAND_TEXT//\\$'\n'/ }
   printf '%s\n' "$text" | tr -d "'\"" \
-    | grep -qE "(--repo([[:space:]]+|=)|(^|[[:space:]])-R[[:space:]]*|GH_REPO=)${repo_value}*[\$\`]"
+    | grep -qE "${repo_flag}${repo_value}*[\$\`]"
 }
 # Every repo gh could take as a PR's default base in the checkout $1: each
 # github remote as itself and, when it is a fork, its parent, plus a repo
