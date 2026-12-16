@@ -9,7 +9,6 @@ from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "docs" / "research"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ledger_schema import (
     _INSIDE_STANDARDS,

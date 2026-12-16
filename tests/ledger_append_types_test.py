@@ -314,7 +314,7 @@ def suite_sources():
 
 def test_no_suite_appends_a_refused_type():
     sources = suite_sources()
-    assert "docs/research/review_ledger_escapes_test.py" in sources
+    assert "multi-axis-code-review/review_ledger_escapes_test.py" in sources
     assert "multi-axis-code-review/witness-check.test.sh" in sources
     assert refused(sources) == []
 

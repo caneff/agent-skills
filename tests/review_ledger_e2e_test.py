@@ -46,13 +46,13 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-RESEARCH = ROOT / "docs" / "research"
+LEDGER_DIR = ROOT / "multi-axis-code-review"
 # Rows `append --type gemini-gate|gemini-audit` wrote before #2582 retired the pass; the ledger
 # still reads them. `<TMP>` stands where the run's temp dir was.
 GEMINI_HISTORY = (
     Path(__file__).resolve().parent / "fixtures" / "review_ledger_e2e_gemini_rows.jsonl"
 )
-sys.path.insert(0, str(RESEARCH))
+sys.path.insert(0, str(LEDGER_DIR))
 from review_ledger_gemini_support import OUT_TWO, put
 from review_ledger_support import Env
 from review_ledger_transcript_support import (

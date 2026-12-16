@@ -30,9 +30,7 @@ import sys
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-sys.path.insert(
-    0, str(Path(__file__).resolve().parent.parent.parent / "multi-axis-code-review")
-)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from review_cache import REVIEWS_ROOT, fold_repo
 from sidecar_records import (
     ALL_AXES,

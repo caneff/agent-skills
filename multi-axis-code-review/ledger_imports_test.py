@@ -5,7 +5,7 @@ import ast
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-ROLLUP = HERE.parent / "docs" / "research" / "tally_review_axes.py"
+ROLLUP = HERE / "tally_review_axes.py"
 
 
 def test_ledger_modules_take_only_the_rollups_own_names():

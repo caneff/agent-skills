@@ -13,7 +13,6 @@ import review_ledger_transcript_support
 from review_ledger_support import SCRIPT
 from review_ledger_transcript_support import finding, write_jsonl
 
-sys.path.insert(0, str(SCRIPT.parent))
 import ledger_append
 import ledger_costs
 import ledger_harvest

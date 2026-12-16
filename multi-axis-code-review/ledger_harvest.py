@@ -6,7 +6,6 @@ import re
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "docs" / "research"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ledger_costs import attach_costs, read_transcripts
 from ledger_gemini import harvest_gemini
