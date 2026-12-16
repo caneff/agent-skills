@@ -1,6 +1,6 @@
 """The drain board's server: `127.0.0.1` only, port 4790 unless `DRAIN_BOARD_PORT` says
 otherwise. `GET /` is the page, `GET /page.mjs` its module, `GET /api/state` the state
-and `GET /api/file?path=` a file a Needs-you card links to (under the home directory)."""
+and `GET /api/file?path=` a file a Needs-you card links to (under the agent-jobs folder)."""
 
 import json
 import mimetypes
@@ -30,10 +30,11 @@ def snapshot_state(cache):
 
 
 def readable(raw):
-    """The resolved path under the home directory that `raw` names, else None."""
-    path = Path(raw).expanduser().resolve()
-    home = Path.home().resolve()
-    return path if path.is_file() and home in path.parents else None
+    """The real path of the file `raw` names when it lies under the agent-jobs folder
+    (symlinks and `..` resolved first), else None: nothing else on disk is served."""
+    path = Path(os.path.realpath(Path(raw).expanduser()))
+    root = Path(os.path.realpath(board_sources.jobs_dir()))
+    return path if path.is_file() and root in path.parents else None
 
 
 def make_handler(cache):
@@ -48,6 +49,12 @@ def make_handler(cache):
             self.wfile.write(data)
 
         def do_GET(self):
+            port = self.server.server_address[1]
+            if self.headers.get("Host") not in (
+                f"127.0.0.1:{port}",
+                f"localhost:{port}",
+            ):
+                return self.send(403, "foreign Host", "text/plain")  # DNS rebinding
             route, _, query = self.path.partition("?")
             if route in PAGES:
                 name, kind = PAGES[route]

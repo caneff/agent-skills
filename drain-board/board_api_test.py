@@ -4,6 +4,7 @@ and a fake `gh` and `job-run` on PATH that answer from files."""
 import json
 import threading
 import time
+import urllib.error
 import urllib.request
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -95,6 +96,7 @@ def get(world):
             time.sleep(0.05)
         raise AssertionError("counts never arrived")
 
+    fetch.port = port
     yield fetch
     server.shutdown()
 
@@ -244,16 +246,35 @@ def test_a_job_whose_command_is_not_a_drain_is_ignored(world, get):
     assert all(r["drain"] is None for r in get()["rows"])
 
 
-def test_the_page_and_a_linked_file_are_served_and_a_file_outside_home_is_not(
-    world, get
-):
+def test_the_page_is_served(world, get):
     assert b"Drain board" in get("/")
-    inside = Path.home() / ".cache" / "drain-board-test-file.log"
-    inside.parent.mkdir(parents=True, exist_ok=True)
-    inside.write_text("hello")
-    try:
-        assert get(f"/api/file?path={inside}") == b"hello"
-    finally:
-        inside.unlink()
-    with pytest.raises(Exception, match="404"):
-        get("/api/file?path=/etc/hostname")
+
+
+def test_a_file_under_agent_jobs_is_served(world, get):
+    (world.jobs / "drain-alpha").mkdir()
+    log = world.jobs / "drain-alpha" / "seam.log"
+    log.write_text("hello")
+    assert get(f"/api/file?path={log}") == b"hello"
+
+
+def test_a_file_outside_agent_jobs_is_refused_by_path_dotdot_and_symlink(
+    world, get, tmp_path
+):
+    secret = tmp_path / "ssh-key"
+    secret.write_text("secret")
+    (world.jobs / "link").symlink_to(secret)
+    for path in (secret, world.jobs / ".." / "ssh-key", world.jobs / "link"):
+        with pytest.raises(urllib.error.HTTPError) as err:
+            get(f"/api/file?path={path}")
+        assert err.value.code == 404
+
+
+def test_a_request_with_a_foreign_host_is_refused(world, get):
+    server_port = get.port
+    for path in ("/", "/api/state"):
+        request = urllib.request.Request(
+            f"http://127.0.0.1:{server_port}{path}", headers={"Host": "evil.example"}
+        )
+        with pytest.raises(urllib.error.HTTPError) as err:
+            urllib.request.urlopen(request)
+        assert err.value.code == 403
