@@ -7,6 +7,7 @@ import mimetypes
 import os
 import secrets
 import sys
+import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -14,6 +15,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import board_actions
 import board_sources
+import board_queue
 import board_state
 
 HERE = Path(__file__).resolve().parent
@@ -28,7 +30,7 @@ def snapshot_state(cache):
     jobs = board_sources.drain_jobs()
     paths = {p for _, p in repos} | {j["repo"] for j in jobs if j["repo"]}
     counts = {p: cache.get(p) for p in sorted(paths)}
-    return board_state.build(repos, jobs, counts, time.time())
+    return board_state.build(repos, jobs, counts, time.time(), board_queue.read())
 
 
 def readable(raw):
@@ -120,7 +122,11 @@ def make_handler(cache, tickets):
             if why:
                 return self.send(403, why, "text/plain")
             length = int(self.headers.get("Content-Length") or 0)
-            code, text = board_actions.handle(self.path, self.rfile.read(length))
+            code, text = board_actions.handle(
+                self.path,
+                self.rfile.read(length),
+                lambda: snapshot_state(cache),
+            )
             return self.send(code, text, "text/plain; charset=utf-8")
 
         def log_message(self, *args):
@@ -136,7 +142,28 @@ def make_server(port=None, cache=None, tickets=None):
         ("127.0.0.1", port), make_handler(cache, tickets or board_sources.TicketCache())
     )
     server.token = secrets.token_urlsafe(24)  # put into the page; a POST must echo it
+    keep_queue_moving(server)
     return server
+
+
+def keep_queue_moving(server):
+    """Whenever a drain has ended, the next queued repo is tried: the queue is advanced
+    every `DRAIN_BOARD_QUEUE_SECONDS` (5) until the server shuts down."""
+    seconds = float(os.environ.get("DRAIN_BOARD_QUEUE_SECONDS", 5))
+    stopped = threading.Event()
+
+    def loop():
+        while not stopped.wait(seconds):
+            board_queue.advance()
+
+    shutdown = server.shutdown
+
+    def stop():
+        stopped.set()
+        shutdown()
+
+    server.shutdown = stop
+    threading.Thread(target=loop, daemon=True).start()
 
 
 if __name__ == "__main__":

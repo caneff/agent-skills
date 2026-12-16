@@ -71,8 +71,13 @@ def start_drain(path):
     return 409, text or f"job-run refused with exit {code}"
 
 
-def handle(path, body):
-    """Dispatch an authorised POST. Returns `(http_code, text)`."""
+def handle(path, body, snapshot=None):
+    """Dispatch an authorised POST. Returns `(http_code, text)`. `snapshot` returns the
+    board's state, which Drain all plans from."""
+    if path == "/api/drain-all":
+        import board_queue  # board_queue starts drains through this module
+
+        return 200, json.dumps(board_queue.drain_all(snapshot()["rows"]))
     if path == "/api/drain":
         try:
             repo = json.loads(body or b"{}").get("repo")
