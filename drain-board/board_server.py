@@ -11,12 +11,14 @@ import mimetypes
 import os
 import secrets
 import sys
+import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import board_actions
+import board_queue
 import board_sources
 import board_state
 import board_triage
@@ -33,7 +35,7 @@ def snapshot_state(cache, triage=None):
     jobs = board_sources.drain_jobs()
     paths = {p for _, p in repos} | {j["repo"] for j in jobs if j["repo"]}
     counts = {p: cache.get(p) for p in sorted(paths)}
-    state = board_state.build(repos, jobs, counts, time.time())
+    state = board_state.build(repos, jobs, counts, time.time(), board_queue.read())
     if triage:
         state["triage_queue"] = triage.view()
     return state
@@ -45,7 +47,7 @@ COUNTS_EVERY_SECONDS = 15.0
 
 def drain_files_signature():
     """What changes when a drain writes: the drain folders and each progress and exit file's
-    mtime and size."""
+    mtime and size, and the Drain all queue."""
     sig = []
     for folder in sorted(board_sources.jobs_dir().glob("drain-*")):
         for name in ("progress", "exit"):
@@ -54,6 +56,9 @@ def drain_files_signature():
                 sig.append((folder.name, name, st.st_mtime_ns, st.st_size))
             except OSError:
                 sig.append((folder.name, name, None, None))
+    sig.append(
+        ("queue", tuple(board_queue.read()))
+    )  # Drain all queued or started someone
     return sig
 
 
@@ -138,7 +143,9 @@ def make_handler(cache, tickets):
                 return self.send(200, body, kind)
             if route == "/api/state":
                 return self.send(
-                    200, json.dumps(snapshot_state(cache, self.server.triage)), "application/json"
+                    200,
+                    json.dumps(snapshot_state(cache, self.server.triage)),
+                    "application/json",
                 )
             if route == "/api/events":
                 self.send_response(200)
@@ -190,7 +197,10 @@ def make_handler(cache, tickets):
                 return self.send(403, why, "text/plain")
             length = int(self.headers.get("Content-Length") or 0)
             code, text = board_actions.handle(
-                self.path, self.rfile.read(length), self.server.triage
+                self.path,
+                self.rfile.read(length),
+                lambda: snapshot_state(cache),
+                self.server.triage,
             )
             return self.send(code, text, "text/plain; charset=utf-8")
 
@@ -216,7 +226,28 @@ def make_server(
     server.tick, server.counts_every = tick, counts_every
     server.triage = board_triage.TriageQueue(cache, triage_poll)
     server.token = secrets.token_urlsafe(24)  # put into the page; a POST must echo it
+    keep_queue_moving(server)
     return server
+
+
+def keep_queue_moving(server):
+    """Whenever a drain has ended, the next queued repo is tried: the queue is advanced
+    every `DRAIN_BOARD_QUEUE_SECONDS` (5) until the server shuts down."""
+    seconds = float(os.environ.get("DRAIN_BOARD_QUEUE_SECONDS", 5))
+    stopped = threading.Event()
+
+    def loop():
+        while not stopped.wait(seconds):
+            board_queue.advance()
+
+    shutdown = server.shutdown
+
+    def stop():
+        stopped.set()
+        shutdown()
+
+    server.shutdown = stop
+    threading.Thread(target=loop, daemon=True).start()
 
 
 if __name__ == "__main__":

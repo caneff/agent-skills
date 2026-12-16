@@ -80,7 +80,10 @@ class TriageQueue:
             code, text = self._open_next()
             if self.current:
                 self._watch()
-                return 200, f"started /triage in {self.current[0]}; {len(self.pending)} more queued"
+                return (
+                    200,
+                    f"started /triage in {self.current[0]}; {len(self.pending)} more queued",
+                )
             return code, text
 
     def next(self):
@@ -90,7 +93,10 @@ class TriageQueue:
                 return 409, "Triage all is not running"
             code, text = self._open_next()
             if self.current:
-                return 200, f"started /triage in {self.current[0]}; {len(self.pending)} more queued"
+                return (
+                    200,
+                    f"started /triage in {self.current[0]}; {len(self.pending)} more queued",
+                )
             return code, text if code != 200 else "Triage all finished"
 
     def poll(self):

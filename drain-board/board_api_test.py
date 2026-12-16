@@ -58,6 +58,7 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setenv("FAKE_STATUS_DIR", str(status))
     monkeypatch.setenv("DRAIN_BOARD_JOBS_DIR", str(jobs))
     monkeypatch.setenv("DRAIN_BOARD_REPOS", str(tmp_path / "REPOS.md"))
+    monkeypatch.setenv("DRAIN_BOARD_CACHE_DIR", str(tmp_path / "cache"))
 
     class World:
         pass

@@ -218,9 +218,22 @@ def card(job, kind, ticket_list, reason, progress=()):
     }
 
 
-def build(repos, jobs, counts, now):
+def drain_all_plan(rows):
+    """The paths Drain all starts, most ready first (ties keep the table's order): repos
+    with an unblocked ready ticket and no live drain. An unread count is not ready."""
+    eligible = [
+        r
+        for r in rows
+        if (r["ready"] or 0) > 0 and (r["drain"] or {}).get("state") != "running"
+    ]
+    return [r["path"] for r in sorted(eligible, key=lambda r: -r["ready"])]
+
+
+def build(repos, jobs, counts, now, queue=()):
     """`{rows, needs_you}`. A row per repo of `repos` (`[(name, path)]`), then one per drain
-    whose repo is not listed. `counts` maps a repo path to its counts or None."""
+    whose repo is not listed. `counts` maps a repo path to its counts or None; `queue` is the
+    repo paths Drain all left waiting for memory, and a row's `queued` is its place in it
+    (1 first) or None."""
     by_repo = {}
     for job in jobs:  # the newest run per repo wins
         old = by_repo.get(job["repo"])
@@ -232,6 +245,7 @@ def build(repos, jobs, counts, now):
         for p in by_repo
         if p not in listed
     ]
+    queue = list(queue)
     rows, cards = [], []
     for name, path, active in entries:
         job = by_repo.get(path)
@@ -246,6 +260,7 @@ def build(repos, jobs, counts, now):
                 "human": c["human"] if c else None,
                 "triage": c["triage"] if c else None,
                 "drain": view,
+                "queued": queue.index(path) + 1 if path in queue else None,
             }
         )
         cards += [{**x, "repo_name": name} for x in job_cards]

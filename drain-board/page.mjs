@@ -98,6 +98,16 @@ export function drainButton(row) {
   return `<button data-drain="${escapeHtml(row.path)}"${live ? " disabled" : ""}>Drain</button>`;
 }
 
+// What Drain all did, one line: which repos started and which wait for memory.
+export function drainAllMessage(result, rows = []) {
+  const name = (path) => rows.find((r) => r.path === path)?.name ?? path;
+  const parts = [];
+  if (result.started.length) parts.push(`started ${result.started.map(name).join(", ")}`);
+  if (result.queued.length) parts.push(`queued ${result.queued.map(name).join(", ")}`);
+  for (const r of result.refused) parts.push(`${name(r.repo)} refused: ${r.text}`);
+  return parts.length ? parts.join("; ") : "nothing to drain";
+}
+
 export function triageButton(row) {
   return `<button data-triage="${escapeHtml(row.path)}">Triage</button>`;
 }
@@ -117,7 +127,8 @@ export function tabLink(row) {
 
 export function renderRow(row) {
   const d = row.drain;
-  const drain = d ? `<span class="${escapeHtml(d.state)}">${escapeHtml(d.label)}</span>` : '<span class="muted">no drain</span>';
+  const waiting = row.queued ? ` <span class="muted queued">queued (${row.queued})</span>` : "";
+  const drain = (d ? `<span class="${escapeHtml(d.state)}">${escapeHtml(d.label)}</span>` : '<span class="muted">no drain</span>') + waiting;
   const flight = d?.bundle ? `${refs(d.bundle.tickets, row.path)} ${escapeHtml(d.bundle.title)}` : "";
   const strip = renderStrip(d?.wait);
   const done = d && d.done.length ? `${d.done.length}: ${refs(d.done, row.path)}` : "";
@@ -214,6 +225,19 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
   });
   doc.querySelector("#triage-all")?.addEventListener("click", () => post("/api/triage-all"));
   doc.querySelector("#triage-next")?.addEventListener("click", () => post("/api/triage-next"));
+  doc.querySelector("#drain-all")?.addEventListener("click", async () => {
+    const response = await fetchFn("/api/drain-all", {
+      method: "POST",
+      headers: { "X-Board-Token": doc.querySelector('meta[name="board-token"]').content, "Content-Type": "application/json" },
+      body: "{}",
+    });
+    const text = await response.text();
+    let message = text;
+    try {
+      message = drainAllMessage(JSON.parse(text), state?.rows);
+    } catch {}
+    doc.querySelector("#action-message").textContent = message;
+  });
   toggle?.addEventListener("change", () => {
     hideQuiet = toggle.checked;
     storage?.setItem(QUIET_KEY, hideQuiet ? "1" : "0");

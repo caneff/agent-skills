@@ -8,7 +8,7 @@ import urllib.request
 
 import board_server
 import pytest
-from board_actions_test import herdr, post, space  # noqa: F401
+from board_actions_test import post
 
 
 def unlabeled(n):
