@@ -13,6 +13,11 @@ out=$("$job_run" --name cap-default -- bash -c "$own_cap" 2>&1)
 [ "$out" = "$((2560 * 1024 * 1024)) 0" ] \
   && ok "a job gets a 2560M memory cap and no swap by default" \
   || no "a job gets a 2560M memory cap and no swap by default" "$out"
+# The help prints the default's value; it must stay the script's own.
+want=$(sed -n 's/^DEFAULT_MEMORY=//p' "$job_run")
+grep -q "DEFAULT_MEMORY ($want)" "$here/job-run-help.txt" \
+  && ok "the help states the script's DEFAULT_MEMORY" \
+  || no "the help states the script's DEFAULT_MEMORY" "want $want"
 out=$("$job_run" --name cap-raised --memory 6G -- bash -c "$own_cap" 2>&1)
 [ "$out" = "$((6 * G)) 0" ] && ok "--memory raises the cap" || no "--memory raises the cap" "$out"
 out=$(JOB_RUN_MEMORY=512M "$job_run" --name cap-env -- bash -c "$own_cap" 2>&1)
