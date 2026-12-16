@@ -292,6 +292,22 @@ run "bypass: a read with a value pattern allowed" 0 "git config --get core.hooks
 run "bypass: config get subcommand allowed" 0 "git config get core.hooksPath --show-origin"
 run "bypass: -n after a long option that takes it allowed" 0 "git commit --message -n"
 run "bypass: an ordinary alias allowed" 0 "git config alias.st 'status -sb'"
+# core.hooksPath is read on every verb that runs a hook (#2857), and `-c` also
+# with its value attached.
+for cmd in "merge topic" "pull" "rebase main" "am p.mbox" "cherry-pick abc" "revert HEAD" \
+    "checkout -b x" "switch x" "clone u d" "worktree add ../w" "gc --auto" "send-email p" "p4 submit"; do
+  run "bypass: -c core.hooksPath on '$cmd' blocked" 2 "git -c core.hooksPath=/dev/null $cmd" "$bypass"
+done
+run "bypass: exported override before a merge blocked" 2 "export GIT_CONFIG_PARAMETERS=\"'core.hooksPath=/dev/null'\"; git merge topic" "$bypass"
+run "bypass: attached -c core.hooksPath blocked" 2 "git -ccore.hooksPath=/dev/null commit -m x" "$bypass"
+run "bypass: attached -c alias blocked" 2 "git -calias.x='commit --no-verify' x" "$bypass"
+run "bypass: merge --no-verify names the alternatives" 2 "git merge --no-verify topic" "git merge --no-commit"
+run "bypass: merge hooksPath names the alternatives" 2 "git -c core.hooksPath=/dev/null merge topic" "git merge --no-edit"
+run "bypass: merge --no-commit allowed" 0 "git merge --no-commit topic"
+run "bypass: another -c setting allowed" 0 "git -c user.email=x@y.invalid log"
+run "bypass: -c core.hooksPath on a read allowed" 0 "git -c core.hooksPath=/dev/null log -1"
+run "bypass: -c core.hooksPath on worktree list allowed" 0 "git -c core.hooksPath=/dev/null worktree list"
+
 # A tokenizer that cannot run is not an answer of "no bypass".
 printf '#!/bin/sh\nexit 1\n' > "$tmp/bin/python3"; chmod +x "$tmp/bin/python3"
 run "bypass: a broken python3 blocks" 2 "git log -n 3" "could not scan"

@@ -36,6 +36,27 @@ COMMIT_LONG_VALUE = {
 # The verbs that take `--no-verify`. On any other (`log -S`, `grep -e`) the
 # word is what is being looked for.
 NO_VERIFY_VERBS = {"commit", "push", "merge", "pull", "rebase", "am"}
+# The verbs that run a hook a `core.hooksPath` override would skip. Source:
+# githooks(5), git 2.43, which names post-checkout (checkout, switch, clone,
+# worktree add), pre-auto-gc, sendemail-validate and the p4 hooks. It does not
+# name cherry-pick or revert: a probe with a logging hooks directory showed
+# both run prepare-commit-msg and post-commit. `reference-transaction` and
+# `post-index-change` are left out: nearly every command fires them.
+HOOK_VERBS = NO_VERIFY_VERBS | {
+    "cherry-pick",
+    "revert",
+    "checkout",
+    "switch",
+    "clone",
+    "worktree",
+    "gc",
+    "send-email",
+    "p4",
+}
+MERGE_ADVICE = (
+    "; to test a merge without hooks use `git merge --no-commit`, which makes "
+    "no commit, or the plain `git merge --no-edit`"
+)
 HOOKS_KEY = "core.hookspath"  # git config keys are case-insensitive
 HOOKS_ENV = re.compile(
     r"GIT_CONFIG_(KEY_\d+=core\.hookspath$|PARAMETERS=.*core\.hookspath)", re.I
@@ -53,6 +74,8 @@ def git_call(words):
         if w in ("-c", "--config-env"):
             settings += words[i + 1 : i + 2]
             i += 1
+        elif w.startswith("-c"):  # attached: `-ckey=value`
+            settings.append(w[2:])
         elif w.startswith("--config-env="):
             settings.append(w.partition("=")[2])
         elif w in GIT_GLOBAL_TAKES_VALUE:
@@ -134,13 +157,14 @@ def hook_bypass(command, depth=0):
             found = alias_bypass(key, value, depth)
             if found:
                 return found
+        advice = MERGE_ADVICE if verb == "merge" else ""
         flag = skips_hooks(verb, args)
         if flag:
-            return f"git {verb} {flag}"
-        if verb in ("commit", "push"):
+            return f"git {verb} {flag}{advice}"
+        if verb in HOOK_VERBS and (verb != "worktree" or args[:1] == ["add"]):
             runs_hooks = True
             if HOOKS_KEY in keys:
-                return f"a {HOOKS_KEY} override on git {verb}"
+                return f"a {HOOKS_KEY} override on git {verb}{advice}"
         write = config_write(args) if verb == "config" else None
         if write:
             if write[0].lower() == HOOKS_KEY:
