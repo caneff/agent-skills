@@ -217,6 +217,26 @@ test("hovering a ticket number fetches and shows it, and an error shows too", as
   assert.match(doc.querySelector("#hovercard").textContent, /gh could not read it/);
 });
 
+test("the Triage button and the repo-tab link post their repo with the page token", async () => {
+  const dom = page();
+  const doc = dom.window.document;
+  doc.querySelector('meta[name="board-token"]').content = "tok";
+  const posts = [];
+  const fetchFn = async (url, init) => {
+    posts.push({ url, token: init.headers["X-Board-Token"], body: JSON.parse(init.body) });
+    return { text: async () => "done" };
+  };
+  mount(doc, fetchFn, { EventSourceCtor: StubSource, setTimer: () => {} }).source.emit({ rows: [row("a", 1)], needs_you: [] });
+  doc.querySelector('button[data-triage="/r/a"]').click();
+  await new Promise((r) => setTimeout(r, 0));
+  doc.querySelector('a[data-focus="/r/a"]').click();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(posts, [
+    { url: "/api/triage", token: "tok", body: { repo: "/r/a" } },
+    { url: "/api/focus", token: "tok", body: { repo: "/r/a" } },
+  ]);
+});
+
 test("Drain all posts with the token and says which repos started and which are queued", async () => {
   const dom = page();
   const doc = dom.window.document;
