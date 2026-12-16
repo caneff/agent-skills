@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { JSDOM } from "jsdom";
-import { isQuiet, mount, nextSort, renderCard, renderRow, renderStrip, renderTicket, sortRows, tabTitle, visibleRows } from "./page.mjs";
+import { drainAllMessage, isQuiet, mount, nextSort, renderCard, renderRow, renderStrip, renderTicket, sortRows, tabTitle, visibleRows } from "./page.mjs";
 
 const drain = (done, label = "finished") => ({ job: "j", state: "finished", label, bundle: null, done, last_ran_days: 1 });
 const row = (name, ready, done = []) => ({
@@ -235,4 +235,29 @@ test("the Triage button and the repo-tab link post their repo with the page toke
     { url: "/api/triage", token: "tok", body: { repo: "/r/a" } },
     { url: "/api/focus", token: "tok", body: { repo: "/r/a" } },
   ]);
+});
+
+test("Drain all posts with the token and says which repos started and which are queued", async () => {
+  const dom = page();
+  const doc = dom.window.document;
+  doc.querySelector('meta[name="board-token"]').content = "tok";
+  const posts = [];
+  const fetchFn = async (url, init) => {
+    if (url === "/api/drain-all") {
+      posts.push(init.headers["X-Board-Token"]);
+      return { text: async () => JSON.stringify({ started: ["/r/b"], queued: ["/r/a"], refused: [] }) };
+    }
+    throw new Error(`unexpected fetch ${url}: the stream, not a poll, carries state`);
+  };
+  mount(doc, fetchFn, { EventSourceCtor: StubSource, setTimer: () => {} }).source.emit({ rows: [row("a", 1), row("b", 5)], needs_you: [] });
+  doc.querySelector("#drain-all").click();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(posts, ["tok"]);
+  assert.equal(doc.querySelector("#action-message").textContent, "started b; queued a");
+});
+
+test("a queued repo shows its place, and an empty result says nothing to drain", () => {
+  assert.match(renderRow({ ...row("a", 1), queued: 2 }), /queued \(2\)/);
+  assert.doesNotMatch(renderRow({ ...row("a", 1), queued: null }), /queued/);
+  assert.equal(drainAllMessage({ started: [], queued: [], refused: [] }), "nothing to drain");
 });
