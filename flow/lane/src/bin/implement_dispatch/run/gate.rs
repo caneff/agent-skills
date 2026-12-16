@@ -86,11 +86,6 @@ pub(super) fn check(args: &Args, request: &Request, site: &Site, tickets: &[Tick
             )));
         }
     }
-    if args.subagent && !matches!(base, Base::Slice { .. }) {
-        return Err(die(format!(
-            "--subagent dispatches only a slice: #{n} is not one (it has no spec parent, or its spec has no spec-<n> integration branch on origin); dispatch it without --subagent"
-        )));
-    }
     // Blockers, now that the base is known: on a slice, a blocker that landed
     // on the integration branch is met though its issue stays open.
     let landed = match &base {

@@ -13,10 +13,12 @@ for _dir in ("drain", "implement-spec", "implement", "common"):
     sys.path.insert(0, str(Path(__file__).absolute().parent / ".." / _dir))
 
 import drain_config
+import drain_dispatch
 import drain_errors
 import drain_shell
 import drain_worker
 import frontier
+import runfile
 import tracker_core
 from scratch_run import one_line
 
@@ -34,12 +36,50 @@ def workspace_path(ctx, n, kind):
     return workspace_of(ctx, branch_of(n, kind))
 
 
+def subagent_clump(ctx, branch):
+    """`(run id, clump)` of the plain bundle whose branch is `branch`
+    (`implement-<anchor>`): its worker's clump in run `drain-<anchor>`, which
+    names the subagent's agent id and its isolation worktree
+    (`.claude/worktrees/agent-<id>`, not `implement-<anchor>`; spec #2583).
+    None when the branch is no plain bundle's or its run file has no clump. A
+    run file that exists and cannot be read raises `RunFileError`: it is never
+    read as no worker."""
+    found = re.fullmatch(r"implement-(\d+)", branch)
+    if not found:
+        return None
+    run_id = drain_dispatch.run_id(int(found[1]))
+    if not Path(runfile.path(run_id, runfile.env_root())).exists():
+        return None
+    for entry in runfile.load(run_id, runfile.env_root())["clumps"]:
+        if entry["kind"] == runfile.SUBAGENT and int(found[1]) in entry["tickets"]:
+            return run_id, entry
+    return None
+
+
+def kept_workspace(ctx, n, kind):
+    """The workspace drain keeps for anchor `n`, or None: `implement-<n>` (or
+    `spec-<n>`) when it is a directory, else the isolation worktree of the
+    plain bundle's unsettled subagent clump when that is one. A run file that
+    cannot be read keeps the ticket, named by its run file: an unread one is
+    never read as no workspace."""
+    branch = branch_of(n, kind)
+    if Path(workspace_of(ctx, branch)).is_dir():
+        return workspace_of(ctx, branch)
+    try:
+        found = subagent_clump(ctx, branch)
+    except runfile.RunFileError as exc:
+        return f"(run file unreadable: {one_line(exc, 100)})"
+    if found and not runfile.settled(found[1]) and Path(found[1]["workspace"]).is_dir():
+        return found[1]["workspace"]
+    return None
+
+
 def anchors(ctx, queue):
     """The queue's tickets that may anchor a bundle: those with no kept
-    workspace. A ticket drain handed to Chris keeps its workspace, and
-    `implement-dispatch` refuses to start where one exists, so a re-readied one
-    would stop every later drain at it."""
-    return [t for t in queue if not Path(workspace_path(ctx, t[0], t[2])).is_dir()]
+    workspace (`kept_workspace`). A ticket drain handed to Chris keeps its
+    workspace, and `implement-dispatch` refuses to start where one exists, so a
+    re-readied one would stop every later drain at it."""
+    return [t for t in queue if kept_workspace(ctx, t[0], t[2]) is None]
 
 
 def handed_over(ctx, n):
@@ -102,6 +142,13 @@ def release_handed(ctx, listing):
         )
         kept = workspace_of(ctx, branch)
         has_workspace = Path(kept).is_dir()
+        try:  # a plain bundle's subagent worktree is locked: it stays, its clump is closed
+            worker = None if has_workspace else subagent_clump(ctx, branch)
+        except runfile.RunFileError as exc:
+            drain_shell.say(f"not moved aside: #{n} {branch} ({one_line(exc, 200)})")
+            continue
+        if worker and runfile.settled(worker[1]):
+            worker = None
         try:
             has_branch = bool(
                 drain_shell.git(
@@ -114,7 +161,7 @@ def release_handed(ctx, listing):
             drain_errors.DrainError
         ):  # no readable repo: nothing to move, and the dispatch says why
             has_branch = False
-        if not (has_workspace or has_branch) or not handed_over(ctx, n):
+        if not (has_workspace or has_branch or worker) or not handed_over(ctx, n):
             continue
         pr = drain_worker.open_pr(ctx, branch)
         if pr:
@@ -139,7 +186,15 @@ def release_handed(ctx, listing):
                     if has_branch:  # the branch goes back, so nothing is half moved
                         drain_shell.git(["branch", "-m", attempt, branch], cwd=ctx.root)
                     raise
-        except drain_errors.DrainError as exc:
+            if worker:
+                runfile.close(
+                    worker[0],
+                    worker[1]["tickets"][0],
+                    f"handed to Chris, then readied again: its worktree "
+                    f"{worker[1]['workspace']} stays on {attempt}",
+                    runfile.env_root(),
+                )
+        except (drain_errors.DrainError, runfile.RunFileError) as exc:
             drain_shell.say(f"not moved aside: #{n} {branch} ({one_line(exc, 200)})")
             continue
         drain_shell.say(

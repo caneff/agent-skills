@@ -143,8 +143,17 @@ replaces the brief's. Send it every question and your finish notice with
 `SendMessage` to that resolved name — never to Chris. An ordinary call you
 make yourself, under an assumption you state, and list under Decisions made.
 
-**A controller named `drain` or `subagent` takes no message**: before you send
-or
+**After a compaction or `claude --resume`**, the conversation no longer says
+which workers are yours: run `python3 ~/.agents/skills/implement-spec/runfile.py
+resume` from the repo (`--repo <checkout>` elsewhere). It lists every unsettled
+background worker of this repo's run files, plain and slice, each with its
+agent id and state; resume each by `SendMessage` to its agent id. A settled
+worker is not listed, and a worker that was running when the session died
+continues from its last commit. Read the list from the run file, never the
+recalled conversation.
+
+**A controller named `drain` or `subagent` takes no message** (a plain
+ticket's worker is a `subagent` too, since #2905): before you send or
 launch anything, read
 [`references/controller-variants.md`](references/controller-variants.md) § Control
 ler variants, which replaces the send rules above.

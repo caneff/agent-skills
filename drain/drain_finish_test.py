@@ -30,7 +30,7 @@ def test_a_ticket_failing_twice_is_handed_over_and_the_loop_moves_on(sb):
     assert "ready-for-human" in sb.labels(1)
     assert [m[0] for m in sb.state()["merged"]] == [[2]]
     assert [c["n"] for c in sb.dispatch_runs()] == ["1", "2"]
-    assert any(c[:3] == ["agent", "prompt", "repo-1"] for c in sb.herdr_calls())
+    assert any(c[:3] == ["agent", "prompt", "repo-host"] for c in sb.prompts())
 
 
 def test_a_merge_cleanup_failure_is_a_note_not_a_rebuild(sb):
@@ -42,10 +42,11 @@ def test_a_merge_cleanup_failure_is_a_note_not_a_rebuild(sb):
     assert [m[0] for m in sb.state()["merged"]] == [[1]]
 
 
-def test_a_bundle_handed_to_chris_closes_its_workers_pane(sb):
+def test_a_plain_bundle_handed_to_chris_closes_no_pane_for_its_subagent_worker(sb):
     sb.write_state({1: {}})
     sb.drain("--once", env={"FAIL_TICKETS": "1"})
-    assert ["pane", "close", "w9:p1"] in sb.herdr_calls()
+    assert not [c for c in sb.herdr_calls() if c[:2] == ["pane", "close"]]
+    assert "subagent of the repo's host session" in sb.handed_comment(1)[0]
 
 
 def test_a_ticket_whose_workspace_is_kept_is_not_picked_and_an_anchor_naming_it_is_refused(

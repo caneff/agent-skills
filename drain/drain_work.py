@@ -15,6 +15,7 @@ import drain_config
 import drain_dispatch
 import drain_errors
 import drain_finish
+import drain_host
 import drain_merge
 import drain_queue
 import drain_seam
@@ -33,12 +34,11 @@ def resume(ctx, agent, spec=None):
     kind, missing = (
         (drain_config.SPEC, "integration PR") if spec else (drain_config.TICKET, "PR")
     )
-    prompt_agent(
-        ctx,
-        agent,
+    text = (
         f"Unattended drain, no controller: you are idle with no {missing}. "
-        f"{FINISH[kind]}. {NO_PR_STEP} Send no messages.",
+        f"{FINISH[kind]}. {NO_PR_STEP} Send no messages."
     )
+    prompt_agent(ctx, agent, text if spec else drain_dispatch.via_host(text))
     drain_shell.say(
         f"resumed: {agent} was idle with no {missing}; sent it one prompt and "
         "restarted the idle grace"
@@ -119,8 +119,10 @@ def nudge_text(reason, pr_up, kind):
 def nudge(ctx, agent, branch, reason, kind):
     """Prompt the worker with why the first try failed and wait for it to start
     working, so the next look at it is not the idle it was in before the prompt."""
+    # a spec run is the pane prompted; a plain bundle's worker is the host session's subagent
+    text = nudge_text(reason, bool(drain_worker.open_pr(ctx, branch)), kind)
     prompt_agent(
-        ctx, agent, nudge_text(reason, bool(drain_worker.open_pr(ctx, branch)), kind)
+        ctx, agent, text if kind == drain_config.SPEC else drain_dispatch.via_host(text)
     )
 
 
@@ -128,28 +130,7 @@ def prompt_agent(ctx, agent, text):
     """Send `text` to `agent` through herdr and wait for it to start working or block."""
     if drain_dispatch.agent_status(agent) is None:
         raise drain_errors.WorkerGone(f"the worker {agent} is gone; nothing to prompt")
-    code, out = drain_shell.run_group(
-        [
-            "herdr",
-            "agent",
-            "prompt",
-            agent,
-            text,
-            "--wait",
-            "--until",
-            "working",
-            "--until",
-            "blocked",
-            "--timeout",
-            "30000",
-        ],
-        ctx.root,
-        60,
-    )
-    if code:
-        raise drain_errors.DrainError(
-            f"herdr agent prompt {agent} failed: {one_line(out, 150)}"
-        )
+    drain_dispatch.prompt(ctx, agent, text)
 
 
 def title_of(ctx, n):
@@ -159,26 +140,14 @@ def title_of(ctx, n):
         return "(title unread)"
 
 
-def announce(ctx, anchor, tickets, kind):
+def announce(ctx, anchor, tickets):
     """The `bundle started:` line: every ticket with its title and the worker's
-    herdr pane, said the moment the bundle's worker exists."""
+    host session, said the moment the bundle's worker exists."""
     drain_shell.say(
         "bundle started: "
         + "; ".join(f"#{n} {title_of(ctx, n)}" for n in tickets)
-        + f"  pane {drain_dispatch.agent_name(ctx, anchor, kind)}"
+        + f"  host session {drain_dispatch.host_name(ctx)}"
     )
-
-
-def no_pane_no_pr(ctx, agent, branch):
-    """Whether a resumed spec run has no pane and no open PR. A look that fails (herdr, `gh`)
-    stops the drain: it is the environment's, and a bundle that cannot be looked at is neither
-    restarted nor handed to Chris (#2131)."""
-    try:
-        return drain_dispatch.agent_status(agent) is None and not drain_worker.open_pr(
-            ctx, branch
-        )
-    except drain_errors.DrainError as exc:
-        raise drain_errors.DrainStop(str(exc)) from exc
 
 
 def chris_lines(ctx, branch, view):
@@ -192,7 +161,7 @@ def chris_lines(ctx, branch, view):
         f"`! cd {root} && git pull --ff-only && python3 "
         "~/.agents/skills/implement/selector_check.py deploy --root . "
         f"--before {view['before']}` then "
-        f"`! cd {root} && merge-cleanup --repo {root} {branch}`"
+        f"`! {drain_merge.cleanup_line(ctx, branch)}`"
     )
 
 
@@ -205,11 +174,11 @@ def work(ctx, anchor, others, resumed, started, kind, tries=None):
     failed try appends its line to `tries`, for the hand-over comment."""
     branch, agent, reason, bundle = (
         drain_claims.branch_of(anchor, kind),
-        drain_dispatch.agent_name(ctx, anchor, kind),
+        drain_dispatch.host_name(ctx),
         "",
         [anchor],
     )
-    resumed_agents = set()
+    resumed_agents, restarted = set(), set()
     # The worker's branch and agent are named for the lowest ticket in the
     # bundle, so every ticket bundled with the anchor is a higher number.
     others = [t for t in others if t[0] > anchor]
@@ -223,7 +192,11 @@ def work(ctx, anchor, others, resumed, started, kind, tries=None):
             else "started the worker"
         )
         since = drain_tries.head(ctx, branch)
-        prompted, reran = len(resumed_agents), len(drain_merge.RERAN_HEADS)
+        prompted, reran, started_again = (
+            len(resumed_agents),
+            len(drain_merge.RERAN_HEADS),
+            len(restarted),
+        )
         try:
             if attempt == 2:
                 nudge(ctx, agent, branch, reason, kind)
@@ -265,7 +238,10 @@ def work(ctx, anchor, others, resumed, started, kind, tries=None):
                         ),
                     )
                 try:
-                    drain_dispatch.dispatch(ctx, bundle, kind)
+                    if kind == drain_config.SPEC:
+                        drain_host.hand_spec(ctx, anchor)
+                    else:
+                        drain_dispatch.dispatch(ctx, bundle)
                 except (
                     drain_errors.ReadFailed,
                     drain_errors.DrainStop,
@@ -279,20 +255,20 @@ def work(ctx, anchor, others, resumed, started, kind, tries=None):
                 kind == drain_config.SPEC
                 and attempt == 1
                 and Path(drain_claims.workspace_of(ctx, branch)).is_dir()
-                and no_pane_no_pr(ctx, agent, branch)
+                and drain_worker.unhosted_spec(ctx, anchor, agent, branch)
             ):
-                # a stopped drain closed this run's pane and kept its workspace (#2131)
+                # a stopped drain kept this run's workspace and nothing runs in it (#2131)
                 drain_shell.say(
                     f"resuming: #{anchor} spec run restarted in its kept workspace"
                 )
-                drain_dispatch.dispatch(ctx, [anchor], kind, resume=True)
+                drain_host.hand_spec(ctx, anchor, resume=True)
             tickets = [anchor] + (
                 sorted(drain_claims.noted(ctx, anchor))
                 if kind == drain_config.TICKET
                 else []
             )
             if attempt == 1:
-                announce(ctx, anchor, tickets, kind)
+                announce(ctx, anchor, tickets)
                 started[:] = tickets
             if (
                 drain_worker.wait_for_worker(
@@ -302,6 +278,7 @@ def work(ctx, anchor, others, resumed, started, kind, tries=None):
                     tickets,
                     spec=anchor if kind == drain_config.SPEC else None,
                     resumed=resumed_agents,
+                    restarted=restarted,
                 )
                 == "closed"
             ):
@@ -365,6 +342,8 @@ def work(ctx, anchor, others, resumed, started, kind, tries=None):
             also = []
             if len(resumed_agents) > prompted:
                 also.append("prompted it to continue while idle with no PR")
+            if len(restarted) > started_again:
+                also.append("restarted its host session")
             if len(drain_merge.RERAN_HEADS) > reran:
                 also.append("re-ran its failed checks")
             tries.append(
@@ -377,7 +356,7 @@ def work(ctx, anchor, others, resumed, started, kind, tries=None):
                 )
             )
             if not started:  # a failure before the announce (a dispatch that failed after the claim): the bundle was still worked
-                announce(ctx, anchor, bundle, kind)
+                announce(ctx, anchor, bundle)
                 started[:] = bundle
             # no second try for an `IdleAfterResume` (the resume was one, or the worker is
             # blocked on a dialog) and a `Hold` is nothing the worker can fix
@@ -416,7 +395,8 @@ def defer(ctx, tickets, exc):
 
 def hand_to_chris(ctx, anchor, reason, kind, tries=()):
     branch = drain_claims.branch_of(anchor, kind)
-    closed = [drain_dispatch.stop_worker(drain_dispatch.agent_name(ctx, anchor, kind))]
+    # the worker, or the spec run, is the host session's: no pane of its own to close
+    closed = []
     unread = ""
     try:
         bundle = drain_claims.bundle_of(ctx, anchor, kind)
@@ -440,11 +420,19 @@ def hand_to_chris(ctx, anchor, reason, kind, tries=()):
             for n in bundle[1:]
         )
     pane = (
-        "its worker's pane is closed"
-        if all(closed)
-        else "herdr could not close its worker's pane, so the worker may still be running: "
-        "check it by hand"
+        (
+            "its worker's pane is closed"
+            if all(closed)
+            else "herdr could not close its worker's pane, so the worker may still be running: "
+            "check it by hand"
+        )
+        if closed
+        else "its worker is "
+        + ("the" if kind == drain_config.SPEC else "a subagent of the")
+        + " repo's host session's, which stays up: check it by hand"
     )
+    kept = drain_claims.kept_workspace(ctx, anchor, kind)
+    kept = Path(kept).name if kept and not kept.startswith("(") else branch
     for n in bundle:
         drain_shell.relabel(
             ctx, n, drain_config.HUMAN, also_remove=[drain_config.READY]
@@ -454,7 +442,7 @@ def hand_to_chris(ctx, anchor, reason, kind, tries=()):
             n,
             drain_config.status(
                 f"{drain_config.HANDED_NOTE} this ticket (bundle {drain_shell.refs(bundle)}). "
-                f"Last failure: {reason} The worktree {branch} is kept for inspection and {pane}; "
+                f"Last failure: {reason} The worktree {kept} is kept for inspection and {pane}; "
                 "drain skips this ticket until that worktree is removed."
                 + unread
                 + drain_tries.section(tries)

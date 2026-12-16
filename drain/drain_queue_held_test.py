@@ -88,7 +88,7 @@ def test_the_same_spec_with_that_slice_ready_for_agent_is_dispatched(sb):
     sb.write_state({1: SPEC, 3: {**NEEDS_INFO_SLICE, "labels": ["ready-for-agent"]}})
     sb.drain("--once")
     assert [c["argv"] for c in sb.dispatch_runs()] == [
-        ["--repo", sb.repo, "--controller", "drain", "--spec", "1"]
+        ["--repo", sb.repo, "--spec", "1"]
     ]
 
 
