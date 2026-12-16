@@ -107,7 +107,9 @@ effort are not reasons to do a thing:
 - **Would the proposed mechanism change behaviour?** A retro item whose
   body says the prior prose rule was a no-op must not become another prose
   rule. Either name a mechanical form (a script the step runs, a file the
-  worker must read, a hook) or dismiss it.
+  worker must read, a hook) or dismiss it. An outside-review ticket is not
+  dismissed on this check until it has had step 2's **Second pass**
+  (§ Triage a specific issue or PR).
 - **Is the evidence repeated or one incident?** One run's pain earns a
   note, not a rule. Split a ticket that mixes both and keep the repeated part.
 - **Is it already covered?** By an existing rule, a fix that landed since,
@@ -179,6 +181,8 @@ rejection decided by the maintainer's answer is applied then, not before.
 1. **Gather context.** Read the full issue or PR (body, comments, labels, author, dates; for a PR, the diff too). Parse any prior triage notes so you don't re-ask resolved questions. Explore the codebase using the project's domain glossary, respecting ADRs in the area. Run three checks: (a) **redundancy** — search for an existing implementation of the requested behavior by domain concept (not just the request's wording), and report where you looked. If found, it's an already-implemented `wontfix` (step 5). (b) **prior rejection** — read `.out-of-scope/*.md` and surface any that resembles this request. (c) **open duplicate** — search the open issues by the same domain concept, not just the request's wording (`gh issue list --repo <owner>/<repo> --state open --search "<concept>"`). A match is a different open issue asking for the same change, never this one. The one further along (claimed or `ready-*`) stays open, else the older; the other is a duplicate `wontfix` (step 5).
 
 2. **Verify the claim.** Before recommending or grilling, check that the claim holds up. For a bug, reproduce it from the reporter's steps. For a PR, confirm the diff does what it claims — check it out, run the relevant tests or commands. Record what happened: confirmed (with code path), failed, or insufficient detail (a strong `needs-info` signal). A confirmed verification makes a much stronger agent brief.
+
+   **Second pass**, for a ticket filed from an outside review (a Gemini or agy fresh-eyes review, an audit sweep) whose proposed fix fails its check. The check tested the fix, and the problem under the ticket is still unexamined. Before recommending, read the code for that problem, list every way the area costs anything (failures, refusals in session transcripts, model calls and tokens, wall time, commit churn), measure each (counts, sizes, how often it bites), and look for a cheaper fix. Step 3 then presents both passes. Recommend `wontfix` only when the second pass also finds nothing worth doing, and say what it looked at. Whether the reported failure recurs is one measurement, never the whole pass.
 
 3. **Recommend.** Tell the maintainer your category and state recommendation with reasoning, the verification result, and a brief codebase summary relevant to the request — including whether it's already implemented. Wait for direction, except on a ticket a bare `/triage` grills (§ Show what needs attention).
 
