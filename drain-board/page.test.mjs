@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { JSDOM } from "jsdom";
-import { mount, renderCard, renderRow, renderStrip, sortRows, tabTitle } from "./page.mjs";
+import { isQuiet, mount, nextSort, renderCard, renderRow, renderStrip, renderTicket, sortRows, tabTitle, visibleRows } from "./page.mjs";
 
 const drain = (done, label = "finished") => ({ job: "j", state: "finished", label, bundle: null, done, last_ran_days: 1 });
 const row = (name, ready, done = []) => ({
@@ -41,8 +41,9 @@ test("a row without counts yet shows an ellipsis, not zero", () => {
   assert.match(renderRow({ ...row("a", null), human: null, triage: null }), /<td>…<\/td><td>…<\/td><td>…<\/td>/);
 });
 
-const page = () => new JSDOM(readFileSync(new URL("./page.html", import.meta.url), "utf8"));
-const stub = (state) => async (url) => {
+const page = () => new JSDOM(readFileSync(new URL("./page.html", import.meta.url), "utf8"), { url: "http://127.0.0.1:4790/" });
+const stub = (state, tickets = {}) => async (url) => {
+  if (url.startsWith("/api/ticket")) return { json: async () => tickets[new URL(url, "http://x").searchParams.get("number")] ?? { error: "gh could not read it" } };
   assert.equal(url, "/api/state");
   return { json: async () => state };
 };
@@ -94,4 +95,69 @@ test("a stalled wait turns the strip amber and a drain with no wait shows no str
   assert.match(renderStrip(waiting("build", true)), /class="strip stalled"/);
   assert.equal(renderStrip(null), "");
   assert.doesNotMatch(renderRow(row("a", 1)), /strip/);
+
+test("the default order is live drains first, then most ready", () => {
+  const live = { ...row("z", 0), drain: { ...drain([]), state: "running" } };
+  const rows = [row("a", 2), row("b", 9), live, row("c", null)];
+  assert.deepEqual(sortRows(rows, null).map((r) => r.name), ["z", "b", "a", "c"]);
+});
+
+test("a header click cycles ascending, descending, default", () => {
+  let s = { key: null, direction: "asc" };
+  s = nextSort(s, "ready");
+  assert.deepEqual(s, { key: "ready", direction: "asc" });
+  s = nextSort(s, "ready");
+  assert.deepEqual(s, { key: "ready", direction: "desc" });
+  assert.deepEqual(nextSort(s, "ready"), { key: null, direction: "asc" });
+  assert.deepEqual(nextSort(s, "done"), { key: "done", direction: "asc" });
+});
+
+test("hide-quiet hides exactly the repos with nothing ready, to triage or recent", () => {
+  const quiet = { ...row("q", 0), triage: { total: 0 }, drain: { ...drain([]), state: "idle" } };
+  const noDrain = { ...quiet, name: "n", drain: null };
+  const recent = { ...quiet, name: "r", drain: drain([]) };
+  const ready = { ...quiet, name: "y", ready: 1 };
+  const triage = { ...quiet, name: "t", triage: { total: 2 } };
+  const unread = { ...quiet, name: "u", ready: null };
+  assert.deepEqual(visibleRows([quiet, noDrain, recent, ready, triage, unread], true).map((r) => r.name), ["r", "y", "t", "u"]);
+  assert.equal(visibleRows([quiet], false).length, 1);
+  assert.equal(isQuiet(noDrain), true);
+});
+
+test("the toggle hides quiet repos and survives a reload through localStorage", async () => {
+  const quiet = { ...row("q", 0), triage: { total: 0 }, drain: null };
+  const state = { rows: [quiet, row("a", 1)], needs_you: [] };
+  const dom = page();
+  const doc = dom.window.document;
+  await mount(doc, stub(state), { setTimer: () => {} });
+  const toggle = doc.querySelector("#hide-quiet");
+  toggle.checked = true;
+  toggle.dispatchEvent(new dom.window.Event("change"));
+  assert.equal(doc.querySelectorAll("#repos tbody tr").length, 1);
+  const doc2 = page().window.document;
+  await mount(doc2, stub(state), { setTimer: () => {}, storage: dom.window.localStorage });
+  assert.equal(doc2.querySelector("#hide-quiet").checked, true);
+  assert.equal(doc2.querySelectorAll("#repos tbody tr").length, 1);
+});
+
+test("a ticket's card shows its fields, and a failed lookup shows the error", () => {
+  const html = renderTicket({ number: 7, title: "T <x>", state: "OPEN", labels: ["a", "b"], blocked_by: [3], excerpt: "body", last_comment: { author: "c", excerpt: "late" } });
+  for (const want of ["T &lt;x&gt;", "OPEN", "a, b", "Blocked by #3", "body", "late"]) assert.match(html, new RegExp(want));
+  assert.match(renderTicket({ error: "nope" }), /class="error">nope/);
+});
+
+test("hovering a ticket number fetches and shows it, and an error shows too", async () => {
+  const dom = page();
+  const doc = dom.window.document;
+  const r = { ...row("a", 1), drain: { ...drain([7, 8]) } };
+  await mount(doc, stub({ rows: [r], needs_you: [] }, { 7: { number: 7, title: "Seven", state: "OPEN", labels: [], blocked_by: [], excerpt: "e", last_comment: null } }), { setTimer: () => {} });
+  const hover = async (n) => {
+    const el = doc.querySelector(`.ticket[data-n="${n}"]`);
+    el.dispatchEvent(new dom.window.MouseEvent("mouseover", { bubbles: true }));
+    await new Promise((res) => setTimeout(res, 10));
+  };
+  await hover(7);
+  assert.match(doc.querySelector("#hovercard").textContent, /Seven/);
+  await hover(8);
+  assert.match(doc.querySelector("#hovercard").textContent, /gh could not read it/);
 });
