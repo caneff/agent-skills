@@ -87,9 +87,9 @@ Query the issue tracker and present five buckets, oldest first:
 
 **A bare `/triage` grills the maintainer's own `needs-info` tickets** in the same
 round, whether bucket 3 or bucket 5 lists them. Take them one ticket at a time:
-gather context and verify the claim, then go straight to step 4, open with step 3's ticket summary, and grill until
-the ticket has a route. Starting the grilling is how its contested question is
-asked, so never ask first whether to grill. A ticket whose notes name an event
+gather context and verify the claim, then go straight to step 4, open with
+step 3's ticket summary, and grill until the ticket has a route. Starting the
+grilling is how its contested question is asked, so never ask first whether to grill. A ticket whose notes name an event
 it waits on, with no question left for the maintainer (a bot-filed nightly
 failure waiting on the next run), is listed as it is.
 
@@ -107,14 +107,17 @@ effort are not reasons to do a thing:
 - **Would the proposed mechanism change behaviour?** A retro item whose
   body says the prior prose rule was a no-op must not become another prose
   rule. Either name a mechanical form (a script the step runs, a file the
-  worker must read, a hook) or dismiss it. An outside-review ticket is not
-  dismissed on this check until it has had step 2's **Second pass**
-  (§ Triage a specific issue or PR).
+  worker must read, a hook) or dismiss it.
 - **Is the evidence repeated or one incident?** One run's pain earns a
   note, not a rule. Split a ticket that mixes both and keep the repeated part.
 - **Is it already covered?** By an existing rule, a fix that landed since,
   or an architecture change that removed the failure mode. Dismiss with the
   pointer.
+
+An outside-review ticket whose proposed fix fails its check gets step 2's
+**Second pass** (§ Triage a specific issue or PR) before any of these three
+checks dismisses it, and its dismiss line gives both passes, with what the
+second one looked at.
 
 Then sort what survives into three buckets and present that before any
 per-issue work:
@@ -167,6 +170,8 @@ decided by the agent:
   rests on a guess;
 - an item that needs grilling (step 4) before it has a route: the grilling is
   its question;
+- a `wontfix` that follows step 2's **Second pass**: its question presents both
+  passes;
 - an item whose route depends on a contested item;
 - an item whose state roles conflict (§ Roles), a design or scope decision
   (large-list bucket 1), or a transition that looks unusual.
