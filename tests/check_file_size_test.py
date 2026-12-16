@@ -53,12 +53,38 @@ def test_a_listed_file_may_not_grow_but_may_shrink(repo):
     assert check(repo)[0] == 0
 
 
-def test_a_file_that_crosses_the_cap_fails(repo):
+def test_a_file_that_crosses_the_cap_passes_only_when_listed_as_owed(repo):
     write(repo, "small.py", CAP + 1)
     commit(repo)
     code, out = check(repo)
     assert code == 1
     assert "small.py: grew from 100 to 20481 bytes" in out
+    (repo / LIST).write_text("big.py\nsmall.py\n")
+    commit(repo)
+    code, out = check(repo)
+    assert code == 0, out
+
+
+def test_a_file_at_the_cap_on_the_base_crosses_it_like_any_other(repo):
+    write(repo, "edge.py", CAP)
+    commit(repo)
+    git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    write(repo, "edge.py", CAP + 1)
+    (repo / LIST).write_text("big.py\nedge.py\n")
+    commit(repo)
+    code, out = check(repo)
+    assert code == 0, out
+
+
+def test_the_failure_of_a_crossing_file_names_both_ways_out(repo):
+    write(repo, "small.py", CAP + 1)
+    commit(repo)
+    code, out = check(repo)
+    assert code == 1
+    assert f"add the bare path `small.py` to {LIST}" in out
+    assert "or split it now" in out
+    assert "deep modules" in out
+    assert "keep it whole" not in out
 
 
 def test_a_moved_listed_file_keeps_its_size_as_the_ceiling(repo):
@@ -255,12 +281,13 @@ def test_a_new_over_cap_file_passes_only_with_a_kept_whole_entry(repo):
     assert "new.py: 20481 bytes, a new file over" in out
 
 
-def test_an_unlisted_file_that_grows_past_the_cap_passes_when_kept_whole(repo):
+def test_a_change_that_crosses_the_cap_may_not_keep_the_file_whole(repo):
     write(repo, "small.py", CAP + 1)
     (repo / LIST).write_text("big.py\nsmall.py # reason\n")
     commit(repo)
     code, out = check(repo)
-    assert code == 0, out
+    assert code == 1
+    assert "small.py: grew from 100 to 20481 bytes" in out
 
 
 def test_an_entry_with_an_empty_reason_fails_by_name(repo):
