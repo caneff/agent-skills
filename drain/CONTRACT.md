@@ -85,7 +85,8 @@ with that reason and the merge, deploy and cleanup lines, with no retry. Nothing
 so it ends a run of failures, as a merge does.
 
 Then it checks (the PR is not draft, CLEAN once `implement/pr_settle.py` has
-waited out UNKNOWN and running checks (#1526), closes the anchor within the
+waited out UNKNOWN and running checks (#1526), bar those the base declares
+advisory (#2888), closes the anchor within the
 bundle cap, and the repo's per-change command passes on the PR merged into
 current main), squash-merges, runs `merge-cleanup` (which closes the worker's
 pane), and returns any ticket the worker claimed but the PR did not close to

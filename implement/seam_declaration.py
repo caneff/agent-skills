@@ -1,5 +1,5 @@
 """What a repo's `## End-to-end seam` section declares: the per-change command, the
-CI line and the visual check. The CLI over it is `selector_check.py`.
+CI line, the advisory checks and the visual check. The CLI over it is `selector_check.py`.
 """
 
 import collections
@@ -148,6 +148,19 @@ def ci_of(root, rev=None):
     `(False, why)`."""
     text, why = agents_text(root, rev)
     return (False, why) if why else ci_in(text)
+
+
+def advisory_in(text):
+    """`(names, None)`: the check names the seam section's `Advisory checks` line
+    declares (#2888), `()` with no such line or no section; or `((), why)` for a
+    line that names none."""
+    found = declaration(text) or {}
+    if "advisory checks" not in found:
+        return (), None
+    names = leading_spans(found["advisory checks"])
+    if not names:
+        return (), "the `Advisory checks` line names no check in backticks"
+    return names, None
 
 
 # `command` is the declared screenshot command (its `{out}` the directory it writes

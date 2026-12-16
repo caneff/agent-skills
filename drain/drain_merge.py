@@ -46,6 +46,7 @@ def verify_pr(ctx, branch, anchor, kind):
                 tracker=ctx.tracker,
             ),
             ci=lambda: pr_settle.runs_on_pull_request(ctx.tracker),
+            advisory=lambda base: pr_settle.advisory_checks(ctx.tracker, base),
         )
 
     drain_shell.say_where(
@@ -130,7 +131,12 @@ def rerun_failed_checks(ctx, branch, exc):
     # `gh run rerun --failed` is refused while the run still has a job going, and
     # `settle` fails on the first red check: wait for the siblings to finish.
     deadline = time.monotonic() + pr_settle.CHECKS_SECONDS
-    while pr_settle.classify(read()["statusCheckRollup"])[0]:
+
+    def gating():
+        rollup = read()["statusCheckRollup"]
+        return pr_settle.classify(pr_settle.without(rollup, exc.advisory))
+
+    while gating()[0]:
         if time.monotonic() >= deadline:
             return False
         time.sleep(pr_settle.POLL_SECONDS)
@@ -149,7 +155,7 @@ def rerun_failed_checks(ctx, branch, exc):
     )
     deadline = time.monotonic() + RERUN_WAIT_SECONDS
     while time.monotonic() < deadline:
-        if not pr_settle.classify(read()["statusCheckRollup"])[1]:
+        if not gating()[1]:
             break
         time.sleep(pr_settle.POLL_SECONDS)
     return True

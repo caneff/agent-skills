@@ -25,7 +25,8 @@ class MemoryTracker:
     `comments`, `merges` and the issues `create_issue` adds record what was written; a comment is
     also appended to its issue's own `comments`, as `issue_view` reads it back. An issue may carry
     `events` (its timeline). `identity` is the `(owner, name)` every checkout answers, `workflows` the text of
-    each workflow file, and `labels_defined` the repo's label names."""
+    each workflow file,
+    `files` maps `(ref, path)` to a file's text, and `labels_defined` the repo's label names."""
 
     def __init__(
         self,
@@ -42,6 +43,7 @@ class MemoryTracker:
         identity=None,
         labels_defined=(),
         workflows=(),
+        files=None,
     ):
         self.repo = repo
         self._issues = {i["number"]: i for i in issues}
@@ -55,6 +57,7 @@ class MemoryTracker:
         self._logs = logs or {}
         self._identity = identity
         self._workflows = list(workflows)
+        self._files = files or {}
         self._labels_defined = set(labels_defined)
         self.edges = []  # (issue number, blocker as written) per native blocked-by edge added
         self.comments = []
@@ -250,6 +253,10 @@ class MemoryTracker:
     def workflow_texts(self):
         self._check("workflow_texts")
         return list(self._workflows)
+
+    def file_text(self, path, ref):
+        self._check("file_text")
+        return self._files.get((ref, path))
 
     def label_names(self):
         self._check("label_names")

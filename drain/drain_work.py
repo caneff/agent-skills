@@ -326,6 +326,8 @@ def work(ctx, anchor, others, resumed, started, kind, tries=None):
                     pr_settle.gh_merger(view["number"], ctx.repo, tracker=ctx.tracker),
                     view["headRefOid"],
                     ci=lambda: pr_settle.runs_on_pull_request(ctx.tracker),
+                    advisory=lambda base: pr_settle.advisory_checks(ctx.tracker, base),
+                    comment=lambda body, n=view["number"]: ctx.tracker.comment(n, body),
                     merged_prs=ctx.tracker.merged_prs,
                 )
             except pr_settle.OneWayError as exc:

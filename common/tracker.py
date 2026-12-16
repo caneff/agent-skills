@@ -465,6 +465,16 @@ class GhTracker:
             for e in files
         ]
 
+    def file_text(self, path, ref):
+        """The text of `path` as committed at `ref`; `None` when gh answers 404 for it."""
+        where = self._path(f"contents/{quote(path)}?ref={quote(ref, safe='')}")
+        try:
+            return self._run(["api", "-H", "Accept: application/vnd.github.raw", where])
+        except TrackerError as exc:
+            if not re.search(r"\(HTTP 404\)\s*$", str(exc)):
+                raise
+            return None
+
     def viewer_login(self):
         """The login `gh` is authenticated as."""
         login = self._run(["api", "user", "--jq", ".login"]).strip()

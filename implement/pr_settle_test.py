@@ -24,6 +24,7 @@ from pr_settle_testlib import (
 def settle_seq(views, poll=5, ci=lambda: False, **kw):
     """Settle against `views` in order, the last one repeating; `ci()` says whether the repo runs
     workflows on pull_request (none by default)."""
+    kw.setdefault("advisory", lambda base: set())
     clock, reads = Clock(), []
 
     def read():
@@ -301,6 +302,7 @@ def test_settle_refuses_a_head_other_than_the_one_named():
             sleep=clock.sleep,
             now=clock.now,
             ci=lambda: False,
+            advisory=lambda base: set(),
         )
 
 

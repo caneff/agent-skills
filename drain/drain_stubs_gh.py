@@ -29,6 +29,11 @@ elif args[:3] == ["api", "-X", "PATCH"]:
         sys.stderr.write("fake gh: pr comment refused\n"); sys.exit(1)
     state["pr_comments"][int(re.search(r"comments/(\d+)$", args[3]).group(1))][1] = opt("-f")[len("body="):]
     save()
+elif args[0] == "api" and "/contents/AGENTS.md?ref=" in args[-1]:
+    # `FUZZ` (a check's state) also declares `fuzz` advisory on the base branch
+    if not os.environ.get("FUZZ"):
+        sys.stderr.write("gh: Not Found (HTTP 404)\n"); sys.exit(1)
+    print("## End-to-end seam\n\n- **Advisory checks**: `fuzz`\n")
 elif args[0] == "api":
     url = args[-1]
     m = re.search(r"/issues/(\d+)(/parent)?$", url)
@@ -131,6 +136,13 @@ elif args[:2] == ["pr", "view"]:
         pr["sib"] = pr.get("sib", 0) + 1
         save()
         sibling = [dict(__typename="CheckRun", name="slow", status="IN_PROGRESS", conclusion="")]
+    if os.environ.get("FUZZ"):  # "FAILURE", or "PENDING": running for the first 30 reads
+        pr["fuzz_reads"] = pr.get("fuzz_reads", 0) + 1
+        save()
+        running = os.environ["FUZZ"] == "PENDING" and pr["fuzz_reads"] <= 30
+        sibling.append(dict(__typename="CheckRun", name="fuzz",
+                            status="IN_PROGRESS" if running else "COMPLETED",
+                            conclusion="" if running else os.environ["FUZZ"].replace("PENDING", "SUCCESS")))
     out({"isDraft": pr["draft"], "mergeStateStatus": pr["status"], "state": "OPEN",
          "statusCheckRollup": sibling + [dict(__typename="CheckRun", name="gate", status="COMPLETED",
                                     detailsUrl=os.environ.get("CHECK_URL", "https://github.com/o/r/actions/runs/777/job/1"),
@@ -145,6 +157,7 @@ elif args[:2] == ["run", "rerun"]:
         sys.stderr.write("fake gh: rerun refused\n"); sys.exit(1)
     assert "--failed" in args
     state.setdefault("reruns", []).append(args[2])
+    state.setdefault("fuzz_at_rerun", state["prs"][next(iter(state["prs"]))].get("fuzz_reads", 0))
     state.setdefault("sib_at_rerun", state["prs"][next(iter(state["prs"]))].get("sib", 0))
     save()
 elif args[:2] == ["pr", "merge"]:
