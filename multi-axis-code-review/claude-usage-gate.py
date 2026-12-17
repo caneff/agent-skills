@@ -15,6 +15,11 @@ OAuth usage endpoint. One line on stdout, and an exit status the caller branches
 
 BLOCK_PERCENT leaves a few points because a three-axis round spends several percent of a
 window; at 100 it would start axes that die on their first turn.
+
+A lift (Chris, 2026-12-17): while LIFT_FILE holds a Unix time still ahead, a capped
+reading proceeds (exit 0) and its line says `lifted until <time>`. It ends on its own at
+that time, so it is written with the blocking window's reset. An unreadable file is no
+lift, and a lift never turns an unknown reading into a known one.
 """
 
 from __future__ import annotations
@@ -29,8 +34,18 @@ HELPER = (
     / "flow/ccstatusline-table/helpers/claude-usage.py"
 )
 BLOCK_PERCENT = 95
+LIFT_FILE = Path.home() / ".cache/agent-skills/claude-usage-gate-lift"
 
 PROCEED, CAPPED, UNKNOWN = 0, 20, 30
+
+
+def lifted_until(now: float) -> float | None:
+    """The end of a lift still running at `now`, or None."""
+    try:
+        until = float(LIFT_FILE.read_text().strip())
+    except (OSError, ValueError):
+        return None
+    return until if until > now else None
 
 
 def load_helper():
@@ -57,7 +72,12 @@ def check() -> tuple[int, str]:
         verdict, status = "ok", PROCEED
     when = time.strftime("%Y-%m-%d %H:%M", time.localtime(resets))
     word = "resets" if resets > now else "reset"  # past: a reset window
-    return status, f"claude usage {pct:g}% {verdict}, {word} {when}"
+    line = f"claude usage {pct:g}% {verdict}, {word} {when}"
+    until = lifted_until(now) if status == CAPPED else None
+    if until is not None:
+        stamp = time.strftime("%Y-%m-%d %H:%M", time.localtime(until))
+        return PROCEED, f"{line}; gate lifted until {stamp}"
+    return status, line
 
 
 def main() -> int:
