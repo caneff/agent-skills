@@ -34,6 +34,31 @@ declare -A COPIES=(
 # folders into settings.json, and replaces a symlink there with a regular file
 # (#2413). Each live path here is one literal path, not a glob.
 declare -A SEED_ONLY=(["agy/settings.json"]=1)
+# What gets backed up for each live file: the file itself, except agy's, which
+# drops trusted folders under a .claude/worktrees/ or .scratch/ directory. agy
+# writes every folder it is told to trust into its live settings, and those
+# folders are gone once their work merges (#3003). The copy is byte-identical
+# when nothing is dropped; JSON python cannot read is backed up as it stands.
+snap_dir=$(mktemp -d); trap 'rm -rf "$snap_dir"' EXIT
+snapshot() { # snapshot <rel> <live> -> the path to back up
+  [ "$1" = agy/settings.json ] || { echo "$2"; return; }
+  local out="$snap_dir/${1//\//_}"
+  if python3 - "$2" "$out" <<'PY_EOF'
+import json, re, sys
+src, dst = sys.argv[1:]
+with open(src) as f:
+    data = json.load(f)
+gone = re.compile(r"/(\.claude/worktrees|\.scratch)/")
+kept = [p for p in data.get("trustedWorkspaces", []) if not gone.search(p)]
+if kept == data.get("trustedWorkspaces", kept):
+    sys.exit(1)
+data["trustedWorkspaces"] = kept
+with open(dst, "w") as f:
+    json.dump(data, f, indent=2, ensure_ascii=False)
+    f.write("\n")
+PY_EOF
+  then echo "$out"; else echo "$2"; fi
+}
 # The suites that read each file --commit stages, relative to this directory;
 # backup-sync-gates.test.sh holds the list to the suites that name or scan each one.
 declare -A SUITES=(
@@ -108,9 +133,10 @@ for rel in "${!COPIES[@]}"; do
   # shellcheck disable=SC2086
   live=$(ls ${COPIES[$rel]} 2>/dev/null | head -1)
   [ -n "$live" ] || { echo "skip $rel: no live file" >&2; continue; }
+  src=$(snapshot "$rel" "$live")
   if [ "$mode" = --restore ]; then
     mkdir -p "$(dirname "$live")"; cp "$repo" "$live" && remember "$rel" && echo "restored $rel -> live" >&2
-  elif cmp -s "$live" "$repo"; then
+  elif cmp -s "$src" "$repo"; then
     remember "$rel"
   elif [ -e "$repo" ] && { ! synced=$(last_synced "$rel") ||
     [ "$(git -C "$here" hash-object "$repo")" != "$synced" ]; }; then
@@ -120,7 +146,7 @@ for rel in "${!COPIES[@]}"; do
     held[$rel]=1
   else
     mkdir -p "$(dirname "$repo")"
-    cp "$live" "$repo" && remember "$rel" && echo "backed up $rel <- live" >&2
+    cp "$src" "$repo" && remember "$rel" && echo "backed up $rel <- live" >&2
   fi
 done
 

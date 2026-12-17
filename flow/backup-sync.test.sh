@@ -181,6 +181,37 @@ else
   echo "FAIL --commit did not commit the agy settings (rc=$rc): $out"; fails=1
 fi
 
+# agy writes every folder it is told to trust into its live settings, so an
+# agy run in a worktree or scratch merge leaves that path behind once the work
+# has merged and the folder is gone. The backup drops those entries and keeps
+# the rest; a second run with nothing new commits nothing.
+agyt="$tmp/agyt"; scratch_repo "$agyt"
+mkdir -p "$tmp/agyt-home/.gemini/antigravity-cli"
+cat > "$tmp/agyt-home/$agy_rel" <<'JSON'
+{
+  "model": "m",
+  "trustedWorkspaces": [
+    "/home/u/src/repo",
+    "/home/u/src/repo/.claude/worktrees/implement-7",
+    "/home/u/src/repo/.scratch/merge-9"
+  ]
+}
+JSON
+out=$(HOME="$tmp/agyt-home" bash "$agyt/backup-sync.sh" --commit 2>&1); rc=$?
+got=$(git -C "$agyt" show HEAD:agy/settings.json 2>&1)
+if [ "$rc" -eq 0 ] && printf '%s' "$got" | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(d["trustedWorkspaces"]!=["/home/u/src/repo"] or d["model"]!="m")'; then
+  echo "PASS --commit backs up agy settings without worktree and scratch trusted folders"
+else
+  echo "FAIL agy backup kept a worktree or scratch trust, or broke the JSON (rc=$rc): $got $out"; fails=1
+fi
+before=$(git -C "$agyt" rev-parse HEAD)
+HOME="$tmp/agyt-home" bash "$agyt/backup-sync.sh" --commit >/dev/null 2>&1
+if [ "$(git -C "$agyt" rev-parse HEAD)" = "$before" ] && [ -z "$(git -C "$agyt" status --porcelain -- agy/settings.json)" ]; then
+  echo "PASS a second backup with nothing new commits nothing and leaves the copy clean"
+else
+  echo "FAIL a second agy backup changed the repo: $(git -C "$agyt" log --oneline -2)"; fails=1
+fi
+
 # install-check reads the same drop live each session start, so the notice
 # repeats until the drop is restored or committed by hand.
 ic="$tmp/ic"; with_hooks "$ic"
