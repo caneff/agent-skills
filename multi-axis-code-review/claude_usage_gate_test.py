@@ -39,7 +39,7 @@ def run(home, content):
     """(exit status, stdout) with `content` (a dict, a str, or None) as the cache file."""
     if content is not None:
         path = home / ".cache/agent-skills/claude-usage.json"
-        path.parent.mkdir(parents=True)
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content if isinstance(content, str) else json.dumps(content))
     p = subprocess.run(
         [sys.executable, GATE],
@@ -135,3 +135,31 @@ def test_gate_exit_status_and_stdout(tmp_path, case_id):
     _, content, status, needle = next(c for c in cases() if c[0] == case_id)
     got = run(tmp_path, content)
     assert got[0] == status and needle in got[1], f"want {status} {needle!r}, got {got}"
+
+
+def write_lift(home, text):
+    path = home / ".cache/agent-skills/claude-usage-gate-lift"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+
+
+def test_a_lift_until_a_future_time_lets_a_capped_reading_proceed_and_says_so(tmp_path):
+    until = time.time() + 3 * HOUR
+    write_lift(tmp_path, f"{until}\n")
+    status, line = run(tmp_path, cache(win(10), win(97)))
+    assert status == 0 and "97%" in line and f"lifted until {when(until)}" in line, line
+
+
+def test_a_lift_that_has_ended_gates_again(tmp_path):
+    write_lift(tmp_path, f"{time.time() - 5}\n")
+    assert run(tmp_path, cache(win(10), win(97)))[0] == 20
+
+
+def test_an_unreadable_lift_is_no_lift(tmp_path):
+    write_lift(tmp_path, "soon\n")
+    assert run(tmp_path, cache(win(10), win(97)))[0] == 20
+
+
+def test_a_lift_leaves_an_unknown_reading_unknown(tmp_path):
+    write_lift(tmp_path, f"{time.time() + HOUR}\n")
+    assert run(tmp_path, None)[0] == 30
