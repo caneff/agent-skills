@@ -53,8 +53,7 @@ closed.
    ticket mid-build. If "PR up" says "Chris merges" but the other two sources
    disagree — no `ready-for-human` label, and no "Chris merges" in the
    dispatch report — do not decide alone either way: hand Chris the merge
-   line and the cleanup line as in the exception below, and name the
-   disagreement.
+   line as in the exception below, and name the disagreement.
 2. **The PR is still not-draft, CLEAN (`pr_settle.py` exit 0, #2888), closes what it should, and every
    finding is disposed** — the
    same check as `pr.md` § Before the PR: step 6 (`pr_settle.py` with no
@@ -173,16 +172,36 @@ closed.
 **The one exception: a `ready-for-human` ticket** ("Chris merges"), or a
 one-way PR (step 3's exit 4). Nothing merges automatically. After step 3's
 re-run of the seam (skipped only as it says; a red one goes to the worker, not
-to Chris), hand Chris the merge line
-and the cleanup line, each with the `! ` prefix and paths expanded, and stop
-merging and cleaning up yourself; Chris merges, cleans up, and the `Closes`
-check is his. The hand-over carries the deploy line after the merge line
-(#2296), as the `--chris-merges` block gives it (`pr.md` § The PR), with
-`<before>` read from `git rev-parse origin/<default>` when it is handed
-over: a sha at or before Chris's merge, so the deploy covers it. The line prints the owed
-`Still owed, by eye:` lines for Chris to read. A PR whose diff touches a
-userscript (twitch-rules-scroller's `sudokupad-sync.user.js` or
-`sudokupad-sync.stub.user.js`) also gets the reminder: "reload the puzzle tab
-so it runs the new userscript".
+to Chris), hand Chris the merge line and (for a merge into `<default>`, not a
+slice) the deploy line, each with the `! ` prefix and paths expanded, and no
+cleanup line: ask him to reply `merged` once they have run, and stop merging.
+The deploy line follows the merge line (#2296), as the `--chris-merges` block
+gives it (`pr.md` § The PR), with `<before>` read from `git rev-parse
+origin/<default>` when it is handed over: a sha at or before Chris's merge, so
+the deploy covers it. The line prints the owed `Still owed, by eye:` lines for
+Chris to read. A PR whose diff touches a userscript (twitch-rules-scroller's
+`sudokupad-sync.user.js` or `sudokupad-sync.stub.user.js`) also gets the
+reminder: "reload the puzzle tab so it runs the new userscript".
 Why: Chris marked that work for his own hands, or a revert would not undo it,
 so he sees it before it lands.
+
+**After Chris merges, the cleanup is yours.** Each time you next wake (his
+reply, a worker's return) and before a closing report, read the PR; never
+poll for it:
+
+```
+gh pr view <pr> --repo <owner/name> --json state,mergeCommit
+```
+
+When `state` is `MERGED` and `mergeCommit.oid` is non-empty, run steps 4 to 6
+with `mergeCommit.oid` as the merge sha (passing `--unlock-agent <agent id>`
+from the run file for a plain subagent worker; a slice's steps 4 and 5 are
+`loop.py tail`,
+`implement-spec/references/merge-tail.md` § A slice's tail in one call), then,
+for a merge into the default branch, step 7's run-close live step. Its deploy
+line stays Chris's. Any other state, a null `mergeCommit`, or a read that
+fails leaves the workspace as it is. A session that ends before Chris merges
+leaves cleanup to the single-branch command (`merge-cleanup --repo <primary
+checkout> <branch>`, with `--unlock-agent <agent id>` from the run file for a
+subagent): `merge-cleanup --reap` covers only unlocked `implement-*` pane
+workspaces and neither removes `spec-<n>` nor unlocks a subagent worktree.

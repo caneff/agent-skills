@@ -36,9 +36,10 @@ in-progress --add-label ready-for-agent --remove-assignee @me` (a
   Its slice substitutions apply. A returned subagent is already stopped, so
   step 4 waits for no idle notice, and `loop.py tail`
   (`merge-tail.md` § A slice's tail in one call) is its steps 4 and 5.
-  A `--chris-merges` slice has no `tail`: its cleanup line is Chris's, and
-  carries `--unlock-agent <agent id>`, since Claude Code leaves the worktree
-  locked and the flag lifts only that agent's lock.
+  A `--chris-merges` slice's `tail` runs once its PR reads merged (the one
+  exception, `implement/references/merge.md` § The merge); `tail` passes
+  `--unlock-agent <agent id>` to `merge-cleanup`, since Claude Code leaves the
+  worktree locked and the flag lifts only that agent's lock.
 - **Resume after a crash or exit.** `claude --resume` the same session,
   then `runfile.py resume <run-id>`: it lists the subagent clumps apart,
   with their agent ids, and `SendMessage` to each one continues it from its
