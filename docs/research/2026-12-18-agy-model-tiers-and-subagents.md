@@ -68,6 +68,37 @@ each subagent's `transcript.jsonl`):
    `send_message`) and is removed along with its initial branch on
    `manage_subagents(kill)`.
 
+## 4. Runtime probes for `#3019` (`agy` 1.6.0, 2026-12-18)
+
+All three probes passed on 2026-12-18 against `agy 1.6.0` on this box.
+
+### P1 — Trust skip via `--settings` (PASS)
+
+- **Setup:** created a fresh detached linked worktree at `/tmp/p1-probe-wt-q2egspcy` (not in `~/.gemini/antigravity-cli/settings.json`'s `trustedWorkspaces`), recorded SHA-256 of `~/.gemini/antigravity-cli/settings.json` (`1ef34ed2614a`) and `flow/agy/settings.json` (`bdf4ba56f663`).
+- **Control command:** `agy` started interactively in a 40×120 PTY with `cwd=/tmp/p1-probe-wt-q2egspcy` (no `--settings`).
+  - **Observed:** displayed the trust prompt (`Accessing workspace: /tmp/p1-probe-wt-q2egspcy` / `Do you trust the contents of this project?` / `> Yes, I trust this folder` / `No, exit`). Terminated without answering; both settings files stayed byte-identical.
+- **Probe command:** `agy --settings '{"trustedWorkspaces":["/tmp/p1-probe-wt-q2egspcy"]}'` started interactively in the same PTY setup and worktree.
+  - **Observed:** skipped the trust prompt completely and opened directly to the interactive prompt (`Antigravity CLI 1.6.0`, `> Accept-edits mode: file edits auto-approved`). Both `~/.gemini/antigravity-cli/settings.json` (`1ef34ed2614a`) and `flow/agy/settings.json` (`bdf4ba56f663`) stayed byte-identical.
+
+### P2 — Command-shell process shape (PASS, with `argv` caveat for `#3015`/`#3018`)
+
+- **Command:** `ps -o pid,ppid,pgid,sid,tty,stat,comm,args --ppid 3397460` and `readlink /proc/<pid>/cwd` plus `/proc/<pid>/cmdline` against the host `agy` process (`pid=3397460`, `ppid=5123`, `sid=5123`, `tty=pts/6`).
+- **Observed (plain `agy` pane `run_command`):**
+  - `pid=1448025 ppid=3397460 pgid=1448025 sid=1448025 tty=pts/0 stat=Ss+ comm=bash argv=['bash', '-c', '...']`
+  - `/proc/1448025/cwd` = `/home/caneff/.agents/skills` (the host workspace).
+  - On the final simple command in the same `bash -c` invocation, bash exec-optimized into `comm=ps` (`pid=1448025 sid=1448025 tty=pts/0 stat=Rs+`).
+- **Observed (`Workspace: "share"` subagent `run_command`):**
+  - Worker `#3010`: `pid=1439445 ppid=3397460 pgid=1439445 sid=1439445 stat=Ss+ argv=['setsid', '-w', 'bash', ...]` with `/proc/1439445/cwd` = `/home/caneff/.gemini/antigravity-cli/worktrees/7095d03c-9911-4e6c-9985-986fcfac1e1b/subagent-Worker-3010-self-0da5fe04`.
+  - Worker `#3014`: `pid=1444941 ppid=3397460 pgid=1444941 sid=1444941 tty=pts/27 stat=Ssl+ comm=cargo` with `/proc/1444941/cwd` = `/home/caneff/.gemini/antigravity-cli/worktrees/7095d03c-9911-4e6c-9985-986fcfac1e1b/subagent-Worker-3014-self-d39da996`.
+- **Observed (non-command children of `agy`):**
+  - Persistent MCP servers (`uv`, `NvBroadcastMCP`, `python3`, `npm exec mcp-remote`) and transient hooks (`sh -c python3 ...`) all inherit `agy`'s session and TTY (`sid=5123`, `tty=pts/6`, `pid != sid`), with `cwd` under the host workspace or plugin dir.
+- **Detection rule for `#3015` and `#3018`:** a live `agy` command shell is a **direct child of the `agy` PID** (`ppid == agy_pid`) that is its **own session leader** (`pid == sid`, i.e. `sid != agy_sid`, allocated its own PTY) with `/proc/<pid>/cwd` equal to or inside the target worktree. Do **not** filter on `comm == "bash"` or `argv[0] == "bash"`: `bash -c` exec-optimizes single or final simple commands, replacing `argv[0]` with the exec'd binary (`setsid`, `cargo`, `ps`, etc.).
+
+### P3 — Subagent worktree trust (PASS)
+
+- **Command:** spawned two `invoke_subagent(TypeName="self", Workspace="share", Model="flash")` workers (`#3010`, `#3014`) whose worktrees sit at `~/.gemini/antigravity-cli/worktrees/7095d03c-9911-4e6c-9985-986fcfac1e1b/subagent-*` (outside `/home/caneff/.agents/skills` and absent from `trustedWorkspaces`), then checked `~/.gemini/antigravity-cli/settings.json` mtime/hash and each subagent's `transcript.jsonl`.
+- **Observed:** both subagents immediately read files and executed `run_command` tools in their worktrees with zero trust prompts; `~/.gemini/antigravity-cli/settings.json` remained unchanged (mtime `2026-12-18 06:46:27`, SHA-256 `1ef34ed2614a`, no `worktrees/` entry added).
+
 ## Not probed
 
 - Whether `Model: "inherit"` inside a parent running `gemini-pro-orchestrator-neon`
