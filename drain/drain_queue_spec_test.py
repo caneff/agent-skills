@@ -240,7 +240,7 @@ def test_backend_agy_refuses_anchor_naming_a_spec_before_claiming(sb):
     assert r.returncode == 1
     assert (
         "--anchor #1 is passed over: spec runs are not supported on --backend agy"
-        in (r.stdout + r.stderr)
+        in r.stdout
     )
     assert sb.dispatch_runs() == []
     assert sb.labels(1) == ["ready-for-agent", "spec"]

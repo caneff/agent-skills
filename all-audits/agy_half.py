@@ -114,7 +114,8 @@ def ask(prompt, repo, timeout, log=None):
         except agy_session.QuotaReached:
             return "", QUOTA_REASON
         except agy_session.Refused as exc:
-            return "", denied_reason(target) or str(exc)
+            denied = denied_reason(target) if Path(target).exists() else None
+            return "", denied or str(exc)
         if code:
             return "", f"`agy` exited {code}"
         return text.strip(), None
