@@ -280,15 +280,34 @@ rmdir "$jobs_dir/midstart"
 # A reused name drops the previous run's pid and exit record together, so a
 # reader of the new run never sees the old verdict once the new pid is down.
 "$job_run" --name reuse -- sh -c 'exit 4' >/dev/null 2>&1
-"$job_run" --name reuse -- sh -c 'sleep 1' >/dev/null 2>&1 &
-rpid=$!
-await "$jobs_dir/reuse/pid"; sleep 0.2
-got=$(status_of reuse)
-case "$got" in
-  10\|alive*) ok "a reused name reports the new run alive, not the previous verdict" ;;
-  *) no "a reused name reports the new run alive, not the previous verdict" "$got" ;;
-esac
-wait "$rpid" 2>/dev/null
+old_pid=$(cat "$jobs_dir/reuse/pid" 2>/dev/null)
+if ! [[ $old_pid =~ ^[0-9]+$ ]]; then
+  no "a reused name reports the new run alive, not the previous verdict" \
+     "first run left no numeric pid in $jobs_dir/reuse/pid: '$old_pid'"
+else
+  "$job_run" --name reuse -- sh -c 'sleep 5' >/dev/null 2>&1 &
+  rpid=$!
+  new_pid=""
+  for _ in $(seq 1 300); do
+    new_pid=$(cat "$jobs_dir/reuse/pid" 2>/dev/null)
+    [[ $new_pid =~ ^[0-9]+$ ]] && [ "$new_pid" != "$old_pid" ] && break
+    kill -0 "$rpid" 2>/dev/null || break
+    sleep 0.05
+  done
+  if ! [[ $new_pid =~ ^[0-9]+$ ]] || [ "$new_pid" = "$old_pid" ]; then
+    rpid_alive=$(kill -0 "$rpid" 2>/dev/null && echo yes || echo no)
+    no "a reused name reports the new run alive, not the previous verdict" \
+       "second run never wrote a new pid (old=$old_pid new=$new_pid rpid_alive=$rpid_alive)"
+    [ "$rpid_alive" = yes ] && kill -TERM "$rpid" 2>/dev/null
+  else
+    got=$(status_of reuse)
+    case "$got" in
+      10\|alive*) ok "a reused name reports the new run alive, not the previous verdict" ;;
+      *) no "a reused name reports the new run alive, not the previous verdict" "$got" ;;
+    esac
+  fi
+  wait "$rpid" 2>/dev/null
+fi
 
 [ ! -e "$jobs_dir/nosuch" ] \
   && ok "--wait creates no run directory" \
