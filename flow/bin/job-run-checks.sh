@@ -95,7 +95,7 @@ refuse_poll_loop() { # refuse_poll_loop <script>
   s=$(printf '%s' "$s" | sed -E 's/(^|[^[:alnum:]_.-])while[[:space:]]+(IFS=[^[:space:]]*[[:space:]]+)?read[[:space:]]/\1for /g')
   local body=${s%done*}
   if [[ $body =~ $loop || $body =~ $forloop || $s =~ $watch ]]; then
-    msg="this script polls (a loop that sleeps, or a sleep before a watch): wrapping it in a job hides the spin, it does not remove it. Wait on the thing itself: python3 ~/.agents/skills/implement/pr_settle.py <pr> --repo <owner/name> for a PR's checks, gh run watch <run-id> for a run, job-run --wait <name> for another job"
+    msg="this script polls (a loop that sleeps, or a sleep before a watch): wrapping it in a job hides the spin, it does not remove it. Wait on the thing itself: python3 ~/.agents/skills/implement/pr_settle.py <pr> --repo <owner/name> for a PR's checks, gh run watch <run-id> for a run, job-run --wait <name> for another job, job-run --name wait-<agent> -- python3 ~/.agents/skills/implement/agy_wait.py <agent> --worktree <path> for an agy pane"
     [ "$check_only" = 1 ] && { echo "job-run: $msg" >&2; exit 2; }
     die "$msg"
   fi
