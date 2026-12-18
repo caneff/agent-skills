@@ -13,6 +13,7 @@ pub(super) struct RunClump {
     subagent: bool,
     settled: bool,
     pr_up: bool,
+    subagent_branch: Option<String>,
 }
 
 impl RunClump {
@@ -28,6 +29,10 @@ impl RunClump {
 
     pub(super) fn name(&self) -> String {
         format!("run {} clump #{}", self.run_id, self.lowest)
+    }
+
+    pub(super) fn subagent_branch(&self) -> Option<&str> {
+        self.subagent_branch.as_deref()
     }
 }
 
@@ -70,7 +75,10 @@ pub(super) fn clump_holding(home: &str, wt: &str) -> Result<Option<RunClump>, St
         let id = id.as_str().ok_or_else(|| bad(format!("`run_id` is not a string: {id}")))?;
         let clumps = run["clumps"].as_array().ok_or_else(|| bad("`clumps` is not a list".to_string()))?;
         for c in clumps {
-            let lowest = c["tickets"].as_array().and_then(|t| t.iter().filter_map(Value::as_u64).min());
+            let lowest = c["tickets"]
+                .as_array()
+                .and_then(|t| t.iter().map(Value::as_u64).collect::<Option<Vec<u64>>>())
+                .and_then(|v| v.into_iter().min());
             let (Some(ws), Some(agent), Some(lowest)) = (c["workspace"].as_str(), c["agent"].as_str(), lowest) else {
                 return Err(bad(format!("not a clump: {c}")));
             };
@@ -84,16 +92,27 @@ pub(super) fn clump_holding(home: &str, wt: &str) -> Result<Option<RunClump>, St
                 Some(k) => k == "subagent",
                 None => Path::new(ws).file_name().and_then(|f| f.to_str()) == Some(&format!("agent-{agent}")),
             };
+            let subagent_branch = match c.get("subagent_branch") {
+                None | Some(Value::Null) => None,
+                Some(Value::String(s)) if valid_subagent_branch(s) => Some(s.clone()),
+                Some(other) => return Err(bad(format!("invalid `subagent_branch` in clump: {other}"))),
+            };
             return Ok(Some(RunClump {
                 run_id: id.to_string(),
                 lowest: lowest.to_string(),
                 subagent,
                 settled: !c["landed"].is_null() || !c["closed"].is_null(),
                 pr_up: c["pr_up"].as_u64().is_some_and(|n| n > 0),
+                subagent_branch,
             }));
         }
     }
     Ok(None)
+}
+
+fn valid_subagent_branch(s: &str) -> bool {
+    let Some(rest) = s.strip_prefix("subagent-") else { return false };
+    !rest.is_empty() && !rest.chars().any(|c| c.is_whitespace() || c.is_control())
 }
 
 impl Cleanup {

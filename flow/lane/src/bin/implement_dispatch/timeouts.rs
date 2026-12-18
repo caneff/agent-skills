@@ -95,3 +95,10 @@ pub(crate) fn gh_query_timeout() -> std::time::Duration {
 pub(crate) fn gh_mutation_timeout() -> std::time::Duration {
     env_ms_or("LANE_GH_MUTATION_TIMEOUT_MS", 15_000)
 }
+
+/// OS-level bound for `implement/gemini-usage-gate.py --percent`, whose own
+/// internal `AGY_TIMEOUT` is 30s. `LANE_GEMINI_GATE_TIMEOUT_MS` shortens it
+/// for tests.
+pub(crate) fn gemini_gate_timeout() -> std::time::Duration {
+    env_ms_or("LANE_GEMINI_GATE_TIMEOUT_MS", 40_000)
+}

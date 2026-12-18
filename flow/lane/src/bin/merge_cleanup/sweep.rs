@@ -10,10 +10,6 @@ impl Cleanup {
         // The plan: every merged branch, with its distance past its merge
         // proof, before anything is touched.
         for (d, listing) in repos_under(root) {
-            match &listing {
-                Ok(w) => repos.push((d.clone(), w.primary().to_string())),
-                Err(e) => skip("the stale-worktree report", e),
-            }
             let default = default_branch(Path::new(&d));
             let heads = quiet_stdout("git", &["-C", &d, "for-each-ref", "--format=%(refname:short)", "refs/heads/"]).unwrap_or_default();
             for b in heads.lines().filter(|b| !b.is_empty() && *b != default) {
@@ -26,6 +22,10 @@ impl Cleanup {
                     let (files, held) = worktree_plan(listing.as_ref().ok(), b);
                     plan.push(PlanRow { repo: d.clone(), branch: b.to_string(), unlanded: unlanded_text(&n, &m.by), files, held });
                 }
+            }
+            match listing {
+                Ok(w) => repos.push((d, w)),
+                Err(e) => skip("the stale-worktree report", &e),
             }
         }
         for line in &kept {
@@ -59,7 +59,8 @@ impl Cleanup {
                 // report, and a wrapper sees success.
                 if !matches!(ans.trim(), "y" | "Y" | "yes" | "YES") {
                     eprintln!("merge-cleanup: nothing deleted (answer y, or pass --yes)");
-                    self.report_stale(&repos);
+                    let stale_repos: Vec<(&str, &Worktrees)> = repos.iter().map(|(r, w)| (r.as_str(), w)).collect();
+                    self.report_stale(&stale_repos);
                     return ExitCode::SUCCESS;
                 }
             }
@@ -101,7 +102,8 @@ impl Cleanup {
         } else {
             print_table(&rows);
         }
-        self.report_stale(&repos);
+        let stale_repos: Vec<(&str, &Worktrees)> = repos.iter().map(|(r, w)| (r.as_str(), w)).collect();
+        self.report_stale(&stale_repos);
         self.close_removed_herdr_workspaces();
         rc
     }

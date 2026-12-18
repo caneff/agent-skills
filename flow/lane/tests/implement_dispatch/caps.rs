@@ -22,18 +22,6 @@ fn hold_slot(f: &Fixture, agent: &str) -> std::process::Child {
 
 const DECLARED: &str = "# Dispatching workers\n\n- **Dispatch cap** (Chris, 2026-11-08): a controller has at most 2 workers out at once, and at most 1 whose tickets change the\n  same `*.user.js`; a new ticket waits for a slot.\n- **Other**: at most 99 workers.\n";
 
-/// Commits `docs/agents/dispatch.md` on origin/main, the tree dispatch reads.
-fn declare_cap(repo: &std::path::Path, text: &str) {
-    let git = |a: &[&str]| assert!(std::process::Command::new("git").arg("-C").arg(repo).args(a).status().unwrap().success(), "git {a:?}");
-    git(&["fetch", "-q", "origin"]);
-    git(&["reset", "-q", "--hard", "origin/main"]);
-    std::fs::create_dir_all(repo.join("docs/agents")).unwrap();
-    std::fs::write(repo.join("docs/agents/dispatch.md"), text).unwrap();
-    git(&["add", "docs/agents/dispatch.md"]);
-    git(&["commit", "-qm", "cap"]);
-    git(&["push", "-q", "origin", "main"]);
-}
-
 #[test]
 fn a_plain_dispatch_at_the_session_cap_is_refused() {
     let f = Fixture::new();

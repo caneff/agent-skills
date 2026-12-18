@@ -7,6 +7,7 @@ pub(super) struct Request {
     pub(super) n: String,
     pub(super) ns: Vec<String>,
     pub(super) mode: Mode,
+    pub(super) backend: Backend,
     pub(super) model: String,
 }
 
@@ -48,6 +49,25 @@ pub(super) fn read(args: &Args) -> Result<Request, ExitCode> {
             ns.len()
         )));
     }
+    let backend = match args.backend.as_deref() {
+        Some("claude") => Backend::Claude,
+        Some("agy") => Backend::Agy,
+        Some(other) => return Err(die(format!("--backend must be claude or agy, not '{other}'"))),
+        None => match env::var("ANTIGRAVITY_AGENT") {
+            Ok(v) if !v.is_empty() => Backend::Agy,
+            _ => Backend::Claude,
+        },
+    };
+    if backend == Backend::Agy {
+        if args.spec {
+            return Err(die("--backend agy does not support --spec"));
+        }
+        if !args.subagent {
+            return Err(die(
+                "--backend agy requires --subagent (pane mode is not supported on agy; run drain --backend agy --anchor <n> --once to offload a ticket from a Claude session)",
+            ));
+        }
+    }
     if args.resume && !args.spec {
         return Err(die("--resume only goes with --spec"));
     }
@@ -87,12 +107,21 @@ pub(super) fn read(args: &Args) -> Result<Request, ExitCode> {
             return Err(die(format!("no run file for --run {id}: {} is not a file", file.display())));
         }
     }
-    let model = args.model.clone().unwrap_or_else(|| mode.default_model().to_string());
-    if model != "sonnet" && model != "opus" {
-        return Err(die(format!("--model must be sonnet or opus, not '{model}'")));
+    let model = args.model.clone().unwrap_or_else(|| mode.default_model(backend).to_string());
+    match backend {
+        Backend::Claude => {
+            if model != "sonnet" && model != "opus" {
+                return Err(die(format!("--model must be sonnet or opus, not '{model}'")));
+            }
+        }
+        Backend::Agy => {
+            if !matches!(model.as_str(), "flash" | "pro" | "inherit") {
+                return Err(die(format!("--model for --backend agy must be flash|pro|inherit, not '{model}'")));
+            }
+        }
     }
     if !runner::on_path("flock") {
         return Err(die("flock is not on PATH"));
     }
-    Ok(Request { n, ns, mode, model })
+    Ok(Request { n, ns, mode, backend, model })
 }
