@@ -53,7 +53,7 @@ def test_herdr_on_path_is_guarded_against_reaching_the_real_binary_2973(
     )
     r = subprocess.run(["herdr", "--help"], capture_output=True, text=True)
     assert r.returncode != 0
-    assert "must not reach the real herdr" in r.stderr
+    assert r.stderr.startswith("drain tests must not reach the real herdr")
     assert not spy_log.exists()
 
 
