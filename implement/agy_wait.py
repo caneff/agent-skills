@@ -6,13 +6,15 @@ Designed to run under `job-run --name wait-<agent> -- python3 ~/.agents/skills/i
 Blocks on `herdr agent wait <agent> --until idle --until done --until blocked`:
 - On `done` or `blocked`: prints the pane tail and state, then exits 0 immediately.
 - On `idle`: checks whether a `job-run` job or `agy` command shell (#3019 P2) is live in
-  `--worktree`; if so, waits event-driven and loops back to `herdr agent wait`. Otherwise exits 0
-  on `--done-file` (newer than launch), open PR for `--branch`, or `idle_no_pr` with pane tail.
+  `--worktree`; if so, waits event-driven and, after a bounded transition window for `agy` to
+  resume `working`, loops back to `herdr agent wait`. Otherwise exits 0 on `--done-file`
+  (newer than launch), open PR for `--branch` (`idle_pr` / `idle_no_pr`), or `idle` with pane tail.
 """
 
 import argparse
 import contextlib
 import json
+import math
 import os
 import selectors
 import subprocess
@@ -23,12 +25,14 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "common"))
+import job_runs
 import shellcmd
 import tracker as issue_tracker
 import tracker_core
 
 TAIL_READ_LINES = 30
 TAIL_KEEP_LINES = 15
+TRANSITION_SECONDS = 5.0
 
 
 class WaitError(Exception):
@@ -56,8 +60,12 @@ def parse_args(argv=None):
         help="overall timeout in seconds (0 for no limit)",
     )
     args = parser.parse_args(argv)
-    if args.timeout is not None and args.timeout < 0:
-        parser.error("--timeout must be non-negative")
+    if args.timeout is not None and (
+        not math.isfinite(args.timeout) or args.timeout < 0
+    ):
+        parser.error("--timeout must be a finite non-negative number")
+    if args.branch is not None and not args.branch.strip():
+        parser.error("--branch must be non-empty")
     return args
 
 
@@ -71,34 +79,21 @@ def remaining_seconds(deadline):
     return rem
 
 
-def herdr_wait(agent, until, deadline=None):
-    """Run `herdr agent wait <agent> --until ...` and return the observed `agent_status`."""
-    cmd = ["agent", "wait", agent]
-    for status in until:
-        cmd.extend(["--until", status])
-    rem = remaining_seconds(deadline)
-    if rem is not None:
-        cmd.extend(["--timeout", str(max(1, int(rem * 1000)))])
-    call_timeout = rem + 5 if rem is not None else None
-    try:
-        r = shellcmd.herdr(cmd, ok=None, timeout=call_timeout)
-    except shellcmd.CmdError as exc:
-        if rem is not None and "timed out" in str(exc):
-            raise TimeoutWaitError(str(exc)) from None
-        raise WaitError(str(exc)) from None
+def parse_herdr_wait_result(cmd, returncode, stdout, stderr, until):
+    """Decode `herdr agent wait` output, raising `TimeoutWaitError` or `WaitError` on failure."""
     body = {}
-    for text in (r.stdout, r.stderr):
+    for text in (stdout, stderr):
         with contextlib.suppress(ValueError):
             body = json.loads(text)
             break
-    if r.returncode != 0:
+    if returncode != 0:
         err = body.get("error") if isinstance(body, dict) else None
         if isinstance(err, dict) and err.get("code") == "timeout":
             raise TimeoutWaitError(err.get("message") or "timed out waiting for agent")
         detail = (
             (err.get("message") if isinstance(err, dict) else None)
-            or (r.stderr or r.stdout).strip()
-            or f"exit {r.returncode}"
+            or (stderr or stdout).strip()
+            or f"exit {returncode}"
         )
         raise WaitError(f"herdr {' '.join(cmd)}: {detail}")
     result = body.get("result") if isinstance(body, dict) else None
@@ -113,6 +108,35 @@ def herdr_wait(agent, until, deadline=None):
     if not isinstance(status, str) or status not in until:
         raise WaitError(f"herdr {' '.join(cmd)}: unexpected agent_status {status!r}")
     return status
+
+
+def herdr_wait_cmd(agent, until, limit_seconds=None):
+    cmd = ["agent", "wait", agent]
+    for status in until:
+        cmd.extend(["--until", status])
+    if limit_seconds is not None:
+        cmd.extend(["--timeout", str(max(1, int(limit_seconds * 1000)))])
+    return cmd
+
+
+def herdr_wait(agent, until, deadline=None, timeout_cap=None):
+    """Run `herdr agent wait <agent> --until ...` and return the observed `agent_status`."""
+    rem = remaining_seconds(deadline)
+    limit = (
+        min(rem, timeout_cap)
+        if rem is not None and timeout_cap is not None
+        else (rem if rem is not None else timeout_cap)
+    )
+    cmd = herdr_wait_cmd(agent, until, limit)
+    call_timeout = limit + 5 if limit is not None else None
+    started = time.monotonic()
+    try:
+        r = shellcmd.herdr(cmd, ok=None, timeout=call_timeout)
+    except shellcmd.CmdError as exc:
+        if limit is not None and time.monotonic() - started >= limit:
+            raise TimeoutWaitError(str(exc)) from None
+        raise WaitError(str(exc)) from None
+    return parse_herdr_wait_result(cmd, r.returncode, r.stdout, r.stderr, until)
 
 
 def read_pane_tail(agent):
@@ -140,15 +164,6 @@ def print_result(agent, outcome, details=""):
 
 def proc_root():
     return Path(os.environ.get("AGY_WAIT_PROC_DIR", "/proc"))
-
-
-def jobs_root():
-    override = os.environ.get("AGY_WAIT_JOBS_DIR")
-    return Path(override) if override else Path.home() / ".cache" / "agent-jobs"
-
-
-def inside(path, root):
-    return Path(os.path.realpath(path)).is_relative_to(Path(os.path.realpath(root)))
 
 
 def read_stat_fields(stat_path):
@@ -186,38 +201,22 @@ def own_ancestors():
 
 def live_job(worktree, proc_dir, jobs_dir, ancestors):
     """Name of a live `job-run` job whose wrapper `cwd` is inside `worktree`, else None."""
-    root = os.path.realpath(worktree)
     try:
-        entries = sorted(jobs_dir.iterdir(), key=lambda p: p.name)
-    except FileNotFoundError:
-        return None
+        return job_runs.live_job(
+            worktree, jobs_dir, proc_dir=proc_dir, exclude_pids=ancestors
+        )
     except OSError as exc:
         raise WaitError(f"cannot read jobs directory {jobs_dir}: {exc}") from None
-    for run in entries:
-        if not run.is_dir() or (run / "exit").exists():
-            continue
-        try:
-            pid = int((run / "pid").read_text(encoding="utf-8").strip())
-            if pid in ancestors:
-                continue
-            cmdline = (proc_dir / str(pid) / "cmdline").read_bytes()
-            if b"job-run" not in cmdline:
-                continue
-            cwd = os.path.realpath((proc_dir / str(pid) / "cwd").readlink())
-        except (OSError, ValueError):
-            continue
-        if inside(cwd, root):
-            return run.name
-    return None
 
 
 def wait_for_job(job_name, deadline=None):
     """Block on `job-run --wait <job_name>` until the job is no longer alive."""
     rem = remaining_seconds(deadline)
+    started = time.monotonic()
     try:
         r = shellcmd.run(["job-run", "--wait", job_name], ok=None, timeout=rem)
     except shellcmd.CmdError as exc:
-        if rem is not None and "timed out" in str(exc):
+        if rem is not None and time.monotonic() - started >= rem:
             raise TimeoutWaitError(str(exc)) from None
         raise WaitError(str(exc)) from None
     if r.returncode not in (0, 11, 12):
@@ -271,7 +270,7 @@ def live_agy_shell(worktree, proc_dir, ancestors):
             cwd = os.path.realpath((p / "cwd").readlink())
         except (OSError, ValueError):
             continue
-        if inside(cwd, root):
+        if job_runs.inside(cwd, root):
             return pid
     return None
 
@@ -283,24 +282,22 @@ def _close_fd(fd):
 
 
 def wait_for_shell(agent, shell_pid, proc_dir, deadline=None):
-    """Wait event-driven for `shell_pid` to exit OR `herdr` to report `working`."""
+    """Wait event-driven for `shell_pid` to exit (returns None) or `herdr` status (`working`/`done`/`blocked`)."""
+    until = ("working", "done", "blocked")
     try:
         pidfd = os.pidfd_open(shell_pid)
     except ProcessLookupError:
         if proc_dir == Path("/proc"):
-            return
+            return None
         pidfd = None
     except OSError:
         pidfd = None
 
     if pidfd is None:
-        herdr_wait(agent, ("working",), deadline=deadline)
-        return
+        return herdr_wait(agent, until, deadline=deadline)
 
-    cmd = ["herdr", "agent", "wait", agent, "--until", "working"]
     rem = remaining_seconds(deadline)
-    if rem is not None:
-        cmd.extend(["--timeout", str(max(1, int(rem * 1000)))])
+    cmd = ["herdr", *herdr_wait_cmd(agent, until, rem)]
     try:
         proc = subprocess.Popen(
             cmd,
@@ -311,7 +308,8 @@ def wait_for_shell(agent, shell_pid, proc_dir, deadline=None):
         )
     except OSError as exc:
         _close_fd(pidfd)
-        raise WaitError(f"herdr {' '.join(cmd)}: {exc}") from None
+        raise WaitError(f"{' '.join(cmd)}: {exc}") from None
+
     herdr_pidfd = None
     sel = selectors.DefaultSelector()
     try:
@@ -319,10 +317,9 @@ def wait_for_shell(agent, shell_pid, proc_dir, deadline=None):
         try:
             herdr_pidfd = os.pidfd_open(proc.pid)
         except OSError:
-            if proc.poll() == 0:
-                return
-        else:
-            sel.register(herdr_pidfd, selectors.EVENT_READ, data="herdr")
+            out, err = proc.communicate()
+            return parse_herdr_wait_result(cmd[1:], proc.returncode, out, err, until)
+        sel.register(herdr_pidfd, selectors.EVENT_READ, data="herdr")
 
         while True:
             rem = remaining_seconds(deadline)
@@ -331,13 +328,19 @@ def wait_for_shell(agent, shell_pid, proc_dir, deadline=None):
                 raise TimeoutWaitError("timed out")
             for key, _ in events:
                 if key.data == "shell":
-                    return
+                    return None
                 if key.data == "herdr":
                     sel.unregister(herdr_pidfd)
                     _close_fd(herdr_pidfd)
                     herdr_pidfd = None
-                    if proc.wait() == 0:
-                        return
+                    out, err = proc.communicate()
+                    try:
+                        return parse_herdr_wait_result(
+                            cmd[1:], proc.returncode, out, err, until
+                        )
+                    except TimeoutWaitError:
+                        if deadline is not None:
+                            raise
     finally:
         sel.close()
         _close_fd(pidfd)
@@ -349,10 +352,6 @@ def wait_for_shell(agent, shell_pid, proc_dir, deadline=None):
             except subprocess.TimeoutExpired:
                 proc.kill()
                 proc.wait()
-        for stream in (proc.stdout, proc.stderr):
-            if stream is not None:
-                with contextlib.suppress(OSError):
-                    stream.close()
 
 
 def done_file_ready(done_file, launch_ns):
@@ -385,7 +384,35 @@ def open_pr_for_branch(worktree, branch):
     return prs[0] if prs else None
 
 
+def completion_outcome(args, launch_ns):
+    """`(outcome, details)` when `--done-file` or open PR on `--branch` is ready, else None."""
+    if done_file_ready(args.done_file, launch_ns):
+        return "idle_done_file", f"done_file={args.done_file}"
+    if args.branch:
+        pr = open_pr_for_branch(args.worktree, args.branch)
+        if pr is not None:
+            return "idle_pr", f"pr={pr.get('number')} url={pr.get('url', '')}".strip()
+    return None
+
+
+def await_transition(agent, deadline):
+    """After waited work exits while `agent` was idle, give it a bounded event-driven window
+    to enter `working`/`done`/`blocked` before reporting idle with no completion signal."""
+    try:
+        return herdr_wait(
+            agent,
+            ("working", "done", "blocked"),
+            deadline=deadline,
+            timeout_cap=TRANSITION_SECONDS,
+        )
+    except TimeoutWaitError:
+        remaining_seconds(deadline)
+        return "idle"
+
+
 def run_wait(args):
+    if not Path(args.worktree).is_dir():
+        raise WaitError(f"--worktree is not an existing directory: {args.worktree}")
     launch_ns = time.time_ns()
     deadline = (
         time.monotonic() + args.timeout
@@ -393,30 +420,53 @@ def run_wait(args):
         else None
     )
     proc_dir = proc_root()
-    jobs_dir = jobs_root()
+    jobs_dir = Path.home() / ".cache" / "agent-jobs"
     ancestors = own_ancestors()
+    waited_for_work = False
     while True:
-        status = herdr_wait(args.agent, ("idle", "done", "blocked"), deadline=deadline)
-        if status in ("done", "blocked"):
-            print_result(args.agent, status)
-            return 0
+        if waited_for_work:
+            found = completion_outcome(args, launch_ns)
+            if found is not None:
+                print_result(args.agent, *found)
+                return 0
+        else:
+            status = herdr_wait(
+                args.agent, ("idle", "done", "blocked"), deadline=deadline
+            )
+            if status in ("done", "blocked"):
+                print_result(args.agent, status)
+                return 0
+
         job = live_job(args.worktree, proc_dir, jobs_dir, ancestors)
         if job is not None:
             wait_for_job(job, deadline=deadline)
+            waited_for_work = True
             continue
         shell_pid = live_agy_shell(args.worktree, proc_dir, ancestors)
         if shell_pid is not None:
-            wait_for_shell(args.agent, shell_pid, proc_dir, deadline=deadline)
+            shell_status = wait_for_shell(
+                args.agent, shell_pid, proc_dir, deadline=deadline
+            )
+            if shell_status in ("done", "blocked"):
+                print_result(args.agent, shell_status)
+                return 0
+            waited_for_work = shell_status is None
             continue
-        if done_file_ready(args.done_file, launch_ns):
-            print_result(args.agent, "idle_done_file", f"done_file={args.done_file}")
+
+        if waited_for_work:
+            next_status = await_transition(args.agent, deadline)
+            if next_status in ("done", "blocked"):
+                print_result(args.agent, next_status)
+                return 0
+            if next_status == "working":
+                waited_for_work = False
+                continue
+
+        found = completion_outcome(args, launch_ns)
+        if found is not None:
+            print_result(args.agent, *found)
             return 0
-        pr = open_pr_for_branch(args.worktree, args.branch)
-        if pr is not None:
-            details = f"pr={pr.get('number')} url={pr.get('url', '')}".strip()
-            print_result(args.agent, "idle_pr", details)
-            return 0
-        print_result(args.agent, "idle_no_pr")
+        print_result(args.agent, "idle_no_pr" if args.branch else "idle")
         return 0
 
 

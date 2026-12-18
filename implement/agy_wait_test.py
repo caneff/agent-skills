@@ -1,9 +1,11 @@
 """`implement/agy_wait.py`: CLI tests with stubbed `herdr`, `/proc`, `job-run`, `git`, and `gh`."""
 
+import contextlib
 import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -29,7 +31,7 @@ def wait_env(tmp_path):
     herdr = bindir / "herdr"
     herdr.write_text(
         """#!/usr/bin/env python3
-import json, os, sys
+import json, os, sys, time
 from pathlib import Path
 
 state_path = Path(os.environ["FAKE_WAIT_STATE"])
@@ -39,22 +41,34 @@ st["herdr_calls"].append(args)
 
 if args[:2] == ["agent", "wait"]:
     if "--until" in args and "working" in args:
+        idx = st["wait_working_calls"]
         st["wait_working_calls"] += 1
+        seq = st.get("wait_working_seq")
+        if seq:
+            w = seq[min(idx, len(seq) - 1)]
+        else:
+            w = st.get("wait_working", {"rc": 1, "code": "timeout"})
         state_path.write_text(json.dumps(st))
-        w = st.get("wait_working", {"rc": 1, "code": "timeout"})
+        if w.get("ready_file"):
+            Path(w["ready_file"]).write_text("ready\\n")
         if w.get("sleep"):
-            import time
             time.sleep(w["sleep"])
         if w.get("rc", 0) == 0:
-            print(json.dumps({"id": "cli:agent:wait", "result": {"agent": {"agent_status": "working"}}}))
+            status = w.get("status", "working")
+            print(json.dumps({"id": "cli:agent:wait", "result": {"agent": {"agent_status": status}}}))
             sys.exit(0)
-        print(json.dumps({"error": {"code": w.get("code", "timeout"), "message": "timed out"}, "id": "cli:agent:wait"}))
+        print(json.dumps({
+            "error": {"code": w.get("code", "timeout"), "message": w.get("message", "timed out")},
+            "id": "cli:agent:wait",
+        }))
         sys.exit(w.get("rc", 1))
     idx = st["wait_idx"]
     st["wait_idx"] += 1
     statuses = st["wait_statuses"]
     entry = statuses[min(idx, len(statuses) - 1)]
     state_path.write_text(json.dumps(st))
+    if isinstance(entry, dict) and entry.get("sleep"):
+        time.sleep(entry["sleep"])
     if isinstance(entry, dict) and "error" in entry:
         print(json.dumps({"error": entry["error"], "id": "cli:agent:wait"}))
         sys.exit(entry.get("rc", 1))
@@ -81,7 +95,7 @@ sys.exit(2)
     job_run = bindir / "job-run"
     job_run.write_text(
         """#!/usr/bin/env python3
-import json, os, sys
+import json, os, sys, time
 from pathlib import Path
 
 state_path = Path(os.environ["FAKE_WAIT_STATE"])
@@ -93,6 +107,8 @@ state_path.write_text(json.dumps(st))
 if len(args) == 2 and args[0] == "--wait":
     job = args[1]
     action = st.get("job_wait_actions", {}).get(job, {})
+    if action.get("sleep"):
+        time.sleep(action["sleep"])
     if action.get("done_file"):
         Path(action["done_file"]).write_text("done\\n")
     if action.get("open_pr"):
@@ -120,6 +136,9 @@ from pathlib import Path
 st = json.loads(Path(os.environ["FAKE_WAIT_STATE"]).read_text())
 args = sys.argv[1:]
 if "get-url" in args and "origin" in args:
+    if st.get("git_rc", 0) != 0:
+        sys.stderr.write("git failed\\n")
+        sys.exit(st["git_rc"])
     print(st.get("origin_url", "https://github.com/caneff/agent-skills.git"))
     sys.exit(0)
 sys.stderr.write(f"unexpected git args: {args}\\n")
@@ -160,10 +179,13 @@ sys.exit(2)
         open_prs=(),
         job_wait_actions=None,
         wait_working=None,
+        wait_working_seq=None,
         gh_rc=0,
+        git_rc=0,
         origin_url="https://github.com/caneff/agent-skills.git",
         agent="agy-pane",
         worktree=ws,
+        proc_root=proc_dir,
     ):
         state_file.write_text(
             json.dumps(
@@ -174,7 +196,9 @@ sys.exit(2)
                     "open_prs": list(open_prs),
                     "job_wait_actions": job_wait_actions or {},
                     "wait_working": wait_working or {"rc": 1, "code": "timeout"},
+                    "wait_working_seq": wait_working_seq,
                     "gh_rc": gh_rc,
+                    "git_rc": git_rc,
                     "origin_url": origin_url,
                     "herdr_calls": [],
                     "job_run_calls": [],
@@ -188,7 +212,7 @@ sys.exit(2)
             HOME=str(home),
             PATH=f"{bindir}:{os.environ['PATH']}",
             FAKE_WAIT_STATE=str(state_file),
-            AGY_WAIT_PROC_DIR=str(proc_dir),
+            AGY_WAIT_PROC_DIR=str(proc_root),
         )
         r = subprocess.run(
             [
@@ -222,7 +246,6 @@ def add_stub_proc(
         sid = pid
     p = proc_dir / str(pid)
     p.mkdir(parents=True, exist_ok=True)
-    # fields: pid (comm) state ppid pgrp sid ...
     (p / "stat").write_text(
         f"{pid} ({comm}) S {ppid} {sid} {sid} 0 -1 0 0 0 0 0 0 0 0 20 0 1 0 100 0 0 0\n"
     )
@@ -243,305 +266,55 @@ def add_job_run(jobs_dir, name, pid, ended=False):
         (run / "exit").write_text("rc=0\ncause=exit\nended=2026-12-18T00:00:00Z\n")
 
 
-@pytest.mark.parametrize("sub", ["", "nested/dir"])
-def test_idle_waits_for_live_job_run_in_worktree_before_exiting(wait_env, sub):
-    ws = wait_env["ws"]
-    job_cwd = ws / sub if sub else ws
-    job_cwd.mkdir(parents=True, exist_ok=True)
-    add_stub_proc(
-        wait_env["proc_dir"],
-        4001,
-        comm="bash",
-        cmdline=["bash", "/usr/local/bin/job-run", "--name", "all-sh", "--", "bash"],
-        cwd=job_cwd,
-    )
-    add_job_run(wait_env["jobs_dir"], "all-sh", 4001)
-    done_file = wait_env["tmp_path"] / "done.marker"
-    r, st = wait_env["run"](
-        "--done-file",
-        str(done_file),
-        wait_statuses=["idle", "idle"],
-        job_wait_actions={"all-sh": {"done_file": str(done_file)}},
-    )
-    assert r.returncode == 0, r.stderr
-    assert "idle_done_file" in r.stdout
-    assert st["job_run_calls"] == [["--wait", "all-sh"]]
-    wait_calls = [c for c in st["herdr_calls"] if c[:2] == ["agent", "wait"]]
-    assert len(wait_calls) == 2
+@contextlib.contextmanager
+def stub_child_shell(
+    proc_dir,
+    ws,
+    *,
+    agy_pid=5000,
+    comm="bash",
+    cmdline=None,
+    ready_file=None,
+    done_file=None,
+    sleep_seconds=60.0,
+):
+    """Spawn a real child OS process registered as an `agy` command shell in `proc_dir`.
 
-
-def test_idle_with_live_job_and_preexisting_pr_still_waits_for_job(wait_env):
-    add_stub_proc(
-        wait_env["proc_dir"],
-        4002,
-        comm="bash",
-        cmdline=["bash", "/usr/local/bin/job-run", "--name", "fix-tests"],
-        cwd=wait_env["ws"],
-    )
-    add_job_run(wait_env["jobs_dir"], "fix-tests", 4002)
-    r, st = wait_env["run"](
-        "--branch",
-        "implement-42",
-        wait_statuses=["idle", "idle"],
-        open_prs=[
-            {
-                "number": 42,
-                "url": "https://github.com/caneff/agent-skills/pull/42",
-                "baseRefName": "main",
-            }
-        ],
-    )
-    assert r.returncode == 0, r.stderr
-    assert "idle_pr" in r.stdout
-    assert st["job_run_calls"] == [["--wait", "fix-tests"]]
-
-
-@pytest.mark.parametrize(
-    "case",
-    ["ended", "other-dir", "sibling-prefix", "not-job-run", "no-pid", "own-ancestor"],
-)
-def test_idle_ignores_non_live_or_unrelated_job_run(wait_env, case):
-    ws = wait_env["ws"]
-    other = wait_env["tmp_path"] / "other"
-    sibling = wait_env["tmp_path"] / "worktree0"
-    other.mkdir()
-    sibling.mkdir()
-    cwd = {"other-dir": other, "sibling-prefix": sibling}.get(case, ws)
-    pid = os.getpid() if case == "own-ancestor" else 4003
-    cmd = ["sleep", "30"] if case == "not-job-run" else ["bash", "/bin/job-run"]
-    add_stub_proc(wait_env["proc_dir"], pid, comm="bash", cmdline=cmd, cwd=cwd)
-    if case == "no-pid":
-        (wait_env["jobs_dir"] / "j").mkdir()
+    When `ready_file` is given, the child waits for `ready_file` to appear (instead of
+    sleeping a fixed wall time), removes its stub `/proc/<pid>`, optionally creates
+    `done_file`, and exits. Otherwise it sleeps `sleep_seconds` until terminated.
+    """
+    add_stub_proc(proc_dir, agy_pid, ppid=1, sid=1, comm="agy", cmdline=["agy"], cwd=ws)
+    if ready_file is not None:
+        lines = [
+            "import os, pathlib, shutil, time",
+            f"ready = pathlib.Path({str(ready_file)!r})",
+            "deadline = time.monotonic() + 10",
+            "while not ready.exists() and time.monotonic() < deadline:",
+            "    time.sleep(0.01)",
+            f"shutil.rmtree({str(proc_dir)!r} + '/' + str(os.getpid()), ignore_errors=True)",
+        ]
+        if done_file:
+            lines.append(f"pathlib.Path({str(done_file)!r}).write_text('done\\n')")
+        code = "\n".join(lines) + "\n"
     else:
-        add_job_run(wait_env["jobs_dir"], "j", pid, ended=(case == "ended"))
-    r, st = wait_env["run"](wait_statuses=["idle"])
-    assert r.returncode == 0, r.stderr
-    assert "idle_no_pr" in r.stdout, case
-    assert st["job_run_calls"] == [], case
-
-
-def test_idle_waits_for_exec_optimized_agy_command_shell_exit(wait_env):
-    """#3019 P2: direct child of agy with pid==sid and cwd in worktree (even comm=cargo) blocks early exit."""
-    ws = wait_env["ws"]
-    proc_dir = wait_env["proc_dir"]
-    done_file = wait_env["tmp_path"] / "done.marker"
-    add_stub_proc(proc_dir, 5000, ppid=1, sid=1, comm="agy", cmdline=["agy"], cwd=ws)
-
-    # Real short-lived child process that removes its stub /proc/<pid> and creates done_file on exit.
-    child_code = (
-        "import pathlib, shutil, time; "
-        "time.sleep(0.2); "
-        f"shutil.rmtree({str(proc_dir)!r} + '/' + str(__import__('os').getpid()), ignore_errors=True); "
-        f"pathlib.Path({str(done_file)!r}).write_text('done\\n')"
-    )
-    child = subprocess.Popen([sys.executable, "-c", child_code])
-    try:
-        add_stub_proc(
-            proc_dir,
-            child.pid,
-            ppid=5000,
-            sid=child.pid,
-            comm="cargo",
-            cmdline=["cargo", "test"],
-            cwd=ws,
-        )
-        r, st = wait_env["run"](
-            "--done-file",
-            str(done_file),
-            wait_statuses=["idle", "idle"],
-            wait_working={"rc": 1, "code": "timeout", "sleep": 5},
-        )
-    finally:
-        child.wait()
-    assert r.returncode == 0, r.stderr
-    assert "idle_done_file" in r.stdout
-    assert st["wait_working_calls"] == 1
-
-
-def test_idle_waits_for_agy_shell_via_herdr_until_working(wait_env):
-    """When herdr reports working while an unwrapped shell is present, loop back to herdr wait."""
-    ws = wait_env["ws"]
-    proc_dir = wait_env["proc_dir"]
-    add_stub_proc(
-        proc_dir, 5001, ppid=1, sid=1, comm="agy", cmdline=["/usr/bin/agy"], cwd=ws
-    )
+        code = f"import time\ntime.sleep({sleep_seconds})\n"
+    child = subprocess.Popen([sys.executable, "-c", code])
     add_stub_proc(
         proc_dir,
-        999991,
-        ppid=5001,
-        sid=999991,
-        comm="setsid",
-        cmdline=["setsid", "-w", "bash"],
+        child.pid,
+        ppid=agy_pid,
+        sid=child.pid,
+        comm=comm,
+        cmdline=cmdline or [comm],
         cwd=ws,
     )
-    r, st = wait_env["run"](
-        wait_statuses=["idle", "done"],
-        wait_working={"rc": 0},
-    )
-    assert r.returncode == 0, r.stderr
-    assert "state=done" in r.stdout
-    assert st["wait_working_calls"] == 1
-    wait_calls = [c for c in st["herdr_calls"] if c[:2] == ["agent", "wait"]]
-    assert len(wait_calls) == 3  # idle, working, done
-
-
-@pytest.mark.parametrize(
-    "case",
-    ["shared-sid-mcp", "non-agy-parent", "other-dir", "sibling-prefix", "zombie"],
-)
-def test_idle_ignores_non_command_children_and_other_dirs(wait_env, case):
-    ws = wait_env["ws"]
-    proc_dir = wait_env["proc_dir"]
-    other = wait_env["tmp_path"] / "other"
-    sibling = wait_env["tmp_path"] / "worktree0"
-    other.mkdir()
-    sibling.mkdir()
-
-    parent_comm = "bash" if case == "non-agy-parent" else "agy"
-    add_stub_proc(
-        proc_dir,
-        5002,
-        ppid=4999,
-        sid=4999,
-        comm=parent_comm,
-        cmdline=[parent_comm],
-        cwd=ws,
-    )
-
-    sid = 4999 if case == "shared-sid-mcp" else 5003
-    cwd = {"other-dir": other, "sibling-prefix": sibling}.get(case, ws)
-    add_stub_proc(
-        proc_dir,
-        5003,
-        ppid=5002,
-        sid=sid,
-        comm="python3",
-        cmdline=["python3", "mcp.py"],
-        cwd=cwd,
-    )
-    if case == "zombie":
-        (proc_dir / "5003" / "stat").write_text(
-            "5003 (python3) Z 5002 5003 5003 0 -1\n"
-        )
-
-    r, st = wait_env["run"](wait_statuses=["idle"])
-    assert r.returncode == 0, r.stderr
-    assert "idle_no_pr" in r.stdout, case
-    assert st["wait_working_calls"] == 0, case
-
-
-def test_timeout_during_shell_wait_exits_nonzero_with_timeout(wait_env):
-    ws = wait_env["ws"]
-    proc_dir = wait_env["proc_dir"]
-    add_stub_proc(proc_dir, 5010, ppid=1, sid=1, comm="agy", cmdline=["agy"], cwd=ws)
-    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(5)"])
     try:
-        add_stub_proc(
-            proc_dir,
-            child.pid,
-            ppid=5010,
-            sid=child.pid,
-            comm="bash",
-            cmdline=["bash"],
-            cwd=ws,
-        )
-        r, _ = wait_env["run"](
-            "--timeout",
-            "0.15",
-            wait_statuses=["idle"],
-            wait_working={"rc": 1, "code": "timeout", "sleep": 5},
-        )
+        yield child
     finally:
-        child.terminate()
+        if child.poll() is None:
+            child.terminate()
         child.wait()
-    assert r.returncode == 1
-    assert "state=timeout" in r.stdout
-
-
-def test_non_zero_herdr_until_working_does_not_spin_while_shell_alive(wait_env):
-    ws = wait_env["ws"]
-    proc_dir = wait_env["proc_dir"]
-    done_file = wait_env["tmp_path"] / "done.marker"
-    add_stub_proc(proc_dir, 5011, ppid=1, sid=1, comm="agy", cmdline=["agy"], cwd=ws)
-    child_code = (
-        "import pathlib, shutil, time; "
-        "time.sleep(0.25); "
-        f"shutil.rmtree({str(proc_dir)!r} + '/' + str(__import__('os').getpid()), ignore_errors=True); "
-        f"pathlib.Path({str(done_file)!r}).write_text('done\\n')"
-    )
-    child = subprocess.Popen([sys.executable, "-c", child_code])
-    try:
-        add_stub_proc(
-            proc_dir,
-            child.pid,
-            ppid=5011,
-            sid=child.pid,
-            comm="bash",
-            cmdline=["bash"],
-            cwd=ws,
-        )
-        r, st = wait_env["run"](
-            "--done-file",
-            str(done_file),
-            wait_statuses=["idle", "idle"],
-            wait_working={"rc": 1, "code": "timeout", "sleep": 0},
-        )
-    finally:
-        child.wait()
-    assert r.returncode == 0, r.stderr
-    assert "idle_done_file" in r.stdout
-    assert st["wait_working_calls"] == 1
-
-
-def test_herdr_error_exits_nonzero(wait_env):
-    r, _ = wait_env["run"](
-        wait_statuses=[
-            {"error": {"code": "agent_not_found", "message": "no such agent"}, "rc": 1}
-        ],
-    )
-    assert r.returncode == 1
-    assert "no such agent" in r.stderr
-    assert "idle_no_pr" not in r.stdout
-
-
-def test_gh_error_exits_nonzero_instead_of_idle_no_pr(wait_env):
-    r, _ = wait_env["run"](
-        "--branch",
-        "implement-42",
-        wait_statuses=["idle"],
-        gh_rc=1,
-    )
-    assert r.returncode == 1
-    assert "idle_no_pr" not in r.stdout
-
-
-def test_unreadable_proc_dir_exits_nonzero(wait_env):
-    r, _ = wait_env["run"](
-        wait_statuses=["idle"],
-        agent="agy-pane",
-    )
-    assert r.returncode == 0  # baseline check
-    missing_proc = wait_env["tmp_path"] / "no-such-proc"
-    env_proc = str(missing_proc)
-    state_path = wait_env["tmp_path"] / "state.json"
-    st_data = json.loads(state_path.read_text())
-    st_data["wait_idx"] = 0
-    st_data["herdr_calls"] = []
-    state_path.write_text(json.dumps(st_data))
-    res = subprocess.run(
-        [sys.executable, str(SCRIPT), "agy-pane", "--worktree", str(wait_env["ws"])],
-        capture_output=True,
-        text=True,
-        env=dict(
-            os.environ,
-            HOME=str(wait_env["tmp_path"] / "home"),
-            PATH=f"{wait_env['tmp_path'] / 'bin'}:{os.environ['PATH']}",
-            FAKE_WAIT_STATE=str(state_path),
-            AGY_WAIT_PROC_DIR=env_proc,
-        ),
-    )
-    assert res.returncode == 1
-    assert "idle_no_pr" not in res.stdout
 
 
 @pytest.mark.parametrize("status", ["done", "blocked"])
@@ -551,7 +324,7 @@ def test_exits_immediately_on_done_or_blocked_with_pane_tail(wait_env, status):
         pane_tail="line A\n\nline B\n",
     )
     assert r.returncode == 0, r.stderr
-    assert status in r.stdout
+    assert f"state={status}" in r.stdout
     assert "line A" in r.stdout and "line B" in r.stdout
     wait_calls = [c for c in st["herdr_calls"] if c[:2] == ["agent", "wait"]]
     assert len(wait_calls) == 1
@@ -560,13 +333,14 @@ def test_exits_immediately_on_done_or_blocked_with_pane_tail(wait_env, status):
         assert wanted in wait_calls[0]
 
 
-def test_exits_immediately_with_idle_no_pr_when_no_live_work(wait_env):
+def test_exits_immediately_with_idle_when_no_branch_and_no_live_work(wait_env):
     r, _ = wait_env["run"](
         wait_statuses=["idle"],
         pane_tail="Need a ruling on X?\n",
     )
     assert r.returncode == 0, r.stderr
-    assert "idle_no_pr" in r.stdout
+    assert "state=idle " in r.stdout
+    assert "idle_no_pr" not in r.stdout
     assert "Need a ruling on X?" in r.stdout
 
 
@@ -578,7 +352,7 @@ def test_idle_exits_on_done_file_newer_than_launch(wait_env):
         wait_statuses=[{"status": "idle", "touch_file": str(done_file)}],
     )
     assert r.returncode == 0, r.stderr
-    assert "done_file" in r.stdout
+    assert "idle_done_file" in r.stdout
     assert "idle_no_pr" not in r.stdout
 
 
@@ -588,6 +362,8 @@ def test_idle_ignores_stale_done_file_older_than_launch(wait_env):
     old = done_file.stat().st_mtime - 60
     os.utime(done_file, (old, old))
     r, _ = wait_env["run"](
+        "--branch",
+        "implement-42",
         "--done-file",
         str(done_file),
         wait_statuses=["idle"],
@@ -625,3 +401,419 @@ def test_idle_with_branch_and_no_open_pr_reports_idle_no_pr(wait_env):
     )
     assert r.returncode == 0, r.stderr
     assert "idle_no_pr" in r.stdout
+
+
+@pytest.mark.parametrize("sub", ["", "nested/dir"])
+def test_idle_waits_for_live_job_run_in_worktree_before_exiting(wait_env, sub):
+    ws = wait_env["ws"]
+    job_cwd = ws / sub if sub else ws
+    job_cwd.mkdir(parents=True, exist_ok=True)
+    add_stub_proc(
+        wait_env["proc_dir"],
+        4001,
+        comm="bash",
+        cmdline=["bash", "/usr/local/bin/job-run", "--name", "all-sh", "--", "bash"],
+        cwd=job_cwd,
+    )
+    add_job_run(wait_env["jobs_dir"], "all-sh", 4001)
+    done_file = wait_env["tmp_path"] / "done.marker"
+    r, st = wait_env["run"](
+        "--done-file",
+        str(done_file),
+        wait_statuses=["idle"],
+        job_wait_actions={"all-sh": {"done_file": str(done_file)}},
+    )
+    assert r.returncode == 0, r.stderr
+    assert "idle_done_file" in r.stdout
+    assert st["job_run_calls"] == [["--wait", "all-sh"]]
+
+
+def test_idle_with_live_job_and_preexisting_pr_still_waits_for_job(wait_env):
+    add_stub_proc(
+        wait_env["proc_dir"],
+        4002,
+        comm="bash",
+        cmdline=["bash", "/usr/local/bin/job-run", "--name", "fix-tests"],
+        cwd=wait_env["ws"],
+    )
+    add_job_run(wait_env["jobs_dir"], "fix-tests", 4002)
+    r, st = wait_env["run"](
+        "--branch",
+        "implement-42",
+        wait_statuses=["idle"],
+        open_prs=[
+            {
+                "number": 42,
+                "url": "https://github.com/caneff/agent-skills/pull/42",
+                "baseRefName": "main",
+            }
+        ],
+    )
+    assert r.returncode == 0, r.stderr
+    assert "idle_pr" in r.stdout
+    assert st["job_run_calls"] == [["--wait", "fix-tests"]]
+
+
+def test_job_exit_followed_by_agy_working_turn_does_not_wake_early(wait_env):
+    """C1: after job-run exits, wait through the transition window for agy to enter working."""
+    add_stub_proc(
+        wait_env["proc_dir"],
+        4004,
+        comm="bash",
+        cmdline=["bash", "/usr/local/bin/job-run", "--name", "tests"],
+        cwd=wait_env["ws"],
+    )
+    add_job_run(wait_env["jobs_dir"], "tests", 4004)
+    r, st = wait_env["run"](
+        "--branch",
+        "implement-42",
+        wait_statuses=["idle", "done"],
+        wait_working={"rc": 0, "status": "working"},
+    )
+    assert r.returncode == 0, r.stderr
+    assert "state=done" in r.stdout
+    assert "idle_no_pr" not in r.stdout
+    assert st["wait_working_calls"] == 1
+
+
+@pytest.mark.parametrize(
+    "case",
+    ["ended", "other-dir", "sibling-prefix", "not-job-run", "no-pid", "own-ancestor"],
+)
+def test_idle_ignores_non_live_or_unrelated_job_run(wait_env, case):
+    ws = wait_env["ws"]
+    other = wait_env["tmp_path"] / "other"
+    sibling = wait_env["tmp_path"] / "worktree0"
+    other.mkdir()
+    sibling.mkdir()
+    cwd = {"other-dir": other, "sibling-prefix": sibling}.get(case, ws)
+    pid = os.getpid() if case == "own-ancestor" else 4003
+    cmd = ["sleep", "30"] if case == "not-job-run" else ["bash", "/bin/job-run"]
+    add_stub_proc(wait_env["proc_dir"], pid, comm="bash", cmdline=cmd, cwd=cwd)
+    if case == "no-pid":
+        (wait_env["jobs_dir"] / "j").mkdir()
+    else:
+        add_job_run(wait_env["jobs_dir"], "j", pid, ended=(case == "ended"))
+    r, st = wait_env["run"]("--branch", "implement-42", wait_statuses=["idle"])
+    assert r.returncode == 0, r.stderr
+    assert "idle_no_pr" in r.stdout, case
+    assert st["job_run_calls"] == [], case
+
+
+def test_idle_waits_for_exec_optimized_agy_command_shell_exit(wait_env):
+    """#3019 P2: direct child of agy with pid==sid and cwd in worktree (even comm=cargo) blocks early exit."""
+    ws = wait_env["ws"]
+    proc_dir = wait_env["proc_dir"]
+    done_file = wait_env["tmp_path"] / "done.marker"
+    ready_file = wait_env["tmp_path"] / "herdr-started"
+    with stub_child_shell(
+        proc_dir,
+        ws,
+        comm="cargo",
+        cmdline=["cargo", "test"],
+        ready_file=ready_file,
+        done_file=done_file,
+    ):
+        r, st = wait_env["run"](
+            "--done-file",
+            str(done_file),
+            wait_statuses=["idle"],
+            wait_working={
+                "rc": 1,
+                "code": "timeout",
+                "ready_file": str(ready_file),
+                "sleep": 5,
+            },
+        )
+    assert r.returncode == 0, r.stderr
+    assert "idle_done_file" in r.stdout
+    assert st["wait_working_calls"] == 1
+
+
+@pytest.mark.parametrize("status", ["working", "done", "blocked"])
+def test_idle_waits_for_agy_shell_via_herdr_status(wait_env, status):
+    """C2: while shell is present, herdr wakes on working (loops), done, or blocked."""
+    ws = wait_env["ws"]
+    proc_dir = wait_env["proc_dir"]
+    add_stub_proc(
+        proc_dir, 5001, ppid=1, sid=1, comm="agy", cmdline=["/usr/bin/agy"], cwd=ws
+    )
+    add_stub_proc(
+        proc_dir,
+        999991,
+        ppid=5001,
+        sid=999991,
+        comm="setsid",
+        cmdline=["setsid", "-w", "bash"],
+        cwd=ws,
+    )
+    r, st = wait_env["run"](
+        wait_statuses=["idle", "done"],
+        wait_working={"rc": 0, "status": status},
+    )
+    assert r.returncode == 0, r.stderr
+    expected = "done" if status == "working" else status
+    assert f"state={expected}" in r.stdout
+    assert st["wait_working_calls"] == 1
+
+
+def test_wait_for_shell_fails_closed_on_non_timeout_herdr_error(wait_env):
+    """C2: agent_not_found while shell_pid is alive must fail immediately, not wait for shell exit."""
+    ws = wait_env["ws"]
+    proc_dir = wait_env["proc_dir"]
+    t0 = time.monotonic()
+    with stub_child_shell(proc_dir, ws, agy_pid=5012, sleep_seconds=60.0):
+        r, _ = wait_env["run"](
+            wait_statuses=["idle"],
+            wait_working={
+                "rc": 1,
+                "code": "agent_not_found",
+                "message": "pane closed",
+            },
+        )
+    elapsed = time.monotonic() - t0
+    assert r.returncode == 1
+    assert "pane closed" in r.stderr
+    assert elapsed < 2.0
+
+
+def test_non_zero_timeout_herdr_until_working_does_not_spin_while_shell_alive(
+    wait_env,
+):
+    ws = wait_env["ws"]
+    proc_dir = wait_env["proc_dir"]
+    done_file = wait_env["tmp_path"] / "done.marker"
+    ready_file = wait_env["tmp_path"] / "herdr-started"
+    with stub_child_shell(
+        proc_dir,
+        ws,
+        agy_pid=5011,
+        ready_file=ready_file,
+        done_file=done_file,
+    ):
+        r, st = wait_env["run"](
+            "--done-file",
+            str(done_file),
+            wait_statuses=["idle"],
+            wait_working={
+                "rc": 1,
+                "code": "timeout",
+                "ready_file": str(ready_file),
+            },
+        )
+    assert r.returncode == 0, r.stderr
+    assert "idle_done_file" in r.stdout
+    assert st["wait_working_calls"] == 1
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "shared-sid-mcp",
+        "non-agy-parent",
+        "other-dir",
+        "sibling-prefix",
+        "zombie",
+        "own-ancestor",
+    ],
+)
+def test_idle_ignores_non_command_children_and_other_dirs(wait_env, case):
+    ws = wait_env["ws"]
+    proc_dir = wait_env["proc_dir"]
+    other = wait_env["tmp_path"] / "other"
+    sibling = wait_env["tmp_path"] / "worktree0"
+    other.mkdir()
+    sibling.mkdir()
+
+    parent_comm = "bash" if case == "non-agy-parent" else "agy"
+    add_stub_proc(
+        proc_dir,
+        5002,
+        ppid=4999,
+        sid=4999,
+        comm=parent_comm,
+        cmdline=[parent_comm],
+        cwd=ws,
+    )
+
+    pid = os.getpid() if case == "own-ancestor" else 5003
+    sid = 4999 if case == "shared-sid-mcp" else pid
+    cwd = {"other-dir": other, "sibling-prefix": sibling}.get(case, ws)
+    add_stub_proc(
+        proc_dir,
+        pid,
+        ppid=5002,
+        sid=sid,
+        comm="python3",
+        cmdline=["python3", "mcp.py"],
+        cwd=cwd,
+    )
+    if case == "zombie":
+        (proc_dir / str(pid) / "stat").write_text(
+            f"{pid} (python3) Z 5002 {sid} {sid} 0 -1\n"
+        )
+
+    r, st = wait_env["run"]("--branch", "implement-42", wait_statuses=["idle"])
+    assert r.returncode == 0, r.stderr
+    assert "idle_no_pr" in r.stdout, case
+    assert st["wait_working_calls"] == 0, case
+
+
+def test_timeout_during_shell_wait_aborts_promptly_and_forwards_timeout(wait_env):
+    """C4: wait_for_shell enforces deadline directly even when shell sleeps 60s."""
+    ws = wait_env["ws"]
+    proc_dir = wait_env["proc_dir"]
+    t0 = time.monotonic()
+    with stub_child_shell(proc_dir, ws, agy_pid=5010, sleep_seconds=60.0):
+        r, st = wait_env["run"](
+            "--timeout",
+            "0.15",
+            wait_statuses=["idle"],
+            wait_working={"rc": 1, "code": "timeout", "sleep": 60},
+        )
+    elapsed = time.monotonic() - t0
+    assert r.returncode == 1
+    assert "state=timeout" in r.stdout
+    assert elapsed < 2.0
+    assert any(
+        "--until" in c and "working" in c and "--timeout" in c
+        for c in st["herdr_calls"]
+    )
+
+
+def test_timeout_during_job_wait_aborts_promptly(wait_env):
+    """C4: wait_for_job enforces deadline when job-run --wait hangs."""
+    add_stub_proc(
+        wait_env["proc_dir"],
+        4010,
+        comm="bash",
+        cmdline=["bash", "/usr/local/bin/job-run", "--name", "slow-job"],
+        cwd=wait_env["ws"],
+    )
+    add_job_run(wait_env["jobs_dir"], "slow-job", 4010)
+    t0 = time.monotonic()
+    r, _ = wait_env["run"](
+        "--timeout",
+        "0.15",
+        wait_statuses=["idle"],
+        job_wait_actions={"slow-job": {"sleep": 60}},
+    )
+    elapsed = time.monotonic() - t0
+    assert r.returncode == 1
+    assert "state=timeout" in r.stdout
+    assert elapsed < 2.0
+
+
+def test_timeout_during_herdr_wait_forwards_timeout_and_aborts_promptly(wait_env):
+    """C4: herdr_wait forwards --timeout and aborts promptly if herdr hangs."""
+    t0 = time.monotonic()
+    r, st = wait_env["run"](
+        "--timeout",
+        "0.1",
+        wait_statuses=[{"status": "done", "sleep": 10}],
+    )
+    elapsed = time.monotonic() - t0
+    assert r.returncode == 1
+    assert "state=timeout" in r.stdout
+    assert elapsed < 7.0
+    wait_calls = [c for c in st["herdr_calls"] if c[:2] == ["agent", "wait"]]
+    assert len(wait_calls) == 1
+    assert "--timeout" in wait_calls[0]
+
+
+def test_herdr_error_exits_nonzero(wait_env):
+    r, _ = wait_env["run"](
+        wait_statuses=[
+            {"error": {"code": "agent_not_found", "message": "no such agent"}, "rc": 1}
+        ],
+    )
+    assert r.returncode == 1
+    assert "no such agent" in r.stderr
+    assert "idle_no_pr" not in r.stdout
+
+
+def test_missing_or_file_worktree_exits_nonzero(wait_env):
+    """C3: nonexistent or non-directory --worktree fails closed even without --branch."""
+    missing = wait_env["tmp_path"] / "does-not-exist"
+    r1, _ = wait_env["run"](worktree=missing, wait_statuses=["idle"])
+    assert r1.returncode == 1
+    assert "idle" not in r1.stdout
+
+    reg_file = wait_env["tmp_path"] / "not-a-dir"
+    reg_file.write_text("x\n")
+    r2, _ = wait_env["run"](worktree=reg_file, wait_statuses=["idle"])
+    assert r2.returncode == 1
+    assert "idle" not in r2.stdout
+
+
+def test_unreadable_jobs_dir_exits_nonzero(wait_env):
+    """C5: jobs_dir OSError (e.g. NotADirectoryError) must fail closed, not read as no job."""
+    jobs_dir = wait_env["jobs_dir"]
+    jobs_dir.rmdir()
+    jobs_dir.write_text("not a dir\n")
+    r, _ = wait_env["run"](wait_statuses=["idle"])
+    assert r.returncode == 1
+    assert "idle" not in r.stdout
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"git_rc": 1},
+        {"origin_url": "https://example.com/o/r.git"},
+    ],
+)
+def test_git_or_non_github_origin_fails_closed(wait_env, kwargs):
+    """C5: git failure or non-GitHub origin with --branch must fail closed."""
+    r, _ = wait_env["run"](
+        "--branch",
+        "implement-42",
+        wait_statuses=["idle"],
+        **kwargs,
+    )
+    assert r.returncode == 1
+    assert "idle_no_pr" not in r.stdout
+
+
+def test_gh_error_exits_nonzero_instead_of_idle_no_pr(wait_env):
+    r, _ = wait_env["run"](
+        "--branch",
+        "implement-42",
+        wait_statuses=["idle"],
+        gh_rc=1,
+    )
+    assert r.returncode == 1
+    assert "idle_no_pr" not in r.stdout
+
+
+def test_done_file_stat_oserror_fails_closed(wait_env):
+    """C5: non-FileNotFoundError stat error (NotADirectoryError) must fail closed."""
+    blocker = wait_env["tmp_path"] / "blocker"
+    blocker.write_text("file\n")
+    r, _ = wait_env["run"](
+        "--done-file",
+        str(blocker / "done"),
+        wait_statuses=["idle"],
+    )
+    assert r.returncode == 1
+    assert "idle" not in r.stdout
+
+
+def test_unreadable_proc_dir_exits_nonzero(wait_env):
+    r, _ = wait_env["run"](
+        wait_statuses=["idle"],
+        proc_root=wait_env["tmp_path"] / "no-such-proc",
+    )
+    assert r.returncode == 1
+    assert "idle" not in r.stdout
+
+
+@pytest.mark.parametrize("bad_timeout", ["-1", "nan", "inf", "-inf"])
+def test_invalid_timeout_rejected_with_usage_error(wait_env, bad_timeout):
+    r, _ = wait_env["run"]("--timeout", bad_timeout)
+    assert r.returncode == 2
+
+
+def test_empty_branch_rejected_with_usage_error(wait_env):
+    r, _ = wait_env["run"]("--branch", "   ")
+    assert r.returncode == 2

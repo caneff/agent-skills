@@ -18,6 +18,7 @@ import drain_queue
 import drain_shell
 import drain_work
 import frontier
+import job_runs
 import runfile
 import tracker_core
 from scratch_run import one_line
@@ -141,7 +142,22 @@ def live_work(workspace, subagent=False):
 
 
 def inside(path, root):
-    return path == root or path.startswith(root + os.sep)
+    return job_runs.inside(path, root)
+
+
+def live_job(workspace):
+    """The name of a `job-run` job still alive whose wrapper runs in `workspace` (or below
+    it), else `None`. A worker that started one and ended its turn to wait for it sits idle
+    with no PR, which is no failed build (#1715). `job-run` records no directory of its own,
+    so the wrapper's pid is asked for its cwd. A run with an `exit` record, no readable pid, a
+    dead pid, a pid that is no `job-run` process (a run killed with no `exit` record keeps its
+    directory for days, and its pid may be reused) or a cwd we may not read is not live."""
+    try:
+        return job_runs.live_job(workspace, drain_config.JOBS_DIR)
+    except OSError as exc:  # one that cannot be read is a failed look, never "no job"
+        raise drain_errors.DrainError(
+            f"the jobs directory {drain_config.JOBS_DIR} cannot be read: {exc}"
+        ) from None
 
 
 def live_shell(workspace, own_cwd=False):
@@ -187,40 +203,6 @@ def live_shell(workspace, own_cwd=False):
         ):
             return True
     return False
-
-
-def live_job(workspace):
-    """The name of a `job-run` job still alive whose wrapper runs in `workspace` (or below
-    it), else `None`. A worker that started one and ended its turn to wait for it sits idle
-    with no PR, which is no failed build (#1715). `job-run` records no directory of its own,
-    so the wrapper's pid is asked for its cwd. A run with an `exit` record, no readable pid, a
-    dead pid, a pid that is no `job-run` process (a run killed with no `exit` record keeps its
-    directory for days, and its pid may be reused) or a cwd we may not read is not live."""
-    root = os.path.realpath(workspace)
-    try:
-        names = sorted(p.name for p in Path(drain_config.JOBS_DIR).iterdir())
-    except FileNotFoundError:  # no jobs directory is no job
-        return None
-    except OSError as exc:  # one that cannot be read is a failed look, never "no job"
-        raise drain_errors.DrainError(
-            f"the jobs directory {drain_config.JOBS_DIR} cannot be read: {exc}"
-        ) from None
-    for name in names:
-        run = Path(drain_config.JOBS_DIR, name)
-        if (run / "exit").exists():
-            continue
-        try:
-            with (run / "pid").open() as f:
-                pid = int(f.read().strip())
-            with Path(f"/proc/{pid}/cmdline").open("rb") as f:
-                if b"job-run" not in f.read():
-                    continue
-            cwd = os.path.realpath(Path(f"/proc/{pid}/cwd").readlink())
-        except (OSError, ValueError):
-            continue
-        if inside(cwd, root):
-            return name
-    return None
 
 
 def host_status(ctx, agent, bundle):
