@@ -2,7 +2,13 @@
 seam and the sandbox: `drain/drain_sandbox.py`.
 """
 
+import os
+import subprocess
 from pathlib import Path
+
+import drain_dispatch
+import pytest
+import shellcmd
 
 LOST = {"HERDR_GONE": "1", "PR_ON_PROMPT": "1"}
 
@@ -113,3 +119,43 @@ def test_a_spec_workspace_under_the_repo_is_ignored_by_git(sb):
     sb.drain("--once", env={"SPEC_SLICES": "2"})
     assert "/.claude/worktrees/" in Path(sb.repo, ".git", "info", "exclude").read_text()
     assert sb.git(sb.repo, "status", "--porcelain") == ""
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda ctx: shellcmd.herdr(["--help"]),
+        lambda ctx: shellcmd.herdr_agent("x-host"),
+        lambda ctx: drain_dispatch.prompt(ctx, "x-host", "hi"),
+        lambda ctx: drain_dispatch.ensure_host(ctx),
+        lambda ctx: drain_dispatch.stop_worker("x-host"),
+    ],
+    ids=[
+        "shellcmd.herdr",
+        "shellcmd.herdr_agent",
+        "prompt",
+        "ensure_host",
+        "stop_worker",
+    ],
+)
+def test_unmocked_herdr_calls_fail_loudly_2973(ctx, call):
+    with pytest.raises(pytest.fail.Exception, match="herdr"):
+        call(ctx)
+
+
+def test_herdr_on_path_is_guarded_against_reaching_the_real_binary_2973(
+    tmp_path, monkeypatch
+):
+    spy_log = tmp_path / "spy.log"
+    spy_dir = tmp_path / "outer-bin"
+    spy_dir.mkdir()
+    spy = spy_dir / "herdr"
+    spy.write_text(
+        f"#!/usr/bin/env python3\nopen({str(spy_log)!r}, 'a').write('called\\n')\n"
+    )
+    spy.chmod(0o755)
+    monkeypatch.setenv("PATH", os.environ["PATH"] + os.pathsep + str(spy_dir))
+    r = subprocess.run(["herdr", "--help"], capture_output=True, text=True)
+    assert r.returncode != 0
+    assert "must not reach the real herdr" in r.stderr
+    assert not spy_log.exists()
