@@ -65,7 +65,7 @@ linked() { # linked <label> <path under the scratch HOME> <path under flow/>
 linked claude/settings.json .claude/settings.json claude/settings.json
 linked claude/output-styles/quill.md .claude/output-styles/quill.md claude/output-styles/quill.md
 linked "agy plugin" .gemini/config/plugins/chris-flow agy
-dispatch_out=$(HOME="$tmp/home" "$tmp/home/.local/bin/implement-dispatch" --repo "$tmp/nowhere" 1 2>&1)
+dispatch_out=$(HOME="$tmp/home" "$tmp/home/.local/bin/implement-dispatch" --backend claude --repo "$tmp/nowhere" 1 2>&1)
 if [ -x "$tmp/home/.local/bin/implement-dispatch" ] && [ ! -L "$tmp/home/.local/bin/implement-dispatch" ] \
    && [ ! -e "$tmp/home/.local/bin/lane-fake" ] \
    && printf '%s' "$dispatch_out" | grep -q "worktree list --porcelain failed"; then
