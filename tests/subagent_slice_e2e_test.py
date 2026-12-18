@@ -262,3 +262,136 @@ def test_a_plain_worker_in_its_own_run_file_is_read_by_every_reader(life):
         f"worker #2905 of run {plain_run}"
         in out["hookSpecificOutput"]["permissionDecisionReason"]
     )
+
+
+def test_an_agy_subagent_clump_records_backend_kind_and_branch_and_legacy_loads_as_claude(
+    life, tmp_path
+):
+    # Pre-existing run file written before `backend` existed loads as "claude".
+    life.cli(
+        "clump",
+        RUN,
+        "--tickets",
+        "7",
+        "--workspace",
+        str(life.tree),
+        "--agent",
+        AGENT,
+    )
+    run_path = Path(runfile.path(RUN, runfile.env_root()))
+    raw = json.loads(run_path.read_text())
+    raw["clumps"][0].pop("backend", None)
+    raw["clumps"][0].pop("subagent_branch", None)
+    run_path.write_text(json.dumps(raw))
+    assert runfile.load(RUN, runfile.env_root())["clumps"][0]["backend"] == "claude"
+
+    agy_run = "plain-3017-run"
+    conv_id = "conv-3017-uuid"
+    branch = "subagent-Worker-3017-self-abcd"
+    agy_ws = (
+        tmp_path
+        / "home"
+        / ".gemini"
+        / "antigravity-cli"
+        / "worktrees"
+        / "parent"
+        / branch
+    )
+    agy_ws.mkdir(parents=True)
+    life.cli("start", agy_run, "--repo", str(life.repo))
+
+    # Even if a Claude agent-<conv_id> worktree exists on disk, --backend agy
+    # must refuse omitting --workspace rather than falling back to agent_tree().
+    claude_shadow = life.repo / ".claude" / "worktrees" / f"agent-{conv_id}"
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(life.repo),
+            "worktree",
+            "add",
+            "-q",
+            "--detach",
+            str(claude_shadow),
+        ],
+        check=True,
+        capture_output=True,
+        env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        | fixture_identity.env(),
+    )
+
+    for bad_args, want in (
+        (("--workspace", str(agy_ws)), "--subagent-branch"),
+        (
+            ("--workspace", str(agy_ws), "--subagent-branch", "implement-3017"),
+            "subagent_branch",
+        ),
+        (
+            ("--workspace", str(agy_ws), "--subagent-branch", "subagent-"),
+            "subagent_branch",
+        ),
+        (
+            ("--workspace", str(agy_ws), "--subagent-branch", "subagent-bad branch"),
+            "subagent_branch",
+        ),
+        (("--subagent-branch", branch), "--backend agy requires --workspace"),
+    ):
+        refused = life.cli(
+            "clump",
+            agy_run,
+            "--tickets",
+            "3017",
+            "--agent",
+            conv_id,
+            "--backend",
+            "agy",
+            *bad_args,
+            ok=False,
+        )
+        assert want in refused, (bad_args, refused)
+    assert runfile.load(agy_run, runfile.env_root())["clumps"] == []
+
+    claude_refused = life.cli(
+        "clump",
+        agy_run,
+        "--tickets",
+        "3017",
+        "--workspace",
+        str(life.tree),
+        "--agent",
+        AGENT,
+        "--backend",
+        "claude",
+        "--subagent-branch",
+        branch,
+        ok=False,
+    )
+    assert "subagent-branch" in claude_refused
+
+    life.cli(
+        "clump",
+        agy_run,
+        "--tickets",
+        "3017",
+        "--workspace",
+        str(agy_ws),
+        "--agent",
+        conv_id,
+        "--backend",
+        "agy",
+        "--subagent-branch",
+        branch,
+    )
+    loaded = runfile.load(agy_run, runfile.env_root())["clumps"][0]
+    assert loaded["backend"] == "agy"
+    assert loaded["kind"] == "subagent"
+    assert loaded["subagent_branch"] == branch
+    assert f"subagent   {conv_id}  #3017  in flight" in life.cli(
+        "resume", "--repo", str(life.repo)
+    )
+    assert "resume by `SendMessage`" in life.cli("resume", agy_run)
+    verdicts = {
+        r["agent"]: r["verdict"]
+        for r in loop.sweep([loaded], lambda a, t: {})["workers"]
+    }
+    assert verdicts[conv_id] == "not probed"

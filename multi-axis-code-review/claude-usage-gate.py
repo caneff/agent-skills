@@ -55,6 +55,24 @@ def load_helper():
     return mod
 
 
+def format_verdict(
+    source: str, pct: float, resets: float, now: float
+) -> tuple[int, str]:
+    """`(status, line)` for a usage reading `pct` resetting at `resets`."""
+    if pct >= BLOCK_PERCENT:
+        verdict, status = f"at or above {BLOCK_PERCENT}%", CAPPED
+    else:
+        verdict, status = "ok", PROCEED
+    when = time.strftime("%Y-%m-%d %H:%M", time.localtime(resets))
+    word = "resets" if resets > now else "reset"  # past: a reset window
+    line = f"{source} {pct:g}% {verdict}, {word} {when}"
+    until = lifted_until(now) if status == CAPPED else None
+    if until is not None:
+        stamp = time.strftime("%Y-%m-%d %H:%M", time.localtime(until))
+        return PROCEED, f"{line}; gate lifted until {stamp}"
+    return status, line
+
+
 def check() -> tuple[int, str]:
     helper = load_helper()
     now = time.time()
@@ -66,18 +84,9 @@ def check() -> tuple[int, str]:
     if pct >= BLOCK_PERCENT:
         # The block lifts when every window at or above the ceiling has reset.
         resets = max(r for p, r in windows if p >= BLOCK_PERCENT)
-        verdict, status = f"at or above {BLOCK_PERCENT}%", CAPPED
     else:
         resets = max(r for p, r in windows if p == pct)
-        verdict, status = "ok", PROCEED
-    when = time.strftime("%Y-%m-%d %H:%M", time.localtime(resets))
-    word = "resets" if resets > now else "reset"  # past: a reset window
-    line = f"claude usage {pct:g}% {verdict}, {word} {when}"
-    until = lifted_until(now) if status == CAPPED else None
-    if until is not None:
-        stamp = time.strftime("%Y-%m-%d %H:%M", time.localtime(until))
-        return PROCEED, f"{line}; gate lifted until {stamp}"
-    return status, line
+    return format_verdict("claude usage", pct, resets, now)
 
 
 def main() -> int:

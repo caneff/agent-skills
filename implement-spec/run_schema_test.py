@@ -236,3 +236,39 @@ def test_a_run_file_that_names_another_run_is_refused_on_load(cache):
 
     with pytest.raises(runfile.RunFileError, match="says it is run 'run-1'"):
         runfile.load("run-2", cache)
+
+
+@pytest.mark.parametrize(
+    ("fields", "needle"),
+    [
+        ({"backend": "bogus"}, "bogus"),
+        (
+            {"backend": "agy", "kind": "pane", "subagent_branch": "subagent-a"},
+            "subagent",
+        ),
+        ({"backend": "agy", "kind": None, "subagent_branch": "subagent-a"}, "subagent"),
+        (
+            {"backend": "agy", "kind": "subagent", "subagent_branch": None},
+            "subagent_branch",
+        ),
+        (
+            {"backend": "agy", "kind": "subagent", "subagent_branch": "implement-1"},
+            "subagent_branch",
+        ),
+        (
+            {"backend": "agy", "kind": "subagent", "subagent_branch": "subagent-"},
+            "subagent_branch",
+        ),
+        (
+            {"backend": "agy", "kind": "subagent", "subagent_branch": "subagent-a b"},
+            "subagent_branch",
+        ),
+        ({"backend": "claude", "subagent_branch": "subagent-\n"}, "subagent_branch"),
+    ],
+)
+def test_load_refuses_invalid_agy_or_backend_clump_fields(
+    three_clumps, hand_edit_clump, fields, needle
+):
+    hand_edit_clump(0, **fields)
+    with pytest.raises(runfile.RunFileError, match=needle):
+        runfile.load("run-1", root=three_clumps)

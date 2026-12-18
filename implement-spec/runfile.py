@@ -2,7 +2,7 @@
 """One run's state, machine-readable, at `~/.cache/spec-run/<run-id>.json`:
 
     python3 implement-spec/runfile.py start    <run-id> --repo <checkout> [--slots <k>] [--controller <agent>]
-    python3 implement-spec/runfile.py clump    <run-id> --tickets 901,902 --workspace <path> --agent <name>
+    python3 implement-spec/runfile.py clump    <run-id> --tickets 901,902 --workspace <path> --agent <name> [--backend claude|agy] [--subagent-branch <name>]
     python3 implement-spec/runfile.py job      <run-id> --clump 901 --cores 8 | --none | --done
     python3 implement-spec/runfile.py land     <run-id> --clump 901 --sha <sha>
     python3 implement-spec/runfile.py close    <run-id> --clump 901 --reason <text>
@@ -58,6 +58,9 @@ from run_records import (
 )
 from run_schema import (
     AGENT_TREE_PREFIX,
+    AGY,
+    BACKENDS,
+    CLAUDE,
     DEFAULT_SLOTS,
     SUBAGENT,
     WAIVABLE,
@@ -352,13 +355,18 @@ def main(argv):
     reg.add_argument("--tickets", required=True, help="e.g. 901,902")
     reg.add_argument(
         "--workspace",
-        help="omitted for a subagent: <target repo>/.claude/worktrees/agent-<id>",
+        help="omitted for a Claude subagent: <target repo>/.claude/worktrees/agent-<id>; required for --backend agy",
     )
     reg.add_argument(
         "--agent",
         required=True,
         help="the worker's herdr agent name, not its session name; a "
         "subagent's agent id, with its own worktree as --workspace",
+    )
+    reg.add_argument("--backend", choices=BACKENDS, default=CLAUDE)
+    reg.add_argument(
+        "--subagent-branch",
+        help="initial subagent-* branch name (required for --backend agy)",
     )
 
     done = subs.add_parser("land", help="record a clump's squash sha")
@@ -452,14 +460,19 @@ def main(argv):
                 render(start(args.run_id, args.slots, args.controller, root, args.repo))
             )
         elif args.command == "clump":
+            if args.backend == AGY and not args.workspace:
+                raise RunFileError("--backend agy requires --workspace <path>")
+            ws = args.workspace or agent_tree(args.run_id, args.agent, root)
             print(
                 render(
                     clump(
                         args.run_id,
                         parse_tickets(args.tickets),
-                        args.workspace or agent_tree(args.run_id, args.agent, root),
+                        ws,
                         args.agent,
                         root,
+                        backend=args.backend,
+                        subagent_branch=args.subagent_branch,
                     )
                 )
             )
