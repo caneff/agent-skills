@@ -14,7 +14,8 @@ from drain_stubs import STUB_CLAUDE, STUB_CLEANUP, STUB_DISPATCH, STUB_HERDR
 from drain_stubs_gh import FAKE_GH
 
 HERE = str(Path(__file__).absolute().parent)
-
+sys.path.insert(0, str(Path(HERE).parent / "implement"))
+from gemini_usage_fixtures import install_agy, write_agy_token
 
 # What `drain` ends every issue comment with, so the worker brief's ticket render skips it.
 STATUS_TAIL = "\n\n<!-- agent-status -->"
@@ -55,14 +56,16 @@ class Sandbox:
             "[user]\n\tname = t\n\temail = t@example.test\n",
         )
         self.env = {
-            **os.environ,
+            **{k: v for k, v in os.environ.items() if k != "ANTIGRAVITY_AGENT"},
             "HOME": self.home,
             "GIT_CONFIG_GLOBAL": str(Path(self.home, ".gitconfig")),
             "GIT_CONFIG_NOSYSTEM": "1",
             "XDG_CONFIG_HOME": str(Path(self.home, "xdg")),
         }
+        write_agy_token(self.home)
         self.bin = str(Path(t, "bin"))
         Path(self.bin).mkdir()
+        install_agy(self.bin)
         for name, body in (
             ("gh", FAKE_GH),
             ("claude", STUB_CLAUDE),
@@ -178,6 +181,7 @@ class Sandbox:
             "CHOOSER_LOG": self.chooser_log,
             "JUDGE_LOG": str(Path(self.tmp, "judge.log")),
             "EXTRA_JUDGE_LOG": str(Path(self.tmp, "extra-judge.log")),
+            "FAKE_AGY_HOOK": str(Path(HERE, "drain_stubs.py")),
             "DRAIN_POLL_SECONDS": "0.05",
             "DRAIN_FRONTIER_RETRY_SECONDS": "0.05",
             "FRONTIER_SETTLE_SECONDS": "0.05",
@@ -222,6 +226,14 @@ class Sandbox:
             if Path(self.chooser_log).exists()
             else []
         )
+
+    def agy_calls(self):
+        p = Path(self.home, "agy-called")
+        return [json.loads(line) for line in read(p).splitlines()] if p.exists() else []
+
+    def claude_calls(self):
+        p = Path(self.home, "claude-called")
+        return [json.loads(line) for line in read(p).splitlines()] if p.exists() else []
 
     def herdr_calls(self):
         return (

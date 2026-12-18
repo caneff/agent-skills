@@ -229,7 +229,7 @@ def run_judge(ctx, prompt, log, hold=drain_errors.VisualHold, what=""):
     with Path(log).open("w") as out:
         out.write(prompt + "\n\n--- judge output ---\n")
     try:
-        code, text = drain_dispatch.ask_claude(ctx, prompt, log)
+        code, text = drain_dispatch.ask_backend(ctx, prompt, log)
     except drain_errors.DrainError as exc:
         raise hold(f"{what}the judge did not answer: {one_line(exc, 150)}") from exc
     if code:

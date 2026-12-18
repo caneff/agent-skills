@@ -445,3 +445,70 @@ def test_a_subagents_renamed_key_is_not_hidden_by_the_roots_calls(home, length):
     why = agy_audit.bypass_reason(answer_log(home))
     assert why is not None
     assert why.startswith("sandbox bypass not checked: cannot check "), why
+
+
+def test_ask_passes_custom_model_and_reads_multiline_json_response(home, on_path):
+    write_token(home)
+    on_path(
+        fake_agy(
+            home,
+            RECORD
+            + "print('noise on stderr')\n"
+            + "print(json.dumps({'status': 'SUCCESS', 'response': 'done'}, indent=2))\n",
+        )
+    )
+    log = home / "ask.log"
+    log.write_text("header\n")
+    code, text = agy_audit.ask(
+        "choose", str(home), str(log), 5, model="gemini-4-hydrogen-high"
+    )
+    assert (code, text) == (0, "done")
+    argv = json.loads((home / "seen").read_text())["argv"]
+    assert argv[argv.index("--model") + 1] == "gemini-4-hydrogen-high"
+    assert "header\n" in log.read_text() and "noise on stderr" in log.read_text()
+
+
+def test_ask_raises_quota_reached_even_on_exit_zero_error_result(home, on_path):
+    write_token(home)
+    on_path(
+        fake_agy(
+            home,
+            "print(json.dumps({'status': 'ERROR', 'error': 'RESOURCE_EXHAUSTED: quota reached'}))\n",
+        )
+    )
+    with pytest.raises(agy_session.QuotaReached, match="agy quota reached"):
+        agy_audit.ask("choose", str(home), str(home / "ask.log"), 5)
+
+
+@pytest.mark.parametrize(
+    "payload, expected",
+    [
+        (
+            {"status": "SUCCESS", "response": "ok", "denied_actions": ["command"]},
+            "denied action",
+        ),
+        ({"status": "SUCCESS", "response": "   "}, "empty answer"),
+        ({"status": "SUCCESS", "response": 42}, "empty answer"),
+        ({"status": "ERROR", "response": "ok"}, "returned ERROR"),
+        ({"response": "ok"}, "returned None"),
+    ],
+)
+def test_ask_refuses_denied_empty_non_success_and_missing_status(
+    home, on_path, payload, expected
+):
+    write_token(home)
+    on_path(fake_agy(home, f"print(json.dumps({payload!r}))\n"))
+    with pytest.raises(agy_session.Refused, match=expected):
+        agy_audit.ask("choose", str(home), str(home / "ask.log"), 5)
+
+
+def test_ask_raises_quota_reached_when_status_omitted_with_quota_error(home, on_path):
+    write_token(home)
+    on_path(
+        fake_agy(
+            home,
+            "print(json.dumps({'error': 'RESOURCE_EXHAUSTED: quota reached'}))\n",
+        )
+    )
+    with pytest.raises(agy_session.QuotaReached, match="agy quota reached"):
+        agy_audit.ask("choose", str(home), str(home / "ask.log"), 5)

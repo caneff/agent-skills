@@ -221,3 +221,37 @@ def test_a_spec_with_one_unblocked_slice_beside_a_blocked_one_is_anchored(sb):
     assert [c["argv"] for c in sb.dispatch_runs()] == [
         ["--repo", sb.repo, "--spec", "1"]
     ]
+
+
+def test_backend_agy_passes_over_spec_parents_and_drains_plain_tickets(sb):
+    sb.write_state({1: SPEC, 2: {"parent": 1}, 3: {}})
+    r = sb.drain("--backend", "agy", "--once")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "passed over: #1 spec runs are not supported on --backend agy" in r.stdout
+    assert "waiting: ready slices of spec #1" not in r.stdout
+    assert [c["tickets"] for c in sb.dispatch_runs()] == [["3"]]
+    assert [m[0] for m in sb.state()["merged"]] == [[3]]
+    assert not any("drain anchor: spec-1" in b for _, b in sb.state()["comments"])
+
+
+def test_backend_agy_refuses_anchor_naming_a_spec_before_claiming(sb):
+    sb.write_state({1: SPEC, 2: {"parent": 1}})
+    r = sb.drain("--backend", "agy", "--anchor", "1", "--once")
+    assert r.returncode == 1
+    assert (
+        "--anchor #1 is passed over: spec runs are not supported on --backend agy"
+        in r.stdout
+    )
+    assert sb.dispatch_runs() == []
+    assert sb.labels(1) == ["ready-for-agent", "spec"]
+    assert not any("drain anchor:" in b for _, b in sb.state()["comments"])
+
+
+def test_backend_agy_does_not_resume_an_in_progress_spec_parent(sb):
+    sb.write_state(
+        {1: {**SPEC, "labels": ["in-progress", "spec"]}, 2: {"parent": 1}, 3: {}},
+        comments=[["1", "drain anchor: spec-1"]],
+    )
+    r = sb.drain("--backend", "agy", "--once")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert [c["tickets"] for c in sb.dispatch_runs()] == [["3"]]

@@ -355,3 +355,102 @@ def test_a_chooser_line_with_no_anchor_first_bundles_the_anchor_alone_and_says_w
         for i, b in sb.state()["comments"]
         if i == "1" and b.startswith("drain chooser:")
     ], say
+
+
+def test_backend_agy_runs_bundle_chooser_via_agy_with_zero_claude(sb):
+    sb.write_state({1: {}, 2: {}, 3: {}})
+    r = sb.drain("--backend", "agy", "--once", env={"TAKE": "2"})
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert sb.dispatch_runs()[0]["tickets"] == ["1", "2"]
+    assert not sb.claude_calls()
+    (call,) = sb.agy_calls()
+    assert call[call.index("--model") + 1] == "gemini-4-hydrogen-high"
+    assert call[call.index("--mode") + 1] == "accept-edits"
+    assert call[call.index("--output-format") + 1] == "json"
+    assert "-p" in call
+
+
+@pytest.mark.parametrize(
+    "argv, antigravity_agent, expect_agy",
+    [
+        (["--once"], "1", True),
+        (["--once"], "", False),
+        (["--backend", "claude", "--once"], "1", False),
+    ],
+)
+def test_antigravity_agent_selects_agy_unless_overridden(
+    sb, argv, antigravity_agent, expect_agy
+):
+    sb.write_state({1: {}, 2: {}})
+    r = sb.drain(*argv, env={"ANTIGRAVITY_AGENT": antigravity_agent})
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert bool(sb.agy_calls()) is expect_agy
+    assert bool(sb.claude_calls()) is (not expect_agy)
+
+
+def test_backend_agy_scrubs_herdr_and_merges_user_permissions(sb):
+    settings = Path(sb.home, ".gemini", "antigravity-cli", "settings.json")
+    settings.parent.mkdir(parents=True, exist_ok=True)
+    settings.write_text(
+        '{"permissions": {"allow": ["command(gh)"], "deny": ["mcp(x)"], "ask": ["command(rm)"]}}'
+    )
+    sb.write_state({1: {}, 2: {}})
+    r = sb.drain(
+        "--backend",
+        "agy",
+        "--once",
+        env={"HERDR_PANE_ID": "w1:p1", "HERDR_SOCKET_PATH": "/tmp/h.sock"},
+    )
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert read(Path(sb.home, "agy-herdr")) == "[]"
+    (call,) = sb.agy_calls()
+    import json
+
+    perms = json.loads(call[call.index("--settings") + 1])["permissions"]
+    assert "command(gh)" in perms["allow"]
+    assert "command(*)" in perms["allow"]
+    assert perms["deny"] == ["mcp(x)"]
+    assert perms["ask"] == ["command(rm)"]
+
+
+def test_backend_agy_missing_login_stops_drain_without_starting_agy_or_claude(sb):
+    from gemini_usage_fixtures import token_path
+
+    token_path(sb.home).unlink()
+    sb.write_state({1: {}, 2: {}})
+    r = sb.drain("--backend", "agy", "--once")
+    assert r.returncode == 1
+    assert "stopped: agy not logged in" in r.stdout
+    assert not sb.agy_calls()
+    assert not sb.claude_calls()
+    assert sb.dispatch_runs() == []
+    assert sb.labels(1) == ["ready-for-agent"]
+    assert sb.handed_comment(1) == []
+    assert any("drain anchor withdrawn:" in b for _, b in sb.state()["comments"])
+
+
+def test_backend_agy_quota_in_chooser_stops_drain_without_retry_or_claude(sb):
+    sb.write_state({1: {}, 2: {}})
+    r = sb.drain("--backend", "agy", "--once", env={"FAKE_MODE": "quota"})
+    assert r.returncode == 1
+    assert "stopped: agy quota reached" in r.stdout
+    assert len(sb.agy_calls()) == 1
+    assert not sb.claude_calls()
+    assert sb.dispatch_runs() == []
+    assert sb.labels(1) == ["ready-for-agent"]
+    assert sb.handed_comment(1) == []
+    assert any("drain anchor withdrawn:" in b for _, b in sb.state()["comments"])
+
+
+def test_backend_agy_chooser_non_quota_failure_still_bundles_anchor_alone(sb):
+    sb.write_state({1: {}, 2: {}})
+    r = sb.drain("--backend", "agy", "--once", env={"CHOOSER_FAIL": "1", "TAKE": "2"})
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert sb.dispatch_runs()[0]["tickets"] == ["1"]
+    assert not sb.claude_calls()
+    notes = [
+        b
+        for i, b in sb.state()["comments"]
+        if i == "1" and b.startswith("drain chooser:")
+    ]
+    assert len(notes) == 1 and "the chooser exited 1" in notes[0]

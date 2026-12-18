@@ -8,9 +8,11 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -67,13 +69,14 @@ def audit(
     prompt: str,
     repo: str,
     log: str,
-    timeout: int,
+    timeout: int | float,
     on_start: Callable[[], None] = lambda: None,
+    model: str | None = None,
 ) -> str | None:
     """Start one `agy` audit session in `repo`; None on success, else why it failed.
 
-    argv is `agy -p <prompt> --model MODEL --output-format json --print-timeout <timeout>s
-    --mode accept-edits --settings <audit_settings()>`,
+    argv is `agy -p <prompt> --model <model or agy_session.MODEL> --output-format json
+    --print-timeout <timeout>s --mode accept-edits --settings <audit_settings()>`,
     slash commands left on. The mode keeps the shell out of a sandbox (#2800): headless `agy`
     with no mode runs in `auto`, which turns the terminal sandbox on, with no network and
     `~/.cache` read-only. So a command reaches the network and every file the user can; `ask`
@@ -87,12 +90,13 @@ def audit(
     tell a failed run from one that never started."""
     if len(prompt.encode()) > MAX_AUDIT_PROMPT_BYTES:
         return f"prompt over {MAX_AUDIT_PROMPT_BYTES} bytes: `agy` was not started"
+    timeout_arg = f"{int(timeout)}s" if float(timeout).is_integer() else f"{timeout}s"
     try:
         argv = [
             "agy", "-p", prompt,
-            "--model", agy_session.MODEL,
+            "--model", model or agy_session.MODEL,
             "--output-format", "json",
-            "--print-timeout", f"{timeout}s",
+            "--print-timeout", timeout_arg,
             "--mode", "accept-edits",
             "--settings", audit_settings(),
         ]  # fmt: skip
@@ -196,3 +200,80 @@ def bypass_reason(log: str) -> str | None:
     if unchecked:
         reasons.append(f"sandbox bypass not checked: {unchecked[0]}")
     return "; ".join(reasons) or None
+
+
+def _json_objects(text: str) -> list[dict]:
+    """JSON dict objects parsed from `agy -p --output-format json` stdout/stderr output."""
+    objs, decoder, pos = [], json.JSONDecoder(), 0
+    while (idx := text.find("{", pos)) != -1:
+        try:
+            obj, end = decoder.raw_decode(text, idx)
+        except ValueError:
+            pos = idx + 1
+        else:
+            if isinstance(obj, dict):
+                objs.append(obj)
+            pos = end
+    return objs
+
+
+def ask(
+    prompt: str,
+    repo: str,
+    log: str,
+    timeout: int | float,
+    model: str | None = None,
+) -> tuple[int, str]:
+    """Run one headless `agy -p` turn, appending its output to `log` and returning
+    `(0, response_text)` on success or `(exit_code, raw_output)` on a non-zero non-quota
+    exit. Raises `agy_session.QuotaReached` on quota exhaustion and `agy_session.Refused`
+    on missing login (status 127), timeout, launch error, non-SUCCESS result, denied action,
+    or empty/unparseable answer."""
+    problem = agy_session.login_problem()
+    if problem:
+        raise agy_session.Refused(problem, 127)
+    with tempfile.TemporaryDirectory(prefix="agy-ask-") as tmp:
+        raw_log = str(Path(tmp, "agy.log"))
+        why = audit(prompt, repo, raw_log, timeout, model=model)
+        raw_text = (
+            Path(raw_log).read_text(encoding="utf-8", errors="replace")
+            if Path(raw_log).exists()
+            else ""
+        )
+    with Path(log).open("a", encoding="utf-8") as out:
+        out.write(raw_text or (f"{why}\n" if why else ""))
+    if why == agy_session.NOT_LOGGED_IN:
+        raise agy_session.Refused(why, 127)
+    if why == "agy quota reached":
+        raise agy_session.QuotaReached(why)
+    if why:
+        exited = re.fullmatch(r"`agy` exited (\d+)", why)
+        if exited:
+            return int(exited.group(1)), raw_text
+        raise agy_session.Refused(why)
+    results = [
+        o
+        for o in _json_objects(raw_text)
+        if any(k in o for k in ("status", "response", "error", "denied_actions"))
+    ]
+    if not results:
+        raise agy_session.Refused(f"`agy` returned no JSON answer (log {log})")
+    res = results[-1]
+    if res.get("status") != "SUCCESS":
+        err = str(res.get("error") or "")
+        detail = " ".join(err.split())[:150]
+        if agy_session.QUOTA.search(err):
+            raise agy_session.QuotaReached(
+                f"agy quota reached: {detail}" if detail else "agy quota reached"
+            )
+        raise agy_session.Refused(
+            f"`agy` returned {res.get('status')}: {detail}"
+            if detail
+            else f"`agy` returned {res.get('status')}"
+        )
+    if res.get("denied_actions"):
+        raise agy_session.Refused(f"`agy` denied action: {res['denied_actions']}")
+    response = res.get("response")
+    if not isinstance(response, str) or not response.strip():
+        raise agy_session.Refused("`agy` returned an empty answer")
+    return 0, response

@@ -3,40 +3,58 @@ suites.
 """
 # test-only: the drain suites' stubs
 
-# The visual judge (#2087) is the same `claude -p` stub, told apart by its prompt:
-# JUDGE_SAY (the whole answer, verbatim), JUDGE_FAIL (exit 1); by default `pass` for every pair.
-# The bundle chooser: one `claude -p` turn. Answers `drain bundle:` with the
-# anchor and the tickets in TAKE. Knobs: CHOOSER_FAIL (exit 1), CHOOSER_SAY (the
-# whole answer, verbatim), CHOOSER_SLEEP.
-STUB_CLAUDE = r"""#!/usr/bin/env python3
-import json, os, re, sys, time
+import json
+import re
+import time
+from pathlib import Path
+
+
+def _log_prompt(env, key, entry):
+    if key in env:
+        with Path(env[key]).open("a") as f:
+            f.write(json.dumps(entry) + "\n")
+
+
+def reply_prompt(prompt, argv, env, sleep_default=0):
+    """Shared chooser/judge stub reply `(exit_code, text)` for `STUB_CLAUDE` and `fake_agy.py`."""
+    if "visual judge" in prompt:
+        _log_prompt(env, "JUDGE_LOG", {"prompt": prompt, "argv": argv})
+        if env.get("JUDGE_SLEEP"):
+            time.sleep(sleep_default or float(env["JUDGE_SLEEP"]))
+        if env.get("JUDGE_FAIL"):
+            return 1, ""
+        names = re.findall(r"^- (\S+): base ", prompt, re.M)
+        return 0, env.get("JUDGE_SAY") or "looked.\n" + "\n".join(
+            f"verdict {n}: pass" for n in names
+        )
+    if "extra runs judge" in prompt:
+        _log_prompt(env, "EXTRA_JUDGE_LOG", {"prompt": prompt, "argv": argv})
+        if env.get("EXTRA_JUDGE_FAIL"):
+            return 1, ""
+        return 0, env.get("EXTRA_SAY") or "read it.\nextra runs: 0"
+    anchor = re.search(r"#(\d+) is the anchor", prompt).group(1)
+    _log_prompt(env, "CHOOSER_LOG", {"n": anchor, "prompt": prompt, "argv": argv})
+    if env.get("CHOOSER_SLEEP"):
+        time.sleep(sleep_default or float(env["CHOOSER_SLEEP"]))
+    if env.get("CHOOSER_FAIL"):
+        return 1, ""
+    return 0, env.get("CHOOSER_SAY") or "thinking...\ndrain bundle: " + " ".join(
+        [anchor, *env.get("TAKE", "").split()]
+    )
+
+
+# The visual judge (#2087), extra-runs judge (#2211), and bundle chooser share `reply_prompt`.
+STUB_CLAUDE = f"""#!/usr/bin/env python3
+import json, os, sys
+sys.path.insert(0, {str(Path(__file__).resolve().parent)!r})
+import drain_stubs
 prompt = sys.argv[sys.argv.index("-p") + 1]
-env = os.environ
-if "visual judge" in prompt:  # the merge's visual check (#2087): one verdict per pair
-    with open(env["JUDGE_LOG"], "a") as f:
-        f.write(json.dumps({"prompt": prompt, "argv": sys.argv[1:]}) + "\n")
-    if env.get("JUDGE_SLEEP"):
-        time.sleep(30)
-    if env.get("JUDGE_FAIL"):
-        sys.exit(1)
-    names = re.findall(r"^- (\S+): base ", prompt, re.M)
-    print(env.get("JUDGE_SAY") or "looked.\n" + "\n".join("verdict %s: pass" % n for n in names))
-    sys.exit(0)
-if "extra runs judge" in prompt:  # the merge's extra runs (#2211): which ones the diff triggers
-    with open(env["EXTRA_JUDGE_LOG"], "a") as f:
-        f.write(json.dumps({"prompt": prompt, "argv": sys.argv[1:]}) + "\n")
-    if env.get("EXTRA_JUDGE_FAIL"):
-        sys.exit(1)
-    print(env.get("EXTRA_SAY") or "read it.\nextra runs: 0")
-    sys.exit(0)
-anchor = re.search(r"#(\d+) is the anchor", prompt).group(1)
-with open(env["CHOOSER_LOG"], "a") as f:
-    f.write(json.dumps({"n": anchor, "prompt": prompt, "argv": sys.argv[1:]}) + "\n")
-if env.get("CHOOSER_SLEEP"):
-    time.sleep(30)
-if env.get("CHOOSER_FAIL"):
-    sys.exit(1)
-print(env.get("CHOOSER_SAY") or "thinking...\ndrain bundle: " + " ".join([anchor] + env.get("TAKE", "").split()))
+with open(os.path.join(os.environ["HOME"], "claude-called"), "a") as f:
+    f.write(json.dumps(sys.argv[1:]) + "\\n")
+code, text = drain_stubs.reply_prompt(prompt, sys.argv[1:], os.environ, sleep_default=30)
+if text:
+    print(text)
+sys.exit(code)
 """
 
 

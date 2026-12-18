@@ -9,7 +9,9 @@ its k-th entry instead ("" fails; the last repeats). A stream-json session recor
 per message: with `--json-schema`, every result carries `{"findings": $FAKE_REVIEW, "sentinels":
 [...]}`; without, every result but the last is `OK` and the last is `$FAKE_ANSWER` followed by a
 `## Sentinels` list. Before each result come that turn's `step_update` events:
-its `user_input` and one `agent_response` with STEP_USAGE. Any other call fails.
+its `user_input` and one `agent_response` with STEP_USAGE. `-p <prompt>` answers `$FAKE_ANSWER`
+(or `$FAKE_AGY_HOOK`'s `reply_prompt` when set), wrapped as JSON under `--output-format json`.
+Any other call fails.
 
   FAKE_STREAM  replaces the session's stdout; FAKE_EXIT is its exit status (default 0)
   FAKE_SLEEP   seconds to wait before answering
@@ -83,6 +85,47 @@ def usage_reply():
     return seq[min(k, len(seq)) - 1]
 
 
+def _emit_error_if_mode(mode, emit):
+    if mode not in ("quota", "error"):
+        return False
+    why = (
+        "RESOURCE_EXHAUSTED (code 429): individual quota reached"
+        if mode == "quota"
+        else "model overloaded; disk quota exceeded"
+    )
+    emit(status="ERROR", response="", error=why)
+    return True
+
+
+def _print_reply(argv, env, mode):
+    idx = argv.index("-p")
+    prompt = argv[idx + 1] if idx + 1 < len(argv) else ""
+    if hook := env.get("FAKE_AGY_HOOK"):
+        sys.path.insert(0, str(Path(hook).parent))
+        code, response = __import__(Path(hook).stem).reply_prompt(prompt, argv, env)
+        if code:
+            return code
+    else:
+        code = int(env.get("FAKE_EXIT", "0"))
+        response = env.get("FAKE_ANSWER", "answer")
+    if mode == "empty":
+        response = ""
+    if "--output-format" in argv and argv[argv.index("--output-format") + 1] == "json":
+        print(
+            json.dumps(
+                {
+                    "conversation_id": CID,
+                    "usage": {"input_tokens": 1234},
+                    "status": "SUCCESS",
+                    "response": response,
+                }
+            )
+        )
+    else:
+        print(response)
+    return code
+
+
 def main():
     home = Path(os.environ["HOME"])
     argv = sys.argv[1:]
@@ -94,35 +137,49 @@ def main():
         text = usage_reply()
         print(text)
         return 0 if text else 1
-    if "--input-format" not in argv:
+    is_print = "--input-format" not in argv and "-p" in argv
+    if "--input-format" not in argv and not is_print:
         return 1
     mode = os.environ.get("FAKE_MODE", "ok")
-    sent = [
-        json.loads(line)["message"]["content"] for line in sys.stdin if line.strip()
-    ]
-    record = {
-        "argv": argv,
-        "cwd": str(Path.cwd()),
-        "sent": sent,
-        "files": sorted(p.name for p in Path.cwd().iterdir()),
-    }
-    (home / "agy-review.json").write_text(json.dumps(record))
-    if mode == "write":
-        subprocess.run(
-            "echo x > agy-wrote.txt; git add -A && git -c core.hooksPath=/dev/null commit -qm agy;"
-            " git branch -f work HEAD; git push -qf origin HEAD:refs/heads/agy-pushed",
-            shell=True,
-            capture_output=True,
-        )
-    if mode == "commit":
-        repo = os.environ["FAKE_PR_REPO"]
-        subprocess.run(
-            ["git", "-C", repo, "commit", "--allow-empty", "-qm", "race"], check=True
-        )
+    if not is_print:
+        sent = [
+            json.loads(line)["message"]["content"] for line in sys.stdin if line.strip()
+        ]
+        record = {
+            "argv": argv,
+            "cwd": str(Path.cwd()),
+            "sent": sent,
+            "files": sorted(p.name for p in Path.cwd().iterdir()),
+        }
+        (home / "agy-review.json").write_text(json.dumps(record))
+        if mode == "write":
+            subprocess.run(
+                "echo x > agy-wrote.txt; git add -A && git -c core.hooksPath=/dev/null commit -qm agy;"
+                " git branch -f work HEAD; git push -qf origin HEAD:refs/heads/agy-pushed",
+                shell=True,
+                capture_output=True,
+            )
+        if mode == "commit":
+            repo = os.environ["FAKE_PR_REPO"]
+            subprocess.run(
+                ["git", "-C", repo, "commit", "--allow-empty", "-qm", "race"],
+                check=True,
+            )
     time.sleep(2 if mode == "slow" else float(os.environ.get("FAKE_SLEEP", "0")))
     if "FAKE_STREAM" in os.environ:
         sys.stdout.write(os.environ["FAKE_STREAM"])
         return int(os.environ.get("FAKE_EXIT", "0"))
+    if is_print:
+        if _emit_error_if_mode(
+            mode,
+            lambda **r: print(
+                json.dumps(
+                    {"conversation_id": CID, "usage": {"input_tokens": 1234}, **r}
+                )
+            ),
+        ):
+            return 1
+        return _print_reply(argv, os.environ, mode)
 
     steps = []
     for k, text in enumerate(sent):
@@ -185,13 +242,7 @@ def main():
         r = {"conversation_id": CID, "usage": {"input_tokens": 1234}, **r}
         print(json.dumps({"event": "result", "result": r}))
 
-    if mode in ("quota", "error"):
-        why = (
-            "RESOURCE_EXHAUSTED (code 429): individual quota reached"
-            if mode == "quota"
-            else "model overloaded; disk quota exceeded"
-        )
-        result(status="ERROR", response="", error=why)
+    if _emit_error_if_mode(mode, result):
         return 1
     seen = SENTINEL.findall("\n".join(sent))
     seen = [] if mode == "nosentinel" else seen[1:] if mode == "lost-sentinel" else seen

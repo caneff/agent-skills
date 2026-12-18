@@ -268,3 +268,76 @@ def test_a_relative_log_dir_still_keeps_the_images_the_scratch_tree_wrote(
     set_visual(sb)
     r = sb.drain("--once", env=visual_env(sb, DRAIN_LOG_DIR="rel-logs"))
     assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout
+
+
+def test_visual_judge_prompt_names_read_file_and_runs_via_agy_with_zero_claude(sb):
+    sb.write_state(
+        {1: {"body": "Make the board card readable.\n## Blocked by\n\n- None\n"}}
+    )
+    set_visual(sb)
+    r = sb.drain("--backend", "agy", "--once", env=visual_env(sb))
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert [m[0] for m in sb.state()["merged"]] == [[1]]
+    assert not sb.claude_calls()
+    (call,) = sb.agy_calls()
+    assert call[call.index("--model") + 1] == "gemini-4-hydrogen-high"
+    assert call[call.index("--mode") + 1] == "accept-edits"
+    assert call[call.index("--output-format") + 1] == "json"
+    (run,) = judge_runs(sb)
+    assert "Read" in run["prompt"] and "read_file" in run["prompt"]
+
+
+def test_visual_judge_on_agy_quota_stops_drain_without_handing_to_chris(sb):
+    sb.write_state({1: {}})
+    set_visual(sb)
+    r = sb.drain("--backend", "agy", "--once", env=visual_env(sb, FAKE_MODE="quota"))
+    assert r.returncode == 1
+    assert "stopped: agy quota reached" in r.stdout
+    assert "merged" not in sb.state()
+    assert sb.handed_comment(1) == []
+    assert sb.labels(1) == ["in-progress"]
+    assert len(sb.agy_calls()) == 1
+    assert not sb.claude_calls()
+
+
+def test_visual_judge_on_agy_missing_login_stops_drain_without_handing_to_chris(sb):
+    from gemini_usage_fixtures import token_path
+
+    sb.write_state({1: {}})
+    set_visual(sb)
+    token_path(sb.home).unlink()
+    r = sb.drain("--backend", "agy", "--once", env=visual_env(sb))
+    assert r.returncode == 1
+    assert "stopped: agy not logged in" in r.stdout
+    assert "merged" not in sb.state()
+    assert sb.handed_comment(1) == []
+    assert sb.labels(1) == ["in-progress"]
+    assert not sb.agy_calls()
+    assert not sb.claude_calls()
+
+
+def test_extra_runs_judge_on_agy_runs_via_agy_with_zero_claude(sb):
+    sb.write_state({1: {}})
+    extra_cmd = 'echo extra >> "$SEAM_LOG"'
+    sb.set_seam('echo run >> "$SEAM_LOG"')
+    text = read(Path(sb.repo, "AGENTS.md"))
+    write(
+        Path(sb.repo, "AGENTS.md"),
+        text + f"- Extra run: every change also runs `{extra_cmd}`, the live files.\n",
+    )
+    sb.git(sb.repo, "add", ".")
+    sb.git(sb.repo, "commit", "-qm", "extra")
+    sb.git(sb.repo, "push", "-q", "origin", "main")
+    r = sb.drain(
+        "--backend",
+        "agy",
+        "--once",
+        env={"EXTRA_SAY": f"extra run: `{extra_cmd}`\nextra runs: 1"},
+    )
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert sb.seam_runs() == ["run", "extra"]
+    assert not sb.claude_calls()
+    (call,) = sb.agy_calls()
+    assert call[call.index("--model") + 1] == "gemini-4-hydrogen-high"
+    assert call[call.index("--mode") + 1] == "accept-edits"
+    assert Path(sb.tmp, "extra-judge.log").exists()

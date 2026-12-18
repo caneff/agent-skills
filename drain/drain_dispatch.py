@@ -10,6 +10,8 @@ from pathlib import Path
 for _dir in ("drain", "implement-spec", "implement", "common"):
     sys.path.insert(0, str(Path(__file__).absolute().parent / ".." / _dir))
 
+import agy_audit
+import agy_session
 import drain_config
 import drain_errors
 import drain_shell
@@ -316,10 +318,25 @@ def chooser_prompt(anchor, others, bundle_max):
     )
 
 
-def ask_claude(ctx, prompt, log):
-    """`(exit code, output)` of one headless `claude -p` turn, as the chooser and
-    the visual judge run it: `log` already holds the prompt, and gets the output
-    appended. A turn past `CHOOSER_SECONDS` is a `DrainError`."""
+def ask_backend(ctx, prompt, log):
+    """`(exit code, output)` of one headless chooser/judge turn on `ctx.backend`: `log`
+    already holds the prompt, and gets the output appended. A turn past `CHOOSER_SECONDS`
+    is a `DrainError`; an `agy` quota exhaustion or missing login is a `DrainStop`."""
+    if getattr(ctx, "backend", drain_config.CLAUDE) == drain_config.AGY:
+        try:
+            return agy_audit.ask(
+                prompt,
+                ctx.root,
+                log,
+                drain_config.CHOOSER_SECONDS,
+                model=drain_config.AGY_JUDGE_MODEL,
+            )
+        except agy_session.QuotaReached as exc:
+            raise drain_errors.DrainStop(str(exc)) from None
+        except agy_session.Refused as exc:
+            if str(exc) == agy_session.NOT_LOGGED_IN:
+                raise drain_errors.DrainStop(str(exc)) from None
+            raise drain_errors.DrainError(str(exc)) from None
     code, text = drain_shell.run_group(
         ["claude", "-p", prompt, "--permission-mode", drain_config.PERMISSION_MODE],
         ctx.root,
@@ -348,7 +365,7 @@ def choose_bundle(ctx, anchor, others, log):
     ):  # the prompt first, so a chooser that fails still leaves what it was given
         out.write(prompt + "\n\n--- chooser output ---\n")
     try:
-        code, text = ask_claude(ctx, prompt, log)
+        code, text = ask_backend(ctx, prompt, log)
     except drain_errors.DrainError as exc:
         return [anchor], one_line(exc, 120)
     lines = [

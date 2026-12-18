@@ -18,6 +18,7 @@ import drain_config
 import drain_errors
 import drain_finish
 import drain_shell
+import drain_summary
 import drain_work
 import drain_worker
 import main_red
@@ -361,60 +362,6 @@ def passed_at_exit(ctx, prog):
     ], None
 
 
-def summary(result):
-    """The result lines, `passed over:` for each ready ticket left, and the
-    closing `ended:` line. It is not a `stopped:` line and does not change the
-    exit code."""
-    lines = []
-    if result.merged:
-        lines.append("merged:")
-        for m in result.merged:
-            lines.append(
-                f"  {drain_shell.refs(m['tickets'])}  {m['via']}  {m['sha']}"
-                + (f"  ({m['note']})" if m["note"] else "")
-            )
-            lines += [
-                f"    deploy: {x}" for x in (m.get("deploy") or {}).get("owed", [])
-            ]
-    if result.closed:
-        lines += ["closed, no PR:"] + [
-            f"  {drain_shell.refs(m['tickets'])}  {m['via']}"
-            + (f"  ({m['note']})" if m["note"] else "")
-            for m in result.closed
-        ]
-    if result.handed:
-        lines += ["handed to Chris:"] + [
-            f"  {drain_shell.refs(b)}  {r}" for b, r in result.handed
-        ]
-    if result.deferred:
-        lines += ["deferred:"] + [
-            f"  {drain_shell.refs(d['tickets'])}  {d['via']}  {d['line']}"
-            for d in result.deferred
-        ]
-    if result.waiting:
-        lines += ["spec runs waiting on blockers:"] + [
-            f"  {drain_shell.refs(w['tickets'])}  waiting on {drain_shell.refs(w['blockers'])}"
-            for w in result.waiting
-        ]
-    if result.stop:
-        lines.append(f"stopped: {result.stop}")
-    if not (
-        result.merged
-        or result.closed
-        or result.handed
-        or result.deferred
-        or result.waiting
-        or result.stop
-    ):
-        lines.append("nothing to drain")
-    if result.passed is None:
-        lines.append(f"passed over: {result.unread}")
-    else:
-        lines += [f"passed over: #{n} {why}" for n, why in result.passed]
-    lines.append(f"ended: {result.ended}")
-    return "\n".join(lines)
-
-
 def positive(text):
     if int(text) < 1:
         raise argparse.ArgumentTypeError("must be at least 1")
@@ -436,6 +383,9 @@ def main(argv):
         type=positive,
         default=None,
         help="start the first bundle from this ticket, not the oldest ready one",
+    )
+    parser.add_argument(
+        "--backend", choices=drain_config.BACKENDS, default=None, help="claude or agy"
     )
     args = parser.parse_args(argv)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
@@ -472,12 +422,19 @@ def main(argv):
     limit_name = "--once" if args.once else f"--max {args.max}"
     run_ = drain(
         drain_config.Ctx(
-            root, repo, default, log_dir, args.bundle_max, args.anchor, issues
+            root,
+            repo,
+            default,
+            log_dir,
+            args.bundle_max,
+            args.anchor,
+            issues,
+            args.backend or drain_config.default_backend(),
         ),
         limit,
         limit_name,
     )
-    drain_shell.say(summary(run_))
+    drain_shell.say(drain_summary.summary(run_))
     return 1 if run_.stop else 0
 
 
