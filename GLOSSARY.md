@@ -9,7 +9,7 @@ The session on the primary checkout's default branch that runs `implement-dispat
 _Avoid_: coordinator, driver, parent session
 
 **Worker**:
-The interactive Claude session that builds one ticket inside its workspace, from dispatch until the ticket lands on the default branch.
+The agent session (`claude` or `agy`, chosen by **Backend**) that builds one ticket inside its **Workspace**, from dispatch until the ticket lands on the default branch.
 _Avoid_: agent (ambiguous), task, builder
 
 **Protected branch**:
@@ -111,8 +111,12 @@ The code, hook, test, scheduled job, or reliably triggered skill step that carri
 _Avoid_: enforcement, backing, guard (a guard is one kind of mechanism)
 
 **Backend**:
-What a sweep's audits run on: `claude` or `agy`, picked by `--backend` or by the caller (`all-audits/references/backends.md`). A second opinion is not a backend of the sweep: it runs beside Claude's.
+Which CLI runs the work: `claude` or `agy`, picked by `--backend` or by the caller (`all-audits`, `implement-dispatch`, `drain`). A second opinion is not a backend of a sweep: it runs beside Claude's.
 _Avoid_: engine, provider
+
+**Host session**:
+The one per-repo interactive session (`<repo-short>-host` on `claude`, `<repo-short>-host-agy` on `agy`) that hosts `drain`'s background subagent **Worker**s for its **Backend**.
+_Avoid_: host pane, drain host, wrapper session
 
 **Second opinion**:
 Every selected audit run a second time on `agy` by `driver.py sweep --second-opinion`, in a pool of its own, its report and status shown beside Claude's on the sweep index. It never fails the sweep: the failed list, the exit status and the sweep numbers read Claude alone. Where it runs and what it spends: `all-audits/SKILL.md` § Run.
