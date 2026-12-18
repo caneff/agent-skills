@@ -38,8 +38,18 @@ JSON
   ln -s "$FLOW/claude/settings.json" "$HOME_DIR/.claude/settings.json"
 }
 case_() {
-  local name=$1 want=$2 needle=$3 out rc
-  out=$(env -u AGENTS -u CLAUDE PATH="$HOME_DIR/bin:$PATH" SRC_ROOT="$(dirname "$FLOW")/src" bash "$check" --home "$HOME_DIR" --flow "$FLOW" --cwd "${CWD_DIR:-$tmp}" 2>&1); rc=$?
+  local name=$1 want=$2 needle=$3 out rc cmd
+  cmd=(env -u BASH_ENV -u AGENTS -u CLAUDE "PATH=$HOME_DIR/bin:$PATH" "SRC_ROOT=$(dirname "$FLOW")/src"
+    bash "$check" --home "$HOME_DIR" --flow "$FLOW" --cwd "${CWD_DIR:-$tmp}")
+  if [ "${PTY:-0}" = 1 ]; then
+    local pty_cmd
+    pty_cmd=$(printf '%q ' "${cmd[@]}")
+    out=$(env -u BASH_ENV SHELL=/bin/bash timeout -k 1 8 script -qec "$pty_cmd" /dev/null </dev/null 2>&1); rc=$?
+  elif [ -n "${CASE_TIMEOUT:-}" ]; then
+    out=$(timeout -k 1 "$CASE_TIMEOUT" "${cmd[@]}" 2>&1); rc=$?
+  else
+    out=$("${cmd[@]}" 2>&1); rc=$?
+  fi
   if [ "$rc" != "$want" ]; then echo "FAIL: $name — want exit $want, got $rc"; echo "  out: $out"; fails=1; return; fi
   if [ -n "$needle" ] && [[ "$out" != *"$needle"* ]]; then echo "FAIL: $name — output missing '$needle'"; echo "  out: $out"; fails=1; return; fi
   echo "PASS: $name"
@@ -154,14 +164,13 @@ case_ "with no claude on an interactive PATH there is nothing to wrap" 0 ""
 # placed in its own process group by `timeout` stops on SIGTTIN/SIGTTOU and
 # ignores SIGTERM, so `timeout` hangs until an outer deadline kills it.
 fixture pty-ok
-pty_cmd=$(printf 'env -u AGENTS -u CLAUDE PATH=%q SRC_ROOT=%q bash %q --home %q --flow %q --cwd %q' \
-  "$HOME_DIR/bin:$PATH" "$(dirname "$FLOW")/src" "$check" "$HOME_DIR" "$FLOW" "$tmp")
-out=$(timeout -k 1 8 script -qec "$pty_cmd" /dev/null </dev/null 2>&1); rc=$?
-if [ "$rc" = 0 ] && [[ "$out" == *"install check: ok"* ]]; then
-  echo "PASS: healthy install passes under a PTY"
-else
-  echo "FAIL: healthy install failed or hung under a PTY (rc=$rc): $out"; fails=1
-fi
+PTY=1 case_ "healthy install passes under a PTY" 0 "install check: ok"
+fixture bashrc-hang-resume
+printf 'sleep 7\nalias claude="command claude"\n' >> "$HOME_DIR/.bashrc"
+CASE_TIMEOUT=8 case_ "a timed-out .bashrc does not resume and pass as healthy" 1 "could not ask an interactive shell"
+fixture bashrc-term-ignore
+printf 'while true; do sleep 1; done\n' >> "$HOME_DIR/.bashrc"
+CASE_TIMEOUT=8 case_ "a looping .bashrc ignoring SIGTERM is still killed at the 5 s limit" 1 "could not ask an interactive shell"
 
 # A Windows MCP server started outside windows-session-exec can land in
 # session 0 (#2201): BASH_ENV never reaches an .exe, and a live boot socket does.

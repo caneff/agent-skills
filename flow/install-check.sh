@@ -70,10 +70,12 @@ bash_env=$(jq -r '.env.BASH_ENV // empty' "$settings") ||
 # nothing to wrap; no answer at all is a problem, never a pass.
 # setsid -w detaches from any controlling terminal so `timeout`'s background
 # process group cannot stop `bash -i` with SIGTTIN/SIGTTOU under a PTY shell
-# (#3010); -k 1 escalates past interactive bash's default SIGTERM ignore.
-claude_kind=$(HOME="$home" setsid -w timeout -k 1 5 bash --rcfile "$home/.bashrc" -i -c \
+# (#3010); -s KILL terminates interactive bash (which ignores SIGTERM) at the
+# deadline so a stalled ~/.bashrc cannot resume and emit a partial answer.
+claude_kind=$(HOME="$home" setsid -w timeout -s KILL 5 bash --rcfile "$home/.bashrc" -i -c \
   'printf "\n@kind=%s\n" "$(type -t claude)"; declare -f claude | grep -q __wsl_interop_repoint && echo "@repoints"' \
-  </dev/null 2>/dev/null)
+  </dev/null 2>/dev/null); probe_rc=$?
+[ "$probe_rc" -lt 124 ] || claude_kind=""
 kind=$(printf '%s\n' "$claude_kind" | sed -n 's/^@kind=//p')
 if ! printf '%s\n' "$claude_kind" | grep -q '^@kind='; then
   problem "could not ask an interactive shell what claude is, so the launch repoint is unchecked"
