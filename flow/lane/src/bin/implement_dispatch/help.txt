@@ -2,14 +2,14 @@ What the dispatcher runs for the /implement lane: turn a ticket number into a
 worker running in its own workspace inside herdr, report, and stop. It never
 waits on the worker.
 
-  implement-dispatch [--repo <path>] [--model sonnet|opus] [--controller <name>]
-                     [--run <run-id>] <issue number>
-  implement-dispatch [--repo <path>] [--model sonnet|opus] [--controller <name>]
-                     [--run <run-id>] --clump <issue number> <issue number>...
+  implement-dispatch [--repo <path>] [--backend claude|agy] [--model sonnet|opus|flash|pro|inherit]
+                     [--controller <name>] [--run <run-id>] <issue number>
+  implement-dispatch [--repo <path>] [--backend claude|agy] [--model sonnet|opus|flash|pro|inherit]
+                     [--controller <name>] [--run <run-id>] --clump <issue number> <issue number>...
   implement-dispatch [--repo <path>] [--model sonnet|opus] [--controller <name>]
                      --spec <n> [--slots <k>] [--resume]
-  implement-dispatch [--repo <path>] [--model sonnet|opus] --subagent --run <run-id>
-                     <issue number> | --clump <issue number> <issue number>...
+  implement-dispatch [--repo <path>] [--backend claude|agy] [--model sonnet|opus|flash|pro|inherit]
+                     --subagent --run <run-id> <issue number> | --clump <issue number> <issue number>...
   implement-dispatch [--repo <path>] --await-slot [--spec <n>]
   implement-dispatch [--repo <path>] --spec <n> --branch-only
 
@@ -48,6 +48,16 @@ agent is started, so the subagent counts toward the caps below through its
 unsettled clump in the run file; and no fork point is recorded, so
 merge-cleanup reads it from the branch's reflog. It needs --run, a run file
 the session started with runfile.py, and refuses --controller and --spec.
+
+Backend (--backend claude|agy): when omitted, non-empty ANTIGRAVITY_AGENT selects
+agy; everywhere else defaults to claude. On --backend agy, --subagent is
+required (pane mode and --spec are refused; pane mode names `drain --backend
+agy --anchor <n> --once` for offloading from a Claude session), --model accepts
+flash|pro|inherit (default flash; sonnet and opus are refused), the brief names
+`review_launch.py --review-model pro` (or `inherit` for an inherit worker), and
+dispatch gates before claiming on implement/gemini-usage-gate.py --percent
+against multi-axis-code-review/claude-usage-gate.py's BLOCK_PERCENT and lift
+file (an `unknown` reading refuses too).
 
 Several issue numbers are one clump: one worker, one workspace, one branch
 and one PR that closes all of them. They need --clump, so a stray second

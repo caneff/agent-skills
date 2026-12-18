@@ -41,7 +41,7 @@ pub(crate) fn run() -> Result<(), ExitCode> {
 
     if args.branch_only {
         let numbered = args.spec && args.ns.len() == 1 && is_number(&args.ns[0]);
-        let extra = args.model.is_some() || args.controller.is_some() || args.run.is_some() || args.slots.is_some() || args.clump || args.resume || args.subagent || args.await_slot;
+        let extra = args.backend.is_some() || args.model.is_some() || args.controller.is_some() || args.run.is_some() || args.slots.is_some() || args.clump || args.resume || args.subagent || args.await_slot;
         if !numbered || extra {
             return Err(die("--branch-only takes only --repo <path> and --spec <issue number>"));
         }
@@ -56,7 +56,7 @@ pub(crate) fn run() -> Result<(), ExitCode> {
         } else {
             args.ns.is_empty()
         };
-        let extra = args.model.is_some() || args.controller.is_some() || args.run.is_some() || args.slots.is_some() || args.clump || args.resume || args.subagent;
+        let extra = args.backend.is_some() || args.model.is_some() || args.controller.is_some() || args.run.is_some() || args.slots.is_some() || args.clump || args.resume || args.subagent;
         if !numbered || extra {
             return Err(die("--await-slot takes only --repo <path> and --spec <issue number>"));
         }
@@ -65,6 +65,9 @@ pub(crate) fn run() -> Result<(), ExitCode> {
         return await_slot(&repo, mode);
     }
     let request = request::read(&args)?;
+    if request.backend == Backend::Agy {
+        gate::check_gemini_quota()?;
+    }
     let (site, claim_lock) = preflight::site(&args, &request)?;
     let (tickets, bodies) = preflight::tickets(&args, &request, &site)?;
     let controller = controller::resolve(&args, &site)?;

@@ -42,8 +42,10 @@ Then it runs the same six steps for each and prints a summary table with the
 same count.
 
 --reap cleans up one repo's own implement-* workspaces — the linked worktrees
-under <repo>/.claude/worktrees/ holding a branch named implement-*, and
-nothing else on the machine: the --repo path, else the repo holding the cwd.
+under <repo>/.claude/worktrees/ or agy worktrees under
+~/.gemini/antigravity-cli/worktrees/ registered for this repo holding a branch
+named implement-*, and nothing else on the machine: the --repo path, else the
+repo holding the cwd.
 Each goes through the single-branch form above unchanged, so a branch the
 tracker does not report merged (bar the closed-ticket, no-commit-ahead branch
 described below), a worktree holding work and a live session each refuse
@@ -109,7 +111,9 @@ returns. With the flag, a worktree whose lock reason names <id> is unlocked
 once every other guard has passed, and the cleanup goes on; an unlocked
 worktree is cleaned up as usual. Any other lock, naming another agent or
 none, refuses and stays, --discard or not. Without the flag nothing is
-unlocked, and a locked worktree is refused.
+unlocked, and a locked worktree is refused. Unlocked `agy` `share` worktrees
+require no --unlock-agent, and their run-file clump's initial `subagent-*`
+branch goes with the worktree when it holds nothing the base lacks.
 
 A branch the merged check refuses is deleted unasked, by the single-branch
 form and by --reap, when its ticket implement-<n> is closed and neither the

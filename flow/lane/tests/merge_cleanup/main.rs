@@ -3,6 +3,7 @@
 
 #[path = "../support/mod.rs"]
 mod support;
+mod agy;
 mod basic;
 mod caches;
 mod claims;

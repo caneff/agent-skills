@@ -13,6 +13,7 @@ pub(super) struct RunClump {
     subagent: bool,
     settled: bool,
     pr_up: bool,
+    subagent_branch: Option<String>,
 }
 
 impl RunClump {
@@ -28,6 +29,10 @@ impl RunClump {
 
     pub(super) fn name(&self) -> String {
         format!("run {} clump #{}", self.run_id, self.lowest)
+    }
+
+    pub(super) fn subagent_branch(&self) -> Option<&str> {
+        self.subagent_branch.as_deref()
     }
 }
 
@@ -84,12 +89,18 @@ pub(super) fn clump_holding(home: &str, wt: &str) -> Result<Option<RunClump>, St
                 Some(k) => k == "subagent",
                 None => Path::new(ws).file_name().and_then(|f| f.to_str()) == Some(&format!("agent-{agent}")),
             };
+            let subagent_branch = match c.get("subagent_branch") {
+                None | Some(Value::Null) => None,
+                Some(Value::String(s)) if s.starts_with("subagent-") && !s.trim().is_empty() => Some(s.clone()),
+                Some(other) => return Err(bad(format!("invalid `subagent_branch` in clump: {other}"))),
+            };
             return Ok(Some(RunClump {
                 run_id: id.to_string(),
                 lowest: lowest.to_string(),
                 subagent,
                 settled: !c["landed"].is_null() || !c["closed"].is_null(),
                 pr_up: c["pr_up"].as_u64().is_some_and(|n| n > 0),
+                subagent_branch,
             }));
         }
     }

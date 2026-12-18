@@ -81,25 +81,17 @@ impl Cleanup {
         };
 
         // A subagent's own branch (`worktree-agent-<id>`, which Claude Code
-        // made for it) goes with its worktree, but only when it holds nothing
-        // the base lacks. Judged before anything is touched.
-        let agent_branch = self.unlock_agent.as_ref().map(|id| format!("worktree-agent-{id}")).filter(|a| {
+        // made for it, or the run file's `subagent-*` branch for `agy`) goes
+        // with its worktree, but only when it holds nothing the base lacks.
+        // Judged before anything is touched.
+        let mut extra_branches: Vec<String> = Vec::new();
+        if let Some(a) = self.unlock_agent.as_ref().map(|id| format!("worktree-agent-{id}")).filter(|a| {
             quiet_ok("git", &["-C", path, "show-ref", "-q", "--verify", &format!("refs/heads/{a}")])
-        });
-        if let Some(a) = &agent_branch {
-            let mut bases = vec![format!("origin/{default}")];
-            bases.extend(recorded_spec_base(path, b).map(|s| format!("origin/{s}")));
-            bases.retain(|r| quiet_ok("git", &["-C", path, "show-ref", "-q", "--verify", &format!("refs/remotes/{r}")]));
-            let mut args = vec!["-C", path, "rev-list", "--count", a.as_str(), "--not"];
-            args.extend(bases.iter().map(String::as_str));
-            match quiet_stdout("git", &args).and_then(|n| n.parse::<u64>().ok()) {
-                Some(0) => {}
-                held => {
-                    let why = held.map_or("git could not count them".to_string(), |n| format!("it holds {n} commit(s) not on {}", bases.join(" or ")));
-                    eprintln!("merge-cleanup: refusing to delete {a} — {why}; nothing cleaned up");
-                    return false;
-                }
+        }) {
+            if !branch_holds_nothing_not_on_base(path, &default, b, &a) {
+                return false;
             }
+            extra_branches.push(a);
         }
         let mut clump: Option<RunClump> = None;
 
@@ -122,6 +114,18 @@ impl Cleanup {
                     return false;
                 }
             };
+            if let Some(sb) = clump.as_ref().and_then(RunClump::subagent_branch)
+                && sb != b
+                && sb != default
+                && quiet_ok("git", &["-C", path, "show-ref", "-q", "--verify", &format!("refs/heads/{sb}")])
+            {
+                if !branch_holds_nothing_not_on_base(path, &default, b, sb) {
+                    return false;
+                }
+                if !extra_branches.iter().any(|e| e == sb) {
+                    extra_branches.push(sb.to_string());
+                }
+            }
             // Before the live-session guard, which closes idle panes: a
             // removal refused for its files must not have touched herdr.
             let Some(mut approved) = self.guard_files(&wt, primary, merged.is_some()) else {
@@ -222,7 +226,7 @@ impl Cleanup {
             skip("the local branch delete", &format!("no local {b}"));
         }
 
-        if let Some(a) = &agent_branch {
+        for a in &extra_branches {
             if !self.delete_local(path, a) {
                 return false;
             }
@@ -280,6 +284,22 @@ impl Cleanup {
             self.claim_clear_failed = true;
         }
         true
+    }
+}
+
+fn branch_holds_nothing_not_on_base(path: &str, default: &str, b: &str, extra: &str) -> bool {
+    let mut bases = vec![format!("origin/{default}")];
+    bases.extend(recorded_spec_base(path, b).map(|s| format!("origin/{s}")));
+    bases.retain(|r| quiet_ok("git", &["-C", path, "show-ref", "-q", "--verify", &format!("refs/remotes/{r}")]));
+    let mut args = vec!["-C", path, "rev-list", "--count", extra, "--not"];
+    args.extend(bases.iter().map(String::as_str));
+    match quiet_stdout("git", &args).and_then(|n| n.parse::<u64>().ok()) {
+        Some(0) => true,
+        held => {
+            let why = held.map_or("git could not count them".to_string(), |n| format!("it holds {n} commit(s) not on {}", bases.join(" or ")));
+            eprintln!("merge-cleanup: refusing to delete {extra} — {why}; nothing cleaned up");
+            false
+        }
     }
 }
 

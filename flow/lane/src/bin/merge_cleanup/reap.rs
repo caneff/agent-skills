@@ -23,7 +23,7 @@ impl Cleanup {
         };
         let anchor = listing.primary().to_string();
         let root = worktrees_root(&anchor);
-        let candidates = implement_workspaces(&listing);
+        let candidates = implement_workspaces(&listing, &self.home);
         if candidates.is_empty() {
             safe_println!("nothing to reap under {root}");
             return ExitCode::SUCCESS;
@@ -128,6 +128,9 @@ impl Cleanup {
         {
             return Reaped::Refused(format!("moved since the plan, not removed: {now} now holds {b}"));
         }
+        if !in_reap_scope(wt, anchor, &self.home) {
+            return Reaped::Refused(format!("{wt} is outside reap scope, not removed"));
+        }
         // The same listing the scope was just proved on is the one the
         // cleanup acts on, so nothing can move between the two reads.
         if !self.cleanup_branch(anchor, b, &listing) {
@@ -190,26 +193,27 @@ fn worktrees_root(primary: &str) -> String {
     format!("{primary}/.claude/worktrees")
 }
 
+fn in_reap_scope(path: &str, primary: &str, home: &str) -> bool {
+    let claude_root = resolved_under(&worktrees_root(primary));
+    let agy_root = resolved_under(&agy_worktrees_root(home));
+    resolved_under(path).is_some_and(|here| {
+        [claude_root.as_deref(), agy_root.as_deref()].into_iter().flatten().any(|root| in_tree(&here, root))
+    })
+}
+
 /// The reaper's candidates: the linked worktrees in `listing` that sit under
-/// the primary checkout's own `.claude/worktrees/` and hold a branch named
-/// `implement-*`, as (worktree path, branch), in path order. Nothing outside
-/// the repo can appear — `git worktree list` only ever reports the repo's
-/// own — and a worktree elsewhere on disk is left out however its branch is
-/// named.
-fn implement_workspaces(listing: &Worktrees) -> Vec<(String, String)> {
-    let Some(root) = resolved_under(&worktrees_root(listing.primary())) else { return Vec::new() };
+/// the primary checkout's own `.claude/worktrees/` or `agy`'s
+/// `~/.gemini/antigravity-cli/worktrees/` (registered for this repo) and hold a
+/// branch named `implement-*`, as (worktree path, branch), in path order.
+/// Nothing outside the repo can appear — `git worktree list` only ever reports
+/// the repo's own — and a worktree elsewhere on disk is left out however its
+/// branch is named.
+fn implement_workspaces(listing: &Worktrees, home: &str) -> Vec<(String, String)> {
     let mut found: Vec<(String, String)> = listing
         .linked()
         .iter()
         .filter_map(|w| Some((w.path.as_str(), w.branch.as_deref()?)))
-        .filter(|(path, b)| {
-            b.starts_with("implement-")
-                // Both sides resolved, the same way the cwd hold resolves
-                // them: a path that cannot be proved inside the root is not
-                // a candidate. git records a worktree by its resolved path,
-                // so this is the class closed rather than a hole plugged
-                && resolved_under(path).is_some_and(|here| in_tree(&here, &root))
-        })
+        .filter(|(path, b)| b.starts_with("implement-") && in_reap_scope(path, listing.primary(), home))
         .map(|(path, b)| (path.to_string(), b.to_string()))
         .collect();
     found.sort();

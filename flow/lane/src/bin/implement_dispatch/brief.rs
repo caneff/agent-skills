@@ -17,6 +17,13 @@ under `<scratchpad>/{lowest}/`, <scratchpad> being the directory your environmen
     )
 }
 
+/// Review tier an `agy` subagent worker passes to `review_launch.py`, derived
+/// from its own `--model` tier (`pro` for `flash`/`pro`, `inherit` for
+/// `inherit`).
+pub(crate) fn review_model_note(review_model: &str) -> String {
+    format!(" -- Review wave: pass review_launch.py --review-model {review_model} (required on agy).")
+}
+
 /// Handles the hidden `--seed-trust <claude.json path> <workspace path>`
 /// form: the critical section run under `flock`, standing in for the bash
 /// subshell `{ ... } 9>"$lock"`. Sets `.projects[$wt].hasTrustDialogAccepted`
