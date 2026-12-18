@@ -83,6 +83,74 @@ def usage_reply():
     return seq[min(k, len(seq)) - 1]
 
 
+def handle_print(home, argv):
+    """One headless `-p <prompt>` turn (bundle chooser, extra-runs judge, visual judge,
+    or generic `-p --output-format json`)."""
+    env = os.environ
+    idx = argv.index("-p")
+    prompt = argv[idx + 1] if idx + 1 < len(argv) else ""
+    mode = env.get("FAKE_MODE", "ok")
+    delay = 2 if mode == "slow" else float(env.get("FAKE_SLEEP", "0"))
+    if "visual judge" in prompt and env.get("JUDGE_SLEEP"):
+        delay = float(env["JUDGE_SLEEP"])
+    if "is the anchor" in prompt and env.get("CHOOSER_SLEEP"):
+        delay = float(env["CHOOSER_SLEEP"])
+    if delay:
+        time.sleep(delay)
+    if "FAKE_STREAM" in env:
+        sys.stdout.write(env["FAKE_STREAM"])
+        return int(env.get("FAKE_EXIT", "0"))
+
+    def emit(**r):
+        payload = {"conversation_id": CID, "usage": {"input_tokens": 1234}, **r}
+        print(json.dumps(payload))
+
+    if mode in ("quota", "error"):
+        why = (
+            "RESOURCE_EXHAUSTED (code 429): individual quota reached"
+            if mode == "quota"
+            else "model overloaded; disk quota exceeded"
+        )
+        emit(status="ERROR", response="", error=why)
+        return 1
+
+    def log_to(key, entry):
+        if key in env:
+            with Path(env[key]).open("a") as f:
+                f.write(json.dumps(entry) + "\n")
+
+    if "visual judge" in prompt:
+        log_to("JUDGE_LOG", {"prompt": prompt, "argv": argv})
+        if env.get("JUDGE_FAIL"):
+            return 1
+        names = re.findall(r"^- (\S+): base ", prompt, re.M)
+        response = env.get("JUDGE_SAY") or "looked.\n" + "\n".join(
+            f"verdict {n}: pass" for n in names
+        )
+    elif "extra runs judge" in prompt:
+        log_to("EXTRA_JUDGE_LOG", {"prompt": prompt, "argv": argv})
+        if env.get("EXTRA_JUDGE_FAIL"):
+            return 1
+        response = env.get("EXTRA_SAY") or "read it.\nextra runs: 0"
+    elif m := re.search(r"#(\d+) is the anchor", prompt):
+        anchor = m.group(1)
+        log_to("CHOOSER_LOG", {"n": anchor, "prompt": prompt, "argv": argv})
+        if env.get("CHOOSER_FAIL"):
+            return 1
+        response = env.get("CHOOSER_SAY") or "thinking...\ndrain bundle: " + " ".join(
+            [anchor, *env.get("TAKE", "").split()]
+        )
+    else:
+        response = env.get("FAKE_ANSWER", "answer")
+    if mode == "empty":
+        response = ""
+    if "--output-format" in argv and argv[argv.index("--output-format") + 1] == "json":
+        emit(status="SUCCESS", response=response)
+    else:
+        print(response)
+    return int(env.get("FAKE_EXIT", "0"))
+
+
 def main():
     home = Path(os.environ["HOME"])
     argv = sys.argv[1:]
@@ -95,6 +163,8 @@ def main():
         print(text)
         return 0 if text else 1
     if "--input-format" not in argv:
+        if "-p" in argv:
+            return handle_print(home, argv)
         return 1
     mode = os.environ.get("FAKE_MODE", "ok")
     sent = [

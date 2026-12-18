@@ -166,6 +166,41 @@ def chris_lines(ctx, branch, view):
     )
 
 
+def _start_bundle(ctx, anchor, branch, others, kind, bundle):
+    """Choose a bundle (for a ticket) and dispatch it, withdrawing the anchor note on failure."""
+    try:
+        if kind == drain_config.TICKET:
+            drain_shell.say_where(
+                "step", "choose", branch, "chooser limit", drain_config.CHOOSER_SECONDS
+            )
+            log = str(
+                Path(ctx.log_dir, f"{drain_merge.repo_slug(ctx)}-{branch}-choose.log")
+            )
+            bundle[:], why = drain_dispatch.choose_bundle(ctx, anchor, others, log)
+            if why:
+                drain_shell.asked(
+                    ctx.tracker.comment,
+                    anchor,
+                    drain_config.status(
+                        f"{drain_config.CHOOSER_NOTE} #{anchor} alone: {why}"
+                    ),
+                )
+            drain_shell.asked(
+                ctx.tracker.comment,
+                anchor,
+                drain_config.status(
+                    f"{drain_config.BUNDLE_NOTE} {' '.join(str(n) for n in bundle)} {drain_config.count_note(len(others))}"
+                ),
+            )
+        if kind == drain_config.SPEC:
+            drain_host.hand_spec(ctx, anchor)
+        else:
+            drain_dispatch.dispatch(ctx, bundle)
+    except (drain_errors.ReadFailed, drain_errors.DrainStop, drain_errors.DrainError):
+        drain_claims.withdraw_anchor(ctx, anchor)
+        raise
+
+
 def work(ctx, anchor, others, resumed, started, kind, tries=None):
     """`([result, ...], None)` or `(None, the second failure's one-line reason)`;
     appends the bundle's tickets to `started` once its worker exists.
@@ -202,56 +237,7 @@ def work(ctx, anchor, others, resumed, started, kind, tries=None):
             if attempt == 2:
                 nudge(ctx, agent, branch, reason, kind)
             elif not resumed:
-                if (
-                    kind == drain_config.TICKET
-                ):  # a spec's slices are its bundle: nothing to choose
-                    drain_shell.say_where(
-                        "step",
-                        "choose",
-                        branch,
-                        "chooser limit",
-                        drain_config.CHOOSER_SECONDS,
-                    )
-                    bundle, why = drain_dispatch.choose_bundle(
-                        ctx,
-                        anchor,
-                        others,
-                        str(
-                            Path(
-                                ctx.log_dir,
-                                f"{drain_merge.repo_slug(ctx)}-{branch}-choose.log",
-                            )
-                        ),
-                    )
-                    if why:
-                        drain_shell.asked(
-                            ctx.tracker.comment,
-                            anchor,
-                            drain_config.status(
-                                f"{drain_config.CHOOSER_NOTE} #{anchor} alone: {why}"
-                            ),
-                        )
-                    drain_shell.asked(
-                        ctx.tracker.comment,
-                        anchor,
-                        drain_config.status(
-                            f"{drain_config.BUNDLE_NOTE} {' '.join(str(n) for n in bundle)} {drain_config.count_note(len(others))}"
-                        ),
-                    )
-                try:
-                    if kind == drain_config.SPEC:
-                        drain_host.hand_spec(ctx, anchor)
-                    else:
-                        drain_dispatch.dispatch(ctx, bundle)
-                except (
-                    drain_errors.ReadFailed,
-                    drain_errors.DrainStop,
-                    drain_errors.DrainError,
-                ):
-                    drain_claims.withdraw_anchor(
-                        ctx, anchor
-                    )  # a no-op when the dispatch claimed it
-                    raise
+                _start_bundle(ctx, anchor, branch, others, kind, bundle)
             elif (
                 kind == drain_config.SPEC
                 and attempt == 1

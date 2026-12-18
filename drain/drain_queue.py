@@ -71,11 +71,16 @@ def read_queue(ctx):
         key=lambda t: t[0],
     )
     specs = {n for n, _, k in queue if k == drain_config.SPEC}
-    barren = human_held_specs(ctx, specs)
-    barren.update(barren_specs(ctx, issues, buckets, specs - set(barren)))
-    queue = [t for t in queue if t[0] not in barren]
-    queue, held, behind = order_by_upstream_specs(ctx, issues, buckets, queue)
-    barren.update(held)
+    if getattr(ctx, "backend", drain_config.CLAUDE) == drain_config.AGY:
+        barren = dict.fromkeys(specs, drain_config.SPEC_AGY_REASON)
+        queue = [t for t in queue if t[0] not in barren]
+        behind = {}
+    else:
+        barren = human_held_specs(ctx, specs)
+        barren.update(barren_specs(ctx, issues, buckets, specs - set(barren)))
+        queue = [t for t in queue if t[0] not in barren]
+        queue, held, behind = order_by_upstream_specs(ctx, issues, buckets, queue)
+        barren.update(held)
     waiting = (
         {t["spec"] for t in buckets["slice"]} - {t[0] for t in queue} - set(barren)
     )

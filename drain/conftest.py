@@ -72,6 +72,12 @@ def no_real_herdr(monkeypatch, _herdr_guard_bin):
 
 
 @pytest.fixture(autouse=True)
+def clean_backend_env(monkeypatch):
+    """Tests start with no outer ANTIGRAVITY_AGENT so `--backend` defaults stay deterministic."""
+    monkeypatch.delenv("ANTIGRAVITY_AGENT", raising=False)
+
+
+@pytest.fixture(autouse=True)
 def no_spec_runs(tmp_path_factory, monkeypatch):
     """An empty spec-run cache for every test: `slices_working` reads the run files, and
     the real `~/.cache/spec-run` holds hundreds, one parse each per poll. A test that

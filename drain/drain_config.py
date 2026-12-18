@@ -15,8 +15,14 @@ import frontier
 
 READY, HUMAN, CLAIMED = "ready-for-agent", "ready-for-human", frontier.CLAIMED_LABEL
 NEEDS_INFO = "needs-info"
-# What opens the reason `barren_specs` / `human_held_specs` give a spec read_queue passed over.
-HELD_SPEC_REASONS = ("spec with no dispatchable slice", "slice #", "slices #")
+# What opens the reason `barren_specs` / `human_held_specs` / `--backend agy` give a spec `read_queue` passed over.
+SPEC_AGY_REASON = "spec runs are not supported on --backend agy"
+HELD_SPEC_REASONS = (
+    "spec with no dispatchable slice",
+    "slice #",
+    "slices #",
+    SPEC_AGY_REASON,
+)
 ANCHOR_NOTE, BUNDLE_NOTE, HANDED_NOTE = (
     "drain anchor:",
     "drain bundle:",
@@ -118,6 +124,21 @@ LOOK_ERRORS = 5
 CONTROLLER = "drain"
 
 # `tracker` is the repo's issue tracker (`tracker.GhTracker`; a test gives `MemoryTracker`).
-Ctx = collections.namedtuple("Ctx", "root repo default log_dir bundle_max want tracker")
+CLAUDE, AGY = "claude", "agy"
+BACKENDS = (CLAUDE, AGY)
+AGY_JUDGE_MODEL = "gemini-4-hydrogen-high"
+
+
+def default_backend(env=None):
+    """`agy` when `ANTIGRAVITY_AGENT` is non-empty, else `claude`."""
+    env = os.environ if env is None else env
+    return AGY if env.get("ANTIGRAVITY_AGENT") else CLAUDE
+
+
+Ctx = collections.namedtuple(
+    "Ctx",
+    "root repo default log_dir bundle_max want tracker backend",
+    defaults=(CLAUDE,),
+)
 # What an anchor is: a ticket built by a worker, or a spec parent built by a spec run.
 TICKET, SPEC = "ticket", "spec"

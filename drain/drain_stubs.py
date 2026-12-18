@@ -12,6 +12,8 @@ STUB_CLAUDE = r"""#!/usr/bin/env python3
 import json, os, re, sys, time
 prompt = sys.argv[sys.argv.index("-p") + 1]
 env = os.environ
+with open(os.path.join(env["HOME"], "claude-called"), "a") as f:
+    f.write(json.dumps(sys.argv[1:]) + "\n")
 if "visual judge" in prompt:  # the merge's visual check (#2087): one verdict per pair
     with open(env["JUDGE_LOG"], "a") as f:
         f.write(json.dumps({"prompt": prompt, "argv": sys.argv[1:]}) + "\n")

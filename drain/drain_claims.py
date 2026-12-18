@@ -360,7 +360,10 @@ def resumable(ctx, ended):
             if marks and marks[-1].startswith(drain_config.ANCHOR_NOTE)
             else None
         )
-        if kind:
+        if kind and not (
+            kind == drain_config.SPEC
+            and getattr(ctx, "backend", drain_config.CLAUDE) == drain_config.AGY
+        ):
             return issue["number"], kind
     return None
 
