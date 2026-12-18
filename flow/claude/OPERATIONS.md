@@ -133,16 +133,11 @@ integration, the host terminal, toast clicks): read `herdr-config.md`.
   send it `SendMessage` with `notify_when_idle: true`. Why: polling loops
   and "are you done?" messages cost turns and interrupt the worker; measured
   on the socket fan-in prototype (#778).
-- **Waiting on an ad-hoc `agy` pane** (#3015): never poll on a timer or block on
-  a raw `herdr agent wait --until idle` (which wakes early while `agy` is
-  waiting on a background `tests/all.sh` or other child shell). Run the
-  sanctioned event-driven waiter under `job-run`:
-  `job-run --name wait-<agent> -- python3 ~/.agents/skills/implement/agy_wait.py <agent> --worktree <path> [--branch <branch>] [--done-file <path>] [--timeout <seconds>]`
-  (backgrounded or watched via `job-wake`). It blocks on `herdr agent wait`,
-  exits immediately on `done`, `blocked`, or `idle` with `--done-file` / open
-  PR / no live work (`idle_no_pr` plus pane tail), and waits event-driven
-  (`job-run --wait` or process exit / `herdr agent wait --until working`) while
-  a `job-run` job or `agy` command shell (#3019 P2) is alive in `--worktree`.
+- **Waiting on an ad-hoc `agy` pane** (#3015): never poll or block on raw
+  `herdr agent wait --until idle` (wakes early on background shells). Run
+  `job-run --name wait-<agent> -- python3 ~/.agents/skills/implement/agy_wait.py <agent> --worktree <path> [--branch <branch>] [--done-file <path>] [--timeout <seconds>]`.
+  Exits on `done`/`blocked`, `--done-file`/PR, `idle`/`idle_no_pr`, or waits
+  event-driven on live `job-run` / `agy` command shells (#3019 P2).
 - A worker that stops without reporting must still wake the controller. Why:
   in the #781 trial two workers finished without reporting and the run
   stalled ~4 h unseen (#820). The controller subscribes to each worker it

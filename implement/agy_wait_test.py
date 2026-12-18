@@ -573,7 +573,7 @@ def test_wait_for_shell_fails_closed_on_non_timeout_herdr_error(wait_env):
         )
     elapsed = time.monotonic() - t0
     assert r.returncode == 1
-    assert "pane closed" in r.stderr
+    assert r.stderr.startswith("agy-wait: error:") and "pane closed" in r.stderr
     assert elapsed < 2.0
 
 
@@ -728,7 +728,7 @@ def test_herdr_error_exits_nonzero(wait_env):
         ],
     )
     assert r.returncode == 1
-    assert "no such agent" in r.stderr
+    assert r.stderr.startswith("agy-wait: error:") and "no such agent" in r.stderr
     assert "idle_no_pr" not in r.stdout
 
 
@@ -737,12 +737,14 @@ def test_missing_or_file_worktree_exits_nonzero(wait_env):
     missing = wait_env["tmp_path"] / "does-not-exist"
     r1, _ = wait_env["run"](worktree=missing, wait_statuses=["idle"])
     assert r1.returncode == 1
+    assert r1.stderr.startswith("agy-wait: error:")
     assert "idle" not in r1.stdout
 
     reg_file = wait_env["tmp_path"] / "not-a-dir"
     reg_file.write_text("x\n")
     r2, _ = wait_env["run"](worktree=reg_file, wait_statuses=["idle"])
     assert r2.returncode == 1
+    assert r2.stderr.startswith("agy-wait: error:")
     assert "idle" not in r2.stdout
 
 
@@ -753,6 +755,7 @@ def test_unreadable_jobs_dir_exits_nonzero(wait_env):
     jobs_dir.write_text("not a dir\n")
     r, _ = wait_env["run"](wait_statuses=["idle"])
     assert r.returncode == 1
+    assert r.stderr.startswith("agy-wait: error:")
     assert "idle" not in r.stdout
 
 
@@ -772,6 +775,7 @@ def test_git_or_non_github_origin_fails_closed(wait_env, kwargs):
         **kwargs,
     )
     assert r.returncode == 1
+    assert r.stderr.startswith("agy-wait: error:")
     assert "idle_no_pr" not in r.stdout
 
 
@@ -783,6 +787,7 @@ def test_gh_error_exits_nonzero_instead_of_idle_no_pr(wait_env):
         gh_rc=1,
     )
     assert r.returncode == 1
+    assert r.stderr.startswith("agy-wait: error:")
     assert "idle_no_pr" not in r.stdout
 
 
@@ -796,6 +801,7 @@ def test_done_file_stat_oserror_fails_closed(wait_env):
         wait_statuses=["idle"],
     )
     assert r.returncode == 1
+    assert r.stderr.startswith("agy-wait: error:")
     assert "idle" not in r.stdout
 
 
@@ -805,6 +811,7 @@ def test_unreadable_proc_dir_exits_nonzero(wait_env):
         proc_root=wait_env["tmp_path"] / "no-such-proc",
     )
     assert r.returncode == 1
+    assert r.stderr.startswith("agy-wait: error:")
     assert "idle" not in r.stdout
 
 
