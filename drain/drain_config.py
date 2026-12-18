@@ -123,18 +123,17 @@ LOOK_ERRORS = 5
 # way and shows as an idle worker with no PR.
 CONTROLLER = "drain"
 
-# `tracker` is the repo's issue tracker (`tracker.GhTracker`; a test gives `MemoryTracker`).
 CLAUDE, AGY = "claude", "agy"
 BACKENDS = (CLAUDE, AGY)
 AGY_JUDGE_MODEL = "gemini-4-hydrogen-high"
 
 
-def default_backend(env=None):
+def default_backend():
     """`agy` when `ANTIGRAVITY_AGENT` is non-empty, else `claude`."""
-    env = os.environ if env is None else env
-    return AGY if env.get("ANTIGRAVITY_AGENT") else CLAUDE
+    return AGY if os.environ.get("ANTIGRAVITY_AGENT") else CLAUDE
 
 
+# `tracker` is the repo's issue tracker (`tracker.GhTracker`; a test gives `MemoryTracker`).
 Ctx = collections.namedtuple(
     "Ctx",
     "root repo default log_dir bundle_max want tracker backend",

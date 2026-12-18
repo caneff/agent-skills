@@ -181,6 +181,7 @@ class Sandbox:
             "CHOOSER_LOG": self.chooser_log,
             "JUDGE_LOG": str(Path(self.tmp, "judge.log")),
             "EXTRA_JUDGE_LOG": str(Path(self.tmp, "extra-judge.log")),
+            "FAKE_AGY_HOOK": str(Path(HERE, "drain_stubs.py")),
             "DRAIN_POLL_SECONDS": "0.05",
             "DRAIN_FRONTIER_RETRY_SECONDS": "0.05",
             "FRONTIER_SETTLE_SECONDS": "0.05",

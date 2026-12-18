@@ -106,19 +106,18 @@ def ask(prompt, repo, timeout, log=None):
     """One `agy -p` answer to `prompt`: `(text, None)`, or `("", why)`. The
     run's output goes to `log`, or to a temporary file."""
     with tempfile.TemporaryDirectory(prefix="agy-ask-") as scratch:
-        log = log or str(Path(scratch, "agy.log"))
-        why = agy_session.login_problem() or agy_audit.audit(prompt, repo, log, timeout)
-        if why:
-            return "", why
-        said = Path(log).read_text(encoding="utf-8", errors="replace")
-        for line in said.splitlines():
-            try:
-                text = str(json.loads(line)["response"]).strip()
-            except (ValueError, KeyError, TypeError):
-                continue
-            if text:
-                return text, None
-        return "", denied_reason(log) or "`agy` returned an empty answer"
+        target = log or str(Path(scratch, "agy.log"))
+        if log:
+            Path(log).write_text("", encoding="utf-8")
+        try:
+            code, text = agy_audit.ask(prompt, repo, target, timeout)
+        except agy_session.QuotaReached:
+            return "", QUOTA_REASON
+        except agy_session.Refused as exc:
+            return "", denied_reason(target) or str(exc)
+        if code:
+            return "", f"`agy` exited {code}"
+        return text.strip(), None
 
 
 def plan(split, selected, force, gated, decide):

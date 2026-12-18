@@ -478,3 +478,37 @@ def test_ask_raises_quota_reached_even_on_exit_zero_error_result(home, on_path):
     )
     with pytest.raises(agy_session.QuotaReached, match="agy quota reached"):
         agy_audit.ask("choose", str(home), str(home / "ask.log"), 5)
+
+
+@pytest.mark.parametrize(
+    "payload, expected",
+    [
+        (
+            {"status": "SUCCESS", "response": "ok", "denied_actions": ["command"]},
+            "denied action",
+        ),
+        ({"status": "SUCCESS", "response": "   "}, "empty answer"),
+        ({"status": "SUCCESS", "response": 42}, "empty answer"),
+        ({"status": "ERROR", "response": "ok"}, "returned ERROR"),
+        ({"response": "ok"}, "returned None"),
+    ],
+)
+def test_ask_refuses_denied_empty_non_success_and_missing_status(
+    home, on_path, payload, expected
+):
+    write_token(home)
+    on_path(fake_agy(home, f"print(json.dumps({payload!r}))\n"))
+    with pytest.raises(agy_session.Refused, match=expected):
+        agy_audit.ask("choose", str(home), str(home / "ask.log"), 5)
+
+
+def test_ask_raises_quota_reached_when_status_omitted_with_quota_error(home, on_path):
+    write_token(home)
+    on_path(
+        fake_agy(
+            home,
+            "print(json.dumps({'error': 'RESOURCE_EXHAUSTED: quota reached'}))\n",
+        )
+    )
+    with pytest.raises(agy_session.QuotaReached, match="agy quota reached"):
+        agy_audit.ask("choose", str(home), str(home / "ask.log"), 5)

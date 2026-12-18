@@ -75,8 +75,8 @@ def audit(
 ) -> str | None:
     """Start one `agy` audit session in `repo`; None on success, else why it failed.
 
-    argv is `agy -p <prompt> --model MODEL --output-format json --print-timeout <timeout>s
-    --mode accept-edits --settings <audit_settings()>`,
+    argv is `agy -p <prompt> --model <model or agy_session.MODEL> --output-format json
+    --print-timeout <timeout>s --mode accept-edits --settings <audit_settings()>`,
     slash commands left on. The mode keeps the shell out of a sandbox (#2800): headless `agy`
     with no mode runs in `auto`, which turns the terminal sandbox on, with no network and
     `~/.cache` read-only. So a command reaches the network and every file the user can; `ask`
@@ -204,12 +204,6 @@ def bypass_reason(log: str) -> str | None:
 
 def _json_objects(text: str) -> list[dict]:
     """JSON dict objects parsed from `agy -p --output-format json` stdout/stderr output."""
-    try:
-        whole = json.loads(text)
-    except ValueError:
-        whole = None
-    if isinstance(whole, dict):
-        return [whole]
     objs, decoder, pos = [], json.JSONDecoder(), 0
     while (idx := text.find("{", pos)) != -1:
         try:
@@ -231,9 +225,10 @@ def ask(
     model: str | None = None,
 ) -> tuple[int, str]:
     """Run one headless `agy -p` turn, appending its output to `log` and returning
-    `(exit_code, response_text)`. Raises `agy_session.QuotaReached` on quota exhaustion
-    and `agy_session.Refused` on missing login (status 127), timeout, launch error,
-    denied action, or empty/unparseable answer."""
+    `(0, response_text)` on success or `(exit_code, raw_output)` on a non-zero non-quota
+    exit. Raises `agy_session.QuotaReached` on quota exhaustion and `agy_session.Refused`
+    on missing login (status 127), timeout, launch error, non-SUCCESS result, denied action,
+    or empty/unparseable answer."""
     problem = agy_session.login_problem()
     if problem:
         raise agy_session.Refused(problem, 127)
@@ -264,7 +259,7 @@ def ask(
     if not results:
         raise agy_session.Refused(f"`agy` returned no JSON answer (log {log})")
     res = results[-1]
-    if res.get("status") not in (None, "SUCCESS"):
+    if res.get("status") != "SUCCESS":
         err = str(res.get("error") or "")
         detail = " ".join(err.split())[:150]
         if agy_session.QUOTA.search(err):
