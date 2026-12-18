@@ -301,12 +301,21 @@ def test_an_agy_subagent_clump_records_backend_kind_and_branch_and_legacy_loads_
     life.cli("start", agy_run, "--repo", str(life.repo))
 
     # --backend agy refuses without --subagent-branch, with bad branch, or without --workspace.
-    for bad_args in (
-        ("--workspace", str(agy_ws)),
-        ("--workspace", str(agy_ws), "--subagent-branch", "implement-3017"),
-        ("--workspace", str(agy_ws), "--subagent-branch", "subagent-"),
-        ("--workspace", str(agy_ws), "--subagent-branch", "subagent-bad branch"),
-        ("--subagent-branch", branch),
+    for bad_args, want in (
+        (("--workspace", str(agy_ws)), "--subagent-branch"),
+        (
+            ("--workspace", str(agy_ws), "--subagent-branch", "implement-3017"),
+            "subagent_branch",
+        ),
+        (
+            ("--workspace", str(agy_ws), "--subagent-branch", "subagent-"),
+            "subagent_branch",
+        ),
+        (
+            ("--workspace", str(agy_ws), "--subagent-branch", "subagent-bad branch"),
+            "subagent_branch",
+        ),
+        (("--subagent-branch", branch), "--workspace"),
     ):
         refused = life.cli(
             "clump",
@@ -320,7 +329,7 @@ def test_an_agy_subagent_clump_records_backend_kind_and_branch_and_legacy_loads_
             *bad_args,
             ok=False,
         )
-        assert refused, bad_args
+        assert want in refused, (bad_args, refused)
     assert runfile.load(agy_run, runfile.env_root())["clumps"] == []
 
     # --backend claude refuses --subagent-branch.
