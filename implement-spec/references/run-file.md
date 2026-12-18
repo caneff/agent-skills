@@ -7,7 +7,7 @@ state, and a per-repo log is not this run.
 
 ```
 python3 implement-spec/runfile.py start    <run-id> --repo <checkout> [--slots <k>] [--controller <agent>]
-python3 implement-spec/runfile.py clump    <run-id> --tickets 901,902 --workspace <path> --agent <name>
+python3 implement-spec/runfile.py clump    <run-id> --tickets 901,902 --workspace <path> --agent <name> [--backend claude|agy] [--subagent-branch <name>]
 python3 implement-spec/runfile.py job      <run-id> --clump 901 --cores 8 | --none | --done
 python3 implement-spec/runfile.py land     <run-id> --clump 901 --sha <sha>
 python3 implement-spec/runfile.py close    <run-id> --clump 901 --reason <text>
@@ -62,13 +62,19 @@ under `unreadable`, never skipped.
   landing or a close frees a slot for certain.
 - **The controller** is the controller's own **herdr agent name**, rewritten
   by `resume --controller <name>` on every resume.
-- **A clump's kind** is `pane` or `subagent`. A subagent is registered with
-  its agent id as `--agent` and its isolation worktree
-  (`.claude/worktrees/agent-<id>`, from `git worktree list`) as
-  `--workspace`; that path is what records the kind, and another agent's
-  worktree is refused. A run file from before kinds reads the same way.
-  `resume` lists subagent clumps apart, to be resumed by `SendMessage` to the
-  agent id, and `loop.py sweep` does not probe herdr for them.
+- **A clump's kind and backend** (`pane` or `subagent`; `claude` or `agy`,
+  default `claude`). On Claude, a subagent is registered with its agent id as
+  `--agent` and its isolation worktree (`.claude/worktrees/agent-<id>`, from
+  `git worktree list`) as `--workspace`; that path is what records the kind,
+  and another agent's worktree is refused. A run file from before kinds reads
+  the same way, and an older file without `backend` reads as `claude`. With
+  `--backend agy`, the clump explicitly records `kind: "subagent"`,
+  `backend: "agy"`, and `--subagent-branch <subagent-*>` (the initial branch `agy`
+  made for its `Workspace: "share"` worktree, which `merge-cleanup` deletes on
+  cleanup); `--workspace` is required.
+  `resume` lists subagent clumps apart, to be resumed by `SendMessage` (or
+  `send_message` on `agy`) to the agent id, and `loop.py sweep` does not probe
+  herdr for them.
 - **A clump** is keyed by its **lowest ticket** — the same number its branch
   and its workspace are named for. Registering the same lowest again moves the
   workspace and the agent, keeps the landing sha and reopens a closed clump

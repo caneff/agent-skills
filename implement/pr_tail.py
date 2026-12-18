@@ -32,6 +32,7 @@ sys.path.insert(0, str(HERE.parent / "multi-axis-code-review"))
 sys.path.insert(0, str(HERE.parent / "implement-spec"))
 import pr_settle
 import review_cache
+import runfile
 import shellcmd
 import tracker as issue_tracker
 import tracker_core
@@ -39,6 +40,7 @@ from clump_repo import recorded_base
 from holds import LoopError
 
 CLOSE_READS = 3
+ONE_WAY_DOOR = re.compile(r"\s*one-way\s*:.*")
 
 
 class StepError(Exception):
@@ -76,6 +78,13 @@ class Tail:
         self.body = args.body_file or str(
             review_cache.cache_dir_for(".") / f"pr-body-{min(args.ticket)}.md"
         )
+        self.wt = Path(
+            shellcmd.git(["rev-parse", "--show-toplevel"]).stdout.strip()
+        ).resolve()
+        common = shellcmd.git(
+            ["rev-parse", "--path-format=absolute", "--git-common-dir"]
+        ).stdout.strip()
+        self.primary = Path(common).parent.resolve()
         self.pr = None
 
     def preflight(self):
@@ -102,6 +111,7 @@ class Tail:
         for n in self.args.ticket:
             if not re.search(rf"^Closes #{n}[ \t]*\r?$", body, re.M):
                 raise StepError(f"{self.body} has no bare `Closes #{n}` line")
+        check_door(body, self.body)
         say("preflight", "pass")
 
     def stale(self):
@@ -200,12 +210,8 @@ class Tail:
         )
 
     def cleanup(self):
-        common = shellcmd.git(
-            ["rev-parse", "--path-format=absolute", "--git-common-dir"]
-        ).stdout.strip()
-        primary = str(Path(common).parent)
         status, out, err = script(
-            ["merge-cleanup", "--repo", primary, self.branch, "--dry-run"]
+            ["merge-cleanup", "--repo", str(self.primary), self.branch, "--dry-run"]
         )
         blockers = [
             ln
@@ -222,6 +228,59 @@ class Tail:
         say("cleanup", "pass: copy these into `Cleanup blockers`")
         details("\n".join(blockers))
 
+    def record_pr_up(self):
+        """Record `pr_up` on any active unsettled clump for this worktree or
+        branch so cleanup never relies on Stop-hook prose scraping (#3011)."""
+        pr_num = int(self.pr)
+        root = runfile.env_root()
+        recorded = []
+        for _, run, error in runfile.run_files(root):
+            if error is not None:
+                raise error
+            repo_raw = run.get("repo")
+            repo_resolved = Path(repo_raw).resolve() if repo_raw else None
+            for clump in run["clumps"]:
+                if runfile.settled(clump):
+                    continue
+                ws_match = Path(clump["workspace"]).resolve() == self.wt
+                branch_match = (
+                    repo_resolved == self.primary
+                    and self.branch == f"implement-{clump['tickets'][0]}"
+                )
+                if ws_match or branch_match:
+                    if clump.get("pr_up") != pr_num:
+                        runfile.pr_up(run["run_id"], clump["tickets"][0], pr_num, root)
+                    recorded.append(f"{run['run_id']} #{clump['tickets'][0]}")
+        if recorded:
+            say("pr-up", f"pass: PR #{pr_num} in {', '.join(recorded)}")
+        else:
+            say("pr-up", "pass: no active unsettled clump")
+
+
+def check_door(body, body_path):
+    """Require at least one bare `Door: two-way` or `Door: one-way:` line
+    (matching `pr_settle.door_refusal`'s grammar) and reject any invalid or
+    conflicting `Door:` lines."""
+    values = pr_settle.door_values(body)
+    if not values:
+        raise StepError(
+            f"{body_path} has no bare `Door: two-way` or `Door: one-way:` line"
+        )
+    bad = [
+        v
+        for v in values
+        if not pr_settle.TWO_WAY.fullmatch(v) and not ONE_WAY_DOOR.fullmatch(v)
+    ]
+    if bad:
+        raise StepError(
+            f"{body_path} has invalid `Door:{bad[0].rstrip()}` "
+            "(expected `Door: two-way` or `Door: one-way:`)"
+        )
+    if any(pr_settle.TWO_WAY.fullmatch(v) for v in values) and any(
+        ONE_WAY_DOOR.fullmatch(v) for v in values
+    ):
+        raise StepError(f"{body_path} has conflicting `Door:` lines")
+
 
 def closing_numbers(listed, slug):
     """The issue numbers of this repo that the PR will close."""
@@ -237,7 +296,17 @@ def closing_numbers(listed, slug):
     return numbers
 
 
-STEPS = ("preflight", "stale", "gate", "push", "pr", "settle", "closes", "cleanup")
+STEPS = (
+    "preflight",
+    "stale",
+    "gate",
+    "push",
+    "pr",
+    "settle",
+    "closes",
+    "cleanup",
+    "pr-up",
+)
 
 
 def run_tail(args):
@@ -248,10 +317,18 @@ def run_tail(args):
                 tail = Tail(args)
                 tail.preflight()
             else:
-                getattr(tail, "open_pr" if step == "pr" else step)()
+                method = (
+                    "open_pr"
+                    if step == "pr"
+                    else "record_pr_up"
+                    if step == "pr-up"
+                    else step
+                )
+                getattr(tail, method)()
     except (
         StepError,
         LoopError,
+        runfile.RunFileError,
         shellcmd.CmdError,
         tracker_core.TrackerError,
         review_cache.CacheDirError,

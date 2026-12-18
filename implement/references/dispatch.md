@@ -1,8 +1,8 @@
 ## Dispatch
 
 ```
-implement-dispatch <n> [--model sonnet|opus] [--run <run-id>]
-implement-dispatch --clump <n> <n>... [--model sonnet|opus] [--run <run-id>]
+implement-dispatch [--backend claude|agy] <n> [--model sonnet|opus|flash|pro|inherit] [--run <run-id>]
+implement-dispatch [--backend claude|agy] --clump <n> <n>... [--model sonnet|opus|flash|pro|inherit] [--run <run-id>]
 implement-dispatch --spec <n> [--slots <k>] [--model sonnet|opus]
 ```
 
@@ -23,7 +23,11 @@ exits 69 is at a cap and only waiting clears it:
 spec dispatch) returns when there is room, or exits 69 after 30 minutes full.
 
 `sonnet` for an ordinary ticket, `opus` for a subtle seam — `--spec` mode
-defaults to `opus` instead. Plain mode refuses an issue labelled `spec`,
+defaults to `opus` instead. On `--backend agy` (auto-selected when
+`ANTIGRAVITY_AGENT` is non-empty), `--model` takes `flash`, `pro`, or `inherit`
+(default `flash`; `sonnet` and `opus` are refused), checks
+`gemini-usage-gate.py --percent`, and requires `--subagent` (pane mode and
+`--spec` are refused). Plain mode refuses an issue labelled `spec`,
 naming `--spec <n> --slots <k>` as the way to dispatch it; that hands the
 issue to an `/implement-spec` run instead of a worker. For
 `/implement next`, resolve the lowest-numbered open `ready-for-agent` issue
@@ -46,18 +50,37 @@ order:
    added. It refuses and claims as it always does, creates no worktree,
    branch or pane, and prints the worker's prompt as the last line of its
    report, under `worker prompt:`. The brief carries `--controller subagent`.
-3. **Start.** Make the `Agent` call with `isolation: "worktree"` and
-   `run_in_background: true`, passing the model the prep's first line names
-   and the prompt verbatim. Its first step creates branch `implement-<n>`.
-4. **Register.** Read the new worktree off `git worktree list`
-   (`.claude/worktrees/agent-<agent id>`), then `runfile.py clump <run-id>
-   --tickets <tickets> --agent <agent id> --workspace <that worktree>`.
+3. **Start.**
+   - **Claude:** Make the `Agent` call with `isolation: "worktree"` and
+     `run_in_background: true`, passing the model the prep's first line names
+     and the prompt verbatim. Its first step creates branch `implement-<n>`.
+   - **`agy`:** Call `invoke_subagent` with `TypeName: "self"`,
+     `Workspace: "share"`, `Model: <model>` (matching the model named in
+     `prepared ...`, e.g. `flash`, `pro`, or `inherit`), a distinct `Role`
+     (e.g., `Worker <n>`), and `Prompt` set to the `worker prompt:` line
+     verbatim (which carries `review_launch.py --review-model pro|inherit` for
+     non-slice `agy` runs). Its first step switches from its initial
+     `subagent-*` branch to `implement-<n>`.
+4. **Register.**
+   - **Claude:** Read the new worktree off `git worktree list`
+     (`.claude/worktrees/agent-<agent id>`), then `runfile.py clump <run-id>
+     --tickets <tickets> --agent <agent id> --workspace <that worktree>`.
+   - **`agy`:** `invoke_subagent` returns `conversationId` and
+     `workspaceUris[0]` under `~/.gemini/antigravity-cli/worktrees/`. Its
+     basename (`subagent-...`, verified in `refs/heads/`) is the initial
+     `subagent-*` branch; register with:
+     `runfile.py clump <run-id> --tickets <tickets> --agent <conversationId>
+     --workspace <workspaceUris[0]> --backend agy --subagent-branch <subagent-* branch>`.
 
-The worker reports by returning, so end the turn; its return wakes you.
-Answers, findings and a stray report follow the `subagent` paragraphs of
-`controller-variants.md`, and the merge follows `merge.md`; a returned
-subagent's cleanup line carries `--unlock-agent <agent id>`. Its "PR up"
-return is recorded on the clump by the `SubagentStop` hook
+The worker reports by returning (or via `send_message` on `agy`), so end the
+turn; its return wakes you. Answers, findings and a stray report follow the
+`subagent` paragraphs of `controller-variants.md` (`send_message` with
+`Recipient: <conversationId>` on `agy`, never `resolve-controller`), and the
+merge follows `merge.md`; a returned Claude subagent's cleanup line carries
+`--unlock-agent <agent id>`, while `merge-cleanup` cleans unlocked `agy`
+`share` worktrees and the recorded `subagent-*` branch without `--unlock-agent`.
+`pr_tail.py` records `runfile.py pr-up` directly on exit 0 (covering `agy` and
+`SubagentHandback` alike), alongside Claude's `SubagentStop` hook
 (`flow/claude/hooks/subagent-stop-hold.py`), which is what lets
 `merge-cleanup` remove the worktree. `drain` hands its plain bundles to the
 repo's host session the same way (`drain/CONTRACT.md`). A pane dispatch, with
