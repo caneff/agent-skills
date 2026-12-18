@@ -280,9 +280,16 @@ rmdir "$jobs_dir/midstart"
 # A reused name drops the previous run's pid and exit record together, so a
 # reader of the new run never sees the old verdict once the new pid is down.
 "$job_run" --name reuse -- sh -c 'exit 4' >/dev/null 2>&1
-"$job_run" --name reuse -- sh -c 'sleep 1' >/dev/null 2>&1 &
+old_pid=$(cat "$jobs_dir/reuse/pid" 2>/dev/null)
+"$job_run" --name reuse -- sh -c 'sleep 5' >/dev/null 2>&1 &
 rpid=$!
-await "$jobs_dir/reuse/pid"; sleep 0.2
+if [[ $old_pid =~ ^[0-9]+$ ]]; then
+  for _ in $(seq 1 300); do
+    new_pid=$(cat "$jobs_dir/reuse/pid" 2>/dev/null)
+    [[ $new_pid =~ ^[0-9]+$ ]] && [ "$new_pid" != "$old_pid" ] && break
+    sleep 0.05
+  done
+fi
 got=$(status_of reuse)
 case "$got" in
   10\|alive*) ok "a reused name reports the new run alive, not the previous verdict" ;;
