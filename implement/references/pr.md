@@ -27,10 +27,17 @@
    python3 ~/.agents/skills/implement/pr_tail.py --title "<title>" --ticket <n> [--ticket <m>]
    ```
 
-   Run it with `run_in_background: true`: it waits for CI itself (#1526), up to
+   Run it with `run_in_background: true` (on `agy`, `run_command` with
+   `WaitMsBeforeAsync: 500`): it waits for CI itself (#1526), up to
    `--checks-seconds`; never wrap it in a wait or a `timeout` of your own
    (#2139). Exit 3 is checks still running at that limit, none failed: run it
    again, with a longer `--checks-seconds` if CI is known to be slower.
+
+   - **preflight**: verifies the work branch, own repo, bare `Closes #<n>`
+     line(s), and a bare `Door: two-way` or `Door: one-way:` line (matching
+     `pr_settle.door_refusal` for both Claude and `agy`). On exit 0, `pr_tail.py`
+     records `runfile.py pr-up` directly on any active unsettled clump for the
+     branch.
 
    - **stale** (#1252): every tracked line still carrying a path or top-level
      name the committed diff renamed or removed, as `file:line` (the skipped
@@ -165,7 +172,8 @@ The body has these sections and nothing else:
   slice of
   spec-<p>, no review wave` here.
 
-Send the controller "PR up" in this shape:
+Send the controller "PR up" in this shape (on `agy`, via `send_message` to the
+caller's `conversationId`, never `resolve-controller`):
 
 ```
 PR up: <pr url>

@@ -125,15 +125,21 @@ class OneWayError(SettleError):
     """The PR's body does not call it two-way, so `merge` leaves it to Chris."""
 
 
+def door_values(body):
+    """Values after `Door:` on visible lines, comments stripped."""
+    text = re.sub(r"<!--.*?(-->|\Z)", "", body or "", flags=re.DOTALL)
+    return [
+        m.group(1) for _, ln in visible(text.splitlines()) if (m := DOOR_LINE.match(ln))
+    ]
+
+
 def door_refusal(body):
     """Why the PR body `body` keeps this process from merging, else `None`
     (#2424). Only a body with a `Door: two-way` line, and no `Door:` line of
     any other value, is two-way; a missing line counts as one-way. Only the
     value is read: the reason after it is prose. A line in a fence, a quote,
     an indented block or an HTML comment says nothing."""
-    text = re.sub(r"<!--.*?(-->|\Z)", "", body or "", flags=re.DOTALL)
-    found = [DOOR_LINE.match(ln) for _, ln in visible(text.splitlines())]
-    values = [m.group(1) for m in found if m]
+    values = door_values(body)
     if not values:
         return f"{ONE_WAY} the PR body has no `Door:` line"
     for value in values:
