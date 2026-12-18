@@ -37,44 +37,37 @@ def no_real_herdr(monkeypatch, _herdr_guard_bin):
     `DrainStop` / `CmdError` cannot swallow) unless `PATH` points `herdr` at a
     sandbox stub (such as `Sandbox.bin/herdr`), and `PATH` puts a failing stub
     ahead of the outer `PATH`."""
-    outer_herdr = shutil.which("herdr")
-    guard_herdr = str(Path(_herdr_guard_bin, "herdr"))
+    blocked = {
+        os.path.realpath(p)
+        for p in (str(Path(_herdr_guard_bin, "herdr")), shutil.which("herdr"))
+        if p
+    }
     monkeypatch.setenv("PATH", _herdr_guard_bin, prepend=os.pathsep)
 
     def _guard_if_unguarded(exe="herdr"):
         resolved = shutil.which(exe)
-        if (
-            resolved is None
-            or os.path.realpath(resolved) == os.path.realpath(guard_herdr)
-            or (
-                outer_herdr
-                and os.path.realpath(resolved) == os.path.realpath(outer_herdr)
-            )
-        ):
+        if resolved is None or os.path.realpath(resolved) in blocked:
             pytest.fail(
                 "drain tests must not reach the real herdr without a stub or mock"
             )
 
-    real_herdr = shellcmd.herdr
-    real_herdr_agent = shellcmd.herdr_agent
+    def _wrap_herdr(fn):
+        def _guarded(*args, **kwargs):
+            _guard_if_unguarded()
+            return fn(*args, **kwargs)
+
+        return _guarded
+
     real_run_group = drain_shell.run_group
 
-    def _guarded_herdr(args, ok=(0,), cwd=None, timeout=shellcmd.TIMEOUT):
-        _guard_if_unguarded()
-        return real_herdr(args, ok=ok, cwd=cwd, timeout=timeout)
-
-    def _guarded_herdr_agent(name, timeout=shellcmd.TIMEOUT):
-        _guard_if_unguarded()
-        return real_herdr_agent(name, timeout=timeout)
-
-    def _guarded_run_group(cmd, cwd, timeout, preexec=None):
+    def _guarded_run_group(cmd, *args, **kwargs):
         head = cmd[0] if isinstance(cmd, (list, tuple)) and cmd else ""
         if Path(str(head)).name == "herdr":
             _guard_if_unguarded(str(head))
-        return real_run_group(cmd, cwd, timeout, preexec=preexec)
+        return real_run_group(cmd, *args, **kwargs)
 
-    monkeypatch.setattr(shellcmd, "herdr", _guarded_herdr)
-    monkeypatch.setattr(shellcmd, "herdr_agent", _guarded_herdr_agent)
+    monkeypatch.setattr(shellcmd, "herdr", _wrap_herdr(shellcmd.herdr))
+    monkeypatch.setattr(shellcmd, "herdr_agent", _wrap_herdr(shellcmd.herdr_agent))
     monkeypatch.setattr(drain_shell, "run_group", _guarded_run_group)
 
 
