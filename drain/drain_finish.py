@@ -13,7 +13,6 @@ import drain_config
 import drain_errors
 import drain_merge
 import drain_shell
-import main_red
 import scratch_run
 import seam_deploy
 import shellcmd
@@ -26,32 +25,6 @@ MERGED, CLOSED, UNVERIFIED, DEFERRED = "merged", "closed", "unverified", "deferr
 # blocked (#2317): no failed build, no hand-over.
 WAITING = "waiting"
 LANDED_LABEL, MOOT_LABEL = "(landed on main, no PR)", "moot (closed, no PR)"
-
-
-def consecutive_failure_stop(ctx, failures, handed=()):
-    """The stop reason once `failures` bundles in a row went to Chris, else `None`. `handed`
-    is every bundle handed over so far, `(tickets, reason)`."""
-    if failures < drain_config.MAX_CONSECUTIVE_FAILURES:
-        return None
-    red = [r for _, r in handed[-failures:] if isinstance(r, drain_errors.SeamReason)]
-    on_main = list(dict.fromkeys(n for r in red for n in r.on_main))
-    if on_main:
-        only_pr = list(dict.fromkeys(n for r in red for n in r.only_pr))
-        theirs = f"; red only on the PRs: {main_red.names(only_pr)}" if only_pr else ""
-        return (
-            f"{failures} bundles in a row went to Chris; already red on main: "
-            f"{main_red.names(on_main)}{theirs} (fix main first). Logs in {ctx.log_dir}."
-        )
-    also = (
-        " The gate command also exited non-zero on main; check main."
-        if any(r.main_failed for r in red)
-        else ""
-    )
-    return (
-        f"{failures} bundles in a row went to Chris; the environment is the likelier "
-        f"cause (auth, quota, herdr, implement-dispatch). Check `herdr agent list` and the "
-        f"logs in {ctx.log_dir}.{also}"
-    )
 
 
 def closing_commit(ctx, n):
