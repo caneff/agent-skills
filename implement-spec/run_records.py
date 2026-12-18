@@ -10,14 +10,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import shellcmd
 from run_schema import (
     AGENT_TREE_PREFIX,
+    AGY,
+    BACKENDS,
+    CLAUDE,
     DEFAULT_SLOTS,
     LEGACY_OUTCOMES,
     NEW_CLUMP_JOB,
     PANE,
     SIDECAR_OUTCOMES,
+    SUBAGENT,
     WAIVABLE,
     RunFileError,
     checked_sha,
+    checked_subagent_branch,
     close_reason,
     hold_record,
     job_record,
@@ -157,7 +162,15 @@ def pr_up(run_id, lowest, pr, root=None):
         return run
 
 
-def clump(run_id, tickets, workspace, agent, root=None):
+def clump(
+    run_id,
+    tickets,
+    workspace,
+    agent,
+    root=None,
+    backend=CLAUDE,
+    subagent_branch=None,
+):
     """Register a clump under its lowest ticket: its ticket list, its
     workspace, and the **herdr agent name** its worker answers to. A session
     name does not survive a restart; the herdr agent name does. A subagent
@@ -174,12 +187,22 @@ def clump(run_id, tickets, workspace, agent, root=None):
     tickets = ticket_numbers(tickets)
     workspace = named(workspace, "workspace path")
     agent = named(agent, "herdr agent name")
-    kind = worker_kind(workspace, agent)
-    if kind == PANE and Path(workspace).name.startswith(AGENT_TREE_PREFIX):
-        raise RunFileError(
-            f"{workspace} is a subagent's worktree, but not of agent {agent!r}: "
-            f"--agent is the id after `{AGENT_TREE_PREFIX}`"
-        )
+    if backend not in BACKENDS:
+        raise RunFileError(f"not a backend: {backend!r} — one of {', '.join(BACKENDS)}")
+    if backend == AGY:
+        if subagent_branch is None:
+            raise RunFileError("--backend agy requires --subagent-branch <subagent-*>")
+        subagent_branch = checked_subagent_branch(subagent_branch)
+        kind = SUBAGENT
+    else:
+        if subagent_branch is not None:
+            raise RunFileError("--subagent-branch only goes with --backend agy")
+        kind = worker_kind(workspace, agent)
+        if kind == PANE and Path(workspace).name.startswith(AGENT_TREE_PREFIX):
+            raise RunFileError(
+                f"{workspace} is a subagent's worktree, but not of agent {agent!r}: "
+                f"--agent is the id after `{AGENT_TREE_PREFIX}`"
+            )
     with locked(run_id, root):
         run = load(run_id, root)
         same = next((c for c in run["clumps"] if c["tickets"][0] == tickets[0]), None)
@@ -203,6 +226,8 @@ def clump(run_id, tickets, workspace, agent, root=None):
             "workspace": workspace,
             "agent": agent,
             "kind": kind,
+            "backend": backend,
+            "subagent_branch": subagent_branch,
             "landed": same["landed"] if same else None,
             # A closed clump registered again is dispatched again.
             "closed": None,

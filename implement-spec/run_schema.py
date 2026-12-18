@@ -48,6 +48,11 @@ LEGACY_OUTCOMES = ("filed", "handed-back", "leftover")
 # controller's session, which herdr never lists.
 PANE, SUBAGENT = "pane", "subagent"
 
+# Which CLI runs the clump's worker: Claude Code (`claude`) or Antigravity (`agy`).
+CLAUDE, AGY = "claude", "agy"
+BACKENDS = (CLAUDE, AGY)
+SUBAGENT_BRANCH_PREFIX = "subagent-"
+
 
 # The directory name Claude Code gives an isolation worktree: this, then the
 # agent id.
@@ -125,6 +130,19 @@ def named(value, what):
     if not isinstance(value, str) or not value.strip():
         raise RunFileError(f"not a {what}: {value!r}")
     return value
+
+
+def checked_subagent_branch(branch):
+    """Initial branch name `agy` created for a `Workspace: "share"` subagent:
+    starts with `subagent-`, non-empty suffix, no whitespace or control chars."""
+    if (
+        not isinstance(branch, str)
+        or not branch.startswith(SUBAGENT_BRANCH_PREFIX)
+        or len(branch) == len(SUBAGENT_BRANCH_PREFIX)
+        or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in branch)
+    ):
+        raise RunFileError(f"invalid `subagent_branch` in clump: {branch!r}")
+    return branch
 
 
 def worker_kind(workspace, agent):
@@ -229,8 +247,25 @@ def validate_run(run, run_id, target):
             named(entry["agent"], "herdr agent name")
             # Filled in from the worktree's name: a run file written before
             # kinds were recorded.
+            backend = entry.get("backend")
+            if backend is None:
+                backend = CLAUDE
+            elif backend not in BACKENDS:
+                raise RunFileError(f"has a clump of no known backend: {backend!r}")
+            entry["backend"] = backend
+            subagent_branch = entry.get("subagent_branch")
+            if subagent_branch is not None:
+                checked_subagent_branch(subagent_branch)
+            entry["subagent_branch"] = subagent_branch
             kind = entry.get("kind")
-            if kind is None:
+            if backend == AGY:
+                if kind != SUBAGENT:
+                    raise RunFileError(
+                        f"has an agy clump whose kind is {kind!r}, not {SUBAGENT!r}"
+                    )
+                if subagent_branch is None:
+                    raise RunFileError("has an agy clump missing `subagent_branch`")
+            elif kind is None:
                 kind = worker_kind(entry["workspace"], entry["agent"])
             elif kind not in (PANE, SUBAGENT):
                 raise RunFileError(f"has a clump of no known kind: {kind!r}")

@@ -3,10 +3,14 @@ what a failed step leaves undone."""
 
 # ruff: noqa: F811 (a test takes the imported `world` fixture by name)
 
+import sys
 from pathlib import Path
 
 import pytest
 from one_call_testlib import sh, world  # noqa: F401
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "implement-spec"))
+import runfile
 
 SCRIPT = Path(__file__).resolve().parent / "pr_tail.py"
 BODY = "Closes #7\n\nDoor: two-way: nothing\n"
@@ -157,3 +161,77 @@ def test_an_open_pr_into_another_base_is_not_reused(world):
     got = tail(world)
     assert got.returncode == 1 and "pr        FAIL:" in got.stdout, got.stdout
     assert world.gh_calls("pr", "edit") == []
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "Closes #7\n",
+        "Closes #7\n\n```\nDoor: two-way: nothing\n```\n",
+        "Closes #7\n\n> Door: two-way: nothing\n",
+        "Closes #7\n\n- Door: two-way: nothing\n",
+        "Closes #7\n\n<!--\nDoor: two-way: nothing\n-->\n",
+        "Closes #7\n\nDoor: one-way\n",
+        "Closes #7\n\nDoor: maybe\n",
+        "Closes #7\n\nDoor: two-way: nothing\nDoor: one-way: published\n",
+    ],
+)
+def test_a_body_lacking_a_bare_door_line_is_refused_before_the_push(world, body):
+    got = tail(world, body=body)
+    assert got.returncode == 1 and "preflight  FAIL:" in got.stdout, got.stdout
+    assert "Door:" in got.stdout and "not run: stale, gate" in got.stdout
+    assert world.gh_calls("pr", "create") == []
+    assert not world.remote_has("work")
+
+
+def test_a_one_way_door_body_passes_preflight(world):
+    got = tail(world, body="Closes #7\n\nDoor: one-way: a version published\n")
+    assert got.returncode == 0, got.stdout + got.stderr
+    assert len(world.gh_calls("pr", "create")) == 1
+
+
+def test_exit_0_records_pr_up_on_the_active_unsettled_clump_and_not_on_failure(world):
+    cache = str(world.tmp / ".cache" / "spec-run")
+    runfile.start("plain-7", repo=str(world.repo), root=cache)
+    runfile.clump(
+        "plain-7",
+        [7],
+        str(world.repo),
+        "conv-7",
+        root=cache,
+        backend="agy",
+        subagent_branch="subagent-Worker-7-self-abcd",
+    )
+    # A settled clump for the same ticket in an older run is untouched.
+    runfile.start("old-7", repo=str(world.repo), root=cache)
+    runfile.clump("old-7", [7], "/tmp/gone-7", "old-agent", root=cache)
+    runfile.land("old-7", 7, world.head, root=cache)
+
+    # A failing run leaves pr_up unset.
+    (world.repo / "stray.txt").write_text("x")
+    bad = tail(world)
+    assert bad.returncode == 1
+    assert runfile.load("plain-7", root=cache)["clumps"][0]["pr_up"] is None
+    (world.repo / "stray.txt").unlink()
+
+    got = tail(world)
+    assert got.returncode == 0, got.stdout + got.stderr
+    assert runfile.load("plain-7", root=cache)["clumps"][0]["pr_up"] == 9
+    assert runfile.load("old-7", root=cache)["clumps"][0]["pr_up"] is None
+
+
+def test_exit_0_records_pr_up_by_branch_when_worktree_matches_implement_branch(world):
+    cache = str(world.tmp / ".cache" / "spec-run")
+    world.push(f"{world.head}~1:refs/heads/spec-1")
+    sh(world.repo, "git", "fetch", "-q", "origin", env=world.ssh)
+    sh(world.repo, "git", "checkout", "-qb", "implement-7")
+    sh(world.repo, "git", "config", "branch.implement-7.base", "spec-1")
+    world.gh["view"]["baseRefName"] = "spec-1"
+    world.gh["view"]["headRefName"] = "implement-7"
+    world.gh["view"]["closingIssuesReferences"] = []
+    runfile.start("plain-7", repo=str(world.repo), root=cache)
+    runfile.clump("plain-7", [7], str(world.tmp / "other-ws"), "conv-7", root=cache)
+
+    got = tail(world)
+    assert got.returncode == 0, got.stdout + got.stderr
+    assert runfile.load("plain-7", root=cache)["clumps"][0]["pr_up"] == 9

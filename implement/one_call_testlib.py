@@ -148,6 +148,7 @@ class World:
 
     def run(self, script, *args, **env):
         self.state.write_text(json.dumps(self.gh))
+        base_env = {k: v for k, v in os.environ.items() if k != "ANTIGRAVITY_AGENT"}
         return subprocess.run(
             [sys.executable, str(script), *args],
             capture_output=True,
@@ -155,7 +156,7 @@ class World:
             cwd=self.repo,
             timeout=120,
             env={
-                **os.environ,
+                **base_env,
                 **self.ssh,
                 "PATH": f"{self.bindir}:{os.environ['PATH']}",
                 "FAKE_STATE": str(self.state),

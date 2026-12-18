@@ -32,6 +32,7 @@ sys.path.insert(0, str(HERE.parent / "multi-axis-code-review"))
 sys.path.insert(0, str(HERE.parent / "implement-spec"))
 import pr_settle
 import review_cache
+import runfile
 import shellcmd
 import tracker as issue_tracker
 import tracker_core
@@ -39,6 +40,7 @@ from clump_repo import recorded_base
 from holds import LoopError
 
 CLOSE_READS = 3
+ONE_WAY_DOOR = re.compile(r"\s*one-way\s*:.*")
 
 
 class StepError(Exception):
@@ -102,6 +104,7 @@ class Tail:
         for n in self.args.ticket:
             if not re.search(rf"^Closes #{n}[ \t]*\r?$", body, re.M):
                 raise StepError(f"{self.body} has no bare `Closes #{n}` line")
+        check_door(body, self.body)
         say("preflight", "pass")
 
     def stale(self):
@@ -222,6 +225,66 @@ class Tail:
         say("cleanup", "pass: copy these into `Cleanup blockers`")
         details("\n".join(blockers))
 
+    def record_pr_up(self):
+        """Record `pr_up` on any active unsettled clump for this worktree or
+        branch so cleanup never relies on Stop-hook prose scraping (#3011)."""
+        if not self.pr:
+            return
+        pr_num = int(self.pr)
+        wt = Path(
+            shellcmd.git(["rev-parse", "--show-toplevel"]).stdout.strip()
+        ).resolve()
+        common = shellcmd.git(
+            ["rev-parse", "--path-format=absolute", "--git-common-dir"]
+        ).stdout.strip()
+        primary = Path(common).parent.resolve()
+        root = runfile.env_root()
+        for _, run, error in runfile.run_files(root):
+            if error is not None:
+                continue
+            repo_raw = run.get("repo")
+            repo_resolved = Path(repo_raw).resolve() if repo_raw else None
+            for clump in run["clumps"]:
+                if runfile.settled(clump):
+                    continue
+                ws_match = Path(clump["workspace"]).resolve() == wt
+                branch_match = (
+                    repo_resolved == primary
+                    and self.branch == f"implement-{clump['tickets'][0]}"
+                )
+                if (ws_match or branch_match) and clump.get("pr_up") != pr_num:
+                    runfile.pr_up(run["run_id"], clump["tickets"][0], pr_num, root)
+
+
+def check_door(body, body_path):
+    """Require at least one bare `Door: two-way` or `Door: one-way:` line
+    (matching `pr_settle.door_refusal`'s grammar) and reject any invalid or
+    conflicting `Door:` lines."""
+    text = re.sub(r"<!--.*?(-->|\Z)", "", body or "", flags=re.DOTALL)
+    values = [
+        m.group(1)
+        for _, ln in pr_settle.visible(text.splitlines())
+        if (m := pr_settle.DOOR_LINE.match(ln))
+    ]
+    if not values:
+        raise StepError(
+            f"{body_path} has no bare `Door: two-way` or `Door: one-way:` line"
+        )
+    bad = [
+        v
+        for v in values
+        if not pr_settle.TWO_WAY.fullmatch(v) and not ONE_WAY_DOOR.fullmatch(v)
+    ]
+    if bad:
+        raise StepError(
+            f"{body_path} has invalid `Door:{bad[0].rstrip()}` "
+            "(expected `Door: two-way` or `Door: one-way:`)"
+        )
+    if any(pr_settle.TWO_WAY.fullmatch(v) for v in values) and any(
+        ONE_WAY_DOOR.fullmatch(v) for v in values
+    ):
+        raise StepError(f"{body_path} has conflicting `Door:` lines")
+
 
 def closing_numbers(listed, slug):
     """The issue numbers of this repo that the PR will close."""
@@ -249,9 +312,11 @@ def run_tail(args):
                 tail.preflight()
             else:
                 getattr(tail, "open_pr" if step == "pr" else step)()
+        tail.record_pr_up()
     except (
         StepError,
         LoopError,
+        runfile.RunFileError,
         shellcmd.CmdError,
         tracker_core.TrackerError,
         review_cache.CacheDirError,

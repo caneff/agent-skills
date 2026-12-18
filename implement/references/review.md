@@ -25,15 +25,23 @@ round follows steps 2–3 below keyed on the spec number:
    **Launch it in one call**, from the workspace, after committing:
 
    ```
-   python3 ~/.agents/skills/multi-axis-code-review/review_launch.py --ticket <n> [--ticket <m>]
+   python3 ~/.agents/skills/multi-axis-code-review/review_launch.py --ticket <n> [--ticket <m>] [--review-model pro|inherit]
    ```
 
    It runs the usage gate, fetches and captures the diff, reads every ticket
    named with its comments (the render of `implement/SKILL.md` § The brief),
-   renders the three briefs and prints the three `Agent` prompts, each passed
-   unedited. Do none of those steps by hand. Exit 20 is a capped axis: spawn
-   none and stop the lane as `multi-axis-code-review/SKILL.md` § 4 says. Exit 1
-   names what failed: fix it and run it again.
+   renders the three briefs and prints the three reviewer calls, each passed
+   unedited. On `agy` (`ANTIGRAVITY_AGENT` set, or `--backend agy`), pass
+   `--review-model` from the worker brief (`pro` or `inherit`; omitted
+   refuses): `review_launch.py` runs `implement/gemini-usage-gate.py --percent`
+   instead of `claude-usage-gate.py` (refusing on capped or `unknown`,
+   honouring `claude-usage-gate-lift`) and prints three parallel
+   `invoke_subagent` calls (`TypeName: "diff-reviewer"`, `Model: <tier>`).
+   Launch all three in parallel; `flow/agy/agents/diff-reviewer.md` and
+   `implement/fix-check.sh` stay strict with no bypass. Do none of those steps
+   by hand. Exit 20 is a capped axis: spawn none and stop the lane as
+   `multi-axis-code-review/SKILL.md` § 4 says. Exit 1 names what failed: fix it
+   and run it again.
 
    Pass every ruled or other-ticket item as `--ruling "<text>"`
    (`multi-axis-code-review/SKILL.md` § 4's Settled decisions). A choice you
@@ -98,7 +106,8 @@ round follows steps 2–3 below keyed on the spec number:
    job-run --name seam-<n> -- python3 ~/.agents/skills/implement/revalidate.py --cores <k> [--run <run-id> --clump <n>]
    ```
 
-   with `run_in_background: true`. Keep `job-run` on the line yourself: the
+   with `run_in_background: true` (on `agy`, `run_command` with
+   `WaitMsBeforeAsync: 500`). Keep `job-run` on the line yourself: the
    script does not start it. It fetches, merges `origin/<default>` (a merge, not
    a rebase: a rebase rewrites the shas the `fixed` dispositions name), and
    runs what `selector_check.py command` prints: the repo's per-change command,

@@ -32,10 +32,13 @@ runs the seam, `slice.md` § A slice) carries neither.
 of a spec run's controller for a slice, or of the session that typed
 `/implement <n>` for a plain ticket or a clump, and your workspace is the
 worktree you started in, on the branch the brief's first step switches
-to). Resolve nothing and send nothing: no `resolve-controller`, no `SendMessage`, no job notice. To ask, end
-your turn with the question as your final message; the controller resumes you
-with the answer. When the work is done your final message is the "PR up" block
-(`pr.md` § The PR). The brief carries `--run <run-id>`, so before your suite
+to). Resolve nothing and send nothing: no `resolve-controller`, no `SendMessage`, no job notice. To ask, end your turn with the question as your final message; the
+controller resumes you with the answer. When the work is done your final
+message is the "PR up" block (`pr.md` § The PR). On `agy` (`invoke_subagent`
+with `TypeName: "self"`, `Workspace: "share"`, `Model: <tier>`), also call
+`send_message` with `Recipient` set to the caller's `conversationId` for every
+question and for the final `"PR up"` block before ending your turn — text
+outside `send_message` is not delivered to the caller. The brief carries `--run <run-id>`, so before your suite
 run you
 declare it under that run with `runfile.py job`
 (`implement/SKILL.md` § Control), and `--done` after
@@ -47,7 +50,8 @@ reviewer or other nested subagent the worker started reports to the spawner,
 not the worker, when it stopped once with a background shell of its own still
 live (`docs/research/2026-12-16-nested-agent-report-routing.md`). A report
 from an agent you did not start yourself that names a worker's ticket is that
-worker's: `SendMessage` it whole to the worker's agent id matching that ticket
+worker's: `SendMessage` it whole to the worker's agent id matching that ticket (on
+`agy`, `send_message` with `Recipient: <conversationId>`)
 (`python3 ~/.agents/skills/implement-spec/runfile.py resume` lists every
 unsettled worker with its tickets and agent id; for one run, `runfile.py show
 <run-id>` lists only that run's). When the subagent worker itself gets that

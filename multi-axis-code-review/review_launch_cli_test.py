@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "implement"))
+import gemini_usage_fixtures
 from one_call_testlib import sh, world  # noqa: F401
 
 SCRIPT = Path(__file__).resolve().parent / "review_launch.py"
@@ -114,3 +115,112 @@ def test_an_unresolved_test_command_is_said(world):
     got = launch(world)
     assert got.returncode == 0, got.stdout + got.stderr
     assert "test      no command in the correctness brief:" in got.stdout
+
+
+def gemini_usage(world, percent=10, token="refresh-token"):
+    gemini_usage_fixtures.install_agy(world.bindir)
+    if token is not None:
+        gemini_usage_fixtures.write_agy_token(world.tmp, token)
+    return {
+        "FAKE_AGY": json.dumps(
+            gemini_usage_fixtures.reply(gemini_usage_fixtures.buckets(weekly=percent))
+        )
+    }
+
+
+def test_agy_backend_runs_gemini_gate_ignores_claude_cap_and_prints_invoke_subagent(
+    world,
+):
+    usage(world, 99)
+    env = gemini_usage(world, percent=15)
+    got = world.run(
+        SCRIPT, "--ticket", "7", "--backend", "agy", "--review-model", "pro", **env
+    )
+    assert got.returncode == 0, got.stdout + got.stderr
+    assert "gemini usage 15% ok" in got.stdout
+    assert "claude usage" not in got.stdout
+    assert "invoke_subagent" in got.stdout
+    assert "diff-reviewer" in got.stdout
+    assert "Model: pro" in got.stdout
+    assert len(briefs(got)) == 3
+
+    got_env = world.run(
+        SCRIPT,
+        "--ticket",
+        "7",
+        "--review-model",
+        "inherit",
+        ANTIGRAVITY_AGENT="1",
+        **env,
+    )
+    assert got_env.returncode == 0, got_env.stdout + got_env.stderr
+    assert "Model: inherit" in got_env.stdout
+    assert len(briefs(got_env)) == 3
+
+
+def test_agy_backend_refuses_without_review_model(world):
+    env = gemini_usage(world, percent=10)
+    for flags, extra_env in (
+        (["--backend", "agy"], env),
+        ([], env | {"ANTIGRAVITY_AGENT": "1"}),
+    ):
+        got = world.run(SCRIPT, "--ticket", "7", *flags, **extra_env)
+        assert got.returncode == 2, got.stdout + got.stderr
+        assert "--review-model" in got.stderr
+        assert "prompt:" not in got.stdout
+
+
+def test_agy_capped_usage_refuses_unless_unexpired_lift_is_present(world):
+    env = gemini_usage(world, percent=95)
+    got = world.run(
+        SCRIPT, "--ticket", "7", "--backend", "agy", "--review-model", "pro", **env
+    )
+    assert got.returncode == 20, got.stdout + got.stderr
+    assert "spawn     none" in got.stdout and "prompt:" not in got.stdout
+    assert not world.state.exists() or world.gh_calls("issue") == []
+
+    lift = world.tmp / ".cache/agent-skills/claude-usage-gate-lift"
+    lift.parent.mkdir(parents=True, exist_ok=True)
+    lift.write_text(f"{time.time() - 60}\n")
+    expired = world.run(
+        SCRIPT, "--ticket", "7", "--backend", "agy", "--review-model", "pro", **env
+    )
+    assert expired.returncode == 20, expired.stdout + expired.stderr
+    assert "prompt:" not in expired.stdout
+
+    lift.write_text(f"{time.time() + 3600}\n")
+    lifted = world.run(
+        SCRIPT, "--ticket", "7", "--backend", "agy", "--review-model", "pro", **env
+    )
+    assert lifted.returncode == 0, lifted.stdout + lifted.stderr
+    assert "gate lifted until" in lifted.stdout
+    assert len(briefs(lifted)) == 3
+
+
+def test_agy_unknown_usage_refuses_even_under_unexpired_lift(world):
+    lift = world.tmp / ".cache/agent-skills/claude-usage-gate-lift"
+    lift.parent.mkdir(parents=True, exist_ok=True)
+    lift.write_text(f"{time.time() + 3600}\n")
+    env = gemini_usage(world, token=None)
+    got = world.run(
+        SCRIPT, "--ticket", "7", "--backend", "agy", "--review-model", "pro", **env
+    )
+    assert got.returncode == 1, got.stdout + got.stderr
+    assert "unknown" in got.stderr.lower()
+    assert "prompt:" not in got.stdout
+    assert not world.state.exists() or world.gh_calls("issue") == []
+
+
+def test_explicit_backend_claude_overrides_antigravity_agent(world):
+    usage(world, 10)
+    got = world.run(
+        SCRIPT,
+        "--ticket",
+        "7",
+        "--backend",
+        "claude",
+        ANTIGRAVITY_AGENT="1",
+    )
+    assert got.returncode == 0, got.stdout + got.stderr
+    assert "claude usage 10% ok" in got.stdout
+    assert "Agent" in got.stdout and "invoke_subagent" not in got.stdout

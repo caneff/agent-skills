@@ -6,8 +6,9 @@ description: "Implement a piece of work based on a spec or set of tickets."
 Two front doors, and `git branch --show-current` picks which one you came in
 by — read against the repo's default branch, which is
 `git symbolic-ref --short refs/remotes/origin/HEAD` and not assumed to be
-`main`. Inside a workspace — its own branch under `.claude/worktrees/` — you
-are the **worker**: skip to § The brief. On the default branch you are the
+`main`. Inside a workspace — a linked worktree under `.claude/worktrees/` or
+`~/.gemini/antigravity-cli/worktrees/`, or already on an `implement-<n>` branch —
+you are the **worker**: skip to § The brief. On the default branch you are the
 **dispatcher**: read
 [`references/dispatch.md`](references/dispatch.md) § Dispatch: that is your
 whole run. On a detached HEAD you are at
@@ -17,7 +18,9 @@ neither door: say so and stop.
 
 The worker starts with `/implement <n> [<n>...] --tier light|heavy
 --controller "<name>" [--run <run-id>]`, plus `--chris-merges` on a
-`ready-for-human` ticket. `--run <run-id>` means a spec run dispatched you and its
+`ready-for-human` ticket. On `agy`, the brief also carries `--review-model
+pro|inherit` (for heavy plain/clump review waves) and `-- First step, before
+anything else: git switch -c implement-<n> origin/<from>`. `--run <run-id>` means a spec run dispatched you and its
 run file is under you, where § Control's job record goes; its absence means
 none is.
 Every ticket named is `in-progress` and assigned to you already (a
@@ -103,7 +106,9 @@ the task that never reaches an opener.
   signed with it, and the only fix is a gated history rewrite.
 - **A file whose contents become public lives under your own workspace's
   `.scratch/`.** That is any file you author and then hand to a command —
-  never `/tmp`, never a shared scratchpad path. One exception lives in the
+  never `/tmp`, never a shared scratchpad path (when a brief also names a
+  session `<scratchpad>/<n>/`, keep session-scratchpad files under that
+  ticket-named subdirectory). One exception lives in the
   review cache, `~/.cache/agent-reviews/<repo>/`, under a ticket-named file:
   the PR body, `pr-body-<n>.md` (`references/pr.md` § The PR), which must
   outlive the
