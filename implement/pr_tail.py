@@ -78,6 +78,13 @@ class Tail:
         self.body = args.body_file or str(
             review_cache.cache_dir_for(".") / f"pr-body-{min(args.ticket)}.md"
         )
+        self.wt = Path(
+            shellcmd.git(["rev-parse", "--show-toplevel"]).stdout.strip()
+        ).resolve()
+        common = shellcmd.git(
+            ["rev-parse", "--path-format=absolute", "--git-common-dir"]
+        ).stdout.strip()
+        self.primary = Path(common).parent.resolve()
         self.pr = None
 
     def preflight(self):
@@ -203,12 +210,8 @@ class Tail:
         )
 
     def cleanup(self):
-        common = shellcmd.git(
-            ["rev-parse", "--path-format=absolute", "--git-common-dir"]
-        ).stdout.strip()
-        primary = str(Path(common).parent)
         status, out, err = script(
-            ["merge-cleanup", "--repo", primary, self.branch, "--dry-run"]
+            ["merge-cleanup", "--repo", str(self.primary), self.branch, "--dry-run"]
         )
         blockers = [
             ln
@@ -228,44 +231,37 @@ class Tail:
     def record_pr_up(self):
         """Record `pr_up` on any active unsettled clump for this worktree or
         branch so cleanup never relies on Stop-hook prose scraping (#3011)."""
-        if not self.pr:
-            return
         pr_num = int(self.pr)
-        wt = Path(
-            shellcmd.git(["rev-parse", "--show-toplevel"]).stdout.strip()
-        ).resolve()
-        common = shellcmd.git(
-            ["rev-parse", "--path-format=absolute", "--git-common-dir"]
-        ).stdout.strip()
-        primary = Path(common).parent.resolve()
         root = runfile.env_root()
+        recorded = []
         for _, run, error in runfile.run_files(root):
             if error is not None:
-                continue
+                raise error
             repo_raw = run.get("repo")
             repo_resolved = Path(repo_raw).resolve() if repo_raw else None
             for clump in run["clumps"]:
                 if runfile.settled(clump):
                     continue
-                ws_match = Path(clump["workspace"]).resolve() == wt
+                ws_match = Path(clump["workspace"]).resolve() == self.wt
                 branch_match = (
-                    repo_resolved == primary
+                    repo_resolved == self.primary
                     and self.branch == f"implement-{clump['tickets'][0]}"
                 )
-                if (ws_match or branch_match) and clump.get("pr_up") != pr_num:
-                    runfile.pr_up(run["run_id"], clump["tickets"][0], pr_num, root)
+                if ws_match or branch_match:
+                    if clump.get("pr_up") != pr_num:
+                        runfile.pr_up(run["run_id"], clump["tickets"][0], pr_num, root)
+                    recorded.append(f"{run['run_id']} #{clump['tickets'][0]}")
+        if recorded:
+            say("pr-up", f"pass: PR #{pr_num} in {', '.join(recorded)}")
+        else:
+            say("pr-up", "pass: no active unsettled clump")
 
 
 def check_door(body, body_path):
     """Require at least one bare `Door: two-way` or `Door: one-way:` line
     (matching `pr_settle.door_refusal`'s grammar) and reject any invalid or
     conflicting `Door:` lines."""
-    text = re.sub(r"<!--.*?(-->|\Z)", "", body or "", flags=re.DOTALL)
-    values = [
-        m.group(1)
-        for _, ln in pr_settle.visible(text.splitlines())
-        if (m := pr_settle.DOOR_LINE.match(ln))
-    ]
+    values = pr_settle.door_values(body)
     if not values:
         raise StepError(
             f"{body_path} has no bare `Door: two-way` or `Door: one-way:` line"
@@ -300,7 +296,17 @@ def closing_numbers(listed, slug):
     return numbers
 
 
-STEPS = ("preflight", "stale", "gate", "push", "pr", "settle", "closes", "cleanup")
+STEPS = (
+    "preflight",
+    "stale",
+    "gate",
+    "push",
+    "pr",
+    "settle",
+    "closes",
+    "cleanup",
+    "pr-up",
+)
 
 
 def run_tail(args):
@@ -311,8 +317,14 @@ def run_tail(args):
                 tail = Tail(args)
                 tail.preflight()
             else:
-                getattr(tail, "open_pr" if step == "pr" else step)()
-        tail.record_pr_up()
+                method = (
+                    "open_pr"
+                    if step == "pr"
+                    else "record_pr_up"
+                    if step == "pr-up"
+                    else step
+                )
+                getattr(tail, method)()
     except (
         StepError,
         LoopError,

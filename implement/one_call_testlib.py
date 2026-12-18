@@ -148,7 +148,8 @@ class World:
 
     def run(self, script, *args, **env):
         self.state.write_text(json.dumps(self.gh))
-        base_env = {k: v for k, v in os.environ.items() if k != "ANTIGRAVITY_AGENT"}
+        scrub = {"ANTIGRAVITY_AGENT", "SPEC_RUN_CACHE_DIR"}
+        base_env = {k: v for k, v in os.environ.items() if k not in scrub}
         return subprocess.run(
             [sys.executable, str(script), *args],
             capture_output=True,

@@ -5,12 +5,17 @@ capture and the three briefs, ending in the three `Agent` prompts."""
 
 import json
 import re
+import subprocess
 import sys
 import time
 from pathlib import Path
 
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "implement"))
 import gemini_usage_fixtures
+import review_launch
 from one_call_testlib import sh, world  # noqa: F401
 
 SCRIPT = Path(__file__).resolve().parent / "review_launch.py"
@@ -224,3 +229,27 @@ def test_explicit_backend_claude_overrides_antigravity_agent(world):
     assert got.returncode == 0, got.stdout + got.stderr
     assert "claude usage 10% ok" in got.stdout
     assert "Agent" in got.stdout and "invoke_subagent" not in got.stdout
+
+
+@pytest.mark.parametrize(
+    ("returncode", "stdout", "stderr"),
+    [
+        (30, "10 1790000000\n", "failed\n"),
+        (0, "nan 1790000000\n", ""),
+        (0, "inf 1790000000\n", ""),
+        (0, "-1 1790000000\n", ""),
+        (0, "10 -1\n", ""),
+        (0, "10\n", ""),
+    ],
+)
+def test_agy_usage_gate_refuses_nonzero_exit_and_malformed_exit_zero_readings(
+    monkeypatch, returncode, stdout, stderr
+):
+    def fake_run(argv, **kw):
+        return subprocess.CompletedProcess(
+            argv, returncode, stdout=stdout, stderr=stderr
+        )
+
+    monkeypatch.setattr(review_launch.shellcmd, "run", fake_run)
+    with pytest.raises(review_launch.LaunchError):
+        review_launch.usage_gate("agy")

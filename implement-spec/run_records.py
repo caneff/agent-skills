@@ -172,11 +172,14 @@ def clump(
     subagent_branch=None,
 ):
     """Register a clump under its lowest ticket: its ticket list, its
-    workspace, and the **herdr agent name** its worker answers to. A session
-    name does not survive a restart; the herdr agent name does. A subagent
-    worker is named by its agent id and registered with its own worktree,
-    which is what records its kind (`worker_kind`); another agent's worktree
-    is refused, since it would read as a pane herdr has lost.
+    workspace, and the worker's **herdr agent name** (or subagent id). A
+    session name does not survive a restart; the herdr agent name does. On
+    `claude` (default), a subagent worker is named by its agent id and
+    registered with its own worktree, which is what records its kind
+    (`worker_kind`); another agent's worktree is refused, since it would read
+    as a pane herdr has lost. On `agy`, `kind` is always `subagent` and
+    `subagent_branch` records the initial `subagent-*` branch name for
+    `merge-cleanup`.
 
     Registering the same lowest ticket again moves the workspace and the agent
     and keeps the landing sha — a clump redispatched after a park is the same

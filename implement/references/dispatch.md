@@ -55,10 +55,12 @@ order:
      `run_in_background: true`, passing the model the prep's first line names
      and the prompt verbatim. Its first step creates branch `implement-<n>`.
    - **`agy`:** Call `invoke_subagent` with `TypeName: "self"`,
-     `Workspace: "share"`, `Model: <tier>` (from `prepared ...`), a distinct
-     `Role` (e.g., `Worker <n>`), and `Prompt` set to the `worker prompt:` line
-     verbatim (which carries `--review-model pro|inherit` for heavy runs). Its
-     first step switches from its initial `subagent-*` branch to `implement-<n>`.
+     `Workspace: "share"`, `Model: <model>` (matching the model named in
+     `prepared ...`, e.g. `flash`, `pro`, or `inherit`), a distinct `Role`
+     (e.g., `Worker <n>`), and `Prompt` set to the `worker prompt:` line
+     verbatim (which carries `review_launch.py --review-model pro|inherit` for
+     non-slice `agy` runs). Its first step switches from its initial
+     `subagent-*` branch to `implement-<n>`.
 4. **Register.**
    - **Claude:** Read the new worktree off `git worktree list`
      (`.claude/worktrees/agent-<agent id>`), then `runfile.py clump <run-id>

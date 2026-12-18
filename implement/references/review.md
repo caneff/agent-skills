@@ -36,7 +36,7 @@ round follows steps 2–3 below keyed on the spec number:
    refuses): `review_launch.py` runs `implement/gemini-usage-gate.py --percent`
    instead of `claude-usage-gate.py` (refusing on capped or `unknown`,
    honouring `claude-usage-gate-lift`) and prints three parallel
-   `invoke_subagent` calls (`TypeName: "diff-reviewer"`, `Model: <tier>`).
+   `invoke_subagent` calls (`TypeName: "diff-reviewer"`, `Model: <model>`).
    Launch all three in parallel; `flow/agy/agents/diff-reviewer.md` and
    `implement/fix-check.sh` stay strict with no bypass. Do none of those steps
    by hand. Exit 20 is a capped axis: spawn none and stop the lane as

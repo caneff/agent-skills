@@ -300,7 +300,26 @@ def test_an_agy_subagent_clump_records_backend_kind_and_branch_and_legacy_loads_
     agy_ws.mkdir(parents=True)
     life.cli("start", agy_run, "--repo", str(life.repo))
 
-    # --backend agy refuses without --subagent-branch, with bad branch, or without --workspace.
+    # Even if a Claude agent-<conv_id> worktree exists on disk, --backend agy
+    # must refuse omitting --workspace rather than falling back to agent_tree().
+    claude_shadow = life.repo / ".claude" / "worktrees" / f"agent-{conv_id}"
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(life.repo),
+            "worktree",
+            "add",
+            "-q",
+            "--detach",
+            str(claude_shadow),
+        ],
+        check=True,
+        capture_output=True,
+        env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        | fixture_identity.env(),
+    )
+
     for bad_args, want in (
         (("--workspace", str(agy_ws)), "--subagent-branch"),
         (
@@ -315,7 +334,7 @@ def test_an_agy_subagent_clump_records_backend_kind_and_branch_and_legacy_loads_
             ("--workspace", str(agy_ws), "--subagent-branch", "subagent-bad branch"),
             "subagent_branch",
         ),
-        (("--subagent-branch", branch), "--workspace"),
+        (("--subagent-branch", branch), "--backend agy requires --workspace"),
     ):
         refused = life.cli(
             "clump",
@@ -332,7 +351,6 @@ def test_an_agy_subagent_clump_records_backend_kind_and_branch_and_legacy_loads_
         assert want in refused, (bad_args, refused)
     assert runfile.load(agy_run, runfile.env_root())["clumps"] == []
 
-    # --backend claude refuses --subagent-branch.
     claude_refused = life.cli(
         "clump",
         agy_run,

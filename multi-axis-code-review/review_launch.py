@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""`review_launch.py --ticket <n> [--ticket <m>...]`: everything before a
-review wave's `Agent` calls, in one call (#2866).
+"""`review_launch.py --ticket <n> [--ticket <m>...] [--backend claude|agy] [--review-model pro|inherit]`:
+everything before a review wave's subagent calls, in one call (#2866).
 
-In order: the usage gate (`claude-usage-gate.py`), the ticket read with its
+In order: the usage gate (`claude-usage-gate.py` on `claude`,
+`implement/gemini-usage-gate.py --percent` on `agy`), the ticket read with its
 comments (the jq program of `implement/SKILL.md` § The brief, run from there),
 the diff capture (the blocks of `references/capture.md`, run from there) and
-`render-brief.py` for each axis. It prints the prompt each `Agent` call takes,
-unedited.
+`render-brief.py` for each axis. It prints the prompt each `Agent` call (or
+`invoke_subagent` call on `agy`, using `--review-model`) takes, unedited.
 
 The base is `origin/<default>`, or `origin/spec-<p>` when the branch records
 one. Exit 0: spawn all three. Exit 20: the usage gate says capped, nothing was
@@ -88,17 +89,7 @@ def usage_gate(backend):
     if not math.isfinite(pct) or pct < 0 or reset < 0:
         raise LaunchError(f"gemini usage gate gave an unreadable reading: {out!r}")
     gate = load_claude_gate()
-    now = time.time()
-    when = time.strftime("%Y-%m-%d %H:%M", time.localtime(reset))
-    word = "resets" if reset > now else "reset"
-    if pct >= gate.BLOCK_PERCENT:
-        line = f"gemini usage {pct:g}% at or above {gate.BLOCK_PERCENT}%, {word} {when}"
-        until = gate.lifted_until(now)
-        if until is not None:
-            stamp = time.strftime("%Y-%m-%d %H:%M", time.localtime(until))
-            return 0, f"{line}; gate lifted until {stamp}"
-        return CAPPED, line
-    return 0, f"gemini usage {pct:g}% ok, {word} {when}"
+    return gate.format_verdict("gemini usage", pct, reset, time.time())
 
 
 def base_ref(worktree):

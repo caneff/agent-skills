@@ -31,7 +31,17 @@ def verdicts(got):
 def test_every_step_prints_a_pass_and_the_pr_is_created_from_the_body(world):
     got = tail(world)
     assert got.returncode == 0, got.stdout + got.stderr
-    steps = ["preflight", "stale", "gate", "push", "pr", "settle", "closes", "cleanup"]
+    steps = [
+        "preflight",
+        "stale",
+        "gate",
+        "push",
+        "pr",
+        "settle",
+        "closes",
+        "cleanup",
+        "pr-up",
+    ]
     assert verdicts(got) == steps
     assert "FAIL" not in got.stdout
     assert world.remote_has("work")
@@ -202,12 +212,11 @@ def test_exit_0_records_pr_up_on_the_active_unsettled_clump_and_not_on_failure(w
         backend="agy",
         subagent_branch="subagent-Worker-7-self-abcd",
     )
-    # A settled clump for the same ticket in an older run is untouched.
+    # A settled clump matching the exact workspace is untouched.
     runfile.start("old-7", repo=str(world.repo), root=cache)
-    runfile.clump("old-7", [7], "/tmp/gone-7", "old-agent", root=cache)
+    runfile.clump("old-7", [7], str(world.repo), "old-agent", root=cache)
     runfile.land("old-7", 7, world.head, root=cache)
 
-    # A failing run leaves pr_up unset.
     (world.repo / "stray.txt").write_text("x")
     bad = tail(world)
     assert bad.returncode == 1
@@ -218,6 +227,17 @@ def test_exit_0_records_pr_up_on_the_active_unsettled_clump_and_not_on_failure(w
     assert got.returncode == 0, got.stdout + got.stderr
     assert runfile.load("plain-7", root=cache)["clumps"][0]["pr_up"] == 9
     assert runfile.load("old-7", root=cache)["clumps"][0]["pr_up"] is None
+
+
+def test_corrupt_run_file_fails_under_pr_up_step(world):
+    cache = Path(world.tmp / ".cache" / "spec-run")
+    cache.mkdir(parents=True, exist_ok=True)
+    (cache / "broken.json").write_text("{not json")
+    got = tail(world)
+    assert got.returncode == 1
+    assert "cleanup   pass:" in got.stdout
+    assert "pr-up     FAIL:" in got.stdout
+    assert "cleanup   FAIL:" not in got.stdout
 
 
 def test_exit_0_records_pr_up_by_branch_when_worktree_matches_implement_branch(world):

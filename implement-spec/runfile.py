@@ -355,7 +355,7 @@ def main(argv):
     reg.add_argument("--tickets", required=True, help="e.g. 901,902")
     reg.add_argument(
         "--workspace",
-        help="omitted for a subagent: <target repo>/.claude/worktrees/agent-<id>",
+        help="omitted for a Claude subagent: <target repo>/.claude/worktrees/agent-<id>; required for --backend agy",
     )
     reg.add_argument(
         "--agent",
