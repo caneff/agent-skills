@@ -9,14 +9,15 @@ const LOCKED_TOOLS: [(&str, &str, &str, &[&str]); 2] =
     [("uv.lock", ".venv", "uv", &["sync", "--locked"]), ("package-lock.json", "node_modules", "npm", &["ci"])];
 
 impl Cleanup {
-    /// Other workspaces under <repo>/.claude/worktrees the guard would clear,
-    /// no commits ahead of the default branch and nothing on disk git does
-    /// not hold (ignored files and caches included — .scratch evidence is
-    /// work too; an ignored directory with no file beneath it is not, so a
-    /// sibling holding only one is listed here):
-    /// listed for the owner, never removed. A folder there that git no
-    /// longer tracks as a worktree is listed too, marked. This run's removal
-    /// targets are not "other".
+    /// Other workspaces under `<repo>/.claude/worktrees` (and `agy` worktrees
+    /// under `~/.gemini/antigravity-cli/worktrees` registered for this repo)
+    /// that the guard would clear, no commits ahead of the default branch and
+    /// nothing on disk git does not hold (ignored files and caches included —
+    /// .scratch evidence is work too; an ignored directory with no file beneath
+    /// it is not, so a sibling holding only one is listed here):
+    /// listed for the owner, never removed. A folder under `.claude/worktrees`
+    /// that git no longer tracks as a worktree is listed too, marked. This run's
+    /// removal targets are not "other".
     fn stale_worktrees(&self, repo: &str, listing: &Worktrees) -> Vec<String> {
         let primary = listing.primary();
         let default = default_branch(Path::new(repo));

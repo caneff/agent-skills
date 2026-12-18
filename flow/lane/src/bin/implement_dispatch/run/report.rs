@@ -44,9 +44,9 @@ pub(super) fn subagent(dispatch: &Dispatch, claim: &Claim) -> Result<(), ExitCod
     }
     safe_println!("worker prompt:");
     let scratch = scratch_note(&ns[0]);
-    let review_note = match backend {
-        Backend::Agy => review_model_note(if model == "inherit" { "inherit" } else { "pro" }),
-        Backend::Claude => String::new(),
+    let review_note = match (backend, base) {
+        (Backend::Agy, Base::Slice { .. }) | (Backend::Claude, _) => String::new(),
+        (Backend::Agy, _) => review_model_note(if model == "inherit" { "inherit" } else { "pro" }),
     };
     safe_println!("{brief}{scratch}{review_note} -- First step, before anything else: git switch -c {branch} origin/{from}");
     Ok(())

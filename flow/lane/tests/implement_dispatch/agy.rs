@@ -28,6 +28,22 @@ fn agy_backend_refuses_spec_mode_with_or_without_subagent_and_claims_nothing() {
 }
 
 #[test]
+fn agy_backend_is_refused_with_branch_only_and_await_slot() {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+    let r = repo.to_str().unwrap();
+    for (args, want) in [
+        (vec!["--repo", r, "--spec", "395", "--branch-only", "--backend", "agy"], "--branch-only takes only"),
+        (vec!["--repo", r, "--await-slot", "--backend", "agy"], "--await-slot takes only"),
+    ] {
+        let out = f.dispatch(&args, &default_scenario());
+        assert!(!out.status.success(), "{args:?}: {}", out_text(&out));
+        assert!(out_text(&out).contains(want), "{args:?}: {}", out_text(&out));
+    }
+}
+
+#[test]
 fn unknown_backend_is_refused_claiming_nothing() {
     let f = Fixture::new();
     f.reset_home(true);
@@ -109,10 +125,49 @@ fn agy_subagent_defaults_to_flash_claims_ticket_creates_nothing_and_sets_review_
     assert!(prompt.contains("review_launch.py --review-model pro"), "{prompt}");
     assert!(prompt.contains("git switch -c implement-395 origin/main"), "{prompt}");
     assert!(!repo.join(".claude/worktrees/implement-395").exists());
+    assert!(
+        !std::fs::read_to_string(repo.join(".git/info/exclude")).unwrap_or_default().contains(".claude/worktrees"),
+        "agy touched .git/info/exclude"
+    );
     assert_eq!(git_out(&repo, &["rev-parse", "--verify", "-q", "refs/heads/implement-395"]), "");
     for banned in ["herdr worktree", "herdr pane", "herdr agent start", "herdr agent prompt"] {
         assert!(!f.calls().contains(banned), "{banned}: {}", f.calls());
     }
+}
+
+#[test]
+fn agy_subagent_skips_claude_worktree_exclude_even_with_gitignore_negation() {
+    let f = Fixture::new();
+    f.reset_home(true);
+    setup_gemini_gates(&f, 0, "12.5 1790000000\n", "");
+    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+    std::fs::write(repo.join(".gitignore"), "!.claude/worktrees/\n").unwrap();
+    seed_run_file(&f, None, "run-1");
+    let out = f.dispatch(
+        &["--repo", repo.to_str().unwrap(), "--backend", "agy", "--subagent", "--run", "run-1", "395"],
+        &default_scenario(),
+    );
+    assert!(out.status.success(), "{}", out_text(&out));
+    assert!(!std::fs::read_to_string(repo.join(".git/info/exclude")).unwrap_or_default().contains(".claude/worktrees"));
+}
+
+#[test]
+fn agy_subagent_slice_omits_review_model_note() {
+    let f = Fixture::new();
+    f.reset_home(true);
+    setup_gemini_gates(&f, 0, "12.5 1790000000\n", "");
+    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+    push_integration_branch(&repo, "spec-500");
+    seed_run_file(&f, None, "run-1");
+    let scenario = with(&default_scenario(), &[("GH_PARENT_395", "500")]);
+    let out = f.dispatch(
+        &["--repo", repo.to_str().unwrap(), "--backend", "agy", "--subagent", "--run", "run-1", "395"],
+        &scenario,
+    );
+    assert!(out.status.success(), "{}", out_text(&out));
+    let prompt = printed_prompt(&out);
+    assert!(prompt.contains("Slice of spec #500"), "{prompt}");
+    assert!(!prompt.contains("--review-model"), "{prompt}");
 }
 
 #[test]
@@ -159,6 +214,30 @@ fn explicit_backend_claude_overrides_antigravity_agent_env() {
     assert!(!printed_prompt(&out).contains("--review-model"), "{}", out_text(&out));
 }
 
+fn dispatch_with_quota(
+    exit_code: i32,
+    stdout: &str,
+    stderr: &str,
+    lift_offset_secs: Option<i64>,
+) -> (Fixture, std::path::PathBuf, std::process::Output) {
+    let f = Fixture::new();
+    f.reset_home(true);
+    setup_gemini_gates(&f, exit_code, stdout, stderr);
+    if let Some(offset) = lift_offset_secs {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
+        let dir = f.home().join(".cache/agent-skills");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("claude-usage-gate-lift"), format!("{}\n", now + offset)).unwrap();
+    }
+    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+    seed_run_file(&f, None, "run-1");
+    let out = f.dispatch(
+        &["--repo", repo.to_str().unwrap(), "--backend", "agy", "--subagent", "--run", "run-1", "395"],
+        &default_scenario(),
+    );
+    (f, repo, out)
+}
+
 #[test]
 fn agy_quota_gate_refuses_at_or_above_block_percent_and_on_unknown_claiming_nothing() {
     for (exit_code, stdout, stderr, want) in [
@@ -166,79 +245,24 @@ fn agy_quota_gate_refuses_at_or_above_block_percent_and_on_unknown_claiming_noth
         (0, "99.5 1790000000\n", "", "99.5%"),
         (30, "unknown\n", "gemini usage unknown: no token\n", "unknown"),
     ] {
-        let f = Fixture::new();
-        f.reset_home(true);
-        setup_gemini_gates(&f, exit_code, stdout, stderr);
-        let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
-        seed_run_file(&f, None, "run-1");
-        let out = f.dispatch(
-            &["--repo", repo.to_str().unwrap(), "--backend", "agy", "--subagent", "--run", "run-1", "395"],
-            &default_scenario(),
-        );
+        let (f, repo, out) = dispatch_with_quota(exit_code, stdout, stderr, None);
         assert!(refused(&out, &f.calls(), &repo, "395", want), "{stdout:?}: {}", out_text(&out));
         assert!(f.calls().contains("gemini-usage-gate.py --percent"), "gate not invoked: {}", f.calls());
     }
 
-    let (_f, _repo, ok_out) = agy_subagent(&["395"], &[]);
-    // 94.9 < BLOCK_PERCENT (95) proceeds.
-    let f2 = Fixture::new();
-    f2.reset_home(true);
-    setup_gemini_gates(&f2, 0, "94.9 1790000000\n", "");
-    let repo2 = f2.mkfixture("sudokumaker-custom-constraints", "main");
-    seed_run_file(&f2, None, "run-1");
-    let out2 = f2.dispatch(
-        &["--repo", repo2.to_str().unwrap(), "--backend", "agy", "--subagent", "--run", "run-1", "395"],
-        &default_scenario(),
-    );
-    assert!(ok_out.status.success() && out2.status.success(), "{}", out_text(&out2));
+    let (_f, _repo, ok_out) = dispatch_with_quota(0, "94.9 1790000000\n", "", None);
+    assert!(ok_out.status.success(), "{}", out_text(&ok_out));
 }
 
 #[test]
 fn agy_quota_gate_honours_unexpired_lift_for_capped_but_never_for_unknown() {
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
-    let write_lift = |f: &Fixture, ts: u64| {
-        let dir = f.home().join(".cache/agent-skills");
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("claude-usage-gate-lift"), format!("{ts}\n")).unwrap();
-    };
+    let (_f, _repo, ok_lift) = dispatch_with_quota(0, "98 1790000000\n", "", Some(3600));
+    assert!(ok_lift.status.success(), "{}", out_text(&ok_lift));
 
-    // Unexpired lift lets >= BLOCK_PERCENT proceed.
-    let f = Fixture::new();
-    f.reset_home(true);
-    setup_gemini_gates(&f, 0, "98 1790000000\n", "");
-    write_lift(&f, now + 3600);
-    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
-    seed_run_file(&f, None, "run-1");
-    let out = f.dispatch(
-        &["--repo", repo.to_str().unwrap(), "--backend", "agy", "--subagent", "--run", "run-1", "395"],
-        &default_scenario(),
-    );
-    assert!(out.status.success(), "{}", out_text(&out));
-
-    // Unexpired lift never turns unknown into proceed.
-    let f_unk = Fixture::new();
-    f_unk.reset_home(true);
-    setup_gemini_gates(&f_unk, 30, "unknown\n", "gemini usage unknown: no reading\n");
-    write_lift(&f_unk, now + 3600);
-    let repo_unk = f_unk.mkfixture("sudokumaker-custom-constraints", "main");
-    seed_run_file(&f_unk, None, "run-1");
-    let out_unk = f_unk.dispatch(
-        &["--repo", repo_unk.to_str().unwrap(), "--backend", "agy", "--subagent", "--run", "run-1", "395"],
-        &default_scenario(),
-    );
+    let (f_unk, repo_unk, out_unk) = dispatch_with_quota(30, "unknown\n", "gemini usage unknown: no reading\n", Some(3600));
     assert!(refused(&out_unk, &f_unk.calls(), &repo_unk, "395", "unknown"), "{}", out_text(&out_unk));
 
-    // Expired lift still refuses >= BLOCK_PERCENT.
-    let f_exp = Fixture::new();
-    f_exp.reset_home(true);
-    setup_gemini_gates(&f_exp, 0, "95 1790000000\n", "");
-    write_lift(&f_exp, now - 60);
-    let repo_exp = f_exp.mkfixture("sudokumaker-custom-constraints", "main");
-    seed_run_file(&f_exp, None, "run-1");
-    let out_exp = f_exp.dispatch(
-        &["--repo", repo_exp.to_str().unwrap(), "--backend", "agy", "--subagent", "--run", "run-1", "395"],
-        &default_scenario(),
-    );
+    let (f_exp, repo_exp, out_exp) = dispatch_with_quota(0, "95 1790000000\n", "", Some(-60));
     assert!(refused(&out_exp, &f_exp.calls(), &repo_exp, "395", "95%"), "{}", out_text(&out_exp));
 }
 
@@ -257,18 +281,25 @@ fn claude_backend_does_not_run_gemini_usage_gate() {
     assert!(!f.calls().contains("gemini-usage-gate.py"), "{}", f.calls());
 }
 
-fn write_agy_run_file(f: &Fixture, id: &str, repo: &std::path::Path, clumps: &[(u32, bool)]) {
+fn write_agy_run_file(f: &Fixture, id: &str, repo: &std::path::Path, clumps: &[(&[u32], bool)]) {
     let dir = f.home().join(".cache/spec-run");
     std::fs::create_dir_all(&dir).unwrap();
     let rows: Vec<String> = clumps
         .iter()
-        .map(|(t, settled)| {
-            let landed = if *settled { r#""abc123""# } else { "null" };
-            let ws = f.home().join(format!(".gemini/antigravity-cli/worktrees/conv-1/subagent-Worker-{t}-self-abcd"));
-            format!(
-                r#"{{"tickets":[{t}],"workspace":"{}","agent":"conv-{t}","kind":"subagent","backend":"agy","subagent_branch":"subagent-Worker-{t}-self-abcd","landed":{landed},"closed":null}}"#,
-                ws.display()
-            )
+        .map(|(ts, settled)| {
+            let lowest = *ts.iter().min().unwrap();
+            let ws = f.home().join(format!(".gemini/antigravity-cli/worktrees/conv-1/subagent-Worker-{lowest}-self-abcd"));
+            serde_json::json!({
+                "tickets": ts,
+                "workspace": ws.display().to_string(),
+                "agent": format!("conv-{lowest}"),
+                "kind": "subagent",
+                "backend": "agy",
+                "subagent_branch": format!("subagent-Worker-{lowest}-self-abcd"),
+                "landed": if *settled { serde_json::json!("abc123") } else { serde_json::Value::Null },
+                "closed": serde_json::Value::Null,
+            })
+            .to_string()
         })
         .collect();
     let body = format!(r#"{{"run_id":"{id}","repo":"{}","clumps":[{}]}}"#, repo.display(), rows.join(","));
@@ -277,7 +308,6 @@ fn write_agy_run_file(f: &Fixture, id: &str, repo: &std::path::Path, clumps: &[(
 
 #[test]
 fn unsettled_agy_subagent_clumps_count_toward_shared_box_cap_and_repo_worker_cap() {
-    // 1. Box cap (28): 25 herdr sessions + 3 unsettled agy subagent clumps.
     let f = Fixture::new();
     f.reset_home(true);
     setup_gemini_gates(&f, 0, "10 1790000000\n", "");
@@ -286,7 +316,7 @@ fn unsettled_agy_subagent_clumps_count_toward_shared_box_cap_and_repo_worker_cap
         .map(|i| format!(r#"{{"name":"other-{}","agent_status":"working"}}"#, 700 + i))
         .collect();
     f.set_agents(&format!("[{}]", herdr_rows.join(",")));
-    write_agy_run_file(&f, "run-agy", &repo, &[(801, false), (802, false), (803, false)]);
+    write_agy_run_file(&f, "run-agy", &repo, &[(&[801], false), (&[802], false), (&[805, 803], false)]);
     seed_run_file(&f, None, "run-1");
 
     let out_agy = f.dispatch(
@@ -300,21 +330,14 @@ fn unsettled_agy_subagent_clumps_count_toward_shared_box_cap_and_repo_worker_cap
     assert!(refused(&out_claude, &f.calls(), &repo, "395", "28 implement sessions are live, at the cap of 28"), "{}", out_text(&out_claude));
     assert_eq!(out_claude.status.code(), Some(69));
 
-    // 2. Repo worker cap: 2 unsettled agy clumps hit `at most 2 workers`, settled one does not.
     let f2 = Fixture::new();
     f2.reset_home(true);
     setup_gemini_gates(&f2, 0, "10 1790000000\n", "");
     let repo2 = f2.mkfixture("sudokupad-scripts", "main");
-    let git = |a: &[&str]| assert!(std::process::Command::new("git").arg("-C").arg(&repo2).args(a).status().unwrap().success());
-    git(&["fetch", "-q", "origin"]);
-    git(&["reset", "-q", "--hard", "origin/main"]);
-    std::fs::create_dir_all(repo2.join("docs/agents")).unwrap();
-    std::fs::write(repo2.join("docs/agents/dispatch.md"), "- **Dispatch cap**: at most 2 workers.\n").unwrap();
-    git(&["add", "docs/agents/dispatch.md"]);
-    git(&["commit", "-qm", "cap"]);
-    git(&["push", "-q", "origin", "main"]);
-    f2.set_agents("[]");
-    write_agy_run_file(&f2, "run-agy", &repo2, &[(801, false), (802, false), (803, true)]);
+    declare_cap(&repo2, "- **Dispatch cap**: at most 2 workers.\n");
+    // Unsorted multi-ticket clump [805, 801] must count under lowest (801), matching herdr agent sudokupad-scripts-801.
+    f2.set_agents(r#"[{"name":"sudokupad-scripts-801","agent_status":"working"}]"#);
+    write_agy_run_file(&f2, "run-agy", &repo2, &[(&[805, 801], false), (&[802], false), (&[803], true)]);
     seed_run_file(&f2, None, "run-1");
 
     let out2 = f2.dispatch(
@@ -327,4 +350,13 @@ fn unsettled_agy_subagent_clumps_count_toward_shared_box_cap_and_repo_worker_cap
         out_text(&out2)
     );
     assert_eq!(out2.status.code(), Some(69));
+
+    // Non-integer ticket entry in a clump fails closed rather than filtering out.
+    let bad = r#"{"run_id":"run-bad-t","repo":"repo","clumps":[{"tickets":[801,"bad"],"workspace":"/w","agent":"a","kind":"subagent","landed":null,"closed":null}]}"#;
+    std::fs::write(f2.home().join(".cache/spec-run/run-bad-t.json"), bad).unwrap();
+    let out_bad = f2.dispatch(
+        &["--repo", repo2.to_str().unwrap(), "--backend", "agy", "--subagent", "--run", "run-1", "395"],
+        &default_scenario(),
+    );
+    assert!(refused(&out_bad, &f2.calls(), &repo2, "395", "not a clump"), "{}", out_text(&out_bad));
 }

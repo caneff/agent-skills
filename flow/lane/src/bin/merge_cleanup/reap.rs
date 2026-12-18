@@ -22,17 +22,17 @@ impl Cleanup {
             Err(e) => return die(e),
         };
         let anchor = listing.primary().to_string();
-        let root = worktrees_root(&anchor);
+        let scope = format!("{} or {}", worktrees_root(&anchor), agy_worktrees_root(&self.home));
         let candidates = implement_workspaces(&listing, &self.home);
         if candidates.is_empty() {
-            safe_println!("nothing to reap under {root}");
+            safe_println!("nothing to reap under {scope}");
             return ExitCode::SUCCESS;
         }
         // --dry-run wins over --yes: the safer of two answers about whether
         // to remove is the one a run that was given both should take.
         let act = yes && !self.dry;
         let header = if act { "reap plan" } else { "reap plan (dry run)" };
-        safe_println!("{header}: {} implement-* workspace(s) under {root}", candidates.len());
+        safe_println!("{header}: {} implement-* workspace(s) under {scope}", candidates.len());
         // The plan: every workspace and its disposition, before any of them
         // is touched, so a removal never runs ahead of its own report.
         let mut plan = Vec::new();
@@ -175,7 +175,22 @@ impl Cleanup {
             }
         }
         let live = self.occupancy(wt).live_items();
-        (!live.is_empty()).then(|| format!("live session, not removed: {}", live.join(", ")))
+        if !live.is_empty() {
+            return Some(format!("live session, not removed: {}", live.join(", ")));
+        }
+        if let Ok(Some(clump)) = runs::clump_holding(&self.home, wt)
+            && let Some(sb) = clump.subagent_branch()
+        {
+            let default = default_branch(Path::new(anchor));
+            if sb != b
+                && sb != default
+                && quiet_ok("git", &["-C", anchor, "show-ref", "-q", "--verify", &format!("refs/heads/{sb}")])
+                && let Err(why) = branch::check_extra_branch_on_base(anchor, &default, b, sb)
+            {
+                return Some(format!("{sb} not removed: {why}"));
+            }
+        }
+        None
     }
 }
 

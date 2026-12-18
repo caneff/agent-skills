@@ -75,7 +75,10 @@ pub(super) fn clump_holding(home: &str, wt: &str) -> Result<Option<RunClump>, St
         let id = id.as_str().ok_or_else(|| bad(format!("`run_id` is not a string: {id}")))?;
         let clumps = run["clumps"].as_array().ok_or_else(|| bad("`clumps` is not a list".to_string()))?;
         for c in clumps {
-            let lowest = c["tickets"].as_array().and_then(|t| t.iter().filter_map(Value::as_u64).min());
+            let lowest = c["tickets"]
+                .as_array()
+                .and_then(|t| t.iter().map(Value::as_u64).collect::<Option<Vec<u64>>>())
+                .and_then(|v| v.into_iter().min());
             let (Some(ws), Some(agent), Some(lowest)) = (c["workspace"].as_str(), c["agent"].as_str(), lowest) else {
                 return Err(bad(format!("not a clump: {c}")));
             };
@@ -91,7 +94,7 @@ pub(super) fn clump_holding(home: &str, wt: &str) -> Result<Option<RunClump>, St
             };
             let subagent_branch = match c.get("subagent_branch") {
                 None | Some(Value::Null) => None,
-                Some(Value::String(s)) if s.starts_with("subagent-") && !s.trim().is_empty() => Some(s.clone()),
+                Some(Value::String(s)) if valid_subagent_branch(s) => Some(s.clone()),
                 Some(other) => return Err(bad(format!("invalid `subagent_branch` in clump: {other}"))),
             };
             return Ok(Some(RunClump {
@@ -105,6 +108,11 @@ pub(super) fn clump_holding(home: &str, wt: &str) -> Result<Option<RunClump>, St
         }
     }
     Ok(None)
+}
+
+fn valid_subagent_branch(s: &str) -> bool {
+    let Some(rest) = s.strip_prefix("subagent-") else { return false };
+    !rest.is_empty() && !rest.chars().any(|c| c.is_whitespace() || c.is_control())
 }
 
 impl Cleanup {

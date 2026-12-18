@@ -287,16 +287,27 @@ impl Cleanup {
     }
 }
 
-fn branch_holds_nothing_not_on_base(path: &str, default: &str, b: &str, extra: &str) -> bool {
+/// `Ok(())` when `extra` holds no commits missing from `origin/<default>` (or
+/// `b`'s recorded `spec-*` base); `Err(why)` otherwise.
+pub(super) fn check_extra_branch_on_base(path: &str, default: &str, b: &str, extra: &str) -> Result<(), String> {
     let mut bases = vec![format!("origin/{default}")];
     bases.extend(recorded_spec_base(path, b).map(|s| format!("origin/{s}")));
     bases.retain(|r| quiet_ok("git", &["-C", path, "show-ref", "-q", "--verify", &format!("refs/remotes/{r}")]));
     let mut args = vec!["-C", path, "rev-list", "--count", extra, "--not"];
     args.extend(bases.iter().map(String::as_str));
     match quiet_stdout("git", &args).and_then(|n| n.parse::<u64>().ok()) {
-        Some(0) => true,
-        held => {
-            let why = held.map_or("git could not count them".to_string(), |n| format!("it holds {n} commit(s) not on {}", bases.join(" or ")));
+        Some(0) => Ok(()),
+        held => Err(held.map_or_else(
+            || "git could not count them".to_string(),
+            |n| format!("it holds {n} commit(s) not on {}", bases.join(" or ")),
+        )),
+    }
+}
+
+fn branch_holds_nothing_not_on_base(path: &str, default: &str, b: &str, extra: &str) -> bool {
+    match check_extra_branch_on_base(path, default, b, extra) {
+        Ok(()) => true,
+        Err(why) => {
             eprintln!("merge-cleanup: refusing to delete {extra} — {why}; nothing cleaned up");
             false
         }

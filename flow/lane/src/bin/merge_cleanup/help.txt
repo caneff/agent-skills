@@ -185,6 +185,7 @@ refuses, idle (or done) this run closes its pane and the removal proceeds. A
 registry session with no matching herdr agent always refuses. Both guards
 read again immediately before the removal: a file or a live session that
 appeared after they passed refuses, and --discard never covers it. Other idle
-entries under .claude/worktrees are listed as "stale, not removed", bar a
-directory that is not a worktree but holds one. The
+entries under .claude/worktrees (and agy worktrees registered for this repo
+under ~/.gemini/antigravity-cli/worktrees) are listed as "stale, not removed",
+bar a directory that is not a worktree but holds one. The
 herdr workspaces of removed worktrees close at exit, after everything else.

@@ -150,3 +150,15 @@ fn keep_spec_workspace(repo: &std::path::Path) -> std::path::PathBuf {
 fn printed_prompt(out: &std::process::Output) -> String {
     support::stdout(out).lines().last().unwrap_or("").to_string()
 }
+
+/// Commits `docs/agents/dispatch.md` on origin/main, the tree dispatch reads.
+fn declare_cap(repo: &std::path::Path, text: &str) {
+    let git = |a: &[&str]| assert!(std::process::Command::new("git").arg("-C").arg(repo).args(a).status().unwrap().success(), "git {a:?}");
+    git(&["fetch", "-q", "origin"]);
+    git(&["reset", "-q", "--hard", "origin/main"]);
+    std::fs::create_dir_all(repo.join("docs/agents")).unwrap();
+    std::fs::write(repo.join("docs/agents/dispatch.md"), text).unwrap();
+    git(&["add", "docs/agents/dispatch.md"]);
+    git(&["commit", "-qm", "cap"]);
+    git(&["push", "-q", "origin", "main"]);
+}
