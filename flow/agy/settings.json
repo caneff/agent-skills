@@ -2,7 +2,7 @@
   "agentMode": "accept-edits",
   "allowNonWorkspaceAccess": true,
   "altScreenMode": "always",
-  "model": "Gemini 4 Neon (XHigh)",
+  "model": "Gemini 4 Neon (High)",
   "permissions": {
     "allow": [
       "command(*)",
