@@ -211,6 +211,7 @@ def test_agy_unknown_usage_refuses_even_under_unexpired_lift(world):
         SCRIPT, "--ticket", "7", "--backend", "agy", "--review-model", "pro", **env
     )
     assert got.returncode == 1, got.stdout + got.stderr
+    assert got.stderr.startswith("review_launch: "), got.stderr
     assert "unknown" in got.stderr.lower()
     assert "prompt:" not in got.stdout
     assert not world.state.exists() or world.gh_calls("issue") == []

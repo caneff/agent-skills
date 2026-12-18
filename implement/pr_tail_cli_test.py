@@ -219,7 +219,7 @@ def test_exit_0_records_pr_up_on_the_active_unsettled_clump_and_not_on_failure(w
 
     (world.repo / "stray.txt").write_text("x")
     bad = tail(world)
-    assert bad.returncode == 1
+    assert bad.returncode == 1 and "gate      FAIL:" in bad.stdout, bad.stdout
     assert runfile.load("plain-7", root=cache)["clumps"][0]["pr_up"] is None
     (world.repo / "stray.txt").unlink()
 
