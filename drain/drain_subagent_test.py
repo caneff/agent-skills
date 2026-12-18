@@ -193,3 +193,75 @@ def test_a_spec_workspace_is_unhosted_only_while_no_slice_works(ctx, monkeypatch
     assert not drain_worker.unhosted_spec(ctx, 1, "repo-host", "spec-1")
     monkeypatch.setattr(drain_worker, "slices_working", lambda ctx, s: False)
     assert drain_worker.unhosted_spec(ctx, 1, "repo-host", "spec-1")
+
+
+def test_agy_dispatch_runs_flash_and_prompts_host_agy_and_skips_unlock_agent(sb):
+    sb.write_state({1: {}})
+    r = sb.drain("--backend", "agy", "--once")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert sb.dispatch_runs()[0]["argv"] == [
+        "--repo",
+        sb.repo,
+        "--backend",
+        "agy",
+        "--subagent",
+        "--run",
+        "drain-1",
+        "1",
+    ]
+    assert "--model" not in sb.dispatch_runs()[0]["argv"]
+    (hand,) = sb.hands()
+    assert hand[2] == "repo-host-agy"
+    assert (
+        'invoke_subagent` with `TypeName: "self"`, `Workspace: "share"`, `Model: "flash"`'
+        in hand[3]
+    )
+    assert "conversationId" in hand[3] and "workspaceUris[0]" in hand[3]
+    assert "--backend agy --subagent-branch" in hand[3]
+    assert "manage_subagents(kill)" in hand[3]
+    assert "only after its clump is settled and `merge-cleanup` has run" in hand[3]
+    assert "send_message" in hand[3]
+    assert "runfile.py show drain-1" in hand[3]
+    (line,) = cleanups(sb)
+    assert "--unlock-agent" not in line and line.endswith("implement-1"), line
+    (clump,) = run_file(sb)["clumps"]
+    assert clump["backend"] == "agy"
+    assert clump["subagent_branch"] == "subagent-Worker-1-self-a1"
+    assert clump["pr_up"] == 101
+    assert not sb.claude_calls()
+
+
+def test_agy_gemini_quota_gate_refusal_stops_drain_without_claiming(sb):
+    sb.write_state({1: {}, 2: {}})
+    r = sb.drain("--backend", "agy", "--once", env={"GEMINI_QUOTA_REFUSE": "1"})
+    assert r.returncode == 1
+    assert (
+        "stopped: implement-dispatch refused: implement-dispatch: gemini weekly usage is 95%"
+        in r.stdout
+    )
+    assert len(sb.dispatch_runs()) == 1
+    assert sb.labels(1) == ["ready-for-agent"]
+    assert sb.labels(2) == ["ready-for-agent"]
+    assert sb.hands() == []
+    assert any("drain anchor withdrawn:" in b for _, b in sb.state()["comments"])
+
+
+def test_agy_nudge_and_resume_prompt_host_to_send_message(sb):
+    sb.write_state({1: {}})
+    r = sb.drain(
+        "--backend",
+        "agy",
+        "--once",
+        env={
+            "FAIL_TICKETS": "1",
+            "PR_ON_PROMPT": "1",
+            "DRAIN_IDLE_GRACE_SECONDS": "0.2",
+        },
+    )
+    assert r.returncode == 0, r.stdout + r.stderr
+    (nudge_prompt,) = sb.prompts()
+    assert nudge_prompt[2] == "repo-host-agy"
+    assert "runfile.py resume" in nudge_prompt[3]
+    assert "send_message" in nudge_prompt[3]
+    assert "conversationId" in nudge_prompt[3]
+    assert "SendMessage" not in nudge_prompt[3]

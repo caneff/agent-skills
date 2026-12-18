@@ -69,6 +69,7 @@ class Progress:
         # until another bundle has ended, so a ticket the read failed on is tried again later
         # in the run, never in a loop (#2133)
         self.skipped = {}
+        self.mixed = {}
         self.failures, self.done, self.want = 0, 0, want
         self.preflight = False  # the `unresolved at start:` lines are out
         self.tries = []  # the failed tries of the bundle in flight, for its hand-over
@@ -94,7 +95,9 @@ def next_anchor(ctx, prog):
     anchor comes first; otherwise the queue is read, `--anchor` is put first and
     the head is noted."""
     while True:
-        taken = drain_claims.resumable(ctx, prog.ended | set(prog.skipped))
+        taken = drain_claims.resumable(
+            ctx, prog.ended | set(prog.skipped) | set(prog.mixed), prog.mixed
+        )
         if taken is not None:
             drain_work.preflight_for_resume(ctx, prog)
             anchor, kind = taken

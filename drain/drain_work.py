@@ -24,6 +24,7 @@ import drain_tries
 import drain_worker
 import frontier
 import pr_settle
+import runfile
 import tracker_core
 from scratch_run import one_line
 
@@ -38,7 +39,15 @@ def resume(ctx, agent, spec=None):
         f"Unattended drain, no controller: you are idle with no {missing}. "
         f"{FINISH[kind]}. {NO_PR_STEP} Send no messages."
     )
-    prompt_agent(ctx, agent, text if spec else drain_dispatch.via_host(text))
+    prompt_agent(
+        ctx,
+        agent,
+        text
+        if spec
+        else drain_dispatch.via_host(
+            text, getattr(ctx, "backend", drain_config.CLAUDE)
+        ),
+    )
     drain_shell.say(
         f"resumed: {agent} was idle with no {missing}; sent it one prompt and "
         "restarted the idle grace"
@@ -122,7 +131,13 @@ def nudge(ctx, agent, branch, reason, kind):
     # a spec run is the pane prompted; a plain bundle's worker is the host session's subagent
     text = nudge_text(reason, bool(drain_worker.open_pr(ctx, branch)), kind)
     prompt_agent(
-        ctx, agent, text if kind == drain_config.SPEC else drain_dispatch.via_host(text)
+        ctx,
+        agent,
+        text
+        if kind == drain_config.SPEC
+        else drain_dispatch.via_host(
+            text, getattr(ctx, "backend", drain_config.CLAUDE)
+        ),
     )
 
 
@@ -219,6 +234,12 @@ def work(ctx, anchor, others, resumed, started, kind, tries=None):
     # bundle, so every ticket bundled with the anchor is a higher number.
     others = [t for t in others if t[0] > anchor]
     tries = [] if tries is None else tries
+    mixed = False
+    if resumed and kind == drain_config.TICKET:
+        try:
+            mixed = bool(drain_claims.other_backend_clump(ctx, branch))
+        except runfile.RunFileError:
+            mixed = False
     for attempt in (1, 2):
         did = (
             "prompted with try 1's failure"
@@ -346,8 +367,10 @@ def work(ctx, anchor, others, resumed, started, kind, tries=None):
                 announce(ctx, anchor, bundle)
                 started[:] = bundle
             # no second try for an `IdleAfterResume` (the resume was one, or the worker is
-            # blocked on a dialog) and a `Hold` is nothing the worker can fix
-            if isinstance(exc, (drain_errors.IdleAfterResume, drain_errors.Hold)):
+            # blocked on a dialog), a `Hold`, or a mixed-backend PR (never cross-backend nudge)
+            if mixed or isinstance(
+                exc, (drain_errors.IdleAfterResume, drain_errors.Hold)
+            ):
                 return None, drain_errors.DoorReason(reason) if isinstance(
                     exc, drain_errors.DoorHold
                 ) else reason

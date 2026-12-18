@@ -126,6 +126,7 @@ CONTROLLER = "drain"
 CLAUDE, AGY = "claude", "agy"
 BACKENDS = (CLAUDE, AGY)
 AGY_JUDGE_MODEL = "gemini-4-hydrogen-high"
+AGY_HOST_MODEL = os.environ.get("DRAIN_AGY_HOST_MODEL", "gemini-4-hydrogen-high")
 
 
 def default_backend():

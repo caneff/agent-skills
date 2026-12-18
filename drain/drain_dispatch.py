@@ -1,6 +1,5 @@
 """The bundle chooser and the dispatch of a worker. The contract: `drain/CONTRACT.md`."""
 
-import json
 import os
 import re
 import subprocess
@@ -14,6 +13,7 @@ import agy_audit
 import agy_session
 import drain_config
 import drain_errors
+import drain_session
 import drain_shell
 import runfile
 import shellcmd
@@ -35,8 +35,14 @@ def suffixed(ctx, suffix):
 
 def host_name(ctx):
     """The herdr agent of the repo's one controller session, the host of every plain
-    bundle's subagent worker (spec #2583)."""
-    return suffixed(ctx, "-host")
+    bundle's subagent worker (`<repo-short>-host` on `claude`, `<repo-short>-host-agy`
+    on `agy`)."""
+    suffix = (
+        "-host-agy"
+        if getattr(ctx, "backend", drain_config.CLAUDE) == drain_config.AGY
+        else "-host"
+    )
+    return suffixed(ctx, suffix)
 
 
 def run_id(anchor):
@@ -85,126 +91,33 @@ def prompt(ctx, agent, text):
         )
 
 
-def pane_of(info):
-    """The pane id in a `herdr tab create` answer, else `None`."""
-    result = (info or {}).get("result", {})
-    for key in ("root_pane", "pane"):
-        if isinstance(result.get(key), dict) and result[key].get("pane_id"):
-            return result[key]["pane_id"]
-    return None
-
-
-def session_file(ctx):
-    """Where the host session's claude session id is kept, so a lost host is resumed (`claude
-    --resume`) and not replaced."""
-    return Path(ctx.log_dir, f"host-{ctx.repo.replace('/', '__')}.session")
-
-
-def record_session(ctx, info):
-    """Keep the host's session id from its herdr record. Best effort: a host with none
-    recorded is started fresh when it is lost."""
-    try:
-        sid = info["agent_session"]["value"]
-        session_file(ctx).write_text(str(sid))
-    except (KeyError, TypeError, OSError):
-        pass
-
-
-def recorded_session(ctx):
-    try:
-        return session_file(ctx).read_text().strip() or None
-    except OSError:
-        return None
-
-
 def prompt_file(ctx, anchor):
     """The host prompt a plain bundle was handed, kept so a restarted host is handed it again."""
     return Path(ctx.log_dir, f"{ctx.repo.replace('/', '__')}-{run_id(anchor)}.prompt")
 
 
-def start_claude(name, pane, mods, resume):
-    """`herdr agent start` of the host's `claude` in `pane`, resuming session `resume` when
-    one is given; a resume that fails starts a fresh session in the same pane."""
-    base = ["agent", "start", name, "--kind", "claude", "--pane", pane, "--"]
-    tail = ["--model", "sonnet", "--plugin-dir", mods]
-    if resume:
-        try:
-            shellcmd.herdr(
-                [*base, "--resume", resume, *tail], timeout=drain_config.HERDR_SECONDS
-            )
-        except shellcmd.CmdError:
-            pass
-        else:
-            return
-    shellcmd.herdr([*base, *tail], timeout=drain_config.HERDR_SECONDS)
-
-
 def ensure_host(ctx):
     """The repo's controller session: the herdr agent `host_name` when one is there, else a
-    `claude` in a new tab of the repo's workspace, resuming the session last recorded
-    for it when there is one and starting a fresh one only when none can be resumed. A herdr
-    that cannot be asked or started is a `DrainStop`: the environment's failure, not a
-    failed build."""
+    `claude` or `agy` in a new tab of the repo's workspace, resuming the session last
+    recorded for it when there is one and starting a fresh one only when none can be resumed.
+    A missing `agy` precondition or a herdr that cannot be asked or started is a `DrainStop`."""
+    is_agy = getattr(ctx, "backend", drain_config.CLAUDE) == drain_config.AGY
+    if is_agy:
+        drain_session.agy_preconditions()
     name = host_name(ctx)
     for look in range(drain_config.LOOK_ERRORS):  # a look that errors is tried again
         try:
             info = agent_info(name)
             if info:
-                record_session(ctx, info)
+                drain_session.record_session(ctx, info)
                 return name
             break
         except drain_errors.DrainStop:
             if look == drain_config.LOOK_ERRORS - 1:
                 raise
     try:
-        listing = json.loads(
-            shellcmd.herdr(
-                ["workspace", "list"], timeout=drain_config.HERDR_SECONDS
-            ).stdout
-        )
-        root = os.path.realpath(ctx.root)
-        workspace = next(
-            (
-                w["workspace_id"]
-                for w in listing["result"]["workspaces"]
-                if os.path.realpath(
-                    (w.get("worktree") or {}).get("checkout_path") or "/nonexistent"
-                )
-                == root
-            ),
-            None,
-        )
-        made = shellcmd.herdr(
-            [
-                "tab",
-                "create",
-                *(["--workspace", workspace] if workspace else []),
-                "--cwd",
-                ctx.root,
-                "--label",
-                "host",
-                "--no-focus",
-            ],
-            timeout=drain_config.HERDR_SECONDS,
-        )
-        pane = pane_of(json.loads(made.stdout))
-        if not pane:
-            raise drain_errors.DrainStop(
-                f"herdr tab create named no pane: {made.stdout[:150]}"
-            )
-        start_claude(
-            name,
-            pane,
-            str(Path.home() / ".agents/skills/flow/mods"),
-            recorded_session(ctx),
-        )
-        # best effort: a prompt typed while claude boots waits in its input
-        shellcmd.herdr(
-            ["agent", "wait", name, "--until", "idle", "--timeout", "60000"],
-            ok=(0, 1),
-            timeout=90,
-        )
-        record_session(ctx, agent_info(name))
+        drain_session.start_host(ctx, name, is_agy)
+        drain_session.record_session(ctx, agent_info(name))
     except (shellcmd.CmdError, ValueError, KeyError, OSError) as exc:
         raise drain_errors.DrainStop(
             f"the host session {name} could not be started: {one_line(exc, 150)}"
@@ -212,9 +125,17 @@ def ensure_host(ctx):
     return name
 
 
-def via_host(text):
+def via_host(text, backend=drain_config.CLAUDE):
     """`text`, written to a worker, put to the host session that holds it (spec #2583): a
-    plain bundle's worker is a subagent, reached by `SendMessage` to its agent id."""
+    plain bundle's worker is a subagent, reached by `SendMessage` (`send_message` on `agy`)
+    to its id."""
+    if backend == drain_config.AGY:
+        return (
+            "Unattended drain host: the bundle's worker is a subagent of yours, and it is not "
+            "done. Run `python3 ~/.agents/skills/implement-spec/runfile.py resume` to list your "
+            "unsettled workers with their `conversationId` (agent id), call `send_message` with "
+            f"`Recipient` set to each one's `conversationId` and this text, then end your turn: {text}"
+        )
     return (
         "Unattended drain host: the bundle's worker is a subagent of yours, and it is not "
         "done. Run `python3 ~/.agents/skills/implement-spec/runfile.py resume` to list your "
@@ -223,7 +144,7 @@ def via_host(text):
     )
 
 
-def forward_prompt(run, tickets=()):
+def forward_prompt(run, tickets=(), backend=drain_config.CLAUDE):
     """What both host briefs say about a stray nested-agent report (#3001,
     docs/research/2026-12-16-nested-agent-report-routing.md): scoped to this
     bundle's run file so earlier handed-over or deferred clumps never take it."""
@@ -232,6 +153,13 @@ def forward_prompt(run, tickets=()):
         if tickets
         else f" for run `{run}`"
     )
+    if backend == drain_config.AGY:
+        return (
+            f"A report{scope} from any agent other than your worker is your worker's: "
+            "call `send_message` with it whole and `Recipient` set to the worker's "
+            f"`conversationId` (`python3 ~/.agents/skills/implement-spec/runfile.py show {run}` "
+            "lists it as `agent`), then end your turn."
+        )
     return (
         f"A report{scope} from any agent other than your worker is your worker's: "
         "`SendMessage` it whole to the worker's agent id "
@@ -246,6 +174,26 @@ def host_prompt(ctx, bundle, model, worker_prompt):
     session, and nothing else."""
     run = run_id(min(bundle))
     tickets = ",".join(str(n) for n in sorted(bundle))
+    if getattr(ctx, "backend", drain_config.CLAUDE) == drain_config.AGY:
+        return (
+            "Unattended drain, no controller above you: you host this bundle's worker. "
+            f'Step 1: call `invoke_subagent` with `TypeName: "self"`, `Workspace: "share"`, '
+            f'`Model: "{model}"`, `Role: "Worker {min(bundle)}"` and `Prompt` set to exactly this '
+            f"text:\n<<<\n{worker_prompt}\n>>>\n"
+            "Step 2: `invoke_subagent` returns `conversationId` and `workspaceUris[0]`; take the "
+            "directory path (strip `file://` if present) and its basename (`subagent-...`, verified "
+            "in `refs/heads/`) as the initial `subagent-*` branch, then run "
+            f"`python3 ~/.agents/skills/implement-spec/runfile.py clump {run} --tickets {tickets} "
+            "--agent <conversationId> --workspace <workspace path> --backend agy "
+            "--subagent-branch <subagent-* branch>`. "
+            "Step 3: end your turn. The worker's return wakes you; do nothing then but end the "
+            "turn again, since drain reads the run file and the PR and merges. Never kill a "
+            "subagent before its clump is settled and `merge-cleanup` has run: "
+            "`manage_subagents(kill)` removes the worktree and its initial branch, so kill a "
+            "subagent (`manage_subagents(kill)`) only after its clump is settled and `merge-cleanup` "
+            "has run on it (`landed` or `closed` in its run file), never before. One "
+            f"exception. {forward_prompt(run, bundle, drain_config.AGY)} Ask nobody."
+        )
     return (
         "Unattended drain, no controller above you: you host this bundle's worker. "
         'Step 1: make one Agent call with isolation "worktree", run_in_background true, '
@@ -431,12 +379,20 @@ def dispatch(ctx, bundle):
             runfile.start(run_id(bundle[0]), repo=ctx.root, root=root)
         except runfile.RunFileError as exc:
             raise drain_errors.DrainStop(f"run file: {one_line(exc, 200)}") from None
+    is_agy = getattr(ctx, "backend", drain_config.CLAUDE) == drain_config.AGY
+    backend_flag = ["--backend", drain_config.AGY] if is_agy else []
+    dispatch_env = (
+        None
+        if is_agy or "ANTIGRAVITY_AGENT" not in os.environ
+        else {k: v for k, v in os.environ.items() if k != "ANTIGRAVITY_AGENT"}
+    )
     while True:
         out = subprocess.run(
             [
                 "implement-dispatch",
                 "--repo",
                 ctx.root,
+                *backend_flag,
                 "--subagent",
                 "--run",
                 run_id(bundle[0]),
@@ -444,6 +400,7 @@ def dispatch(ctx, bundle):
             ],
             capture_output=True,
             text=True,
+            env=dispatch_env,
         )
         if out.returncode != AT_CAP_EXIT:
             break

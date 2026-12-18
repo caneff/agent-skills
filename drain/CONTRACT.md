@@ -1,8 +1,9 @@
 # The `drain` contract
 
 `drain.py [--repo <path>] [--once] [--max <n>] [--bundle-max <k>]
-[--anchor <n>]`: work the `ready-for-agent` queue unattended, serially, one PR
-at a time.
+[--anchor <n>] [--backend claude|agy]`: work the `ready-for-agent` queue
+unattended, serially, one PR at a time. When `--backend` is omitted, a non-empty
+`ANTIGRAVITY_AGENT` selects `agy`, else `claude`.
 
 The **anchor** is the oldest unblocked ready ticket (`implement-spec/frontier.py`)
 or clear spec parent, whichever has the lower number, or, for the first bundle
@@ -49,7 +50,12 @@ resumed or nudged: it is handed over once the grace has passed. `drain` does no 
 grouping.
 
 A **spec parent** is a bundle of its own (#1477), handed to the host session as a spec run, and
-resumed after a drain that stopped mid-spec: [`SPEC.md`](SPEC.md). `--max` stops the loop after
+resumed after a drain that stopped mid-spec: [`SPEC.md`](SPEC.md). On `--backend agy`, spec
+parents are passed over (ready queue and resume), `<repo-short>-host-agy` hosts `agy`
+subagents (`invoke_subagent`, `send_message`, `manage_subagents(kill)` only after settlement and
+`merge-cleanup`), headless chooser/judges run on `agy -p`, `live_shell` detects `agy` command
+shells, and mixed-backend in-flight tickets merge an open PR or pass over naming their owner:
+[`AGY.md`](AGY.md). `--max` stops the loop after
 that many tickets (a bundle counts all of its tickets); `--once` stops after one bundle.
 
 A PR whose body does not call its door two-way (`pr_settle.door_refusal`, #2424)

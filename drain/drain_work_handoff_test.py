@@ -313,3 +313,120 @@ def test_a_move_that_fails_puts_the_branch_back_and_says_so_2317(sb):
     branches = sb.git(sb.repo, "branch", "--list")
     assert "implement-1" in branches and "attempt-1-1" not in branches
     assert sb.dispatch_runs() == []
+
+
+def _seed_mixed_clump(sb, anchor, owner):
+    import runfile
+
+    cache = sb.env["SPEC_RUN_CACHE_DIR"]
+    runfile.start(f"drain-{anchor}", repo=sb.repo, root=cache)
+    if owner == "agy":
+        sb_branch = f"subagent-Worker-{anchor}-self-a{anchor}"
+        ws = Path(
+            sb.home, ".gemini", "antigravity-cli", "worktrees", "host-conv", sb_branch
+        )
+        ws.mkdir(parents=True, exist_ok=True)
+        runfile.clump(
+            f"drain-{anchor}",
+            [anchor],
+            str(ws),
+            f"conv-a{anchor}",
+            backend="agy",
+            subagent_branch=sb_branch,
+            root=cache,
+        )
+    else:
+        ws = Path(sb.repo, ".claude", "worktrees", f"agent-a{anchor}")
+        ws.mkdir(parents=True, exist_ok=True)
+        runfile.clump(f"drain-{anchor}", [anchor], str(ws), f"a{anchor}", root=cache)
+
+
+def _push_open_pr(sb, anchor):
+    wt = sb.worktree(anchor)
+    sb.git(
+        sb.repo, "worktree", "add", "-q", "-b", f"implement-{anchor}", wt, "origin/main"
+    )
+    Path(wt, f"w-{anchor}.txt").write_text("built\n")
+    sb.git(wt, "add", ".")
+    sb.git(wt, "commit", "-qm", f"build {anchor}")
+    sb.git(wt, "push", "-q", "origin", f"HEAD:implement-{anchor}")
+    st = sb.state()
+    st["prs"][f"implement-{anchor}"] = {
+        "number": 100 + anchor,
+        "url": f"https://example.test/pull/{100 + anchor}",
+        "closes": [anchor],
+        "head": sb.git(wt, "rev-parse", "HEAD"),
+        "draft": False,
+        "status": "CLEAN",
+        "body": f"Closes #{anchor}\n\nDoor: two-way: nothing\n",
+    }
+    sb.save(st)
+
+
+@pytest.mark.parametrize(
+    ("owner", "runner"),
+    [("claude", "agy"), ("agy", "claude")],
+    ids=["claude-to-agy", "agy-to-claude"],
+)
+def test_mixed_backend_inflight_with_no_pr_passes_over_naming_owner_3018(
+    sb, owner, runner
+):
+    sb.write_state(
+        {1: {"labels": ["in-progress"]}, 2: {}},
+        comments=[["1", "drain anchor: implement-1"]],
+    )
+    _seed_mixed_clump(sb, 1, owner)
+    r = sb.drain("--backend", runner, "--once")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (
+        f"passed over: #1 in-progress under --backend {owner} with no open PR"
+        in r.stdout
+    )
+    assert "in-progress" in sb.labels(1)
+    assert sb.handed_comment(1) == []
+    assert [c["n"] for c in sb.dispatch_runs()] == ["2"]
+    assert [m[0] for m in sb.state()["merged"]] == [[2]]
+    assert not sb.prompts()
+
+
+@pytest.mark.parametrize(
+    ("owner", "runner"),
+    [("claude", "agy"), ("agy", "claude")],
+    ids=["claude-to-agy", "agy-to-claude"],
+)
+def test_mixed_backend_inflight_with_open_pr_merges_and_cleans_up_3018(
+    sb, owner, runner
+):
+    sb.write_state(
+        {1: {"labels": ["in-progress"]}},
+        comments=[["1", "drain anchor: implement-1"]],
+    )
+    _seed_mixed_clump(sb, 1, owner)
+    _push_open_pr(sb, 1)
+    r = sb.drain("--backend", runner, "--once", env={"HERDR_STATUS": "working"})
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert sb.dispatch_runs() == []
+    assert [m[0] for m in sb.state()["merged"]] == [[1]]
+    assert "bundle ended: #1  merged" in r.stdout
+    cleanup = Path(sb.cleanup_log).read_text()
+    if owner == "claude":
+        assert "--unlock-agent a1 implement-1" in cleanup
+    else:
+        assert "--unlock-agent" not in cleanup and "implement-1" in cleanup
+
+
+def test_mixed_backend_open_pr_failure_hands_over_without_cross_backend_nudge_3018(sb):
+    sb.write_state(
+        {1: {"labels": ["in-progress"]}},
+        comments=[["1", "drain anchor: implement-1"]],
+    )
+    _seed_mixed_clump(sb, 1, "claude")
+    _push_open_pr(sb, 1)
+    sb.set_seam("false")
+    r = sb.drain("--backend", "agy", "--once")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "handed to Chris" in r.stdout
+    assert sb.prompts() == [], (
+        "no cross-backend nudge sent to agy host for claude worker"
+    )
+    assert sb.hands() == []

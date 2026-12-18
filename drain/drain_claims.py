@@ -36,6 +36,17 @@ def workspace_path(ctx, n, kind):
     return workspace_of(ctx, branch_of(n, kind))
 
 
+def other_backend_clump(ctx, branch):
+    """`(owner_backend, clump)` when `branch`'s subagent clump belongs to another
+    backend, else `None`. A run file that cannot be read raises `RunFileError`."""
+    worker = subagent_clump(ctx, branch)
+    if not worker:
+        return None
+    owner = worker[1].get("backend", drain_config.CLAUDE)
+    here = getattr(ctx, "backend", drain_config.CLAUDE)
+    return (owner, worker[1]) if owner != here else None
+
+
 def subagent_clump(ctx, branch):
     """`(run id, clump)` of the plain bundle whose branch is `branch`
     (`implement-<anchor>`): its worker's clump in run `drain-<anchor>`, which
@@ -327,12 +338,15 @@ def claimed_issues(ctx):
     )
 
 
-def resumable(ctx, ended):
+def resumable(ctx, ended, skipped=None):
     """`(number, kind)` of the lowest open in-progress ticket or spec whose
     latest drain comment is its anchor note, or `None`. A worker
     `implement-dispatch` started has none, a ticket drain handed to Chris
     ends in `HANDED_NOTE`, and an anchor whose dispatch claimed nothing ends in
     `WITHDRAWN_NOTE`, so none of them is taken.
+    When a ticket's `drain-<anchor>` clump belongs to another backend, it is
+    resumed only when its PR is already open; otherwise it is passed over
+    naming the owning backend (`skipped` records it so it is announced once).
     The open list can still carry a ticket just closed, so each candidate's
     state and labels are read again, and an anchor in `ended` (taken up by
     this drain and not since released as deferred) is never taken twice."""
@@ -360,11 +374,26 @@ def resumable(ctx, ended):
             if marks and marks[-1].startswith(drain_config.ANCHOR_NOTE)
             else None
         )
-        if kind and not (
+        if not kind:
+            continue
+        if (
             kind == drain_config.SPEC
             and getattr(ctx, "backend", drain_config.CLAUDE) == drain_config.AGY
         ):
-            return issue["number"], kind
+            continue
+        if kind == drain_config.TICKET:
+            branch = branch_of(issue["number"], kind)
+            try:
+                mixed = other_backend_clump(ctx, branch)
+            except runfile.RunFileError:
+                mixed = None
+            if mixed and not drain_worker.open_pr(ctx, branch):
+                reason = f"in-progress under --backend {mixed[0]} with no open PR"
+                drain_shell.say(f"passed over: #{issue['number']} {reason}")
+                if skipped is not None:
+                    skipped[issue["number"]] = reason
+                continue
+        return issue["number"], kind
     return None
 
 
