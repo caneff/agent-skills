@@ -104,7 +104,7 @@ else:
     tickets = [a for a in argv if a.isdigit()]
     n = str(min(int(t) for t in tickets))
 with open(env["DISPATCH_LOG"], "a") as f:
-    f.write(json.dumps({"n": n, "tickets": tickets, "argv": [a for a in argv if a != "--stub-run"]}) + "\n")
+    f.write(json.dumps({"n": n, "tickets": tickets, "argv": [a for a in argv if a != "--stub-run"], "antigravity_agent": env.get("ANTIGRAVITY_AGENT")}) + "\n")
 if not stubrun and int(env.get("AT_CAP_TIMES", "0")) >= open(env["DISPATCH_LOG"]).read().count("\n"):
     sys.stderr.write("implement-dispatch: 28 implement sessions are live, at the cap of 28; dispatch again when one lands\n"); sys.exit(69)
 if env.get("DISPATCH_REFUSE") and not stubrun:

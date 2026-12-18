@@ -4,6 +4,7 @@
 
 import contextlib
 import fcntl
+import os
 import re
 import sys
 import time
@@ -37,14 +38,29 @@ def workspace_path(ctx, n, kind):
 
 
 def other_backend_clump(ctx, branch):
-    """`(owner_backend, clump)` when `branch`'s subagent clump belongs to another
-    backend, else `None`. A run file that cannot be read raises `RunFileError`."""
-    worker = subagent_clump(ctx, branch)
-    if not worker:
+    """`(owner_backend, clump)` when `branch`'s unsettled subagent clump in this checkout
+    belongs to another backend, else `None`. A run file that cannot be read raises
+    `RunFileError`."""
+    found = re.fullmatch(r"implement-(\d+)", branch)
+    if not found:
         return None
-    owner = worker[1].get("backend", drain_config.CLAUDE)
-    here = getattr(ctx, "backend", drain_config.CLAUDE)
-    return (owner, worker[1]) if owner != here else None
+    n = int(found[1])
+    run_id = drain_dispatch.run_id(n)
+    if not Path(runfile.path(run_id, runfile.env_root())).exists():
+        return None
+    run = runfile.load(run_id, runfile.env_root())
+    if run.get("repo") != os.path.realpath(ctx.root):
+        return None
+    here = drain_config.backend_of(ctx)
+    for entry in run["clumps"]:
+        if (
+            entry["kind"] == runfile.SUBAGENT
+            and not runfile.settled(entry)
+            and n in entry["tickets"]
+        ):
+            owner = entry.get("backend", drain_config.CLAUDE)
+            return (owner, entry) if owner != here else None
+    return None
 
 
 def subagent_clump(ctx, branch):
@@ -338,15 +354,16 @@ def claimed_issues(ctx):
     )
 
 
-def resumable(ctx, ended, skipped=None):
+def resumable(ctx, ended, mixed_skipped=None):
     """`(number, kind)` of the lowest open in-progress ticket or spec whose
     latest drain comment is its anchor note, or `None`. A worker
     `implement-dispatch` started has none, a ticket drain handed to Chris
     ends in `HANDED_NOTE`, and an anchor whose dispatch claimed nothing ends in
     `WITHDRAWN_NOTE`, so none of them is taken.
     When a ticket's `drain-<anchor>` clump belongs to another backend, it is
-    resumed only when its PR is already open; otherwise it is passed over
-    naming the owning backend (`skipped` records it so it is announced once).
+    resumed only when its PR is already open; otherwise (or when its run file
+    cannot be read) it is passed over (`mixed_skipped` records it so it is
+    announced once).
     The open list can still carry a ticket just closed, so each candidate's
     state and labels are read again, and an anchor in `ended` (taken up by
     this drain and not since released as deferred) is never taken twice."""
@@ -378,20 +395,24 @@ def resumable(ctx, ended, skipped=None):
             continue
         if (
             kind == drain_config.SPEC
-            and getattr(ctx, "backend", drain_config.CLAUDE) == drain_config.AGY
+            and drain_config.backend_of(ctx) == drain_config.AGY
         ):
             continue
         if kind == drain_config.TICKET:
             branch = branch_of(issue["number"], kind)
             try:
                 mixed = other_backend_clump(ctx, branch)
-            except runfile.RunFileError:
-                mixed = None
+            except runfile.RunFileError as exc:
+                reason = f"run file unreadable ({one_line(exc, 150)})"
+                drain_shell.say(f"passed over: #{issue['number']} {reason}")
+                if mixed_skipped is not None:
+                    mixed_skipped[issue["number"]] = reason
+                continue
             if mixed and not drain_worker.open_pr(ctx, branch):
                 reason = f"in-progress under --backend {mixed[0]} with no open PR"
                 drain_shell.say(f"passed over: #{issue['number']} {reason}")
-                if skipped is not None:
-                    skipped[issue["number"]] = reason
+                if mixed_skipped is not None:
+                    mixed_skipped[issue["number"]] = reason
                 continue
         return issue["number"], kind
     return None

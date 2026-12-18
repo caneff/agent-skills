@@ -126,7 +126,14 @@ CONTROLLER = "drain"
 CLAUDE, AGY = "claude", "agy"
 BACKENDS = (CLAUDE, AGY)
 AGY_JUDGE_MODEL = "gemini-4-hydrogen-high"
-AGY_HOST_MODEL = os.environ.get("DRAIN_AGY_HOST_MODEL", "gemini-4-hydrogen-high")
+AGY_HOST_MODEL = (
+    os.environ.get("DRAIN_AGY_HOST_MODEL", "").strip() or "gemini-4-hydrogen-high"
+)
+
+
+def backend_of(ctx):
+    """`ctx`'s backend (`CLAUDE` or `AGY`), defaulting to `CLAUDE` on test doubles."""
+    return getattr(ctx, "backend", CLAUDE)
 
 
 def default_backend():

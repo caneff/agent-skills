@@ -38,9 +38,7 @@ def host_name(ctx):
     bundle's subagent worker (`<repo-short>-host` on `claude`, `<repo-short>-host-agy`
     on `agy`)."""
     suffix = (
-        "-host-agy"
-        if getattr(ctx, "backend", drain_config.CLAUDE) == drain_config.AGY
-        else "-host"
+        "-host-agy" if drain_config.backend_of(ctx) == drain_config.AGY else "-host"
     )
     return suffixed(ctx, suffix)
 
@@ -99,30 +97,8 @@ def prompt_file(ctx, anchor):
 def ensure_host(ctx):
     """The repo's controller session: the herdr agent `host_name` when one is there, else a
     `claude` or `agy` in a new tab of the repo's workspace, resuming the session last
-    recorded for it when there is one and starting a fresh one only when none can be resumed.
-    A missing `agy` precondition or a herdr that cannot be asked or started is a `DrainStop`."""
-    is_agy = getattr(ctx, "backend", drain_config.CLAUDE) == drain_config.AGY
-    if is_agy:
-        drain_session.agy_preconditions()
-    name = host_name(ctx)
-    for look in range(drain_config.LOOK_ERRORS):  # a look that errors is tried again
-        try:
-            info = agent_info(name)
-            if info:
-                drain_session.record_session(ctx, info)
-                return name
-            break
-        except drain_errors.DrainStop:
-            if look == drain_config.LOOK_ERRORS - 1:
-                raise
-    try:
-        drain_session.start_host(ctx, name, is_agy)
-        drain_session.record_session(ctx, agent_info(name))
-    except (shellcmd.CmdError, ValueError, KeyError, OSError) as exc:
-        raise drain_errors.DrainStop(
-            f"the host session {name} could not be started: {one_line(exc, 150)}"
-        ) from None
-    return name
+    recorded for it when there is one and starting a fresh one only when none can be resumed."""
+    return drain_session.ensure_host(ctx, host_name(ctx), agent_info)
 
 
 def via_host(text, backend=drain_config.CLAUDE):
@@ -133,8 +109,9 @@ def via_host(text, backend=drain_config.CLAUDE):
         return (
             "Unattended drain host: the bundle's worker is a subagent of yours, and it is not "
             "done. Run `python3 ~/.agents/skills/implement-spec/runfile.py resume` to list your "
-            "unsettled workers with their `conversationId` (agent id), call `send_message` with "
-            f"`Recipient` set to each one's `conversationId` and this text, then end your turn: {text}"
+            "unsettled workers (each `conversationId` appears after `subagent`), call "
+            "`send_message` with `Recipient` set to each one's `conversationId` and this text, "
+            f"then end your turn: {text}"
         )
     return (
         "Unattended drain host: the bundle's worker is a subagent of yours, and it is not "
@@ -158,7 +135,7 @@ def forward_prompt(run, tickets=(), backend=drain_config.CLAUDE):
             f"A report{scope} from any agent other than your worker is your worker's: "
             "call `send_message` with it whole and `Recipient` set to the worker's "
             f"`conversationId` (`python3 ~/.agents/skills/implement-spec/runfile.py show {run}` "
-            "lists it as `agent`), then end your turn."
+            "lists it after `subagent`), then end your turn."
         )
     return (
         f"A report{scope} from any agent other than your worker is your worker's: "
@@ -174,7 +151,7 @@ def host_prompt(ctx, bundle, model, worker_prompt):
     session, and nothing else."""
     run = run_id(min(bundle))
     tickets = ",".join(str(n) for n in sorted(bundle))
-    if getattr(ctx, "backend", drain_config.CLAUDE) == drain_config.AGY:
+    if drain_config.backend_of(ctx) == drain_config.AGY:
         return (
             "Unattended drain, no controller above you: you host this bundle's worker. "
             f'Step 1: call `invoke_subagent` with `TypeName: "self"`, `Workspace: "share"`, '
@@ -187,12 +164,11 @@ def host_prompt(ctx, bundle, model, worker_prompt):
             "--agent <conversationId> --workspace <workspace path> --backend agy "
             "--subagent-branch <subagent-* branch>`. "
             "Step 3: end your turn. The worker's return wakes you; do nothing then but end the "
-            "turn again, since drain reads the run file and the PR and merges. Never kill a "
-            "subagent before its clump is settled and `merge-cleanup` has run: "
+            "turn again, since drain reads the run file and the PR and merges. "
             "`manage_subagents(kill)` removes the worktree and its initial branch, so kill a "
-            "subagent (`manage_subagents(kill)`) only after its clump is settled and `merge-cleanup` "
-            "has run on it (`landed` or `closed` in its run file), never before. One "
-            f"exception. {forward_prompt(run, bundle, drain_config.AGY)} Ask nobody."
+            "subagent only after its clump is settled and `merge-cleanup` has run (`landed` or "
+            "`closed` in its run file), never before. One exception. "
+            f"{forward_prompt(run, bundle, drain_config.AGY)} Ask nobody."
         )
     return (
         "Unattended drain, no controller above you: you host this bundle's worker. "
@@ -270,7 +246,7 @@ def ask_backend(ctx, prompt, log):
     """`(exit code, output)` of one headless chooser/judge turn on `ctx.backend`: `log`
     already holds the prompt, and gets the output appended. A turn past `CHOOSER_SECONDS`
     is a `DrainError`; an `agy` quota exhaustion or missing login is a `DrainStop`."""
-    if getattr(ctx, "backend", drain_config.CLAUDE) == drain_config.AGY:
+    if drain_config.backend_of(ctx) == drain_config.AGY:
         try:
             return agy_audit.ask(
                 prompt,
@@ -379,7 +355,7 @@ def dispatch(ctx, bundle):
             runfile.start(run_id(bundle[0]), repo=ctx.root, root=root)
         except runfile.RunFileError as exc:
             raise drain_errors.DrainStop(f"run file: {one_line(exc, 200)}") from None
-    is_agy = getattr(ctx, "backend", drain_config.CLAUDE) == drain_config.AGY
+    is_agy = drain_config.backend_of(ctx) == drain_config.AGY
     backend_flag = ["--backend", drain_config.AGY] if is_agy else []
     dispatch_env = (
         None

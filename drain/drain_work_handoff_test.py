@@ -2,6 +2,7 @@
 and the sandbox: `drain/drain_sandbox.py`.
 """
 
+import subprocess
 import types
 from pathlib import Path
 
@@ -430,3 +431,134 @@ def test_mixed_backend_open_pr_failure_hands_over_without_cross_backend_nudge_30
         "no cross-backend nudge sent to agy host for claude worker"
     )
     assert sb.hands() == []
+
+
+def test_other_backend_clump_ignores_foreign_repo_and_settled_clumps_3018(
+    d, ctx, tmp_path, monkeypatch
+):
+    import runfile
+
+    cache = tmp_path / "spec-run"
+    monkeypatch.setenv("SPEC_RUN_CACHE_DIR", str(cache))
+    other = tmp_path / "other-repo"
+    subprocess.run(["git", "init", "-q", str(other)], check=True)
+    ctx.root = str(tmp_path / "this-repo")
+    subprocess.run(["git", "init", "-q", ctx.root], check=True)
+
+    runfile.start("drain-1", root=str(cache), repo=str(other))
+    runfile.clump(
+        "drain-1",
+        [1],
+        str(tmp_path / "ws1"),
+        "conv-1",
+        backend="agy",
+        subagent_branch="subagent-Worker-1-self-a1",
+        root=str(cache),
+    )
+    assert drain_claims.other_backend_clump(ctx, "implement-1") is None
+
+    runfile.start("drain-2", root=str(cache), repo=ctx.root)
+    runfile.clump(
+        "drain-2",
+        [2],
+        str(tmp_path / "ws2"),
+        "conv-2",
+        backend="agy",
+        subagent_branch="subagent-Worker-2-self-a2",
+        root=str(cache),
+    )
+    assert drain_claims.other_backend_clump(ctx, "implement-2")[0] == "agy"
+    runfile.close("drain-2", 2, "done", root=str(cache))
+    assert drain_claims.other_backend_clump(ctx, "implement-2") is None
+
+
+def test_unreadable_run_file_fails_closed_for_mixed_backend_guard_3018(sb):
+    sb.write_state(
+        {1: {"labels": ["in-progress"]}, 2: {}},
+        comments=[["1", "drain anchor: implement-1"]],
+    )
+    cache = Path(sb.env["SPEC_RUN_CACHE_DIR"])
+    cache.mkdir(parents=True, exist_ok=True)
+    (cache / "drain-1.json").write_text("not json")
+    r = sb.drain("--backend", "agy", "--once")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "passed over: #1 run file unreadable" in r.stdout
+    assert "in-progress" in sb.labels(1)
+    assert [c["n"] for c in sb.dispatch_runs()] == ["2"]
+    assert not sb.prompts()
+
+
+def test_mixed_backend_open_pr_that_disappears_mid_wait_passes_over_without_handing_to_chris_3018(
+    d, sb, monkeypatch
+):
+    sb.write_state(
+        {1: {"labels": ["in-progress"]}},
+        comments=[["1", "drain anchor: implement-1"]],
+    )
+    _seed_mixed_clump(sb, 1, "claude")
+    _push_open_pr(sb, 1)
+    calls = {"n": 0}
+    real_open_pr = drain_worker.open_pr
+
+    def disappearing_pr(ctx, branch):
+        calls["n"] += 1
+        return real_open_pr(ctx, branch) if calls["n"] == 1 else None
+
+    monkeypatch.setattr(drain_worker, "open_pr", disappearing_pr)
+    monkeypatch.setattr(
+        drain_claims,
+        "claimed_issues",
+        lambda ctx: [{"number": 1, "labels": [{"name": "in-progress"}]}],
+    )
+    # Run via in-process drain() so monkeypatched open_pr covers resumable -> wait_for_worker.
+    import tracker
+
+    monkeypatch.setenv("FAKE_STATE", sb.state_path)
+    monkeypatch.setenv("SPEC_RUN_CACHE_DIR", sb.env["SPEC_RUN_CACHE_DIR"])
+    monkeypatch.setenv("PATH", sb.drain_env()["PATH"])
+    ctx = drain_config.Ctx(
+        sb.repo,
+        "me/repo",
+        "origin/main",
+        str(Path(sb.tmp, "logs")),
+        8,
+        None,
+        tracker.GhTracker("me/repo"),
+        drain_config.AGY,
+    )
+    Path(ctx.log_dir).mkdir(parents=True, exist_ok=True)
+    res = drain.drain(ctx, 1, "--once")
+    assert res.handed == []
+    assert "in-progress" in sb.labels(1)
+    assert sb.handed_comment(1) == []
+
+
+def test_mixed_backend_open_pr_waits_for_live_work_in_owner_workspace_3018(
+    d, ctx, tmp_path, monkeypatch
+):
+    import runfile
+
+    cache = tmp_path / "spec-run"
+    monkeypatch.setenv("SPEC_RUN_CACHE_DIR", str(cache))
+    ctx.root = str(tmp_path / "repo")
+    subprocess.run(["git", "init", "-q", ctx.root], check=True)
+    ws = tmp_path / "repo" / ".claude" / "worktrees" / "agent-a1"
+    ws.mkdir(parents=True)
+    runfile.start("drain-1", root=str(cache), repo=ctx.root)
+    runfile.clump("drain-1", [1], str(ws), "a1", root=str(cache))
+    ctx.backend = drain_config.AGY
+
+    ticks = {"n": 0}
+    monkeypatch.setattr(
+        drain_worker,
+        "live_work",
+        lambda path, subagent=False: (
+            ticks.__setitem__("n", ticks["n"] + 1) or ticks["n"] < 3
+        ),
+    )
+    monkeypatch.setattr(drain_worker, "open_pr", lambda c, b: {"number": 101})
+    monkeypatch.setattr(drain_shell, "say_where", lambda *a, **k: None)
+    assert (
+        drain_worker.wait_for_worker(ctx, "implement-1", "repo-host-agy", [1]) == "pr"
+    )
+    assert ticks["n"] == 3

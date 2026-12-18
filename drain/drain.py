@@ -69,6 +69,8 @@ class Progress:
         # until another bundle has ended, so a ticket the read failed on is tried again later
         # in the run, never in a loop (#2133)
         self.skipped = {}
+        # anchor -> why an in-flight ticket was skipped (other backend with no open PR, or
+        # unreadable run file), kept all drain so resumable passes it once (#3018)
         self.mixed = {}
         self.failures, self.done, self.want = 0, 0, want
         self.preflight = False  # the `unresolved at start:` lines are out
@@ -246,6 +248,11 @@ def drain(ctx, limit, limit_name):
                 results, reason = drain_work.work(
                     ctx, anchor, others, resumed, prog.started, kind, prog.tries
                 )
+            except drain_errors.MixedBackend as exc:
+                prog.mixed[anchor] = str(exc)
+                prog.started.clear()
+                drain_shell.say(f"passed over: #{anchor} {exc}")
+                continue
             except drain_errors.ReadFailed as exc:
                 if (
                     anchor == prog.want

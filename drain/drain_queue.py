@@ -71,7 +71,7 @@ def read_queue(ctx):
         key=lambda t: t[0],
     )
     specs = {n for n, _, k in queue if k == drain_config.SPEC}
-    if getattr(ctx, "backend", drain_config.CLAUDE) == drain_config.AGY:
+    if drain_config.backend_of(ctx) == drain_config.AGY:
         barren = dict.fromkeys(specs, drain_config.SPEC_AGY_REASON)
         queue = [t for t in queue if t[0] not in barren]
         behind = {}

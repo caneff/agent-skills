@@ -207,7 +207,9 @@ def test_the_same_idle_wait_with_no_slice_working_fails_at_the_grace(
 
 
 @contextlib.contextmanager
-def agy_session(tmp_path, host_cwd, shell_cwd, own_sid=True, exec_bin=False):
+def agy_session(
+    tmp_path, host_cwd, shell_cwd, own_sid=True, exec_bin=False, exec_a=False
+):
     """Stand-in `agy` process in `host_cwd` with a direct child in `shell_cwd`."""
     host_cwd.mkdir(parents=True, exist_ok=True)
     shell_cwd.mkdir(parents=True, exist_ok=True)
@@ -217,36 +219,49 @@ def agy_session(tmp_path, host_cwd, shell_cwd, own_sid=True, exec_bin=False):
     ready = tmp_path / "agy-ready"
     if ready.exists():
         ready.unlink()
-    if exec_bin:
-        child_cmd = f"touch {ready} && exec sleep 30"
-    else:
-        child_cmd = f"touch {ready}; sleep 30; :"
+    mark = f"echo $$ > {ready}.tmp && mv {ready}.tmp {ready}"
+    child_cmd = f"{mark} && exec sleep 30" if exec_bin else f"{mark}; sleep 30; :"
     if own_sid:
         spawn = f"(cd {shell_cwd} && exec setsid bash -c '{child_cmd}') &\nwait\n"
     else:
         spawn = f"(cd {shell_cwd} && bash -c '{child_cmd}') &\nwait\n"
     script = tmp_path / "agy-host.sh"
     script.write_text(spawn)
-    proc = subprocess.Popen(
-        [str(agy_exe), str(script)], cwd=host_cwd, start_new_session=True
+    cmd = (
+        ["bash", "-c", f'exec -a agy /bin/bash "{script}"']
+        if exec_a
+        else [str(agy_exe), str(script)]
     )
+    proc = subprocess.Popen(cmd, cwd=host_cwd, start_new_session=True)
+    child_pid = None
     try:
         for _ in range(500):
             if ready.exists():
+                child_pid = int(ready.read_text().strip())
                 break
             time.sleep(0.01)
         assert ready.exists(), "stand-in agy child never started"
         yield proc.pid
     finally:
-        os.killpg(proc.pid, signal.SIGKILL)
+        if own_sid and child_pid is not None:
+            with contextlib.suppress(OSError):
+                os.killpg(child_pid, signal.SIGKILL)
+        with contextlib.suppress(OSError):
+            os.killpg(proc.pid, signal.SIGKILL)
         proc.wait()
 
 
-@pytest.mark.parametrize("exec_bin", [False, True], ids=["bash", "exec-optimized"])
-def test_agy_command_shell_in_workspace_is_found_3018(d, tmp_path, exec_bin):
+@pytest.mark.parametrize(
+    ("exec_bin", "exec_a"),
+    [(False, False), (True, False), (False, True)],
+    ids=["bash", "exec-optimized", "exec-a-argv0"],
+)
+def test_agy_command_shell_in_workspace_is_found_3018(d, tmp_path, exec_bin, exec_a):
     host = tmp_path / "host-repo"
     ws = tmp_path / "subagent-ws"
-    with agy_session(tmp_path, host, ws, own_sid=True, exec_bin=exec_bin):
+    with agy_session(
+        tmp_path, host, ws, own_sid=True, exec_bin=exec_bin, exec_a=exec_a
+    ):
         assert drain_worker.live_shell(str(ws), own_cwd=True) is True
         assert drain_worker.live_shell(str(ws)) is True
 

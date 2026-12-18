@@ -180,27 +180,104 @@ def test_a_lost_agy_host_is_resumed_with_conversation_flag_and_falls_back_to_fre
     (prompt,) = restart_prompts(sb)
     assert prompt[2] == "repo-host-agy"
     assert "send_message" in prompt[3]
-    assert "--backend agy --subagent-branch" in prompt[3]
+    assert "--backend agy --subagent-branch subagent-Worker-1-self-a1" in prompt[3]
 
 
-def test_agy_missing_token_or_onboarding_stops_drain_before_claiming(sb):
+def test_agy_restart_text_refuses_missing_subagent_branch_without_fabricating(
+    ctx, tmp_path, monkeypatch
+):
+    import json
+    import subprocess
+
+    import drain_config
+    import drain_host
+    import runfile
+
+    cache = tmp_path / "spec-run"
+    monkeypatch.setenv("SPEC_RUN_CACHE_DIR", str(cache))
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    ctx.root = str(tmp_path)
+    ctx.backend = drain_config.AGY
+    ctx.log_dir = str(tmp_path / "logs")
+    Path(ctx.log_dir).mkdir()
+    Path(ctx.log_dir, "o__r-drain-1.prompt").write_text("/implement 1")
+    runfile.start("drain-1", root=str(cache), repo=ctx.root)
+    raw = json.loads((cache / "drain-1.json").read_text())
+    raw["clumps"] = [
+        {
+            "tickets": [1],
+            "workspace": "/tmp/ws",
+            "agent": "conv-1",
+            "kind": "subagent",
+            "landed": None,
+        }
+    ]
+    (cache / "drain-1.json").write_text(json.dumps(raw))
+    text = drain_host.restart_text(ctx, 1)
+    assert "subagent-restarted" not in text
+    assert "runfile.py clump" not in text
+    assert "its clump has no subagent_branch" in text
+
+
+def test_agy_missing_token_onboarding_or_path_stops_before_chooser_and_claiming(
+    sb, monkeypatch
+):
+    import os
+    import shutil
+
     from gemini_usage_fixtures import token_path
 
-    # Missing onboarding.json
     onboarding = Path(sb.home, ".gemini", "antigravity-cli", "cache", "onboarding.json")
     onboarding.unlink()
-    sb.write_state({1: {}})
+    sb.write_state({1: {}, 2: {}})
     r = sb.drain("--backend", "agy", "--once")
     assert r.returncode == 1
     assert "stopped:" in r.stdout and "onboarding.json" in r.stdout
+    assert sb.agy_calls() == []
     assert sb.dispatch_runs() == []
     assert sb.labels(1) == ["ready-for-agent"]
+    assert not any("drain chooser:" in b for _, b in sb.state()["comments"])
+    assert any("drain anchor withdrawn:" in b for _, b in sb.state()["comments"])
 
-    # Restore onboarding, remove refresh token
     onboarding.write_text('{"onboardingComplete": true}\n')
     token_path(sb.home).unlink()
     r2 = sb.drain("--backend", "agy", "--once")
     assert r2.returncode == 1
     assert "stopped: agy not logged in" in r2.stdout
+    assert sb.agy_calls() == []
     assert sb.dispatch_runs() == []
     assert sb.labels(1) == ["ready-for-agent"]
+
+    from gemini_usage_fixtures import write_agy_token
+
+    write_agy_token(sb.home)
+    Path(sb.bin, "agy").unlink()
+    no_agy_path = os.pathsep.join(
+        p
+        for p in os.environ["PATH"].split(os.pathsep)
+        if not (Path(p) / "agy").exists()
+    )
+    assert shutil.which("agy", path=sb.bin + os.pathsep + no_agy_path) is None
+    r3 = sb.drain(
+        "--backend", "agy", "--once", env={"PATH": sb.bin + os.pathsep + no_agy_path}
+    )
+    assert r3.returncode == 1
+    assert "stopped: agy is not on PATH" in r3.stdout
+    assert sb.agy_calls() == []
+    assert sb.dispatch_runs() == []
+    assert not any("drain chooser:" in b for _, b in sb.state()["comments"])
+
+
+def test_agy_host_model_blank_env_falls_back_to_default(sb):
+    for blank in ("", "   "):
+        sb.write_state({1: {}})
+        r = sb.drain(
+            "--backend",
+            "agy",
+            "--once",
+            env={"HERDR_UNSTARTED": "1", "DRAIN_AGY_HOST_MODEL": blank},
+        )
+        assert r.returncode == 0, r.stdout + r.stderr
+        start = starts(sb)[-1]
+        tail = start[start.index("--") + 1 :]
+        assert tail[tail.index("--model") + 1] == "gemini-4-hydrogen-high"

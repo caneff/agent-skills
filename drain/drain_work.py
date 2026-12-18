@@ -19,6 +19,7 @@ import drain_host
 import drain_merge
 import drain_queue
 import drain_seam
+import drain_session
 import drain_shell
 import drain_tries
 import drain_worker
@@ -42,11 +43,7 @@ def resume(ctx, agent, spec=None):
     prompt_agent(
         ctx,
         agent,
-        text
-        if spec
-        else drain_dispatch.via_host(
-            text, getattr(ctx, "backend", drain_config.CLAUDE)
-        ),
+        text if spec else drain_dispatch.via_host(text, drain_config.backend_of(ctx)),
     )
     drain_shell.say(
         f"resumed: {agent} was idle with no {missing}; sent it one prompt and "
@@ -135,9 +132,7 @@ def nudge(ctx, agent, branch, reason, kind):
         agent,
         text
         if kind == drain_config.SPEC
-        else drain_dispatch.via_host(
-            text, getattr(ctx, "backend", drain_config.CLAUDE)
-        ),
+        else drain_dispatch.via_host(text, drain_config.backend_of(ctx)),
     )
 
 
@@ -184,6 +179,8 @@ def chris_lines(ctx, branch, view):
 def _start_bundle(ctx, anchor, branch, others, kind, bundle):
     """Choose a bundle (for a ticket) and dispatch it, withdrawing the anchor note on failure."""
     try:
+        if drain_config.backend_of(ctx) == drain_config.AGY:
+            drain_session.agy_preconditions()
         if kind == drain_config.TICKET:
             drain_shell.say_where(
                 "step", "choose", branch, "chooser limit", drain_config.CHOOSER_SECONDS
@@ -234,12 +231,14 @@ def work(ctx, anchor, others, resumed, started, kind, tries=None):
     # bundle, so every ticket bundled with the anchor is a higher number.
     others = [t for t in others if t[0] > anchor]
     tries = [] if tries is None else tries
-    mixed = False
-    if resumed and kind == drain_config.TICKET:
-        try:
-            mixed = bool(drain_claims.other_backend_clump(ctx, branch))
-        except runfile.RunFileError:
-            mixed = False
+    try:
+        mixed = bool(
+            resumed
+            and kind == drain_config.TICKET
+            and drain_claims.other_backend_clump(ctx, branch)
+        )
+    except runfile.RunFileError as exc:
+        return None, f"a run file cannot be read: {one_line(exc, 150)}"
     for attempt in (1, 2):
         did = (
             "prompted with try 1's failure"

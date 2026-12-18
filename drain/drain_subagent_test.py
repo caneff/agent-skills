@@ -222,6 +222,7 @@ def test_agy_dispatch_runs_flash_and_prompts_host_agy_and_skips_unlock_agent(sb)
     assert "only after its clump is settled and `merge-cleanup` has run" in hand[3]
     assert "send_message" in hand[3]
     assert "runfile.py show drain-1" in hand[3]
+    assert "lists it after `subagent`" in hand[3]
     (line,) = cleanups(sb)
     assert "--unlock-agent" not in line and line.endswith("implement-1"), line
     (clump,) = run_file(sb)["clumps"]
@@ -229,6 +230,37 @@ def test_agy_dispatch_runs_flash_and_prompts_host_agy_and_skips_unlock_agent(sb)
     assert clump["subagent_branch"] == "subagent-Worker-1-self-a1"
     assert clump["pr_up"] == 101
     assert not sb.claude_calls()
+
+
+def test_cleanup_line_omits_unlock_agent_for_agy_and_keeps_for_claude_3018(
+    ctx, tmp_path, monkeypatch
+):
+    import drain_merge
+
+    cache = tmp_path / "spec-run"
+    monkeypatch.setenv("SPEC_RUN_CACHE_DIR", str(cache))
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    ctx.root = str(tmp_path)
+    claude_tree = tmp_path / ".claude" / "worktrees" / "agent-a1"
+    claude_tree.mkdir(parents=True)
+    runfile.start("drain-1", root=str(cache), repo=ctx.root)
+    runfile.clump("drain-1", [1], str(claude_tree), "a1", root=str(cache))
+    assert "--unlock-agent a1 implement-1" in drain_merge.cleanup_line(
+        ctx, "implement-1"
+    )
+
+    runfile.start("drain-2", root=str(cache), repo=ctx.root)
+    runfile.clump(
+        "drain-2",
+        [2],
+        str(tmp_path / "c2"),
+        "conv-a2",
+        backend="agy",
+        subagent_branch="subagent-Worker-2-self-a2",
+        root=str(cache),
+    )
+    line = drain_merge.cleanup_line(ctx, "implement-2")
+    assert "--unlock-agent" not in line and line.endswith("implement-2"), line
 
 
 def test_agy_gemini_quota_gate_refusal_stops_drain_without_claiming(sb):
@@ -246,7 +278,8 @@ def test_agy_gemini_quota_gate_refusal_stops_drain_without_claiming(sb):
     assert any("drain anchor withdrawn:" in b for _, b in sb.state()["comments"])
 
 
-def test_agy_nudge_and_resume_prompt_host_to_send_message(sb):
+def test_agy_resume_and_nudge_both_prompt_host_to_send_message(sb):
+    # Resume path: idle worker with no PR past grace.
     sb.write_state({1: {}})
     r = sb.drain(
         "--backend",
@@ -259,9 +292,27 @@ def test_agy_nudge_and_resume_prompt_host_to_send_message(sb):
         },
     )
     assert r.returncode == 0, r.stdout + r.stderr
-    (nudge_prompt,) = sb.prompts()
-    assert nudge_prompt[2] == "repo-host-agy"
-    assert "runfile.py resume" in nudge_prompt[3]
-    assert "send_message" in nudge_prompt[3]
-    assert "conversationId" in nudge_prompt[3]
-    assert "SendMessage" not in nudge_prompt[3]
+    (resume_prompt,) = sb.prompts()
+    assert resume_prompt[2] == "repo-host-agy"
+    assert "runfile.py resume" in resume_prompt[3]
+    assert "send_message" in resume_prompt[3]
+    assert "conversationId" in resume_prompt[3]
+    assert "SendMessage" not in resume_prompt[3]
+
+    # Nudge path: attempt 1 opens a PR whose seam fails, triggering attempt 2 nudge().
+    sb2_calls = len(sb.herdr_calls())
+    sb.write_state({2: {}})
+    sb.set_seam("false")
+    r2 = sb.drain("--backend", "agy", "--once")
+    assert r2.returncode == 0, r2.stdout + r2.stderr
+    nudges = [
+        c
+        for c in sb.herdr_calls()[sb2_calls:]
+        if c[:2] == ["agent", "prompt"] and "PR is up but" in c[3]
+    ]
+    assert len(nudges) == 1
+    assert nudges[0][2] == "repo-host-agy"
+    assert "runfile.py resume" in nudges[0][3]
+    assert "send_message" in nudges[0][3]
+    assert "conversationId" in nudges[0][3]
+    assert "SendMessage" not in nudges[0][3]

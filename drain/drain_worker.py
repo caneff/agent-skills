@@ -141,59 +141,16 @@ def live_work(workspace, subagent=False):
     return live_job(workspace) is not None or live_shell(workspace, own_cwd=subagent)
 
 
-def inside(path, root):
-    return drain_proc.inside(path, root)
-
-
 def live_shell(workspace, own_cwd=False):
     """Whether a Bash tool shell or `agy` command shell, at most `BACKGROUND_SHELL_SECONDS`
     old, has a session running in `workspace` (or below it) (#2350, #3019 P2)."""
-    root = os.path.realpath(workspace)
-    try:
-        uptime = float(Path("/proc/uptime").read_text().split()[0])
-        pids = [p.name for p in Path("/proc").iterdir() if p.name.isdigit()]
-    except OSError as exc:  # a failed look, never "no shell"
-        raise drain_errors.DrainError(f"/proc cannot be read: {exc}") from None
-    ticks = os.sysconf("SC_CLK_TCK")
-    agy_cache = {}
-    return any(
-        drain_proc.matches_live_shell(pid, root, own_cwd, uptime, ticks, agy_cache)
-        for pid in pids
-    )
+    return drain_proc.live_shell(workspace, own_cwd=own_cwd)
 
 
 def live_job(workspace):
     """The name of a `job-run` job still alive whose wrapper runs in `workspace` (or below
-    it), else `None`. A worker that started one and ended its turn to wait for it sits idle
-    with no PR, which is no failed build (#1715). `job-run` records no directory of its own,
-    so the wrapper's pid is asked for its cwd. A run with an `exit` record, no readable pid, a
-    dead pid, a pid that is no `job-run` process (a run killed with no `exit` record keeps its
-    directory for days, and its pid may be reused) or a cwd we may not read is not live."""
-    root = os.path.realpath(workspace)
-    try:
-        names = sorted(p.name for p in Path(drain_config.JOBS_DIR).iterdir())
-    except FileNotFoundError:  # no jobs directory is no job
-        return None
-    except OSError as exc:  # one that cannot be read is a failed look, never "no job"
-        raise drain_errors.DrainError(
-            f"the jobs directory {drain_config.JOBS_DIR} cannot be read: {exc}"
-        ) from None
-    for name in names:
-        run = Path(drain_config.JOBS_DIR, name)
-        if (run / "exit").exists():
-            continue
-        try:
-            with (run / "pid").open() as f:
-                pid = int(f.read().strip())
-            with Path(f"/proc/{pid}/cmdline").open("rb") as f:
-                if b"job-run" not in f.read():
-                    continue
-            cwd = os.path.realpath(Path(f"/proc/{pid}/cwd").readlink())
-        except (OSError, ValueError):
-            continue
-        if inside(cwd, root):
-            return name
-    return None
+    it), else `None`."""
+    return drain_proc.live_job(workspace)
 
 
 def host_status(ctx, agent, bundle):
@@ -259,12 +216,9 @@ def wait_for_worker(
         set() if resumed is None else resumed
     )  # the agents resumed so far, shared by a bundle's waits
     restarted = set() if restarted is None else restarted
-    try:
-        mixed = None if spec else drain_claims.other_backend_clump(ctx, branch)
-    except runfile.RunFileError:
-        mixed = None
     while True:
         try:
+            mixed = None if spec else drain_claims.other_backend_clump(ctx, branch)
             held = []
             if (
                 spec
@@ -279,9 +233,7 @@ def wait_for_worker(
                 elif open_pr(ctx, branch):
                     status, outcome = "idle", "pr"
                 else:
-                    raise drain_errors.WorkerGone(
-                        f"#{bundle[0]} belongs to --backend {owner} and has no open PR"
-                    )
+                    raise drain_errors.MixedBackend(owner)
             else:
                 status = (
                     drain_dispatch.agent_status(agent)
@@ -323,8 +275,14 @@ def wait_for_worker(
                     if status in drain_config.IDLE and not busy:
                         busy = live_work(drain_claims.workspace_of(ctx, branch))
             errors = 0
-        except drain_errors.WorkerGone:
+        except (drain_errors.WorkerGone, drain_errors.MixedBackend):
             raise
+        except runfile.RunFileError as exc:
+            errors += 1
+            if errors >= drain_config.LOOK_ERRORS:
+                raise drain_errors.DrainError(
+                    f"a run file cannot be read: {one_line(exc, 150)}"
+                ) from None
         except (drain_errors.DrainError, drain_errors.DrainStop):
             errors += 1
             if errors >= drain_config.LOOK_ERRORS:

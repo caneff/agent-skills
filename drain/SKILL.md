@@ -4,9 +4,10 @@ description: Start a drain (work the ready-for-agent queue unattended, one PR at
 disable-model-invocation: true
 ---
 
-`/drain [--once] [--max <n>] [--anchor <n>] [--bundle-max <k>] [--repo <path>] [--backend claude|agy]`
-starts `drain`. What a drain does, picks, merges and refuses is
-`drain/CONTRACT.md` (#1403) and `drain/AGY.md`; this skill restates none of it.
+`/drain [--once] [--max <n>] [--anchor <n>] [--bundle-max <k>]
+[--repo <path>] [--backend claude|agy]` starts `drain`. What a drain does,
+picks, merges and refuses is `drain/CONTRACT.md` (#1403) and `drain/AGY.md`; this
+skill restates none of it.
 
 `/drain status` starts nothing: it is the `## Status` section. So is a `/drain` with
 no flags while `job-run --status drain-<repo-short>` says `alive` (that run's
@@ -57,8 +58,8 @@ why as its last line, which becomes the PR's `deferred:` note.
    as typed; do not add, drop or reinterpret one.
 3. **Wait for the first bundle in this turn, then print it.** The chooser is
    one headless `claude -p` (or `agy -p` under `--backend agy`), so the bundle
-   line follows within minutes. Before
-   step 2, read `date -u +%Y-%m-%dT%H:%M:%SZ` as `<start>`: the progress file
+   line follows within minutes. Before step 2, read
+   `date -u +%Y-%m-%dT%H:%M:%SZ` as `<start>`: the progress file
    holds the previous run's lines until `job-run` empties it, and only a line
    stamped at or after `<start>` is this run's. Arm the Monitor tool
    (`timeout_ms` 250000) on one blocking read that ends at the first such line
