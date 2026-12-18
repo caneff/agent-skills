@@ -10,14 +10,14 @@ Work the tree in **rounds**. The **frontier** is every decision whose prerequisi
 Each question should be formatted like so:
 
 ```
-❓ **Q1** - **<question title>**: <question body, might be multiple paragraphs, including multiple choices>
+❓ **Q1** - **<question title>**: <what the decision is about, then the options>
 
-➡️ <your recommended answer>
+➡️ <your recommended answer and why>
 ```
 
 Write every question body in the session's active output style. Real technical terms are fine, but no coined compound jargon or invented mashups — a question the user has to decode fails the grill. Self-check the prose before sending each round.
 
-Word each question so "yes" accepts your recommended answer.
+Open the question body by explaining what the decision is about, then list the options. State your recommendation once on the `➡️` line, never repeated in the opening sentence; a reply of "yes" accepts the `➡️` recommendation.
 
 Each round the user answers reshapes the tree: settled decisions push the frontier outward and unblock questions that depended on them. Recompute the frontier and ask the next round. A question whose answer depends on another question still open in this round belongs to a _later_ round, not this one.
 
