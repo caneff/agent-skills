@@ -9,7 +9,7 @@ non-empty and `--backend` is omitted.
 herdr's 32-character limit) in a new tab of the repo's herdr workspace when none is live.
 Before starting it, `drain` checks that `agy` is on `PATH`,
 `~/.gemini/antigravity-cli/antigravity-oauth-token` holds a non-empty `token.refresh_token`
-(`common/agy_session.login_problem`), and `~/.gemini/antigravity-cli/cache/onboarding.json`
+(`common/agy_session.py`, `login_problem`), and `~/.gemini/antigravity-cli/cache/onboarding.json`
 exists; any failure stops `drain` (`DrainStop`) before claiming a ticket.
 
 The host starts via `herdr agent start <host> --kind agy --pane <pane> -- --mode

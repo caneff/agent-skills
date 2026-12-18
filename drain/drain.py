@@ -97,9 +97,11 @@ def next_anchor(ctx, prog):
     anchor comes first; otherwise the queue is read, `--anchor` is put first and
     the head is noted."""
     while True:
+        drain_claims.LAST_MIXED.clear()
         taken = drain_claims.resumable(
-            ctx, prog.ended | set(prog.skipped) | set(prog.mixed), prog.mixed
+            ctx, prog.ended | set(prog.skipped) | set(prog.mixed)
         )
+        prog.mixed.update(drain_claims.LAST_MIXED)
         if taken is not None:
             drain_work.preflight_for_resume(ctx, prog)
             anchor, kind = taken

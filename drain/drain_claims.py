@@ -23,6 +23,8 @@ import runfile
 import tracker_core
 from scratch_run import one_line
 
+LAST_MIXED = {}
+
 
 def branch_of(n, kind):
     """The branch and workspace name `implement-dispatch` gives an anchor."""
@@ -354,7 +356,7 @@ def claimed_issues(ctx):
     )
 
 
-def resumable(ctx, ended, mixed_skipped=None):
+def resumable(ctx, ended):
     """`(number, kind)` of the lowest open in-progress ticket or spec whose
     latest drain comment is its anchor note, or `None`. A worker
     `implement-dispatch` started has none, a ticket drain handed to Chris
@@ -362,11 +364,12 @@ def resumable(ctx, ended, mixed_skipped=None):
     `WITHDRAWN_NOTE`, so none of them is taken.
     When a ticket's `drain-<anchor>` clump belongs to another backend, it is
     resumed only when its PR is already open; otherwise (or when its run file
-    cannot be read) it is passed over (`mixed_skipped` records it so it is
+    cannot be read) it is passed over (`LAST_MIXED` records it so it is
     announced once).
     The open list can still carry a ticket just closed, so each candidate's
     state and labels are read again, and an anchor in `ended` (taken up by
     this drain and not since released as deferred) is never taken twice."""
+    LAST_MIXED.clear()
     for issue in claimed_issues(ctx):
         if issue["number"] in ended:
             continue
@@ -405,14 +408,12 @@ def resumable(ctx, ended, mixed_skipped=None):
             except runfile.RunFileError as exc:
                 reason = f"run file unreadable ({one_line(exc, 150)})"
                 drain_shell.say(f"passed over: #{issue['number']} {reason}")
-                if mixed_skipped is not None:
-                    mixed_skipped[issue["number"]] = reason
+                LAST_MIXED[issue["number"]] = reason
                 continue
             if mixed and not drain_worker.open_pr(ctx, branch):
                 reason = f"in-progress under --backend {mixed[0]} with no open PR"
                 drain_shell.say(f"passed over: #{issue['number']} {reason}")
-                if mixed_skipped is not None:
-                    mixed_skipped[issue["number"]] = reason
+                LAST_MIXED[issue["number"]] = reason
                 continue
         return issue["number"], kind
     return None
