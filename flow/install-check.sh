@@ -68,7 +68,10 @@ bash_env=$(jq -r '.env.BASH_ENV // empty' "$settings") ||
 # or a later definition can override. --rcfile reads that file alone, as a pane
 # does after /etc/bash.bashrc, which defines no claude. No claude there is
 # nothing to wrap; no answer at all is a problem, never a pass.
-claude_kind=$(HOME="$home" timeout 5 bash --rcfile "$home/.bashrc" -i -c \
+# setsid -w detaches from any controlling terminal so `timeout`'s background
+# process group cannot stop `bash -i` with SIGTTIN/SIGTTOU under a PTY shell
+# (#3010); -k 1 escalates past interactive bash's default SIGTERM ignore.
+claude_kind=$(HOME="$home" setsid -w timeout -k 1 5 bash --rcfile "$home/.bashrc" -i -c \
   'printf "\n@kind=%s\n" "$(type -t claude)"; declare -f claude | grep -q __wsl_interop_repoint && echo "@repoints"' \
   </dev/null 2>/dev/null)
 kind=$(printf '%s\n' "$claude_kind" | sed -n 's/^@kind=//p')

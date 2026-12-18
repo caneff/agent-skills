@@ -150,6 +150,19 @@ fixture claude-absent
 printf 'PATH=/usr/bin:/bin\n%s\n' "$(repoint_bashrc_line "$FLOW/bin/wsl-interop-repoint.sh")" > "$HOME_DIR/.bashrc"
 case_ "with no claude on an interactive PATH there is nothing to wrap" 0 ""
 
+# Under a controlling terminal (agy's PTY, #3010), an interactive bash probe
+# placed in its own process group by `timeout` stops on SIGTTIN/SIGTTOU and
+# ignores SIGTERM, so `timeout` hangs until an outer deadline kills it.
+fixture pty-ok
+pty_cmd=$(printf 'env -u AGENTS -u CLAUDE PATH=%q SRC_ROOT=%q bash %q --home %q --flow %q --cwd %q' \
+  "$HOME_DIR/bin:$PATH" "$(dirname "$FLOW")/src" "$check" "$HOME_DIR" "$FLOW" "$tmp")
+out=$(timeout -k 1 8 script -qec "$pty_cmd" /dev/null </dev/null 2>&1); rc=$?
+if [ "$rc" = 0 ] && [[ "$out" == *"install check: ok"* ]]; then
+  echo "PASS: healthy install passes under a PTY"
+else
+  echo "FAIL: healthy install failed or hung under a PTY (rc=$rc): $out"; fails=1
+fi
+
 # A Windows MCP server started outside windows-session-exec can land in
 # session 0 (#2201): BASH_ENV never reaches an .exe, and a live boot socket does.
 mcp() { # mcp <jq filter building .claude.json>
