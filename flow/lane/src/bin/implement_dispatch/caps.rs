@@ -130,7 +130,11 @@ pub(crate) fn run_file_workers() -> Result<Vec<String>, String> {
         let repo = run["repo"].as_str().and_then(|r| Path::new(r).file_name()).and_then(|f| f.to_str()).unwrap_or("");
         let clumps = run["clumps"].as_array().ok_or_else(|| bad("`clumps` is not a list".to_string()))?;
         for c in clumps {
-            let (Some(agent), Some(lowest)) = (c["agent"].as_str(), c["tickets"].get(0).and_then(Value::as_u64)) else {
+            let lowest = c["tickets"]
+                .as_array()
+                .and_then(|t| t.iter().map(Value::as_u64).collect::<Option<Vec<u64>>>())
+                .and_then(|v| v.into_iter().min());
+            let (Some(agent), Some(lowest)) = (c["agent"].as_str(), lowest) else {
                 return Err(bad(format!("not a clump: {c}")));
             };
             if !c["landed"].is_null() || !c["closed"].is_null() {

@@ -7,7 +7,7 @@ use super::*;
 /// makes the worktree and the prompt's first step makes the branch.
 pub(super) fn subagent(dispatch: &Dispatch, claim: &Claim) -> Result<(), ExitCode> {
     let Dispatch { args, request, site, tickets, controller, base, facts } = dispatch;
-    let Request { ns, model, .. } = *request;
+    let Request { ns, model, backend, .. } = *request;
     let Site { primary, branch, .. } = *site;
     let controller = &controller.name;
     let Facts { tier, summary_line, summary_note, waived_lines, waived_note, default, .. } = *facts;
@@ -22,8 +22,10 @@ pub(super) fn subagent(dispatch: &Dispatch, claim: &Claim) -> Result<(), ExitCod
         _ => ("plain".to_string(), default.clone()),
     };
     // Claude Code makes the subagent's worktree under .claude/worktrees too.
-    if let Err(why) = ensure_workspaces_ignored(&primary, "agent") {
-        return Err(claim.fail("ignoring the workspace path", &why));
+    if *backend == Backend::Claude {
+        if let Err(why) = ensure_workspaces_ignored(&primary, "agent") {
+            return Err(claim.fail("ignoring the workspace path", &why));
+        }
     }
     let brief = plain_brief(&args, &ns, &tickets, tier, &controller, &base, &Notes { summary: &summary_note, waived: &waived_note });
     let notes = ticket_notes(&tickets);
@@ -42,13 +44,17 @@ pub(super) fn subagent(dispatch: &Dispatch, claim: &Claim) -> Result<(), ExitCod
     }
     safe_println!("worker prompt:");
     let scratch = scratch_note(&ns[0]);
-    safe_println!("{brief}{scratch} -- First step, before anything else: git switch -c {branch} origin/{from}");
+    let review_note = match (backend, base) {
+        (Backend::Agy, Base::Slice { .. }) | (Backend::Claude, _) => String::new(),
+        (Backend::Agy, _) => review_model_note(if model == "inherit" { "inherit" } else { "pro" }),
+    };
+    safe_println!("{brief}{scratch}{review_note} -- First step, before anything else: git switch -c {branch} origin/{from}");
     Ok(())
 }
 
 pub(super) fn dispatched(dispatch: &Dispatch, described: &str) {
     let Dispatch { request, site, tickets, controller, base, facts, .. } = dispatch;
-    let Request { n, ns, mode, model } = *request;
+    let Request { n, ns, mode, model, .. } = *request;
     let mode = *mode;
     let Site { primary, slug, branch, wt, agent, .. } = *site;
     let Controller { name: controller, session: controller_session, home, .. } = *controller;

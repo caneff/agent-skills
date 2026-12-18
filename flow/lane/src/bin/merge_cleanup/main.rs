@@ -144,6 +144,10 @@ fn resolved_under(p: &str) -> Option<String> {
     Some(parent.join(path.file_name()?).display().to_string())
 }
 
+fn agy_worktrees_root(home: &str) -> String {
+    format!("{home}/.gemini/antigravity-cli/worktrees")
+}
+
 fn main() -> ExitCode {
     let a = match parse_args(env::args().skip(1)) {
         Parsed::Help => {
@@ -269,7 +273,7 @@ fn main() -> ExitCode {
         // the ticket's claim or its remote branch got cleared — it still
         // runs when git cleanup succeeded, even if claim_clear_failed or
         // remote_delete_failed will fail the exit.
-        c.report_stale(&[(repo, listing.primary().to_string())]);
+        c.report_stale(&[(&repo, listing)]);
     }
     c.close_removed_herdr_workspaces();
     if ok && !c.claim_clear_failed && !c.remote_delete_failed { ExitCode::SUCCESS } else { ExitCode::FAILURE }

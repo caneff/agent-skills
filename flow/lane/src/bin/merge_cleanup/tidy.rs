@@ -9,29 +9,39 @@ const LOCKED_TOOLS: [(&str, &str, &str, &[&str]); 2] =
     [("uv.lock", ".venv", "uv", &["sync", "--locked"]), ("package-lock.json", "node_modules", "npm", &["ci"])];
 
 impl Cleanup {
-    /// Other workspaces under <repo>/.claude/worktrees the guard would clear,
-    /// no commits ahead of the default branch and nothing on disk git does
-    /// not hold (ignored files and caches included — .scratch evidence is
-    /// work too; an ignored directory with no file beneath it is not, so a
-    /// sibling holding only one is listed here):
-    /// listed for the owner, never removed. A folder there that git no
-    /// longer tracks as a worktree is listed too, marked. This run's removal
-    /// targets are not "other".
-    fn stale_worktrees(&self, repo: &str, primary: &str) -> Vec<String> {
+    /// Other workspaces under `<repo>/.claude/worktrees` (and `agy` worktrees
+    /// under `~/.gemini/antigravity-cli/worktrees` registered for this repo)
+    /// that the guard would clear, no commits ahead of the default branch and
+    /// nothing on disk git does not hold (ignored files and caches included —
+    /// .scratch evidence is work too; an ignored directory with no file beneath
+    /// it is not, so a sibling holding only one is listed here):
+    /// listed for the owner, never removed. A folder under `.claude/worktrees`
+    /// that git no longer tracks as a worktree is listed too, marked. This run's
+    /// removal targets are not "other".
+    fn stale_worktrees(&self, repo: &str, listing: &Worktrees) -> Vec<String> {
+        let primary = listing.primary();
         let default = default_branch(Path::new(repo));
         let mut base = format!("origin/{default}");
         if !quiet_ok("git", &["-C", primary, "show-ref", "-q", "--verify", &format!("refs/remotes/{base}")]) {
             base = default;
         }
         let mut stale = Vec::new();
-        for e in subdirs(&format!("{primary}/.claude/worktrees")) {
+        let mut candidates: Vec<(String, bool)> = subdirs(&format!("{primary}/.claude/worktrees")).into_iter().map(|e| (e, false)).collect();
+        if let Some(agy_root) = resolved_under(&agy_worktrees_root(&self.home)) {
+            for w in listing.linked() {
+                if Path::new(&w.path).is_dir() && resolved_under(&w.path).is_some_and(|here| in_tree(&here, &agy_root)) {
+                    candidates.push((w.path.clone(), true));
+                }
+            }
+        }
+        for (e, is_agy) in candidates {
             if self.removal_targets.contains(&e) {
                 continue;
             }
             let mark = if !is_worktree_root(&e) {
                 // A directory holding nothing but worktrees is their
                 // parent, not a leftover.
-                if holds_only_worktrees(&e) {
+                if !is_agy && holds_only_worktrees(&e) {
                     continue;
                 }
                 " (not a git worktree)"
@@ -51,13 +61,13 @@ impl Cleanup {
         stale
     }
 
-    /// `repos` pairs each repo with its primary checkout, as the caller's
-    /// listing named it; a repo git could not list is the caller's to skip.
-    pub(super) fn report_stale(&self, repos: &[(String, String)]) {
+    /// `repos` pairs each repo with its worktree listing; a repo git could not
+    /// list is the caller's to skip.
+    pub(super) fn report_stale(&self, repos: &[(&str, &Worktrees)]) {
         if quiet() {
             return;
         }
-        let list: Vec<String> = repos.iter().flat_map(|(r, primary)| self.stale_worktrees(r, primary)).collect();
+        let list: Vec<String> = repos.iter().flat_map(|(r, listing)| self.stale_worktrees(r, listing)).collect();
         if list.is_empty() {
             return;
         }

@@ -8,6 +8,7 @@ pub(crate) const HELP: &str = include_str!("help.txt");
 
 pub(crate) struct Args {
     pub(crate) repo: Option<String>,
+    pub(crate) backend: Option<String>,
     pub(crate) model: Option<String>,
     pub(crate) controller: Option<String>,
     /// The run this dispatch belongs to, put in the brief as `--run
@@ -32,6 +33,13 @@ pub(crate) struct Args {
     pub(crate) branch_only: bool,
 }
 
+/// Which CLI runs the worker: Claude Code (`claude`) or Antigravity (`agy`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Backend {
+    Claude,
+    Agy,
+}
+
 /// Which run the worker is briefed for: a plain `/implement` ticket, or a
 /// `/implement-spec` run over a spec issue with its slot count.
 #[derive(Clone, Copy)]
@@ -41,10 +49,11 @@ pub(crate) enum Mode {
 }
 
 impl Mode {
-    pub(crate) fn default_model(self) -> &'static str {
-        match self {
-            Mode::Plain => "sonnet",
-            Mode::Spec { .. } => "opus",
+    pub(crate) fn default_model(self, backend: Backend) -> &'static str {
+        match (backend, self) {
+            (Backend::Agy, _) => "flash",
+            (Backend::Claude, Mode::Plain) => "sonnet",
+            (Backend::Claude, Mode::Spec { .. }) => "opus",
         }
     }
 
@@ -68,6 +77,7 @@ pub(crate) fn is_number(s: &str) -> bool {
 
 pub(crate) fn parse_args(argv: Vec<String>) -> Parsed {
     let mut repo = None;
+    let mut backend = None;
     let mut model = None;
     let mut controller = None;
     let mut run = None;
@@ -85,6 +95,10 @@ pub(crate) fn parse_args(argv: Vec<String>) -> Parsed {
             "--repo" => match it.next() {
                 Some(v) => repo = Some(v),
                 None => return Parsed::Err("--repo needs a value".into()),
+            },
+            "--backend" => match it.next() {
+                Some(v) => backend = Some(v),
+                None => return Parsed::Err("--backend needs a value".into()),
             },
             "--model" => match it.next() {
                 Some(v) => model = Some(v),
@@ -127,5 +141,5 @@ pub(crate) fn parse_args(argv: Vec<String>) -> Parsed {
             }
         }
     }
-    Parsed::Args(Args { repo, model, controller, run, ns, spec, slots, clump, resume, await_slot, subagent, branch_only })
+    Parsed::Args(Args { repo, backend, model, controller, run, ns, spec, slots, clump, resume, await_slot, subagent, branch_only })
 }

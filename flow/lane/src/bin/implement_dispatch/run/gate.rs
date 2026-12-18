@@ -137,3 +137,56 @@ pub(super) fn check(args: &Args, request: &Request, site: &Site, tickets: &[Tick
 
     Ok(Gate { slot, base, facts: Facts { default, tier, summary_line, summary_note, waived_lines, waived_note } })
 }
+
+const CLAUDE_GATE_READ: &str = "\
+import importlib.util, sys, time
+spec = importlib.util.spec_from_file_location('claude_usage_gate', sys.argv[1])
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+until = mod.lifted_until(time.time())
+print(f'{mod.BLOCK_PERCENT}')
+print('' if until is None else f'{until}')
+";
+
+/// On `--backend agy`, check Gemini weekly quota via `gemini-usage-gate.py
+/// --percent` against `claude-usage-gate.py`'s `BLOCK_PERCENT` and lift file
+/// before claiming anything. An `unknown` or unreadable reading refuses too.
+pub(super) fn check_gemini_quota() -> Result<(), ExitCode> {
+    let home = env::var("HOME").unwrap_or_default();
+    let gemini_gate = format!("{home}/.agents/skills/implement/gemini-usage-gate.py");
+    let claude_gate = format!("{home}/.agents/skills/multi-axis-code-review/claude-usage-gate.py");
+    let out = run_timeout("python3", &[&gemini_gate, "--percent"], gemini_gate_timeout())
+        .map_err(|e| die(format!("gemini quota gate could not run ({gemini_gate}): {e}")))?;
+    if !out.success {
+        let why = out.combined.trim();
+        let detail = if why.is_empty() { "unknown" } else { why };
+        return Err(die(format!("gemini quota gate refused: {detail}")));
+    }
+    let mut parts = out.combined.split_whitespace();
+    let pct: f64 = parts
+        .next()
+        .and_then(|s| s.parse().ok())
+        .filter(|p: &f64| p.is_finite() && *p >= 0.0)
+        .ok_or_else(|| die(format!("gemini quota gate gave an unreadable reading: {:?}", out.combined.trim())))?;
+    let reset: u64 = parts
+        .next()
+        .and_then(|s| s.parse().ok())
+        .ok_or_else(|| die(format!("gemini quota gate gave an unreadable reset time: {:?}", out.combined.trim())))?;
+
+    let gate_info = stdout_bounded("python3", &["-c", CLAUDE_GATE_READ, &claude_gate], git_query_timeout())
+        .map_err(|e| die(format!("could not read BLOCK_PERCENT from {claude_gate}: {e}")))?;
+    let mut lines = gate_info.lines();
+    let block_percent: f64 = lines
+        .next()
+        .and_then(|s| s.trim().parse().ok())
+        .filter(|p: &f64| p.is_finite() && *p > 0.0)
+        .ok_or_else(|| die(format!("unreadable BLOCK_PERCENT from {claude_gate}: {gate_info:?}")))?;
+    let lifted = lines.next().is_some_and(|s| !s.trim().is_empty());
+
+    if pct >= block_percent && !lifted {
+        return Err(die(format!(
+            "gemini weekly usage is {pct}% (at or above {block_percent}%, reset {reset}); refusing without claiming"
+        )));
+    }
+    Ok(())
+}
