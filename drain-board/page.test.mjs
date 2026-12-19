@@ -136,6 +136,15 @@ test("a stalled wait turns the strip amber and a drain with no wait shows no str
   assert.doesNotMatch(renderRow(row("a", 1)), /strip/);
 });
 
+test("a wait with no step shows its sentence and no strip", () => {
+  const wait = { step: null, sentence: "Starting: no step line yet.", until: null, stalled: false };
+  const html = renderRow(running(wait));
+  assert.doesNotMatch(html, /class="strip/);
+  assert.match(html, /<div class="why">Starting: no step line yet\.<\/div>/);
+  const raw = renderStrip({ ...wait, sentence: "<b>x</b>" });
+  assert.equal(raw, '<div class="why">&lt;b&gt;x&lt;/b&gt;</div>');
+});
+
 test("the Drain button posts the repo with the page token, and is disabled while that drain is live", async () => {
   const dom = page();
   const doc = dom.window.document;

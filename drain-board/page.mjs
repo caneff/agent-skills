@@ -72,6 +72,7 @@ const LAST = STRIP.length - 1;
 
 export function renderStrip(wait) {
   if (!wait) return "";
+  if (wait.step == null) return `<div class="why">${escapeHtml(wait.sentence)}</div>`;
   const at = Math.max(0, STRIP.findIndex(([step]) => step === wait.step));
   const index = ["deploy", "cleanup"].includes(wait.step) ? LAST : at;
   const cells = STRIP.map(([, label], i) => `<span class="step${i === index ? " lit" : ""}">${escapeHtml(label)}</span>`).join("");
