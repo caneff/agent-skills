@@ -9,6 +9,7 @@ import tempfile
 import time
 from pathlib import Path
 
+import board_dismissed
 import board_sources
 
 ADMISSION_SECONDS = 3  # the first wait for job-run's refusal, before asking its status
@@ -220,6 +221,29 @@ def repo_of(body):
     return repo, None
 
 
+def dismiss(body, snapshot, everything):
+    """Hide the Needs-you card whose `key` the body names, or every card shown now. Only a key
+    on the board now is taken, so the file holds no stray ones. `(http_code, text)`."""
+    keys = [c["key"] for c in snapshot()["needs_you"]]
+    if everything:
+        chosen = keys
+    else:
+        try:
+            key = json.loads(body or b"{}").get("key")
+        except ValueError:
+            return 400, "body is not JSON"
+        if not isinstance(key, str):
+            return 400, "no key"
+        if key not in keys:
+            return 404, "no such card"
+        chosen = [key]
+    try:
+        board_dismissed.add(chosen)
+    except (OSError, ValueError) as err:
+        return 500, f"could not save the dismissal: {err}"
+    return 200, f"dismissed {len(chosen)}"
+
+
 ONE_REPO = {
     "/api/drain": start_drain,
     "/api/triage": start_triage,
@@ -230,6 +254,8 @@ ONE_REPO = {
 def handle(path, body, snapshot, triage):
     """Dispatch an authorised POST. Returns `(http_code, text)`. `snapshot` returns the
     board's state, which Drain all plans from; `triage` is the server's Triage all queue."""
+    if path in ("/api/dismiss", "/api/dismiss-all"):
+        return dismiss(body, snapshot, path == "/api/dismiss-all")
     if path == "/api/triage-all":
         return triage.start_all()
     if path == "/api/triage-next":

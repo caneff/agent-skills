@@ -67,6 +67,7 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setenv("DRAIN_BOARD_REPOS", str(tmp_path / "REPOS.md"))
     monkeypatch.setenv("DRAIN_BOARD_CACHE_DIR", str(tmp_path / "cache"))
     monkeypatch.setenv("DRAIN_LOG_DIR", str(tmp_path / "drainlogs"))
+    monkeypatch.setenv("DRAIN_BOARD_DISMISSED_FILE", str(tmp_path / "dismissed.json"))
 
     class World:
         pass
@@ -289,6 +290,7 @@ def test_a_handed_bundle_and_a_failed_drain_each_make_a_needs_you_card(
     log = tmp_path / "drainlogs" / "implement-5-seam-red-1.log"  # where drain keeps it
     log.parent.mkdir()
     log.write_text("red")
+    world.issues("alpha", [{"number": 5, "labels": []}])  # #5 is still open
     reason = (
         f"seam failed: log kept at {log}. Nothing failed, the merge is yours: "
         "`! gh pr merge 9 --repo caneff/alpha --squash --match-head-commit abc` then "

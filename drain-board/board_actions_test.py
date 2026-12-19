@@ -48,7 +48,9 @@ def recorder(world, tmp_path):
     return Recorder()
 
 
-def post(get, repo, token="from-page", origin="same", headers=None, path="/api/drain"):
+def post(
+    get, repo, token="from-page", origin="same", headers=None, path="/api/drain", body=None
+):
     port = get.port
     if token == "from-page":
         token = page_token(port)
@@ -62,7 +64,9 @@ def post(get, repo, token="from-page", origin="same", headers=None, path="/api/d
     sent.update(headers or {})
     request = urllib.request.Request(
         f"http://127.0.0.1:{port}{path}",
-        data=f'{{"repo": "{repo}"}}'.encode(),
+        data=(
+            json.dumps(body) if body is not None else f'{{"repo": "{repo}"}}'
+        ).encode(),
         headers=sent,
         method="POST",
     )

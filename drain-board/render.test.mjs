@@ -180,3 +180,7 @@ test("a running drain with no step line yet shows its sentence and no strip", ()
   assert.doesNotMatch(html, /class="strip/);
   assert.match(html, /<div class="why">Starting: &lt;b&gt;no step line yet&lt;\/b&gt;\.<\/div>/);
 });
+
+test("a card with a key carries a Dismiss button for that key, escaped", () => {
+  assert.match(renderCard({ ...card, key: 'j|1"x' }), /<button class="dismiss" data-dismiss="j\|1&quot;x">Dismiss<\/button>/);
+});

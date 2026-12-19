@@ -68,7 +68,7 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
     if (!state) return;
     doc.title = tabTitle(state);
     doc.querySelector("#needs-you").innerHTML = state.needs_you.length
-      ? "<h2>Needs you</h2>" + state.needs_you.map((c) => renderCard(c)).join("")
+      ? '<h2>Needs you <button id="clear-all">Clear all</button></h2>' + state.needs_you.map((c) => renderCard(c)).join("")
       : "";
     const saved = state.rows.map((r) => r.counts_saved_at).filter((t) => t !== null && t !== undefined);
     const note = countsAgeNote(saved.length ? Math.min(...saved) : null, Date.now() / 1000);
@@ -140,11 +140,11 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
     return source;
   };
   // A control POST with the page's token; resolves to `{ ok, text }`, the server's answer.
-  const send = async (url, repo) => {
+  const send = async (url, repo, extra = {}) => {
     const response = await fetchFn(url, {
       method: "POST",
       headers: { "X-Board-Token": doc.querySelector('meta[name="board-token"]').content, "Content-Type": "application/json" },
-      body: JSON.stringify({ repo }),
+      body: JSON.stringify({ repo, ...extra }),
     });
     return { ok: response.ok, text: await response.text() };
   };
@@ -153,9 +153,9 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
     el.textContent = text;
     el.title = text; // the line is cut at the window's edge; the whole text is its tooltip
   };
-  const attempt = async (url, repo) => {
+  const attempt = async (url, repo, extra) => {
     try {
-      return await send(url, repo);
+      return await send(url, repo, extra);
     } catch {
       return { ok: false, text: "could not reach the board" };
     }
@@ -206,6 +206,16 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
     const path = event.target.closest?.("tr.row")?.dataset.path;
     if (path === undefined) return;
     if (!expanded.delete(path)) expanded.add(path);
+    render();
+  });
+  // A dismissal shows at once; the server's next state agrees, since it wrote the file first.
+  doc.querySelector("#needs-you").addEventListener("click", async (event) => {
+    const one = event.target.closest?.("button[data-dismiss]");
+    const all = event.target.closest?.("#clear-all");
+    if (!one && !all) return;
+    const answer = await (one ? attempt("/api/dismiss", undefined, { key: one.dataset.dismiss }) : attempt("/api/dismiss-all"));
+    if (!answer.ok) return say(answer.text);
+    state.needs_you = one ? state.needs_you.filter((c) => c.key !== one.dataset.dismiss) : [];
     render();
   });
   doc.querySelector("#triage-all")?.addEventListener("click", () => post("/api/triage-all", undefined, "starting triage…"));

@@ -353,6 +353,23 @@ def pr_of(reason, merge):
     return None
 
 
+def card_key(job_name, at, kind, ticket_list):
+    """A Needs-you card's identity, stable across restarts: the job, the run's end time, the
+    kind and the tickets. A newer run's cards have another key."""
+    return "|".join([job_name, str(at), kind, ",".join(map(str, ticket_list))])
+
+
+def closed(card_tickets, open_numbers):
+    """Whether every ticket a card names is known closed. `open_numbers` is the repo's open
+    issue numbers, or None when the answer is missing or cut: then the tickets count as
+    open. A card naming no tickets is never closed."""
+    return (
+        open_numbers is not None
+        and bool(card_tickets)
+        and not set(card_tickets) & set(open_numbers)
+    )
+
+
 def card(job, kind, ticket_list, reason, progress=(), at=None):
     found = lines_of(reason)
     if (
@@ -362,6 +379,7 @@ def card(job, kind, ticket_list, reason, progress=(), at=None):
             for k, v in lines_of(text).items():
                 found[k] = found[k] or v
     return {
+        "key": card_key(job["name"], at, kind, ticket_list),
         "kind": kind,
         "at": at,
         # A failed run names no PR of its own: its card carries the hand-over's lines, not its PR.
@@ -419,13 +437,16 @@ def summary_of(rows, now, memory):
     }
 
 
-def build(repos, jobs, counts, now, queue=(), memory=None, merges=None):
+def build(
+    repos, jobs, counts, now, queue=(), memory=None, merges=None, dismissed=frozenset()
+):
     """`{rows, needs_you, summary}`. A row per repo of `repos` (`[(name, path)]`), then one per drain
     whose repo is not listed. `counts` maps a repo path to its counts or None; `queue` is the
     repo paths Drain all left waiting for memory, and a row's `queued` is its place in it
     (1 first) or None. `memory` is the figure the summary shows; `merges` the merged
     bundles per repo (`merges_of` the jobs when not given, which forgets an earlier run whose
-    progress a restart emptied). A row's `drain` is its `{state}`, which Drain all plans from,
+    progress a restart emptied). A card is dropped when its key is in `dismissed`, or when every
+    ticket it names is closed (the repo's `open` numbers lack them). A row's `drain` is its `{state}`, which Drain all plans from,
     or None; all the page draws is in its `view`, which also says whether it is `idle` (folds into the footer) and its default-order `rank`."""
     by_repo = {}
     for job in jobs:  # the newest run per repo wins
@@ -459,7 +480,12 @@ def build(repos, jobs, counts, now, queue=(), memory=None, merges=None):
                 "view": shown,
             }
         )
-        cards += [{**x, "repo_name": name} for x in job_cards]
+        open_numbers = c.get("open") if c else None
+        cards += [
+            {**x, "repo_name": name}
+            for x in job_cards
+            if x["key"] not in dismissed and not closed(x["tickets"], open_numbers)
+        ]
     needing = {c["repo"] for c in cards}
     today = day_of(now)
     merges = merges_of(jobs) if merges is None else merges
