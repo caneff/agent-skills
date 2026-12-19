@@ -29,6 +29,7 @@ HERE = Path(__file__).resolve().parent
 PAGES = {
     "/": ("page.html", "text/html; charset=utf-8"),
     "/page.mjs": ("page.mjs", "text/javascript"),
+    "/render.mjs": ("render.mjs", "text/javascript"),
 }
 
 

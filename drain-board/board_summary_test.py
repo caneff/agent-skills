@@ -183,3 +183,22 @@ def test_the_github_name_comes_from_the_origin_remote(tmp_path):
         subprocess.run(["git", "init", "-q", str(repo)], check=True)
         subprocess.run(["git", "-C", str(repo), "remote", "add", "origin", url], check=True)
         assert board_sources.github_slug(str(repo)) == want
+
+
+def test_every_module_the_page_imports_is_served(get):
+    import re
+    from pathlib import Path
+
+    here = Path(board_state.__file__).parent
+    seen, todo = set(), ["/"]
+    while todo:
+        route = todo.pop()
+        if route in seen:
+            continue
+        seen.add(route)
+        body = get(route).decode()  # a route the server does not serve raises here: a blank page
+        source = (here / route.lstrip("/")).read_text() if route != "/" else (here / "page.html").read_text()
+        for target in re.findall(r"""(?:from|import)\s*\(?\s*["'](\.?/[\w./-]+\.mjs)["']""", source):
+            todo.append("/" + Path(target).name)
+        assert body
+    assert {"/page.mjs", "/render.mjs"} <= seen
