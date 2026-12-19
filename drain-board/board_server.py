@@ -42,7 +42,10 @@ def shown_tickets(state):
         if r["listed"]:
             shown.update(
                 (r["path"], n)
-                for n in [*((d.get("bundle") or {}).get("tickets") or []), *d.get("done", [])]
+                for n in [
+                    *((d.get("bundle") or {}).get("tickets") or []),
+                    *d.get("done", []),
+                ]
             )
     for c in state["needs_you"]:
         if c["repo"] in listed:
@@ -56,7 +59,9 @@ def snapshot_state(cache, triage=None, tickets=None):
     paths = {p for _, p in repos} | {j["repo"] for j in jobs if j["repo"]}
     counts = {p: cache.get(p) for p in sorted(paths)}
     state = board_state.build(repos, jobs, counts, time.time(), board_queue.peek())
-    state["counts_saved_at"] = cache.saved_at(paths)  # epoch; set while saved counts show
+    state["counts_saved_at"] = cache.saved_at(
+        paths
+    )  # epoch; set while saved counts show
     if triage:
         state["triage_queue"] = triage.view()
     if tickets:
@@ -163,7 +168,9 @@ def make_handler(cache, tickets):
                 body = (HERE / name).read_bytes()
                 if name == "page.html":
                     body = body.replace(b"__BOARD_TOKEN__", self.server.token.encode())
-                    first = json.dumps(snapshot_state(cache, self.server.triage, tickets))
+                    first = json.dumps(
+                        snapshot_state(cache, self.server.triage, tickets)
+                    )
                     body = body.replace(
                         b"__BOARD_STATE__", first.replace("<", "\\u003c").encode()
                     )

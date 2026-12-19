@@ -321,7 +321,7 @@ class CountsCache:
             target.parent.mkdir(parents=True, exist_ok=True)
             tmp = target.with_name(target.name + ".tmp")
             tmp.write_text(json.dumps(out))
-            os.replace(tmp, target)
+            tmp.replace(target)
         except OSError:
             pass
 
@@ -414,7 +414,10 @@ class TicketCache:
         now = time.time()
         with self.lock:
             for key in wanted:
-                if key in self.pending or now - self.tried.get(key, 0) < COUNTS_TTL_SECONDS:
+                if (
+                    key in self.pending
+                    or now - self.tried.get(key, 0) < COUNTS_TTL_SECONDS
+                ):
                     continue
                 self.pending.add(key)
                 self.pool.submit(self._prefetch_one, key)
