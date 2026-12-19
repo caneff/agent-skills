@@ -162,3 +162,9 @@ test("Ready, For you and Triage link to the repo's issue list for that label, an
   assert.equal(issuesLink(null, "ready", "3"), "3");
   assert.equal(issuesLink("o/r", "ready", "…"), "…");
 });
+
+test("a running drain with no step line yet shows its sentence and no strip", () => {
+  const html = renderRow(running({ step: null, why: "Starting: <b>no step line yet</b>." }), true);
+  assert.doesNotMatch(html, /class="strip/);
+  assert.match(html, /<div class="why">Starting: &lt;b&gt;no step line yet&lt;\/b&gt;\.<\/div>/);
+});

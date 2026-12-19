@@ -386,6 +386,8 @@ def test_antigravity_agent_selects_agy_unless_overridden(
     assert r.returncode == 0, r.stdout + r.stderr
     assert bool(sb.agy_calls()) is expect_agy
     assert bool(sb.claude_calls()) is (not expect_agy)
+    if not expect_agy:
+        assert sb.dispatch_runs()[0]["antigravity_agent"] is None
 
 
 def test_backend_agy_scrubs_herdr_and_merges_user_permissions(sb):

@@ -142,6 +142,7 @@ STEPS = (
     "cleanup",
 )
 QUIET_SECONDS = 30 * 60
+STARTING_SECONDS = 5 * 60
 STEP_LINE = re.compile(
     r"^(step|worker): (" + "|".join(STEPS) + r"|working|idle|blocked|PR up)\b"
     r"(?: (\S+))?(?:  until (\S+) \((.+)\))?\s*$"
@@ -170,8 +171,10 @@ def local_time(stamp):
 
 def progress_wait(progress, now):
     """Where a running drain is and what it waits for, from its `step:` and `worker:` lines
-    (drain/CONTRACT.md § Progress lines): `{step, sentence, until, stalled}` or None before
-    its first step line. Stalled: the deadline it stated has passed, or no line for 30 minutes."""
+    (drain/CONTRACT.md § Progress lines): `{step, sentence, until, stalled}`. Stalled: the
+    deadline the latest line stated has passed, or, for a latest line with no deadline, no line
+    for 30 minutes; a stated future deadline makes quiet a healthy wait. Before its first step
+    line a drain has `step` None (`no_step_wait`); with no progress line at all, None."""
     step, latest = None, None
     for _, text in progress:
         m = STEP_LINE.match(text)
@@ -183,7 +186,7 @@ def progress_wait(progress, now):
         elif step is not None:
             latest = m
     if step is None:
-        return None
+        return no_step_wait(progress, now)
     name = latest.group(2)
     what = WAITS[name] if latest.group(1) == "step" else WORKER_WAITS[name]
     until, limit = latest.group(4), latest.group(5)
@@ -193,7 +196,7 @@ def progress_wait(progress, now):
     )
     last = epoch(progress[-1][0])
     overdue = until is not None and epoch(until) < now
-    quiet = now - last >= QUIET_SECONDS
+    quiet = until is None and now - last >= QUIET_SECONDS
     stalled = overdue or quiet
     if stalled:
         sentence += " Overdue." if overdue else " Nothing written for 30 minutes."
@@ -240,6 +243,30 @@ def row_view(drain, queued, triage_total):
             "triage": bool(triage_total),
         },
     }
+
+
+def no_step_wait(progress, now):
+    """The wait of a drain with no `step:` line yet: it is starting, or it started before the
+    board could follow it (or a spec bundle, which writes no `step: choose`, is waiting on its
+    run slot). Never stalled, and no step for the strip; after the first minutes the sentence
+    names the open bundle and its start and quotes the latest line, which says what it is doing."""
+    if not progress:
+        return None
+    first = progress[0][0]
+    if now - epoch(first) < STARTING_SECONDS:
+        sentence = "Starting: no step line yet."
+    else:
+        bundle, _ = outcomes(progress)
+        sentence = "No step lines: this drain started before the board could follow it"
+        if bundle:
+            began = next(
+                t for t, x in reversed(progress) if x.startswith("bundle started:")
+            )
+            sentence += (
+                f"; its bundle is {bundle['title']}, started {local_time(began)}"
+            )
+        sentence += f". Latest line: {progress[-1][1]}"
+    return {"step": None, "sentence": sentence, "until": None, "stalled": False}
 
 
 def failed(job):

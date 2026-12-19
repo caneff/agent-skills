@@ -112,6 +112,7 @@ def ctx():
         {
             "repo": "o/r",
             "root": "/x/repo",
+            "backend": drain_config.CLAUDE,
             "tracker": tracker_memory.MemoryTracker([mem_issue(1, [])]),
         },
     )()
