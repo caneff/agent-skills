@@ -7,9 +7,13 @@ import json
 import os
 import re
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from common import shellcmd
 
 COUNTS_TTL_SECONDS = 90
 GH_AT_A_TIME = 2  # eight in parallel broke a 256M cap in the prototype
@@ -499,22 +503,14 @@ def memory_figure():
 
 
 SLUGS = {}
-REMOTE = re.compile(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$")
 
 
 def github_slug(path):
-    """`owner/name` of the repo at `path` from its origin remote, read once; None when it has
-    no GitHub origin."""
+    """`owner/name` of the repo at `path` from its origin remote (common/shellcmd.py's reader),
+    read once; None when it has no GitHub origin or no origin at all."""
     if path not in SLUGS:
         try:
-            out = subprocess.run(
-                ["git", "-C", path, "remote", "get-url", "origin"],
-                capture_output=True,
-                text=True,
-                timeout=10,
-            ).stdout.strip()
-        except (OSError, subprocess.TimeoutExpired):
-            return None  # not remembered: the next read tries again
-        m = REMOTE.search(out)
-        SLUGS[path] = m.group(1) if m else None
+            SLUGS[path] = shellcmd.origin_slug(path)
+        except shellcmd.CmdError:
+            SLUGS[path] = None
     return SLUGS[path]

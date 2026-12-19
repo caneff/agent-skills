@@ -440,7 +440,9 @@ def build(repos, jobs, counts, now, queue=(), memory=None):
         v, t = r["view"], r["triage"]
         v["needs_you"] = r["path"] in needing
         v["merged_today"] = sum(
-            1 for b in v["done"] if b["outcome"] == "merged" and day_of(b["at"]) == today
+            1
+            for b in v["done"]
+            if b["outcome"] == "merged" and day_of(b["at"]) == today
         )
         v["rank"] = rank_of(v["status"], v["needs_you"])
         # Idle: no drain, nothing for Chris, and every count read as zero: an unread count is not idle.

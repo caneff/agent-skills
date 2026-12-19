@@ -68,7 +68,9 @@ def snapshot_state(cache, triage=None, tickets=None):
         board_sources.memory_figure(),
     )
     for r in state["rows"]:
-        r["slug"] = board_sources.github_slug(r["path"])  # epoch while the row still shows a saved count, else None
+        r["slug"] = board_sources.github_slug(
+            r["path"]
+        )  # epoch while the row still shows a saved count, else None
         r["counts_saved_at"] = cache.saved_at(r["path"])
     if triage:
         state["triage_queue"] = triage.view()

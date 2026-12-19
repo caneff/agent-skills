@@ -41,7 +41,12 @@ def test_summary_counts_match_the_row_states():
         queue=["/r/e"],
     )
     got = state["summary"]
-    assert (got["running"], got["queued"], got["stalled"], got["unknown"]) == (2, 1, 1, 1)
+    assert (got["running"], got["queued"], got["stalled"], got["unknown"]) == (
+        2,
+        1,
+        1,
+        1,
+    )
     by = [r["view"]["status"] for r in state["rows"]]
     assert by.count("running") == 2 and by.count("stalled") == 1
 
@@ -55,16 +60,24 @@ def test_merged_today_counts_bundles_by_the_local_day_of_their_ended_stamp():
         (200, "bundle started: #3 Three  pane a"),
         (100, "bundle ended: #3  deferred: x"),
     ]
-    old = [(3 * 86400, "bundle started: #4 Old  pane b"), (3 * 86400 - 5, "bundle ended: #4  merged PR https://github.com/o/r/pull/1")]
+    old = [
+        (3 * 86400, "bundle started: #4 Old  pane b"),
+        (3 * 86400 - 5, "bundle ended: #4  merged PR https://github.com/o/r/pull/1"),
+    ]
     state = build(
         [("a", COUNTS), ("b", COUNTS)],
-        [drain_of("a", done, "finished", {"rc": "0", "ended": at(50)}), drain_of("b", old, "finished", {"rc": "0", "ended": at(3 * 86400 - 5)})],
+        [
+            drain_of("a", done, "finished", {"rc": "0", "ended": at(50)}),
+            drain_of("b", old, "finished", {"rc": "0", "ended": at(3 * 86400 - 5)}),
+        ],
     )
     assert state["summary"]["merged_today"] == 2
 
 
 def test_the_memory_figure_is_carried_and_none_stays_none_never_zero():
-    assert build([("a", COUNTS)], memory={"used": 4096, "total": 16384})["summary"]["memory"] == {"used": 4096, "total": 16384}
+    assert build([("a", COUNTS)], memory={"used": 4096, "total": 16384})["summary"][
+        "memory"
+    ] == {"used": 4096, "total": 16384}
     assert build([("a", COUNTS)])["summary"]["memory"] is None
 
 
@@ -73,7 +86,14 @@ def test_only_a_repo_with_no_drain_nothing_for_chris_and_counts_read_is_idle():
     mine = {"ready": 0, "human": 1, "triage": {"total": 0}}
     sort = {"ready": 0, "human": 0, "triage": {"total": 3}}
     state = build(
-        [("quiet", COUNTS), ("busy", busy), ("mine", mine), ("sort", sort), ("unread", None), ("live", COUNTS)],
+        [
+            ("quiet", COUNTS),
+            ("busy", busy),
+            ("mine", mine),
+            ("sort", sort),
+            ("unread", None),
+            ("live", COUNTS),
+        ],
         [drain_of("live", RUNNING)],
     )
     idle = {r["name"] for r in state["rows"] if r["view"]["idle"]}
@@ -83,8 +103,15 @@ def test_only_a_repo_with_no_drain_nothing_for_chris_and_counts_read_is_idle():
 def test_a_repo_with_a_needs_you_card_is_not_idle_and_ranks_first():
     handed = [(60, "bundle ended: #5  handed to Chris: no PR, done with no PR")]
     state = build(
-        [("a", COUNTS), ("b", {"ready": 3, "human": 0, "triage": {"total": 0}}), ("c", COUNTS)],
-        [drain_of("a", handed, "finished", {"rc": "0", "ended": at(60)}), drain_of("c", RUNNING)],
+        [
+            ("a", COUNTS),
+            ("b", {"ready": 3, "human": 0, "triage": {"total": 0}}),
+            ("c", COUNTS),
+        ],
+        [
+            drain_of("a", handed, "finished", {"rc": "0", "ended": at(60)}),
+            drain_of("c", RUNNING),
+        ],
     )
     a = row(state, "a")["view"]
     assert a["idle"] is False and a["needs_you"] is True and a["rank"] == 0
@@ -92,13 +119,21 @@ def test_a_repo_with_a_needs_you_card_is_not_idle_and_ranks_first():
 
 
 def test_stalled_unknown_and_failed_rank_with_needs_you_and_queued_after_running():
-    stalled = [(600, "bundle started: #5 Fix  pane a"), (300, f"step: seam x  until {at(100)} (wall clock)")]
+    stalled = [
+        (600, "bundle started: #5 Fix  pane a"),
+        (300, f"step: seam x  until {at(100)} (wall clock)"),
+    ]
     state = build(
         [(n, COUNTS) for n in ("s", "u", "f", "q", "r")],
         [
             drain_of("s", stalled),
             drain_of("u", [], "unknown"),
-            drain_of("f", [(60, "stopped: 3 failures")], "finished", {"rc": "1", "ended": at(60)}),
+            drain_of(
+                "f",
+                [(60, "stopped: 3 failures")],
+                "finished",
+                {"rc": "1", "ended": at(60)},
+            ),
             drain_of("r", RUNNING),
         ],
         queue=["/r/q"],
@@ -113,8 +148,18 @@ def test_a_handed_card_carries_its_pr_and_age_and_one_with_no_pr_has_none():
     state = build(
         [("a", COUNTS), ("b", COUNTS)],
         [
-            drain_of("a", [(3600, f"bundle ended: #5 #6  handed to Chris: {with_pr}")], "finished", {"rc": "0", "ended": at(3600)}),
-            drain_of("b", [(60, "bundle ended: #7  handed to Chris: done with no PR")], "finished", {"rc": "0", "ended": at(60)}),
+            drain_of(
+                "a",
+                [(3600, f"bundle ended: #5 #6  handed to Chris: {with_pr}")],
+                "finished",
+                {"rc": "0", "ended": at(3600)},
+            ),
+            drain_of(
+                "b",
+                [(60, "bundle ended: #7  handed to Chris: done with no PR")],
+                "finished",
+                {"rc": "0", "ended": at(60)},
+            ),
         ],
     )
     a = next(c for c in state["needs_you"] if c["repo"] == "/r/a")
@@ -126,37 +171,53 @@ def test_a_handed_card_carries_its_pr_and_age_and_one_with_no_pr_has_none():
 
 def test_a_failed_drains_card_has_no_pr_but_keeps_the_handed_lines_and_an_age():
     lines = [
-        (120, "bundle ended: #5  handed to Chris: `! gh pr merge 9 --repo o/r --squash`"),
+        (
+            120,
+            "bundle ended: #5  handed to Chris: `! gh pr merge 9 --repo o/r --squash`",
+        ),
         (60, "stopped: 3 failures in a row"),
     ]
-    state = build([("a", COUNTS)], [drain_of("a", lines, "finished", {"rc": "1", "ended": at(60)})])
+    state = build(
+        [("a", COUNTS)],
+        [drain_of("a", lines, "finished", {"rc": "1", "ended": at(60)})],
+    )
     failed = next(c for c in state["needs_you"] if c["kind"] == "failed")
     assert failed["pr"] is None and failed["at"] == NOW - 60
     assert failed["merge"].startswith("! gh pr merge 9")
 
 
-def test_the_memory_figure_is_job_runs_own_and_an_unread_one_is_none(tmp_path, monkeypatch):
+def test_the_memory_figure_is_job_runs_own_and_an_unread_one_is_none(
+    tmp_path, monkeypatch
+):
     fake = tmp_path / "job-run"
-    fake.write_text('#!/bin/sh\n[ "$1" = --memory-status ] || exit 2\necho "used=4096M total=16384M claimable=12288M"\n')
+    fake.write_text(
+        '#!/bin/sh\n[ "$1" = --memory-status ] || exit 2\necho "used=4096M total=16384M claimable=12288M"\n'
+    )
     fake.chmod(0o755)
     monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
     assert board_sources.read_memory() == {"used": 4096, "total": 16384}
     fake.write_text("#!/bin/sh\necho 'job-run: cannot read MemAvailable' >&2\nexit 1\n")
     assert board_sources.read_memory() is None
     fake.write_text("#!/bin/sh\necho used=1M total=2M claimable=1M\nexit 1\n")
-    assert board_sources.read_memory() is None  # a failing job-run's figure is not trusted
+    assert (
+        board_sources.read_memory() is None
+    )  # a failing job-run's figure is not trusted
     fake.write_text("#!/bin/sh\necho 'something else'\n")
     assert board_sources.read_memory() is None
     monkeypatch.setenv("PATH", str(tmp_path / "nowhere"))
     assert board_sources.read_memory() is None
 
 
-def test_a_state_read_never_waits_on_job_run_for_the_memory_figure(tmp_path, monkeypatch):
+def test_a_state_read_never_waits_on_job_run_for_the_memory_figure(
+    tmp_path, monkeypatch
+):
     import threading
     import time
 
     gate = threading.Event()
-    monkeypatch.setattr(board_sources, "read_memory", lambda: gate.wait(5) and {"used": 1, "total": 2})
+    monkeypatch.setattr(
+        board_sources, "read_memory", lambda: gate.wait(5) and {"used": 1, "total": 2}
+    )
     monkeypatch.setitem(board_sources.MEMORY, "at", 0.0)
     monkeypatch.setitem(board_sources.MEMORY, "value", None)
     monkeypatch.setitem(board_sources.MEMORY, "inflight", False)
@@ -181,7 +242,9 @@ def test_the_github_name_comes_from_the_origin_remote(tmp_path):
     ):
         repo = tmp_path / url.replace("/", "_").replace(":", "_")
         subprocess.run(["git", "init", "-q", str(repo)], check=True)
-        subprocess.run(["git", "-C", str(repo), "remote", "add", "origin", url], check=True)
+        subprocess.run(
+            ["git", "-C", str(repo), "remote", "add", "origin", url], check=True
+        )
         assert board_sources.github_slug(str(repo)) == want
 
 
@@ -196,9 +259,19 @@ def test_every_module_the_page_imports_is_served(get):
         if route in seen:
             continue
         seen.add(route)
-        body = get(route).decode()  # a route the server does not serve raises here: a blank page
-        source = (here / route.lstrip("/")).read_text() if route != "/" else (here / "page.html").read_text()
-        for target in re.findall(r"""(?:from|import)\s*\(?\s*["'](\.?/[\w./-]+\.mjs)["']""", source):
-            todo.append("/" + Path(target).name)
+        body = get(
+            route
+        ).decode()  # a route the server does not serve raises here: a blank page
+        source = (
+            (here / route.lstrip("/")).read_text()
+            if route != "/"
+            else (here / "page.html").read_text()
+        )
+        todo.extend(
+            "/" + Path(t).name
+            for t in re.findall(
+                r"""(?:from|import)\s*\(?\s*["'](\.?/[\w./-]+\.mjs)["']""", source
+            )
+        )
         assert body
     assert {"/page.mjs", "/render.mjs"} <= seen
