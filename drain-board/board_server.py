@@ -59,9 +59,8 @@ def snapshot_state(cache, triage=None, tickets=None):
     paths = {p for _, p in repos} | {j["repo"] for j in jobs if j["repo"]}
     counts = {p: cache.get(p) for p in sorted(paths)}
     state = board_state.build(repos, jobs, counts, time.time(), board_queue.peek())
-    state["counts_saved_at"] = cache.saved_at(
-        paths
-    )  # epoch; set while saved counts show
+    for r in state["rows"]:  # epoch while the row still shows a saved count, else None
+        r["counts_saved_at"] = cache.saved_at(r["path"])
     if triage:
         state["triage_queue"] = triage.view()
     if tickets:
@@ -89,17 +88,21 @@ def drain_files_signature():
     return sig
 
 
-def event_stream(cache, write, tick, counts_every, triage=None, tickets=None):
+def event_stream(
+    cache, write, tick, counts_every, triage=None, tickets=None, stopped=None
+):
     """Call `write(text)` with one `data:` event on entry, then one each time the drain files
     change (checked every `tick` seconds) or, every `counts_every` seconds, the state itself
     has changed (the ticket counts). An unchanged state sends nothing. Ends when `write`
-    raises (the client dropped)."""
+    raises (the client dropped) or `stopped` (an Event) is set (the server shut down)."""
+    stopped = stopped or threading.Event()
     sig = (drain_files_signature(), triage and triage.version)
     last = json.dumps(snapshot_state(cache, triage, tickets))
     write(f"data: {last}\n\n")
     next_counts = time.monotonic() + counts_every
     while True:
-        time.sleep(tick)
+        if stopped.wait(tick):
+            return
         now = time.monotonic()
         new_sig = (drain_files_signature(), triage and triage.version)
         if new_sig == sig and now < next_counts:
@@ -199,6 +202,7 @@ def make_handler(cache, tickets):
                         self.server.counts_every,
                         self.server.triage,
                         tickets,
+                        self.server.stopped,
                     )
                 return self.close_connection
             if route == "/api/ticket":
@@ -248,10 +252,11 @@ def make_server(
 ):
     port = int(os.environ.get("DRAIN_BOARD_PORT", 4790)) if port is None else port
     cache = board_sources.CountsCache()
-    server = ThreadingHTTPServer(
-        ("127.0.0.1", port), make_handler(cache, board_sources.TicketCache())
-    )
+    tickets = board_sources.TicketCache()
+    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(cache, tickets))
+    server.stopped = threading.Event()  # set at shutdown: streams and prefetch end
     server.tick, server.counts_every = tick, counts_every
+    server.tickets, server.counts = tickets, cache
     server.triage = board_triage.TriageQueue(cache, triage_poll)
     server.token = secrets.token_urlsafe(24)  # put into the page; a POST must echo it
     keep_queue_moving(server)
@@ -292,6 +297,9 @@ def keep_queue_moving(server):
 
     def stop():
         stopped.set()
+        server.stopped.set()
+        server.tickets.close()
+        server.counts.close()
         shutdown()
 
     server.shutdown = stop

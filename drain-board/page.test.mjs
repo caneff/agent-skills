@@ -289,18 +289,20 @@ test("the state embedded in the page renders at mount, before any event or fetch
   assert.equal(doc.title, "(1) drain board");
 });
 
-test("saved counts show their age and grey the table until fresh counts arrive", () => {
+test("only the rows on saved counts are greyed, and the note names the oldest", () => {
   assert.equal(countsAgeNote(null, 1000), "");
   assert.equal(countsAgeNote(1000 - 600, 1000), "counts from 10 min ago");
   assert.equal(countsAgeNote(1000 - 7200, 1000), "counts from 2 h ago");
   streams.length = 0;
   const doc = page().window.document;
   const saved = Date.now() / 1000 - 300;
-  doc.querySelector("#first-state").textContent = JSON.stringify({ rows: [row("a", 1)], needs_you: [], counts_saved_at: saved });
+  const rows = [{ ...row("a", 1), counts_saved_at: saved }, { ...row("b", 2), counts_saved_at: null }];
+  doc.querySelector("#first-state").textContent = JSON.stringify({ rows, needs_you: [] });
   mount(doc, () => assert.fail("no fetch"), { EventSourceCtor: StubSource, setTimer: () => {} });
   assert.equal(doc.querySelector("#counts-age").textContent, "counts from 5 min ago");
-  assert.ok(doc.querySelector("#repos").classList.contains("saved-counts"));
-  streams[0].onmessage({ data: JSON.stringify({ rows: [row("a", 1)], needs_you: [], counts_saved_at: null }) });
+  const greyed = () => [...doc.querySelectorAll("#repos tbody tr.saved-counts")].map((tr) => tr.dataset.repo);
+  assert.deepEqual(greyed(), ["a"]);
+  streams[0].onmessage({ data: JSON.stringify({ rows: rows.map((r) => ({ ...r, counts_saved_at: null })), needs_you: [] }) });
   assert.equal(doc.querySelector("#counts-age").textContent, "");
-  assert.ok(!doc.querySelector("#repos").classList.contains("saved-counts"));
+  assert.deepEqual(greyed(), []);
 });

@@ -14,6 +14,9 @@ from pathlib import Path
 COUNTS_TTL_SECONDS = 90
 GH_AT_A_TIME = 2  # eight in parallel broke a 256M cap in the prototype
 TICKET_TTL_SECONDS = 120
+CLOSED_REREAD_SECONDS = (
+    3600  # a closed ticket hardly changes: read it hourly, not each refresh
+)
 EXCERPT = 400
 GH_SLOTS = threading.BoundedSemaphore(GH_AT_A_TIME)  # ticket views share the cap
 LINE = re.compile(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ) (.*)$")
@@ -293,8 +296,11 @@ class CountsCache:
         with self.lock:
             stamp, value = self.data.get(path, (0, None))
             if time.time() - stamp > COUNTS_TTL_SECONDS and path not in self.inflight:
+                try:
+                    self.pool.submit(self._refresh, path)
+                except RuntimeError:  # the server shut down
+                    return value
                 self.inflight.add(path)
-                self.pool.submit(self._refresh, path)
             return value
 
     def _refresh(self, path):
@@ -325,13 +331,15 @@ class CountsCache:
         except OSError:
             pass
 
-    def saved_at(self, paths):
-        """Epoch seconds the oldest answer among `paths` that is still a saved one (not
-        yet refreshed this run) was read, or None when every answer there is fresh. The
-        page's age is its own clock minus this, so the state stays still between reads."""
+    def saved_at(self, path):
+        """Epoch seconds the answer for `path` was read when it is still a saved one (not
+        yet refreshed this run), else None. The page's age is its own clock minus this, so
+        the state stays still between reads."""
         with self.lock:
-            stamps = [self.saved[p][0] for p in paths if p in self.saved]
-        return min(stamps) if stamps else None
+            return self.saved[path][0] if path in self.saved else None
+
+    def close(self):
+        self.pool.shutdown(wait=False, cancel_futures=True)
 
 
 def excerpt(text):
@@ -386,21 +394,26 @@ def fetch_ticket(path, number):
 
 
 class TicketCache:
-    """Ticket views per `(repo path, number)`, kept `TICKET_TTL_SECONDS`. A failed
-    lookup is not kept, so the next hover retries. `prefetch` fills it in the
-    background, one `gh` at a time (so a hover on a ticket not yet fetched always finds a
-    free slot), and tries each ticket again no sooner than `COUNTS_TTL_SECONDS`."""
+    """Ticket views per `(repo path, number)`. A cached view is served at once whatever its
+    age; one past `TICKET_TTL_SECONDS` is also re-read in the background. A failed lookup
+    is not kept, so the next hover retries. `prefetch` fills the cache in the background,
+    one `gh` at a time (so a hover on a ticket not yet fetched always finds a free slot),
+    reading an open ticket again no sooner than `COUNTS_TTL_SECONDS` after the last try
+    and a closed one no sooner than `CLOSED_REREAD_SECONDS`."""
 
     def __init__(self):
         self.data, self.lock = {}, threading.Lock()
         self.tried, self.pending = {}, set()
+        self.closed = False
         self.pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
 
     def get(self, path, number):
         key = (path, number)
         with self.lock:
             stamp, value = self.data.get(key, (0, None))
-        if value is not None and time.time() - stamp <= TICKET_TTL_SECONDS:
+        if value is not None:
+            if time.time() - stamp > TICKET_TTL_SECONDS:
+                self.prefetch([key])  # stale: answered now, re-read in the background
             return value, None
         value, why = fetch_ticket(path, number)
         if value is not None:
@@ -408,21 +421,28 @@ class TicketCache:
                 self.data[key] = (time.time(), value)
         return value, why
 
+    def _wait_for(self, key):
+        """Seconds a try of `key` must be that old before the next one."""
+        value = self.data.get(key, (0, None))[1]
+        closed = value is not None and value.get("state") == "CLOSED"
+        return CLOSED_REREAD_SECONDS if closed else COUNTS_TTL_SECONDS
+
     def prefetch(self, wanted):
-        """Fetch, in the background, each `(repo path, number)` of `wanted` not tried in
-        the last `COUNTS_TTL_SECONDS`. Returns at once."""
+        """Read, in the background, each `(repo path, number)` of `wanted` that is due.
+        Returns at once."""
         now = time.time()
         with self.lock:
             for key in wanted:
-                if (
-                    key in self.pending
-                    or now - self.tried.get(key, 0) < COUNTS_TTL_SECONDS
-                ):
+                if self.closed or key in self.pending:
+                    continue
+                if now - self.tried.get(key, 0) < self._wait_for(key):
                     continue
                 self.pending.add(key)
                 self.pool.submit(self._prefetch_one, key)
 
     def _prefetch_one(self, key):
+        if self.closed:
+            return
         try:
             value, _ = fetch_ticket(*key)
         except Exception:  # the prefetch worker must outlive one bad ticket
@@ -432,3 +452,9 @@ class TicketCache:
             self.tried[key] = time.time()
             if value is not None:
                 self.data[key] = (time.time(), value)
+
+    def close(self):
+        """Stop the background reads: none starts after this, queued ones are dropped."""
+        with self.lock:
+            self.closed = True
+        self.pool.shutdown(wait=False, cancel_futures=True)
