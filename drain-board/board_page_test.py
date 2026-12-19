@@ -79,7 +79,7 @@ def test_the_page_draws_the_servers_own_state_with_no_request(world, get):
     )
     assert done.returncode == 0, done.stderr
     drawn = json.loads(done.stdout)
-    assert drawn["summary"].startswith("1 running · 0 queued · 0 stalled")
+    assert drawn["summary"].startswith("1running0queued0stalled")
     assert [(r["repo"], r["pill"]) for r in drawn["rows"]] == [("alpha", "running")]
     assert (
         "checks" in drawn["rows"][0]["text"]
@@ -88,7 +88,10 @@ def test_the_page_draws_the_servers_own_state_with_no_request(world, get):
     assert drawn["footer"].startswith("1 idle: beta")
     assert len(drawn["cards"]) == 1
     assert (
-        "alpha · PR #12 (#2)" in drawn["cards"][0] and "http" not in drawn["cards"][0]
+        "alpha (#2)" in drawn["cards"][0]
+        and "PR #12" in drawn["cards"][0]
+        and "http" not in drawn["cards"][0]
+        and "! " not in drawn["cards"][0]
     )
     assert f"{pr}12" in drawn["links"]
     assert drawn["detail"]["step"] == "checks"

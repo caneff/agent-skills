@@ -56,21 +56,25 @@ export function tableRows(rows, filter) {
   return keep ? rows.filter(keep) : rows.filter((r) => !r.view.idle);
 }
 
-// The summary line. Each count is a link that filters the table; memory shows "?" when job-run gave
-// none. The unknown count shows when there is one, or while it is the filter, so it can be cleared.
+// The summary as stat tiles. Each is a link that filters the table. The unknown tile shows when
+// there is one, or while it is the filter, so it can be cleared.
 export function renderSummary(summary, filter = null) {
-  const part = (key, n, label) => `<a href="#" data-filter="${key}"${filter === key ? ' class="on"' : ""}>${n} ${label}</a>`;
-  const memory = summary.memory
-    ? `memory ${(summary.memory.used / 1024).toFixed(1)}/${(summary.memory.total / 1024).toFixed(1)} G`
-    : "memory ?";
+  const tile = (key, n, label) => `<a href="#" class="stat ${key}${filter === key ? " on" : ""}" data-filter="${key}"><b>${n}</b><span>${label}</span></a>`;
   return [
-    part("running", summary.running, "running"),
-    part("queued", summary.queued, "queued"),
-    part("stalled", summary.stalled, "stalled"),
-    ...(summary.unknown || filter === "unknown" ? [part("unknown", summary.unknown, "unknown")] : []),
-    part("merged", summary.merged_today, "merged today"),
-    memory,
-  ].join(" · ");
+    tile("running", summary.running, "running"),
+    tile("queued", summary.queued, "queued"),
+    tile("stalled", summary.stalled, "stalled"),
+    ...(summary.unknown || filter === "unknown" ? [tile("unknown", summary.unknown, "unknown")] : []),
+    tile("merged", summary.merged_today, "merged today"),
+  ].join("");
+}
+
+// Memory as a small used/total bar; "memory ?" with an empty bar when job-run gave none.
+export function renderMemory(memory) {
+  if (!memory) return '<span>memory ?</span><div class="bar"><i style="width:0"></i></div>';
+  const gb = (m) => (m / 1024).toFixed(1);
+  const pct = memory.total > 0 ? Math.min(100, Math.max(0, (100 * memory.used) / memory.total)) : 0;
+  return `<span>memory ${gb(memory.used)} / ${gb(memory.total)} G</span><div class="bar"><i style="width:${pct.toFixed(0)}%"></i></div>`;
 }
 
 // The folded line for repos with no drain and nothing for Chris, and the list it expands to.
@@ -97,7 +101,7 @@ const SEARCH = {
   triage: "(no:label OR label:needs-triage OR label:needs-info)",
 };
 export function issuesLink(slug, kind, inner) {
-  if (!slug || inner === "…") return inner;
+  if (!slug || inner === "…" || inner === "0") return inner;
   const q = encodeURIComponent(`is:issue is:open ${SEARCH[kind]}`);
   return `<a href="https://github.com/${escapeHtml(slug)}/issues?q=${q}">${inner}</a>`;
 }
@@ -182,6 +186,22 @@ const COLUMNS = 8;
 
 const pill = (v) => `<span class="pill ${escapeHtml(v.status)}">${escapeHtml(v.status)}</span>`;
 
+// A number cell: right-aligned, a zero faint and never a link, a non-zero linked when it can be.
+const numCell = (n, slug, kind, inner = count(n)) => {
+  const zero = n === 0;
+  return `<td class="n${zero ? " num0" : ""}">${zero ? "0" : issuesLink(slug, kind, inner)}</td>`;
+};
+
+// The thin strip in a live row: the steps before the current one lit, the current one pulsing.
+function miniSteps(v) {
+  if (!v.step) return "";
+  const index = stripIndex(v.step);
+  return `<span class="steps${v.status === "stalled" ? " stalled" : ""}">${STRIP.map((_, i) => `<i${i < index ? ' class="on"' : i === index ? ' class="now"' : ""}></i>`).join("")}</span>`;
+}
+
+// The table's three groups: live (running, stalled, queued, unknown), failed, and the quiet rest.
+export const rowTone = (v) => (v.status === "failed" ? "bad" : v.live ? "live" : "quiet");
+
 // Drain and Triage appear only when the server says they apply.
 function buttons(row, pending) {
   const a = pending ? {} : row.view.actions;
@@ -203,10 +223,13 @@ export function renderRow(row, open = false, pending = null) {
   const elapsed = v.started ? `<span data-since="${v.started}">${formatElapsed(Date.now() / 1000 - v.started)}</span>` : "";
   const queued = row.queued ? ` <span class="muted">(${row.queued})</span>` : "";
   const step = v.step ? ` <span class="muted">${escapeHtml(stepLabel(v.step))}</span>` : "";
+  const triageZero = row.triage ? row.triage.total === 0 : false;
   const first =
-    `<tr class="row${open ? " open" : ""}" data-repo="${escapeHtml(row.name)}" data-path="${escapeHtml(row.path)}"><td>${tabLink(row)}</td>` +
-    `<td>${issuesLink(row.slug, "ready", count(row.ready))}</td><td>${issuesLink(row.slug, "human", count(row.human))}</td><td>${issuesLink(row.slug, "triage", triageCell(row.triage))}</td>` +
-    `<td>${pending ? `<span class="pill pending">${escapeHtml(pending)}</span>` : pill(v)}${queued}${step}</td><td class="flight">${flight}</td><td>${elapsed}</td><td>${v.done.length || ""}</td></tr>`;
+    `<tr class="row ${rowTone(v)}${open ? " open" : ""}" data-repo="${escapeHtml(row.name)}" data-path="${escapeHtml(row.path)}"><td>${tabLink(row)}</td>` +
+    numCell(row.ready, row.slug, "ready") + numCell(row.human, row.slug, "human") +
+    (triageZero ? `<td class="n num0">${triageCell(row.triage)}</td>` : `<td class="n">${issuesLink(row.slug, "triage", triageCell(row.triage))}</td>`) +
+    `<td>${pending ? `<span class="pill pending">${escapeHtml(pending)}</span>` : pill(v) + (v.live ? miniSteps(v) : "")}${queued}${step}</td><td class="flight">${flight}</td><td>${elapsed}</td>` +
+    `<td class="n${v.done.length ? "" : " num0"}">${v.done.length}</td></tr>`;
   if (!open) return first;
   const times = [v.started ? `started ${clock(v.started)}` : "", v.last_line ? `last line ${clock(v.last_line)}` : ""].filter(Boolean).join(" · ");
   const why = v.why ? `<div class="why${v.status === "stalled" ? " stalled" : ""}">${escapeHtml(v.why)}</div>` : "";
@@ -216,12 +239,16 @@ export function renderRow(row, open = false, pending = null) {
   return `${first}<tr class="detail" data-detail="${escapeHtml(row.path)}"><td colspan="${COLUMNS}">${detail}</td></tr>`;
 }
 
-// The reason as text: a pull request's URL is its number, any other URL the word "link" (still one
-// link to the whole URL), and the `! command`s of `printed`, which the card prints below, are left
-// out; any other command stays. URL ends as `URL` in board_state.py does.
+// The reason as plain text: the `! command`s of `printed`, which the card gives a Copy button, are
+// left out; any other command stays.
+export function bareReason(text, printed = []) {
+  return String(text ?? "").replace(/`(! [^`]+)`/g, (span, command) => (printed.includes(command) ? " " : span)).replace(/\s+/g, " ").trim().replace(/(\s+then)+$/, "").replace(/[:\s]+$/, "");
+}
+
+// The reason as html: a pull request's URL is its number, any other URL the word "link" (still one
+// link to the whole URL). URL ends as `URL` in board_state.py does.
 export function linkifyReason(text, printed = []) {
-  const bare = String(text ?? "").replace(/`(! [^`]+)`/g, (span, command) => (printed.includes(command) ? " " : span)).replace(/\s+/g, " ").trim().replace(/(\s+then)+$/, "").replace(/[:\s]+$/, "");
-  const parts = bare.split(/(https?:\/\/[^\s`)]*[^\s`).,;:!?])/);
+  const parts = bareReason(text, printed).split(/(https?:\/\/[^\s`)]*[^\s`).,;:!?])/);
   const label = (url) => {
     const pull = url.match(/\/pull\/(\d+)/);
     return pull ? `PR #${pull[1]}` : "link";
@@ -231,21 +258,30 @@ export function linkifyReason(text, printed = []) {
 
 const link = (path) => `<a href="/api/file?path=${encodeURIComponent(path)}">${escapeHtml(path)}</a>`;
 
-// "<repo> · PR #9 (#5 #6) · <reason> · 3h 05m": the PR number is the link; a card with no PR leaves
-// that part out.
+// handed (Chris reads it), merge (the merge is his), failed (a drain stopped).
+export const cardKind = (card) => (card.kind === "failed" ? "failed" : card.merge ? "merge" : "handed");
+
+// One row of the Needs-you panel: an edge coloured by kind, the repo and tickets, a one-line reason
+// (the whole text in its title), the age, and the actions. The merge, deploy and cleanup lines are
+// not printed: each is a Copy button that copies the line exactly.
 export function renderCard(card, nowSeconds = Date.now() / 1000) {
+  const kind = cardKind(card);
   const kinds = ["merge", "deploy", "cleanup"].filter((k) => card[k]);
-  const lines = kinds
-    .map((k) => `<code data-line="${k}">${escapeHtml(card[k])}</code>`)
-    .join("");
-  const files = card.links.length ? `<div>${card.links.map(link).join(" ")}</div>` : "";
-  const tickets = card.tickets.length ? `(${refs(card.tickets, card.repo)})` : "";
-  const pr = card.pr ? `<a class="pr" href="${escapeHtml(card.pr.url)}">PR #${card.pr.number}</a>` : "";
-  const what = card.kind === "failed" ? "failed drain" : [pr, tickets].filter(Boolean).join(" ");
+  const tickets = card.tickets.length ? ` <span class="dim">(${refs(card.tickets, card.repo)})</span>` : "";
+  const what = card.kind === "failed" ? ' <span class="dim">failed drain</span>' : "";
   const age = card.at ? formatElapsed(nowSeconds - card.at) : "";
-  const head = [`<strong>${escapeHtml(card.repo_name)}</strong>`, what, linkifyReason(card.reason, kinds.map((k) => card[k])), age && `<span class="muted">${age}</span>`].filter(Boolean).join(" · ");
-  const dismiss = card.key ? ` <button class="dismiss" data-dismiss="${escapeHtml(card.key)}">Dismiss</button>` : "";
-  return `<div class="card ${card.kind === "failed" ? "failed" : ""}" data-kind="${card.kind}">${head}${dismiss}${lines}${files}</div>`;
+  const printed = kinds.map((k) => card[k]);
+  const pr = card.pr ? `<a class="pr button" href="${escapeHtml(card.pr.url)}">PR #${card.pr.number}</a>` : "";
+  const copies = kinds.map((k) => `<button class="copy${k === "merge" ? " primary" : ""}" data-copy="${k}" data-line="${escapeHtml(card[k])}" title="Copy the ${k} line">Copy ${k}</button>`).join("");
+  const files = card.links.map(link).join(" ");
+  const dismiss = card.key ? `<button class="dismiss x" data-dismiss="${escapeHtml(card.key)}">Dismiss</button>` : "";
+  return (
+    `<div class="card item ${kind}" data-kind="${escapeHtml(card.kind)}"><i class="sev"></i>` +
+    `<div class="repo"><strong>${escapeHtml(card.repo_name)}</strong>${what}${tickets}</div>` +
+    `<div class="reason" title="${escapeHtml(bareReason(card.reason, printed))}">${linkifyReason(card.reason, printed)}</div>` +
+    `<span class="age">${age}</span>` +
+    `<div class="acts">${pr}${copies}${files}${dismiss}</div></div>`
+  );
 }
 
 // "counts from 2 min ago" for counts read from the saved file; "" once fresh counts are in.
