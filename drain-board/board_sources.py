@@ -198,11 +198,15 @@ def open_blockers(issue):
         raise ValueError(f"unexpected blockedBy shape: {blocked!r}") from exc
 
 
+ISSUE_LIMIT = 500
+
+
 def fetch_counts(path):
-    """`{ready, human, triage: {unlabeled, needs-triage, needs-info, total}}` for the repo
+    """`{ready, human, triage: {unlabeled, needs-triage, needs-info, total}, open}` for the repo
     checked out at `path`, from one `gh issue list`; `None` when gh cannot answer.
     Ready is `ready-for-agent`, with no OPEN blocker and unclaimed (no assignee, no
-    `in-progress` label), as `implement-spec/frontier.py` counts it."""
+    `in-progress` label), as `implement-spec/frontier.py` counts it. `open` is the sorted numbers of every open
+    issue, or None when that list may be cut at the limit or lacks a number."""
     try:
         done = subprocess.run(
             [
@@ -212,9 +216,9 @@ def fetch_counts(path):
                 "--state",
                 "open",
                 "--limit",
-                "500",
+                str(ISSUE_LIMIT),
                 "--json",
-                "labels,blockedBy,assignees",
+                "number,labels,blockedBy,assignees",
             ],
             capture_output=True,
             text=True,
@@ -227,6 +231,9 @@ def fetch_counts(path):
     if not isinstance(issues, list):
         return None
     ready = human = 0
+    numbers = [i.get("number") for i in issues]
+    # `open` is kept only for a whole answer (see the docstring).
+    complete = len(issues) < ISSUE_LIMIT and all(type(n) is int for n in numbers)
     split = {"unlabeled": 0, "needs-triage": 0, "needs-info": 0}
     triage = 0
     for issue in issues:
@@ -244,7 +251,12 @@ def fetch_counts(path):
         for k in hits:
             split[k] += 1
         triage += bool(hits)
-    return {"ready": ready, "human": human, "triage": {**split, "total": triage}}
+    return {
+        "ready": ready,
+        "human": human,
+        "triage": {**split, "total": triage},
+        "open": sorted(numbers) if complete else None,
+    }
 
 
 def counts_file():
@@ -256,8 +268,13 @@ def counts_file():
 
 def _is_counts(value):
     triage = value.get("triage") if isinstance(value, dict) else None
+    opened = value.get("open") if isinstance(value, dict) else None
     return (
-        isinstance(triage, dict)
+        (
+            opened is None
+            or (isinstance(opened, list) and all(type(n) is int for n in opened))
+        )
+        and isinstance(triage, dict)
         and all(type(value.get(k)) is int for k in ("ready", "human"))
         and all(
             type(triage.get(k)) is int
@@ -280,7 +297,8 @@ def load_counts(path):
                 and 0 < at <= time.time() + 60
                 and _is_counts(entry["counts"])
             ):
-                entries[str(repo)] = (float(at), entry["counts"])
+                # A saved open list is old: a ticket filed since would read as closed.
+                entries[str(repo)] = (float(at), {**entry["counts"], "open": None})
         return entries
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return {}
@@ -321,7 +339,9 @@ class CountsCache:
         with self.lock:
             old = self.data.get(path, (0, None))[1]
             # A failed read keeps the last good answer, and is retried at the next ttl.
-            self.data[path] = (time.time(), value if value is not None else old)
+            # The kept answer's open list is stale, so it no longer says a ticket is closed.
+            kept = {**old, "open": None} if old is not None else None
+            self.data[path] = (time.time(), value if value is not None else kept)
             if value is not None:
                 self.saved.pop(path, None)
                 self.good[path] = (time.time(), value)

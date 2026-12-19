@@ -48,7 +48,18 @@ def recorder(world, tmp_path):
     return Recorder()
 
 
-def post(get, repo, token="from-page", origin="same", headers=None, path="/api/drain"):
+NO_BODY = object()  # a post with no body of its own sends the repo form
+
+
+def post(
+    get,
+    repo,
+    token="from-page",
+    origin="same",
+    headers=None,
+    path="/api/drain",
+    body=NO_BODY,
+):
     port = get.port
     if token == "from-page":
         token = page_token(port)
@@ -62,7 +73,9 @@ def post(get, repo, token="from-page", origin="same", headers=None, path="/api/d
     sent.update(headers or {})
     request = urllib.request.Request(
         f"http://127.0.0.1:{port}{path}",
-        data=f'{{"repo": "{repo}"}}'.encode(),
+        data=(
+            json.dumps(body) if body is not NO_BODY else f'{{"repo": "{repo}"}}'
+        ).encode(),
         headers=sent,
         method="POST",
     )

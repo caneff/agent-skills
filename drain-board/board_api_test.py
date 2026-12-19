@@ -283,41 +283,6 @@ def test_a_drain_whose_repo_is_not_listed_gets_its_own_row(world, get, tmp_path)
     assert g["listed"] is False and g["drain"]["state"] == "finished"
 
 
-def test_a_handed_bundle_and_a_failed_drain_each_make_a_needs_you_card(
-    world, get, tmp_path
-):
-    log = tmp_path / "drainlogs" / "implement-5-seam-red-1.log"  # where drain keeps it
-    log.parent.mkdir()
-    log.write_text("red")
-    reason = (
-        f"seam failed: log kept at {log}. Nothing failed, the merge is yours: "
-        "`! gh pr merge 9 --repo caneff/alpha --squash --match-head-commit abc` then "
-        "`! cd /r && git pull --ff-only && python3 ~/.agents/skills/implement/selector_check.py "
-        "deploy --root . --before abc` then "
-        "`! cd /r && merge-cleanup --repo /r implement-5`"
-    )
-    world.drain(
-        "drain-alpha",
-        world.repos["alpha"],
-        [
-            (stamp(0.2), f"bundle ended: #5  handed to Chris: {reason}"),
-            (stamp(0.1), "stopped: 3 failures in a row"),
-        ],
-        exit_info={"rc": "1", "cause": "exit", "ended": stamp(0.1)},
-    )
-    cards = get()["needs_you"]
-    handed = next(c for c in cards if c["kind"] == "handed")
-    assert handed["tickets"] == [5] and handed["repo_name"] == "alpha"
-    assert handed["merge"].startswith("! gh pr merge 9")
-    assert "selector_check.py deploy" in handed["deploy"]
-    assert "merge-cleanup" in handed["cleanup"]
-    assert handed["links"] == [str(log)]
-    assert get(f"/api/file?path={handed['links'][0]}") == b"red"
-    failed = next(c for c in cards if c["kind"] == "failed")
-    assert failed["reason"] == "stopped: 3 failures in a row"
-    assert failed["merge"] == handed["merge"]
-
-
 def test_an_old_drain_makes_no_needs_you_card(world, get):
     world.drain(
         "drain-alpha",

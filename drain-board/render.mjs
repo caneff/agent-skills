@@ -244,7 +244,8 @@ export function renderCard(card, nowSeconds = Date.now() / 1000) {
   const what = card.kind === "failed" ? "failed drain" : [pr, tickets].filter(Boolean).join(" ");
   const age = card.at ? formatElapsed(nowSeconds - card.at) : "";
   const head = [`<strong>${escapeHtml(card.repo_name)}</strong>`, what, linkifyReason(card.reason, kinds.map((k) => card[k])), age && `<span class="muted">${age}</span>`].filter(Boolean).join(" · ");
-  return `<div class="card ${card.kind === "failed" ? "failed" : ""}" data-kind="${card.kind}">${head}${lines}${files}</div>`;
+  const dismiss = card.key ? ` <button class="dismiss" data-dismiss="${escapeHtml(card.key)}">Dismiss</button>` : "";
+  return `<div class="card ${card.kind === "failed" ? "failed" : ""}" data-kind="${card.kind}">${head}${dismiss}${lines}${files}</div>`;
 }
 
 // "counts from 2 min ago" for counts read from the saved file; "" once fresh counts are in.

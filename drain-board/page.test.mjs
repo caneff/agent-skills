@@ -188,3 +188,37 @@ test("an expanded row on saved counts greys only the collapsed row's count cells
   assert.deepEqual([...doc.querySelectorAll("tr.saved-counts")].map((tr) => tr.className), ["row open saved-counts"]);
   assert.equal(doc.querySelector("tr.detail").classList.contains("saved-counts"), false);
 });
+
+test("Dismiss and Clear all post to the board at once, each with the page's token", async () => {
+  const calls = [];
+  const fetchFn = async (url, init) => {
+    calls.push({ url, token: init.headers["X-Board-Token"], body: JSON.parse(init.body) });
+    return { ok: true, text: async () => "dismissed" };
+  };
+  const doc = page().window.document;
+  const m = mount(doc, fetchFn, { EventSourceCtor: StubSource, setTimer: () => {}, setTick: () => {} });
+  const second = { ...card, key: "k2" };
+  m.source.emit({ summary: EMPTY_SUMMARY, rows: [row("a", 1)], needs_you: [{ ...card, key: "k1" }, second] });
+  doc.querySelector('button[data-dismiss="k1"]').click();
+  await tick();
+  assert.equal(calls[0].url, "/api/dismiss");
+  assert.deepEqual(calls[0].body.key, "k1");
+  assert.equal(typeof calls[0].token, "string");
+  assert.equal(doc.querySelectorAll("#needs-you .card").length, 1);
+  doc.querySelector("#clear-all").click();
+  await tick();
+  assert.equal(calls[1].url, "/api/dismiss-all");
+  assert.deepEqual(calls[1].body.keys, ["k2"]);
+  assert.equal(doc.querySelectorAll("#needs-you .card").length, 0);
+});
+
+test("a refused dismissal leaves the card and says why", async () => {
+  const fetchFn = async () => ({ ok: false, text: async () => "no such card" });
+  const doc = page().window.document;
+  const m = mount(doc, fetchFn, { EventSourceCtor: StubSource, setTimer: () => {}, setTick: () => {} });
+  m.source.emit({ summary: EMPTY_SUMMARY, rows: [row("a", 1)], needs_you: [{ ...card, key: "k1" }] });
+  doc.querySelector('button[data-dismiss="k1"]').click();
+  await tick();
+  assert.equal(doc.querySelectorAll("#needs-you .card").length, 1);
+  assert.equal(doc.querySelector("#action-message").textContent, "no such card");
+});
