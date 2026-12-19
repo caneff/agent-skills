@@ -267,7 +267,7 @@ export const cardKind = (card) => (card.kind === "failed" ? "failed" : card.merg
 export function renderCard(card, nowSeconds = Date.now() / 1000) {
   const kind = cardKind(card);
   const kinds = ["merge", "deploy", "cleanup"].filter((k) => card[k]);
-  const tickets = card.tickets.length ? ` <span class="muted">(${refs(card.tickets, card.repo)})</span>` : "";
+  const tickets = card.tickets.length ? ` <span class="muted">${refs(card.tickets, card.repo)}</span>` : "";
   const what = card.kind === "failed" ? ' <span class="muted">failed drain</span>' : "";
   const age = card.at ? formatElapsed(nowSeconds - card.at) : "";
   const printed = kinds.map((k) => card[k]);

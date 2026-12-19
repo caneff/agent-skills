@@ -39,14 +39,14 @@
   #idle-footer { margin: .6rem 0; color: var(--dim); }
   #idle-footer summary { cursor: pointer; }
   .done { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60rem; }
-  .ny { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
-  .card { display: grid; grid-template-columns: 4px 200px minmax(0, 1fr) auto auto; gap: 14px; align-items: center; padding: 9px 14px 9px 0; border-top: 1px solid var(--line); }
+  .ny { display: grid; grid-template-columns: 4px max-content minmax(0, 1fr) auto auto; column-gap: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .card { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; padding: 9px 14px 9px 0; border-top: 1px solid var(--line); }
   .card:first-child { border-top: 0; }
   .card .sev { align-self: stretch; }
   .card.handed .sev { background: var(--amber); }
   .card.merge .sev { background: var(--accent); }
   .card.failed .sev { background: var(--red); }
-  .card .repo { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card .repo { white-space: nowrap; }
   .card .reason { color: #c9d1d9; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .card .age { color: var(--faint); font-size: 12px; }
   .acts { display: flex; gap: 6px; align-items: center; }
@@ -54,6 +54,7 @@
   .acts a.button:hover { border-color: var(--accent); text-decoration: none; }
   .acts button.primary { background: #1d3557; border-color: #2f5a8f; }
   .acts button.dismiss { color: var(--dim); }
+  #repos { margin-top: 18px; }
   table { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
   th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .8px; color: var(--dim); font-weight: 600; padding: 8px 12px; background: var(--panel2); }
   td { text-align: left; padding: 7px 12px; border-top: 1px solid var(--line); vertical-align: top; }
@@ -62,7 +63,8 @@
   .num0 { color: var(--faint); }
   th[data-sort] { cursor: pointer; user-select: none; }
   tr.row { cursor: pointer; white-space: nowrap; }
-  tr.row td.flight { max-width: 28rem; overflow: hidden; text-overflow: ellipsis; }
+  /* The In flight column takes the squeeze: it is the one that ellipsizes. */
+  tr.row td.flight { width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
   tr.quiet td { color: var(--dim); padding-top: 4px; padding-bottom: 4px; font-size: 13px; }
   tr.need td:first-child { box-shadow: inset 3px 0 0 var(--amber); }
   tr.live td:first-child { box-shadow: inset 3px 0 0 var(--green); }

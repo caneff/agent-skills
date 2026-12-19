@@ -88,7 +88,7 @@ def test_the_page_draws_the_servers_own_state_with_no_request(world, get):
     assert drawn["footer"].startswith("1 idle: beta")
     assert len(drawn["cards"]) == 1
     assert (
-        "alpha (#2)" in drawn["cards"][0]
+        "alpha #2" in drawn["cards"][0]
         and "PR #12" in drawn["cards"][0]
         and "http" not in drawn["cards"][0]
         and "! " not in drawn["cards"][0]

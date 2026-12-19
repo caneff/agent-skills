@@ -146,7 +146,8 @@ test("the summary line shows each count and the memory, with unknown only when t
 test("a card row holds repo, tickets, reason, age and actions; the PR number is a button-link and no raw URL shows", () => {
   const html = renderCard({ ...card, pr: { number: 9, url: "https://github.com/o/r/pull/9" }, at: 1000, reason: "seam failed, see https://example.com/x/y `! gh pr merge 9` then `! merge-cleanup`", cleanup: "! merge-cleanup" }, 1000 + 3 * 3600);
   const text = html.replace(/<[^>]+>/g, "|");
-  assert.match(text, /a\|.*\|\(.*#5.*\)/);
+  assert.match(text, /a\|.*#5/);
+  assert.doesNotMatch(text, /\(/);
   assert.match(html, /<div class="reason" title="seam failed, see https:\/\/example.com\/x\/y">seam failed, see <a href="https:\/\/example.com\/x\/y">link<\/a><\/div>/);
   assert.match(html, /<span class="age">3h 00m<\/span>/);
   assert.match(html, /<a class="pr button" href="https:\/\/github\.com\/o\/r\/pull\/9">PR #9<\/a>/);
