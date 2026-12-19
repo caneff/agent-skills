@@ -138,8 +138,8 @@ const COLUMNS = 8;
 const pill = (v) => `<span class="pill ${escapeHtml(v.status)}">${escapeHtml(v.status)}</span>`;
 
 // Drain and Triage appear only when the server says they apply.
-function buttons(row) {
-  const a = row.view.actions;
+function buttons(row, pending) {
+  const a = pending ? {} : row.view.actions;
   return (a.drain ? `<button data-drain="${escapeHtml(row.path)}">Drain</button> ` : "") +
     (a.triage ? `<button data-triage="${escapeHtml(row.path)}">Triage</button>` : "");
 }
@@ -150,8 +150,9 @@ const doneLine = (b, repo) => {
   return `<div class="done">${pr}${refs(b.tickets, repo)} ${escapeHtml(b.title)}${mark}</div>`;
 };
 
-// A row is one line; `open` adds the detail line under it.
-export function renderRow(row, open = false) {
+// A row is one line; `open` adds the detail line under it. `pending` is the word of a press the
+// server has not settled ("starting…"): it stands in for the status pill and the buttons.
+export function renderRow(row, open = false, pending = null) {
   const v = row.view;
   const live = ["running", "stalled", "unknown"].includes(v.status);
   const flight = v.bundle ? `${refs(v.bundle.tickets, row.path)} ${escapeHtml(v.bundle.title)}` : "";
@@ -161,13 +162,13 @@ export function renderRow(row, open = false) {
   const first =
     `<tr class="row${open ? " open" : ""}" data-repo="${escapeHtml(row.name)}" data-path="${escapeHtml(row.path)}"><td>${tabLink(row)}</td>` +
     `<td>${count(row.ready)}</td><td>${count(row.human)}</td><td>${triageCell(row.triage)}</td>` +
-    `<td>${pill(v)}${queued}${step}</td><td class="flight">${flight}</td><td>${elapsed}</td><td>${v.done.length || ""}</td></tr>`;
+    `<td>${pending ? `<span class="pill pending">${escapeHtml(pending)}</span>` : pill(v)}${queued}${step}</td><td class="flight">${flight}</td><td>${elapsed}</td><td>${v.done.length || ""}</td></tr>`;
   if (!open) return first;
   const times = [v.started ? `started ${clock(v.started)}` : "", v.last_line ? `last line ${clock(v.last_line)}` : ""].filter(Boolean).join(" · ");
   const why = v.why ? `<div class="why${v.status === "stalled" ? " stalled" : ""}">${escapeHtml(v.why)}</div>` : "";
   const detail =
     renderStrip(v.step, v.status === "stalled") + why + (times ? `<div class="muted">${times}</div>` : "") +
-    v.done.map((b) => doneLine(b, row.path)).join("") + `<div>${buttons(row)}</div>`;
+    v.done.map((b) => doneLine(b, row.path)).join("") + `<div>${buttons(row, pending)}</div>`;
   return `${first}<tr class="detail" data-detail="${escapeHtml(row.path)}"><td colspan="${COLUMNS}">${detail}</td></tr>`;
 }
 
@@ -212,16 +213,72 @@ function browserStorage(doc) {
 const QUIET_KEY = "drain-board.hide-quiet";
 
 const RETRY_MS = 3000;
+// A press the server accepted but whose drain never shows in the state is given up after this.
+const PENDING_MS = 20000;
+
+// A row's html with the ticking elapsed text removed: two renders that differ only by the clock are the same row.
+const stable = (html) => html.replace(/(data-since="[^"]*">)[^<]*/g, "$1");
 
 // `fetchFn` reads a hovercard's ticket. `EventSourceCtor` is the browser's EventSource, which a test
 // stubs: a stream the browser gave up on (readyState CLOSED) is reopened after `RETRY_MS`; one it
 // is still retrying is left alone.
 export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, setTimer = setTimeout, storage = browserStorage(doc), setTick = (f) => setInterval(f, 1000).unref?.() } = {}) {
   const expanded = new Set();
+  const pending = new Map(); // repo path -> { text, settled }: a press awaiting the state
+  const rowData = new Map(); // repo path -> the row's data as last received, to find what changed
+  const shownHtml = new Map(); // repo path -> the html in the table now
+  let order = null; // repo paths in display order: set on load and a header click, kept across updates
+  let flashing = new Set();
   let state = null, sort = { key: null, direction: "asc" };
   let hideQuiet = storage?.getItem(QUIET_KEY) === "1";
   const toggle = doc.querySelector("#hide-quiet");
   if (toggle) toggle.checked = hideQuiet;
+  // Sorted on load and on a header click; an update keeps each row where it is, drops repos that
+  // went and puts new ones last.
+  const placed = (rows) => {
+    if (!order) return sortRows(rows, sort.key, sort.direction);
+    const byPath = new Map(rows.map((r) => [r.path, r]));
+    const kept = order.filter((p) => byPath.has(p)).map((p) => byPath.get(p));
+    return [...kept, ...rows.filter((r) => !order.includes(r.path))];
+  };
+  // Update the table in place: only a row whose html changed is replaced, so hovercards,
+  // selections and scroll position survive; rows are moved only when out of order.
+  const syncRows = (rows) => {
+    const tbody = doc.querySelector("#repos tbody");
+    const group = (path) => [...tbody.children].filter((tr) => tr.dataset.path === path || tr.dataset.detail === path);
+    const wanted = new Set(rows.map((r) => r.path));
+    for (const path of [...shownHtml.keys()]) {
+      if (wanted.has(path)) continue;
+      group(path).forEach((tr) => tr.remove());
+      shownHtml.delete(path);
+    }
+    tbody.querySelectorAll("tr.flash").forEach((tr) => flashing.has(tr.dataset.path ?? tr.dataset.repo) || tr.classList.remove("flash"));
+    for (const r of rows) {
+      const html = renderRow(r, expanded.has(r.path), pending.get(r.path)?.text ?? null);
+      const old = group(r.path);
+      if (!old.length || stable(shownHtml.get(r.path)) !== stable(html)) {
+        const holder = doc.createElement("tbody");
+        holder.innerHTML = html;
+        const fresh = [...holder.children];
+        if (flashing.has(r.path)) fresh[0].classList.add("flash");
+        if (old.length) {
+          old[0].replaceWith(...fresh);
+          old.slice(1).forEach((tr) => tr.remove());
+        } else tbody.append(...fresh);
+        shownHtml.set(r.path, html);
+      }
+    }
+    // Move a row only when it is out of place.
+    let prev = null;
+    for (const r of rows) {
+      for (const tr of group(r.path)) {
+        const want = prev ? prev.nextElementSibling : tbody.firstElementChild;
+        if (want !== tr) tbody.insertBefore(tr, want);
+        prev = tr;
+      }
+    }
+    flashing = new Set();
+  };
   const render = () => {
     if (!state) return;
     doc.title = tabTitle(state);
@@ -237,7 +294,9 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
     }
     const queue = doc.querySelector("#triage-queue");
     if (queue) queue.innerHTML = renderQueue(state.triage_queue);
-    doc.querySelector("#repos tbody").innerHTML = sortRows(visibleRows(state.rows, hideQuiet), sort.key, sort.direction).map((r) => renderRow(r, expanded.has(r.path))).join("");
+    order = placed(state.rows).map((r) => r.path);
+    const byPath = new Map(state.rows.map((r) => [r.path, r]));
+    syncRows(visibleRows(order.map((p) => byPath.get(p)), hideQuiet));
     // Only the collapsed row's count cells grey; the detail row carries no data-repo.
     const onSaved = new Set(state.rows.filter((r) => r.counts_saved_at != null).map((r) => r.name));
     doc.querySelectorAll("#repos tbody tr[data-repo]").forEach((tr) => tr.classList.toggle("saved-counts", onSaved.has(tr.dataset.repo)));
@@ -246,12 +305,14 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
   const first = doc.querySelector("#first-state")?.textContent;
   if (first && first.trim() && !first.includes("__BOARD_STATE__")) {
     state = JSON.parse(first);
+    state.rows.forEach((r) => rowData.set(r.path, JSON.stringify(r)));
     render();
   }
   doc.querySelectorAll("th[data-sort]").forEach((th) =>
     th.addEventListener("click", () => {
       const key = th.dataset.sort;
       sort = nextSort(sort, key);
+      order = null;
       render();
     }),
   );
@@ -259,6 +320,13 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
     const source = new EventSourceCtor("/api/events");
     source.onmessage = (event) => {
       state = JSON.parse(event.data);
+      for (const r of state.rows) {
+        const json = JSON.stringify(r);
+        if (rowData.has(r.path) && rowData.get(r.path) !== json) flashing.add(r.path);
+        rowData.set(r.path, json);
+        // The drain shows in the state: the press has landed.
+        if (["running", "queued"].includes(r.view.status)) pending.delete(r.path);
+      }
       render();
     };
     source.onerror = () => {
@@ -276,12 +344,42 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
       headers: { "X-Board-Token": doc.querySelector('meta[name="board-token"]').content, "Content-Type": "application/json" },
       body: JSON.stringify({ repo }),
     });
-    return response.text();
+    return { ok: response.ok !== false, text: await response.text() };
   };
   const say = (text) => {
     doc.querySelector("#action-message").textContent = text;
   };
-  const post = async (url, repo) => say(await send(url, repo));
+  const attempt = async (url, repo) => {
+    try {
+      return await send(url, repo);
+    } catch {
+      return { ok: false, text: "could not reach the board" };
+    }
+  };
+  // A press shows its pending word at once. A refusal or a network error puts the row back and says
+  // why. An accepted Drain keeps the word until the state shows the drain, or PENDING_MS passes.
+  const post = async (url, repo, word = "starting…", keepUntilState = false) => {
+    const mine = { text: word };
+    const marked = repo !== undefined && word !== null;
+    if (marked) {
+      pending.set(repo, mine);
+      render();
+    }
+    if (word !== null) say(word);
+    const answer = await attempt(url, repo);
+    if (marked && pending.get(repo) === mine) {
+      if (answer.ok && keepUntilState) {
+        setTimer(() => {
+          if (pending.get(repo) !== mine) return;
+          pending.delete(repo);
+          render();
+          say(`no drain showed up for ${repo} after ${PENDING_MS / 1000} s`);
+        }, PENDING_MS);
+      } else pending.delete(repo);
+      render();
+    }
+    say(answer.text);
+  };
   // The elapsed times tick here, between updates.
   setTick(() => {
     const now = Date.now() / 1000;
@@ -291,13 +389,13 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
   });
   doc.querySelector("#repos tbody").addEventListener("click", async (event) => {
     const button = event.target.closest?.("button[data-drain]");
-    if (button) return post("/api/drain", button.dataset.drain);
+    if (button) return post("/api/drain", button.dataset.drain, "starting…", true);
     const triage = event.target.closest?.("button[data-triage]");
-    if (triage) return post("/api/triage", triage.dataset.triage);
+    if (triage) return post("/api/triage", triage.dataset.triage, "opening…");
     const tab = event.target.closest?.("a[data-focus]");
     if (tab) {
       event.preventDefault();
-      return post("/api/focus", tab.dataset.focus);
+      return post("/api/focus", tab.dataset.focus, null);
     }
     if (event.target.closest?.("a, button, .ticket")) return;
     const path = event.target.closest?.("tr.row")?.dataset.path;
@@ -305,14 +403,17 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
     if (!expanded.delete(path)) expanded.add(path);
     render();
   });
-  doc.querySelector("#triage-all")?.addEventListener("click", () => post("/api/triage-all"));
-  doc.querySelector("#triage-next")?.addEventListener("click", () => post("/api/triage-next"));
+  doc.querySelector("#triage-all")?.addEventListener("click", () => post("/api/triage-all", undefined, "starting triage…"));
+  doc.querySelector("#triage-next")?.addEventListener("click", () => post("/api/triage-next", undefined, "moving on…"));
   doc.querySelector("#drain-all")?.addEventListener("click", async () => {
-    const text = await send("/api/drain-all");
-    let message = text;
-    try {
-      message = drainAllMessage(JSON.parse(text), state?.rows);
-    } catch {}
+    say("starting…");
+    const answer = await attempt("/api/drain-all");
+    let message = answer.text;
+    if (answer.ok) {
+      try {
+        message = drainAllMessage(JSON.parse(answer.text), state?.rows);
+      } catch {}
+    }
     say(message);
   });
   toggle?.addEventListener("change", () => {
