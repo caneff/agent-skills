@@ -295,7 +295,9 @@ def work(ctx, anchor, others, resumed, started, kind, tries=None):
                     ci=lambda: pr_settle.runs_on_pull_request(ctx.tracker),
                     advisory=lambda base: pr_settle.advisory_checks(ctx.tracker, base),
                     comment=lambda body, n=view["number"]: ctx.tracker.comment(n, body),
-                    hold=lambda n=view["number"]: run_hold.reason(n, ctx.repo),
+                    hold=lambda n=view["number"]: run_hold.reason(
+                        n, ctx.repo, ctx.tracker
+                    ),
                     merged_prs=ctx.tracker.merged_prs,
                 )
             except pr_settle.BusyError as exc:

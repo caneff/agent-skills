@@ -121,7 +121,10 @@ closed.
    branch of the skills repo), and a drain or spec run is alive
    (`implement/run_hold.py`'s docstring says what counts). Nothing merged. Leave
    the PR open and tell Chris `deferred: <the printed reason>`. Nothing wakes
-   you when that run ends: step 3 is rerun when Chris asks.
+   you when that run ends: step 3 is rerun when Chris asks. Under a controller
+   named `drain` (a one-slice spec run landing its slice) there is no one to
+   tell: it is a step that cannot run now (`controller-variants.md`), so say
+   `deferred: <the printed reason>` in one line in your pane and go idle.
 
    No `--delete-branch`: git refuses to delete a branch a worktree has
    checked out, and the merge fails on it; `merge-cleanup` removes the

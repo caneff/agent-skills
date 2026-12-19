@@ -96,7 +96,7 @@ def verify_pr(ctx, branch, anchor, kind):
                 f"{view['url']} closes {len(closed)} tickets, over --bundle-max {ctx.bundle_max}"
             )
     view["closes"] = sorted(closed)
-    held = run_hold.reason(view["number"], ctx.repo)
+    held = run_hold.reason(view["number"], ctx.repo, ctx.tracker)
     if held:  # asked again at the merge; here so a held PR runs no seam
         raise drain_errors.Deferred(held, view)
     check_merge(ctx, branch, view)

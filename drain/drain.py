@@ -25,7 +25,6 @@ import main_red
 import owners
 import run_hold
 import shellcmd
-import tracker
 from scratch_run import one_line
 
 
@@ -398,7 +397,9 @@ def main(argv):
         )
         root = str(Path(common).parent)
         repo = drain_shell.origin_slug(root)
-        issues = tracker.GhTracker(repo)
+        issues = run_hold.Tracker(
+            repo
+        )  # `GhTracker` and the PR-files read the hold makes
         login = drain_shell.asked(issues.viewer_login)
         try:
             owned = owners.is_owned(repo.split("/")[0], login)

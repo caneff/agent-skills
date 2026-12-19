@@ -12,9 +12,14 @@ What counts as alive:
   `implement-dispatch --spec` gives it) or is the controller of a run file with a clump neither
   landed nor closed. `done` is the only finished state, as for the dispatch cap: a spec run sits
   `idle` while its slices build.
+- a spec run drain handed its host session: a run file with such a clump whose controller is
+  `drain` (`DRAIN_CONTROLLER`), while the host of its target repo (`host_of`) is a herdr agent
+  that is not `done`. The host outlives the drain, so this run holds after the drain is gone.
 
-What never holds: the merging session's own spec run, a merging drain's own lock, and the drain
-that handed the merging session its spec run (`own`: drain's host session), which waits on it.
+What never holds: the merging session's own spec run, a merging drain's own lock and the runs
+of the host it handed a spec run, and the drain that handed the merging session its spec run
+(`own`), which waits on it. The host merging a PR one of its runs put up does not wait on that
+run, but does on any other run it hosts.
 
 An answer that cannot be read (herdr, `gh`, a run file) holds the merge, never passes it.
 """
@@ -40,6 +45,10 @@ MACHINERY = ("implement/", "implement-spec/", "drain/", "flow/lane/")
 DRAIN_DIR = "~/.cache/drain/alive"
 SPEC_NAME = re.compile(r".+-spec-([0-9]+)")
 RUN_FILE_HOURS = 48  # past a spec run's 12 h clock: an abandoned run stops holding
+# The controller a spec run drain hands its host session is briefed with
+# (`drain_config.CONTROLLER`, `drain_host.spec_brief`): no herdr agent bears it.
+DRAIN_CONTROLLER = "drain"
+HOST_SUFFIX = "-host"
 
 
 class Unknown(Exception):
@@ -73,12 +82,21 @@ def default_name():
 
 
 _mark = None  # this process's lock file, when it is a drain
+_owned = set()  # the host sessions this drain handed a spec run
 
 
 def own(name):
-    """Record that the running drain started the spec agent `name`; nothing outside a drain."""
+    """Record that the running drain handed a spec run to the host session `name`; nothing
+    outside a drain."""
     if _mark:
+        _owned.add(name)
         print(name, file=_mark, flush=True)
+
+
+def host_of(repo):
+    """The herdr agent drain hosts `repo`'s runs in (`drain_dispatch.host_name`): the
+    checkout's directory name cut so that it and `-host` fit 32 characters."""
+    return Path(repo).name[: 32 - len(HOST_SUFFIX)] + HOST_SUFFIX
 
 
 def _drain_dir():
@@ -98,6 +116,7 @@ def drain_mark(pid=None):
             yield
         finally:
             _mark = None
+            _owned.clear()
             path.unlink(missing_ok=True)
 
 
@@ -126,24 +145,44 @@ def _agents():
     return [a for a in json.loads(out)["result"]["agents"] if a.get("name")]
 
 
-def _run_controllers():
-    """The controller names of the recent run files that still have a clump to finish."""
+def _open_runs():
+    """`(run id, controller, target repo, the PRs its clumps put up)` of each recent run file
+    that still has a clump to finish."""
     root = Path(runfile.cache_root(runfile.env_root()))
     try:
         paths = [p for p in root.iterdir() if p.suffix == ".json"]
     except FileNotFoundError:
-        return set()
-    found = set()
+        return []
+    found = []
     oldest = time.time() - RUN_FILE_HOURS * 3600
-    for path in paths:
+    for path in sorted(paths):
         if not Path(f"{path}.lock").exists() or path.stat().st_mtime < oldest:
             continue
         try:
             run = json.loads(path.read_text())
             if any(not runfile.settled(c) for c in run["clumps"]):
-                found.add(run["controller"])
+                prs = {c.get("pr_up") for c in run["clumps"]}
+                found.append((path.stem, run["controller"], run.get("repo"), prs))
         except (ValueError, KeyError, TypeError, AttributeError) as exc:
             raise Unknown(f"run file {path} is unreadable ({exc!r})") from exc
+    return found
+
+
+def _drain_runs(runs, agents, mine, pr):
+    """The spec runs drain handed a host session that is still up (`DRAIN_CONTROLLER`),
+    which outlive the drain that started them. The host merging a PR of a run's own does not
+    wait on that run, but does on its others; a drain never waits on its own host's runs."""
+    up = {a["name"] for a in agents if a["agent_status"] != "done"}
+    found = []
+    for run_id, controller, repo, prs in runs:
+        if controller != DRAIN_CONTROLLER:
+            continue
+        if not repo:
+            raise Unknown(f"run file {run_id} names no target repo")
+        host = host_of(repo)
+        if host not in up or host in _owned or (host in mine and pr in prs):
+            continue
+        found.append(f"spec run (run {run_id}, host {host})")
     return found
 
 
@@ -157,9 +196,9 @@ def _awaits_merge(agent, tracker):
     return Path(agent.get("cwd") or "") == here and bool(tracker.open_prs(branch))
 
 
-def live_runs(tracker):
-    """What is alive and holds a merge by this process, one short phrase each. `tracker` is
-    this repo's."""
+def live_runs(tracker, pr=None):
+    """What is alive and holds a merge of PR `pr` by this process, one short phrase each.
+    `tracker` is this repo's."""
     agents = _agents()
     session = os.environ.get("CLAUDE_CODE_SESSION_ID")
     mine = {
@@ -174,7 +213,8 @@ def live_runs(tracker):
         for pid, names in sorted(drains.items())
         if not mine.intersection(names)
     ]
-    controllers = _run_controllers()
+    runs = _open_runs()
+    controllers = {c for _, c, _, _ in runs if c != DRAIN_CONTROLLER}
     found += [
         f"spec run (agent {a['name']})"
         for a in agents
@@ -183,7 +223,7 @@ def live_runs(tracker):
         and (SPEC_NAME.fullmatch(a["name"]) or a["name"] in controllers)
         and not _awaits_merge(a, tracker)
     ]
-    return found
+    return found + _drain_runs(runs, agents, mine, pr)
 
 
 def reason(pr, repo, tracker=None):
@@ -204,7 +244,7 @@ def reason(pr, repo, tracker=None):
         )
         if not touched:
             return None
-        alive = live_runs(tracker)
+        alive = live_runs(tracker, pr)
     except (
         Unknown,
         shellcmd.CmdError,
