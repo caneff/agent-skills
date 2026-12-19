@@ -552,13 +552,19 @@ def test_a_running_drain_with_no_step_line_says_why_it_has_no_strip(world, get):
     w = wait_of(
         world,
         get,
-        [(stamp(20 / 1440), "bundle started: #7 Fix the thing  pane beta-7")],
+        [
+            (stamp(300 / 1440), "bundle started: #6 Old bundle  pane beta-6"),
+            (stamp(300 / 1440), "bundle ended: #6  merged"),
+            (stamp(100 / 1440), "bundle started: #7 Fix the thing  pane beta-7"),
+            (stamp(90 / 1440), "waiting: #7 no spec-run slot yet"),
+        ],
     )
-    started = time.strftime("%H:%M", time.localtime(time.time() - 20 * 60))
+    started = time.strftime("%H:%M", time.localtime(time.time() - 100 * 60))
     assert w["step"] is None and w["stalled"] is False
     assert w["sentence"] == (
         "No step lines: this drain started before the board could follow it; "
-        f"its bundle is Fix the thing, started {started}."
+        f"its bundle is Fix the thing, started {started}. "
+        "Latest line: waiting: #7 no spec-run slot yet"
     )
 
 

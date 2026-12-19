@@ -126,8 +126,7 @@ def progress_wait(progress, now):
     (drain/CONTRACT.md § Progress lines): `{step, sentence, until, stalled}`. Stalled: the
     deadline the latest line stated has passed, or, for a latest line with no deadline, no line
     for 30 minutes; a stated future deadline makes quiet a healthy wait. Before its first step
-    line a drain has `step` None and a sentence saying why there is no strip; with no progress
-    line at all there is nothing to say, so None."""
+    line a drain has `step` None (`no_step_wait`); with no progress line at all, None."""
     step, latest = None, None
     for _, text in progress:
         m = STEP_LINE.match(text)
@@ -158,7 +157,9 @@ def progress_wait(progress, now):
 
 def no_step_wait(progress, now):
     """The wait of a drain with no `step:` line yet: it is starting, or it started before the
-    board could follow it. Never stalled, and no step for the strip."""
+    board could follow it (or a spec bundle, which writes no `step: choose`, is waiting on its
+    run slot). Never stalled, and no step for the strip; after the first minutes the sentence
+    names the open bundle and its start and quotes the latest line, which says what it is doing."""
     if not progress:
         return None
     first = progress[0][0]
@@ -168,8 +169,9 @@ def no_step_wait(progress, now):
         bundle, _ = outcomes(progress)
         sentence = "No step lines: this drain started before the board could follow it"
         if bundle:
-            sentence += f"; its bundle is {bundle['title']}, started {local_time(first)}"
-        sentence += "."
+            began = next(t for t, x in reversed(progress) if x.startswith("bundle started:"))
+            sentence += f"; its bundle is {bundle['title']}, started {local_time(began)}"
+        sentence += f". Latest line: {progress[-1][1]}"
     return {"step": None, "sentence": sentence, "until": None, "stalled": False}
 
 
