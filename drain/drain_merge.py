@@ -332,6 +332,8 @@ def worker_done(ctx, branch, pr):
             runfile.close(run_id, lowest, "every ticket closed with no PR", root)
     except runfile.RunFileError as exc:
         return [], [f"run file not updated: {one_line(exc, 150)}"]
+    if clump.get("backend") == drain_config.AGY:
+        return [], []
     return ["--unlock-agent", clump["agent"]], []
 
 
@@ -343,7 +345,11 @@ def cleanup_line(ctx, branch):
         worker = drain_claims.subagent_clump(ctx, branch)
     except runfile.RunFileError:
         worker = None
-    unlock = f"--unlock-agent {worker[1]['agent']} " if worker else ""
+    unlock = (
+        f"--unlock-agent {worker[1]['agent']} "
+        if worker and worker[1].get("backend") != drain_config.AGY
+        else ""
+    )
     return f"cd {root} && merge-cleanup --repo {root} {unlock}{branch}"
 
 

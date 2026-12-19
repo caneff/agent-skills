@@ -14,6 +14,7 @@ import drain_config
 import drain_dispatch
 import drain_errors
 import drain_host
+import drain_proc
 import drain_queue
 import drain_shell
 import drain_work
@@ -161,48 +162,9 @@ def live_job(workspace):
 
 
 def live_shell(workspace, own_cwd=False):
-    """Whether a Bash tool shell, at most `BACKGROUND_SHELL_SECONDS` old, has a session
-    running in `workspace` (or below it) (#2350). A worker that ended its turn to
-    wait on a `run_in_background` call, or on a call the harness moved to the background at
-    its timeout, sits idle with no `job-run` record. The shell is the one carrying
-    `SHELL_MARKER` whose parent does not: a subshell it forked carries it too, and a young
-    one must not keep a hung shell alive. The parent is the session, so its directory is
-    asked, not the shell's, which may have `cd`ed elsewhere. A subagent's session is the
-    controller's own process, which sits outside the subagent's worktree, so `own_cwd` asks
-    the shell's directory as well."""
-    root = os.path.realpath(workspace)
-    try:
-        uptime = float(Path("/proc/uptime").read_text().split()[0])
-        pids = [p.name for p in Path("/proc").iterdir() if p.name.isdigit()]
-    except OSError as exc:  # a failed look, never "no shell"
-        raise drain_errors.DrainError(f"/proc cannot be read: {exc}") from None
-    ticks = os.sysconf("SC_CLK_TCK")
-    for pid in pids:
-        try:
-            if (
-                drain_config.SHELL_MARKER
-                not in Path(f"/proc/{pid}/cmdline").read_bytes()
-            ):
-                continue
-            # The fields after the parenthesised name: ppid is the 2nd, start time the 20th.
-            stat = Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()
-            parent = stat[1]
-            if (
-                drain_config.SHELL_MARKER
-                in Path(f"/proc/{parent}/cmdline").read_bytes()
-            ):
-                continue
-            cwds = [os.path.realpath(Path(f"/proc/{parent}/cwd").readlink())]
-            if own_cwd:
-                cwds.append(os.path.realpath(Path(f"/proc/{pid}/cwd").readlink()))
-        except OSError:  # it ended while we looked, or is not ours to read
-            continue
-        if (
-            any(inside(cwd, root) for cwd in cwds)
-            and uptime - int(stat[19]) / ticks <= drain_config.BACKGROUND_SHELL_SECONDS
-        ):
-            return True
-    return False
+    """Whether a Bash tool shell or `agy` command shell, at most `BACKGROUND_SHELL_SECONDS`
+    old, has a session running in `workspace` (or below it) (#2350, #3019 P2)."""
+    return drain_proc.live_shell(workspace, own_cwd=own_cwd)
 
 
 def host_status(ctx, agent, bundle):
@@ -270,52 +232,71 @@ def wait_for_worker(
     restarted = set() if restarted is None else restarted
     while True:
         try:
+            mixed = None if spec else drain_claims.other_backend_clump(ctx, branch)
             held = []
             if (
                 spec
             ):  # the slices its run claims join the bundle (recorded when it closes)
                 held = drain_claims.claimed_slices(ctx, spec)
                 bundle += [n for n in held if n not in bundle]
-            status = (
-                drain_dispatch.agent_status(agent)
-                if spec
-                else host_status(ctx, agent, bundle)
-            )
-            outcome, busy, lost = None, False, False
-            if status is None or status in drain_config.IDLE:
-                if open_pr(ctx, branch):
-                    outcome = "pr"
-                elif (
-                    all(
-                        drain_shell.issue_view(ctx, n, "state")["state"].lower()
-                        == "closed"
-                        for n in (bundle[:1] if spec else bundle)
-                    )
-                    and not held
-                ):
-                    outcome = "closed"
-                elif status is None:
-                    # a spec run with no kept workspace has nothing to reopen
-                    if agent in restarted or (
-                        spec
-                        and not Path(drain_claims.workspace_of(ctx, branch)).is_dir()
-                    ):
-                        raise drain_errors.WorkerGone(
-                            f"the worker {agent} is gone and the build has no PR"
+            if mixed:
+                owner, clump = mixed
+                outcome, busy, lost = None, False, False
+                if live_work(clump["workspace"], subagent=True):
+                    status = "working"
+                elif open_pr(ctx, branch):
+                    status, outcome = "idle", "pr"
+                else:
+                    raise drain_errors.MixedBackend(owner)
+            else:
+                status = (
+                    drain_dispatch.agent_status(agent)
+                    if spec
+                    else host_status(ctx, agent, bundle)
+                )
+                outcome, busy, lost = None, False, False
+                if status is None or status in drain_config.IDLE:
+                    if open_pr(ctx, branch):
+                        outcome = "pr"
+                    elif (
+                        all(
+                            drain_shell.issue_view(ctx, n, "state")["state"].lower()
+                            == "closed"
+                            for n in (bundle[:1] if spec else bundle)
                         )
-                    lost = True
-            if (
-                not outcome
-                and status is not None
-                and (status in drain_config.IDLE or status in drain_config.STALLED)
-            ):
-                if spec:
-                    busy = slices_working(ctx, spec)
-                if status in drain_config.IDLE and not busy:
-                    busy = live_work(drain_claims.workspace_of(ctx, branch))
+                        and not held
+                    ):
+                        outcome = "closed"
+                    elif status is None:
+                        # a spec run with no kept workspace has nothing to reopen
+                        if agent in restarted or (
+                            spec
+                            and not Path(
+                                drain_claims.workspace_of(ctx, branch)
+                            ).is_dir()
+                        ):
+                            raise drain_errors.WorkerGone(
+                                f"the worker {agent} is gone and the build has no PR"
+                            )
+                        lost = True
+                if (
+                    not outcome
+                    and status is not None
+                    and (status in drain_config.IDLE or status in drain_config.STALLED)
+                ):
+                    if spec:
+                        busy = slices_working(ctx, spec)
+                    if status in drain_config.IDLE and not busy:
+                        busy = live_work(drain_claims.workspace_of(ctx, branch))
             errors = 0
-        except drain_errors.WorkerGone:
+        except (drain_errors.WorkerGone, drain_errors.MixedBackend):
             raise
+        except runfile.RunFileError as exc:
+            errors += 1
+            if errors >= drain_config.LOOK_ERRORS:
+                raise drain_errors.DrainError(
+                    f"a run file cannot be read: {one_line(exc, 150)}"
+                ) from None
         except (drain_errors.DrainError, drain_errors.DrainStop):
             errors += 1
             if errors >= drain_config.LOOK_ERRORS:

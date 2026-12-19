@@ -144,6 +144,8 @@ def restart_text(ctx, anchor):
     since a new isolation worktree could not check that branch out (git refuses a branch
     another worktree holds). A first prompt that was not kept, or a clump that cannot be read,
     is said in the text, never left out."""
+    backend = drain_config.backend_of(ctx)
+    is_agy = backend == drain_config.AGY
     branch = drain_claims.branch_of(anchor, drain_config.TICKET)
     missing = "its run file has no clump for it"
     try:
@@ -154,24 +156,53 @@ def restart_text(ctx, anchor):
         worker = drain_claims.subagent_clump(ctx, branch)
     except runfile.RunFileError as exc:
         worker, missing = None, f"its run file cannot be read ({one_line(exc, 100)})"
+    run = drain_dispatch.run_id(anchor)
     if first and worker:
         tree = worker[1]["workspace"]
-        again = (
-            " A worker that does not answer died with the old session. Start it again with one Agent "
-            "call, run_in_background true and NO isolation, its prompt this line followed by the "
-            f"prompt below: `Your workspace is {tree}, already on {branch} with the last worker's "
-            "commits: cd there and work only there, and skip your brief's step that creates the "
-            "branch.` Then run `python3 ~/.agents/skills/implement-spec/runfile.py clump "
-            f"{drain_dispatch.run_id(anchor)} --tickets {','.join(map(str, worker[1]['tickets']))} "
-            f"--agent <new agent id> --workspace {tree}`. The prompt:\n<<<\n{first}\n>>>"
-        )
-    else:
+        tickets = ",".join(map(str, worker[1]["tickets"]))
+        if is_agy:
+            sb_branch = worker[1].get("subagent_branch")
+            if not sb_branch:
+                first, missing = "", "its clump has no subagent_branch"
+            else:
+                again = (
+                    " A worker that does not answer died with the old session. Start it again with "
+                    f'`invoke_subagent` (`TypeName: "self"`, `Workspace: "inherit"`, `Model: "flash"`, '
+                    f'`Role: "Worker {anchor}"`), its `Prompt` this line followed by the prompt below: '
+                    f"`Your workspace is {tree}, already on {branch} with the last worker's commits: "
+                    "work only there, and skip your brief's step that creates the branch.` Then run "
+                    f"`python3 ~/.agents/skills/implement-spec/runfile.py clump {run} --tickets "
+                    f"{tickets} --agent <new conversationId> --workspace {tree} --backend agy "
+                    f"--subagent-branch {sb_branch}`. The prompt:\n<<<\n{first}\n>>>"
+                )
+        else:
+            again = (
+                " A worker that does not answer died with the old session. Start it again with one Agent "
+                "call, run_in_background true and NO isolation, its prompt this line followed by the "
+                f"prompt below: `Your workspace is {tree}, already on {branch} with the last worker's "
+                "commits: cd there and work only there, and skip your brief's step that creates the "
+                "branch.` Then run `python3 ~/.agents/skills/implement-spec/runfile.py clump "
+                f"{run} --tickets {tickets} "
+                f"--agent <new agent id> --workspace {tree}`. The prompt:\n<<<\n{first}\n>>>"
+            )
+    if not (first and worker):
         again = (
             f" A worker that does not answer died with the old session, and {missing}: say so in "
             "one line and end your turn, starting nothing."
         )
-    run = drain_dispatch.run_id(anchor)
-    forward = drain_dispatch.forward_prompt(run, worker[1]["tickets"] if worker else ())
+    forward = drain_dispatch.forward_prompt(
+        run, worker[1]["tickets"] if worker else (), backend=backend
+    )
+    if is_agy:
+        return (
+            "Unattended drain host, started again: the session that held this bundle's worker was lost. "
+            f"Run `python3 ~/.agents/skills/implement-spec/runfile.py resume --repo {ctx.root}` to list "
+            f"the unsettled workers of run `{run}` (each `conversationId` appears after `subagent`), "
+            "call `send_message` with `Recipient` set to each one's `conversationId` to carry on, "
+            f"then end your turn.{again} Kill a subagent (`manage_subagents(kill)`) only after its "
+            f"clump is settled and `merge-cleanup` has run, never before. {forward} Ask nobody: "
+            "drain reads the run file and the PR."
+        )
     return (
         "Unattended drain host, started again: the session that held this bundle's worker was lost. "
         f"Run `python3 ~/.agents/skills/implement-spec/runfile.py resume --repo {ctx.root}` to list "

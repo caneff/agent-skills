@@ -103,3 +103,12 @@ class IdleAfterResume(DrainError):
     """A worker that will get no second try: still idle or blocked with no PR a grace
     after drain's one resume prompt, that prompt failing, or blocked with no PR past
     the grace (a prompt would be typed into a dialog it cannot answer)."""
+
+
+class MixedBackend(Exception):
+    """An in-flight ticket's `drain-<anchor>` clump belongs to the other backend and
+    has no open PR: pass over leaving its claim intact, never hand to Chris."""
+
+    def __init__(self, owner):
+        self.owner = owner
+        super().__init__(f"in-progress under --backend {owner} with no open PR")

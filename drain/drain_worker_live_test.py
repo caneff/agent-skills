@@ -3,9 +3,12 @@ and the sandbox: `drain/drain_sandbox.py`.
 """
 
 import contextlib
+import os
 import pathlib
 import shutil
+import signal
 import subprocess
+import time
 
 import drain_claims
 import drain_config
@@ -201,3 +204,105 @@ def test_the_same_idle_wait_with_no_slice_working_fails_at_the_grace(
     with pytest.raises(drain_errors.DrainError) as caught:
         drain_worker.wait_for_worker(ctx, "spec-1", "repo-spec-1", [1], spec=1)
     assert "is idle with no PR" in str(caught.value)
+
+
+@contextlib.contextmanager
+def agy_session(
+    tmp_path, host_cwd, shell_cwd, own_sid=True, exec_bin=False, exec_a=False
+):
+    """Stand-in `agy` process in `host_cwd` with a direct child in `shell_cwd`."""
+    host_cwd.mkdir(parents=True, exist_ok=True)
+    shell_cwd.mkdir(parents=True, exist_ok=True)
+    agy_exe = tmp_path / "agy"
+    if not agy_exe.exists():
+        agy_exe.symlink_to("/bin/bash")
+    ready = tmp_path / "agy-ready"
+    if ready.exists():
+        ready.unlink()
+    mark = f"echo $$ > {ready}.tmp && mv {ready}.tmp {ready}"
+    child_cmd = f"{mark} && exec sleep 30" if exec_bin else f"{mark}; sleep 30; :"
+    if own_sid:
+        spawn = f"(cd {shell_cwd} && exec setsid bash -c '{child_cmd}') &\nwait\n"
+    else:
+        spawn = f"(cd {shell_cwd} && bash -c '{child_cmd}') &\nwait\n"
+    script = tmp_path / "agy-host.sh"
+    script.write_text(spawn)
+    cmd = (
+        ["bash", "-c", f'exec -a agy /bin/bash "{script}"']
+        if exec_a
+        else [str(agy_exe), str(script)]
+    )
+    proc = subprocess.Popen(cmd, cwd=host_cwd, start_new_session=True)
+    child_pid = None
+    try:
+        for _ in range(500):
+            if ready.exists():
+                child_pid = int(ready.read_text().strip())
+                break
+            time.sleep(0.01)
+        assert ready.exists(), "stand-in agy child never started"
+        yield proc.pid
+    finally:
+        if own_sid and child_pid is not None:
+            with contextlib.suppress(OSError):
+                os.killpg(child_pid, signal.SIGKILL)
+        with contextlib.suppress(OSError):
+            os.killpg(proc.pid, signal.SIGKILL)
+        proc.wait()
+
+
+@pytest.mark.parametrize(
+    ("exec_bin", "exec_a"),
+    [(False, False), (True, False), (False, True)],
+    ids=["bash", "exec-optimized", "exec-a-argv0"],
+)
+def test_agy_command_shell_in_workspace_is_found_3018(d, tmp_path, exec_bin, exec_a):
+    host = tmp_path / "host-repo"
+    ws = tmp_path / "subagent-ws"
+    with agy_session(
+        tmp_path, host, ws, own_sid=True, exec_bin=exec_bin, exec_a=exec_a
+    ):
+        assert drain_worker.live_shell(str(ws), own_cwd=True) is True
+        assert drain_worker.live_shell(str(ws)) is True
+
+
+@pytest.mark.parametrize("case", ["same-sid", "other-workspace", "too-old"])
+def test_agy_non_command_or_stale_or_other_workspace_child_is_not_found_3018(
+    d, tmp_path, monkeypatch, case
+):
+    host = tmp_path / "host-repo"
+    ws = tmp_path / "subagent-ws"
+    if case == "too-old":
+        monkeypatch.setattr(drain_config, "BACKGROUND_SHELL_SECONDS", -1)
+    with agy_session(tmp_path, host, ws, own_sid=(case != "same-sid")):
+        asked = tmp_path / "subagent-ws0" if case == "other-workspace" else ws
+        asked.mkdir(exist_ok=True)
+        assert drain_worker.live_shell(str(asked), own_cwd=True) is False, case
+
+
+def test_host_status_treats_agy_command_shell_in_subagent_worktree_as_working_3018(
+    d, ctx, tmp_path, monkeypatch
+):
+    import runfile
+
+    root = tmp_path / "repo"
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    ctx.root = os.path.realpath(root)
+    ctx.backend = drain_config.AGY
+    cache = tmp_path / "spec-run"
+    monkeypatch.setenv("SPEC_RUN_CACHE_DIR", str(cache))
+    ws = tmp_path / "worktrees" / "host-conv" / "subagent-Worker-1-self-a1"
+    runfile.start("drain-1", root=str(cache), repo=ctx.root)
+    runfile.clump(
+        "drain-1",
+        [1],
+        str(ws),
+        "conv-1",
+        backend="agy",
+        subagent_branch="subagent-Worker-1-self-a1",
+        root=str(cache),
+    )
+    monkeypatch.setattr(drain_dispatch, "agent_status", lambda name: "idle")
+    with agy_session(tmp_path, root, ws, own_sid=True):
+        assert drain_worker.host_status(ctx, "repo-host-agy", [1]) == "working"
+    assert drain_worker.host_status(ctx, "repo-host-agy", [1]) == "idle"

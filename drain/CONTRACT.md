@@ -1,8 +1,9 @@
 # The `drain` contract
 
 `drain.py [--repo <path>] [--once] [--max <n>] [--bundle-max <k>]
-[--anchor <n>]`: work the `ready-for-agent` queue unattended, serially, one PR
-at a time.
+[--anchor <n>] [--backend claude|agy]`: work the `ready-for-agent` queue
+unattended, serially, one PR at a time. When `--backend` is omitted, a non-empty
+`ANTIGRAVITY_AGENT` selects `agy`, else `claude`.
 
 The **anchor** is the oldest unblocked ready ticket (`implement-spec/frontier.py`)
 or clear spec parent, whichever has the lower number, or, for the first bundle
@@ -13,7 +14,7 @@ below the anchor never join its bundle, because the worker's branch and herdr
 agent are named for the lowest ticket of a bundle.
 
 `drain` leaves a `drain anchor:` comment on it, has one headless one-turn
-`claude -p` session choose the **bundle** (the other unblocked ready tickets it
+`claude -p` (or `agy -p` on `--backend agy`) session choose the **bundle** (the other unblocked ready tickets it
 would naturally fix in the same PR, at most `--bundle-max` in all; the anchor
 alone, with a `drain chooser:` comment saying why, when the session fails),
 records the choice in a `drain bundle: <tickets> (of <k> candidates)` comment,
@@ -21,8 +22,8 @@ singles included, and starts the bundle through `implement-dispatch`, the one
 dispatch path. A plain bundle's worker is a background subagent of the repo's
 **host session**, spec #2583: `drain` starts a run file `drain-<anchor>` and runs
 `implement-dispatch --subagent --run drain-<anchor>`, which claims and prints the worker's prompt;
-it ensures the host session, the herdr agent `<repo-short>-host` (a `claude` it starts
-in a new tab of the repo's herdr workspace when none is there), and hands it that prompt as one
+it ensures the host session, the herdr agent `<repo-short>-host` (or `<repo-short>-host-agy`
+on `--backend agy`; started in a new tab of the repo's herdr workspace when none is there), and hands it that prompt as one
 `herdr agent prompt`. The host makes the `Agent` call (isolation worktree, in the
 background) and registers the clump in the run file with the worker's agent id. Its brief
 also has it forward to that id any report for that bundle that reaches it from another
@@ -49,7 +50,9 @@ resumed or nudged: it is handed over once the grace has passed. `drain` does no 
 grouping.
 
 A **spec parent** is a bundle of its own (#1477), handed to the host session as a spec run, and
-resumed after a drain that stopped mid-spec: [`SPEC.md`](SPEC.md). `--max` stops the loop after
+resumed after a drain that stopped mid-spec: [`SPEC.md`](SPEC.md). On `--backend agy`,
+[`AGY.md`](AGY.md) defines the `agy` host session, headless judges, `live_shell`, spec-parent
+pass-over, and mixed-backend resume behavior. `--max` stops the loop after
 that many tickets (a bundle counts all of its tickets); `--once` stops after one bundle.
 
 A PR whose body does not call its door two-way (`pr_settle.door_refusal`, #2424)
