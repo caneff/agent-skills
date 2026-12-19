@@ -48,6 +48,7 @@ while [ $# -gt 0 ]; do
     --stdin)   pass_stdin=1; shift ;;
     --check)   check_only=1; shift ;;
     --can-cap) can_cap_only=1; shift ;;
+    --memory-status) ms=1; shift ;;
     --status)  [ $# -ge 2 ] || die "--status needs a value"; status="$2"; shift 2 ;;
     --wait)    [ $# -ge 2 ] || die "--wait needs a value"; wait_for="$2"; shift 2 ;;
     -h|--help) exec cat "$libdir/job-run-help.txt" ;;
@@ -149,6 +150,8 @@ if [ "$can_cap_only" = 1 ]; then
   [ "$argc" = 1 ] || die "--can-cap takes nothing else"
   can_cap; exit
 fi
+
+[ "${ms-}" = 1 ] && { memory_status "$argc"; exit; }
 
 if [ "$check_only" = 1 ]; then
   [ $# -gt 0 ] || die "no command: put it after --"

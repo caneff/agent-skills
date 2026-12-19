@@ -41,9 +41,9 @@ def ended_at(job):
 
 def outcomes(progress):
     """`(started, ended)`: the open bundle's `(tickets, title)` or None, and each
-    `bundle ended:` as `(tickets, outcome text)`."""
+    `bundle ended:` as `(tickets, outcome text, stamp)`."""
     open_bundle, ended = None, []
-    for _, text in progress:
+    for at, text in progress:
         if text.startswith("bundle started:"):
             body = text[len("bundle started:") :].strip()
             body = re.split(r"\s{2}(?:pane|host session) ", body)[0]
@@ -54,7 +54,7 @@ def outcomes(progress):
         elif text.startswith("bundle ended:"):
             body = text[len("bundle ended:") :].strip()
             head, _, rest = body.partition("  ")
-            ended.append((tickets(head), rest))
+            ended.append((tickets(head), rest, at))
             open_bundle = None
     return open_bundle, ended
 
@@ -68,7 +68,7 @@ def done_bundles(progress):
     pull request (a bundle handed over with no PR); the title is the one its `bundle started:`
     line gave."""
     titles, out = {}, []
-    for _, text in progress:
+    for at, text in progress:
         if text.startswith("bundle started:"):
             body = text[len("bundle started:") :].strip()
             body = re.split(r"\s{2}(?:pane|host session) ", body)[0]
@@ -101,6 +101,7 @@ def done_bundles(progress):
                     "outcome": outcome,
                     "pr": int(found.group(2)) if found else None,
                     "url": found.group(1).rstrip(".,;:)") if found else None,
+                    "at": epoch(at),
                 }
             )
     return out[::-1]
@@ -260,23 +261,28 @@ def drain_view(job, now):
     age_days = None if stamp is None else int((now - stamp) // 86400)
     maybe_live = job["status"] in ("alive", "unknown")
     recent = maybe_live or (age_days is not None and age_days < WINDOW_DAYS)
-    done = [n for t, o in ended if o.startswith("merged") for n in t]
+    done = [n for t, o, _ in ended if o.startswith("merged") for n in t]
     cards = []
     if recent:
-        for t, o in ended:
+        for t, o, at in ended:
             if o.startswith("handed to Chris"):
                 reason = o.split(":", 1)[1].strip()
-                cards.append(card(job, "handed", t, reason))
+                cards.append(card(job, "handed", t, reason, at=epoch(at)))
         if failed(job):
-            reason = next(
+            stopped = next(
                 (
-                    x
-                    for _, x in reversed(progress)
+                    (at, x)
+                    for at, x in reversed(progress)
                     if x.startswith(("stopped:", "drain.py:"))
                 ),
-                f"the run ended {(job['exit'] or {}).get('cause') or job['status']}",
+                None,
             )
-            cards.append(card(job, "failed", [], reason, progress))
+            reason = (
+                stopped[1]
+                if stopped
+                else f"the run ended {(job['exit'] or {}).get('cause') or job['status']}"
+            )
+            cards.append(card(job, "failed", [], reason, progress, ended_at(job)))
     if job["status"] == "alive":
         state, label = "running", "running"
     elif job["status"] == "unknown":
@@ -305,7 +311,25 @@ def drain_view(job, now):
     return view, cards
 
 
-def card(job, kind, ticket_list, reason, progress=()):
+MERGE_PR = re.compile(r"gh pr merge (\d+) --repo ([\w.-]+/[\w.-]+)")
+
+
+def pr_of(reason, merge):
+    """`{number, url}` of the pull request a hand-over names: the URL in its reason, else the
+    one its merge line merges; None when it names none (handed over with no PR)."""
+    found = PULL.search(reason or "")
+    if found:
+        return {"number": int(found.group(2)), "url": found.group(1).rstrip(".,;:)")}
+    m = MERGE_PR.search(merge or "")
+    if m:
+        return {
+            "number": int(m.group(1)),
+            "url": f"https://github.com/{m.group(2)}/pull/{m.group(1)}",
+        }
+    return None
+
+
+def card(job, kind, ticket_list, reason, progress=(), at=None):
     found = lines_of(reason)
     if (
         kind == "failed"
@@ -315,6 +339,9 @@ def card(job, kind, ticket_list, reason, progress=()):
                 found[k] = found[k] or v
     return {
         "kind": kind,
+        "at": at,
+        # A failed run names no PR of its own: its card carries the hand-over's lines, not its PR.
+        "pr": pr_of(reason, found["merge"]) if kind == "handed" else None,
         "job": job["name"],
         "repo": job["repo"],
         "tickets": ticket_list,
@@ -339,11 +366,41 @@ def drain_all_plan(rows):
     return [r["path"] for r in sorted(eligible, key=lambda r: -r["ready"])]
 
 
-def build(repos, jobs, counts, now, queue=()):
+def day_of(seconds):
+    """The local calendar day of an epoch: `(year, month, day)`."""
+    t = time.localtime(seconds)
+    return (t.tm_year, t.tm_mon, t.tm_mday)
+
+
+def rank_of(status, needs):
+    """Default order: what needs Chris or may be stuck (needs-you, stalled, unknown, failed)
+    first, then running, then queued, then the rest."""
+    if needs or status in ("stalled", "unknown", "failed"):
+        return 0
+    return {"running": 1, "queued": 2}.get(status, 3)
+
+
+def summary_of(rows, now, memory):
+    """The line under the title: how many rows are in each state, the bundles merged on the
+    local day of `now`, and the memory figure (`{used, total}` in MiB, or None when unread)."""
+    states = [r["view"]["status"] for r in rows]
+    merged = sum(r["view"]["merged_today"] for r in rows)
+    return {
+        "running": states.count("running"),
+        "queued": states.count("queued"),
+        "stalled": states.count("stalled"),
+        "unknown": states.count("unknown"),
+        "merged_today": merged,
+        "memory": memory,
+    }
+
+
+def build(repos, jobs, counts, now, queue=(), memory=None):
     """`{rows, needs_you}`. A row per repo of `repos` (`[(name, path)]`), then one per drain
     whose repo is not listed. `counts` maps a repo path to its counts or None; `queue` is the
     repo paths Drain all left waiting for memory, and a row's `queued` is its place in it
-    (1 first) or None."""
+    (1 first) or None. `memory` is the figure the summary shows. A row's `view` also says
+    whether it is `idle` (folds into the footer) and its default-order `rank`."""
     by_repo = {}
     for job in jobs:  # the newest run per repo wins
         old = by_repo.get(job["repo"])
@@ -377,4 +434,28 @@ def build(repos, jobs, counts, now, queue=()):
             }
         )
         cards += [{**x, "repo_name": name} for x in job_cards]
-    return {"rows": rows, "needs_you": cards}
+    needing = {c["repo"] for c in cards}
+    today = day_of(now)
+    for r in rows:
+        v, t = r["view"], r["triage"]
+        v["needs_you"] = r["path"] in needing
+        v["merged_today"] = sum(
+            1
+            for b in v["done"]
+            if b["outcome"] == "merged" and day_of(b["at"]) == today
+        )
+        v["rank"] = rank_of(v["status"], v["needs_you"])
+        # Idle: no drain, nothing for Chris, and every count read as zero: an unread count is not idle.
+        v["idle"] = (
+            v["status"] == "idle"
+            and not v["needs_you"]
+            and r["ready"] == 0
+            and r["human"] == 0
+            and t is not None
+            and t["total"] == 0
+        )
+    return {
+        "rows": rows,
+        "needs_you": cards,
+        "summary": summary_of(rows, now, memory),
+    }

@@ -158,6 +158,18 @@ admit --can-cap >/dev/null; rc=$?
 [ "$rc" = 1 ] && ok "--can-cap exits 1 when free memory is unreadable" || no "--can-cap exits 1 when free memory is unreadable" "rc=$rc"
 refuse "--can-cap takes nothing else" --can-cap --name x
 
+# --memory-status prints admission's own measure, read-only: used is the total
+# less free memory (a launch could still claim it), nothing live reserves here.
+printf 'MemTotal: %s kB\nMemAvailable: %s kB\n' $((16 * 1024 * 1024)) $((6 * 1024 * 1024)) > "$tmp/meminfo-status"
+out=$(JOB_RUN_MEMINFO="$tmp/meminfo-status" "$job_run" --memory-status 2>&1); rc=$?
+[ "$rc" = 0 ] && [ "$out" = "used=10240M total=16384M claimable=6144M" ] \
+  && ok "--memory-status prints used, total and claimable" \
+  || no "--memory-status prints used, total and claimable" "rc=$rc out=$out"
+: > "$tmp/meminfo"
+admit --memory-status >/dev/null; rc=$?
+[ "$rc" = 1 ] && ok "--memory-status exits 1 when memory is unreadable" || no "--memory-status exits 1 when memory is unreadable" "rc=$rc"
+refuse "--memory-status takes nothing else" --memory-status --name x
+
 # A cap that cannot be applied is a refusal, never a silent uncapped run.
 mkdir -p "$tmp/nocap"
 printf '#!/bin/sh\nwhile [ "$1" != -- ]; do shift; done; shift; exec "$@"\n' > "$tmp/nocap/systemd-run"
