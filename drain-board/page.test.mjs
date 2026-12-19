@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { mount } from "./page.mjs";
 import { countsAgeNote, renderRow } from "./render.mjs";
-import { SUM, SUMMARY, StubSource, bundle, card, drain, noFetch, open, order, page, pillOf, row, running, start, streams, tick, view } from "./fixtures.mjs";
+import { EMPTY_SUMMARY, StubSource, bundle, card, noFetch, open, order, page, row, running, start, streams, tick, view } from "./fixtures.mjs";
 
 test("a row without counts yet shows an ellipsis, not zero", () => {
   assert.match(renderRow({ ...row("a", null), human: null, triage: null }), /<td>…<\/td><td>…<\/td><td>…<\/td>/);
@@ -14,7 +14,7 @@ test("mounted over page.html, an event renders rows, cards and the title, and a 
   const doc = page().window.document;
   mount(doc, noFetch, { EventSourceCtor: StubSource, setTimer: () => {} });
   assert.equal(streams[0].url, "/api/events");
-  streams[0].emit({ summary: SUMMARY, rows: [row("a", 1), row("b", 5)], needs_you: [card] });
+  streams[0].emit({ summary: EMPTY_SUMMARY, rows: [row("a", 1), row("b", 5)], needs_you: [card] });
   assert.equal(doc.title, "(1) drain board");
   assert.equal(doc.querySelectorAll("#repos tbody tr").length, 2);
   assert.equal(doc.querySelectorAll("#needs-you .card").length, 1);
@@ -30,8 +30,8 @@ test("a later event re-renders the newer state", () => {
   streams.length = 0;
   const doc = page().window.document;
   mount(doc, noFetch, { EventSourceCtor: StubSource, setTimer: () => {} });
-  streams[0].emit({ summary: SUMMARY, rows: [row("a", 1)], needs_you: [] });
-  streams[0].emit({ summary: SUMMARY, rows: [row("a", 1), row("z", 0)], needs_you: [] });
+  streams[0].emit({ summary: EMPTY_SUMMARY, rows: [row("a", 1)], needs_you: [] });
+  streams[0].emit({ summary: EMPTY_SUMMARY, rows: [row("a", 1), row("z", 0)], needs_you: [] });
   assert.equal(doc.querySelectorAll("#repos tbody tr").length, 2);
 });
 
@@ -47,14 +47,14 @@ test("a dropped stream reconnects, and one the browser is still retrying is left
   assert.equal(timers.length, 1);
   timers[0]();
   assert.equal(streams.length, 2);
-  streams[1].emit({ summary: SUMMARY, rows: [row("a", 1)], needs_you: [] });
+  streams[1].emit({ summary: EMPTY_SUMMARY, rows: [row("a", 1)], needs_you: [] });
   assert.equal(doc.querySelectorAll("#repos tbody tr").length, 1);
 });
 
 
 test("a click expands a row and a second click collapses it, with no request", () => {
   const doc = page().window.document;
-  mount(doc, () => assert.fail("no fetch"), { EventSourceCtor: StubSource, setTimer: () => {}, setTick: () => {} }).source.emit({ summary: SUMMARY, rows: [running({ step: "seam", why: "w" })], needs_you: [] });
+  mount(doc, () => assert.fail("no fetch"), { EventSourceCtor: StubSource, setTimer: () => {}, setTick: () => {} }).source.emit({ summary: EMPTY_SUMMARY, rows: [running({ step: "seam", why: "w" })], needs_you: [] });
   assert.equal(doc.querySelectorAll("tr.detail").length, 0);
   open(doc, "/r/a");
   assert.equal(doc.querySelectorAll("tr.detail").length, 1);
@@ -65,7 +65,7 @@ test("a click expands a row and a second click collapses it, with no request", (
 test("elapsed times tick locally", () => {
   const doc = page().window.document;
   let tick;
-  mount(doc, noFetch, { EventSourceCtor: StubSource, setTimer: () => {}, setTick: (f) => (tick = f) }).source.emit({ summary: SUMMARY, rows: [running({ started: Date.now() / 1000 - 125 })], needs_you: [] });
+  mount(doc, noFetch, { EventSourceCtor: StubSource, setTimer: () => {}, setTick: (f) => (tick = f) }).source.emit({ summary: EMPTY_SUMMARY, rows: [running({ started: Date.now() / 1000 - 125 })], needs_you: [] });
   doc.querySelector("[data-since]").textContent = "stale";
   tick();
   assert.equal(doc.querySelector("[data-since]").textContent, "2m");
@@ -75,15 +75,13 @@ test("the Drain button posts the repo with the page token, and is absent while t
   const dom = page();
   const doc = dom.window.document;
   doc.querySelector('meta[name="board-token"]').content = "tok";
-  const live = row("b", 1);
-  live.drain.state = "running";
-  live.view = view("running");
+  const live = { ...running(), name: "b", path: "/r/b" };
   const posts = [];
   const fetchFn = async (url, init) => {
     posts.push({ headers: init.headers, body: JSON.parse(init.body) });
-    return { text: async () => "job-run: already alive" };
+    return { ok: true, text: async () => "job-run: already alive" };
   };
-  mount(doc, fetchFn, { EventSourceCtor: StubSource, setTimer: () => {} }).source.emit({ summary: SUMMARY, rows: [row("a", 1), live], needs_you: [] });
+  mount(doc, fetchFn, { EventSourceCtor: StubSource, setTimer: () => {} }).source.emit({ summary: EMPTY_SUMMARY, rows: [row("a", 1), live], needs_you: [] });
   open(doc, "/r/a");
   open(doc, "/r/b");
   assert.equal(doc.querySelector('button[data-drain="/r/b"]'), null);
@@ -100,7 +98,7 @@ test("hovering a ticket number fetches and shows it, and an error shows too", as
   const dom = page();
   const doc = dom.window.document;
   const r = { ...row("a", 1), view: view("running", { bundle: { tickets: [7, 8], title: "t" } }) };
-  start(doc, { summary: SUMMARY, rows: [r], needs_you: [] }, { 7: { number: 7, title: "Seven", state: "OPEN", labels: [], blocked_by: [], excerpt: "e", last_comment: null } });
+  start(doc, { summary: EMPTY_SUMMARY, rows: [r], needs_you: [] }, { 7: { number: 7, title: "Seven", state: "OPEN", labels: [], blocked_by: [], excerpt: "e", last_comment: null } });
   const hover = async (n) => {
     const el = doc.querySelector(`.ticket[data-n="${n}"]`);
     el.dispatchEvent(new dom.window.MouseEvent("mouseover", { bubbles: true }));
@@ -119,13 +117,15 @@ test("the Triage button and the repo-tab link post their repo with the page toke
   const posts = [];
   const fetchFn = async (url, init) => {
     posts.push({ url, token: init.headers["X-Board-Token"], body: JSON.parse(init.body) });
-    return { text: async () => "done" };
+    return { ok: true, text: async () => "done" };
   };
-  mount(doc, fetchFn, { EventSourceCtor: StubSource, setTimer: () => {} }).source.emit({ summary: SUMMARY, rows: [row("a", 1)], needs_you: [] });
+  mount(doc, fetchFn, { EventSourceCtor: StubSource, setTimer: () => {} }).source.emit({ summary: EMPTY_SUMMARY, rows: [row("a", 1)], needs_you: [] });
   open(doc, "/r/a");
   doc.querySelector('button[data-triage="/r/a"]').click();
   await new Promise((r) => setTimeout(r, 0));
+  doc.querySelector("#action-message").textContent = "before";
   doc.querySelector('a[data-focus="/r/a"]').click();
+  assert.equal(doc.querySelector("#action-message").textContent, "before", "opening a tab starts nothing");
   await new Promise((r) => setTimeout(r, 0));
   assert.deepEqual(posts, [
     { url: "/api/triage", token: "tok", body: { repo: "/r/a" } },
@@ -141,11 +141,11 @@ test("Drain all posts with the token and says which repos started and which are 
   const fetchFn = async (url, init) => {
     if (url === "/api/drain-all") {
       posts.push(init.headers["X-Board-Token"]);
-      return { text: async () => JSON.stringify({ started: ["/r/b"], queued: ["/r/a"], refused: [] }) };
+      return { ok: true, text: async () => JSON.stringify({ started: ["/r/b"], queued: ["/r/a"], refused: [] }) };
     }
     throw new Error(`unexpected fetch ${url}: the stream, not a poll, carries state`);
   };
-  mount(doc, fetchFn, { EventSourceCtor: StubSource, setTimer: () => {} }).source.emit({ summary: SUMMARY, rows: [row("a", 1), row("b", 5)], needs_you: [] });
+  mount(doc, fetchFn, { EventSourceCtor: StubSource, setTimer: () => {} }).source.emit({ summary: EMPTY_SUMMARY, rows: [row("a", 1), row("b", 5)], needs_you: [] });
   doc.querySelector("#drain-all").click();
   await new Promise((r) => setTimeout(r, 0));
   assert.deepEqual(posts, ["tok"]);
@@ -155,7 +155,7 @@ test("Drain all posts with the token and says which repos started and which are 
 test("the state embedded in the page renders at mount, before any event or fetch", () => {
   streams.length = 0;
   const doc = page().window.document;
-  doc.querySelector("#first-state").textContent = JSON.stringify({ summary: SUMMARY, rows: [row("a", 1)], needs_you: [card] });
+  doc.querySelector("#first-state").textContent = JSON.stringify({ summary: EMPTY_SUMMARY, rows: [row("a", 1)], needs_you: [card] });
   mount(doc, () => assert.fail("no fetch"), { EventSourceCtor: StubSource, setTimer: () => {} });
   assert.equal(doc.querySelectorAll("#repos tbody tr").length, 1);
   assert.equal(doc.title, "(1) drain board");
@@ -169,12 +169,12 @@ test("only the rows on saved counts are greyed, and the note names the oldest", 
   const doc = page().window.document;
   const saved = Date.now() / 1000 - 300;
   const rows = [{ ...row("a", 1), counts_saved_at: saved }, { ...row("b", 2), counts_saved_at: null }];
-  doc.querySelector("#first-state").textContent = JSON.stringify({ summary: SUMMARY, rows, needs_you: [] });
+  doc.querySelector("#first-state").textContent = JSON.stringify({ summary: EMPTY_SUMMARY, rows, needs_you: [] });
   mount(doc, () => assert.fail("no fetch"), { EventSourceCtor: StubSource, setTimer: () => {} });
   assert.equal(doc.querySelector("#counts-age").textContent, "counts from 5 min ago");
   const greyed = () => [...doc.querySelectorAll("#repos tbody tr.saved-counts")].map((tr) => tr.dataset.repo);
   assert.deepEqual(greyed(), ["a"]);
-  streams[0].onmessage({ data: JSON.stringify({ summary: SUMMARY, rows: rows.map((r) => ({ ...r, counts_saved_at: null })), needs_you: [] }) });
+  streams[0].onmessage({ data: JSON.stringify({ summary: EMPTY_SUMMARY, rows: rows.map((r) => ({ ...r, counts_saved_at: null })), needs_you: [] }) });
   assert.equal(doc.querySelector("#counts-age").textContent, "");
   assert.deepEqual(greyed(), []);
 });
@@ -182,7 +182,7 @@ test("only the rows on saved counts are greyed, and the note names the oldest", 
 test("an expanded row on saved counts greys only the collapsed row's count cells", () => {
   const doc = page().window.document;
   const rows = [{ ...row("a", 1), counts_saved_at: Date.now() / 1000 - 60 }];
-  mount(doc, () => assert.fail("no fetch"), { EventSourceCtor: StubSource, setTimer: () => {}, setTick: () => {} }).source.emit({ summary: SUMMARY, rows, needs_you: [] });
+  mount(doc, () => assert.fail("no fetch"), { EventSourceCtor: StubSource, setTimer: () => {}, setTick: () => {} }).source.emit({ summary: EMPTY_SUMMARY, rows, needs_you: [] });
   open(doc, "/r/a");
   assert.equal(doc.querySelectorAll("tr.detail").length, 1);
   assert.deepEqual([...doc.querySelectorAll("tr.saved-counts")].map((tr) => tr.className), ["row open saved-counts"]);

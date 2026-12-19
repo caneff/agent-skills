@@ -2,11 +2,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { mount } from "./page.mjs";
-import { SUMMARY, StubSource, open, order, page, pillOf, row, tick, view } from "./fixtures.mjs";
+import { EMPTY_SUMMARY, StubSource, open, order, page, pillOf, row, tick, view } from "./fixtures.mjs";
 
 const as = (r, status, extra = {}) => ({ ...r, view: view(status, extra) });
 const idle = (n) => as(row(n, 0), "idle", { idle: true });
-const emit = (m, rows) => m.source.emit({ summary: SUMMARY, rows, needs_you: [] });
+const emit = (m, rows) => m.source.emit({ summary: EMPTY_SUMMARY, rows, needs_you: [] });
 
 test("a row moving between the table and the idle footer leaves the other rows where they are", () => {
   const doc = page().window.document;
@@ -72,4 +72,44 @@ test("an accepted Drain clears 'starting…' when the row turns stalled, unknown
 test("a failure that was already there when Drain was pressed does not clear it, a new one does", async () => {
   assert.match((await pressed("failed", "failed")).now, /starting…/);
   assert.match((await pressed("finished", "failed")).now, /failed/);
+});
+
+test("every count stays in the summary while it is the filter, so a click can clear it", () => {
+  const keys = { running: "running", queued: "queued", stalled: "stalled", unknown: "unknown", merged: "merged_today" };
+  for (const [key, field] of Object.entries(keys)) {
+    const doc = page().window.document;
+    const m = mount(doc, () => assert.fail("no fetch"), { EventSourceCtor: StubSource, setTimer: () => {}, setTick: () => {} });
+    const b = row("b", 1);
+    m.source.emit({ summary: { ...EMPTY_SUMMARY, [field]: 1 }, rows: [b], needs_you: [] });
+    doc.querySelector(`#summary a[data-filter="${key}"]`).click();
+    emit(m, [b]);
+    assert.deepEqual(order(doc), [], key);
+    const on = doc.querySelector("#summary a.on");
+    assert.equal(on?.dataset.filter, key);
+    on.click();
+    assert.deepEqual(order(doc), ["b"], key);
+  }
+});
+
+test("a click on an idle repo's name opens its tab and says nothing is starting", async () => {
+  const doc = page().window.document;
+  const asked = [];
+  const m = mount(doc, async (url) => { asked.push(url); return { ok: true, text: async () => "opened x" }; }, { EventSourceCtor: StubSource, setTimer: () => {}, setTick: () => {} });
+  emit(m, [row("a", 1), idle("x")]);
+  doc.querySelector('#idle-footer a[data-focus="/r/x"]').click();
+  assert.equal(doc.querySelector("#action-message").textContent, "");
+  await tick();
+  assert.deepEqual(asked, ["/api/focus"]);
+  assert.equal(doc.querySelector("#action-message").textContent, "opened x");
+});
+
+test("the page runs title, summary, toolbar, notes, cards, table, footer, and the notes line keeps its height", () => {
+  const { window } = page();
+  const ids = [...window.document.body.children].map((el) => el.id || el.tagName).slice(0, 7);
+  assert.deepEqual(ids, ["H1", "summary", "toolbar", "notes", "needs-you", "repos", "idle-footer"]);
+  const notes = window.document.querySelector("#notes");
+  assert.deepEqual([...notes.children].map((el) => el.id), ["counts-age", "action-message"]);
+  const style = window.getComputedStyle(notes);
+  assert.ok(parseFloat(style.height) > 0, "it has a height while empty");
+  assert.deepEqual([style.whiteSpace, style.overflow], ["nowrap", "hidden"], "a long message does not wrap");
 });

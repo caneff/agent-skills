@@ -8,6 +8,7 @@ import urllib.request
 
 import board_server
 import board_sources
+import pytest
 from board_api_test import blocked_by, row, stamp
 from board_testlib import counted_state
 
@@ -42,8 +43,16 @@ def label_rows(*names):
 
 
 def test_a_shown_ticket_is_prefetched_and_its_hovercard_needs_no_gh_call(
-    world, get, tmp_path
+    world, tmp_path
 ):
+    server = board_server.make_server(port=0)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+
+    def get(path):
+        with urllib.request.urlopen(base + path) as r:
+            return r.read()
+
     alpha = world.repos["alpha"]
     for n in (21, 22, 23):
         (alpha / f"view-{n}.json").write_text(view_json(n))
@@ -58,11 +67,9 @@ def test_a_shown_ticket_is_prefetched_and_its_hovercard_needs_no_gh_call(
         alive="alive",
     )
     views = tmp_path / "status" / "views"
-    get()
-    wait_for(
-        lambda: views.exists() and {"21", "22"} <= set(views.read_text().split()),
-        "no prefetch",
-    )
+    get("/api/state")
+    kept = {(str(alpha), 21), (str(alpha), 22)}  # stored, not only asked of gh
+    wait_for(lambda: kept <= server.tickets.data.keys(), "no prefetch")
     for n in (21, 22):
         (alpha / f"view-{n}.json").unlink()  # gh can no longer answer for them
     for n in (21, 22):
@@ -73,6 +80,27 @@ def test_a_shown_ticket_is_prefetched_and_its_hovercard_needs_no_gh_call(
     # a ticket nothing shows still answers through the gh path
     assert json.loads(get(f"/api/ticket?repo={alpha}&number=23"))["title"] == "T23"
     assert "23" in views.read_text().split()
+    server.shutdown()
+
+
+GOOD_COUNTS = {
+    "ready": 5,
+    "human": 0,
+    "triage": {"unlabeled": 0, "needs-triage": 0, "needs-info": 0, "total": 0},
+}
+
+
+def test_fresh_counts_replace_a_saved_one_and_clear_its_age(world, tmp_path):
+    alpha = world.repos["alpha"]
+    world.issues("alpha", label_rows("ready-for-agent"))
+    (tmp_path / "cache").mkdir()
+    saved = {str(alpha): {"at": time.time() - 600, "counts": GOOD_COUNTS}}
+    (tmp_path / "cache" / "counts.json").write_text(json.dumps(saved))
+    cache = board_sources.CountsCache()
+    assert cache.get(str(alpha))["ready"] == 5
+    wait_for(lambda: cache.get(str(alpha))["ready"] == 1, "no fresh counts")
+    assert cache.saved_at(str(alpha)) is None
+    cache.close()
 
 
 def test_after_a_restart_the_saved_counts_and_their_age_are_served_before_gh_answers(
@@ -111,6 +139,7 @@ def test_an_unreadable_saved_counts_file_gives_no_counts_not_stale_ones(
         "{not json",
         "[]",
         f'{{"{alpha}": {{"counts": {{"ready": 5}}}}}}',
+        json.dumps({str(alpha): {"counts": GOOD_COUNTS}}),  # good counts, no age
         f'{{"{alpha}": {{"at": 5, "counts": "x"}}}}',
     ):
         (cache / "counts.json").write_text(junk)
@@ -213,6 +242,9 @@ def test_a_server_shutdown_ends_its_event_streams(world):
     sock.settimeout(5)
     assert b"data:" in sock.recv(65536) or b"data:" in sock.recv(65536)
     server.shutdown()
+    for pool in (server.tickets.pool, server.counts.pool):  # no read starts after it
+        with pytest.raises(RuntimeError):
+            pool.submit(print)
     while True:  # the stream closes: no more events, then end of file
         if sock.recv(65536) == b"":
             break

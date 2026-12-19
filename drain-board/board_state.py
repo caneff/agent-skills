@@ -6,7 +6,7 @@ import re
 import time
 
 WINDOW_DAYS = 3
-# Where a URL ends is the page's rule too (`linkifyReason` in page.mjs): keep the two alike.
+# Where a URL ends is the page's rule too (`linkifyReason` in render.mjs): keep the two alike.
 URL = re.compile(r"https?://[^\s`)]*[^\s`).,;:!?]")
 PATH = re.compile(r"(?<![\w/])((?:~|/)[\w.@+-]*(?:/[\w.@+-]+)+\.[A-Za-z0-9]{1,5})")
 CMD = re.compile(r"`(! [^`]+)`")
@@ -39,72 +39,84 @@ def ended_at(job):
         return None
 
 
-def outcomes(progress):
-    """`(started, ended)`: the open bundle's `(tickets, title)` or None, and each
-    `bundle ended:` as `(tickets, outcome text, stamp)`."""
-    open_bundle, ended = None, []
+def bundle_lines(progress):
+    """Drain's `bundle started:` and `bundle ended:` lines, parsed here only: `("started",
+    stamp, text)` with the pane or host-session tail cut, and `("ended", stamp, ticket
+    numbers, outcome text)`."""
     for at, text in progress:
         if text.startswith("bundle started:"):
             body = text[len("bundle started:") :].strip()
-            body = re.split(r"\s{2}(?:pane|host session) ", body)[0]
+            yield "started", at, re.split(r"\s{2}(?:pane|host session) ", body)[0]
+        elif text.startswith("bundle ended:"):
+            head, _, rest = text[len("bundle ended:") :].strip().partition("  ")
+            yield "ended", at, tickets(head), rest
+
+
+def outcomes(progress):
+    """`(open bundle, its start stamp, ended)`: the open bundle's `{tickets, title}` and the
+    stamp of its `bundle started:` line, both None when none is open, and each ended bundle
+    as `(tickets, outcome text, stamp)`."""
+    open_bundle, began, ended = None, None, []
+    for kind, at, *rest in bundle_lines(progress):
+        if kind == "started":
+            body = rest[0]
             open_bundle = {
                 "tickets": bundle_tickets(body),
                 "title": re.sub(r"^(#\d+ )+", "", body),
             }
-        elif text.startswith("bundle ended:"):
-            body = text[len("bundle ended:") :].strip()
-            head, _, rest = body.partition("  ")
-            ended.append((tickets(head), rest, at))
-            open_bundle = None
-    return open_bundle, ended
+            began = at
+        else:
+            ended.append((rest[0], rest[1], at))
+            open_bundle, began = None, None
+    return open_bundle, began, ended
 
 
 PULL = re.compile(r"(https?://\S*/pull/(\d+))")
 
 
+OUTCOMES = {"merged": "merged", "handed to Chris": "handed", "deferred": "deferred"}
+
+
 def done_bundles(progress):
     """Each bundle that ended merged, handed to Chris or deferred, newest first:
-    `{tickets, title, outcome, pr, url}`. `pr` and `url` are None when its line names no
-    pull request (a bundle handed over with no PR); the title is the one its `bundle started:`
-    line gave."""
+    `{tickets, title, outcome, pr, url, at}`, `at` the epoch it ended. `pr` and `url` are None
+    when its line names no pull request (a bundle handed over with no PR); the title is the
+    one its `bundle started:` line gave."""
     titles, out = {}, []
-    for at, text in progress:
-        if text.startswith("bundle started:"):
-            body = text[len("bundle started:") :].strip()
-            body = re.split(r"\s{2}(?:pane|host session) ", body)[0]
-            for part in body.split("; "):
+    for kind, at, *fields in bundle_lines(progress):
+        if kind == "started":
+            for part in fields[0].split("; "):
                 m = re.match(r"#(\d+) (.*)$", part)
                 if m:
                     titles.setdefault(int(m.group(1)), m.group(2))
-        elif text.startswith("bundle ended:"):
-            head, _, rest = text[len("bundle ended:") :].strip().partition("  ")
-            outcome = next(
-                (
-                    name
-                    for name, prefix in (
-                        ("merged", "merged"),
-                        ("handed", "handed to Chris"),
-                        ("deferred", "deferred"),
-                    )
-                    if rest.startswith(prefix)
-                ),
-                None,
-            )
-            if outcome is None:
-                continue
-            found = PULL.search(rest)
-            ts = tickets(head)
-            out.append(
-                {
-                    "tickets": ts,
-                    "title": titles.get(ts[0], "") if ts else "",
-                    "outcome": outcome,
-                    "pr": int(found.group(2)) if found else None,
-                    "url": found.group(1).rstrip(".,;:)") if found else None,
-                    "at": epoch(at),
-                }
-            )
+            continue
+        ts, rest = fields
+        outcome = next((v for k, v in OUTCOMES.items() if rest.startswith(k)), None)
+        if outcome is None:
+            continue
+        found = PULL.search(rest)
+        out.append(
+            {
+                "tickets": ts,
+                "title": titles.get(ts[0], "") if ts else "",
+                "outcome": outcome,
+                "pr": int(found.group(2)) if found else None,
+                "url": found.group(1) if found else None,
+                "at": epoch(at),
+            }
+        )
     return out[::-1]
+
+
+def merges_of(jobs):
+    """`{repo path: {(epoch it ended, its tickets)}}` of every merged bundle the jobs'
+    progress holds."""
+    out = {}
+    for job in jobs:
+        for b in done_bundles(job["progress"]):
+            if b["outcome"] == "merged":
+                out.setdefault(job["repo"], set()).add((b["at"], tuple(b["tickets"])))
+    return out
 
 
 def links(*texts):
@@ -203,22 +215,16 @@ def progress_wait(progress, now):
     return {"step": step, "sentence": sentence, "until": until, "stalled": stalled}
 
 
-def open_start(progress):
-    """The stamp of the open bundle's `bundle started:` line."""
-    stamp = None
-    for at, text in progress:
-        if text.startswith("bundle started:"):
-            stamp = at
-        elif text.startswith("bundle ended:"):
-            stamp = None
-    return stamp
+# A drain that is or may be live, or waits in the queue.
+LIVE = ("running", "stalled", "unknown", "queued")
 
 
-def row_view(drain, queued, triage_total):
+def row_view(drain, queued, triage):
     """What a row shows, decided here: `status` (running, stalled, failed, queued, finished,
     idle, or unknown when job-run did not answer), the step, the why-sentence, the bundle
-    in flight, its start and the last line's time, the done bundles, and the buttons that
-    apply. A drain that is or may be live, or waits in the queue, has no Drain button."""
+    in flight, its start and the last line's time, the done bundles, whether it is `live`
+    (`LIVE`: no Drain button), and the buttons that apply. Triage hides only on a count of 0:
+    `triage` is None while the count is unread, and the button stays."""
     drain = drain or {}
     state = drain.get("state")
     wait = drain.get("wait")
@@ -232,6 +238,7 @@ def row_view(drain, queued, triage_total):
         status = state or "idle"
     return {
         "status": status,
+        "live": status in LIVE,
         "step": wait["step"] if wait else None,
         "why": wait["sentence"] if wait else None,
         "bundle": drain.get("bundle"),
@@ -239,8 +246,8 @@ def row_view(drain, queued, triage_total):
         "last_line": drain.get("last_line"),
         "done": drain.get("done_bundles", []),
         "actions": {
-            "drain": status not in ("running", "stalled", "unknown", "queued"),
-            "triage": bool(triage_total),
+            "drain": status not in LIVE,
+            "triage": triage is None or triage["total"] > 0,
         },
     }
 
@@ -256,12 +263,9 @@ def no_step_wait(progress, now):
     if now - epoch(first) < STARTING_SECONDS:
         sentence = "Starting: no step line yet."
     else:
-        bundle, _ = outcomes(progress)
+        bundle, began, _ = outcomes(progress)
         sentence = "No step lines: this drain started before the board could follow it"
         if bundle:
-            began = next(
-                t for t, x in reversed(progress) if x.startswith("bundle started:")
-            )
             sentence += (
                 f"; its bundle is {bundle['title']}, started {local_time(began)}"
             )
@@ -279,16 +283,15 @@ def failed(job):
 
 
 def drain_view(job, now):
-    """One drain's row fragment and its Needs-you cards. A drain with no exit file whose
+    """One drain, as `row_view` reads it, and its Needs-you cards. A drain with no exit file whose
     `job-run --status` could not be read is `unknown`, never finished: it may be running,
     so it keeps its bundle and wait and Drain all leaves it alone."""
     progress = job["progress"]
-    open_bundle, ended = outcomes(progress)
+    open_bundle, began, ended = outcomes(progress)
     stamp = ended_at(job)
     age_days = None if stamp is None else int((now - stamp) // 86400)
     maybe_live = job["status"] in ("alive", "unknown")
     recent = maybe_live or (age_days is not None and age_days < WINDOW_DAYS)
-    done = [n for t, o, _ in ended if o.startswith("merged") for n in t]
     cards = []
     if recent:
         for t, o, at in ended:
@@ -311,28 +314,22 @@ def drain_view(job, now):
             )
             cards.append(card(job, "failed", [], reason, progress, ended_at(job)))
     if job["status"] == "alive":
-        state, label = "running", "running"
+        state = "running"
     elif job["status"] == "unknown":
-        state, label = "unknown", "status unreadable (job-run did not answer)"
+        state = "unknown"
     elif not recent:
-        state, label = "idle", f"last ran {age_days} days ago"
+        state = "idle"
     elif failed(job):
-        state, label = "failed", "failed"
+        state = "failed"
     else:
-        state, label = "finished", "finished"
-    start_stamp = open_start(progress) if maybe_live and open_bundle else None
-    started = epoch(start_stamp) if start_stamp else None
+        state = "finished"
     view = {
-        "job": job["name"],
         "state": state,
-        "label": label,
         "bundle": open_bundle if maybe_live else None,
-        "done": done if recent else [],
-        "last_ran_days": age_days,
         "wait": progress_wait(progress, now) if maybe_live else None,
         # Times come from the progress file's own stamps, never the clock.
-        "started": started,
-        "last_line": epoch(progress[-1][0]) if maybe_live and progress else None,
+        "started": epoch(began) if maybe_live and began else None,
+        "last_line": epoch(progress[-1][0]) if recent and progress else None,
         "done_bundles": done_bundles(progress) if recent else [],
     }
     return view, cards
@@ -346,7 +343,7 @@ def pr_of(reason, merge):
     one its merge line merges; None when it names none (handed over with no PR)."""
     found = PULL.search(reason or "")
     if found:
-        return {"number": int(found.group(2)), "url": found.group(1).rstrip(".,;:)")}
+        return {"number": int(found.group(2)), "url": found.group(1)}
     m = MERGE_PR.search(merge or "")
     if m:
         return {
@@ -422,12 +419,14 @@ def summary_of(rows, now, memory):
     }
 
 
-def build(repos, jobs, counts, now, queue=(), memory=None):
-    """`{rows, needs_you}`. A row per repo of `repos` (`[(name, path)]`), then one per drain
+def build(repos, jobs, counts, now, queue=(), memory=None, merges=None):
+    """`{rows, needs_you, summary}`. A row per repo of `repos` (`[(name, path)]`), then one per drain
     whose repo is not listed. `counts` maps a repo path to its counts or None; `queue` is the
     repo paths Drain all left waiting for memory, and a row's `queued` is its place in it
-    (1 first) or None. `memory` is the figure the summary shows. A row's `view` also says
-    whether it is `idle` (folds into the footer) and its default-order `rank`."""
+    (1 first) or None. `memory` is the figure the summary shows; `merges` the merged
+    bundles per repo (`merges_of` the jobs when not given, which forgets an earlier run whose
+    progress a restart emptied). A row's `drain` is its `{state}`, which Drain all plans from,
+    or None; all the page draws is in its `view`, which also says whether it is `idle` (folds into the footer) and its default-order `rank`."""
     by_repo = {}
     for job in jobs:  # the newest run per repo wins
         old = by_repo.get(job["repo"])
@@ -446,7 +445,7 @@ def build(repos, jobs, counts, now, queue=(), memory=None):
         view, job_cards = drain_view(job, now) if job else (None, [])
         c = counts.get(path)
         queued = queue.index(path) + 1 if path in queue else None
-        shown = row_view(view, queued, c["triage"]["total"] if c and c["triage"] else 0)
+        shown = row_view(view, queued, c["triage"] if c else None)
         rows.append(
             {
                 "name": name,
@@ -455,7 +454,7 @@ def build(repos, jobs, counts, now, queue=(), memory=None):
                 "ready": c["ready"] if c else None,
                 "human": c["human"] if c else None,
                 "triage": c["triage"] if c else None,
-                "drain": view,
+                "drain": view and {"state": view["state"]},
                 "queued": queued,
                 "view": shown,
             }
@@ -463,16 +462,16 @@ def build(repos, jobs, counts, now, queue=(), memory=None):
         cards += [{**x, "repo_name": name} for x in job_cards]
     needing = {c["repo"] for c in cards}
     today = day_of(now)
+    merges = merges_of(jobs) if merges is None else merges
     for r in rows:
         v, t = r["view"], r["triage"]
         v["needs_you"] = r["path"] in needing
         v["merged_today"] = sum(
-            1
-            for b in v["done"]
-            if b["outcome"] == "merged" and day_of(b["at"]) == today
+            day_of(at) == today for at, _ in merges.get(r["path"], ())
         )
         v["rank"] = rank_of(v["status"], v["needs_you"])
-        # Idle: no drain, nothing for Chris, and every count read as zero: an unread count is not idle.
+        # Idle: no drain, nothing for Chris, and every count read as zero: an unread count
+        # is not idle.
         v["idle"] = (
             v["status"] == "idle"
             and not v["needs_you"]

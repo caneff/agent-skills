@@ -1,8 +1,8 @@
 // The drain board's pure functions (render.mjs): sorting, filtering and every piece of html.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { countsAgeNote, drainAllMessage, issuesLink, nextSort, renderCard, renderIdle, renderRow, renderStrip, renderSummary, renderTicket, sortRows, tabTitle, tableRows } from "./render.mjs";
-import { SUM, SUMMARY, bundle, card, drain, row, running, view } from "./fixtures.mjs";
+import { drainAllMessage, issuesLink, nextSort, renderCard, renderRow, renderStrip, renderSummary, renderTicket, sortRows, tabTitle } from "./render.mjs";
+import { BUSY_SUMMARY, bundle, card, row, running, view } from "./fixtures.mjs";
 
 test("sorting by Ready goes by number, either direction, with unread counts last", () => {
   const rows = [row("a", 2), row("b", 10), row("c", null)];
@@ -134,17 +134,29 @@ test("a queued repo shows its place, and an empty result says nothing to drain",
 
 test("the summary line shows each count and the memory, with unknown only when there is one and ? for an unread memory", () => {
   const text = (h) => h.replace(/<[^>]+>/g, "");
-  assert.equal(text(renderSummary(SUM)), "2 running · 1 queued · 0 stalled · 4 merged today · memory 10.0/16.0 G");
-  assert.equal(text(renderSummary({ ...SUM, unknown: 2, memory: null })), "2 running · 1 queued · 0 stalled · 2 unknown · 4 merged today · memory ?");
+  assert.equal(text(renderSummary(BUSY_SUMMARY)), "2 running · 1 queued · 0 stalled · 4 merged today · memory 10.0/16.0 G");
+  assert.equal(text(renderSummary({ ...BUSY_SUMMARY, unknown: 2, memory: null })), "2 running · 1 queued · 0 stalled · 2 unknown · 4 merged today · memory ?");
 });
 
 test("a card reads repo · PR #n (tickets) · reason · age, the PR number is the link and no raw URL shows", () => {
-  const html = renderCard({ ...card, pr: { number: 9, url: "https://github.com/o/r/pull/9" }, at: 1000, reason: "seam failed, see https://example.com/x/y `! gh pr merge 9` then `! merge-cleanup`" }, 1000 + 3 * 3600);
+  const html = renderCard({ ...card, pr: { number: 9, url: "https://github.com/o/r/pull/9" }, at: 1000, reason: "seam failed, see https://example.com/x/y `! gh pr merge 9` then `! merge-cleanup`", cleanup: "! merge-cleanup" }, 1000 + 3 * 3600);
   const text = html.replace(/<code[\s\S]*?<\/code>/g, "").replace(/<[^>]+>/g, "");
   assert.match(text, /^a · PR #9 \(#5\) · seam failed, see link · 3h 00m/);
   assert.match(html, /<a class="pr" href="https:\/\/github\.com\/o\/r\/pull\/9">PR #9<\/a>/);
   assert.doesNotMatch(text, /https?:/);
   assert.match(html, /gh pr merge 9/);
+});
+
+test("a command in a reason that the card does not print below stays in the reason", () => {
+  const html = renderCard({ ...card, reason: "gate failed, run `! bash ~/x/check.sh --retry` then `! gh pr merge 9`" });
+  assert.match(html, /gate failed, run `! bash ~\/x\/check\.sh --retry` ·|gate failed, run `! bash ~\/x\/check\.sh --retry`</);
+  assert.equal(html.match(/gh pr merge 9/g).length, 1, "the merge line shows once, below");
+});
+
+test("a done line escapes its title", () => {
+  const html = renderRow({ ...row("a", 1), view: view("finished", { done: [{ ...bundle(5), title: "<img src=x>" }] }) }, true);
+  assert.match(html, /&lt;img src=x&gt;/);
+  assert.doesNotMatch(html, /<img/);
 });
 
 test("a card with no PR leaves the PR part out but keeps its lines and file links", () => {

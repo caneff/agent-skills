@@ -10,10 +10,11 @@ const PENDING_MS = 20000;
 // is still retrying is left alone.
 export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, setTimer = setTimeout, setTick = (f) => setInterval(f, 1000).unref?.() } = {}) {
   const expanded = new Set();
-  const pending = new Map(); // repo path -> { text, before }: a press awaiting the state, and the row's status when it was pressed
-  const rowData = new Map(); // repo path -> the row's data as last received, to find what changed
+  // repo path -> { text, before }: a press awaiting the state, and the row's status when it was pressed
+  const pending = new Map();
+  const rowData = new Map(); // repo path -> the row as last received, to find what changed
   const shownHtml = new Map(); // repo path -> the html in the table now
-  let order = null; // repo paths in display order: set on load and a header click, kept across updates
+  let order = null; // repo paths as displayed: set on load and a header click, kept across updates
   let flashing = new Set();
   let state = null, sort = { key: null, direction: "asc" };
   let filter = null, idleOpen = false, idleHtml = null;
@@ -36,7 +37,7 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
       group(path).forEach((tr) => tr.remove());
       shownHtml.delete(path);
     }
-    tbody.querySelectorAll("tr.flash").forEach((tr) => flashing.has(tr.dataset.path ?? tr.dataset.repo) || tr.classList.remove("flash"));
+    tbody.querySelectorAll("tr.flash").forEach((tr) => flashing.has(tr.dataset.path) || tr.classList.remove("flash"));
     for (const r of rows) {
       const html = renderRow(r, expanded.has(r.path), pending.get(r.path)?.text ?? null);
       const old = group(r.path);
@@ -85,7 +86,8 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
       nextButton.hidden = !nextTriage;
       nextButton.textContent = nextTriage ? `Next triage: ${nextTriage.name}` : "Next triage";
     }
-    // `order` holds every repo, idle ones too, so a row moving between the table and the footer leaves the others where they are.
+    // `order` holds every repo, idle ones too, so a row moving between the table and the footer
+    // leaves the others where they are.
     order = placed(state.rows).map((r) => r.path);
     const byPath = new Map(state.rows.map((r) => [r.path, r]));
     syncRows(tableRows(order.map((p) => byPath.get(p)), filter));
@@ -122,9 +124,10 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
         const json = JSON.stringify(r);
         if (rowData.has(r.path) && rowData.get(r.path) !== json) flashing.add(r.path);
         rowData.set(r.path, json);
-                // A failure that was already there when the button was pressed is not the press's answer.
+        // A failure that was already there when the button was pressed is not the press's answer.
         const press = pending.get(r.path);
-        if (press && (["running", "queued", "stalled", "unknown"].includes(r.view.status) || (r.view.status === "failed" && press.before !== "failed"))) pending.delete(r.path);
+        const newlyFailed = r.view.status === "failed" && press?.before !== "failed";
+        if (press && (r.view.live || newlyFailed)) pending.delete(r.path);
       }
       render();
     };
@@ -136,17 +139,19 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
     };
     return source;
   };
-  // A control POST with the page's token; resolves to the server's answer text.
+  // A control POST with the page's token; resolves to `{ ok, text }`, the server's answer.
   const send = async (url, repo) => {
     const response = await fetchFn(url, {
       method: "POST",
       headers: { "X-Board-Token": doc.querySelector('meta[name="board-token"]').content, "Content-Type": "application/json" },
       body: JSON.stringify({ repo }),
     });
-    return { ok: response.ok !== false, text: await response.text() };
+    return { ok: response.ok, text: await response.text() };
   };
   const say = (text) => {
-    doc.querySelector("#action-message").textContent = text;
+    const el = doc.querySelector("#action-message");
+    el.textContent = text;
+    el.title = text; // the line is cut at the window's edge; the whole text is its tooltip
   };
   const attempt = async (url, repo) => {
     try {
@@ -155,9 +160,9 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
       return { ok: false, text: "could not reach the board" };
     }
   };
-  // A press shows its pending word at once. A refusal or a network error puts the row back and says
+  // A press shows `word` at once; null for one that only opens a tab, which says nothing. A refusal or a network error puts the row back and says
   // why. An accepted Drain keeps the word until the state shows the drain, or PENDING_MS passes.
-  const post = async (url, repo, word = "starting…", keepUntilState = false) => {
+  const post = async (url, repo, word, keepUntilState = false) => {
     const mine = { text: word, before: state?.rows.find((r) => r.path === repo)?.view.status };
     const marked = repo !== undefined && word !== null;
     if (marked) {
@@ -226,11 +231,12 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
     const tab = event.target.closest?.("a[data-focus]");
     if (tab) {
       event.preventDefault();
-      return post("/api/focus", tab.dataset.focus);
+      return post("/api/focus", tab.dataset.focus, null);
     }
     if (event.target.closest?.("summary")) {
       idleOpen = !idleOpen;
-      idleHtml = renderIdle(state.rows, idleOpen); // the browser has opened or closed it: the footer already shows that
+      // The browser has opened or closed it: the footer already shows that.
+      idleHtml = renderIdle(state.rows, idleOpen);
     }
   });
   const card = doc.querySelector("#hovercard");

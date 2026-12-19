@@ -79,7 +79,22 @@ def test_a_finished_drain_lists_done_bundles_newest_first_with_pr_and_outcome():
     assert v["done"][2]["url"] == "https://github.com/o/r/pull/2984"
     assert v["done"][2]["title"] == "Fix it"
     assert v["actions"] == {"drain": True, "triage": False}
-    assert v["started"] is None
+    assert (v["started"], v["last_line"], v["live"]) == (None, NOW - 400, False)
+
+
+def test_a_killed_drain_shows_no_bundle_in_flight_and_no_start_time():
+    v = view_of([job(RUNNING, "killed")])
+    assert (v["status"], v["bundle"], v["started"]) == ("failed", None, None)
+    assert v["last_line"] == NOW - 300
+
+
+def test_triage_hides_on_a_count_of_zero_and_stays_while_the_count_is_unread():
+    def triage(counts):
+        rows = board_state.build([("a", "/r/a")], [], {"/r/a": counts}, NOW)["rows"]
+        return rows[0]["view"]["actions"]["triage"]
+
+    assert triage(None) is True
+    assert triage({"ready": 0, "human": 0, "triage": {"total": 0}}) is False
 
 
 def test_a_failed_drain_is_failed():
@@ -124,7 +139,7 @@ def test_hovercards_are_prefetched_for_handed_and_deferred_done_bundles_too():
         (500, "bundle started: #9 Open one  pane a-9"),
     ]
     counts = {"/r/a": {"ready": 1, "human": 0, "triage": {"total": 0}}}
-    state = board_state.build([("a", "/r/a")], [job(lines)], counts, NOW)
-    for r in state["rows"]:
-        r["listed"] = True
+    jobs = [job(lines), job(lines, repo="/r/unlisted")]
+    state = board_state.build([("a", "/r/a")], jobs, counts, NOW)
+    assert len(state["rows"]) == 2  # the unlisted repo's tickets answer no hovercard
     assert board_server.shown_tickets(state) == {("/r/a", 7), ("/r/a", 8), ("/r/a", 9)}

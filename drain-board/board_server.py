@@ -20,6 +20,7 @@ from urllib.parse import parse_qs
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import board_actions
+import board_merges
 import board_queue
 import board_sources
 import board_state
@@ -54,28 +55,29 @@ def shown_tickets(state):
     return shown
 
 
-def snapshot_state(cache, triage=None, tickets=None):
+def snapshot_state(cache, triage, tickets):
+    """The page's state now: `board_state.build` over the sources, plus each row's GitHub
+    name, the Triage all queue, and the tickets it shows sent to be prefetched."""
     repos = board_sources.active_repos()
     jobs = board_sources.drain_jobs()
     paths = {p for _, p in repos} | {j["repo"] for j in jobs if j["repo"]}
     counts = {p: cache.get(p) for p in sorted(paths)}
+    now = time.time()
     state = board_state.build(
         repos,
         jobs,
         counts,
-        time.time(),
+        now,
         board_queue.peek(),
         board_sources.memory_figure(),
+        board_merges.remember(jobs, now),
     )
     for r in state["rows"]:
-        r["slug"] = board_sources.github_slug(
-            r["path"]
-        )  # epoch while the row still shows a saved count, else None
+        r["slug"] = board_sources.github_slug(r["path"])
+        # An epoch while the row still shows a saved count, else None.
         r["counts_saved_at"] = cache.saved_at(r["path"])
-    if triage:
-        state["triage_queue"] = triage.view()
-    if tickets:
-        tickets.prefetch(shown_tickets(state))
+    state["triage_queue"] = triage.view()
+    tickets.prefetch(shown_tickets(state))
     return state
 
 
@@ -99,15 +101,19 @@ def drain_files_signature():
     return sig
 
 
-def event_stream(
-    cache, write, tick, counts_every, triage=None, tickets=None, stopped=None
-):
-    """Call `write(text)` with one `data:` event on entry, then one each time the drain files
-    change (checked every `tick` seconds) or, every `counts_every` seconds, the state itself
+def watched(triage):
+    """What an open page is updated for at once: a drain's files, the Triage all queue, and
+    the memory figure arriving after a page opened without a current one."""
+    unread = board_sources.memory_figure() is None
+    return drain_files_signature(), triage.version, unread
+
+
+def event_stream(cache, write, tick, counts_every, triage, tickets, stopped):
+    """Call `write(text)` with one `data:` event on entry, then one each time `watched`
+    changes (checked every `tick` seconds) or, every `counts_every` seconds, the state itself
     has changed (the ticket counts). An unchanged state sends nothing. Ends when `write`
     raises (the client dropped) or `stopped` (an Event) is set (the server shut down)."""
-    stopped = stopped or threading.Event()
-    sig = (drain_files_signature(), triage and triage.version)
+    sig = watched(triage)
     last = json.dumps(snapshot_state(cache, triage, tickets))
     write(f"data: {last}\n\n")
     next_counts = time.monotonic() + counts_every
@@ -115,7 +121,7 @@ def event_stream(
         if stopped.wait(tick):
             return
         now = time.monotonic()
-        new_sig = (drain_files_signature(), triage and triage.version)
+        new_sig = watched(triage)
         if new_sig == sig and now < next_counts:
             continue
         if now >= next_counts:
@@ -244,7 +250,7 @@ def make_handler(cache, tickets):
             code, text = board_actions.handle(
                 self.path,
                 self.rfile.read(length),
-                lambda: snapshot_state(cache, tickets=tickets),
+                lambda: snapshot_state(cache, self.server.triage, tickets),
                 self.server.triage,
             )
             return self.send(code, text, "text/plain; charset=utf-8")
@@ -317,8 +323,22 @@ def keep_queue_moving(server):
     threading.Thread(target=loop, daemon=True).start()
 
 
+def warm(server):
+    """Read the state once in the background, so the first page after a start finds the job
+    statuses and GitHub names already read. A failure here is the page's own to show."""
+
+    def read():
+        with contextlib.suppress(Exception):
+            snapshot_state(server.counts, server.triage, server.tickets)
+
+    thread = threading.Thread(target=read, daemon=True)
+    thread.start()
+    return thread
+
+
 if __name__ == "__main__":
     server = make_server()
+    warm(server)
     print(
         f"drain board listening on http://127.0.0.1:{server.server_address[1]}/",
         flush=True,

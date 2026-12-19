@@ -140,8 +140,11 @@ drain, `board`, a serve job) is checked the same way but reserves nothing
 A launch is also refused when the cap cannot be applied (no user systemd, or no
 delegated memory controller): an uncapped run happens only on `--memory 0`,
 during such an outage or while MemAvailable cannot be read. `job-run --can-cap` runs nothing and exits 0 while `--memory 0` would be
-refused, 1 while it would be accepted. `job-run --memory-status` runs nothing and prints `used=<n>M total=<n>M claimable=<n>M`: claimable is free memory less what live --await-memory runs may still claim (what a new launch could take), used is total less that; it exits 1 when memory cannot be read. Not counted: `--memory 0` runs, runs
-under another HOME, and a job whose wrapper was SIGKILLed. A job-run inside a
+refused, 1 while it would be accepted. `job-run --memory-status` runs nothing
+and prints `used=<n>M total=<n>M claimable=<n>M`: claimable is free memory less
+what live --await-memory runs may still claim (what a new launch could take),
+used is total less that; it exits 1 when memory cannot be read. Not counted:
+`--memory 0` runs, runs under another HOME, and a job whose wrapper was SIGKILLed. A job-run inside a
 job gets a sibling scope with its own cap, not a share of the outer one.
 
 `--await-memory <seconds>` (#2619) makes a launch that admission would refuse

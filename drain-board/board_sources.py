@@ -18,9 +18,8 @@ from common import shellcmd
 COUNTS_TTL_SECONDS = 90
 GH_AT_A_TIME = 2  # eight in parallel broke a 256M cap in the prototype
 TICKET_TTL_SECONDS = 120
-CLOSED_REREAD_SECONDS = (
-    3600  # a closed ticket hardly changes: read it hourly, not each refresh
-)
+OPEN_REREAD_SECONDS = 90  # how often a shown ticket is prefetched again while open
+CLOSED_REREAD_SECONDS = 3600  # and once closed: a closed ticket hardly changes
 EXCERPT = 400
 GH_SLOTS = threading.BoundedSemaphore(GH_AT_A_TIME)  # ticket views share the cap
 LINE = re.compile(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ) (.*)$")
@@ -97,17 +96,22 @@ def job_status(name):
     return words[0] if words else "unknown"
 
 
-STATUS_TTL_SECONDS = 2.0
-STATUS_CACHE = {}  # folder name -> (checked at, folder signature, status)
+STATUS_RETRY_SECONDS = 2.0  # how soon an unanswered `job-run --status` is asked again
+STATUS_CACHE = {}  # folder -> (asked at, folder signature, status)
 STATUS_LOCK = threading.Lock()
 STATUS_POOL = concurrent.futures.ThreadPoolExecutor(max_workers=8)
 
 
 def folder_signature(folder):
-    """The mtimes and sizes of the job folder's own files: a change to any of them
-    makes a cached `job-run --status` answer stale at once."""
-    sig = []
-    for name in ("cmd", "progress", "exit", "pid"):
+    """What `job-run --status` answers from: the mtimes and sizes of the job folder's files,
+    and whether the process its pid file names exists (job-run's own `alive` test). A change
+    to any of them makes a cached answer stale at once."""
+    try:
+        pid = (folder / "pid").read_text().strip()
+    except OSError:
+        pid = ""
+    sig = [("alive", pid.isdigit() and Path("/proc", pid).exists())]
+    for name in ("cmd", "progress", "exit", "pid", "waiting"):
         try:
             st = (folder / name).stat()
             sig.append((name, st.st_mtime_ns, st.st_size))
@@ -117,12 +121,13 @@ def folder_signature(folder):
 
 
 def cached_job_status(folder):
-    """`job_status(folder.name)`, kept `STATUS_TTL_SECONDS` while the folder's files are
-    unchanged; a process that dies without writing a file is seen at the next ttl."""
+    """`job_status(folder.name)`, asked once per change of `folder_signature`. `unknown` is no
+    answer, so it is asked again after `STATUS_RETRY_SECONDS`."""
     sig, now = folder_signature(folder), time.monotonic()
     with STATUS_LOCK:
         at, old_sig, status = STATUS_CACHE.get(str(folder), (0, None, None))
-    if status is not None and old_sig == sig and now - at < STATUS_TTL_SECONDS:
+    answered = status is not None and status != "unknown"
+    if old_sig == sig and (answered or now - at < STATUS_RETRY_SECONDS):
         return status
     status = job_status(folder.name)
     with STATUS_LOCK:
@@ -286,7 +291,7 @@ class CountsCache:
     read never waits on gh: it returns the last answer (or `None` while the first is
     out) and starts a refresh once the entry is older than the ttl. Each good answer is
     saved to `counts_file()`; at start the saved ones are served with their age until a
-    fresh read replaces them (`saved_age`)."""
+    fresh read replaces them (`saved_at`)."""
 
     def __init__(self):
         self.data, self.inflight = {}, set()
@@ -399,10 +404,10 @@ def fetch_ticket(path, number):
 
 class TicketCache:
     """Ticket views per `(repo path, number)`. A cached view is served at once whatever its
-    age; one past `TICKET_TTL_SECONDS` is also re-read in the background. A failed lookup
+    age; one past `TICKET_TTL_SECONDS` is also due for `prefetch`. A failed lookup
     is not kept, so the next hover retries. `prefetch` fills the cache in the background,
     one `gh` at a time (so a hover on a ticket not yet fetched always finds a free slot),
-    reading an open ticket again no sooner than `COUNTS_TTL_SECONDS` after the last try
+    reading an open ticket again no sooner than `OPEN_REREAD_SECONDS` after the last try
     and a closed one no sooner than `CLOSED_REREAD_SECONDS`."""
 
     def __init__(self):
@@ -429,7 +434,7 @@ class TicketCache:
         """Seconds a try of `key` must be that old before the next one."""
         value = self.data.get(key, (0, None))[1]
         closed = value is not None and value.get("state") == "CLOSED"
-        return CLOSED_REREAD_SECONDS if closed else COUNTS_TTL_SECONDS
+        return CLOSED_REREAD_SECONDS if closed else OPEN_REREAD_SECONDS
 
     def prefetch(self, wanted):
         """Read, in the background, each `(repo path, number)` of `wanted` that is due.
@@ -465,6 +470,7 @@ class TicketCache:
 
 
 MEMORY_TTL_SECONDS = 10
+MEMORY_STALE_SECONDS = 30  # an older reading is not shown as the current one
 MEMORY_LINE = re.compile(r"^used=(\d+)M total=(\d+)M claimable=(\d+)M$")
 MEMORY = {"at": 0.0, "value": None, "inflight": False}
 MEMORY_LOCK = threading.Lock()
@@ -492,25 +498,31 @@ def _refresh_memory():
 
 def memory_figure():
     """The last memory reading, at once. One older than `MEMORY_TTL_SECONDS` is read again in
-    a thread, so a state read never waits on job-run; None until the first reading arrives
-    and whenever the last one failed."""
+    a thread, so a state read never waits on job-run; None until the first reading arrives,
+    whenever the last one failed, and for one older than `MEMORY_STALE_SECONDS` (nothing
+    re-reads while no page is open)."""
     with MEMORY_LOCK:
-        value = MEMORY["value"]
-        if time.time() - MEMORY["at"] > MEMORY_TTL_SECONDS and not MEMORY["inflight"]:
+        age = time.time() - MEMORY["at"]
+        value = MEMORY["value"] if age <= MEMORY_STALE_SECONDS else None
+        if age > MEMORY_TTL_SECONDS and not MEMORY["inflight"]:
             MEMORY["inflight"] = True
             threading.Thread(target=_refresh_memory, daemon=True).start()
     return value
 
 
-SLUGS = {}
+SLUG_RETRY_SECONDS = 60
+SLUGS = {}  # repo path -> (slug or None, the time git may be asked again or None)
 
 
 def github_slug(path):
     """`owner/name` of the repo at `path` from its origin remote (common/shellcmd.py's reader),
-    read once; None when it has no GitHub origin or no origin at all."""
-    if path not in SLUGS:
+    read once; None when its origin is not on GitHub. A git that fails (no origin, a timeout)
+    is None for `SLUG_RETRY_SECONDS`, then asked again."""
+    slug, retry_at = SLUGS.get(path, (None, 0))
+    if retry_at is not None and time.time() >= retry_at:
         try:
-            SLUGS[path] = shellcmd.origin_slug(path)
+            slug, retry_at = shellcmd.origin_slug(path), None
         except shellcmd.CmdError:
-            SLUGS[path] = None
-    return SLUGS[path]
+            slug, retry_at = None, time.time() + SLUG_RETRY_SECONDS
+        SLUGS[path] = (slug, retry_at)
+    return slug

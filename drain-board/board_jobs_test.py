@@ -4,11 +4,13 @@ Active list, the first state in the served page, and an unreadable job folder.""
 import json
 import os
 import re
+import subprocess
 import threading
 import time
 import urllib.request
 
 import board_server
+import board_sources
 import pytest
 from board_api_test import blocked_by, row, stamp
 from board_testlib import EventStream
@@ -63,19 +65,25 @@ def test_a_hovercard_does_not_list_drain_jobs(world, get, slow_drains):
 
 
 def test_the_served_page_carries_the_first_state(world, get):
-    world.drain("drain-a", world.repos["alpha"], [(stamp(0.001), "go")], alive="alive")
+    title = "Close </script><b>bold"  # it must not end the page's data block
+    lines = [(stamp(0.001), f"bundle started: #7 {title}  pane a")]
+    world.drain("drain-a", world.repos["alpha"], lines, alive="alive")
     page = get("/").decode()
     match = re.search(
         r'<script id="first-state" type="application/json">(.*?)</script>', page, re.S
     )
     state = json.loads(match.group(1))
     assert {r["name"] for r in state["rows"]} >= {"alpha", "beta"}
+    assert row(state, "alpha")["view"]["bundle"]["title"] == title
     assert "__BOARD_STATE__" not in page
 
 
-def test_a_job_folder_that_cannot_be_read_shows_as_unreadable_not_no_drain(world, get):
+@pytest.mark.parametrize(("name", "shown"), [("cmd", "drain-a"), ("progress", "alpha")])
+def test_a_job_folder_that_cannot_be_read_shows_as_unreadable_not_no_drain(
+    world, get, name, shown
+):
     world.drain("drain-a", world.repos["alpha"], [(stamp(0.001), "go")], alive="alive")
-    cmd = world.jobs / "drain-a" / "cmd"
+    cmd = world.jobs / "drain-a" / name
     cmd.chmod(0)
     try:
         if os.access(cmd, os.R_OK):
@@ -84,7 +92,78 @@ def test_a_job_folder_that_cannot_be_read_shows_as_unreadable_not_no_drain(world
             state = json.loads(r.read())
     finally:
         cmd.chmod(0o644)
-    assert row(state, "drain-a")["drain"]["state"] == "unknown"
+    assert row(state, shown)["drain"]["state"] == "unknown"
+
+
+def test_a_job_status_is_asked_once_until_its_files_or_its_process_change(
+    world, get, slow_drains
+):
+    folder = world.jobs / "drain-0"
+    child = subprocess.Popen(["sleep", "60"])
+    (folder / "pid").write_text(str(child.pid))
+    asked = lambda: slow_drains.read_text().split().count("drain-0")
+    try:
+        get()
+        for key, (_, sig, status) in list(board_sources.STATUS_CACHE.items()):
+            board_sources.STATUS_CACHE[key] = (0, sig, status)  # asked long ago
+        get()
+        assert asked() == 1
+        with (folder / "progress").open("a") as f:
+            f.write(f"{stamp(0)} more\n")
+        get()
+        assert asked() == 2
+    finally:
+        child.kill()
+        child.wait()
+    get()  # the process went without writing a file
+    assert asked() == 3
+
+
+def test_an_unanswered_job_status_is_asked_again(world, monkeypatch):
+    world.drain("drain-a", world.repos["alpha"], [(stamp(0.001), "go")])
+    folder = world.jobs / "drain-a"
+    answers = ["unknown", "alive"]
+    monkeypatch.setattr(board_sources, "job_status", lambda _name: answers.pop(0))
+    assert board_sources.cached_job_status(folder) == "unknown"
+    assert board_sources.cached_job_status(folder) == "unknown"  # not at once
+    at, sig, status = board_sources.STATUS_CACHE[str(folder)]
+    board_sources.STATUS_CACHE[str(folder)] = (at - 10, sig, status)
+    assert board_sources.cached_job_status(folder) == "alive"
+
+
+def test_the_first_page_after_a_start_asks_job_run_nothing(world, slow_drains):
+    server = board_server.make_server(port=0)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        board_server.warm(server).join(10)
+        asked = slow_drains.read_text()
+        url = f"http://127.0.0.1:{server.server_address[1]}/"
+        with urllib.request.urlopen(url) as r:
+            assert b"drain-board" not in r.read() and len(asked.split()) == 8
+        assert slow_drains.read_text() == asked
+    finally:
+        server.shutdown()
+
+
+def test_the_memory_figure_reaches_an_open_page_as_soon_as_it_is_read(
+    world, monkeypatch
+):
+    gate = threading.Event()
+    figure = {"used": 1, "total": 2}
+    monkeypatch.setattr(board_sources, "read_memory", lambda: gate.wait(9) and figure)
+    empty = {"at": 0.0, "value": None, "inflight": False}
+    monkeypatch.setattr(board_sources, "MEMORY", empty)
+    server = board_server.make_server(port=0, counts_every=1000)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    events = EventStream(server.server_address[1])
+    try:
+        assert events()["summary"]["memory"] is None
+        gate.set()
+        assert events(timeout=3)["summary"]["memory"] == figure
+    finally:
+        gate.set()
+        events.close()
+        server.shutdown()
 
 
 def test_a_new_progress_line_reaches_an_open_page_inside_a_second_at_the_default_tick(
@@ -101,7 +180,7 @@ def test_a_new_progress_line_reaches_an_open_page_inside_a_second_at_the_default
         start = time.monotonic()
         while True:
             state = events(timeout=3)
-            if 9 in (row(state, "alpha")["drain"]["bundle"] or {}).get("tickets", []):
+            if 9 in (row(state, "alpha")["view"]["bundle"] or {}).get("tickets", []):
                 break
         assert time.monotonic() - start < 0.8
     finally:

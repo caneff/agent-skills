@@ -232,9 +232,11 @@ def test_a_state_read_never_waits_on_job_run_for_the_memory_figure(
     raise AssertionError("the background read never landed")
 
 
-def test_the_github_name_comes_from_the_origin_remote(tmp_path):
+def test_the_github_name_comes_from_the_origin_remote(tmp_path, monkeypatch):
     import subprocess
 
+    for scope in ("GLOBAL", "SYSTEM"):  # a machine's `insteadOf` must not reach this
+        monkeypatch.setenv(f"GIT_CONFIG_{scope}", "/dev/null")
     for url, want in (
         ("git@github.com:o/r.git", "o/r"),
         ("https://github.com/o/r2", "o/r2"),
@@ -246,6 +248,39 @@ def test_the_github_name_comes_from_the_origin_remote(tmp_path):
             ["git", "-C", str(repo), "remote", "add", "origin", url], check=True
         )
         assert board_sources.github_slug(str(repo)) == want
+
+
+def test_a_git_that_failed_once_is_asked_again_not_kept_as_no_github(monkeypatch):
+    answers = [board_sources.shellcmd.CmdError("git: timed out"), "o/r"]
+
+    def slug(_path):
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(board_sources.shellcmd, "origin_slug", slug)
+    monkeypatch.setattr(board_sources, "SLUGS", {})
+    assert board_sources.github_slug("/r/a") is None
+    assert board_sources.github_slug("/r/a") is None and len(answers) == 1
+    name, retry_at = board_sources.SLUGS["/r/a"]
+    board_sources.SLUGS["/r/a"] = (
+        name,
+        retry_at - board_sources.SLUG_RETRY_SECONDS - 1,
+    )
+    assert board_sources.github_slug("/r/a") == "o/r"
+    assert board_sources.github_slug("/r/a") == "o/r"  # kept: no third answer exists
+
+
+def test_an_old_memory_reading_is_not_shown_as_the_current_one(monkeypatch):
+    import time
+
+    figure = {"used": 1, "total": 2}
+    reading = {"value": figure, "inflight": True, "at": time.time() - 15}
+    monkeypatch.setattr(board_sources, "MEMORY", reading)
+    assert board_sources.memory_figure() == figure
+    reading["at"] = time.time() - 6 * 3600
+    assert board_sources.memory_figure() is None
 
 
 def test_every_module_the_page_imports_is_served(get):

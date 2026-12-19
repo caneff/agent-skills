@@ -15,7 +15,9 @@
   p { margin: .2rem 0; }
   #summary { margin: .2rem 0 .4rem; }
   #summary a.on { font-weight: 700; text-decoration: underline; }
-  #toolbar { margin: .3rem 0; }
+  #toolbar { margin: .3rem 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* One line, there when empty: a message that comes or goes must not move the table. */
+  #notes { height: 1.4em; line-height: 1.4em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #idle-footer { margin: .5rem 0; }
   .done { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60rem; }
   table { border-collapse: collapse; width: 100%; }
@@ -54,10 +56,9 @@
 <body>
 <h1>Drain board</h1>
 <p id="summary"></p>
-<section id="needs-you"></section>
 <p id="toolbar"><button id="drain-all">Drain all</button> <button id="triage-all">Triage all</button> <button id="triage-next" hidden>Next triage</button> <span id="triage-queue" class="muted"></span></p>
-<p id="action-message" class="muted"></p>
-<p id="counts-age" class="muted" hidden></p>
+<p id="notes" class="muted"><span id="counts-age" hidden></span> <span id="action-message"></span></p>
+<section id="needs-you"></section>
 <table id="repos">
   <thead><tr>
     <th data-sort="name">Repo</th><th data-sort="ready" title="Ready: ready-for-agent, unblocked and unclaimed; a drain can build these">Ready</th><th data-sort="human" title="For you: ready-for-human, yours to build or check">For you</th>

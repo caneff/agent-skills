@@ -169,11 +169,11 @@ def test_a_drain_finished_two_days_ago_shows_finished_and_its_done_tickets(world
         ],
         exit_info={"rc": "0", "cause": "exit", "ended": stamp(2.0)},
     )
-    d = row(get(), "alpha")["drain"]
-    assert (d["state"], d["done"]) == ("finished", [5])
+    v = row(get(), "alpha")["view"]
+    assert (v["status"], [b["tickets"] for b in v["done"]]) == ("finished", [[5]])
 
 
-def test_a_drain_finished_four_days_ago_shows_its_age_and_no_done_tickets(world, get):
+def test_a_drain_finished_four_days_ago_is_idle_with_no_done_tickets(world, get):
     world.drain(
         "drain-alpha",
         world.repos["alpha"],
@@ -183,8 +183,8 @@ def test_a_drain_finished_four_days_ago_shows_its_age_and_no_done_tickets(world,
         ],
         exit_info={"rc": "0", "cause": "exit", "ended": stamp(4.0)},
     )
-    d = row(get(), "alpha")["drain"]
-    assert (d["label"], d["done"]) == ("last ran 4 days ago", [])
+    v = row(get(), "alpha")["view"]
+    assert (v["status"], v["done"]) == ("idle", [])
 
 
 def test_a_live_drain_shows_running_and_its_bundle_in_flight(world, get):
@@ -197,10 +197,10 @@ def test_a_live_drain_shows_running_and_its_bundle_in_flight(world, get):
         ],
         alive="alive drain-beta pid=1",
     )
-    d = row(get(), "beta")["drain"]
-    assert d["state"] == "running"
-    assert d["bundle"] == {"tickets": [7, 8], "title": "Two fixes; #8 More"}
-    assert d["done"] == [3]
+    v = row(get(), "beta")["view"]
+    assert v["status"] == "running"
+    assert v["bundle"] == {"tickets": [7, 8], "title": "Two fixes; #8 More"}
+    assert [b["tickets"] for b in v["done"]] == [[3]]
 
 
 def test_a_bundle_started_line_from_drain_strips_its_host_session_tail(
@@ -216,7 +216,7 @@ def test_a_bundle_started_line_from_drain_strips_its_host_session_tail(
         [(stamp(0.05), line)],
         alive="alive drain-beta pid=1",
     )
-    assert row(get(), "beta")["drain"]["bundle"] == {
+    assert row(get(), "beta")["view"]["bundle"] == {
         "tickets": [1],
         "title": "some title",
     }
@@ -229,7 +229,7 @@ def test_a_bundle_names_each_ticket_once(world, get):
         [(stamp(0.05), "bundle started: #7 A; #7 A again  pane beta-7")],
         alive="alive drain-beta pid=1",
     )
-    assert row(get(), "beta")["drain"]["bundle"]["tickets"] == [7]
+    assert row(get(), "beta")["view"]["bundle"]["tickets"] == [7]
 
 
 def test_a_blocked_by_gh_did_not_shape_as_nodes_leaves_the_counts_unknown(world):
@@ -250,7 +250,7 @@ def test_a_bundle_started_line_lists_its_own_tickets_not_title_mentions(world, g
         [(stamp(0.05), line)],
         alive="alive drain-beta pid=1",
     )
-    assert row(get(), "beta")["drain"]["bundle"]["tickets"] == [1733, 1734, 1736]
+    assert row(get(), "beta")["view"]["bundle"]["tickets"] == [1733, 1734, 1736]
 
 
 def test_a_url_in_a_reason_is_not_a_file_link(world, get):
@@ -351,10 +351,9 @@ def test_a_drain_whose_status_job_run_cannot_give_is_unknown_never_finished(worl
             (stamp(0.001), "step: build implement-4"),
         ],
     )
-    drain = row(get(), "alpha")["drain"]
-    assert drain["state"] == "unknown"
-    assert drain["bundle"]["tickets"] == [4]
-    assert drain["wait"]["step"] == "build"
+    v = row(get(), "alpha")["view"]
+    assert (v["status"], v["step"]) == ("unknown", "build")
+    assert v["bundle"]["tickets"] == [4]
     assert board_server.board_state.drain_all_plan(get()["rows"]) == []
 
 
@@ -408,13 +407,13 @@ def test_the_event_stream_sends_the_state_on_connect_then_one_event_per_progress
         alive="alive drain-beta pid=1",
     )
     first = events()
-    assert row(first, "beta")["drain"]["bundle"]["tickets"] == [7]
+    assert row(first, "beta")["view"]["bundle"]["tickets"] == [7]
     with pytest.raises(socket.timeout):  # unchanged files: nothing arrives
         events(timeout=0.5)
     with (world.jobs / "drain-beta" / "progress").open("a") as f:
         f.write(f"{stamp(0)} bundle ended: #7  merged  https://x/pull/9  abc\n")
     second = events()
-    assert row(second, "beta")["drain"]["done"] == [7]
+    assert row(second, "beta")["view"]["done"][0]["tickets"] == [7]
     with pytest.raises(socket.timeout):
         events(timeout=0.5)
 
@@ -429,7 +428,8 @@ def wait_of(world, get, lines):
     world.drain(
         "drain-beta", world.repos["beta"], lines, alive="alive drain-beta pid=1"
     )
-    return row(get(), "beta")["drain"]["wait"]
+    v = row(get(), "beta")["view"]
+    return {**v, "stalled": v["status"] == "stalled"}
 
 
 @pytest.mark.parametrize(
@@ -453,8 +453,8 @@ def test_each_step_line_yields_its_step_and_a_sentence_naming_its_deadline(
     local = time.strftime(
         "%H:%M", time.localtime(board_server.board_state.epoch(until))
     )
-    assert w["step"] == step and words in w["sentence"]
-    assert f"until {local} (wall clock)" in w["sentence"] and w["stalled"] is False
+    assert w["step"] == step and words in w["why"]
+    assert f"until {local} (wall clock)" in w["why"] and w["stalled"] is False
 
 
 def test_a_worker_line_after_the_step_line_is_what_the_sentence_waits_on(world, get):
@@ -474,11 +474,7 @@ def test_a_worker_line_after_the_step_line_is_what_the_sentence_waits_on(world, 
             ),
         ],
     )
-    assert (
-        w["step"] == "build"
-        and "idle" in w["sentence"]
-        and "idle grace" in w["sentence"]
-    )
+    assert w["step"] == "build" and "idle" in w["why"] and "idle grace" in w["why"]
 
 
 def test_a_step_with_no_deadline_says_so_and_never_goes_overdue(world, get):
@@ -490,7 +486,7 @@ def test_a_step_with_no_deadline_says_so_and_never_goes_overdue(world, get):
             (stamp(0.001), "worker: PR up implement-7"),
         ],
     )
-    assert "no deadline" in w["sentence"] and w["stalled"] is False
+    assert "no deadline" in w["why"] and w["stalled"] is False
 
 
 def test_a_passed_deadline_sets_stalled(world, get):
@@ -527,7 +523,7 @@ def test_a_build_within_its_deadline_is_not_stalled_however_long_it_is_quiet(
             ),
         ],
     )
-    assert w["stalled"] is False and "Overdue" not in w["sentence"]
+    assert w["stalled"] is False and "Overdue" not in w["why"]
 
 
 def test_the_same_quiet_worker_past_its_deadline_is_stalled_and_overdue(world, get):
@@ -542,12 +538,12 @@ def test_the_same_quiet_worker_past_its_deadline_is_stalled_and_overdue(world, g
             ),
         ],
     )
-    assert w["stalled"] is True and w["sentence"].endswith("Overdue.")
+    assert w["stalled"] is True and w["why"].endswith("Overdue.")
 
 
 def test_thirty_quiet_minutes_with_no_deadline_set_stalled(world, get):
     w = wait_of(world, get, [(stamp(31 / 1440), "step: build implement-7")])
-    assert w["stalled"] is True and "30 minutes" in w["sentence"]
+    assert w["stalled"] is True and "30 minutes" in w["why"]
 
 
 def test_a_running_drain_with_no_step_line_says_why_it_has_no_strip(world, get):
@@ -563,7 +559,7 @@ def test_a_running_drain_with_no_step_line_says_why_it_has_no_strip(world, get):
     )
     started = time.strftime("%H:%M", time.localtime(time.time() - 100 * 60))
     assert w["step"] is None and w["stalled"] is False
-    assert w["sentence"] == (
+    assert w["why"] == (
         "No step lines: this drain started before the board could follow it; "
         f"its bundle is Fix the thing, started {started}. "
         "Latest line: waiting: #7 no spec-run slot yet"
@@ -574,7 +570,7 @@ def test_a_just_started_drain_with_no_step_line_says_it_is_starting(world, get):
     w = wait_of(
         world, get, [(stamp(1 / 1440), "bundle started: #7 Fix the thing  pane beta-7")]
     )
-    assert w["step"] is None and w["sentence"] == "Starting: no step line yet."
+    assert w["step"] is None and w["why"] == "Starting: no step line yet."
 
 
 def test_a_finished_drain_has_no_wait(world, get):
@@ -584,7 +580,7 @@ def test_a_finished_drain_has_no_wait(world, get):
         [(stamp(0.1), "step: merge implement-7")],
         exit_info={"rc": "0", "cause": "exit", "ended": stamp(0.1)},
     )
-    assert row(get(), "beta")["drain"]["wait"] is None
+    assert row(get(), "beta")["view"]["why"] is None
 
 
 def test_ticket_returns_the_hovercard_fields_and_caches_the_lookup(
