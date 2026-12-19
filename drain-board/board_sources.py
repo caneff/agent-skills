@@ -90,34 +90,86 @@ def job_status(name):
     return words[0] if words else "unknown"
 
 
+STATUS_TTL_SECONDS = 2.0
+STATUS_CACHE = {}  # folder name -> (checked at, folder signature, status)
+STATUS_LOCK = threading.Lock()
+STATUS_POOL = concurrent.futures.ThreadPoolExecutor(max_workers=8)
+
+
+def folder_signature(folder):
+    """The mtimes and sizes of the job folder's own files: a change to any of them
+    makes a cached `job-run --status` answer stale at once."""
+    sig = []
+    for name in ("cmd", "progress", "exit", "pid"):
+        try:
+            st = (folder / name).stat()
+            sig.append((name, st.st_mtime_ns, st.st_size))
+        except OSError:
+            sig.append((name, None, None))
+    return tuple(sig)
+
+
+def cached_job_status(folder):
+    """`job_status(folder.name)`, kept `STATUS_TTL_SECONDS` while the folder's files are
+    unchanged; a process that dies without writing a file is seen at the next ttl."""
+    sig, now = folder_signature(folder), time.monotonic()
+    with STATUS_LOCK:
+        at, old_sig, status = STATUS_CACHE.get(str(folder), (0, None, None))
+    if status is not None and old_sig == sig and now - at < STATUS_TTL_SECONDS:
+        return status
+    status = job_status(folder.name)
+    with STATUS_LOCK:
+        STATUS_CACHE[str(folder)] = (time.monotonic(), sig, status)
+    return status
+
+
 def drain_jobs():
     """One dict per `drain-*` folder whose `cmd` starts `drain `: name, repo (the
     `--repo` path, else empty), progress `[(timestamp, text)]`, `exit` (dict or None) and
     `status` (`alive`, `finished`, `killed`, `unknown`)."""
-    jobs = []
+    jobs, pending = [], []
     for folder in sorted(jobs_dir().glob("drain-*")):
         try:
             cmd = (folder / "cmd").read_text().strip()
-        except OSError:
+        except FileNotFoundError:
+            continue
+        except OSError:  # a folder that cannot be read is not "no drain"
+            jobs.append(
+                {
+                    "name": folder.name,
+                    "repo": str(folder),  # the row is named for the folder itself
+                    "progress": [],
+                    "exit": None,
+                    "status": "unknown",
+                }
+            )
             continue
         if not cmd.startswith("drain "):
             continue
         m = re.search(r"--repo (\S+)", cmd)
+        unreadable = False
         try:
             lines = (folder / "progress").read_text(errors="replace").splitlines()
-        except OSError:
+        except FileNotFoundError:
             lines = []
+        except OSError:
+            lines, unreadable = [], True
         progress = [(g.group(1), g.group(2)) for g in map(LINE.match, lines) if g]
         exit_info = read_exit(folder)
-        jobs.append(
-            {
-                "name": folder.name,
-                "repo": str(Path(m.group(1)).expanduser()) if m else "",
-                "progress": progress,
-                "exit": exit_info,
-                "status": "finished" if exit_info else job_status(folder.name),
-            }
-        )
+        job = {
+            "name": folder.name,
+            "repo": str(Path(m.group(1)).expanduser()) if m else "",
+            "progress": progress,
+            "exit": exit_info,
+            "status": "finished" if exit_info else "unknown",
+        }
+        jobs.append(job)
+        if not exit_info and not unreadable:
+            pending.append((job, folder))
+    for (job, _), status in zip(
+        pending, STATUS_POOL.map(lambda p: cached_job_status(p[1]), pending)
+    ):
+        job["status"] = status
     return jobs
 
 
