@@ -24,7 +24,9 @@ def job(lines, status="alive", exit_info=None, repo="/r/a"):
 
 def view_of(jobs, queue=(), triage=2):
     counts = {"/r/a": {"ready": 1, "human": 0, "triage": {"total": triage}}}
-    return board_state.build([("a", "/r/a")], jobs, counts, NOW, queue)["rows"][0]["view"]
+    return board_state.build([("a", "/r/a")], jobs, counts, NOW, queue)["rows"][0][
+        "view"
+    ]
 
 
 RUNNING = [
@@ -42,7 +44,10 @@ def test_a_live_drain_is_running_with_step_bundle_times_and_no_drain_button():
 
 
 def test_a_drain_past_its_stated_deadline_is_stalled():
-    late = [(600, "bundle started: #5 Fix it  pane a-5"), (300, f"step: seam x  until {at(100)} (wall clock)")]
+    late = [
+        (600, "bundle started: #5 Fix it  pane a-5"),
+        (300, f"step: seam x  until {at(100)} (wall clock)"),
+    ]
     v = view_of([job(late)])
     assert v["status"] == "stalled" and "Overdue" in v["why"]
     assert v["actions"]["drain"] is False
@@ -62,7 +67,9 @@ def test_a_finished_drain_lists_done_bundles_newest_first_with_pr_and_outcome():
         (500, "bundle started: #8 Later  pane a-8"),
         (400, "bundle ended: #8  deferred: line"),
     ]
-    v = view_of([job(lines, "dead", {"rc": "0", "cause": "exit", "ended": at(400)})], triage=0)
+    v = view_of(
+        [job(lines, "dead", {"rc": "0", "cause": "exit", "ended": at(400)})], triage=0
+    )
     assert v["status"] == "finished"
     assert [(b["tickets"], b["outcome"], b["pr"]) for b in v["done"]] == [
         ([8], "deferred", None),
@@ -76,13 +83,23 @@ def test_a_finished_drain_lists_done_bundles_newest_first_with_pr_and_outcome():
 
 
 def test_a_failed_drain_is_failed():
-    v = view_of([job([(100, "stopped: boom")], "dead", {"rc": "1", "cause": "exit", "ended": at(100)})])
+    v = view_of(
+        [
+            job(
+                [(100, "stopped: boom")],
+                "dead",
+                {"rc": "1", "cause": "exit", "ended": at(100)},
+            )
+        ]
+    )
     assert v["status"] == "failed"
 
 
 def test_an_old_drain_is_idle_and_lists_nothing():
     old = [(5 * 86400, "bundle ended: #5  merged  https://x/pull/9  abc")]
-    v = view_of([job(old, "dead", {"rc": "0", "cause": "exit", "ended": at(5 * 86400)})])
+    v = view_of(
+        [job(old, "dead", {"rc": "0", "cause": "exit", "ended": at(5 * 86400)})]
+    )
     assert (v["status"], v["done"]) == ("idle", [])
 
 
