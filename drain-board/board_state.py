@@ -169,8 +169,12 @@ def no_step_wait(progress, now):
         bundle, _ = outcomes(progress)
         sentence = "No step lines: this drain started before the board could follow it"
         if bundle:
-            began = next(t for t, x in reversed(progress) if x.startswith("bundle started:"))
-            sentence += f"; its bundle is {bundle['title']}, started {local_time(began)}"
+            began = next(
+                t for t, x in reversed(progress) if x.startswith("bundle started:")
+            )
+            sentence += (
+                f"; its bundle is {bundle['title']}, started {local_time(began)}"
+            )
         sentence += f". Latest line: {progress[-1][1]}"
     return {"step": None, "sentence": sentence, "until": None, "stalled": False}
 

@@ -513,7 +513,9 @@ def test_a_fresh_line_after_an_overdue_one_clears_stalled(world, get):
     assert w["step"] == "merge" and w["stalled"] is False
 
 
-def test_a_build_within_its_deadline_is_not_stalled_however_long_it_is_quiet(world, get):
+def test_a_build_within_its_deadline_is_not_stalled_however_long_it_is_quiet(
+    world, get
+):
     w = wait_of(
         world,
         get,
