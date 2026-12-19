@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { JSDOM } from "jsdom";
-import { drainAllMessage, isQuiet, mount, nextSort, renderCard, renderRow, renderStrip, renderTicket, sortRows, tabTitle, visibleRows } from "./page.mjs";
+import { countsAgeNote, drainAllMessage, isQuiet, mount, nextSort, renderCard, renderRow, renderStrip, renderTicket, sortRows, tabTitle, visibleRows } from "./page.mjs";
 
 const drain = (done, label = "finished") => ({ job: "j", state: "finished", label, bundle: null, done, last_ran_days: 1 });
 const row = (name, ready, done = []) => ({
@@ -287,4 +287,22 @@ test("the state embedded in the page renders at mount, before any event or fetch
   mount(doc, () => assert.fail("no fetch"), { EventSourceCtor: StubSource, setTimer: () => {} });
   assert.equal(doc.querySelectorAll("#repos tbody tr").length, 1);
   assert.equal(doc.title, "(1) drain board");
+});
+
+test("only the rows on saved counts are greyed, and the note names the oldest", () => {
+  assert.equal(countsAgeNote(null, 1000), "");
+  assert.equal(countsAgeNote(1000 - 600, 1000), "counts from 10 min ago");
+  assert.equal(countsAgeNote(1000 - 7200, 1000), "counts from 2 h ago");
+  streams.length = 0;
+  const doc = page().window.document;
+  const saved = Date.now() / 1000 - 300;
+  const rows = [{ ...row("a", 1), counts_saved_at: saved }, { ...row("b", 2), counts_saved_at: null }];
+  doc.querySelector("#first-state").textContent = JSON.stringify({ rows, needs_you: [] });
+  mount(doc, () => assert.fail("no fetch"), { EventSourceCtor: StubSource, setTimer: () => {} });
+  assert.equal(doc.querySelector("#counts-age").textContent, "counts from 5 min ago");
+  const greyed = () => [...doc.querySelectorAll("#repos tbody tr.saved-counts")].map((tr) => tr.dataset.repo);
+  assert.deepEqual(greyed(), ["a"]);
+  streams[0].onmessage({ data: JSON.stringify({ rows: rows.map((r) => ({ ...r, counts_saved_at: null })), needs_you: [] }) });
+  assert.equal(doc.querySelector("#counts-age").textContent, "");
+  assert.deepEqual(greyed(), []);
 });

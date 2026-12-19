@@ -164,6 +164,14 @@ export function renderCard(card) {
   );
 }
 
+// "counts from 2 min ago" for counts read from the saved file; "" once fresh counts are in.
+export function countsAgeNote(savedAt, nowSeconds) {
+  if (savedAt === null || savedAt === undefined) return "";
+  const s = Math.max(0, nowSeconds - savedAt);
+  const age = s < 90 ? `${Math.round(s)} s` : s < 5400 ? `${Math.round(s / 60)} min` : s < 129600 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} days`;
+  return `counts from ${age} ago`;
+}
+
 // localStorage throws on an opaque origin; no storage then means the toggle is not remembered.
 function browserStorage(doc) {
   try {
@@ -191,9 +199,18 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
     doc.querySelector("#needs-you").innerHTML = state.needs_you.length
       ? "<h2>Needs you</h2>" + state.needs_you.map(renderCard).join("")
       : "";
+    const saved = state.rows.map((r) => r.counts_saved_at).filter((t) => t !== null && t !== undefined);
+    const note = countsAgeNote(saved.length ? Math.min(...saved) : null, Date.now() / 1000);
+    const ageEl = doc.querySelector("#counts-age");
+    if (ageEl) {
+      ageEl.textContent = note;
+      ageEl.hidden = !note;
+    }
     const queue = doc.querySelector("#triage-queue");
     if (queue) queue.innerHTML = renderQueue(state.triage_queue);
     doc.querySelector("#repos tbody").innerHTML = sortRows(visibleRows(state.rows, hideQuiet), sort.key, sort.direction).map(renderRow).join("");
+    const onSaved = new Set(state.rows.filter((r) => r.counts_saved_at != null).map((r) => r.name));
+    doc.querySelectorAll("#repos tbody tr").forEach((tr) => tr.classList.toggle("saved-counts", onSaved.has(tr.dataset.repo)));
   };
   // The server puts the first state in the page, so the first paint needs no request.
   const first = doc.querySelector("#first-state")?.textContent;
