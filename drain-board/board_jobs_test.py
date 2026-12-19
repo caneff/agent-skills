@@ -4,11 +4,14 @@ Active list, the first state in the served page, and an unreadable job folder.""
 import json
 import os
 import re
+import threading
 import time
 import urllib.request
 
+import board_server
 import pytest
 from board_api_test import blocked_by, row, stamp
+from board_testlib import EventStream
 
 SLOW_JOB_RUN = """#!/usr/bin/env python3
 import os, sys, time
@@ -82,3 +85,25 @@ def test_a_job_folder_that_cannot_be_read_shows_as_unreadable_not_no_drain(world
     finally:
         cmd.chmod(0o644)
     assert row(state, "drain-a")["drain"]["state"] == "unknown"
+
+
+def test_a_new_progress_line_reaches_an_open_page_inside_a_second_at_the_default_tick(
+    world,
+):
+    world.drain("drain-a", world.repos["alpha"], [(stamp(0.001), "go")], alive="alive")
+    server = board_server.make_server(port=0, counts_every=1000)  # the default tick
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    events = EventStream(server.server_address[1])
+    try:
+        events()  # the first event; the stream's wait starts now
+        with (world.jobs / "drain-a" / "progress").open("a") as f:
+            f.write(f"{stamp(0)} bundle started: #9 Late line\n")
+        start = time.monotonic()
+        while True:
+            state = events(timeout=3)
+            if 9 in (row(state, "alpha")["drain"]["bundle"] or {}).get("tickets", []):
+                break
+        assert time.monotonic() - start < 0.8
+    finally:
+        events.close()
+        server.shutdown()

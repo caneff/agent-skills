@@ -43,7 +43,9 @@ def snapshot_state(cache, triage=None):
     return state
 
 
-TICK_SECONDS = 1.0
+TICK_SECONDS = (
+    0.25  # a new progress line reaches an open page inside 1 s (spec story 16)
+)
 COUNTS_EVERY_SECONDS = 15.0
 
 
