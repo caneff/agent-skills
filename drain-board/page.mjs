@@ -1,14 +1,15 @@
 // The drain board's page: `mount`, the thin DOM wiring over render.mjs's pure functions.
-import { countsAgeNote, drainAllMessage, formatElapsed, nextSort, renderCard, renderIdle, renderQueue, renderRow, renderSummary, renderTicket, sortRows, stable, tableRows, tabTitle } from "./render.mjs";
+import { COLUMNS, countsAgeNote, drainAllMessage, formatElapsed, nextSort, renderCard, renderIdle, renderMemory, renderQueue, renderRow, rowTone, renderSummary, renderTicket, sortRows, stable, tableRows, tabTitle } from "./render.mjs";
 
 const RETRY_MS = 3000;
 // A press the server accepted but whose drain never shows in the state is given up after this.
 const PENDING_MS = 20000;
 
-// `fetchFn` reads a hovercard's ticket. `EventSourceCtor` is the browser's EventSource, which a test
+// `fetchFn` reads a hovercard's ticket. `writeClipboard` is what a Copy button calls.
+// `EventSourceCtor` is the browser's EventSource, which a test
 // stubs: a stream the browser gave up on (readyState CLOSED) is reopened after `RETRY_MS`; one it
 // is still retrying is left alone.
-export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, setTimer = setTimeout, setTick = (f) => setInterval(f, 1000).unref?.() } = {}) {
+export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, writeClipboard = (text) => globalThis.navigator.clipboard.writeText(text), setTimer = setTimeout, setTick = (f) => setInterval(f, 1000).unref?.() } = {}) {
   const expanded = new Set();
   // repo path -> { text, before }: a press awaiting the state, and the row's status when pressed
   const pending = new Map();
@@ -53,6 +54,9 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
         shownHtml.set(r.path, html);
       }
     }
+    // The "quiet" separator is not a row of any repo: out while rows move, back before the trailing
+    // run of quiet rows when something above it is not quiet.
+    tbody.querySelector("tr.sep")?.remove();
     // Move a row only when it is out of place.
     let prev = null;
     for (const r of rows) {
@@ -62,13 +66,20 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
         prev = tr;
       }
     }
+    let tail = rows.length;
+    while (tail > 0 && rowTone(rows[tail - 1].view) === "quiet") tail--;
+    if (tail > 0 && tail < rows.length) {
+      const sep = doc.createElement("tbody");
+      sep.innerHTML = `<tr class="sep"><td colspan="${COLUMNS}">quiet</td></tr>`;
+      tbody.insertBefore(sep.firstElementChild, group(rows[tail].path)[0]);
+    }
     flashing = new Set();
   };
   const render = () => {
     if (!state) return;
     doc.title = tabTitle(state);
     doc.querySelector("#needs-you").innerHTML = state.needs_you.length
-      ? '<h2>Needs you <button id="clear-all">Clear all</button></h2>' + state.needs_you.map((c) => renderCard(c)).join("")
+      ? `<h2>Needs you · ${state.needs_you.length} <button id="clear-all">Clear all</button></h2><div class="ny">${state.needs_you.map((c) => renderCard(c)).join("")}</div>`
       : "";
     const saved = state.rows.map((r) => r.counts_saved_at).filter((t) => t !== null && t !== undefined);
     const note = countsAgeNote(saved.length ? Math.min(...saved) : null, Date.now() / 1000);
@@ -80,6 +91,8 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
     const queue = doc.querySelector("#triage-queue");
     if (queue) queue.innerHTML = renderQueue(state.triage_queue);
     doc.querySelector("#summary").innerHTML = renderSummary(state.summary, filter);
+    const memory = doc.querySelector("#memory");
+    if (memory) memory.innerHTML = renderMemory(state.summary.memory);
     const nextTriage = state.triage_queue?.pending?.[0];
     const nextButton = doc.querySelector("#triage-next");
     if (nextButton) {
@@ -210,6 +223,16 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
   });
   // A dismissal shows at once; the server's next state agrees, since it wrote the file first.
   doc.querySelector("#needs-you").addEventListener("click", async (event) => {
+    const copy = event.target.closest?.("button[data-copy]");
+    if (copy) {
+      try {
+        await writeClipboard(copy.dataset.line);
+        say(`copied the ${copy.dataset.copy} line`);
+      } catch {
+        say("could not copy to the clipboard");
+      }
+      return;
+    }
     const one = event.target.closest?.("button[data-dismiss]");
     const all = event.target.closest?.("#clear-all");
     if (!one && !all) return;

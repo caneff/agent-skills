@@ -5,65 +5,119 @@
 <title>drain board</title>
 <meta name="board-token" content="__BOARD_TOKEN__">
 <style>
-  :root { color-scheme: dark; }
-  body { font: 14px system-ui, sans-serif; margin: .8rem 1.2rem; background: #14171a; color: #e6e8ea; }
-  a { color: #7ab7ff; }
-  button { background: #262b31; color: #e6e8ea; border: 1px solid #4a525a; padding: .15rem .6rem; }
-  button:disabled { background: #1b1f23; color: #6b737a; border-color: #2f353b; }
-  h1 { font-size: 1.3rem; margin: 0 0 .2rem; }
-  h2 { font-size: 1rem; margin: .6rem 0 .2rem; }
+  :root { color-scheme: dark;
+    --bg: #0f1216; --panel: #161b21; --panel2: #1c222a; --line: #262e38; --text: #e7eaee; --dim: #8b96a3; --faint: #566170;
+    --accent: #6ea8fe; --green: #3fd68f; --amber: #f0b429; --red: #ff6b6b; }
+  * { box-sizing: border-box; }
+  body { font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; margin: 0 auto; max-width: 1500px; padding: 18px 26px 60px; background: var(--bg); color: var(--text); }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  button { font: inherit; cursor: pointer; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 5px 12px; }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:disabled { color: var(--faint); }
+  h1 { font-size: 20px; margin: 0; font-weight: 650; letter-spacing: .2px; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--dim); margin: 18px 0 8px; display: flex; align-items: center; gap: 10px; }
+  h2 button { margin-left: auto; text-transform: none; letter-spacing: 0; background: none; border: 0; color: var(--dim); font-size: 12px; padding: 0; }
+  h2 button:hover { color: var(--text); }
   p { margin: .2rem 0; }
-  #summary { margin: .2rem 0 .4rem; }
-  #summary a.on { font-weight: 700; text-decoration: underline; }
-  #toolbar { margin: .3rem 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .muted { color: var(--dim); }
+  header { display: flex; align-items: center; gap: 22px; margin-bottom: 14px; flex-wrap: wrap; }
+  #summary { display: flex; gap: 8px; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 4px 12px; display: flex; gap: 6px; align-items: baseline; color: var(--text); }
+  .stat b { font-size: 16px; font-variant-numeric: tabular-nums; }
+  .stat span { color: var(--dim); font-size: 12px; }
+  .stat.running b { color: var(--green); }
+  .stat.stalled b { color: var(--amber); }
+  .stat.unknown b { color: var(--red); }
+  .stat.on { border-color: var(--accent); }
+  #memory { margin-left: auto; width: 170px; font-size: 12px; color: var(--dim); }
+  .bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin-top: 3px; }
+  .bar i { display: block; height: 100%; background: var(--accent); }
+  #toolbar { display: flex; gap: 8px; align-items: center; }
   /* One line, there when empty: a message that comes or goes must not move the table. */
-  #notes { height: 1.4em; line-height: 1.4em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #idle-footer { margin: .5rem 0; }
+  #notes { height: 1.4em; line-height: 1.4em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
+  #idle-footer { margin: .6rem 0; color: var(--dim); }
+  #idle-footer summary { cursor: pointer; }
   .done { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60rem; }
-  table { border-collapse: collapse; width: 100%; }
-  th, td { text-align: left; padding: .15rem .6rem; border-bottom: 1px solid #2f353b; vertical-align: top; }
+  .ny { display: grid; grid-template-columns: 4px max-content minmax(0, 1fr) auto auto; column-gap: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .card { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; padding: 9px 14px 9px 0; border-top: 1px solid var(--line); }
+  .card:first-child { border-top: 0; }
+  .card .sev { align-self: stretch; }
+  .card.handed .sev { background: var(--amber); }
+  .card.merge .sev { background: var(--accent); }
+  .card.failed .sev { background: var(--red); }
+  .card .repo { white-space: nowrap; }
+  .card .reason { color: #c9d1d9; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card .age { color: var(--faint); font-size: 12px; }
+  .acts { display: flex; gap: 6px; align-items: center; }
+  .acts button, .acts a.button { background: var(--panel2); border: 1px solid var(--line); color: var(--text); border-radius: 7px; padding: 3px 9px; font-size: 12px; }
+  .acts a.button:hover { border-color: var(--accent); text-decoration: none; }
+  .acts button.primary { background: #1d3557; border-color: #2f5a8f; }
+  .acts button.dismiss { color: var(--dim); }
+  #repos { margin-top: 18px; }
+  table { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .8px; color: var(--dim); font-weight: 600; padding: 8px 12px; background: var(--panel2); }
+  td { text-align: left; padding: 7px 12px; border-top: 1px solid var(--line); vertical-align: top; }
+  th.n, td.n { text-align: right; font-variant-numeric: tabular-nums; width: 70px; }
+  td.n a { text-decoration: none; }
+  .num0 { color: var(--faint); }
   th[data-sort] { cursor: pointer; user-select: none; }
-  .card { border: 1px solid #c9a227; background: #3a3210; padding: .25rem .6rem; margin: .25rem 0; }
-  .card code { display: block; margin: .15rem 0; white-space: pre-wrap; word-break: break-all; }
-  .failed { border-color: #e5534b; background: #3d1714; }
-  .pill { padding: 0 .5rem; border-radius: .6rem; font-size: .8rem; font-weight: 600; color: #14171a; background: #8b949c; }
-  .pill.running { background: #3fd68f; }
-  .pill.stalled { background: #e8c547; }
-  .pill.failed { background: #ff7b72; }
-  .pill.queued { background: #8b949c; }
-  .pill.finished { background: #4a525a; color: #c5cacf; }
-  .pill.idle { background: #2f353b; color: #9aa3ab; }
-  .pill.unknown { background: #b07cf0; }
   tr.row { cursor: pointer; white-space: nowrap; }
-  tr.row td.flight { max-width: 28rem; overflow: hidden; text-overflow: ellipsis; }
-  tr.detail td { padding-left: 2rem; background: #1a1e22; }
+  /* The In flight column takes the squeeze: it is the one that ellipsizes. */
+  tr.row td.flight { width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  tr.quiet td { color: var(--dim); padding-top: 4px; padding-bottom: 4px; font-size: 13px; }
+  tr.need td:first-child { box-shadow: inset 3px 0 0 var(--amber); }
+  tr.live td:first-child { box-shadow: inset 3px 0 0 var(--green); }
+  tr.bad td:first-child { box-shadow: inset 3px 0 0 var(--red); }
+  tr.sep td { background: var(--bg); padding: 6px 12px; font-size: 11px; color: var(--faint); text-transform: uppercase; letter-spacing: 1px; }
+  tr.detail td { padding-left: 2rem; background: #12161b; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--dim); }
+  .pill::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--faint); }
+  .pill.running { color: var(--green); }
+  .pill.running::before { background: var(--green); box-shadow: 0 0 0 3px #3fd68f33; }
+  .pill.failed { color: var(--red); }
+  .pill.failed::before { background: var(--red); }
+  .pill.stalled { color: var(--amber); }
+  .pill.stalled::before { background: var(--amber); }
+  .pill.idle, .pill.finished { color: var(--faint); font-weight: 500; }
+  .pill.pending { color: var(--accent); }
+  .pill.pending::before { background: var(--accent); }
+  .pill.unknown { color: #b48cf2; }
+  .pill.unknown::before { background: #b48cf2; }
+  .steps { display: inline-flex; gap: 3px; margin-left: 8px; vertical-align: middle; }
+  .steps i { width: 18px; height: 4px; border-radius: 2px; background: var(--line); }
+  .steps i.on, .steps i.now { background: var(--green); }
+  .steps.stalled i.on, .steps.stalled i.now { background: var(--amber); }
+  .steps i.now { animation: pulse 1.4s infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
   .strip { display: flex; flex-wrap: nowrap; gap: 2px; margin-top: .25rem; white-space: nowrap; }
-  .step { padding: 0 .4rem; font-size: .75rem; background: #262b31; color: #8b949c; }
+  .step { padding: 0 .5rem; font-size: .75rem; background: var(--panel2); color: var(--dim); border-radius: 3px; }
   .step.lit { background: #1f9d6b; color: #fff; }
   .stalled .step.lit { background: #c9a227; color: #14171a; }
-  .why.stalled { color: #e8c547; font-weight: 600; }
+  .why.stalled { color: var(--amber); font-weight: 600; }
   .why { font-size: .8rem; }
   .ticket { text-decoration: underline dotted; cursor: help; }
-  #hovercard { position: fixed; max-width: 28rem; background: #1d2126; color: #e6e8ea; border: 1px solid #5a636b; padding: .5rem .8rem; box-shadow: 0 2px 8px #0008; z-index: 9; }
-  #hovercard .error { color: #ff7b72; }
-  #repos tr.saved-counts td:nth-child(2), #repos tr.saved-counts td:nth-child(3), #repos tr.saved-counts td:nth-child(4) { color: #6b737a; }
-  .pill.pending { background: #4a7fb5; color: #fff; }
+  #hovercard { position: fixed; max-width: 28rem; background: var(--panel2); color: var(--text); border: 1px solid var(--faint); border-radius: 8px; padding: .5rem .8rem; box-shadow: 0 2px 8px #0008; z-index: 9; }
+  #hovercard .error { color: var(--red); }
+  #repos tr.saved-counts td:nth-child(2), #repos tr.saved-counts td:nth-child(3), #repos tr.saved-counts td:nth-child(4) { color: var(--faint); }
   tr.flash td { animation: flash 1.2s ease-out 1; }
-  @keyframes flash { from { background: #3b4a2a; } to { background: transparent; } }
-  .muted { color: #9aa3ab; }
+  @keyframes flash { from { background: #26402e; } to { background: transparent; } }
 </style>
 </head>
 <body>
+<header>
 <h1>Drain board</h1>
-<p id="summary"></p>
-<p id="toolbar"><button id="drain-all">Drain all</button> <button id="triage-all">Triage all</button> <button id="triage-next" hidden>Next triage</button> <span id="triage-queue" class="muted"></span></p>
+<div id="summary"></div>
+<div id="toolbar"><button id="drain-all">Drain all</button> <button id="triage-all">Triage all</button> <button id="triage-next" hidden>Next triage</button> <span id="triage-queue" class="muted"></span></div>
+<div id="memory"></div>
+</header>
 <p id="notes" class="muted"><span id="counts-age" hidden></span> <span id="action-message"></span></p>
 <section id="needs-you"></section>
 <table id="repos">
   <thead><tr>
-    <th data-sort="name">Repo</th><th data-sort="ready" title="Ready: ready-for-agent, unblocked and unclaimed; a drain can build these">Ready</th><th data-sort="human" title="For you: ready-for-human, yours to build or check">For you</th>
-    <th data-sort="triage" title="Triage: unlabeled, needs-triage or needs-info; yours to sort">Triage</th><th data-sort="drain">Status</th>
-    <th data-sort="bundle">In flight</th><th>Elapsed</th><th data-sort="done">Done</th>
+    <th data-sort="name">Repo</th><th class="n" data-sort="ready" title="Ready: ready-for-agent, unblocked and unclaimed; a drain can build these">Ready</th><th class="n" data-sort="human" title="For you: ready-for-human, yours to build or check">For you</th>
+    <th class="n" data-sort="triage" title="Triage: unlabeled, needs-triage or needs-info; yours to sort">Triage</th><th data-sort="drain">Status</th>
+    <th data-sort="bundle">In flight</th><th>Elapsed</th><th class="n" data-sort="done">Done</th>
   </tr></thead>
   <tbody></tbody>
 </table>
