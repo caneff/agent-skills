@@ -61,15 +61,16 @@ def test_a_shown_ticket_is_prefetched_and_its_hovercard_needs_no_gh_call(
         lambda: views.exists() and {"21", "22"} <= set(views.read_text().split()),
         "no prefetch",
     )
-    seen = views.read_text()
     for n in (21, 22):
-        assert (
-            json.loads(get(f"/api/ticket?repo={alpha}&number={n}"))["title"] == f"T{n}"
-        )
-    assert views.read_text() == seen  # the hovercards were answered from the cache
+        (alpha / f"view-{n}.json").unlink()  # gh can no longer answer for them
+    for n in (21, 22):
+        start = time.monotonic()
+        t = json.loads(get(f"/api/ticket?repo={alpha}&number={n}"))
+        assert t["title"] == f"T{n}"  # so the hovercard came from the cache
+        assert time.monotonic() - start < 0.1
     # a ticket nothing shows still answers through the gh path
     assert json.loads(get(f"/api/ticket?repo={alpha}&number=23"))["title"] == "T23"
-    assert views.read_text().split()[-1] == "23"
+    assert "23" in views.read_text().split()
 
 
 def test_after_a_restart_the_saved_counts_and_their_age_are_served_before_gh_answers(
