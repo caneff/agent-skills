@@ -152,6 +152,11 @@ test("a collapsed row is one line: pill, step, in-flight ticket and title, ticki
   assert.doesNotMatch(html, /strip|<button/);
 });
 
+test("the collapsed row's step is one word, the strip's short label", () => {
+  const word = (step) => renderRow(running({ step })).match(/<span class="muted">([^<]*)<\/span><\/td><td class="flight"/)[1];
+  assert.deepEqual(["PR checks", "live gate", "deploy", "cleanup", "seam"].map(word), ["checks", "live", "merge", "merge", "seam"]);
+});
+
 test("a click expands a row and a second click collapses it, with no request", () => {
   const doc = page().window.document;
   mount(doc, () => assert.fail("no fetch"), { EventSourceCtor: StubSource, setTimer: () => {}, setTick: () => {} }).source.emit({ rows: [running({ step: "seam", why: "w" })], needs_you: [] });

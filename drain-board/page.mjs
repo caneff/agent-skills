@@ -70,10 +70,14 @@ export const STRIP = [
 ];
 const LAST = STRIP.length - 1;
 
+const stripIndex = (step) => (["deploy", "cleanup"].includes(step) ? LAST : Math.max(0, STRIP.findIndex(([name]) => name === step)));
+
+// The step as one word: the strip's own label.
+export const stepLabel = (step) => (step ? STRIP[stripIndex(step)][1] : "");
+
 export function renderStrip(step, stalled = false) {
   if (!step) return "";
-  const at = Math.max(0, STRIP.findIndex(([name]) => name === step));
-  const index = ["deploy", "cleanup"].includes(step) ? LAST : at;
+  const index = stripIndex(step);
   const cells = STRIP.map(([, label], i) => `<span class="step${i === index ? " lit" : ""}">${escapeHtml(label)}</span>`).join("");
   return `<div class="strip${stalled ? " stalled" : ""}">${cells}</div>`;
 }
@@ -153,7 +157,7 @@ export function renderRow(row, open = false) {
   const flight = v.bundle ? `${refs(v.bundle.tickets, row.path)} ${escapeHtml(v.bundle.title)}` : "";
   const elapsed = live && v.started ? `<span data-since="${v.started}">${formatElapsed(Date.now() / 1000 - v.started)}</span>` : "";
   const queued = row.queued ? ` <span class="muted">(${row.queued})</span>` : "";
-  const step = v.step ? ` <span class="muted">${escapeHtml(v.step)}</span>` : "";
+  const step = v.step ? ` <span class="muted">${escapeHtml(stepLabel(v.step))}</span>` : "";
   const first =
     `<tr class="row${open ? " open" : ""}" data-repo="${escapeHtml(row.name)}" data-path="${escapeHtml(row.path)}"><td>${tabLink(row)}</td>` +
     `<td>${count(row.ready)}</td><td>${count(row.human)}</td><td>${triageCell(row.triage)}</td>` +
