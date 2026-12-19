@@ -166,8 +166,9 @@ mem_total_kb() {
 # What --memory-status prints, read-only: the figures admission compares, in MiB.
 # used is the total less what a new launch could still claim (free less reserved),
 # so it counts memory held by running jobs and by what live runs may still grow into.
-memory_status() {
+memory_status() { # memory_status <argc>
   local free reserved held total claim
+  [ "$1" = 1 ] || die "--memory-status takes nothing else"
   admit_measure
   total=$(mem_total_kb) || die "cannot read MemTotal from ${JOB_RUN_MEMINFO:-/proc/meminfo}"
   total=$((total * 1024))

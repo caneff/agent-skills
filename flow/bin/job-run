@@ -33,7 +33,7 @@ load checks cmd_index locate_script refuse_script refuse_poll_loop harden
 load admit prune scope_for size_bytes capped_scope_works mem_available_kb can_cap refuse_uncapped require_cap unclaimed slice_name job_peak end_slice sweep_slices admit_measure admit_fits admit_refusal reset_record now wait_write wait_line wait_exit wait_pause wait_lock await_admit
 load serve ts published_state listeners withdraw unpublished publish publish_when_listening
 
-name="" status="" wait_for="" group="" group_given=0 agent="" timeout="${JOB_RUN_TIMEOUT:-$DEFAULT_TIMEOUT}" pass_stdin=0 check_only=0 port="" timeout_given=0 can_cap_only=0 memory_status_only=0 stop_name="" await="" waited=0 argc=$# memory="${JOB_RUN_MEMORY-$DEFAULT_MEMORY}"
+name="" status="" wait_for="" group="" group_given=0 agent="" timeout="${JOB_RUN_TIMEOUT:-$DEFAULT_TIMEOUT}" pass_stdin=0 check_only=0 port="" timeout_given=0 can_cap_only=0 stop_name="" await="" waited=0 argc=$# memory="${JOB_RUN_MEMORY-$DEFAULT_MEMORY}"
 while [ $# -gt 0 ]; do
   case "$1" in
     --name)    [ $# -ge 2 ] || die "--name needs a value"; name="$2"; shift 2 ;;
@@ -48,7 +48,7 @@ while [ $# -gt 0 ]; do
     --stdin)   pass_stdin=1; shift ;;
     --check)   check_only=1; shift ;;
     --can-cap) can_cap_only=1; shift ;;
-    --memory-status) memory_status_only=1; shift ;;
+    --memory-status) ms=1; shift ;;
     --status)  [ $# -ge 2 ] || die "--status needs a value"; status="$2"; shift 2 ;;
     --wait)    [ $# -ge 2 ] || die "--wait needs a value"; wait_for="$2"; shift 2 ;;
     -h|--help) exec cat "$libdir/job-run-help.txt" ;;
@@ -151,10 +151,7 @@ if [ "$can_cap_only" = 1 ]; then
   can_cap; exit
 fi
 
-if [ "$memory_status_only" = 1 ]; then
-  [ "$argc" = 1 ] || die "--memory-status takes nothing else"
-  memory_status; exit
-fi
+[ "${ms-}" = 1 ] && { memory_status "$argc"; exit; }
 
 if [ "$check_only" = 1 ]; then
   [ $# -gt 0 ] || die "no command: put it after --"
