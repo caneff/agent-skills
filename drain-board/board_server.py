@@ -58,8 +58,16 @@ def snapshot_state(cache, triage=None, tickets=None):
     jobs = board_sources.drain_jobs()
     paths = {p for _, p in repos} | {j["repo"] for j in jobs if j["repo"]}
     counts = {p: cache.get(p) for p in sorted(paths)}
-    state = board_state.build(repos, jobs, counts, time.time(), board_queue.peek())
-    for r in state["rows"]:  # epoch while the row still shows a saved count, else None
+    state = board_state.build(
+        repos,
+        jobs,
+        counts,
+        time.time(),
+        board_queue.peek(),
+        board_sources.memory_figure(),
+    )
+    for r in state["rows"]:
+        r["slug"] = board_sources.github_slug(r["path"])  # epoch while the row still shows a saved count, else None
         r["counts_saved_at"] = cache.saved_at(r["path"])
     if triage:
         state["triage_queue"] = triage.view()

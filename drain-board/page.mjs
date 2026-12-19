@@ -18,10 +18,9 @@ const KEYS = {
   done: (r) => r.view.done.length,
 };
 
-// The default order: live drains first, then most ready (unread counts last), then name.
+// The default order: the server's rank (needs you or stalled, running, queued, the rest), then most ready (unread counts last), then name.
 function defaultOrder(a, b) {
-  const live = (r) => (r.drain?.state === "running" ? 0 : 1);
-  return live(a) - live(b) || (b.ready ?? NEVER) - (a.ready ?? NEVER) || a.name.localeCompare(b.name);
+  return a.view.rank - b.view.rank || (b.ready ?? NEVER) - (a.ready ?? NEVER) || a.name.localeCompare(b.name);
 }
 
 export function sortRows(rows, key, direction = "asc") {
@@ -40,14 +39,44 @@ export function nextSort(sort, key) {
   return sort.direction === "asc" ? { key, direction: "desc" } : { key: null, direction: "asc" };
 }
 
-// Quiet: nothing ready, nothing to triage and no recent drain. An unread count is not quiet.
-export function isQuiet(row) {
-  const recent = row.drain && row.drain.state !== "idle";
-  return row.ready === 0 && row.triage?.total === 0 && !recent;
+// The rows the summary's counts filter to: one state, or the repos that merged today.
+const FILTERS = {
+  running: (r) => r.view.status === "running",
+  queued: (r) => r.view.status === "queued",
+  stalled: (r) => r.view.status === "stalled",
+  unknown: (r) => r.view.status === "unknown",
+  merged: (r) => r.view.merged_today > 0,
+};
+
+// The table's rows: not the idle ones (they fold into the footer), and only those the active count filter keeps.
+export function tableRows(rows, filter) {
+  const keep = FILTERS[filter];
+  return keep ? rows.filter(keep) : rows.filter((r) => !r.view.idle);
 }
 
-export function visibleRows(rows, hideQuiet) {
-  return hideQuiet ? rows.filter((r) => !isQuiet(r)) : rows;
+// The summary line. Each count is a link that filters the table; memory shows "?" when job-run gave none.
+export function renderSummary(summary, filter = null) {
+  const part = (key, n, label) => `<a href="#" data-filter="${key}"${filter === key ? ' class="on"' : ""}>${n} ${label}</a>`;
+  const memory = summary.memory
+    ? `memory ${(summary.memory.used / 1024).toFixed(1)}/${(summary.memory.total / 1024).toFixed(1)} G`
+    : "memory ?";
+  return [
+    part("running", summary.running, "running"),
+    part("queued", summary.queued, "queued"),
+    part("stalled", summary.stalled, "stalled"),
+    ...(summary.unknown ? [part("unknown", summary.unknown, "unknown")] : []),
+    part("merged", summary.merged_today, "merged today"),
+    memory,
+  ].join(" · ");
+}
+
+// The folded line for repos with no drain and nothing for Chris, and the list it expands to.
+export function renderIdle(rows, open = false) {
+  const idle = rows.filter((r) => r.view.idle);
+  if (!idle.length) return "";
+  const names = idle.map((r) => r.name);
+  const head = `${idle.length} idle: ${names.slice(0, 3).join(", ")}${names.length > 3 ? ", …" : ""}`;
+  return `<details id="idle"${open ? " open" : ""}><summary>${escapeHtml(head)}</summary>${idle.map((r) => `<div>${tabLink(r)}</div>`).join("")}</details>`;
 }
 
 export function tabTitle(state) {
@@ -56,6 +85,18 @@ export function tabTitle(state) {
 }
 
 const count = (n) => (n === null || n === undefined ? "…" : String(n));
+
+// A number linked to the repo's open issues with that label (GitHub's own list); plain until the repo's GitHub name is known.
+const SEARCH = {
+  ready: "label:ready-for-agent",
+  human: "label:ready-for-human",
+  triage: "(no:label OR label:needs-triage OR label:needs-info)",
+};
+export function issuesLink(slug, kind, inner) {
+  if (!slug || inner === "…") return inner;
+  const q = encodeURIComponent(`is:issue is:open ${SEARCH[kind]}`);
+  return `<a href="https://github.com/${escapeHtml(slug)}/issues?q=${q}">${inner}</a>`;
+}
 
 export function triageCell(triage) {
   if (!triage) return "…";
@@ -160,7 +201,7 @@ export function renderRow(row, open = false) {
   const step = v.step ? ` <span class="muted">${escapeHtml(stepLabel(v.step))}</span>` : "";
   const first =
     `<tr class="row${open ? " open" : ""}" data-repo="${escapeHtml(row.name)}" data-path="${escapeHtml(row.path)}"><td>${tabLink(row)}</td>` +
-    `<td>${count(row.ready)}</td><td>${count(row.human)}</td><td>${triageCell(row.triage)}</td>` +
+    `<td>${issuesLink(row.slug, "ready", count(row.ready))}</td><td>${issuesLink(row.slug, "human", count(row.human))}</td><td>${issuesLink(row.slug, "triage", triageCell(row.triage))}</td>` +
     `<td>${pill(v)}${queued}${step}</td><td class="flight">${flight}</td><td>${elapsed}</td><td>${v.done.length || ""}</td></tr>`;
   if (!open) return first;
   const times = [v.started ? `started ${clock(v.started)}` : "", v.last_line ? `last line ${clock(v.last_line)}` : ""].filter(Boolean).join(" · ");
@@ -171,25 +212,30 @@ export function renderRow(row, open = false) {
   return `${first}<tr class="detail" data-detail="${escapeHtml(row.path)}"><td colspan="${COLUMNS}">${detail}</td></tr>`;
 }
 
-// URL ends as `URL` in board_state.py does. The reason's text with each http(s) URL one link to the whole URL; the rest escaped.
+// The reason as text: a pull request's URL is its number, any other URL the word "link" (still one link
+// to the whole URL), and the `! command` lines the card prints below are left out. URL ends as `URL` in board_state.py does.
 export function linkifyReason(text) {
-  const parts = String(text ?? "").split(/(https?:\/\/[^\s`)]*[^\s`).,;:!?])/);
-  return parts.map((part, i) => (i % 2 ? `<a href="${escapeHtml(part)}">${escapeHtml(part)}</a>` : escapeHtml(part))).join("");
+  const bare = String(text ?? "").replace(/`! [^`]+`/g, " ").replace(/\s+/g, " ").trim().replace(/(\s+then)+$/, "").replace(/[:\s]+$/, "");
+  const parts = bare.split(/(https?:\/\/[^\s`)]*[^\s`).,;:!?])/);
+  const label = (url) => url.match(/\/pull\/(\d+)/)?.[1] ? `PR #${url.match(/\/pull\/(\d+)/)[1]}` : "link";
+  return parts.map((part, i) => (i % 2 ? `<a href="${escapeHtml(part)}">${escapeHtml(label(part))}</a>` : escapeHtml(part))).join("");
 }
 
 const link = (path) => `<a href="/api/file?path=${encodeURIComponent(path)}">${escapeHtml(path)}</a>`;
 
-export function renderCard(card) {
+// "<repo> · PR #9 (#5 #6) · <reason> · 3h 05m": the PR number is the link; a card with no PR leaves that part out.
+export function renderCard(card, nowSeconds = Date.now() / 1000) {
   const lines = ["merge", "deploy", "cleanup"]
     .filter((k) => card[k])
     .map((k) => `<code data-line="${k}">${escapeHtml(card[k])}</code>`)
     .join("");
   const files = card.links.length ? `<div>${card.links.map(link).join(" ")}</div>` : "";
-  const what = card.kind === "failed" ? "failed drain" : `handed ${refs(card.tickets, card.repo)}`;
-  return (
-    `<div class="card ${card.kind === "failed" ? "failed" : ""}" data-kind="${card.kind}">` +
-    `<strong>${escapeHtml(card.repo_name)}</strong> ${what}: ${linkifyReason(card.reason)}${lines}${files}</div>`
-  );
+  const tickets = card.tickets.length ? `(${refs(card.tickets, card.repo)})` : "";
+  const pr = card.pr ? `<a class="pr" href="${escapeHtml(card.pr.url)}">PR #${card.pr.number}</a>` : "";
+  const what = card.kind === "failed" ? "failed drain" : [pr, tickets].filter(Boolean).join(" ");
+  const age = card.at ? formatElapsed(nowSeconds - card.at) : "";
+  const head = [`<strong>${escapeHtml(card.repo_name)}</strong>`, what, linkifyReason(card.reason), age && `<span class="muted">${age}</span>`].filter(Boolean).join(" · ");
+  return `<div class="card ${card.kind === "failed" ? "failed" : ""}" data-kind="${card.kind}">${head}${lines}${files}</div>`;
 }
 
 // "counts from 2 min ago" for counts read from the saved file; "" once fresh counts are in.
@@ -200,33 +246,20 @@ export function countsAgeNote(savedAt, nowSeconds) {
   return `counts from ${age} ago`;
 }
 
-// localStorage throws on an opaque origin; no storage then means the toggle is not remembered.
-function browserStorage(doc) {
-  try {
-    return doc.defaultView?.localStorage;
-  } catch {
-    return undefined;
-  }
-}
-
-const QUIET_KEY = "drain-board.hide-quiet";
-
 const RETRY_MS = 3000;
 
 // `fetchFn` reads a hovercard's ticket. `EventSourceCtor` is the browser's EventSource, which a test
 // stubs: a stream the browser gave up on (readyState CLOSED) is reopened after `RETRY_MS`; one it
 // is still retrying is left alone.
-export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, setTimer = setTimeout, storage = browserStorage(doc), setTick = (f) => setInterval(f, 1000).unref?.() } = {}) {
+export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, setTimer = setTimeout, setTick = (f) => setInterval(f, 1000).unref?.() } = {}) {
   const expanded = new Set();
   let state = null, sort = { key: null, direction: "asc" };
-  let hideQuiet = storage?.getItem(QUIET_KEY) === "1";
-  const toggle = doc.querySelector("#hide-quiet");
-  if (toggle) toggle.checked = hideQuiet;
+  let filter = null, idleOpen = false;
   const render = () => {
     if (!state) return;
     doc.title = tabTitle(state);
     doc.querySelector("#needs-you").innerHTML = state.needs_you.length
-      ? "<h2>Needs you</h2>" + state.needs_you.map(renderCard).join("")
+      ? "<h2>Needs you</h2>" + state.needs_you.map((c) => renderCard(c)).join("")
       : "";
     const saved = state.rows.map((r) => r.counts_saved_at).filter((t) => t !== null && t !== undefined);
     const note = countsAgeNote(saved.length ? Math.min(...saved) : null, Date.now() / 1000);
@@ -237,7 +270,15 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
     }
     const queue = doc.querySelector("#triage-queue");
     if (queue) queue.innerHTML = renderQueue(state.triage_queue);
-    doc.querySelector("#repos tbody").innerHTML = sortRows(visibleRows(state.rows, hideQuiet), sort.key, sort.direction).map((r) => renderRow(r, expanded.has(r.path))).join("");
+    doc.querySelector("#summary").innerHTML = renderSummary(state.summary, filter);
+    const nextTriage = state.triage_queue?.pending?.[0];
+    const nextButton = doc.querySelector("#triage-next");
+    if (nextButton) {
+      nextButton.hidden = !nextTriage;
+      nextButton.textContent = nextTriage ? `Next triage: ${nextTriage.name}` : "Next triage";
+    }
+    doc.querySelector("#idle-footer").innerHTML = filter ? "" : renderIdle(state.rows, idleOpen);
+    doc.querySelector("#repos tbody").innerHTML = sortRows(tableRows(state.rows, filter), sort.key, sort.direction).map((r) => renderRow(r, expanded.has(r.path))).join("");
     // Only the collapsed row's count cells grey; the detail row carries no data-repo.
     const onSaved = new Set(state.rows.filter((r) => r.counts_saved_at != null).map((r) => r.name));
     doc.querySelectorAll("#repos tbody tr[data-repo]").forEach((tr) => tr.classList.toggle("saved-counts", onSaved.has(tr.dataset.repo)));
@@ -315,10 +356,20 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
     } catch {}
     say(message);
   });
-  toggle?.addEventListener("change", () => {
-    hideQuiet = toggle.checked;
-    storage?.setItem(QUIET_KEY, hideQuiet ? "1" : "0");
+  doc.querySelector("#summary").addEventListener("click", (event) => {
+    const a = event.target.closest?.("a[data-filter]");
+    if (!a) return;
+    event.preventDefault();
+    filter = filter === a.dataset.filter ? null : a.dataset.filter;
     render();
+  });
+  doc.querySelector("#idle-footer").addEventListener("click", (event) => {
+    const tab = event.target.closest?.("a[data-focus]");
+    if (tab) {
+      event.preventDefault();
+      return post("/api/focus", tab.dataset.focus);
+    }
+    if (event.target.closest?.("summary")) idleOpen = !idleOpen;
   });
   const card = doc.querySelector("#hovercard");
   doc.addEventListener("mouseover", async (event) => {

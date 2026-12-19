@@ -458,3 +458,63 @@ class TicketCache:
         with self.lock:
             self.closed = True
         self.pool.shutdown(wait=False, cancel_futures=True)
+
+
+MEMORY_TTL_SECONDS = 10
+MEMORY_LINE = re.compile(r"^used=(\d+)M total=(\d+)M claimable=(\d+)M$")
+MEMORY = {"at": 0.0, "value": None, "inflight": False}
+MEMORY_LOCK = threading.Lock()
+
+
+def read_memory():
+    """`{used, total}` in MiB from `job-run --memory-status`, the measure its admission
+    uses, or None when job-run did not answer or answered something else: an unread figure
+    is never zero."""
+    try:
+        done = subprocess.run(
+            ["job-run", "--memory-status"], capture_output=True, text=True, timeout=20
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    m = MEMORY_LINE.match(done.stdout.strip()) if done.returncode == 0 else None
+    return {"used": int(m.group(1)), "total": int(m.group(2))} if m else None
+
+
+def _refresh_memory():
+    value = read_memory()
+    with MEMORY_LOCK:
+        MEMORY.update(at=time.time(), value=value, inflight=False)
+
+
+def memory_figure():
+    """The last memory reading, at once. One older than `MEMORY_TTL_SECONDS` is read again in
+    a thread, so a state read never waits on job-run; None until the first reading arrives
+    and whenever the last one failed."""
+    with MEMORY_LOCK:
+        value = MEMORY["value"]
+        if time.time() - MEMORY["at"] > MEMORY_TTL_SECONDS and not MEMORY["inflight"]:
+            MEMORY["inflight"] = True
+            threading.Thread(target=_refresh_memory, daemon=True).start()
+    return value
+
+
+SLUGS = {}
+REMOTE = re.compile(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$")
+
+
+def github_slug(path):
+    """`owner/name` of the repo at `path` from its origin remote, read once; None when it has
+    no GitHub origin."""
+    if path not in SLUGS:
+        try:
+            out = subprocess.run(
+                ["git", "-C", path, "remote", "get-url", "origin"],
+                capture_output=True,
+                text=True,
+                timeout=10,
+            ).stdout.strip()
+        except (OSError, subprocess.TimeoutExpired):
+            return None  # not remembered: the next read tries again
+        m = REMOTE.search(out)
+        SLUGS[path] = m.group(1) if m else None
+    return SLUGS[path]
