@@ -182,7 +182,7 @@ export function tabLink(row) {
   return `<a href="#" data-focus="${escapeHtml(row.path)}">${escapeHtml(row.name)}</a>`;
 }
 
-const COLUMNS = 8;
+export const COLUMNS = 8;
 
 const pill = (v) => `<span class="pill ${escapeHtml(v.status)}">${escapeHtml(v.status)}</span>`;
 
@@ -199,8 +199,9 @@ function miniSteps(v) {
   return `<span class="steps${v.status === "stalled" ? " stalled" : ""}">${STRIP.map((_, i) => `<i${i < index ? ' class="on"' : i === index ? ' class="now"' : ""}></i>`).join("")}</span>`;
 }
 
-// The table's three groups: live (running, stalled, queued, unknown), failed, and the quiet rest.
-export const rowTone = (v) => (v.status === "failed" ? "bad" : v.live ? "live" : "quiet");
+// The table's groups: live (running, stalled, queued, unknown), failed, a repo with a card for Chris
+// (the server ranks it first, so it is never quiet), and the quiet rest.
+export const rowTone = (v) => (v.status === "failed" ? "bad" : v.live ? "live" : v.needs_you ? "need" : "quiet");
 
 // Drain and Triage appear only when the server says they apply.
 function buttons(row, pending) {
@@ -223,11 +224,10 @@ export function renderRow(row, open = false, pending = null) {
   const elapsed = v.started ? `<span data-since="${v.started}">${formatElapsed(Date.now() / 1000 - v.started)}</span>` : "";
   const queued = row.queued ? ` <span class="muted">(${row.queued})</span>` : "";
   const step = v.step ? ` <span class="muted">${escapeHtml(stepLabel(v.step))}</span>` : "";
-  const triageZero = row.triage ? row.triage.total === 0 : false;
   const first =
     `<tr class="row ${rowTone(v)}${open ? " open" : ""}" data-repo="${escapeHtml(row.name)}" data-path="${escapeHtml(row.path)}"><td>${tabLink(row)}</td>` +
     numCell(row.ready, row.slug, "ready") + numCell(row.human, row.slug, "human") +
-    (triageZero ? `<td class="n num0">${triageCell(row.triage)}</td>` : `<td class="n">${issuesLink(row.slug, "triage", triageCell(row.triage))}</td>`) +
+    numCell(row.triage ? row.triage.total : null, row.slug, "triage", triageCell(row.triage)) +
     `<td>${pending ? `<span class="pill pending">${escapeHtml(pending)}</span>` : pill(v) + (v.live ? miniSteps(v) : "")}${queued}${step}</td><td class="flight">${flight}</td><td>${elapsed}</td>` +
     `<td class="n${v.done.length ? "" : " num0"}">${v.done.length}</td></tr>`;
   if (!open) return first;
@@ -241,7 +241,7 @@ export function renderRow(row, open = false, pending = null) {
 
 // The reason as plain text: the `! command`s of `printed`, which the card gives a Copy button, are
 // left out; any other command stays.
-export function bareReason(text, printed = []) {
+function bareReason(text, printed = []) {
   return String(text ?? "").replace(/`(! [^`]+)`/g, (span, command) => (printed.includes(command) ? " " : span)).replace(/\s+/g, " ").trim().replace(/(\s+then)+$/, "").replace(/[:\s]+$/, "");
 }
 
@@ -267,16 +267,16 @@ export const cardKind = (card) => (card.kind === "failed" ? "failed" : card.merg
 export function renderCard(card, nowSeconds = Date.now() / 1000) {
   const kind = cardKind(card);
   const kinds = ["merge", "deploy", "cleanup"].filter((k) => card[k]);
-  const tickets = card.tickets.length ? ` <span class="dim">(${refs(card.tickets, card.repo)})</span>` : "";
-  const what = card.kind === "failed" ? ' <span class="dim">failed drain</span>' : "";
+  const tickets = card.tickets.length ? ` <span class="muted">(${refs(card.tickets, card.repo)})</span>` : "";
+  const what = card.kind === "failed" ? ' <span class="muted">failed drain</span>' : "";
   const age = card.at ? formatElapsed(nowSeconds - card.at) : "";
   const printed = kinds.map((k) => card[k]);
   const pr = card.pr ? `<a class="pr button" href="${escapeHtml(card.pr.url)}">PR #${card.pr.number}</a>` : "";
   const copies = kinds.map((k) => `<button class="copy${k === "merge" ? " primary" : ""}" data-copy="${k}" data-line="${escapeHtml(card[k])}" title="Copy the ${k} line">Copy ${k}</button>`).join("");
   const files = card.links.map(link).join(" ");
-  const dismiss = card.key ? `<button class="dismiss x" data-dismiss="${escapeHtml(card.key)}">Dismiss</button>` : "";
+  const dismiss = card.key ? `<button class="dismiss" data-dismiss="${escapeHtml(card.key)}">Dismiss</button>` : "";
   return (
-    `<div class="card item ${kind}" data-kind="${escapeHtml(card.kind)}"><i class="sev"></i>` +
+    `<div class="card ${kind}" data-kind="${escapeHtml(card.kind)}"><i class="sev"></i>` +
     `<div class="repo"><strong>${escapeHtml(card.repo_name)}</strong>${what}${tickets}</div>` +
     `<div class="reason" title="${escapeHtml(bareReason(card.reason, printed))}">${linkifyReason(card.reason, printed)}</div>` +
     `<span class="age">${age}</span>` +

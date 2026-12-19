@@ -158,7 +158,7 @@ test("a card's kind is a class: handed, merge for a card with a merge line, fail
   assert.equal(cardKind(card), "merge");
   assert.equal(cardKind({ ...card, kind: "failed", merge: null }), "failed");
   for (const [c, want] of [[{ ...card, merge: null }, "handed"], [card, "merge"], [{ ...card, kind: "failed" }, "failed"]]) {
-    assert.match(renderCard(c), new RegExp(`<div class="card item ${want}"`));
+    assert.match(renderCard(c), new RegExp(`<div class="card ${want}"`));
   }
 });
 
@@ -192,13 +192,23 @@ test("a row's tone is a class: live, bad for failed, quiet; a live row draws a s
   assert.match(html, /<span class="steps"><i class="on"><\/i><i class="on"><\/i><i class="on"><\/i><i class="now"><\/i><i><\/i><i><\/i><\/span>/);
   assert.doesNotMatch(renderRow(running({ step: null })), /class="steps/);
 });
+test("a command in a reason that the card gives no Copy button stays in the reason", () => {
+  const html = renderCard({ ...card, reason: "gate failed, run `! bash ~/x/check.sh --retry` then `! gh pr merge 9`" });
+  assert.match(html, /gate failed, run `! bash ~\/x\/check\.sh --retry`<\/div>/);
+  assert.doesNotMatch(html, /gh pr merge 9`/, "the merge line is a Copy button, not text");
+});
+
+test("a repo with a card for Chris is never quiet", () => {
+  assert.match(renderRow({ ...row("a", 1), view: view("finished", { needs_you: true }) }), /class="row need"/);
+});
+
 test("a done line escapes its title", () => {
   const html = renderRow({ ...row("a", 1), view: view("finished", { done: [{ ...bundle(5), title: "<img src=x>" }] }) }, true);
   assert.match(html, /&lt;img src=x&gt;/);
   assert.doesNotMatch(html, /<img/);
 });
 
-test("a card with no PR leaves the PR part out but keeps its lines and file links", () => {
+test("a card with no PR leaves the PR part out but keeps its file links", () => {
   const html = renderCard({ ...card, pr: null, at: 1000, reason: "done with no PR" }, 1060);
   assert.match(html, /<div class="reason" title="done with no PR">done with no PR<\/div><span class="age">1m<\/span>/);
   assert.doesNotMatch(html, /PR #|class="pr/);
@@ -221,5 +231,5 @@ test("a running drain with no step line yet shows its sentence and no strip", ()
 });
 
 test("a card with a key carries a Dismiss button for that key, escaped", () => {
-  assert.match(renderCard({ ...card, key: 'j|1"x' }), /<button class="dismiss x" data-dismiss="j\|1&quot;x">Dismiss<\/button>/);
+  assert.match(renderCard({ ...card, key: 'j|1"x' }), /<button class="dismiss" data-dismiss="j\|1&quot;x">Dismiss<\/button>/);
 });

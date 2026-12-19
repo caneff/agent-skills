@@ -1,11 +1,12 @@
 // The drain board's page: `mount`, the thin DOM wiring over render.mjs's pure functions.
-import { countsAgeNote, drainAllMessage, formatElapsed, nextSort, renderCard, renderIdle, renderMemory, renderQueue, renderRow, rowTone, renderSummary, renderTicket, sortRows, stable, tableRows, tabTitle } from "./render.mjs";
+import { COLUMNS, countsAgeNote, drainAllMessage, formatElapsed, nextSort, renderCard, renderIdle, renderMemory, renderQueue, renderRow, rowTone, renderSummary, renderTicket, sortRows, stable, tableRows, tabTitle } from "./render.mjs";
 
 const RETRY_MS = 3000;
 // A press the server accepted but whose drain never shows in the state is given up after this.
 const PENDING_MS = 20000;
 
-// `fetchFn` reads a hovercard's ticket. `writeClipboard` is what a Copy button calls. `EventSourceCtor` is the browser's EventSource, which a test
+// `fetchFn` reads a hovercard's ticket. `writeClipboard` is what a Copy button calls.
+// `EventSourceCtor` is the browser's EventSource, which a test
 // stubs: a stream the browser gave up on (readyState CLOSED) is reopened after `RETRY_MS`; one it
 // is still retrying is left alone.
 export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, writeClipboard = (text) => globalThis.navigator.clipboard.writeText(text), setTimer = setTimeout, setTick = (f) => setInterval(f, 1000).unref?.() } = {}) {
@@ -69,7 +70,7 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
     while (tail > 0 && rowTone(rows[tail - 1].view) === "quiet") tail--;
     if (tail > 0 && tail < rows.length) {
       const sep = doc.createElement("tbody");
-      sep.innerHTML = '<tr class="sep"><td colspan="8">quiet</td></tr>';
+      sep.innerHTML = `<tr class="sep"><td colspan="${COLUMNS}">quiet</td></tr>`;
       tbody.insertBefore(sep.firstElementChild, group(rows[tail].path)[0]);
     }
     flashing = new Set();
@@ -228,7 +229,7 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
         await writeClipboard(copy.dataset.line);
         say(`copied the ${copy.dataset.copy} line`);
       } catch {
-        say("could not copy: the browser refused the clipboard");
+        say("could not copy to the clipboard");
       }
       return;
     }
