@@ -78,7 +78,12 @@ def test_a_newer_run_has_a_new_key():
     newer = job(
         "drain-a",
         "/r/a",
-        [("2026-12-19T11:00:00Z", "bundle ended: #5  handed to Chris: done with no PR")],
+        [
+            (
+                "2026-12-19T11:00:00Z",
+                "bundle ended: #5  handed to Chris: done with no PR",
+            )
+        ],
         exit={"rc": "0", "ended": "2026-12-19T11:00:00Z"},
     )
     (fresh,) = cards(counts([5]), dismissed={old["key"]}, jobs=[newer])
@@ -127,9 +132,12 @@ def test_dismiss_hides_one_card_and_survives_a_board_restart(world, get):
     assert get()["rows"][0]["view"]["needs_you"] is False
     restarted = board_server.make_server(port=0)
     try:
-        assert board_server.snapshot_state(
-            restarted.counts, restarted.triage, restarted.tickets
-        )["needs_you"] == []
+        assert (
+            board_server.snapshot_state(
+                restarted.counts, restarted.triage, restarted.tickets
+            )["needs_you"]
+            == []
+        )
     finally:
         restarted.counts.close()
 
@@ -175,7 +183,6 @@ def test_the_events_stream_updates_when_a_card_is_dismissed(world, get):
     events.close()
 
 
-
 def test_a_kept_answer_after_a_failed_read_no_longer_lists_open_tickets(
     world, monkeypatch
 ):
@@ -185,7 +192,9 @@ def test_a_kept_answer_after_a_failed_read_no_longer_lists_open_tickets(
     try:
         cache._refresh("/r/a")
         assert cache.data["/r/a"][1]["open"] == [5]
-        cache._refresh("/r/a")  # gh failed: the last answer stays, its open list does not
+        cache._refresh(
+            "/r/a"
+        )  # gh failed: the last answer stays, its open list does not
         kept = cache.data["/r/a"][1]
         assert kept["open"] is None and kept["ready"] == 0
         assert len(cards(kept)) == 1
@@ -195,9 +204,7 @@ def test_a_kept_answer_after_a_failed_read_no_longer_lists_open_tickets(
 
 def test_a_saved_counts_file_never_serves_its_open_list(tmp_path):
     path = tmp_path / "counts.json"
-    path.write_text(
-        json.dumps({"/r/a": {"at": 1_700_000_000, "counts": counts([5])}})
-    )
+    path.write_text(json.dumps({"/r/a": {"at": 1_700_000_000, "counts": counts([5])}}))
     assert board_sources.load_counts(path)["/r/a"][1]["open"] is None
 
 
@@ -229,3 +236,39 @@ def test_clear_all_dismisses_only_the_keys_the_page_drew(world, get):
     assert len(get()["needs_you"]) == 1
     post(get, "x", path="/api/dismiss-all", body={"keys": [card["key"]]})
     assert get()["needs_you"] == []
+
+
+def test_a_handed_bundle_and_a_failed_drain_each_make_a_needs_you_card(
+    world, get, tmp_path
+):
+    log = tmp_path / "drainlogs" / "implement-5-seam-red-1.log"  # where drain keeps it
+    log.parent.mkdir()
+    log.write_text("red")
+    world.issues("alpha", [{"number": 5, "labels": []}])  # #5 is still open
+    reason = (
+        f"seam failed: log kept at {log}. Nothing failed, the merge is yours: "
+        "`! gh pr merge 9 --repo caneff/alpha --squash --match-head-commit abc` then "
+        "`! cd /r && git pull --ff-only && python3 ~/.agents/skills/implement/selector_check.py "
+        "deploy --root . --before abc` then "
+        "`! cd /r && merge-cleanup --repo /r implement-5`"
+    )
+    world.drain(
+        "drain-alpha",
+        world.repos["alpha"],
+        [
+            (stamp(0.2), f"bundle ended: #5  handed to Chris: {reason}"),
+            (stamp(0.1), "stopped: 3 failures in a row"),
+        ],
+        exit_info={"rc": "1", "cause": "exit", "ended": stamp(0.1)},
+    )
+    cards = get()["needs_you"]
+    handed = next(c for c in cards if c["kind"] == "handed")
+    assert handed["tickets"] == [5] and handed["repo_name"] == "alpha"
+    assert handed["merge"].startswith("! gh pr merge 9")
+    assert "selector_check.py deploy" in handed["deploy"]
+    assert "merge-cleanup" in handed["cleanup"]
+    assert handed["links"] == [str(log)]
+    assert get(f"/api/file?path={handed['links'][0]}") == b"red"
+    failed = next(c for c in cards if c["kind"] == "failed")
+    assert failed["reason"] == "stopped: 3 failures in a row"
+    assert failed["merge"] == handed["merge"]

@@ -270,7 +270,10 @@ def _is_counts(value):
     triage = value.get("triage") if isinstance(value, dict) else None
     opened = value.get("open") if isinstance(value, dict) else None
     return (
-        (opened is None or (isinstance(opened, list) and all(type(n) is int for n in opened)))
+        (
+            opened is None
+            or (isinstance(opened, list) and all(type(n) is int for n in opened))
+        )
         and isinstance(triage, dict)
         and all(type(value.get(k)) is int for k in ("ready", "human"))
         and all(

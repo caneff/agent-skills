@@ -52,7 +52,13 @@ NO_BODY = object()  # a post with no body of its own sends the repo form
 
 
 def post(
-    get, repo, token="from-page", origin="same", headers=None, path="/api/drain", body=NO_BODY
+    get,
+    repo,
+    token="from-page",
+    origin="same",
+    headers=None,
+    path="/api/drain",
+    body=NO_BODY,
 ):
     port = get.port
     if token == "from-page":
