@@ -6,47 +6,70 @@
 <meta name="board-token" content="__BOARD_TOKEN__">
 <style>
   :root { color-scheme: dark; }
-  body { font: 14px system-ui, sans-serif; margin: 1.5rem; background: #14171a; color: #e6e8ea; }
+  body { font: 14px system-ui, sans-serif; margin: .8rem 1.2rem; background: #14171a; color: #e6e8ea; }
   a { color: #7ab7ff; }
   button { background: #262b31; color: #e6e8ea; border: 1px solid #4a525a; padding: .15rem .6rem; }
   button:disabled { background: #1b1f23; color: #6b737a; border-color: #2f353b; }
-  h2 { font-size: 1rem; margin: 1.2rem 0 .4rem; }
+  h1 { font-size: 1.3rem; margin: 0 0 .2rem; }
+  h2 { font-size: 1rem; margin: .6rem 0 .2rem; }
+  p { margin: .2rem 0; }
+  #summary { margin: .2rem 0 .4rem; }
+  #summary a.on { font-weight: 700; text-decoration: underline; }
+  #toolbar { margin: .3rem 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* One line, there when empty: a message that comes or goes must not move the table. */
+  #notes { height: 1.4em; line-height: 1.4em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #idle-footer { margin: .5rem 0; }
+  .done { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60rem; }
   table { border-collapse: collapse; width: 100%; }
-  th, td { text-align: left; padding: .3rem .6rem; border-bottom: 1px solid #2f353b; vertical-align: top; }
+  th, td { text-align: left; padding: .15rem .6rem; border-bottom: 1px solid #2f353b; vertical-align: top; }
   th[data-sort] { cursor: pointer; user-select: none; }
-  .card { border: 1px solid #c9a227; background: #3a3210; padding: .5rem .8rem; margin: .4rem 0; }
+  .card { border: 1px solid #c9a227; background: #3a3210; padding: .25rem .6rem; margin: .25rem 0; }
   .card code { display: block; margin: .15rem 0; white-space: pre-wrap; word-break: break-all; }
   .failed { border-color: #e5534b; background: #3d1714; }
-  .running { color: #3fd68f; font-weight: 600; }
-  .strip { display: flex; gap: 2px; margin-top: .25rem; }
+  .pill { padding: 0 .5rem; border-radius: .6rem; font-size: .8rem; font-weight: 600; color: #14171a; background: #8b949c; }
+  .pill.running { background: #3fd68f; }
+  .pill.stalled { background: #e8c547; }
+  .pill.failed { background: #ff7b72; }
+  .pill.queued { background: #8b949c; }
+  .pill.finished { background: #4a525a; color: #c5cacf; }
+  .pill.idle { background: #2f353b; color: #9aa3ab; }
+  .pill.unknown { background: #b07cf0; }
+  tr.row { cursor: pointer; white-space: nowrap; }
+  tr.row td.flight { max-width: 28rem; overflow: hidden; text-overflow: ellipsis; }
+  tr.detail td { padding-left: 2rem; background: #1a1e22; }
+  .strip { display: flex; flex-wrap: nowrap; gap: 2px; margin-top: .25rem; white-space: nowrap; }
   .step { padding: 0 .4rem; font-size: .75rem; background: #262b31; color: #8b949c; }
   .step.lit { background: #1f9d6b; color: #fff; }
   .stalled .step.lit { background: #c9a227; color: #14171a; }
-  .stalled + .why { color: #e8c547; font-weight: 600; }
+  .why.stalled { color: #e8c547; font-weight: 600; }
   .why { font-size: .8rem; }
   .ticket { text-decoration: underline dotted; cursor: help; }
   #hovercard { position: fixed; max-width: 28rem; background: #1d2126; color: #e6e8ea; border: 1px solid #5a636b; padding: .5rem .8rem; box-shadow: 0 2px 8px #0008; z-index: 9; }
   #hovercard .error { color: #ff7b72; }
+  #repos tr.saved-counts td:nth-child(2), #repos tr.saved-counts td:nth-child(3), #repos tr.saved-counts td:nth-child(4) { color: #6b737a; }
+  .pill.pending { background: #4a7fb5; color: #fff; }
+  tr.flash td { animation: flash 1.2s ease-out 1; }
+  @keyframes flash { from { background: #3b4a2a; } to { background: transparent; } }
   .muted { color: #9aa3ab; }
 </style>
 </head>
 <body>
 <h1>Drain board</h1>
+<p id="summary"></p>
+<p id="toolbar"><button id="drain-all">Drain all</button> <button id="triage-all">Triage all</button> <button id="triage-next" hidden>Next triage</button> <span id="triage-queue" class="muted"></span></p>
+<p id="notes" class="muted"><span id="counts-age" hidden></span> <span id="action-message"></span></p>
 <section id="needs-you"></section>
-<h2>Repos</h2>
-<p id="action-message" class="muted"></p>
-<p><button id="triage-all">Triage all</button> <button id="triage-next">Next</button> <span id="triage-queue" class="muted"></span></p>
-<button id="drain-all">Drain all</button>
-<label><input type="checkbox" id="hide-quiet"> Hide quiet repos</label>
 <table id="repos">
   <thead><tr>
-    <th data-sort="name">Repo</th><th data-sort="ready">Ready</th><th data-sort="human">For you</th>
-    <th data-sort="triage">Triage</th><th data-sort="drain">Drain</th>
-    <th data-sort="bundle">In flight</th><th data-sort="done">Done this drain</th><th></th>
+    <th data-sort="name">Repo</th><th data-sort="ready" title="Ready: ready-for-agent, unblocked and unclaimed; a drain can build these">Ready</th><th data-sort="human" title="For you: ready-for-human, yours to build or check">For you</th>
+    <th data-sort="triage" title="Triage: unlabeled, needs-triage or needs-info; yours to sort">Triage</th><th data-sort="drain">Status</th>
+    <th data-sort="bundle">In flight</th><th>Elapsed</th><th data-sort="done">Done</th>
   </tr></thead>
   <tbody></tbody>
 </table>
+<div id="idle-footer"></div>
 <div id="hovercard" hidden></div>
+<script id="first-state" type="application/json">__BOARD_STATE__</script>
 <script type="module">
   import { mount } from "/page.mjs";
   mount(document, fetch);

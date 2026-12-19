@@ -20,6 +20,7 @@ from urllib.parse import parse_qs
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import board_actions
+import board_merges
 import board_queue
 import board_sources
 import board_state
@@ -29,21 +30,59 @@ HERE = Path(__file__).resolve().parent
 PAGES = {
     "/": ("page.html", "text/html; charset=utf-8"),
     "/page.mjs": ("page.mjs", "text/javascript"),
+    "/render.mjs": ("render.mjs", "text/javascript"),
 }
 
 
-def snapshot_state(cache, triage=None):
+def shown_tickets(state):
+    """The `(repo path, number)` of every ticket the page shows: in flight, done, and on a
+    Needs-you card, for the repos on the Active list (the only ones a hovercard answers)."""
+    listed = {r["path"] for r in state["rows"] if r["listed"]}
+    shown = set()
+    for r in state["rows"]:
+        v = r["view"]
+        if r["listed"]:
+            shown.update(
+                (r["path"], n)
+                for n in [
+                    *((v["bundle"] or {}).get("tickets") or []),
+                    *(n for b in v["done"] for n in b["tickets"]),
+                ]
+            )
+    for c in state["needs_you"]:
+        if c["repo"] in listed:
+            shown.update((c["repo"], n) for n in c["tickets"])
+    return shown
+
+
+def snapshot_state(cache, triage, tickets):
+    """The page's state now: `board_state.build` over the sources, plus each row's GitHub
+    name, the Triage all queue, and the tickets it shows sent to be prefetched."""
     repos = board_sources.active_repos()
     jobs = board_sources.drain_jobs()
     paths = {p for _, p in repos} | {j["repo"] for j in jobs if j["repo"]}
     counts = {p: cache.get(p) for p in sorted(paths)}
-    state = board_state.build(repos, jobs, counts, time.time(), board_queue.peek())
-    if triage:
-        state["triage_queue"] = triage.view()
+    now = time.time()
+    state = board_state.build(
+        repos,
+        jobs,
+        counts,
+        now,
+        board_queue.peek(),
+        board_sources.memory_figure(),
+        board_merges.remember(jobs, now),
+    )
+    for r in state["rows"]:
+        r["slug"] = board_sources.github_slug(r["path"])
+        # An epoch while the row still shows a saved count, else None.
+        r["counts_saved_at"] = cache.saved_at(r["path"])
+    state["triage_queue"] = triage.view()
+    tickets.prefetch(shown_tickets(state))
     return state
 
 
-TICK_SECONDS = 1.0
+# A new progress line reaches an open page inside 1 s (spec story 16).
+TICK_SECONDS = 0.25
 COUNTS_EVERY_SECONDS = 15.0
 
 
@@ -62,25 +101,33 @@ def drain_files_signature():
     return sig
 
 
-def event_stream(cache, write, tick, counts_every, triage=None):
-    """Call `write(text)` with one `data:` event on entry, then one each time the drain files
-    change (checked every `tick` seconds) or, every `counts_every` seconds, the state itself
+def watched(triage):
+    """What an open page is updated for at once: a drain's files, the Triage all queue, and
+    the memory figure arriving after a page opened without a current one."""
+    unread = board_sources.memory_figure() is None
+    return drain_files_signature(), triage.version, unread
+
+
+def event_stream(cache, write, tick, counts_every, triage, tickets, stopped):
+    """Call `write(text)` with one `data:` event on entry, then one each time `watched`
+    changes (checked every `tick` seconds) or, every `counts_every` seconds, the state itself
     has changed (the ticket counts). An unchanged state sends nothing. Ends when `write`
-    raises (the client dropped)."""
-    sig = (drain_files_signature(), triage and triage.version)
-    last = json.dumps(snapshot_state(cache, triage))
+    raises (the client dropped) or `stopped` (an Event) is set (the server shut down)."""
+    sig = watched(triage)
+    last = json.dumps(snapshot_state(cache, triage, tickets))
     write(f"data: {last}\n\n")
     next_counts = time.monotonic() + counts_every
     while True:
-        time.sleep(tick)
+        if stopped.wait(tick):
+            return
         now = time.monotonic()
-        new_sig = (drain_files_signature(), triage and triage.version)
+        new_sig = watched(triage)
         if new_sig == sig and now < next_counts:
             continue
         if now >= next_counts:
             next_counts = now + counts_every
         sig = new_sig
-        body = json.dumps(snapshot_state(cache, triage))
+        body = json.dumps(snapshot_state(cache, triage, tickets))
         if body != last:
             last = body
             write(f"data: {body}\n\n")
@@ -99,11 +146,9 @@ def readable(raw):
 
 
 def known_repo(path):
-    """Whether `path` is a repo the board lists or has seen a drain for; a hovercard
-    runs `gh` only there."""
-    return path in {p for _, p in board_sources.active_repos()} | {
-        j["repo"] for j in board_sources.drain_jobs()
-    }
+    """Whether `path` is a repo on the Active list; a hovercard runs `gh` only there.
+    Drain jobs are not listed for this: it costs a status read per drain."""
+    return path in {p for _, p in board_sources.active_repos()}
 
 
 def ticket_answer(query, tickets):
@@ -143,11 +188,17 @@ def make_handler(cache, tickets):
                 body = (HERE / name).read_bytes()
                 if name == "page.html":
                     body = body.replace(b"__BOARD_TOKEN__", self.server.token.encode())
+                    first = json.dumps(
+                        snapshot_state(cache, self.server.triage, tickets)
+                    )
+                    body = body.replace(
+                        b"__BOARD_STATE__", first.replace("<", "\\u003c").encode()
+                    )
                 return self.send(200, body, kind)
             if route == "/api/state":
                 return self.send(
                     200,
-                    json.dumps(snapshot_state(cache, self.server.triage)),
+                    json.dumps(snapshot_state(cache, self.server.triage, tickets)),
                     "application/json",
                 )
             if route == "/api/events":
@@ -167,6 +218,8 @@ def make_handler(cache, tickets):
                         self.server.tick,
                         self.server.counts_every,
                         self.server.triage,
+                        tickets,
+                        self.server.stopped,
                     )
                 return self.close_connection
             if route == "/api/ticket":
@@ -197,7 +250,7 @@ def make_handler(cache, tickets):
             code, text = board_actions.handle(
                 self.path,
                 self.rfile.read(length),
-                lambda: snapshot_state(cache),
+                lambda: snapshot_state(cache, self.server.triage, tickets),
                 self.server.triage,
             )
             return self.send(code, text, "text/plain; charset=utf-8")
@@ -216,10 +269,11 @@ def make_server(
 ):
     port = int(os.environ.get("DRAIN_BOARD_PORT", 4790)) if port is None else port
     cache = board_sources.CountsCache()
-    server = ThreadingHTTPServer(
-        ("127.0.0.1", port), make_handler(cache, board_sources.TicketCache())
-    )
+    tickets = board_sources.TicketCache()
+    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(cache, tickets))
+    server.stopped = threading.Event()  # set at shutdown: streams and prefetch end
     server.tick, server.counts_every = tick, counts_every
+    server.tickets, server.counts = tickets, cache
     server.triage = board_triage.TriageQueue(cache, triage_poll)
     server.token = secrets.token_urlsafe(24)  # put into the page; a POST must echo it
     keep_queue_moving(server)
@@ -260,14 +314,31 @@ def keep_queue_moving(server):
 
     def stop():
         stopped.set()
+        server.stopped.set()
+        server.tickets.close()
+        server.counts.close()
         shutdown()
 
     server.shutdown = stop
     threading.Thread(target=loop, daemon=True).start()
 
 
+def warm(server):
+    """Read the state once in the background, so the first page after a start finds the job
+    statuses and GitHub names already read. A failure here is the page's own to show."""
+
+    def read():
+        with contextlib.suppress(Exception):
+            snapshot_state(server.counts, server.triage, server.tickets)
+
+    thread = threading.Thread(target=read, daemon=True)
+    thread.start()
+    return thread
+
+
 if __name__ == "__main__":
     server = make_server()
+    warm(server)
     print(
         f"drain board listening on http://127.0.0.1:{server.server_address[1]}/",
         flush=True,

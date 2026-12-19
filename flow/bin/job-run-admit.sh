@@ -155,6 +155,28 @@ admit_measure() {
   done
 }
 
+# MemTotal in kB, or a failure when it cannot be read.
+mem_total_kb() {
+  local kb
+  kb=$(awk '$1 == "MemTotal:" { print $2 }' "${JOB_RUN_MEMINFO:-/proc/meminfo}" 2>/dev/null)
+  case "$kb" in ''|*[!0-9]*) return 1 ;; esac
+  echo "$kb"
+}
+
+# What --memory-status prints, read-only: the figures admission compares, in MiB.
+# used is the total less what a new launch could still claim (free less reserved),
+# so it counts memory held by running jobs and by what live runs may still grow into.
+memory_status() { # memory_status <argc>
+  local free reserved held total claim
+  [ "$1" = 1 ] || die "--memory-status takes nothing else"
+  admit_measure
+  total=$(mem_total_kb) || die "cannot read MemTotal from ${JOB_RUN_MEMINFO:-/proc/meminfo}"
+  total=$((total * 1024))
+  claim=$((free - reserved))
+  [ "$claim" -lt 0 ] && claim=0
+  printf 'used=%sM total=%sM claimable=%sM\n' $(((total - claim) >> 20)) $((total >> 20)) $((claim >> 20))
+}
+
 admit_fits() { [ $((cap + reserved)) -le "$free" ]; }
 
 admit_refusal() {

@@ -1,82 +1,20 @@
-// The drain board's page: page.mjs's pure functions, and jsdom over the real page.html
-// with a stub fetch.
+// The drain board's page: jsdom over the real page.html with a stub fetch and EventSource.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
-import { JSDOM } from "jsdom";
-import { drainAllMessage, isQuiet, mount, nextSort, renderCard, renderRow, renderStrip, renderTicket, sortRows, tabTitle, visibleRows } from "./page.mjs";
-
-const drain = (done, label = "finished") => ({ job: "j", state: "finished", label, bundle: null, done, last_ran_days: 1 });
-const row = (name, ready, done = []) => ({
-  name, path: `/r/${name}`, listed: true, ready, human: 0,
-  triage: { unlabeled: 1, "needs-triage": 0, "needs-info": 0, total: 1 }, drain: drain(done),
-});
-const card = { kind: "handed", job: "drain-a", repo: "/r/a", repo_name: "a", tickets: [5], reason: "r <b>", merge: "! gh pr merge 9", deploy: "! deploy x", cleanup: null, links: ["/h/seam.log"] };
-
-test("sorting by Ready goes by number, either direction, with unread counts last", () => {
-  const rows = [row("a", 2), row("b", 10), row("c", null)];
-  assert.deepEqual(sortRows(rows, "ready", "asc").map((r) => r.name), ["c", "a", "b"]);
-  assert.deepEqual(sortRows(rows, "ready", "desc").map((r) => r.name), ["b", "a", "c"]);
-});
-
-test("sorting by Done goes by count, not by text", () => {
-  const rows = [row("a", 0, [1, 2, 3]), row("b", 0, [10]), row("c", 0, [])];
-  assert.deepEqual(sortRows(rows, "done", "desc").map((r) => r.name), ["a", "b", "c"]);
-});
-
-test("the tab title carries the Needs-you count", () => {
-  assert.equal(tabTitle({ needs_you: [card, card] }), "(2) drain board");
-  assert.equal(tabTitle({ needs_you: [] }), "drain board");
-});
-
-test("a card shows its lines and file links, and escapes the reason", () => {
-  const html = renderCard(card);
-  assert.match(html, /gh pr merge 9/);
-  assert.match(html, /! deploy x/);
-  assert.match(html, /href="\/api\/file\?path=%2Fh%2Fseam\.log"/);
-  assert.match(html, /r &lt;b&gt;/);
-});
-
-test("a URL in a card's reason is one link to the whole URL", () => {
-  const html = renderCard({ ...card, reason: "see https://github.com/caneff/a/pull/9 now" });
-  const hrefs = [...html.matchAll(/<a href="([^"]*)"/g)].map((m) => m[1]).filter((h) => !h.startsWith("/api/file"));
-  assert.deepEqual(hrefs, ["https://github.com/caneff/a/pull/9"]);
-  assert.doesNotMatch(html, />\/\/github\.com</);
-});
-
-test("punctuation after a URL in a reason is not part of its link", () => {
-  const html = renderCard({ ...card, reason: "see https://github.com/caneff/a/pull/9." });
-  assert.match(html, /<a href="https:\/\/github\.com\/caneff\/a\/pull\/9">[^<]*<\/a>\./);
-});
+import { mount } from "./page.mjs";
+import { countsAgeNote, renderRow } from "./render.mjs";
+import { EMPTY_SUMMARY, StubSource, bundle, card, noFetch, open, order, page, row, running, start, streams, tick, view } from "./fixtures.mjs";
 
 test("a row without counts yet shows an ellipsis, not zero", () => {
   assert.match(renderRow({ ...row("a", null), human: null, triage: null }), /<td>…<\/td><td>…<\/td><td>…<\/td>/);
 });
-
-const page = () => new JSDOM(readFileSync(new URL("./page.html", import.meta.url), "utf8"), { url: "http://127.0.0.1:4790/" });
-// A stub EventSource: `emit(state)` delivers an event, `drop()` is the browser giving up.
-const streams = [];
-class StubSource {
-  constructor(url) { this.url = url; this.readyState = 1; streams.push(this); }
-  close() { this.readyState = 2; }
-  emit(state) { this.onmessage({ data: JSON.stringify(state) }); }
-  drop() { this.readyState = 2; this.onerror(); }
-}
-const noFetch = async () => ({ json: async () => ({}) });
-// Mount over a stub fetch (tickets) and a stub EventSource, then deliver `state` as the first event.
-const start = (doc, state, tickets = {}, options = {}) => {
-  const fetchFn = async (url) => ({ json: async () => tickets[new URL(url, "http://x").searchParams.get("number")] ?? { error: "gh could not read it" } });
-  const mounted = mount(doc, fetchFn, { EventSourceCtor: StubSource, setTimer: () => {}, ...options });
-  mounted.source.emit(state);
-  return mounted;
-};
 
 test("mounted over page.html, an event renders rows, cards and the title, and a header click re-sorts", () => {
   streams.length = 0;
   const doc = page().window.document;
   mount(doc, noFetch, { EventSourceCtor: StubSource, setTimer: () => {} });
   assert.equal(streams[0].url, "/api/events");
-  streams[0].emit({ rows: [row("a", 1), row("b", 5)], needs_you: [card] });
+  streams[0].emit({ summary: EMPTY_SUMMARY, rows: [row("a", 1), row("b", 5)], needs_you: [card] });
   assert.equal(doc.title, "(1) drain board");
   assert.equal(doc.querySelectorAll("#repos tbody tr").length, 2);
   assert.equal(doc.querySelectorAll("#needs-you .card").length, 1);
@@ -92,8 +30,8 @@ test("a later event re-renders the newer state", () => {
   streams.length = 0;
   const doc = page().window.document;
   mount(doc, noFetch, { EventSourceCtor: StubSource, setTimer: () => {} });
-  streams[0].emit({ rows: [row("a", 1)], needs_you: [] });
-  streams[0].emit({ rows: [row("a", 1), row("z", 0)], needs_you: [] });
+  streams[0].emit({ summary: EMPTY_SUMMARY, rows: [row("a", 1)], needs_you: [] });
+  streams[0].emit({ summary: EMPTY_SUMMARY, rows: [row("a", 1), row("z", 0)], needs_you: [] });
   assert.equal(doc.querySelectorAll("#repos tbody tr").length, 2);
 });
 
@@ -109,56 +47,45 @@ test("a dropped stream reconnects, and one the browser is still retrying is left
   assert.equal(timers.length, 1);
   timers[0]();
   assert.equal(streams.length, 2);
-  streams[1].emit({ rows: [row("a", 1)], needs_you: [] });
+  streams[1].emit({ summary: EMPTY_SUMMARY, rows: [row("a", 1)], needs_you: [] });
   assert.equal(doc.querySelectorAll("#repos tbody tr").length, 1);
 });
 
-const waiting = (step, stalled = false) => ({ step, sentence: `Waiting on <${step}>`, until: null, stalled });
-const running = (wait) => ({ ...row("a", 1), drain: { ...drain([], "running"), state: "running", wait } });
 
-test("the strip lights the step the drain is on and shows the sentence under it", () => {
-  const html = renderRow(running(waiting("seam")));
-  assert.match(html, /<span class="step lit">seam<\/span>/);
-  assert.equal((html.match(/class="step lit"/g) || []).length, 1);
-  assert.match(html, /<div class="why">Waiting on &lt;seam&gt;<\/div>/);
-  assert.doesNotMatch(html, /stalled/);
+test("a click expands a row and a second click collapses it, with no request", () => {
+  const doc = page().window.document;
+  mount(doc, () => assert.fail("no fetch"), { EventSourceCtor: StubSource, setTimer: () => {}, setTick: () => {} }).source.emit({ summary: EMPTY_SUMMARY, rows: [running({ step: "seam", why: "w" })], needs_you: [] });
+  assert.equal(doc.querySelectorAll("tr.detail").length, 0);
+  open(doc, "/r/a");
+  assert.equal(doc.querySelectorAll("tr.detail").length, 1);
+  open(doc, "/r/a");
+  assert.equal(doc.querySelectorAll("tr.detail").length, 0);
 });
 
-test("deploy and cleanup light the merge + deploy step", () => {
-  for (const step of ["merge", "deploy", "cleanup"]) {
-    assert.match(renderStrip(waiting(step)), /<span class="step lit">merge \+ deploy<\/span>/);
-  }
+test("elapsed times tick locally", () => {
+  const doc = page().window.document;
+  let tick;
+  mount(doc, noFetch, { EventSourceCtor: StubSource, setTimer: () => {}, setTick: (f) => (tick = f) }).source.emit({ summary: EMPTY_SUMMARY, rows: [running({ started: Date.now() / 1000 - 125 })], needs_you: [] });
+  doc.querySelector("[data-since]").textContent = "stale";
+  tick();
+  assert.equal(doc.querySelector("[data-since]").textContent, "2m");
 });
 
-test("a stalled wait turns the strip amber and a drain with no wait shows no strip", () => {
-  assert.match(renderStrip(waiting("build", true)), /class="strip stalled"/);
-  assert.equal(renderStrip(null), "");
-  assert.doesNotMatch(renderRow(row("a", 1)), /strip/);
-});
-
-test("a wait with no step shows its sentence and no strip", () => {
-  const wait = { step: null, sentence: "Starting: no step line yet.", until: null, stalled: false };
-  const html = renderRow(running(wait));
-  assert.doesNotMatch(html, /class="strip/);
-  assert.match(html, /<div class="why">Starting: no step line yet\.<\/div>/);
-  const raw = renderStrip({ ...wait, sentence: "<b>x</b>" });
-  assert.equal(raw, '<div class="why">&lt;b&gt;x&lt;/b&gt;</div>');
-});
-
-test("the Drain button posts the repo with the page token, and is disabled while that drain is live", async () => {
+test("the Drain button posts the repo with the page token, and is absent while that drain is live", async () => {
   const dom = page();
   const doc = dom.window.document;
   doc.querySelector('meta[name="board-token"]').content = "tok";
-  const live = row("b", 1);
-  live.drain.state = "running";
+  const live = { ...running(), name: "b", path: "/r/b" };
   const posts = [];
   const fetchFn = async (url, init) => {
     posts.push({ headers: init.headers, body: JSON.parse(init.body) });
-    return { text: async () => "job-run: already alive" };
+    return { ok: true, text: async () => "job-run: already alive" };
   };
-  mount(doc, fetchFn, { EventSourceCtor: StubSource, setTimer: () => {} }).source.emit({ rows: [row("a", 1), live], needs_you: [] });
-  assert.equal(doc.querySelector('button[data-drain="/r/a"]').disabled, false);
-  assert.equal(doc.querySelector('button[data-drain="/r/b"]').disabled, true);
+  mount(doc, fetchFn, { EventSourceCtor: StubSource, setTimer: () => {} }).source.emit({ summary: EMPTY_SUMMARY, rows: [row("a", 1), live], needs_you: [] });
+  open(doc, "/r/a");
+  open(doc, "/r/b");
+  assert.equal(doc.querySelector('button[data-drain="/r/b"]'), null);
+  assert.equal(doc.querySelectorAll("button[disabled]").length, 0);
   doc.querySelector('button[data-drain="/r/a"]').click();
   await new Promise((r) => setTimeout(r, 0));
   assert.equal(posts.length, 1);
@@ -167,61 +94,11 @@ test("the Drain button posts the repo with the page token, and is disabled while
   assert.equal(doc.querySelector("#action-message").textContent, "job-run: already alive");
 });
 
-test("the default order is live drains first, then most ready", () => {
-  const live = { ...row("z", 0), drain: { ...drain([]), state: "running" } };
-  const rows = [row("a", 2), row("b", 9), live, row("c", null)];
-  assert.deepEqual(sortRows(rows, null).map((r) => r.name), ["z", "b", "a", "c"]);
-});
-
-test("a header click cycles ascending, descending, default", () => {
-  let s = { key: null, direction: "asc" };
-  s = nextSort(s, "ready");
-  assert.deepEqual(s, { key: "ready", direction: "asc" });
-  s = nextSort(s, "ready");
-  assert.deepEqual(s, { key: "ready", direction: "desc" });
-  assert.deepEqual(nextSort(s, "ready"), { key: null, direction: "asc" });
-  assert.deepEqual(nextSort(s, "done"), { key: "done", direction: "asc" });
-});
-
-test("hide-quiet hides exactly the repos with nothing ready, to triage or recent", () => {
-  const quiet = { ...row("q", 0), triage: { total: 0 }, drain: { ...drain([]), state: "idle" } };
-  const noDrain = { ...quiet, name: "n", drain: null };
-  const recent = { ...quiet, name: "r", drain: drain([]) };
-  const ready = { ...quiet, name: "y", ready: 1 };
-  const triage = { ...quiet, name: "t", triage: { total: 2 } };
-  const unread = { ...quiet, name: "u", ready: null };
-  assert.deepEqual(visibleRows([quiet, noDrain, recent, ready, triage, unread], true).map((r) => r.name), ["r", "y", "t", "u"]);
-  assert.equal(visibleRows([quiet], false).length, 1);
-  assert.equal(isQuiet(noDrain), true);
-});
-
-test("the toggle hides quiet repos and survives a reload through localStorage", async () => {
-  const quiet = { ...row("q", 0), triage: { total: 0 }, drain: null };
-  const state = { rows: [quiet, row("a", 1)], needs_you: [] };
-  const dom = page();
-  const doc = dom.window.document;
-  start(doc, state);
-  const toggle = doc.querySelector("#hide-quiet");
-  toggle.checked = true;
-  toggle.dispatchEvent(new dom.window.Event("change"));
-  assert.equal(doc.querySelectorAll("#repos tbody tr").length, 1);
-  const doc2 = page().window.document;
-  start(doc2, state, {}, { storage: dom.window.localStorage });
-  assert.equal(doc2.querySelector("#hide-quiet").checked, true);
-  assert.equal(doc2.querySelectorAll("#repos tbody tr").length, 1);
-});
-
-test("a ticket's card shows its fields, and a failed lookup shows the error", () => {
-  const html = renderTicket({ number: 7, title: "T <x>", state: "OPEN", labels: ["a", "b"], blocked_by: [3], excerpt: "body", last_comment: { author: "c", excerpt: "late" } });
-  for (const want of ["T &lt;x&gt;", "OPEN", "a, b", "Blocked by #3", "body", "late"]) assert.match(html, new RegExp(want));
-  assert.match(renderTicket({ error: "nope" }), /class="error">nope/);
-});
-
 test("hovering a ticket number fetches and shows it, and an error shows too", async () => {
   const dom = page();
   const doc = dom.window.document;
-  const r = { ...row("a", 1), drain: { ...drain([7, 8]) } };
-  start(doc, { rows: [r], needs_you: [] }, { 7: { number: 7, title: "Seven", state: "OPEN", labels: [], blocked_by: [], excerpt: "e", last_comment: null } });
+  const r = { ...row("a", 1), view: view("running", { bundle: { tickets: [7, 8], title: "t" } }) };
+  start(doc, { summary: EMPTY_SUMMARY, rows: [r], needs_you: [] }, { 7: { number: 7, title: "Seven", state: "OPEN", labels: [], blocked_by: [], excerpt: "e", last_comment: null } });
   const hover = async (n) => {
     const el = doc.querySelector(`.ticket[data-n="${n}"]`);
     el.dispatchEvent(new dom.window.MouseEvent("mouseover", { bubbles: true }));
@@ -240,12 +117,15 @@ test("the Triage button and the repo-tab link post their repo with the page toke
   const posts = [];
   const fetchFn = async (url, init) => {
     posts.push({ url, token: init.headers["X-Board-Token"], body: JSON.parse(init.body) });
-    return { text: async () => "done" };
+    return { ok: true, text: async () => "done" };
   };
-  mount(doc, fetchFn, { EventSourceCtor: StubSource, setTimer: () => {} }).source.emit({ rows: [row("a", 1)], needs_you: [] });
+  mount(doc, fetchFn, { EventSourceCtor: StubSource, setTimer: () => {} }).source.emit({ summary: EMPTY_SUMMARY, rows: [row("a", 1)], needs_you: [] });
+  open(doc, "/r/a");
   doc.querySelector('button[data-triage="/r/a"]').click();
   await new Promise((r) => setTimeout(r, 0));
+  doc.querySelector("#action-message").textContent = "before";
   doc.querySelector('a[data-focus="/r/a"]').click();
+  assert.equal(doc.querySelector("#action-message").textContent, "before", "opening a tab starts nothing");
   await new Promise((r) => setTimeout(r, 0));
   assert.deepEqual(posts, [
     { url: "/api/triage", token: "tok", body: { repo: "/r/a" } },
@@ -261,30 +141,50 @@ test("Drain all posts with the token and says which repos started and which are 
   const fetchFn = async (url, init) => {
     if (url === "/api/drain-all") {
       posts.push(init.headers["X-Board-Token"]);
-      return { text: async () => JSON.stringify({ started: ["/r/b"], queued: ["/r/a"], refused: [] }) };
+      return { ok: true, text: async () => JSON.stringify({ started: ["/r/b"], queued: ["/r/a"], refused: [] }) };
     }
     throw new Error(`unexpected fetch ${url}: the stream, not a poll, carries state`);
   };
-  mount(doc, fetchFn, { EventSourceCtor: StubSource, setTimer: () => {} }).source.emit({ rows: [row("a", 1), row("b", 5)], needs_you: [] });
+  mount(doc, fetchFn, { EventSourceCtor: StubSource, setTimer: () => {} }).source.emit({ summary: EMPTY_SUMMARY, rows: [row("a", 1), row("b", 5)], needs_you: [] });
   doc.querySelector("#drain-all").click();
   await new Promise((r) => setTimeout(r, 0));
   assert.deepEqual(posts, ["tok"]);
   assert.equal(doc.querySelector("#action-message").textContent, "started b; queued a");
 });
 
-test("Drain all before the counts arrive says the counts are unread, not that nothing is ready", () => {
-  const rows = [row("a", null), row("b", 0)];
-  assert.equal(drainAllMessage({ started: [], queued: [], refused: [] }, rows), "ticket counts not read yet for a");
+test("the state embedded in the page renders at mount, before any event or fetch", () => {
+  streams.length = 0;
+  const doc = page().window.document;
+  doc.querySelector("#first-state").textContent = JSON.stringify({ summary: EMPTY_SUMMARY, rows: [row("a", 1)], needs_you: [card] });
+  mount(doc, () => assert.fail("no fetch"), { EventSourceCtor: StubSource, setTimer: () => {} });
+  assert.equal(doc.querySelectorAll("#repos tbody tr").length, 1);
+  assert.equal(doc.title, "(1) drain board");
 });
 
-test("a drain whose status job-run could not give keeps its Drain button disabled", () => {
-  const maybe = row("a", 1);
-  maybe.drain.state = "unknown";
-  assert.match(renderRow(maybe), /data-drain="\/r\/a" disabled/);
+test("only the rows on saved counts are greyed, and the note names the oldest", () => {
+  assert.equal(countsAgeNote(null, 1000), "");
+  assert.equal(countsAgeNote(1000 - 600, 1000), "counts from 10 min ago");
+  assert.equal(countsAgeNote(1000 - 7200, 1000), "counts from 2 h ago");
+  streams.length = 0;
+  const doc = page().window.document;
+  const saved = Date.now() / 1000 - 300;
+  const rows = [{ ...row("a", 1), counts_saved_at: saved }, { ...row("b", 2), counts_saved_at: null }];
+  doc.querySelector("#first-state").textContent = JSON.stringify({ summary: EMPTY_SUMMARY, rows, needs_you: [] });
+  mount(doc, () => assert.fail("no fetch"), { EventSourceCtor: StubSource, setTimer: () => {} });
+  assert.equal(doc.querySelector("#counts-age").textContent, "counts from 5 min ago");
+  const greyed = () => [...doc.querySelectorAll("#repos tbody tr.saved-counts")].map((tr) => tr.dataset.repo);
+  assert.deepEqual(greyed(), ["a"]);
+  streams[0].onmessage({ data: JSON.stringify({ summary: EMPTY_SUMMARY, rows: rows.map((r) => ({ ...r, counts_saved_at: null })), needs_you: [] }) });
+  assert.equal(doc.querySelector("#counts-age").textContent, "");
+  assert.deepEqual(greyed(), []);
 });
 
-test("a queued repo shows its place, and an empty result says nothing to drain", () => {
-  assert.match(renderRow({ ...row("a", 1), queued: 2 }), /queued \(2\)/);
-  assert.doesNotMatch(renderRow({ ...row("a", 1), queued: null }), /queued/);
-  assert.equal(drainAllMessage({ started: [], queued: [], refused: [] }), "nothing to drain");
+test("an expanded row on saved counts greys only the collapsed row's count cells", () => {
+  const doc = page().window.document;
+  const rows = [{ ...row("a", 1), counts_saved_at: Date.now() / 1000 - 60 }];
+  mount(doc, () => assert.fail("no fetch"), { EventSourceCtor: StubSource, setTimer: () => {}, setTick: () => {} }).source.emit({ summary: EMPTY_SUMMARY, rows, needs_you: [] });
+  open(doc, "/r/a");
+  assert.equal(doc.querySelectorAll("tr.detail").length, 1);
+  assert.deepEqual([...doc.querySelectorAll("tr.saved-counts")].map((tr) => tr.className), ["row open saved-counts"]);
+  assert.equal(doc.querySelector("tr.detail").classList.contains("saved-counts"), false);
 });
