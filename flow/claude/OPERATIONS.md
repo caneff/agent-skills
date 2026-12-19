@@ -133,6 +133,11 @@ integration, the host terminal, toast clicks): read `herdr-config.md`.
   send it `SendMessage` with `notify_when_idle: true`. Why: polling loops
   and "are you done?" messages cost turns and interrupt the worker; measured
   on the socket fan-in prototype (#778).
+- **Waiting on an ad-hoc `agy` pane** (#3015): never poll or block on raw
+  `herdr agent wait --until idle` (wakes early on background shells). Run
+  `job-run --name wait-<agent> -- python3 ~/.agents/skills/implement/agy_wait.py <agent> --worktree <path> [--branch <branch>] [--done-file <path>] [--timeout <seconds>]`.
+  Exits on `done`/`blocked`, `--done-file`/PR, `idle`/`idle_no_pr`, or waits
+  event-driven on live `job-run` / `agy` command shells (#3019 P2).
 - A worker that stops without reporting must still wake the controller. Why:
   in the #781 trial two workers finished without reporting and the run
   stalled ~4 h unseen (#820). The controller subscribes to each worker it

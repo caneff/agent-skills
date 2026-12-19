@@ -19,6 +19,7 @@ import drain_queue
 import drain_shell
 import drain_work
 import frontier
+import job_runs
 import runfile
 import tracker_core
 from scratch_run import one_line
@@ -141,16 +142,29 @@ def live_work(workspace, subagent=False):
     return live_job(workspace) is not None or live_shell(workspace, own_cwd=subagent)
 
 
-def live_shell(workspace, own_cwd=False):
-    """Whether a Bash tool shell or `agy` command shell, at most `BACKGROUND_SHELL_SECONDS`
-    old, has a session running in `workspace` (or below it) (#2350, #3019 P2)."""
-    return drain_proc.live_shell(workspace, own_cwd=own_cwd)
+def inside(path, root):
+    return job_runs.inside(path, root)
 
 
 def live_job(workspace):
     """The name of a `job-run` job still alive whose wrapper runs in `workspace` (or below
-    it), else `None`."""
-    return drain_proc.live_job(workspace)
+    it), else `None`. A worker that started one and ended its turn to wait for it sits idle
+    with no PR, which is no failed build (#1715). `job-run` records no directory of its own,
+    so the wrapper's pid is asked for its cwd. A run with an `exit` record, no readable pid, a
+    dead pid, a pid that is no `job-run` process (a run killed with no `exit` record keeps its
+    directory for days, and its pid may be reused) or a cwd we may not read is not live."""
+    try:
+        return job_runs.live_job(workspace, drain_config.JOBS_DIR)
+    except OSError as exc:  # one that cannot be read is a failed look, never "no job"
+        raise drain_errors.DrainError(
+            f"the jobs directory {drain_config.JOBS_DIR} cannot be read: {exc}"
+        ) from None
+
+
+def live_shell(workspace, own_cwd=False):
+    """Whether a Bash tool shell or `agy` command shell, at most `BACKGROUND_SHELL_SECONDS`
+    old, has a session running in `workspace` (or below it) (#2350, #3019 P2)."""
+    return drain_proc.live_shell(workspace, own_cwd=own_cwd)
 
 
 def host_status(ctx, agent, bundle):

@@ -1,14 +1,15 @@
-"""Linux `/proc` scan helpers for `drain_worker`'s live shell and job detection."""
+"""Linux `/proc` scan helpers for `drain_worker`'s live shell detection."""
 
 import os
+import sys
 from pathlib import Path
+
+for _dir in ("drain", "common"):
+    sys.path.insert(0, str(Path(__file__).absolute().parent / ".." / _dir))
 
 import drain_config
 import drain_errors
-
-
-def inside(path, root):
-    return path == root or path.startswith(root + os.sep)
+import job_runs
 
 
 def is_agy_proc(pid, cache):
@@ -63,11 +64,11 @@ def _matches_live_shell(pid, root, own_cwd, uptime, ticks, agy_cache):
             cwds = [_proc_cwd(parent)]
             if own_cwd:
                 cwds.append(_proc_cwd(pid))
-            return any(inside(cwd, root) for cwd in cwds)
+            return any(job_runs.inside(cwd, root) for cwd in cwds)
         return (
             sid == pid
             and is_agy_proc(parent, agy_cache)
-            and inside(_proc_cwd(pid), root)
+            and job_runs.inside(_proc_cwd(pid), root)
         )
     except OSError:  # it ended while we looked, or is not ours to read
         return False
@@ -88,33 +89,3 @@ def live_shell(workspace, own_cwd=False):
         _matches_live_shell(pid, root, own_cwd, uptime, ticks, agy_cache)
         for pid in pids
     )
-
-
-def live_job(workspace):
-    """The name of a `job-run` job still alive whose wrapper runs in `workspace` (or below
-    it), else `None`."""
-    root = os.path.realpath(workspace)
-    try:
-        names = sorted(p.name for p in Path(drain_config.JOBS_DIR).iterdir())
-    except FileNotFoundError:  # no jobs directory is no job
-        return None
-    except OSError as exc:  # one that cannot be read is a failed look, never "no job"
-        raise drain_errors.DrainError(
-            f"the jobs directory {drain_config.JOBS_DIR} cannot be read: {exc}"
-        ) from None
-    for name in names:
-        run = Path(drain_config.JOBS_DIR, name)
-        if (run / "exit").exists():
-            continue
-        try:
-            with (run / "pid").open() as f:
-                pid = int(f.read().strip())
-            with Path(f"/proc/{pid}/cmdline").open("rb") as f:
-                if b"job-run" not in f.read():
-                    continue
-            cwd = _proc_cwd(pid)
-        except (OSError, ValueError):
-            continue
-        if inside(cwd, root):
-            return name
-    return None
