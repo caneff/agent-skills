@@ -101,7 +101,7 @@ const SEARCH = {
   triage: "(no:label OR label:needs-triage OR label:needs-info)",
 };
 export function issuesLink(slug, kind, inner) {
-  if (!slug || inner === "…" || inner === "0") return inner;
+  if (!slug || inner === "…") return inner;
   const q = encodeURIComponent(`is:issue is:open ${SEARCH[kind]}`);
   return `<a href="https://github.com/${escapeHtml(slug)}/issues?q=${q}">${inner}</a>`;
 }
