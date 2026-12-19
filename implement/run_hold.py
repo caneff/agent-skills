@@ -13,7 +13,7 @@ What counts as alive:
   landed nor closed. `done` is the only finished state, as for the dispatch cap: a spec run sits
   `idle` while its slices build.
 - a spec run drain handed its host session: a run file with such a clump whose controller is
-  `drain` (`DRAIN_CONTROLLER`), while the host of its target repo (`host_of`) is a herdr agent
+  `drain` (`DRAIN_CONTROLLER`), while a host of its target repo (`hosts_of`) is a herdr agent
   that is not `done`. The host outlives the drain, so this run holds after the drain is gone.
 
 What never holds: the merging session's own spec run, a merging drain's own lock and the runs
@@ -48,7 +48,8 @@ RUN_FILE_HOURS = 48  # past a spec run's 12 h clock: an abandoned run stops hold
 # The controller a spec run drain hands its host session is briefed with
 # (`drain_config.CONTROLLER`, `drain_host.spec_brief`): no herdr agent bears it.
 DRAIN_CONTROLLER = "drain"
-HOST_SUFFIX = "-host"
+# drain's host session on each backend (`drain_dispatch.host_name`)
+HOST_SUFFIXES = ("-host", "-host-agy")
 
 
 class Unknown(Exception):
@@ -93,10 +94,11 @@ def own(name):
         print(name, file=_mark, flush=True)
 
 
-def host_of(repo):
-    """The herdr agent drain hosts `repo`'s runs in (`drain_dispatch.host_name`): the
-    checkout's directory name cut so that it and `-host` fit 32 characters."""
-    return Path(repo).name[: 32 - len(HOST_SUFFIX)] + HOST_SUFFIX
+def hosts_of(repo):
+    """The herdr agents drain may host `repo`'s runs in, one per backend
+    (`drain_dispatch.host_name`): the checkout's directory name cut so that it and the
+    suffix fit 32 characters."""
+    return [Path(repo).name[: 32 - len(s)] + s for s in HOST_SUFFIXES]
 
 
 def _drain_dir():
@@ -179,10 +181,11 @@ def _drain_runs(runs, agents, mine, pr):
             continue
         if not repo:
             raise Unknown(f"run file {run_id} names no target repo")
-        host = host_of(repo)
-        if host not in up or host in _owned or (host in mine and pr in prs):
+        hosts = set(hosts_of(repo))
+        live = sorted(hosts & up)
+        if not live or hosts & _owned or (hosts & mine and pr in prs):
             continue
-        found.append(f"spec run (run {run_id}, host {host})")
+        found.append(f"spec run (run {run_id}, host {live[0]})")
     return found
 
 

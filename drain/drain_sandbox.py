@@ -43,6 +43,14 @@ SPEC = {
 }
 
 
+def write_agy_onboarding(home):
+    """Create `~/.gemini/antigravity-cli/cache/onboarding.json` under `home`."""
+    path = Path(home, ".gemini", "antigravity-cli", "cache", "onboarding.json")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text('{"onboardingComplete": true}\n')
+    return path
+
+
 class Sandbox:
     """A repo, a bare origin, stubs on PATH and an isolated HOME."""
 
@@ -65,6 +73,7 @@ class Sandbox:
             "RUN_HOLD_REPO": "no/machinery",
         }
         write_agy_token(self.home)
+        write_agy_onboarding(self.home)
         self.bin = str(Path(t, "bin"))
         Path(self.bin).mkdir()
         install_agy(self.bin)

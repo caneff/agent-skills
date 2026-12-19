@@ -256,13 +256,20 @@ def test_another_session_merging_a_drain_runs_pr_waits_on_that_run(box):
     assert "run r1" in (reason() or "")
 
 
-def test_the_host_name_is_the_one_drain_gives_its_host():
+@pytest.mark.parametrize("backend", ["claude", "agy"])
+def test_the_host_names_are_the_ones_drain_gives_its_host(backend):
     sys.path.insert(0, str(HERE.parent / "drain"))
     import drain_dispatch
 
     root = "/src/a-checkout-name-long-enough-to-be-cut"
-    ctx = SimpleNamespace(root=root)
-    assert run_hold.host_of(root) == drain_dispatch.host_name(ctx)
+    ctx = SimpleNamespace(root=root, backend=backend)
+    assert drain_dispatch.host_name(ctx) in run_hold.hosts_of(root)
+
+
+def test_a_drain_run_on_the_agy_host_holds(box):
+    box.agents = [agent("skills-host-agy", "idle")]
+    run_file(box, "drain")
+    assert "host skills-host-agy" in (reason() or "")
 
 
 @pytest.mark.parametrize("broken", ["herdr", "files", "run file"])

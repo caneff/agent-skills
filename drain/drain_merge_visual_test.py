@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import shlex
 from pathlib import Path
 
 import pytest
@@ -304,8 +305,10 @@ def test_visual_judge_on_agy_missing_login_stops_drain_without_handing_to_chris(
     from gemini_usage_fixtures import token_path
 
     sb.write_state({1: {}})
-    set_visual(sb)
-    token_path(sb.home).unlink()
+    # Remove the token once screenshots run (after claim/build) so agy_preconditions passes first.
+    set_visual(
+        sb, command=f"rm -f {shlex.quote(str(token_path(sb.home)))}; " + VISUAL_CMD
+    )
     r = sb.drain("--backend", "agy", "--once", env=visual_env(sb))
     assert r.returncode == 1
     assert "stopped: agy not logged in" in r.stdout

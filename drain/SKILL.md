@@ -4,9 +4,10 @@ description: Start a drain (work the ready-for-agent queue unattended, one PR at
 disable-model-invocation: true
 ---
 
-`/drain [--once] [--max <n>] [--anchor <n>] [--bundle-max <k>] [--repo <path>]`
-starts `drain`. What a drain does, picks, merges and refuses is
-`drain/CONTRACT.md` (#1403); this skill restates none of it.
+`/drain [--once] [--max <n>] [--anchor <n>] [--bundle-max <k>]
+[--repo <path>] [--backend claude|agy]` starts `drain`. What a drain does,
+picks, merges and refuses is `drain/CONTRACT.md` (#1403) and `drain/AGY.md`; this
+skill restates none of it.
 
 `/drain status` starts nothing: it is the `## Status` section. So is a `/drain` with
 no flags while `job-run --status drain-<repo-short>` says `alive` (that run's
@@ -59,8 +60,9 @@ deferred the same way while another drain or a spec run is alive (#2426,
    which is the guard against two drains on one repo. Pass the flags through
    as typed; do not add, drop or reinterpret one.
 3. **Wait for the first bundle in this turn, then print it.** The chooser is
-   one headless `claude -p`, so the bundle line follows within minutes. Before
-   step 2, read `date -u +%Y-%m-%dT%H:%M:%SZ` as `<start>`: the progress file
+   one headless `claude -p` (or `agy -p` under `--backend agy`), so the bundle
+   line follows within minutes. Before step 2, read
+   `date -u +%Y-%m-%dT%H:%M:%SZ` as `<start>`: the progress file
    holds the previous run's lines until `job-run` empties it, and only a line
    stamped at or after `<start>` is this run's. Arm the Monitor tool
    (`timeout_ms` 250000) on one blocking read that ends at the first such line
@@ -88,7 +90,7 @@ deferred the same way while another drain or a spec run is alive (#2426,
      wakes you after the turn ends.
 
 Say where to watch it: each build runs in the repo's host session, the herdr agent
-`<repo-short>-host` (`herdr agent list`), and
+`<repo-short>-host` (`<repo-short>-host-agy` under `--backend agy`, `herdr agent list`), and
 `job-run --status drain-<repo-short>` says whether the run is alive.
 
 ## Status

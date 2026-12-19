@@ -4,6 +4,7 @@
 
 import contextlib
 import fcntl
+import os
 import re
 import sys
 import time
@@ -22,6 +23,8 @@ import runfile
 import tracker_core
 from scratch_run import one_line
 
+LAST_MIXED = {}
+
 
 def branch_of(n, kind):
     """The branch and workspace name `implement-dispatch` gives an anchor."""
@@ -34,6 +37,32 @@ def workspace_of(ctx, branch):
 
 def workspace_path(ctx, n, kind):
     return workspace_of(ctx, branch_of(n, kind))
+
+
+def other_backend_clump(ctx, branch):
+    """`(owner_backend, clump)` when `branch`'s unsettled subagent clump in this checkout
+    belongs to another backend, else `None`. A run file that cannot be read raises
+    `RunFileError`."""
+    found = re.fullmatch(r"implement-(\d+)", branch)
+    if not found:
+        return None
+    n = int(found[1])
+    run_id = drain_dispatch.run_id(n)
+    if not Path(runfile.path(run_id, runfile.env_root())).exists():
+        return None
+    run = runfile.load(run_id, runfile.env_root())
+    if run.get("repo") != os.path.realpath(ctx.root):
+        return None
+    here = drain_config.backend_of(ctx)
+    for entry in run["clumps"]:
+        if (
+            entry["kind"] == runfile.SUBAGENT
+            and not runfile.settled(entry)
+            and n in entry["tickets"]
+        ):
+            owner = entry.get("backend", drain_config.CLAUDE)
+            return (owner, entry) if owner != here else None
+    return None
 
 
 def subagent_clump(ctx, branch):
@@ -333,9 +362,14 @@ def resumable(ctx, ended):
     `implement-dispatch` started has none, a ticket drain handed to Chris
     ends in `HANDED_NOTE`, and an anchor whose dispatch claimed nothing ends in
     `WITHDRAWN_NOTE`, so none of them is taken.
+    When a ticket's `drain-<anchor>` clump belongs to another backend, it is
+    resumed only when its PR is already open; otherwise (or when its run file
+    cannot be read) it is passed over (`LAST_MIXED` records it so it is
+    announced once).
     The open list can still carry a ticket just closed, so each candidate's
     state and labels are read again, and an anchor in `ended` (taken up by
     this drain and not since released as deferred) is never taken twice."""
+    LAST_MIXED.clear()
     for issue in claimed_issues(ctx):
         if issue["number"] in ended:
             continue
@@ -360,11 +394,28 @@ def resumable(ctx, ended):
             if marks and marks[-1].startswith(drain_config.ANCHOR_NOTE)
             else None
         )
-        if kind and not (
+        if not kind:
+            continue
+        if (
             kind == drain_config.SPEC
-            and getattr(ctx, "backend", drain_config.CLAUDE) == drain_config.AGY
+            and drain_config.backend_of(ctx) == drain_config.AGY
         ):
-            return issue["number"], kind
+            continue
+        if kind == drain_config.TICKET:
+            branch = branch_of(issue["number"], kind)
+            try:
+                mixed = other_backend_clump(ctx, branch)
+            except runfile.RunFileError as exc:
+                reason = f"run file unreadable ({one_line(exc, 150)})"
+                drain_shell.say(f"passed over: #{issue['number']} {reason}")
+                LAST_MIXED[issue["number"]] = reason
+                continue
+            if mixed and not drain_worker.open_pr(ctx, branch):
+                reason = f"in-progress under --backend {mixed[0]} with no open PR"
+                drain_shell.say(f"passed over: #{issue['number']} {reason}")
+                LAST_MIXED[issue["number"]] = reason
+                continue
+        return issue["number"], kind
     return None
 
 

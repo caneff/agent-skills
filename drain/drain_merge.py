@@ -174,6 +174,25 @@ def rerun_failed_checks(ctx, branch, exc):
     return True
 
 
+def merge(ctx, view):
+    """`pr_settle.merge` of the verified PR `view`, bound to its head. A live run holding a
+    machinery merge (`run_hold`, #2426) is a `Deferred`, as a seam that exits 75 is."""
+    n = view["number"]
+    try:
+        pr_settle.merge(
+            pr_settle.gh_reader(n, ctx.repo, tracker=ctx.tracker),
+            pr_settle.gh_merger(n, ctx.repo, tracker=ctx.tracker),
+            view["headRefOid"],
+            ci=lambda: pr_settle.runs_on_pull_request(ctx.tracker),
+            advisory=lambda base: pr_settle.advisory_checks(ctx.tracker, base),
+            comment=lambda body: ctx.tracker.comment(n, body),
+            hold=lambda: run_hold.reason(n, ctx.repo, ctx.tracker),
+            merged_prs=ctx.tracker.merged_prs,
+        )
+    except pr_settle.BusyError as exc:
+        raise drain_errors.Deferred(exc.line, view) from exc
+
+
 def check_merge(ctx, branch, view):
     """`seam` on the PR, then again each time main has moved by the last
     fetch before the merge, as the lane's merge step re-runs on a moved
@@ -336,6 +355,8 @@ def worker_done(ctx, branch, pr):
             runfile.close(run_id, lowest, "every ticket closed with no PR", root)
     except runfile.RunFileError as exc:
         return [], [f"run file not updated: {one_line(exc, 150)}"]
+    if clump.get("backend") == drain_config.AGY:
+        return [], []
     return ["--unlock-agent", clump["agent"]], []
 
 
@@ -347,7 +368,11 @@ def cleanup_line(ctx, branch):
         worker = drain_claims.subagent_clump(ctx, branch)
     except runfile.RunFileError:
         worker = None
-    unlock = f"--unlock-agent {worker[1]['agent']} " if worker else ""
+    unlock = (
+        f"--unlock-agent {worker[1]['agent']} "
+        if worker and worker[1].get("backend") != drain_config.AGY
+        else ""
+    )
     return f"cd {root} && merge-cleanup --repo {root} {unlock}{branch}"
 
 
