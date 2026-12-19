@@ -23,8 +23,8 @@ import drain_work
 import drain_worker
 import main_red
 import owners
+import run_hold
 import shellcmd
-import tracker
 from scratch_run import one_line
 
 
@@ -409,7 +409,9 @@ def main(argv):
         )
         root = str(Path(common).parent)
         repo = drain_shell.origin_slug(root)
-        issues = tracker.GhTracker(repo)
+        issues = run_hold.Tracker(
+            repo
+        )  # `GhTracker` and the PR-files read the hold makes
         login = drain_shell.asked(issues.viewer_login)
         try:
             owned = owners.is_owned(repo.split("/")[0], login)
@@ -432,20 +434,21 @@ def main(argv):
         return 1
     limit = 1 if args.once else (args.max or sys.maxsize)
     limit_name = "--once" if args.once else f"--max {args.max}"
-    run_ = drain(
-        drain_config.Ctx(
-            root,
-            repo,
-            default,
-            log_dir,
-            args.bundle_max,
-            args.anchor,
-            issues,
-            args.backend or drain_config.default_backend(),
-        ),
-        limit,
-        limit_name,
-    )
+    with run_hold.drain_mark():  # a machinery merge elsewhere waits on this drain
+        run_ = drain(
+            drain_config.Ctx(
+                root,
+                repo,
+                default,
+                log_dir,
+                args.bundle_max,
+                args.anchor,
+                issues,
+                args.backend or drain_config.default_backend(),
+            ),
+            limit,
+            limit_name,
+        )
     drain_shell.say(drain_summary.summary(run_))
     return 1 if run_.stop else 0
 

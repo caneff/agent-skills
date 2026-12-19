@@ -7,7 +7,7 @@ import tracker_memory
 from pr_settle_testlib import BASE, SHA, Clock, run_check, view
 
 
-def merge_with(outcomes, views=None, ci=lambda: False, merged=None):
+def merge_with(outcomes, views=None, ci=lambda: False, merged=None, hold=lambda: None):
     """`merge` where the n-th `gh pr merge` returns `outcomes[n]` as (code, text).
     `merged` is `{base: [{number, body}]}`, the PRs the spec integration branches took."""
     clock, calls = Clock(), []
@@ -33,11 +33,24 @@ def merge_with(outcomes, views=None, ci=lambda: False, merged=None):
             ci=ci,
             advisory=lambda base: set(),
             comment=lambda body: None,
+            hold=hold,
             merged_prs=lambda base: (merged or {}).get(base, []),
         )
     except pr_settle.SettleError as exc:
         return exc, calls, reads
     return None, calls, reads
+
+
+def test_a_held_merge_is_not_merged_and_says_why():
+    exc, calls, _ = merge_with([(0, "")], hold=lambda: "waits on drain (pid 1)")
+    assert isinstance(exc, pr_settle.BusyError) and not calls
+    assert "waits on drain (pid 1)" in str(exc)
+
+
+def test_the_hold_is_asked_again_before_each_merge_attempt():
+    answers = iter([None, "a run started"])
+    exc, calls, _ = merge_with([BASE, (0, "")], hold=lambda: next(answers))
+    assert isinstance(exc, pr_settle.BusyError) and calls == [SHA]
 
 
 def test_merge_waits_for_a_check_to_register_in_a_pull_request_repo():

@@ -2,10 +2,12 @@
 `drain/drain_sandbox.py`.
 """
 
+import json
+import sys
 from pathlib import Path
 
 import pytest
-from drain_sandbox import write
+from drain_sandbox import DRAIN, read, write
 from drain_testlib import defer_seam, deferred_notes
 
 
@@ -106,3 +108,84 @@ def test_the_seam_runs_on_the_pr_merged_into_current_main(sb):
     sb.git(sb.repo, "push", "-q", "origin", "main")
     sb.drain("--once", env={"RESET_TO_OLD": "1"})
     assert [m[0] for m in sb.state().get("merged", [])] == [[1]]
+
+
+def machinery(sb, agent=None):
+    """Env that makes the sandbox the machinery repo (every fake PR touches `drain/`), with
+    herdr listing the idle agent `agent`, if any (#2426)."""
+    env = {
+        "RUN_HOLD_REPO": "me/repo",
+        "SPEC_RUN_CACHE_DIR": str(Path(sb.tmp, "runs")),
+    }
+    if agent:
+        cwd = Path(DRAIN).resolve().parent.parent / ".claude" / "worktrees" / "spec-1"
+        env["HERDR_AGENTS"] = json.dumps(
+            [{"name": agent, "agent_status": "idle", "cwd": str(cwd)}]
+        )
+    return env
+
+
+def test_a_machinery_pr_is_deferred_while_a_spec_run_is_alive_and_merged_once_it_ends(
+    sb,
+):
+    sb.write_state({1: {}})
+    sb.set_seam(f"echo ran >> {sb.seam_log}")
+    r = sb.drain(env=machinery(sb, "other-spec-9"))
+    assert r.returncode == 0, r.stderr
+    assert "merged" not in sb.state()
+    assert "in-progress" in sb.labels(1) and sb.handed_comment(1) == []
+    assert deferred_notes(sb) == [
+        "deferred: machinery merge (drain/drain.py) waits on spec run (agent other-spec-9)"
+    ]
+    assert not Path(sb.seam_log).exists(), "a held PR runs no seam"
+    r = sb.drain(env=machinery(sb))
+    assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout + r.stderr
+
+
+def test_a_drain_alone_merges_its_own_machinery_pr(sb):
+    sb.write_state({1: {}})
+    r = sb.drain(env=machinery(sb))
+    assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout + r.stderr
+
+
+def test_an_unrelated_idle_spec_pane_with_an_open_integration_pr_does_not_block_drains_merge(
+    sb,
+):
+    sb.spec_state()
+    r = sb.drain("--once", env={"SPEC_SLICES": "2 3", **machinery(sb, "repo-spec-1")})
+    assert r.returncode == 0, r.stderr
+    assert "merged" in sb.state(), r.stdout
+
+
+def test_a_running_drain_holds_its_mark_so_other_merges_wait_on_it(sb):
+    sb.write_state({1: {}})
+    seen = Path(sb.tmp, "held")
+    sb.set_seam(
+        'for f in "$HOME"/.cache/drain/alive/*.lock; do '
+        f'test -e "$f" && ! flock -n "$f" true && echo held >> {seen}; done; true'
+    )
+    r = sb.drain()
+    assert seen.exists(), r.stdout + r.stderr
+    assert read(seen) == "held\n"
+
+
+def test_a_merge_from_the_host_a_drain_handed_its_spec_run_does_not_wait_on_that_drain(
+    sb,
+):
+    """The host session lands a one-slice spec's slice itself, while the drain that handed it
+    the run is alive: that drain's mark names the host (`run_hold.own`), so the merge goes on."""
+    sb.spec_state()
+    seen, probe = Path(sb.tmp, "hold"), Path(sb.tmp, "probe.py")
+    implement = Path(DRAIN).resolve().parent.parent / "implement"
+    write(
+        probe,
+        f"import sys; sys.path.insert(0, {str(implement)!r}); import run_hold\n"
+        "print(run_hold.reason(101, 'me/repo'))\n",
+    )
+    sb.set_seam(f"CLAUDE_CODE_SESSION_ID=sess-host {sys.executable} {probe} >> {seen}")
+    host = {"name": "repo-host", "agent_status": "idle"}
+    host["agent_session"] = {"value": "sess-host"}
+    env = {**machinery(sb), "HERDR_AGENTS": json.dumps([host]), "SPEC_SLICES": "2 3"}
+    r = sb.drain("--once", env=env)
+    assert "merged" in sb.state(), r.stdout + r.stderr
+    assert read(seen) == "None\n"

@@ -221,3 +221,23 @@ def test_cli_asks_gh_for_the_branch_names_the_door_rule_reads(cli):
     slices = {"spec-7": [{"number": 12, "body": "Door: one-way: a version"}]}
     r, _ = cli([integration], ((0, ""),), "--head", SHA, "--merge", merged_prs=slices)
     assert r.returncode == pr_settle.ONE_WAY_EXIT, r.stderr
+
+
+def test_the_command_line_exits_75_on_a_held_machinery_merge(monkeypatch, capsys):
+    monkeypatch.setattr(pr_settle, "gh_reader", lambda *a, **k: lambda: view())
+    monkeypatch.setattr(pr_settle, "require_own_repo", lambda repo: None)
+    monkeypatch.setattr(pr_settle, "runs_on_pull_request", lambda gh: False)
+    monkeypatch.setattr(pr_settle, "advisory_checks", lambda gh, base: set())
+    merged = []
+    monkeypatch.setattr(
+        pr_settle,
+        "gh_merger",
+        lambda *a, **k: lambda head: (merged.append(head), (0, ""))[1],
+    )
+    monkeypatch.setattr(
+        pr_settle.run_hold, "reason", lambda pr, repo: f"waits for {repo}#{pr}"
+    )
+    code = pr_settle.main(["7", "--repo", "o/r", "--head", SHA, "--merge"])
+    out = capsys.readouterr()
+    assert code == 75 and not merged
+    assert "deferred: waits for o/r#7" in out.err

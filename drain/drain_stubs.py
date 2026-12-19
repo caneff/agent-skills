@@ -235,6 +235,8 @@ elif args[:2] == ["agent", "prompt"] and env.get("PR_ON_PROMPT"):  # not the han
     st = json.load(open(env["FAKE_STATE"]))
     st["prs"].update(st.pop("held_prs", {}))
     json.dump(st, open(env["FAKE_STATE"], "w"))
+if args[:2] == ["agent", "list"]:  # HERDR_AGENTS: the agents `run_hold` sees
+    print(json.dumps({"result": {"agents": json.loads(env.get("HERDR_AGENTS", "[]"))}}))
 if args[:2] == ["workspace", "list"]:  # the repo's workspace, which the host's tab is made in
     print(json.dumps({"result": {"workspaces": [{"workspace_id": "w1", "worktree": {"checkout_path": env.get("HERDR_REPO", "")}}]}}))
 if args[:2] == ["agent", "start"]:

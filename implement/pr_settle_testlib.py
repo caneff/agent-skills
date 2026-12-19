@@ -159,6 +159,7 @@ def cli(tmp_path):
             PATH=f"{bindir}:{os.environ['PATH']}",
             FAKE_STATE=str(state),
             PR_SETTLE_POLL="0",
+            RUN_HOLD_REPO="no/machinery",
         )
         r = subprocess.run(
             [
