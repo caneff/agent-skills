@@ -513,18 +513,60 @@ def test_a_fresh_line_after_an_overdue_one_clears_stalled(world, get):
     assert w["step"] == "merge" and w["stalled"] is False
 
 
-def test_thirty_quiet_minutes_set_stalled_even_with_a_deadline_ahead(world, get):
+def test_a_build_within_its_deadline_is_not_stalled_however_long_it_is_quiet(world, get):
     w = wait_of(
         world,
         get,
         [
+            (stamp(2.5 / 24), "step: build implement-7"),
             (
-                stamp(31 / 1440),
-                "step: build implement-7  until " + ahead(90) + " (wall clock)",
-            )
+                stamp(2 / 24),
+                "worker: working implement-7  until " + ahead(60) + " (wall clock)",
+            ),
         ],
     )
+    assert w["stalled"] is False and "Overdue" not in w["sentence"]
+
+
+def test_the_same_quiet_worker_past_its_deadline_is_stalled_and_overdue(world, get):
+    w = wait_of(
+        world,
+        get,
+        [
+            (stamp(2.5 / 24), "step: build implement-7"),
+            (
+                stamp(2 / 24),
+                "worker: working implement-7  until " + ahead(-5) + " (wall clock)",
+            ),
+        ],
+    )
+    assert w["stalled"] is True and w["sentence"].endswith("Overdue.")
+
+
+def test_thirty_quiet_minutes_with_no_deadline_set_stalled(world, get):
+    w = wait_of(world, get, [(stamp(31 / 1440), "step: build implement-7")])
     assert w["stalled"] is True and "30 minutes" in w["sentence"]
+
+
+def test_a_running_drain_with_no_step_line_says_why_it_has_no_strip(world, get):
+    w = wait_of(
+        world,
+        get,
+        [(stamp(20 / 1440), "bundle started: #7 Fix the thing  pane beta-7")],
+    )
+    started = time.strftime("%H:%M", time.localtime(time.time() - 20 * 60))
+    assert w["step"] is None and w["stalled"] is False
+    assert w["sentence"] == (
+        "No step lines: this drain started before the board could follow it; "
+        f"its bundle is Fix the thing, started {started}."
+    )
+
+
+def test_a_just_started_drain_with_no_step_line_says_it_is_starting(world, get):
+    w = wait_of(
+        world, get, [(stamp(1 / 1440), "bundle started: #7 Fix the thing  pane beta-7")]
+    )
+    assert w["step"] is None and w["sentence"] == "Starting: no step line yet."
 
 
 def test_a_finished_drain_has_no_wait(world, get):
