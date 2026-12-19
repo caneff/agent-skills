@@ -213,7 +213,7 @@ def test_a_drain_run_whose_host_outlives_the_drain_still_holds(box):
     host is, whether or not a drain is (#2426 F1)."""
     box.agents = [agent("skills-host", "idle")]
     run_file(box, "drain")
-    assert "spec run (run r1, host skills-host)" in reason()
+    assert "spec run (run r1, host skills-host)" in (reason() or "")
 
 
 @pytest.mark.parametrize("host", [None, "done", "other-host"])
@@ -246,14 +246,14 @@ def test_the_host_merging_its_own_runs_pr_still_waits_on_its_other_run(
     run_file(box, "drain", pr=7)
     assert reason() is None
     run_file(box, "drain", run="r2", pr=8)
-    said = reason()
+    said = reason() or ""
     assert "run r2" in said and "run r1" not in said
 
 
 def test_another_session_merging_a_drain_runs_pr_waits_on_that_run(box):
     box.agents = [agent("skills-host", "idle")]
     run_file(box, "drain", pr=7)
-    assert "run r1" in reason()
+    assert "run r1" in (reason() or "")
 
 
 def test_the_host_name_is_the_one_drain_gives_its_host():
