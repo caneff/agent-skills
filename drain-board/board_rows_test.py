@@ -111,3 +111,20 @@ def test_a_repo_with_no_drain_is_idle_with_both_buttons():
 def test_a_drain_job_run_could_not_read_is_unknown_not_idle_or_finished():
     v = view_of([job(RUNNING, "unknown")])
     assert v["status"] == "unknown" and v["actions"]["drain"] is False
+
+
+def test_hovercards_are_prefetched_for_handed_and_deferred_done_bundles_too():
+    import board_server
+
+    lines = [
+        (900, "bundle started: #7 Other  pane a-7"),
+        (800, "bundle ended: #7  handed to Chris: done with no PR"),
+        (700, "bundle started: #8 Later  pane a-8"),
+        (600, "bundle ended: #8  deferred: line"),
+        (500, "bundle started: #9 Open one  pane a-9"),
+    ]
+    counts = {"/r/a": {"ready": 1, "human": 0, "triage": {"total": 0}}}
+    state = board_state.build([("a", "/r/a")], [job(lines)], counts, NOW)
+    for r in state["rows"]:
+        r["listed"] = True
+    assert board_server.shown_tickets(state) == {("/r/a", 7), ("/r/a", 8), ("/r/a", 9)}
