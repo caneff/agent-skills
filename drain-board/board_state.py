@@ -59,6 +59,53 @@ def outcomes(progress):
     return open_bundle, ended
 
 
+PULL = re.compile(r"(https?://\S*/pull/(\d+))")
+
+
+def done_bundles(progress):
+    """Each bundle that ended merged, handed to Chris or deferred, newest first:
+    `{tickets, title, outcome, pr, url}`. `pr` and `url` are None when its line names no
+    pull request (a bundle handed over with no PR); the title is the one its `bundle started:`
+    line gave."""
+    titles, out = {}, []
+    for _, text in progress:
+        if text.startswith("bundle started:"):
+            body = text[len("bundle started:") :].strip()
+            body = re.split(r"\s{2}(?:pane|host session) ", body)[0]
+            for part in body.split("; "):
+                m = re.match(r"#(\d+) (.*)$", part)
+                if m:
+                    titles.setdefault(int(m.group(1)), m.group(2))
+        elif text.startswith("bundle ended:"):
+            head, _, rest = text[len("bundle ended:") :].strip().partition("  ")
+            outcome = next(
+                (
+                    name
+                    for name, prefix in (
+                        ("merged", "merged"),
+                        ("handed", "handed to Chris"),
+                        ("deferred", "deferred"),
+                    )
+                    if rest.startswith(prefix)
+                ),
+                None,
+            )
+            if outcome is None:
+                continue
+            found = PULL.search(rest)
+            ts = tickets(head)
+            out.append(
+                {
+                    "tickets": ts,
+                    "title": titles.get(ts[0], "") if ts else "",
+                    "outcome": outcome,
+                    "pr": int(found.group(2)) if found else None,
+                    "url": found.group(1).rstrip(".,;:)") if found else None,
+                }
+            )
+    return out[::-1]
+
+
 def links(*texts):
     seen = []
     for text in texts:
@@ -152,6 +199,48 @@ def progress_wait(progress, now):
     return {"step": step, "sentence": sentence, "until": until, "stalled": stalled}
 
 
+def open_start(progress):
+    """The stamp of the open bundle's `bundle started:` line."""
+    stamp = None
+    for at, text in progress:
+        if text.startswith("bundle started:"):
+            stamp = at
+        elif text.startswith("bundle ended:"):
+            stamp = None
+    return stamp
+
+
+def row_view(drain, queued, triage_total):
+    """What a row shows, decided here: `status` (running, stalled, failed, queued, finished,
+    idle, or unknown when job-run did not answer), the step, the why-sentence, the bundle
+    in flight, its start and the last line's time, the done bundles, and the buttons that
+    apply. A drain that is or may be live, or waits in the queue, has no Drain button."""
+    drain = drain or {}
+    state = drain.get("state")
+    wait = drain.get("wait")
+    if state == "unknown":
+        status = "unknown"
+    elif state == "running":
+        status = "stalled" if wait and wait["stalled"] else "running"
+    elif queued:
+        status = "queued"
+    else:
+        status = state or "idle"
+    return {
+        "status": status,
+        "step": wait["step"] if wait else None,
+        "why": wait["sentence"] if wait else None,
+        "bundle": drain.get("bundle"),
+        "started": drain.get("started"),
+        "last_line": drain.get("last_line"),
+        "done": drain.get("done_bundles", []),
+        "actions": {
+            "drain": status not in ("running", "stalled", "unknown", "queued"),
+            "triage": bool(triage_total),
+        },
+    }
+
+
 def failed(job):
     info = job["exit"] or {}
     if job["status"] == "killed" or info.get("cause") == "killed":
@@ -198,6 +287,8 @@ def drain_view(job, now):
         state, label = "failed", "failed"
     else:
         state, label = "finished", "finished"
+    start_stamp = open_start(progress) if maybe_live and open_bundle else None
+    started = epoch(start_stamp) if start_stamp else None
     view = {
         "job": job["name"],
         "state": state,
@@ -206,6 +297,10 @@ def drain_view(job, now):
         "done": done if recent else [],
         "last_ran_days": age_days,
         "wait": progress_wait(progress, now) if maybe_live else None,
+        # Times come from the progress file's own stamps, never the clock.
+        "started": started,
+        "last_line": epoch(progress[-1][0]) if maybe_live and progress else None,
+        "done_bundles": done_bundles(progress) if recent else [],
     }
     return view, cards
 
@@ -266,6 +361,8 @@ def build(repos, jobs, counts, now, queue=()):
         job = by_repo.get(path)
         view, job_cards = drain_view(job, now) if job else (None, [])
         c = counts.get(path)
+        queued = queue.index(path) + 1 if path in queue else None
+        shown = row_view(view, queued, c["triage"]["total"] if c and c["triage"] else 0)
         rows.append(
             {
                 "name": name,
@@ -275,7 +372,8 @@ def build(repos, jobs, counts, now, queue=()):
                 "human": c["human"] if c else None,
                 "triage": c["triage"] if c else None,
                 "drain": view,
-                "queued": queue.index(path) + 1 if path in queue else None,
+                "queued": queued,
+                "view": shown,
             }
         )
         cards += [{**x, "repo_name": name} for x in job_cards]

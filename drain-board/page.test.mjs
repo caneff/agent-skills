@@ -7,10 +7,17 @@ import { JSDOM } from "jsdom";
 import { drainAllMessage, isQuiet, mount, nextSort, renderCard, renderRow, renderStrip, renderTicket, sortRows, tabTitle, visibleRows } from "./page.mjs";
 
 const drain = (done, label = "finished") => ({ job: "j", state: "finished", label, bundle: null, done, last_ran_days: 1 });
+const view = (status = "finished", extra = {}) => ({
+  status, step: null, why: null, bundle: null, started: null, last_line: null, done: [],
+  actions: { drain: !["running", "stalled", "unknown", "queued"].includes(status), triage: true }, ...extra,
+});
+const bundle = (n, outcome = "merged", pr = n + 1000) => ({ tickets: [n], title: `title ${n}`, outcome, pr, url: pr ? `https://x/pull/${pr}` : null });
 const row = (name, ready, done = []) => ({
   name, path: `/r/${name}`, listed: true, ready, human: 0,
   triage: { unlabeled: 1, "needs-triage": 0, "needs-info": 0, total: 1 }, drain: drain(done),
+  view: view("finished", { done: done.map((n) => bundle(n)) }),
 });
+const open = (doc, path) => doc.querySelector(`tr.row[data-path="${path}"]`).click();
 const card = { kind: "handed", job: "drain-a", repo: "/r/a", repo_name: "a", tickets: [5], reason: "r <b>", merge: "! gh pr merge 9", deploy: "! deploy x", cleanup: null, links: ["/h/seam.log"] };
 
 test("sorting by Ready goes by number, either direction, with unread counts last", () => {
@@ -113,43 +120,91 @@ test("a dropped stream reconnects, and one the browser is still retrying is left
   assert.equal(doc.querySelectorAll("#repos tbody tr").length, 1);
 });
 
-const waiting = (step, stalled = false) => ({ step, sentence: `Waiting on <${step}>`, until: null, stalled });
-const running = (wait) => ({ ...row("a", 1), drain: { ...drain([], "running"), state: "running", wait } });
+const running = (extra = {}, status = "running") => ({ ...row("a", 1), drain: { ...drain([], "running"), state: "running" }, view: view(status, extra) });
 
-test("the strip lights the step the drain is on and shows the sentence under it", () => {
-  const html = renderRow(running(waiting("seam")));
+test("the expanded row's strip lights the step the drain is on, on one line, with the why-sentence", () => {
+  const html = renderRow(running({ step: "seam", why: "Waiting on <seam>" }), true);
   assert.match(html, /<span class="step lit">seam<\/span>/);
   assert.equal((html.match(/class="step lit"/g) || []).length, 1);
   assert.match(html, /<div class="why">Waiting on &lt;seam&gt;<\/div>/);
-  assert.doesNotMatch(html, /stalled/);
+  assert.match(html, /choose<\/span>.*build<\/span>.*checks<\/span>.*seam<\/span>.*live<\/span>.*merge<\/span>/);
 });
 
-test("deploy and cleanup light the merge + deploy step", () => {
-  for (const step of ["merge", "deploy", "cleanup"]) {
-    assert.match(renderStrip(waiting(step)), /<span class="step lit">merge \+ deploy<\/span>/);
-  }
+test("deploy and cleanup light the merge step, and PR checks and live gate their short labels", () => {
+  for (const step of ["merge", "deploy", "cleanup"]) assert.match(renderStrip(step), /<span class="step lit">merge<\/span>/);
+  assert.match(renderStrip("PR checks"), /<span class="step lit">checks<\/span>/);
+  assert.match(renderStrip("live gate"), /<span class="step lit">live<\/span>/);
 });
 
-test("a stalled wait turns the strip amber and a drain with no wait shows no strip", () => {
-  assert.match(renderStrip(waiting("build", true)), /class="strip stalled"/);
+test("a stalled strip is amber, and a row with no step has no strip", () => {
+  assert.match(renderStrip("build", true), /class="strip stalled"/);
   assert.equal(renderStrip(null), "");
-  assert.doesNotMatch(renderRow(row("a", 1)), /strip/);
+  assert.doesNotMatch(renderRow(row("a", 1), true), /class="strip/);
 });
 
-test("the Drain button posts the repo with the page token, and is disabled while that drain is live", async () => {
+test("a collapsed row is one line: pill, step, in-flight ticket and title, ticking elapsed, done count", () => {
+  const html = renderRow(running({ step: "build", bundle: { tickets: [5], title: "Fix <it>" }, started: 1000, done: [bundle(3)] }));
+  assert.equal((html.match(/<tr/g) || []).length, 1);
+  assert.match(html, /<span class="pill running">running<\/span>/);
+  assert.match(html, /data-n="5"/);
+  assert.match(html, /Fix &lt;it&gt;/);
+  assert.match(html, /data-since="1000"/);
+  assert.doesNotMatch(html, /strip|<button/);
+});
+
+test("a click expands a row and a second click collapses it, with no request", () => {
+  const doc = page().window.document;
+  mount(doc, () => assert.fail("no fetch"), { EventSourceCtor: StubSource, setTimer: () => {}, setTick: () => {} }).source.emit({ rows: [running({ step: "seam", why: "w" })], needs_you: [] });
+  assert.equal(doc.querySelectorAll("tr.detail").length, 0);
+  open(doc, "/r/a");
+  assert.equal(doc.querySelectorAll("tr.detail").length, 1);
+  open(doc, "/r/a");
+  assert.equal(doc.querySelectorAll("tr.detail").length, 0);
+});
+
+test("the expanded row lists done bundles one line each, PR linked, handed and deferred marked, no PR link without a PR", () => {
+  const done = [bundle(2917, "merged", 2984), bundle(5, "handed", null), bundle(6, "deferred", 77)];
+  const html = renderRow({ ...row("a", 1), view: view("finished", { done }) }, true);
+  assert.match(html, /PR <a href="https:\/\/x\/pull\/2984">#2984<\/a> · .*#2917.* title 2917/);
+  assert.match(html, /#5<\/span> title 5 <span class="muted">\(handed\)/);
+  assert.doesNotMatch(html, /PR <a[^>]*>#null/);
+  assert.match(html, /\(deferred\)/);
+  assert.equal((html.match(/class="done"/g) || []).length, 3);
+});
+
+test("each status gets its own pill, and the expanded row shows start and last-line times", () => {
+  for (const status of ["running", "stalled", "failed", "queued", "finished", "idle", "unknown"]) {
+    assert.match(renderRow({ ...row("a", 1), view: view(status) }), new RegExp(`class="pill ${status}"`));
+  }
+  assert.match(renderRow(running({ started: 1000, last_line: 1100 }), true), /started .*last line /);
+});
+
+test("elapsed times tick locally", () => {
+  const doc = page().window.document;
+  let tick;
+  mount(doc, noFetch, { EventSourceCtor: StubSource, setTimer: () => {}, setTick: (f) => (tick = f) }).source.emit({ rows: [running({ started: Date.now() / 1000 - 125 })], needs_you: [] });
+  doc.querySelector("[data-since]").textContent = "stale";
+  tick();
+  assert.equal(doc.querySelector("[data-since]").textContent, "2m");
+});
+
+test("the Drain button posts the repo with the page token, and is absent while that drain is live", async () => {
   const dom = page();
   const doc = dom.window.document;
   doc.querySelector('meta[name="board-token"]').content = "tok";
   const live = row("b", 1);
   live.drain.state = "running";
+  live.view = view("running");
   const posts = [];
   const fetchFn = async (url, init) => {
     posts.push({ headers: init.headers, body: JSON.parse(init.body) });
     return { text: async () => "job-run: already alive" };
   };
   mount(doc, fetchFn, { EventSourceCtor: StubSource, setTimer: () => {} }).source.emit({ rows: [row("a", 1), live], needs_you: [] });
-  assert.equal(doc.querySelector('button[data-drain="/r/a"]').disabled, false);
-  assert.equal(doc.querySelector('button[data-drain="/r/b"]').disabled, true);
+  open(doc, "/r/a");
+  open(doc, "/r/b");
+  assert.equal(doc.querySelector('button[data-drain="/r/b"]'), null);
+  assert.equal(doc.querySelectorAll("button[disabled]").length, 0);
   doc.querySelector('button[data-drain="/r/a"]').click();
   await new Promise((r) => setTimeout(r, 0));
   assert.equal(posts.length, 1);
@@ -211,7 +266,7 @@ test("a ticket's card shows its fields, and a failed lookup shows the error", ()
 test("hovering a ticket number fetches and shows it, and an error shows too", async () => {
   const dom = page();
   const doc = dom.window.document;
-  const r = { ...row("a", 1), drain: { ...drain([7, 8]) } };
+  const r = { ...row("a", 1), view: view("running", { bundle: { tickets: [7, 8], title: "t" } }) };
   start(doc, { rows: [r], needs_you: [] }, { 7: { number: 7, title: "Seven", state: "OPEN", labels: [], blocked_by: [], excerpt: "e", last_comment: null } });
   const hover = async (n) => {
     const el = doc.querySelector(`.ticket[data-n="${n}"]`);
@@ -234,6 +289,7 @@ test("the Triage button and the repo-tab link post their repo with the page toke
     return { text: async () => "done" };
   };
   mount(doc, fetchFn, { EventSourceCtor: StubSource, setTimer: () => {} }).source.emit({ rows: [row("a", 1)], needs_you: [] });
+  open(doc, "/r/a");
   doc.querySelector('button[data-triage="/r/a"]').click();
   await new Promise((r) => setTimeout(r, 0));
   doc.querySelector('a[data-focus="/r/a"]').click();
@@ -268,15 +324,16 @@ test("Drain all before the counts arrive says the counts are unread, not that no
   assert.equal(drainAllMessage({ started: [], queued: [], refused: [] }, rows), "ticket counts not read yet for a");
 });
 
-test("a drain whose status job-run could not give keeps its Drain button disabled", () => {
-  const maybe = row("a", 1);
-  maybe.drain.state = "unknown";
-  assert.match(renderRow(maybe), /data-drain="\/r\/a" disabled/);
+test("an unknown drain shows its own pill and no Drain button; Triage hides at count 0", () => {
+  const maybe = { ...row("a", 1), view: view("unknown", { actions: { drain: false, triage: false } }) };
+  const html = renderRow(maybe, true);
+  assert.match(html, /class="pill unknown"/);
+  assert.doesNotMatch(html, /<button/);
 });
 
 test("a queued repo shows its place, and an empty result says nothing to drain", () => {
-  assert.match(renderRow({ ...row("a", 1), queued: 2 }), /queued \(2\)/);
-  assert.doesNotMatch(renderRow({ ...row("a", 1), queued: null }), /queued/);
+  assert.match(renderRow({ ...row("a", 1), queued: 2, view: view("queued") }), /queued<\/span> <span class="muted">\(2\)/);
+  assert.doesNotMatch(renderRow({ ...row("a", 1), queued: null }), /\(\d\)/);
   assert.equal(drainAllMessage({ started: [], queued: [], refused: [] }), "nothing to drain");
 });
 

@@ -17,12 +17,23 @@
   .card { border: 1px solid #c9a227; background: #3a3210; padding: .5rem .8rem; margin: .4rem 0; }
   .card code { display: block; margin: .15rem 0; white-space: pre-wrap; word-break: break-all; }
   .failed { border-color: #e5534b; background: #3d1714; }
-  .running { color: #3fd68f; font-weight: 600; }
-  .strip { display: flex; gap: 2px; margin-top: .25rem; }
+  .pill { padding: 0 .5rem; border-radius: .6rem; font-size: .8rem; font-weight: 600; color: #14171a; background: #8b949c; }
+  .pill.running { background: #3fd68f; }
+  .pill.stalled { background: #e8c547; }
+  .pill.failed { background: #ff7b72; }
+  .pill.queued { background: #8b949c; }
+  .pill.finished { background: #4a525a; color: #c5cacf; }
+  .pill.idle { background: #2f353b; color: #9aa3ab; }
+  .pill.unknown { background: #b07cf0; }
+  tr.row { cursor: pointer; white-space: nowrap; }
+  tr.row td.flight { max-width: 28rem; overflow: hidden; text-overflow: ellipsis; }
+  tr.detail td { padding-left: 2rem; background: #1a1e22; }
+  .done { margin: .1rem 0; }
+  .strip { display: flex; flex-wrap: nowrap; gap: 2px; margin-top: .25rem; white-space: nowrap; }
   .step { padding: 0 .4rem; font-size: .75rem; background: #262b31; color: #8b949c; }
   .step.lit { background: #1f9d6b; color: #fff; }
   .stalled .step.lit { background: #c9a227; color: #14171a; }
-  .stalled + .why { color: #e8c547; font-weight: 600; }
+  .why.stalled { color: #e8c547; font-weight: 600; }
   .why { font-size: .8rem; }
   .ticket { text-decoration: underline dotted; cursor: help; }
   #hovercard { position: fixed; max-width: 28rem; background: #1d2126; color: #e6e8ea; border: 1px solid #5a636b; padding: .5rem .8rem; box-shadow: 0 2px 8px #0008; z-index: 9; }
@@ -41,8 +52,8 @@
 <table id="repos">
   <thead><tr>
     <th data-sort="name">Repo</th><th data-sort="ready">Ready</th><th data-sort="human">For you</th>
-    <th data-sort="triage">Triage</th><th data-sort="drain">Drain</th>
-    <th data-sort="bundle">In flight</th><th data-sort="done">Done this drain</th><th></th>
+    <th data-sort="triage">Triage</th><th data-sort="drain">Status</th>
+    <th data-sort="bundle">In flight</th><th>Elapsed</th><th data-sort="done">Done</th>
   </tr></thead>
   <tbody></tbody>
 </table>
