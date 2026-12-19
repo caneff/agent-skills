@@ -10,7 +10,7 @@ const PENDING_MS = 20000;
 // is still retrying is left alone.
 export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, setTimer = setTimeout, setTick = (f) => setInterval(f, 1000).unref?.() } = {}) {
   const expanded = new Set();
-  // repo path -> { text, before }: a press awaiting the state, and the row's status when it was pressed
+  // repo path -> { text, before }: a press awaiting the state, and the row's status when pressed
   const pending = new Map();
   const rowData = new Map(); // repo path -> the row as last received, to find what changed
   const shownHtml = new Map(); // repo path -> the html in the table now
@@ -160,8 +160,9 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
       return { ok: false, text: "could not reach the board" };
     }
   };
-  // A press shows `word` at once; null for one that only opens a tab, which says nothing. A refusal or a network error puts the row back and says
-  // why. An accepted Drain keeps the word until the state shows the drain, or PENDING_MS passes.
+  // A press shows `word` at once; null for one that only opens a tab, which says nothing. A refusal
+  // or a network error puts the row back and says why. An accepted Drain keeps the word until the
+  // state shows the drain, or PENDING_MS passes.
   const post = async (url, repo, word, keepUntilState = false) => {
     const mine = { text: word, before: state?.rows.find((r) => r.path === repo)?.view.status };
     const marked = repo !== undefined && word !== null;
