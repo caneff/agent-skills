@@ -99,6 +99,7 @@ def merged(v, comment):
         ci=lambda: True,
         advisory=lambda base: {"fuzz"},
         comment=comment,
+        hold=lambda: None,
         merged_prs=lambda base: [],
     )
 

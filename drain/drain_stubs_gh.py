@@ -29,6 +29,8 @@ elif args[:3] == ["api", "-X", "PATCH"]:
         sys.stderr.write("fake gh: pr comment refused\n"); sys.exit(1)
     state["pr_comments"][int(re.search(r"comments/(\d+)$", args[3]).group(1))][1] = opt("-f")[len("body="):]
     save()
+elif args[0] == "api" and re.search(r"/pulls/\d+/files", args[-1]):
+    out([[dict(filename="drain/drain.py")]])
 elif args[0] == "api" and "/contents/AGENTS.md?ref=" in args[-1]:
     # `FUZZ` (a check's state) also declares `fuzz` advisory on the base branch
     if not os.environ.get("FUZZ"):

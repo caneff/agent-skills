@@ -20,7 +20,8 @@ class MemoryTracker:
     and `blockers` (open native blocker numbers); `prs` are `{number, url, head}`; `merged` maps a
     base branch to its merged PR bodies; `broken` maps an operation name (`op` or `op:<key>`, the
     key a ticket number or base branch) to the message it raises.
-    `pr_views` maps a PR number to its `gh pr view` object, `pr_comments` to its comment bodies,
+    `pr_views` maps a PR number to its `gh pr view` object, `pr_files` to its changed files
+    (`run_hold`'s read), `pr_comments` to its comment bodies,
     `runs` is the workflow-run list and `logs` maps a run id to its failed log.
     `comments`, `merges` and the issues `create_issue` adds record what was written; a comment is
     also appended to its issue's own `comments`, as `issue_view` reads it back. An issue may carry
@@ -44,6 +45,7 @@ class MemoryTracker:
         labels_defined=(),
         workflows=(),
         files=None,
+        pr_files=None,
     ):
         self.repo = repo
         self._issues = {i["number"]: i for i in issues}
@@ -53,6 +55,7 @@ class MemoryTracker:
         self._broken = broken or {}
         self._pr_views = pr_views or {}
         self._pr_comments = pr_comments or {}
+        self._pr_files = pr_files or {}
         self._runs = list(runs)
         self._logs = logs or {}
         self._identity = identity
@@ -130,6 +133,12 @@ class MemoryTracker:
         if pr not in self._pr_views:
             raise TrackerError(f"PR #{pr}: Not Found (HTTP 404)")
         return self._pr_views[pr]
+
+    def pr_files(self, pr):
+        self._check("pr_files", pr)
+        if pr not in self._pr_files:
+            raise TrackerError(f"PR #{pr}: Not Found (HTTP 404)")
+        return list(self._pr_files[pr])
 
     def pr_comments(self, pr):
         self._check("pr_comments", pr)

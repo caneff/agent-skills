@@ -20,6 +20,7 @@ import drain_errors
 import drain_seam
 import drain_shell
 import pr_settle
+import run_hold
 import runfile
 import scratch_run
 import seam_declaration
@@ -95,6 +96,9 @@ def verify_pr(ctx, branch, anchor, kind):
                 f"{view['url']} closes {len(closed)} tickets, over --bundle-max {ctx.bundle_max}"
             )
     view["closes"] = sorted(closed)
+    held = run_hold.reason(view["number"], ctx.repo, ctx.tracker)
+    if held:  # asked again at the merge; here so a held PR runs no seam
+        raise drain_errors.Deferred(held, view)
     check_merge(ctx, branch, view)
     visual_check(ctx, branch, view)
     return view
@@ -168,6 +172,25 @@ def rerun_failed_checks(ctx, branch, exc):
             break
         time.sleep(pr_settle.POLL_SECONDS)
     return True
+
+
+def merge(ctx, view):
+    """`pr_settle.merge` of the verified PR `view`, bound to its head. A live run holding a
+    machinery merge (`run_hold`, #2426) is a `Deferred`, as a seam that exits 75 is."""
+    n = view["number"]
+    try:
+        pr_settle.merge(
+            pr_settle.gh_reader(n, ctx.repo, tracker=ctx.tracker),
+            pr_settle.gh_merger(n, ctx.repo, tracker=ctx.tracker),
+            view["headRefOid"],
+            ci=lambda: pr_settle.runs_on_pull_request(ctx.tracker),
+            advisory=lambda base: pr_settle.advisory_checks(ctx.tracker, base),
+            comment=lambda body: ctx.tracker.comment(n, body),
+            hold=lambda: run_hold.reason(n, ctx.repo, ctx.tracker),
+            merged_prs=ctx.tracker.merged_prs,
+        )
+    except pr_settle.BusyError as exc:
+        raise drain_errors.Deferred(exc.line, view) from exc
 
 
 def check_merge(ctx, branch, view):

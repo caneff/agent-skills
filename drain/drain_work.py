@@ -25,6 +25,7 @@ import drain_tries
 import drain_worker
 import frontier
 import pr_settle
+import run_hold
 import runfile
 import tracker_core
 from scratch_run import one_line
@@ -227,6 +228,8 @@ def work(ctx, anchor, others, resumed, started, kind, tries=None):
         [anchor],
     )
     resumed_agents, restarted = set(), set()
+    if kind == drain_config.SPEC:  # its host's merges never wait on this drain
+        run_hold.own(agent)
     # The worker's branch and agent are named for the lowest ticket in the
     # bundle, so every ticket bundled with the anchor is a higher number.
     others = [t for t in others if t[0] > anchor]
@@ -305,15 +308,7 @@ def work(ctx, anchor, others, resumed, started, kind, tries=None):
             )  # `{before}` of the deploy (#1726), read as the seam's check last left it
             drain_shell.say_where("step", "merge", branch)
             try:
-                pr_settle.merge(
-                    pr_settle.gh_reader(view["number"], ctx.repo, tracker=ctx.tracker),
-                    pr_settle.gh_merger(view["number"], ctx.repo, tracker=ctx.tracker),
-                    view["headRefOid"],
-                    ci=lambda: pr_settle.runs_on_pull_request(ctx.tracker),
-                    advisory=lambda base: pr_settle.advisory_checks(ctx.tracker, base),
-                    comment=lambda body, n=view["number"]: ctx.tracker.comment(n, body),
-                    merged_prs=ctx.tracker.merged_prs,
-                )
+                drain_merge.merge(ctx, view)
             except pr_settle.OneWayError as exc:
                 raise drain_errors.DoorHold(
                     f"{view['url']} {exc}. {chris_lines(ctx, branch, view)}"
