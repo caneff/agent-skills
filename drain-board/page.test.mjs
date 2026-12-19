@@ -378,3 +378,101 @@ test("an expanded row on saved counts greys only the collapsed row's count cells
   assert.deepEqual([...doc.querySelectorAll("tr.saved-counts")].map((tr) => tr.className), ["row open saved-counts"]);
   assert.equal(doc.querySelector("tr.detail").classList.contains("saved-counts"), false);
 });
+
+const tick = () => new Promise((r) => setTimeout(r, 0));
+const order = (doc) => [...doc.querySelectorAll("#repos tbody tr.row")].map((tr) => tr.dataset.repo);
+const pillOf = (doc, path) => doc.querySelector(`tr.row[data-path="${path}"] td:nth-child(5)`).textContent.trim();
+
+test("a Drain press shows 'starting…' before the request resolves, and a refusal reverts it and shows the reason", async () => {
+  const doc = page().window.document;
+  let answer;
+  const fetchFn = () => new Promise((resolve) => (answer = resolve));
+  mount(doc, fetchFn, { EventSourceCtor: StubSource, setTimer: () => {} }).source.emit({ rows: [row("a", 1)], needs_you: [] });
+  open(doc, "/r/a");
+  doc.querySelector('button[data-drain="/r/a"]').click();
+  assert.match(pillOf(doc, "/r/a"), /starting…/);
+  assert.equal(doc.querySelector('button[data-drain="/r/a"]'), null, "no second press while pending");
+  answer({ ok: false, text: async () => "memory is short" });
+  await tick();
+  assert.match(pillOf(doc, "/r/a"), /finished/);
+  assert.ok(doc.querySelector('button[data-drain="/r/a"]'));
+  assert.equal(doc.querySelector("#action-message").textContent, "memory is short");
+});
+
+test("a network error counts as a refusal", async () => {
+  const doc = page().window.document;
+  mount(doc, async () => { throw new Error("down"); }, { EventSourceCtor: StubSource, setTimer: () => {} }).source.emit({ rows: [row("a", 1)], needs_you: [] });
+  open(doc, "/r/a");
+  doc.querySelector('button[data-drain="/r/a"]').click();
+  await tick();
+  assert.match(pillOf(doc, "/r/a"), /finished/);
+  assert.equal(doc.querySelector("#action-message").textContent, "could not reach the board");
+});
+
+test("an accepted Drain stays 'starting…' until the state shows it running, and gives up after the time limit", async () => {
+  const doc = page().window.document;
+  const timers = [];
+  const m = mount(doc, async () => ({ ok: true, text: async () => "started a" }), { EventSourceCtor: StubSource, setTimer: (f) => timers.push(f) });
+  m.source.emit({ rows: [row("a", 1), row("b", 1)], needs_you: [] });
+  open(doc, "/r/a");
+  doc.querySelector('button[data-drain="/r/a"]').click();
+  await tick();
+  assert.match(pillOf(doc, "/r/a"), /starting…/);
+  m.source.emit({ rows: [row("a", 1), row("b", 1)], needs_you: [] });
+  assert.match(pillOf(doc, "/r/a"), /starting…/, "an update that does not show the drain keeps it");
+  m.source.emit({ rows: [running({}, "running"), row("b", 1)], needs_you: [] });
+  assert.match(pillOf(doc, "/r/a"), /running/);
+  // a second press that never shows up times out
+  m.source.emit({ rows: [row("a", 1), row("b", 1)], needs_you: [] });
+  doc.querySelector('button[data-drain="/r/a"]').click();
+  await tick();
+  timers.at(-1)();
+  assert.match(pillOf(doc, "/r/a"), /finished/);
+  assert.match(doc.querySelector("#action-message").textContent, /no drain showed up/);
+});
+
+test("Drain all and Triage all say 'starting…' at once, and a refusal shows its reason", async () => {
+  const doc = page().window.document;
+  let answer;
+  mount(doc, () => new Promise((resolve) => (answer = resolve)), { EventSourceCtor: StubSource, setTimer: () => {} }).source.emit({ rows: [row("a", 1)], needs_you: [] });
+  doc.querySelector("#drain-all").click();
+  assert.match(doc.querySelector("#action-message").textContent, /starting/);
+  answer({ ok: false, text: async () => "no" });
+  await tick();
+  assert.equal(doc.querySelector("#action-message").textContent, "no");
+  doc.querySelector("#triage-all").click();
+  assert.match(doc.querySelector("#action-message").textContent, /starting/);
+});
+
+test("an update keeps row order and expansion, flashes only the changed row, and issues no request", () => {
+  const doc = page().window.document;
+  const m = mount(doc, () => assert.fail("no fetch"), { EventSourceCtor: StubSource, setTimer: () => {}, setTick: () => {} });
+  m.source.emit({ rows: [row("a", 1), row("b", 5), row("c", 3)], needs_you: [] });
+  assert.deepEqual(order(doc), ["b", "c", "a"]);
+  assert.equal(doc.querySelectorAll("tr.flash").length, 0, "first paint does not flash");
+  open(doc, "/r/c");
+  const before = doc.querySelector('tr.row[data-path="/r/b"]');
+  m.source.emit({ rows: [row("a", 9), row("b", 5), row("c", 3), row("d", 2)], needs_you: [] });
+  assert.deepEqual(order(doc), ["b", "c", "a", "d"], "a changed count does not re-sort; a new repo goes last");
+  assert.ok(doc.querySelector('tr.detail[data-detail="/r/c"]'), "expanded stays expanded");
+  assert.deepEqual([...doc.querySelectorAll("tr.flash")].map((tr) => tr.dataset.repo), ["a"]);
+  assert.equal(doc.querySelector('tr.row[data-path="/r/b"]'), before, "an unchanged row is the same node");
+  m.source.emit({ rows: [row("a", 9), row("c", 3), row("d", 2)], needs_you: [] });
+  assert.deepEqual(order(doc), ["c", "a", "d"]);
+  assert.equal(doc.querySelectorAll("tr.flash").length, 0, "no change, no flash");
+});
+
+test("a header click re-sorts, the elapsed ticker does not flash, and sort, filter and expand issue no request", () => {
+  const doc = page().window.document;
+  let tickFn;
+  const m = mount(doc, () => assert.fail("no fetch"), { EventSourceCtor: StubSource, setTimer: () => {}, setTick: (f) => (tickFn = f) });
+  const started = Math.floor(Date.now() / 1000) - 5;
+  m.source.emit({ rows: [running({ started }), row("b", 5)], needs_you: [] });
+  tickFn();
+  m.source.emit({ rows: [running({ started }), row("b", 5)], needs_you: [] });
+  assert.equal(doc.querySelectorAll("tr.flash").length, 0);
+  doc.querySelector('th[data-sort="name"]').click();
+  open(doc, "/r/a");
+  doc.querySelector("#hide-quiet").click();
+  assert.deepEqual(order(doc), ["a", "b"]);
+});
