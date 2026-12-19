@@ -43,7 +43,8 @@ def snapshot_state(cache, triage=None):
     return state
 
 
-TICK_SECONDS = 1.0
+# A new progress line reaches an open page inside 1 s (spec story 16).
+TICK_SECONDS = 0.25
 COUNTS_EVERY_SECONDS = 15.0
 
 
@@ -99,11 +100,9 @@ def readable(raw):
 
 
 def known_repo(path):
-    """Whether `path` is a repo the board lists or has seen a drain for; a hovercard
-    runs `gh` only there."""
-    return path in {p for _, p in board_sources.active_repos()} | {
-        j["repo"] for j in board_sources.drain_jobs()
-    }
+    """Whether `path` is a repo on the Active list; a hovercard runs `gh` only there.
+    Drain jobs are not listed for this: it costs a status read per drain."""
+    return path in {p for _, p in board_sources.active_repos()}
 
 
 def ticket_answer(query, tickets):
@@ -143,6 +142,10 @@ def make_handler(cache, tickets):
                 body = (HERE / name).read_bytes()
                 if name == "page.html":
                     body = body.replace(b"__BOARD_TOKEN__", self.server.token.encode())
+                    first = json.dumps(snapshot_state(cache, self.server.triage))
+                    body = body.replace(
+                        b"__BOARD_STATE__", first.replace("<", "\\u003c").encode()
+                    )
                 return self.send(200, body, kind)
             if route == "/api/state":
                 return self.send(

@@ -279,3 +279,12 @@ test("a queued repo shows its place, and an empty result says nothing to drain",
   assert.doesNotMatch(renderRow({ ...row("a", 1), queued: null }), /queued/);
   assert.equal(drainAllMessage({ started: [], queued: [], refused: [] }), "nothing to drain");
 });
+
+test("the state embedded in the page renders at mount, before any event or fetch", () => {
+  streams.length = 0;
+  const doc = page().window.document;
+  doc.querySelector("#first-state").textContent = JSON.stringify({ rows: [row("a", 1)], needs_you: [card] });
+  mount(doc, () => assert.fail("no fetch"), { EventSourceCtor: StubSource, setTimer: () => {} });
+  assert.equal(doc.querySelectorAll("#repos tbody tr").length, 1);
+  assert.equal(doc.title, "(1) drain board");
+});

@@ -195,6 +195,12 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
     if (queue) queue.innerHTML = renderQueue(state.triage_queue);
     doc.querySelector("#repos tbody").innerHTML = sortRows(visibleRows(state.rows, hideQuiet), sort.key, sort.direction).map(renderRow).join("");
   };
+  // The server puts the first state in the page, so the first paint needs no request.
+  const first = doc.querySelector("#first-state")?.textContent;
+  if (first && first.trim() && !first.includes("__BOARD_STATE__")) {
+    state = JSON.parse(first);
+    render();
+  }
   doc.querySelectorAll("th[data-sort]").forEach((th) =>
     th.addEventListener("click", () => {
       const key = th.dataset.sort;
