@@ -11,7 +11,6 @@ from pathlib import Path
 import pytest
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
 import audit
 
 FIX = HERE / "fixtures"
@@ -157,6 +156,7 @@ def test_cli_exits_non_zero_when_the_tool_fails(tmp_path):
         env={**os.environ, "TSC_BIN": str(tmp_path / "missing")},
     )
     assert r.returncode != 0 and r.stdout == "", r.stdout + r.stderr
+    assert r.stderr.startswith("type-tightness: "), r.stderr
 
 
 def test_a_scope_with_no_javascript_has_no_findings(tmp_path):

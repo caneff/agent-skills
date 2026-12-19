@@ -10,9 +10,15 @@
 #     the last command's.
 # The same two shapes inside the quoted script of `bash -c` / `sh -c`, which
 # `block-footguns.py --c-scripts` reads out, are flagged too (#2362).
-# It answers with additionalContext on every call, never once per session
-# (the slip recurs within a session), and never blocks. Shared mechanics:
-# teach-lib.sh (its command scan and its failure messages).
+# It denies the call (#2628): the answer is a `permissionDecision: deny` whose
+# reason names the shape and the form that works (the "Reading a gate exit status"
+# section of flow/claude/SHELL-SAFETY.md holds it), on every call, never once per
+# session (the slip recurs within a session). Allowed, and silent: a pipe in a
+# call that sets `pipefail`, a call that reads `PIPESTATUS`, a trailing command
+# after `set -e` or after the status is saved, and any command that is not a
+# gate. Its own failures (a missing lib, an unreadable `-c` script) stay
+# additionalContext: they do not block. Shared mechanics: teach-lib.sh (its
+# command scan and its failure messages).
 
 # shellcheck source=teach-lib.sh
 . "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/teach-lib.sh" 2>/dev/null || {
@@ -80,6 +86,10 @@ first_word() {
   [ "$CI" -lt "${#CW[@]}" ] && printf '%s' "${CW[CI]##*/}"
   return 0
 }
+
+DENY_REASON=""
+FIX_FORM="Keep the output short without touching the status: redirect the gate's output to a file (\`<gate> > out.log 2>&1; rc=\$?\`), read the status, then \`tail out.log\` in a later step or before \`exit \$rc\`."
+deny_add() { DENY_REASON+="${DENY_REASON:+$'\n\n'}Masked exit status (#2628, #2135): $1"; }
 
 # analyse <command> <shell> <shell flags>: flag a masked gate in one shell text.
 # <shell> is set for a `-c` script: reading `$?` into a log there saves nothing,
@@ -166,8 +176,8 @@ analyse() {
       fi
     fi
   done
-  [ -n "$pipe_msg" ] && teach_add "Exit-status flag (#2135): $pipe_msg"
-  [ -n "$trail_msg" ] && teach_add "Exit-status flag (#2135): $trail_msg"
+  [ -n "$pipe_msg" ] && deny_add "$pipe_msg"
+  [ -n "$trail_msg" ] && deny_add "$trail_msg"
   return 0
 }
 
@@ -192,5 +202,15 @@ if [[ "$TEACH_COMMAND" =~ (all\.sh|run-narrowed|job-run|pr_settle|pre-report-gat
     [ "$SAW_GATE" = 1 ] && [[ "${records[n]}" =~ ^[0-9]+$ ]] \
       && GATE_SCRIPTS[records[n]]="${records[n+2]} -c"
   done
+fi
+if [ -n "$DENY_REASON" ]; then
+  # Context the hook gathered (its own errors) rides in the reason: a deny
+  # answer carries no additionalContext. The reason goes in on stdin, never as
+  # an argument: a trailing command over the argument limit must still deny.
+  DENY_REASON+=$'\n\n'"$FIX_FORM"${TEACH_CONTEXT:+$'\n\n'"$TEACH_CONTEXT"}
+  printf '%s' "$DENY_REASON" | jq -Rs '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: .}}' && exit 0
+  # jq failed: a deny that says nothing of its reason is still a deny.
+  printf '%s\n' '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "A gate command whose exit status the call replaces (flag-masked-exit.sh; jq failed, so the detail is missing). Redirect the gate output to a file and read its status; see SHELL-SAFETY.md § Reading a gate exit status."}}'
+  exit 0
 fi
 teach_emit

@@ -11,7 +11,7 @@
 set -euo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-skill="$here/SKILL.md"
+skill="$here/references/capture.md"
 [ -f "$skill" ] || { echo "FAIL: missing $skill" >&2; exit 1; }
 
 fail=0
@@ -57,7 +57,7 @@ a="$(sha 'keep A')"; b="$(sha 'keep B')"; c="$(sha 'keep C')"
 d="$(sha 'keep D')"
 empty="$(sha 'an empty commit')"; merge="$(sha 'a merge')"
 
-# `dir`, `n`, `worktree` and the publish functions come from § 4's preamble
+# `dir`, `n`, `worktree` and the publish functions come from capture.md's preamble
 # (#948), run for real ahead of the block, with HOME scratched so its sweep
 # and its directory are the test's own. This block's own refusal when the
 # preamble was not run is checked below.
@@ -189,7 +189,7 @@ refuses 'a sha that does not resolve' 'does not resolve to a commit' \
 refuses 'a merge commit' 'is a merge commit' "$a" "$merge"
 refuses 'a commit that changes no files' 'changes no files' "$a" "$empty"
 
-# Pasted without § 4's preamble, `dir` is unset: the block must say so rather
+# Pasted without capture.md's preamble, `dir` is unset: the block must say so rather
 # than write its capture to the filesystem root or silently produce nothing.
 printf '%s\n' "$recipe" |
   sed -e "s|^set -- <.*|set -- $a|" >"$scratch/nodir.sh"

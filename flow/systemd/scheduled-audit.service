@@ -1,0 +1,10 @@
+[Unit]
+Description=One audit on one repo when quota is left over (#2429)
+
+[Service]
+Type=oneshot
+# claude, gh and uv live in ~/.local/bin, cargo in ~/.cargo/bin; systemd's user PATH has neither.
+Environment=PATH=%h/.cargo/bin:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+# The cap job-run puts on a hand-run sweep.
+MemoryMax=12G
+ExecStart=/usr/bin/python3 %h/.agents/skills/all-audits/scheduled.py

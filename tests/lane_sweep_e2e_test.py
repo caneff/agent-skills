@@ -7,8 +7,8 @@ drain reaches, not through a private helper:
 - `loop.py box` and `loop.py dispatch` refuse `--add-gb`, and `loop.py` has
   no `announce`, `resolve_via_binary`, `admit` or `refill` left (#1761);
 - `loop.py` dispatches each subcommand through its own handler, and the
-  agent counting it used to hold lives in `agents.py`, with `loop.py` under
-  1000 lines (#1769, #1770);
+  agent counting it used to hold lives in `agents.py` and `box_caps.py`,
+  with `loop.py` under 1000 lines (#1769, #1770);
 - one heading rule: a heading indented up to three spaces is a heading and
   one indented four is not, read the same way by `frontier`'s blocker reader
   and by `closing_ticket.py`'s seam reader (#1772);
@@ -103,9 +103,10 @@ def test_loop_keeps_no_removed_function_and_no_agent_counting():
         assert not hasattr(loop, gone), gone
     assert len(LOOP.read_text().splitlines()) < 1100
     import agents
+    import box_caps
 
+    assert hasattr(box_caps, "box_check") and not hasattr(loop, "box_check")
     for moved in (
-        "box_check",
         "_proc_start",
         "count_agent_processes",
         "count_working_herdr_agents",
@@ -158,7 +159,8 @@ def drain_python(code, tmp_path, **env):
         "-c",
         f"import importlib.util as u\n"
         f"s = u.spec_from_file_location('drain_e2e', {str(DRAIN)!r})\n"
-        f"d = u.module_from_spec(s); s.loader.exec_module(d)\n{code}",
+        f"d = u.module_from_spec(s); s.loader.exec_module(d)\n"
+        f"import drain_dispatch, drain_errors, drain_work\n{code}",
         env=full,
         cwd=tmp_path,
     )
@@ -166,8 +168,8 @@ def drain_python(code, tmp_path, **env):
 
 def test_drain_prompts_say_drain(tmp_path):
     p = drain_python(
-        "print(d.chooser_prompt(5, [], 3)); print('---');"
-        " print(d.nudge_text('stuck', False, 'build'))",
+        "print(drain_dispatch.chooser_prompt(5, [], 3)); print('---');"
+        " print(drain_work.nudge_text('stuck', False, 'build'))",
         tmp_path,
     )
     assert p.returncode == 0, p.stderr
@@ -184,7 +186,7 @@ def test_a_hung_herdr_stops_drains_probe_naming_herdr(tmp_path):
     herdr.write_text("#!/bin/sh\nexec sleep 30\n")
     herdr.chmod(0o755)
     p = drain_python(
-        "try:\n    d.agent_info('skills-9')\nexcept d.DrainStop as e:\n"
+        "try:\n    drain_dispatch.agent_info('skills-9')\nexcept drain_errors.DrainStop as e:\n"
         "    print('stopped:', e)\n",
         tmp_path,
         PATH=f"{fakebin}:{os.environ['PATH']}",

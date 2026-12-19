@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 `/drain [--once] [--max <n>] [--anchor <n>] [--bundle-max <k>] [--repo <path>]`
 starts `drain`. What a drain does, picks, merges and refuses is
-the docstring of `drain/drain.py` (#1403); this skill restates none of it.
+`drain/CONTRACT.md` (#1403); this skill restates none of it.
 
 `/drain status` starts nothing: it is the `## Status` section. So is a `/drain` with
 no flags while `job-run --status drain-<repo-short>` says `alive` (that run's
@@ -21,10 +21,13 @@ drain gates each merge on the command a repo declares in its
 `AGENTS.md` § End-to-end seam, run on the PR merged into current main.
 Exit 0 merges.
 **Exit 75** (`EX_TEMPFAIL`, "try again later") says "not now": drain defers
-the PR and tries it again later, as `drain/drain.py`'s docstring states
+the PR and tries it again later, as `drain/CONTRACT.md` states
 (#2035). A worker's own run and a session controller's merge run read it
-the same way (`implement/SKILL.md` § Review step 3 and § The merge step 3,
-#2038). Every other non-zero exit is a failed build. A repo's step that
+the same way (`implement/references/review.md` § Review step 3 and
+`implement/references/merge-seam.md` § The seam at merge,
+#2038). Every other non-zero exit is a failed build, and `FAIL <name>` and
+`PASS <name>` output lines are what let drain say which failures were already red
+on main (`drain/CONTRACT.md`). A repo's step that
 cannot run now, such as a live check while OBS streams, exits 75 and prints
 why as its last line, which becomes the PR's `deferred:` note.
 A PR that changes the skills repo's own run scripts (`run_hold.MACHINERY`) is
@@ -49,7 +52,7 @@ deferred the same way while another drain or a spec run is alive (#2426,
 2. **Start it in the background** with the Bash tool's `run_in_background`:
 
    ```
-   job-run --name drain-<repo-short> --timeout 0 --memory 8G -- drain --repo <repo> <the other flags, unchanged>
+   job-run --name drain-<repo-short> --timeout 0 --memory 3G -- drain --repo <repo> <the other flags, unchanged>
    ```
 
    `job-run` refuses a second run under the same name while one is alive,
@@ -84,8 +87,8 @@ deferred the same way while another drain or a spec run is alive (#2426,
      command's output. This one wait is the only one; the run's completion
      wakes you after the turn ends.
 
-Say where to watch it: each build is a herdr pane named
-`<repo-short>-<anchor>` (`herdr agent list`), and
+Say where to watch it: each build runs in the repo's host session, the herdr agent
+`<repo-short>-host` (`herdr agent list`), and
 `job-run --status drain-<repo-short>` says whether the run is alive.
 
 ## Status
@@ -95,8 +98,8 @@ Read the progress file
 `job-run --status drain-<repo-short>`, and print:
 
 - the bundle in flight: the last `bundle started:` line with no
-  `bundle ended:` after it, its tickets with titles, its pane, and that pane's
-  herdr state;
+  `bundle ended:` after it, its tickets with titles, its host session, and that
+  session's herdr state;
 - each bundle already ended in this drain, with its `bundle ended:` outcome;
 - the `unresolved at start:` lines, as printed: the ready tickets this drain
   passed over because their `Blocked by` was unreadable.
@@ -120,7 +123,7 @@ the report with every bundle this drain worked, one per
 then the summary:
 
 - **merged**: each ticket set with its PR and squash sha.
-  A repo's post-merge deploy (`drain.py`'s docstring) leaves indented
+  A repo's post-merge deploy (`drain/CONTRACT.md`) leaves indented
   `deploy: <line>` lines under its ticket set: what the deploy owes by eye. Carry
   each one into the report under that ticket set, verbatim.
 - **closed, no PR**: each ticket set with how drain recorded it, as printed:
@@ -138,7 +141,7 @@ then the summary:
   built afresh. A `kept:` line is the same ticket with an open PR, left alone.
 - **stopped**: the reason, when drain printed one.
 - **ended**: the closing `ended: <cause>` line, as printed (its causes are
-  in the `drain/drain.py` docstring), then each `passed over:` ticket with
+  in `drain/CONTRACT.md`), then each `passed over:` ticket with
   its reason. The `unresolved at start:` lines are not repeated here: the
   `passed over:` lines carry the same reasons. It is not a stop: an empty
   queue exits 0.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Test fixture: a fake `claude` binary for driver_test.py's manifest tests.
+# Test fixture: a fake `claude` binary for the sweep driver's manifest tests.
 # Reads the last argv (the audit prompt), and — only for the audit named
 # "dead-code" and for "/mutation-audit" — writes a report + the manifest the
 # prompt asked for.

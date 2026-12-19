@@ -61,10 +61,14 @@ repo's convention.
   statically: string constants, `__file__`, names bound once at module level
   (`HERE = ...`), `os.path.dirname/abspath/realpath/normpath/join`, `str`,
   `Path`, `.resolve()`, `.parent`, `.parents[n]` and `/`. Any other form
-  adds nothing, and so does an insert that leaves the repo. `os.pardir` reads as `..`. A `.py` under a directory named `fixtures` that does
-  not parse is skipped, since it may be broken on purpose; one that parses is
-  read like any other, and a file that does not parse anywhere else fails the
-  resolve.
+  adds nothing, and so does an insert that leaves the repo. `os.pardir` reads
+  as `..`. In a test file (`*_test.py` or `conftest.py`) each folder of
+  `pyproject.toml`'s `[tool.pytest.ini_options]` `pythonpath`, relative to
+  the repo root, is a further base too (#2848), since pytest puts it on the
+  path with no line in the file. A `pyproject.toml` that does not read fails
+  the resolve. A `.py` under a directory named `fixtures` that does not parse
+  is skipped, since it may be broken on purpose; one that parses is read like
+  any other, and a file that does not parse anywhere else fails the resolve.
   **Paths** picks the base: `repo-root` for scripts that
   put the repo root on `sys.path`, the default (the including file's
   directory) otherwise; one **Paths** base, plus each `sys.path` directory the
@@ -146,14 +150,12 @@ a ``` line in source code means nothing in particular, and reading it as a
 fence would hide the real directives after it, which is the under-clumping
 direction. A file that does not read as text, the directories in `SKIP_DIRS`
 (`.git`, `node_modules`, `__pycache__`, `.claude`) and every gitignored file
-hold no directives. The file list comes from `git ls-files` (tracked plus
-untracked-not-ignored, #1178), so `repo_files` needs a git repository and a
-`git` on `PATH`: without either, the resolve fails rather than reading an empty
-list as an empty closure. Git's exit status decides that, not its stderr (a
-config
-warning is stderr on a good run); the one stderr line that refuses is git
-skipping
-an unreadable directory.
+hold no directives. The scan is `repo_scan.py`; its file list comes from `git
+ls-files` (tracked plus untracked-not-ignored, #1178), so `repo_files` needs a
+git repository and a `git` on `PATH`: without either, the resolve fails rather
+than reading an empty list as an empty closure. Git's exit status decides
+that, not its stderr (a config warning is stderr on a good run); the one
+stderr line that refuses is git skipping an unreadable directory.
 
 Everything else about the scan **fails closed**, because the direction it
 would fail in is under-clumping — a missing edge, and two workers in the same
@@ -200,10 +202,16 @@ No code path regenerates to find a closure. Touching a candidate's files and
 running the declared generator would answer exactly, and it would cost one
 regeneration per candidate per wave — the whole queue, re-explored on every
 refill. The declaration exists so that one scan of the repo answers for every
-candidate at once. `closure.py` does run one subprocess, `git ls-files`, to
+candidate at once. `repo_scan.py` does run one subprocess, `git ls-files`, to
 list the tracked plus untracked-not-ignored files it scans (`repo_files`); it
-never runs
-the generator. `test_no_code_path_runs_the_declared_generator` in
-`closure_test.py` witnesses that: it declares a generator that touches a marker
-file, runs `resolve_closure`, `clumps` and the CLI, and asserts the marker is
-absent.
+never runs the generator. `test_no_code_path_runs_the_declared_generator` in
+`closure_test.py` witnesses that: it declares a generator that touches a
+marker file, runs `resolve_closure`, `clumps` and the CLI, and asserts the
+marker is absent.
+
+## What the overlap check cannot see
+
+An accepted cost of reading closures and diffs: two slices can reach one file
+through a path no closure and
+no diff names yet, and two candidates naming different root-level files run at
+once.

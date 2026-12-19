@@ -4,7 +4,7 @@ The rules Claude Code and `agy` share live once, in `flow/RULES.md`, included
 below; `flow/claude/CLAUDE.md` includes the same file. Change a shared rule
 there. The Quill voice lives once too, in `flow/claude/output-styles/quill.md`,
 included at the end; change the voice there. This file carries only `agy`'s own
-wording (`flow/agy/hooks_test.py` pins both includes).
+wording (`flow/agy/rules_test.py` pins both includes).
 
 @[SHARED-RULES](/home/caneff/.agents/skills/flow/RULES.md)
 

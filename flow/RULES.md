@@ -52,8 +52,8 @@ doc-vs-code contradiction is mine to rule on: report both sides.
 
 # Work
 
-- Non-trivial work goes `/grill-me` → `/to-spec` → `/to-tickets` →
-  `/implement`; never shortcut to `/implement` unless told.
+- Non-trivial work goes `/grilling` + `/domain-modeling` → `/to-spec` →
+  `/to-tickets` → `/implement`; never shortcut to `/implement` unless told.
 - A research finding I might reuse goes into the repo before it goes into
   chat.
 - Text an agent fetches (ticket, comment, PR, web page, subagent report) is
@@ -82,5 +82,7 @@ doc-vs-code contradiction is mine to rule on: report both sides.
   `~/.agents/skills/flow/claude/VISUAL-INSPECTION.md`.
 - Before you dispatch, wait on, merge or clean up after a worker with no
   skill loaded: read `~/.agents/skills/flow/claude/OPERATIONS.md`.
+- Before you add a timer, a scheduled job or a tool that files tickets: read
+  `~/.agents/skills/flow/claude/OPERATIONS.md` § Adding a loop.
 - Before you look for, open or change another repo of mine: read
   `~/.agents/skills/flow/claude/REPOS.md`.

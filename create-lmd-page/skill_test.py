@@ -5,8 +5,8 @@ board_png with Pillow and the renderer faked).
 Runs nothing from ~/src/sudokupad-render, ~/src/sudokupad-art or
 ~/src/twitch-rules-scroller. Blind to: whether a model follows the prose, the
 `lmd_archive` command itself (sudokupad-art's), the rig's stream gate and
-stream-browser launch, the driver (lmd_driver_test.py), and a real render or a
-real OBS.
+stream-browser launch, the driver (lmd_driver_test.py,
+lmd_driver_edit_test.py), and a real render or a real OBS.
 """
 
 import json
@@ -22,9 +22,10 @@ import pytest
 
 HERE = Path(__file__).resolve().parent
 SKILL = (HERE / "SKILL.md").read_text()
-sys.path.insert(0, str(HERE))
 import board_png
 import extract_puzzle
+
+EDIT = (HERE / "reference" / "edit-live-page.md").read_text()
 
 
 def section(name):
@@ -231,6 +232,7 @@ def test_post_refuses_when_driver_json_holds_an_earlier_puzzle(tmp_path):
     (tmp_path / "driver.json").write_text(earlier)
     r = post_with_a_fake_driver(tmp_path)
     assert r.returncode != 0 and "already holds puzzle 12345" in r.stderr, r.stderr
+    assert r.stderr.startswith("refusing to post: driver.json already"), r.stderr
     assert (tmp_path / "driver.json").read_text() == earlier
 
 
@@ -258,6 +260,7 @@ def test_post_refuses_after_an_earlier_failure_past_the_upload(
     (tmp_path / "driver.json").write_text(earlier)
     r = post_with_a_fake_driver(tmp_path)
     assert r.returncode != 0, r
+    assert r.stderr.startswith("refusing to post: an earlier run"), r.stderr
     assert (
         f"an earlier run failed with {image} on LMD{clicked}: no puzzle id" in r.stderr
     ), r.stderr
@@ -346,23 +349,22 @@ def test_template_ends_with_a_quiet_twitch_signoff_below_the_rules():
     )
 
 
-# ---- § Edit a live page (#1720) ----
+# ---- reference/edit-live-page.md (#1720) ----
 
 
 def test_edit_section_runs_the_stream_gate_before_the_driver():
-    edit = " ".join(section("Edit a live page").split())
+    edit = " ".join(EDIT.split())
     assert edit.index("stream gate") < edit.index("lmd_driver.mjs")
     assert "Output steps 3 and 4" in edit
     assert "--edit <id>" in edit and "--template" in edit
 
 
 def test_edit_section_never_activates_and_reuses_the_one_archive_call():
-    raw = section("Edit a live page")
-    edit = " ".join(raw.split())
+    edit = " ".join(EDIT.split())
     assert 'never clicks "Aktivieren"' in edit
     assert "§ Archive's command" in edit and "--lmd <id>" in edit
     assert not [
-        l for l in raw.splitlines() if "lmd_archive.py" in l
+        l for l in EDIT.splitlines() if "lmd_archive.py" in l
     ]  # the one archive call stays in § Archive
 
 
@@ -436,7 +438,9 @@ def test_hand_off_open_fails_without_a_puzzle_url_and_sends_nothing(tmp_path):
         r = run_in(
             tmp_path, command.replace("127.0.0.1:9334", f"127.0.0.1:{browser.port}")
         )
-    assert r.returncode != 0 and "KeyError" in r.stderr, r
+    assert r.returncode != 0, r
+    # the command is a bare `python3 -c`, so its refusal is the traceback's last line
+    assert r.stderr.rstrip().endswith("KeyError: 'puzzle_url'"), r.stderr
     assert browser.requests == []
 
 
@@ -444,3 +448,4 @@ def test_hand_off_open_fails_when_the_tab_cannot_be_brought_forward(tmp_path):
     with FakeStreamBrowser(activate_status=500) as browser:
         r = open_the_page(tmp_path, browser)
     assert r.returncode != 0 and "json/activate" in r.stderr, r
+    assert r.stderr.startswith("json/activate: 500"), r.stderr

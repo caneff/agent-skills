@@ -133,7 +133,7 @@ def test_the_seam_is_not_timed_above_performances_load_limit(tmp_path):
         _checkout(tmp_path / "r", {"AGENTS.md": SEAM}),
         run=lambda *a: ran.append(a) or 0,
         clock=lambda: 0.0,
-        load=lambda: sn.performance.MAX_LOAD + 1,
+        load=lambda: sn.perf_base.MAX_LOAD + 1,
     )
     assert ran == [] and load is None
     assert sn.is_missing(got) and "above the limit" in got["missing"], got

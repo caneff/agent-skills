@@ -2,12 +2,14 @@
 """`pr_settle.py <pr> --repo <owner/name> [--head <sha>] [--merge]`: wait for a
 PR to read CLEAN, then optionally squash-merge it.
 
-One wait for both callers, `drain/drain.py` and `implement/SKILL.md` § The
-merge, which used to raise on UNKNOWN and "poll a few seconds" respectively.
+One wait for both callers, `drain` and `implement/references/merge.md`,
+which used to raise on UNKNOWN and "poll a few seconds" respectively.
 Prints one line, `draft=<bool> state=<mergeStateStatus> head=<sha>` (the last
 view read, on a failure too; none when no view was read), and exits 0 only on
 a PR that is not a draft, reads CLEAN and
-(with `--head`) still has that head; with `--merge` it has then been merged.
+(with `--head`) still has that head; with `--merge` it has then been merged,
+and a second line `merged=<sha>` names the squash commit (`merged=unread`,
+reason on stderr, still exit 0, when GitHub gives none).
 `--merge` also reads the body's door line (`door_refusal`, #2424): a PR that
 is not two-way is one-way, is not merged and exits 4 (`ONE_WAY_EXIT`), and its
 merge is Chris's to run.
@@ -50,6 +52,11 @@ What it waits for:
 A cancelled check run with a later passing run of the same check on the head
 is not a failed check (`superseded`).
 
+A check the PR's base branch declares advisory (`- **Advisory checks**:` in
+its `AGENTS.md` § End-to-end seam, `advisory_checks`) is not waited on and
+not a failed check, an UNSTABLE from such checks alone merges as CLEAN does,
+and `--merge` names a red one in a PR comment (#2888).
+
 It does not wait for a failed check, a draft, a closed or merged PR, or any
 state but the three above (`BEHIND`, `DIRTY`, ...): nothing waited on resolves
 those, even with a check running.
@@ -68,9 +75,11 @@ import run_hold
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import owners
 import tracker as issue_tracker
+import tracker_core
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "implement-spec"))
 from frontier import visible
+from seam_declaration import advisory_in
 
 UNKNOWN_SECONDS = 60
 CHECKS_SECONDS = 30 * 60  # penpa-edit CI runs 13-22 min; the 2026-10-08 gate ran 7
@@ -80,10 +89,11 @@ HOLD_EXIT = 75  # a live run holds the merge: not a failure, merge later (#2426)
 ONE_WAY = "one-way door:"  # opens every `OneWayError` message
 DOOR_LINE = re.compile(r"^Door:(.*)$")
 TWO_WAY = re.compile(r"\s*two-way\s*(:.*)?")
+SPEC_BRANCH = re.compile(r"spec-\d+")  # a spec's integration branch (#2503)
 MERGE_RETRIES = 3
 POLL_SECONDS = float(os.environ.get("PR_SETTLE_POLL", 5))  # a test sets it to 0
 BASE_MODIFIED = "Base branch was modified"
-FIELDS = "isDraft,mergeStateStatus,headRefOid,state,statusCheckRollup,body"
+FIELDS = "isDraft,mergeStateStatus,headRefOid,state,statusCheckRollup,body,baseRefName,headRefName"
 # A completed CheckRun's conclusions that are not failures. Anything else, a
 # value this table has never seen included, is a failure, never a pass.
 PASSING = {"SUCCESS", "NEUTRAL", "SKIPPED"}
@@ -106,9 +116,10 @@ class FailedCheckError(SettleError):
     the Actions run ids behind the failed checks (`failed_run_ids`), what a
     caller that re-runs a failed job needs."""
 
-    def __init__(self, message, view=None, failed_runs=()):
+    def __init__(self, message, view=None, failed_runs=(), advisory=()):
         super().__init__(message, view)
         self.failed_runs = list(failed_runs)
+        self.advisory = set(advisory)  # the names left out of the judgement
 
 
 class PendingError(SettleError):
@@ -128,20 +139,47 @@ class BusyError(SettleError):
         self.line = line
 
 
+def door_values(body):
+    """Values after `Door:` on visible lines, comments stripped."""
+    text = re.sub(r"<!--.*?(-->|\Z)", "", body or "", flags=re.DOTALL)
+    return [
+        m.group(1) for _, ln in visible(text.splitlines()) if (m := DOOR_LINE.match(ln))
+    ]
+
+
 def door_refusal(body):
     """Why the PR body `body` keeps this process from merging, else `None`
     (#2424). Only a body with a `Door: two-way` line, and no `Door:` line of
     any other value, is two-way; a missing line counts as one-way. Only the
     value is read: the reason after it is prose. A line in a fence, a quote,
     an indented block or an HTML comment says nothing."""
-    text = re.sub(r"<!--.*?(-->|\Z)", "", body or "", flags=re.DOTALL)
-    found = [DOOR_LINE.match(ln) for _, ln in visible(text.splitlines())]
-    values = [m.group(1) for m in found if m]
+    values = door_values(body)
     if not values:
         return f"{ONE_WAY} the PR body has no `Door:` line"
     for value in values:
         if not TWO_WAY.fullmatch(value):
             return f"{ONE_WAY} the PR body says `Door:{value.rstrip()}`"
+    return None
+
+
+def merge_refusal(view, merged_prs):
+    """Why the settled `view` is not merged by this process, else `None`: its door
+    (`door_refusal`), unless its base is a spec integration branch, and, for the
+    integration PR itself (head `spec-<p>`), a two-way line over a slice PR that
+    was not two-way (#2503)."""
+    if SPEC_BRANCH.fullmatch(view.get("baseRefName") or ""):
+        return None
+    refused = door_refusal(view["body"])
+    branch = view.get("headRefName") or ""
+    if refused or not SPEC_BRANCH.fullmatch(branch):
+        return refused
+    held = [p["number"] for p in merged_prs(branch) if door_refusal(p["body"])]
+    if held:
+        slices = ", ".join(f"#{n}" for n in held)
+        return (
+            f"{ONE_WAY} the PR body says `Door: two-way`, but slice PR {slices} "
+            f"merged into {branch} did not"
+        )
     return None
 
 
@@ -178,6 +216,31 @@ def superseded(check, rollup):
     return False
 
 
+def check_name(check):
+    return check.get("name") or check.get("context") or "?"
+
+
+def without(rollup, advisory):
+    """`rollup` with the checks named in `advisory` left out."""
+    return [c for c in rollup if check_name(c) not in advisory]
+
+
+def advisory_checks(tracker, base):
+    """The check names `tracker`'s repo declares advisory in `AGENTS.md` as
+    committed on the PR's base branch `base`, which the PR cannot edit (#2888).
+    A file or line that cannot be read makes no check advisory, said on stderr:
+    every check is then waited on, which is the strict answer."""
+    try:
+        text = tracker.file_text("AGENTS.md", base)
+    except tracker_core.TrackerError as exc:
+        names, why = (), f"AGENTS.md on {base} could not be read ({exc})"
+    else:
+        names, why = advisory_in(text or "")
+    if why:
+        print(f"pr-settle: no check is treated as advisory: {why}", file=sys.stderr)
+    return set(names)
+
+
 def classify(rollup):
     """`(pending, failed)`: the names of the checks still running and of those
     that completed badly, read from a `statusCheckRollup`. A cancelled check
@@ -211,6 +274,12 @@ def classify(rollup):
 RUN_URL = re.compile(r"/actions/runs/(\d+)(?:/|$)")
 
 
+def run_id(check):
+    """The Actions run id in `check`'s URL, or None."""
+    match = RUN_URL.search(check.get("detailsUrl") or "")
+    return int(match.group(1)) if match else None
+
+
 def failed_run_ids(rollup):
     """The Actions run ids behind the failed checks in `rollup`, each once, in
     order; empty when any failed check has no run URL (a commit status, an
@@ -222,11 +291,11 @@ def failed_run_ids(rollup):
     ]  # a commit status has no `status`, so it never counts here
     ids = []
     for check in failed:
-        match = RUN_URL.search(check.get("detailsUrl") or "")
-        if not match:
+        found = run_id(check)
+        if found is None:
             return []
-        if int(match.group(1)) not in ids:
-            ids.append(int(match.group(1)))
+        if found not in ids:
+            ids.append(found)
     if len(failed) != len(classify(rollup)[1]):
         return []  # a failed commit status beside them
     return ids
@@ -257,13 +326,50 @@ def runs_on_pull_request(tracker):
     True, since an unreadable answer must never read as "no CI"."""
     try:
         texts = tracker.workflow_texts()
-    except issue_tracker.TrackerError:
+    except tracker_core.TrackerError:
         return True
     return any(PULL_REQUEST_TRIGGER.search(trigger_block(text)) for text in texts)
 
 
 def line(view):
     return f"draft={str(bool(view['isDraft'])).lower()} state={view['mergeStateStatus']} head={view['headRefOid']}"
+
+
+def merge_commit_sha(read, sleep=time.sleep, poll=POLL_SECONDS):
+    """The merged PR's squash commit sha, from `read()` (a `gh pr view` with
+    `mergeCommit`), re-read `MERGE_RETRIES` times while GitHub has none yet.
+    Raises `SettleError` naming why when it cannot be read: an absent sha is
+    never printed as one."""
+    why = "gh pr view returned no mergeCommit"
+    for attempt in range(MERGE_RETRIES + 1):
+        if attempt:
+            sleep(poll)
+        try:
+            commit = read().get("mergeCommit")
+        except SettleError as exc:
+            why = str(exc)
+            continue
+        oid = commit.get("oid") if isinstance(commit, dict) else None
+        if isinstance(oid, str) and oid:
+            return oid
+    raise SettleError(why)
+
+
+def print_merge_sha(pr, repo):
+    """The line after a merge: `merged=<sha>`, or `merged=unread` with the
+    reason on stderr. The exit status stays 0 either way: the PR is merged, and
+    a failure status would read as one that was not."""
+    try:
+        sha = merge_commit_sha(gh_reader(pr, repo, "mergeCommit"))
+    except SettleError as exc:
+        print("merged=unread")
+        print(
+            f"pr-settle: {pr}: merged, but its mergeCommit was not read ({exc}); "
+            f"read it with `gh pr view {pr} --repo {repo} --json mergeCommit`",
+            file=sys.stderr,
+        )
+        return
+    print(f"merged={sha}")
 
 
 def settle(
@@ -274,6 +380,7 @@ def settle(
     poll=POLL_SECONDS,
     *,
     ci,
+    advisory,
     checks_seconds=CHECKS_SECONDS,
 ):
     """Re-read `read()` (a `gh pr view` as a dict) until the PR is CLEAN and
@@ -283,9 +390,15 @@ def settle(
     no check registered, or one still running, is waited on (#1985). Required,
     so no caller opts out by omission; asked at most once, and only on such a
     read. `checks_seconds` (default `CHECKS_SECONDS`) is how long pending checks
-    are waited on; running past it raises `PendingError`."""
+    are waited on; running past it raises `PendingError`.
+
+    `advisory(base)` is the set of check names the base branch declares
+    advisory (`advisory_checks`; what that excuses is in the module docstring),
+    asked once per base and only when a check is registered. The view returned
+    names the red ones in `advisoryRed`."""
     start = quiet_since = now()
     asked = []
+    declared = {}
 
     def has_ci():
         if not asked:
@@ -302,19 +415,29 @@ def settle(
             raise SettleError(f"is {view['state']}", view)
         if view["isDraft"]:
             raise SettleError("is still a draft", view)
-        pending, failed = classify(view["statusCheckRollup"])
+        rollup, base = view["statusCheckRollup"], view["baseRefName"]
+        if rollup and base not in declared:
+            declared[base] = advisory(base)
+        names = declared.get(base, set())
+        gating = without(rollup, names)
+        pending, failed = classify(gating)
         if failed:
             raise FailedCheckError(
                 f"has a failed check: {', '.join(failed)} (state {state})",
                 view,
-                failed_run_ids(view["statusCheckRollup"]),
+                failed_run_ids(gating),
+                names,
             )
         if head and view["headRefOid"] != head:
             raise SettleError(f"head moved from {head} to {view['headRefOid']}", view)
-        if state == "CLEAN":
-            if not ((pending or not view["statusCheckRollup"]) and has_ci()):
-                return view
-        elif state not in WAITED:
+        late, red = classify([c for c in rollup if check_name(c) in names])
+        passable = state == "CLEAN" or (
+            state == "UNSTABLE" and bool(late or red) and not pending
+        )
+        if passable and not ((pending or not gating) and has_ci()):
+            view["advisoryRed"] = red
+            return view
+        if not passable and state not in WAITED:
             raise SettleError(f"is {state}, not CLEAN", view)
         t = now()
         if pending and state != "UNKNOWN":
@@ -325,13 +448,16 @@ def settle(
                     f"{checks_seconds:g} s, not {'settled' if state == 'CLEAN' else 'CLEAN'}",
                     view,
                 )
-        elif state == "UNKNOWN" or not view["statusCheckRollup"]:
+        elif state == "UNKNOWN" or not gating:
             if t - quiet_since >= UNKNOWN_SECONDS:
-                if (
-                    state == "CLEAN"
-                ):  # only reached when the repo has, or may have, a pull_request workflow
+                # passable here: the repo has, or may have, a pull_request workflow
+                if passable:
+                    ignored = ", ".join(sorted({check_name(c) for c in rollup}))
+                    which = "gating check" if ignored else "check"
+                    said = f" (advisory, not counted: {ignored})" if ignored else ""
                     raise SettleError(
-                        f"is CLEAN but no check registered on head {view['headRefOid']} after "
+                        f"is {state} but no {which} registered on head "
+                        f"{view['headRefOid']}{said} after "
                         f"{UNKNOWN_SECONDS} s; the repo's workflows run on pull_request, "
                         "or could not be read",
                         view,
@@ -353,15 +479,22 @@ def merge(
     poll=POLL_SECONDS,
     *,
     ci,
+    advisory,
+    comment,
     hold,
     checks_seconds=CHECKS_SECONDS,
+    merged_prs,
 ):
     """Settle, then `gh_merge(head)` -> `(exit code, output)`; a "Base branch
     was modified" refusal settles again and retries, up to `MERGE_RETRIES`
     times. The merge is bound to `head`: a PR whose head moved is refused.
-    A settled view whose body is not two-way raises `OneWayError` (#2424), and
-    one `hold()` gives a reason to wait on raises `BusyError` (#2426), asked
-    before each attempt."""
+    A settled view whose body is not two-way raises `OneWayError` (#2424), except
+    a PR into a spec integration branch, which deploys nothing: the door is held
+    on the integration PR, which also raises when its body says two-way over a
+    slice PR that was not (`merged_prs(branch)` -> `[{number, body}]`, #2503).
+    A merge over a red advisory check names it through `comment(body)`, a PR
+    comment (#2888). One `hold()` gives a reason to wait on raises `BusyError`
+    (#2426), asked before each attempt."""
     refusal = ""
     for _attempt in range(MERGE_RETRIES + 1):
         view = settle(
@@ -371,9 +504,10 @@ def merge(
             now=now,
             poll=poll,
             ci=ci,
+            advisory=advisory,
             checks_seconds=checks_seconds,
         )
-        refused = door_refusal(view["body"])
+        refused = merge_refusal(view, merged_prs)
         if refused:
             raise OneWayError(refused, view)
         busy = hold()
@@ -381,12 +515,33 @@ def merge(
             raise BusyError(busy, view)
         code, text = gh_merge(head)
         if code == 0:
+            name_red_advisory(view["advisoryRed"], comment)
             return view
         refusal = text.strip()
         if BASE_MODIFIED not in refusal:
             raise SettleError(f"gh pr merge failed: {refusal}", view)
         sleep(poll)
     raise SettleError(f"gh pr merge refused {MERGE_RETRIES + 1} times: {refusal}")
+
+
+def name_red_advisory(red, comment):
+    """Post the red advisory checks `red` on the merged PR. A post that fails is
+    said on stderr and not raised: the PR is already merged."""
+    if not red:
+        return
+    named = ", ".join(f"`{name}`" for name in red)
+    body = (
+        f"Merged with red advisory check(s): {named}. `AGENTS.md` § End-to-end "
+        "seam declares them advisory, so they did not gate the merge."
+    )
+    try:
+        comment(body)
+    except tracker_core.TrackerError as exc:
+        print(
+            f"pr-settle: merged, but the comment naming red {named} was not posted: "
+            f"{' '.join(str(exc).split())[-150:]}",
+            file=sys.stderr,
+        )
 
 
 def gh_reader(pr, repo, extra="", tracker=None):
@@ -399,7 +554,7 @@ def gh_reader(pr, repo, extra="", tracker=None):
     def read():
         try:
             return tracker.pr_view(pr, fields)
-        except issue_tracker.TrackerError as exc:
+        except tracker_core.TrackerError as exc:
             raise SettleError(f"gh pr view failed: {exc}") from exc
 
     return read
@@ -414,7 +569,7 @@ def gh_merger(pr, repo, tracker=None):
     def do(head):
         try:
             tracker.merge(pr, head)
-        except issue_tracker.TrackerError as exc:
+        except tracker_core.TrackerError as exc:
             return 1, str(exc)
         return 0, ""
 
@@ -430,7 +585,7 @@ def require_own_repo(repo, tracker=None):
     list that cannot be read, is not merged."""
     try:
         login = (tracker or issue_tracker.GhTracker(repo)).viewer_login()
-    except issue_tracker.TrackerError as exc:
+    except tracker_core.TrackerError as exc:
         raise SettleError(
             f"refusing to merge: could not read the gh login ({exc})"
         ) from exc
@@ -489,6 +644,9 @@ def main(argv):
     def ci():
         return runs_on_pull_request(gh)
 
+    def advisory(base):
+        return advisory_checks(gh, base)
+
     last = {}
 
     def tracked():
@@ -505,8 +663,11 @@ def main(argv):
                 args.head,
                 poll=POLL_SECONDS,
                 ci=ci,
+                advisory=advisory,
+                comment=lambda body: gh.comment(args.pr, body),
                 hold=lambda: run_hold.reason(int(args.pr), args.repo),
                 checks_seconds=args.checks_seconds,
+                merged_prs=gh.merged_prs,
             )
         else:
             view = settle(
@@ -514,6 +675,7 @@ def main(argv):
                 head=args.head,
                 poll=POLL_SECONDS,
                 ci=ci,
+                advisory=advisory,
                 checks_seconds=args.checks_seconds,
             )
     except SettleError as exc:
@@ -527,6 +689,8 @@ def main(argv):
             return HOLD_EXIT
         return PENDING_EXIT if isinstance(exc, PendingError) else 1
     print(line(view))
+    if args.merge:
+        print_merge_sha(args.pr, args.repo)
     return 0
 
 

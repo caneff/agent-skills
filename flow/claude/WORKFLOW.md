@@ -96,7 +96,8 @@ commits on the default branch by design.
   `merge-cleanup`; I read it after via `/landed`. Why: code is cheaper to
   review than to revert, and the reviewers have already read it before the
   merge. One exception: a `ready-for-human` ticket's PR, or a one-way PR
-  (`implement/SKILL.md` § The PR), gets handed to me with the merge line, and
+  (`implement/references/pr.md` § The PR), gets handed to me with the merge
+  line, and
   I merge it. Why: I marked that work for my own hands, or a revert would not
   undo it, so I see it before it lands.
 - My insight is after the fact: small honest commits, `/landed` or
@@ -120,8 +121,8 @@ its filer already knows (`ready-for-agent`, `ready-for-human`, `needs-info`).
 a follow-up never uses it (`file-ticket/SKILL.md`). Why: an unlabelled issue
 is invisible to every queue that picks work by label, and a `needs-triage`
 one waits for a manual relabel before anyone can dispatch it. A spent parent (every child merged) gets closed, not relabeled. A
-ticket labelled `needs-info` goes through `/grill-with-docs` before
-`/implement` — never ad hoc questions in the terminal.
+ticket labelled `needs-info` goes through `/grilling` with `/domain-modeling`
+before `/implement` — never ad hoc questions in the terminal.
 
 An agent files a standalone ticket (a review follow-up, a finding, a
 conclusion from chat) through `/file-ticket`, never a bare `gh issue
@@ -129,7 +130,7 @@ create`. One exception: a skill that publishes its own issues (`/to-spec`,
 `/to-tickets`, `/wayfinder`) creates them as its `SKILL.md` says, and a
 wayfinder map and its tickets carry only `wayfinder:` labels. Why:
 `/file-ticket` writes the `## Blocked by` section the frontier reader
-(`implement-spec/frontier.py`) parses. A body without one reads as
+(`body_grammar.py`) parses. A body without one reads as
 `unblocked`, as if it said `None` (#2060), so a ticket that has a blocker and
 omits the section is dispatched early; one whose section is declared twice or
 unreadable is `unresolved`, never dispatched until someone resolves it by hand.
@@ -140,7 +141,12 @@ Before any ticket is filed — a review follow-up, a controller observation, a
 retro digest item — the open issues on the same file or component are
 searched. When one exists, the item goes onto it as a comment
 (`gh issue comment <n>`) instead of a new issue. Work under about two minutes
-is done on the spot, never ticketed. Why: a ticket per observation floods
+is done on the spot, never ticketed. A proposed class check (a lint rule or
+structural test for a whole class of mistake) is its own ticket: only an open ticket for
+that same check takes it, as a comment. A valid review finding's
+`Class check:` line, fixed or moved, is filed this way, and the PR's Decisions
+made line names the ticket; on a repo that is not Chris's, the command
+`/file-ticket` hands back goes in "PR up" instead. Why: a ticket per observation floods
 the queue with one-paragraph items on components that already have an open
 ticket (`docs/research/2026-10-04-agent-ticket-inflation.md`). The teaching hook
 `hooks/teach-filing.sh` shows this section on the first `gh issue create` of
@@ -150,10 +156,10 @@ search found.
 ## Pipeline notes
 
 `/wayfinder` is for work that outgrows one session — a shared map of decision
-tickets. `/grill-me` runs when scope, assumptions, or decisions are fuzzy, and
-`/to-spec` only when the work needs more than one session. An existing PRD
-doesn't replace `/to-spec` if decisions changed since. Why: a PRD written
-before a decision changed builds the old decision.
+tickets. `/grilling` with `/domain-modeling` runs when scope, assumptions, or
+decisions are fuzzy, and `/to-spec` only when the work needs more than one
+session. An existing PRD doesn't replace `/to-spec` if decisions changed
+since. Why: a PRD written before a decision changed builds the old decision.
 Skills live in `~/.agents/skills` (symlinked into `~/.claude/skills`).
 
 ## Rulings and changes to the workflow
@@ -182,8 +188,11 @@ load paths, and sessions driving other sessions. It goes to auto-mode workers
 like any code, in the code lane, with one exception: a ticket whose proof needs
 a live session or Chris's eye (a hook's effect on a running turn, a team
 session, a launch wrapper) stays `ready-for-human`. A worker can still build
-that ticket's script and tests, but the live check is Chris's. Work outside
-any repo, such as the user crontab, also stays Chris's.
+that ticket's script and tests, but the live check is Chris's. A slice of a
+multi-slice spec is the exception: when the live check is its only human part
+it is `ready-for-agent` and carries a "Live check after merge" item
+(`to-tickets/SKILL.md`). Work outside any repo, such as the user crontab, also
+stays Chris's.
 
 Why (ruled by Chris 2026-11-23, ADR 0009): the 2026-10-04 rule kept all
 harness work from workers because must-name `soft_deny` rules
@@ -214,7 +223,7 @@ saved: `docs/research/2026-10-04-auto-mode-self-modification-denials.md`
 CI is local, not GitHub Actions: a repo's merge gate is the command its
 `AGENTS.md` `## End-to-end seam` section names, and new repos get no workflow
 files. Why: the Actions budget ran out on private repos. `git config
-land.testcmd` is read by no merge path (`drain/drain_test.py` pins that; Chris
+land.testcmd` is read by no merge path (`drain/drain_seam_test.py` pins that; Chris
 ruled it 2026-11-14).
 
 ## Requests with a fixed shape

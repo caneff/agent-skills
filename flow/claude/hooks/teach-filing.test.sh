@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Contract test for teach-filing.sh: `gh issue create` answers with the open
 # issues whose title matches the new ticket's component, from a search the
-# hook runs on every filing, and, once per session, with WORKFLOW.md § Before
+# hook runs on every filing, and, once per session, with ../WORKFLOW.md § Before
 # filing a ticket.
 # `gh` is stubbed via PATH so this runs offline.
 # Run: bash flow/claude/hooks/teach-filing.test.sh

@@ -10,7 +10,6 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 SCRIPT = HERE / "review_ledger.py"
-sys.path.insert(0, str(HERE))
 import review_ledger
 
 UNIX_TIME = 1791145213  # the value two real rows held: "now minus 0"
@@ -68,6 +67,7 @@ def test_append_refuses_a_timestamp_naming_the_bound(tmp_path):
     ledger = tmp_path / "ledger.jsonl"
     r = append(tmp_path, ledger, "x", UNIX_TIME)
     assert r.returncode != 0
+    assert "Traceback" not in r.stderr, r.stderr
     assert "86400" in r.stderr and "--seconds" in r.stderr
     assert not ledger.exists()
 

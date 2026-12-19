@@ -3,20 +3,28 @@
 # link install.sh makes, every settings hook command is a repo path (#1942, not
 # a ~/.claude/hooks link that waits on install.sh), every repo hook is
 # registered in settings.json or named in hooks-manifest.sh as unregistered by
-# design, and both carriers of the interop repoint are in place (#1625). Prints one line per problem and exits 1 on any;
-# exit 0 means all of it holds.
+# design, both carriers of the interop repoint are in place, `claude` repoints
+# at launch and every Windows MCP server starts through windows-session-exec
+# (#1625). The repo copy of agy's settings.json is readable JSON (#2413:
+# settings-lint.sh, whose autoMode checks find nothing to read in it); it is
+# copy-only, so the live file is not compared. Prints one line per problem and
+# exits 1 on any; exit 0 means all of it holds.
 # --quiet prints nothing when all of it holds (for a SessionStart hook).
-# Usage: install-check.sh [--quiet] [--home <dir>] [--flow <dir>]
+# A repo-local skill sharing a global skill's name, in the repo that holds the
+# working directory (--cwd, default $PWD), is a problem line too (#2558).
+# Usage: install-check.sh [--quiet] [--home <dir>] [--flow <dir>] [--cwd <dir>]
 set -uo pipefail
 flow="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 home="$HOME"
 quiet=""
+cwd="$PWD"
 while [ $# -gt 0 ]; do
   case "$1" in
     --home) home="${2:?--home needs a dir}"; shift 2 ;;
     --flow) flow="${2:?--flow needs a dir}"; shift 2 ;;
+    --cwd) cwd="${2:?--cwd needs a dir}"; shift 2 ;;
     --quiet) quiet=1; shift ;;
-    *) echo "usage: install-check.sh [--quiet] [--home <dir>] [--flow <dir>]" >&2; exit 2 ;;
+    *) echo "usage: install-check.sh [--quiet] [--home <dir>] [--flow <dir>] [--cwd <dir>]" >&2; exit 2 ;;
   esac
 done
 # shellcheck source=hooks-manifest.sh
@@ -55,6 +63,53 @@ bash_env=$(jq -r '.env.BASH_ENV // empty' "$settings") ||
 [ "$bash_env" = "$want_bash_env" ] ||
   problem "$settings has env.BASH_ENV [$bash_env], not $want_bash_env, so a Claude Code Bash call can start on a dead WSL_INTEROP"
 
+# `claude` repoints at launch (wsl-interop-repoint.sh says why). It is checked
+# where herdr starts it: an interactive shell reading ~/.bashrc, which an alias
+# or a later definition can override. --rcfile reads that file alone, as a pane
+# does after /etc/bash.bashrc, which defines no claude. No claude there is
+# nothing to wrap; no answer at all is a problem, never a pass.
+# setsid -w detaches from any controlling terminal so `timeout`'s background
+# process group cannot stop `bash -i` with SIGTTIN/SIGTTOU under a PTY shell
+# (#3010); -s KILL terminates interactive bash (which ignores SIGTERM) at the
+# deadline so a stalled ~/.bashrc cannot resume and emit a partial answer.
+claude_kind=$(HOME="$home" setsid -w timeout -s KILL 5 bash --rcfile "$home/.bashrc" -i -c \
+  'printf "\n@kind=%s\n" "$(type -t claude)"; declare -f claude | grep -q __wsl_interop_repoint && echo "@repoints"' \
+  </dev/null 2>/dev/null); probe_rc=$?
+[ "$probe_rc" -lt 124 ] || claude_kind=""
+kind=$(printf '%s\n' "$claude_kind" | sed -n 's/^@kind=//p')
+if ! printf '%s\n' "$claude_kind" | grep -q '^@kind='; then
+  problem "could not ask an interactive shell what claude is, so the launch repoint is unchecked"
+elif [ "$kind" = function ]; then
+  printf '%s\n' "$claude_kind" | grep -qx '@repoints' ||
+    problem "claude in an interactive shell is a function that skips the interop repoint, so a claude started in an old herdr pane keeps a dead WSL_INTEROP (check $home/.bashrc after the repoint line)"
+elif [ -n "$kind" ]; then
+  problem "claude in an interactive shell resolves to [$kind], not the interop repoint's function, so a claude started in an old herdr pane keeps a dead WSL_INTEROP (check $home/.bashrc)"
+fi
+
+# A Windows MCP server starts through windows-session-exec (its header says
+# why), user scope and project scope alike. A server is a Windows one when its
+# command line names an .exe, or its command is a script that does without
+# calling windows-session-exec itself; a script one of its args names is not
+# read. ~/.claude.json is Claude Code's, not the repo's.
+want_launcher="${primary:-${flow%/flow}}/flow/bin/windows-session-exec"
+claude_json="$home/.claude.json"
+if [ -e "$claude_json" ]; then
+  servers=$(jq -r --arg wrap "$want_launcher" '
+    [.mcpServers // {}, (.projects // {} | .[] | .mcpServers // {})] | .[] | to_entries[]
+    | select(.value.command and .value.command != $wrap)
+    | [.key, .value.command, (([.value.command] + (.value.args // [])) | join(" "))] | @tsv' "$claude_json") ||
+    { echo "cannot read MCP servers from $claude_json" >&2; exit 2; }
+  while IFS=$'\t' read -r name command line; do
+    [ -n "$name" ] || continue
+    if ! printf '%s\n' "$line" | grep -qiE '\.exe\b'; then
+      file=$(type -P -- "$command") || continue
+      grep -qiIE '\.exe\b' "$file" 2>/dev/null || continue
+      grep -q windows-session-exec "$file" && continue
+    fi
+    problem "MCP server $name starts a Windows program outside $want_launcher, so it can land in session 0 with no desktop: make that its command, with the old command line as its args (computer-use/SKILL.md § Backends)"
+  done <<< "$servers"
+fi
+
 # A hook the working settings.json lost since HEAD (#2004); see
 # settings-hook-drops.sh for why this check carries the notice.
 drops=$(bash "$(dirname "${BASH_SOURCE[0]}")/settings-hook-drops.sh" "$flow" 2>&1); rc=$?
@@ -64,9 +119,31 @@ if [ "$rc" != 0 ]; then
 fi
 
 # A misplaced autoMode block or a list missing "$defaults" is silent damage.
-lint_out=$(bash "$(dirname "${BASH_SOURCE[0]}")/settings-lint.sh" "$settings") || {
+lint_out=$(bash "$(dirname "${BASH_SOURCE[0]}")/settings-lint.sh" "$settings" "$flow/agy/settings.json") || {
   while IFS= read -r line; do problem "${line#PROBLEM: }"; done <<< "$lint_out"
 }
+
+# A repo-local skill named like a global one, in this session's own repo.
+# Which copy Claude Code runs is skills-sync/SKILL.md's to say.
+sync="$flow/../skills-sync/skills-sync.sh"
+if [ -f "$sync" ]; then
+  shadow_out=$(AGENTS="${AGENTS:-$home/.agents/skills}" CLAUDE="${CLAUDE:-$home/.claude/skills}" \
+    bash "$sync" --shadows-for "$cwd" 2>&1); rc=$?
+  if [ "$rc" != 0 ]; then
+    problem "skills-sync.sh --shadows-for $cwd exited $rc, so repo-local skills that shadow a global one are unchecked: $shadow_out"
+  else
+    while IFS= read -r line; do
+      case "$line" in
+        "SHADOWS_GLOBAL "*) rest=${line#SHADOWS_GLOBAL }
+          problem "repo-local skill ${rest%% *} ${rest#* } has the name of a global skill; Claude Code runs the global one, so this repo's copy never loads" ;;
+        "") ;;
+        *) problem "$line" ;;
+      esac
+    done <<< "$shadow_out"
+  fi
+else
+  problem "$sync does not exist, so repo-local skills that shadow a global one are unchecked"
+fi
 
 # Only the `hooks` block counts as registration: a path in `statusLine` or an
 # `env` value is not a hook.

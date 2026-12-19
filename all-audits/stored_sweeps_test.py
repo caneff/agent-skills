@@ -1,17 +1,15 @@
 """`stored_sweeps`' tracker calls, run against `MemoryTracker` instead of a fake `gh` (#1879)."""
 
+import json
 import os
-import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parent))
-sys.path.insert(0, str(Path(__file__).absolute().parent / ".." / "common"))
 import stored_sweeps
-import tracker
+import tracker_memory
 
 
 def mem(monkeypatch, **kw):
-    t = tracker.MemoryTracker(**kw)
+    t = tracker_memory.MemoryTracker(**kw)
     monkeypatch.setattr(stored_sweeps, "new_tracker", lambda slug=None: t)
     return t
 
@@ -59,8 +57,9 @@ def test_file_audit_record_files_the_issue_and_posts_the_rest_as_comments(
     t = mem(
         monkeypatch, issues=[{"number": 1, "state": "open", "body": "", "labels": []}]
     )
-    stored = tmp_path / "stored"
-    stored.mkdir()
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    stored = tmp_path / "repo" / "stored"
+    stored.mkdir(parents=True)
     url, error = stored_sweeps.file_audit_record(
         str(stored),
         "Audit record: r s",
@@ -71,6 +70,9 @@ def test_file_audit_record_files_the_issue_and_posts_the_rest_as_comments(
     assert error is None and url.endswith("/issues/2")
     assert t.issue(2)["body"].startswith("first\n") and t.comments == [(2, "second")]
     assert [c["body"] for c in t.issue_view(2, "comments")["comments"]] == ["second"]
+    history = tmp_path / "data" / "all-audits" / ".records" / "repo.jsonl"
+    lines = history.read_text(encoding="utf-8").splitlines()
+    assert [json.loads(line) for line in lines] == [{"sweep": "stored", "url": url}]
 
 
 def test_stored_sweeps_base_needs_no_home_when_xdg_data_home_is_set(

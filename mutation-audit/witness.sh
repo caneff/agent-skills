@@ -3,6 +3,7 @@
 #
 #   witness.sh --patch <file> --test '<covering test command>'
 #              [--worktree <path>] [--id <id>] [--call-site]
+#              [--memory <size>] [--await-memory <s>]
 #              (--repo <repo> --ticket <n> [--round <k>] [--ledger <path>] | --no-ledger)
 #
 # Applies the patch in a throwaway worktree of --worktree's HEAD (default: the
@@ -12,7 +13,8 @@
 # Prints that script's report, then one last line: `outcome: red`, `green` or
 # `unknown`. red carries the suite's own message above it; green means the
 # test passed with the patch applied (a hollow witness); unknown means the
-# patch did not apply or the command never ran.
+# patch did not apply or the command never ran. The suite runs under that
+# script's memory cap; `--memory` and `--await-memory` pass through to it.
 #
 # Exit: 0 when an outcome line was printed; otherwise witness-check.sh's own
 # non-zero exit (its header lists them), or 1 when its report carried no
@@ -29,7 +31,7 @@ while [ $# -gt 0 ]; do
     --worktree) [ $# -ge 2 ] || usage; worktree="$2"; shift 2 ;;
     --id) [ $# -ge 2 ] || usage; id="$2"; shift 2 ;;
     --call-site) call_site=1; shift ;;
-    --repo|--ticket|--round|--ledger) [ $# -ge 2 ] || usage; pass+=( "$1" "$2" ); shift 2 ;;
+    --repo|--ticket|--round|--ledger|--memory|--await-memory) [ $# -ge 2 ] || usage; pass+=( "$1" "$2" ); shift 2 ;;
     --no-ledger) pass+=( "$1" ); shift ;;
     *) echo "single-diff witness: unknown argument '$1'" >&2; usage ;;
   esac

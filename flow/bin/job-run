@@ -1,153 +1,56 @@
 #!/usr/bin/env bash
 # job-run — run a job so that its death leaves a record.
 #
-#   job-run --name <name> [--group <group>] [--timeout <seconds>] [--memory <size>] [--stdin] -- <command> [args...]
-#   job-run --check -- <command> [args...]
-#   job-run --status <name>
-#   job-run --wait <name>
-#
-# A background job that is SIGKILLed cannot report anything on the way down, so
-# the only survivable account of it is what reached disk before it died. job-run
-# owns a directory per run under ~/.cache/agent-jobs/<name>/ — never inside a
-# repo — holding:
-#
-#   cmd      the command as invoked
-#   progress the job's stdout and stderr, tee'd through, one timestamped line each
-#            — tee'd, so the job's own output still reaches the caller unchanged;
-#            stderr is merged into stdout on the way, as it is for any job whose
-#            output is read back as one stream
-#   pid      the wrapper's pid, so a later reader can ask whether it is still alive
-#   session  the id of the Claude Code session that started the run
-#            ($CLAUDE_CODE_SESSION_ID), empty when none did; the job-wake mod
-#            (flow/mods/job-wake/) finds a session's own jobs by it, and keeps
-#            its own `woken-*` markers beside it
-#   group    the run's job group, present only when --group named one. The
-#            job-wake mod wakes the session once for a group — when the last
-#            member ends, or the first one fails (killed, rc not 0) — instead of
-#            once per member. A failure line in a running member's output wakes
-#            it too, and the group still wakes at its end, as an ungrouped run
-#            does.
-#            Start every member in the same step: the mod counts the members it
-#            has seen, so one that ends before the next is launched is a group
-#            of its own. A name is the group; use another for another run.
-#   exit     written only when the wrapper observes the job end: rc, cause, ended,
-#            and a note when there is something to say
-#   memory   the job's memory cap in bytes, absent for an uncapped run
-#   unit     the systemd scope the job runs in, beside `memory`
-#
-# The wrapper traps EXIT, TERM and INT. SIGKILL cannot be trapped, so a killed
-# run simply leaves no `exit` file, and that absence is the signal `--status`
-# reads. There is deliberately no heartbeat process: it would be killed by the
-# same event that kills the job, and the progress timestamps already show
-# staleness.
-#
-# $JOB_PROGRESS is exported into the job, naming the progress file, so a job can
-# append its own structured lines beside the tee'd output.
-#
-# Progress capture is capped at about 10 MiB (PROGRESS_CAP below; counted per
-# line as its length plus the timestamp, so the bound is close, not exact).
-# Past the cap one
-# notice line is written and further output is dropped; the job keeps running and
-# its output keeps flowing to the caller. Readers use `--status` or a tail, not
-# the whole file.
-#
-# `--wait <name>` blocks until the run is no longer alive, then prints the line
-# `--status` would print and exits with the same code — never 10. Launch it as a
-# `run_in_background` Bash call right after starting the job: the harness wakes
-# the session when it returns, and a Monitor's expiry never applies. It rechecks
-# the run directory every WAIT_INTERVAL seconds and writes nothing. A TERM or INT
-# while waiting prints `interrupted <name>` and exits 13, so an interrupted wait
-# is never read as an ended run. Two gaps, stated so nobody reads them as
-# guarantees: a wait that runs before job-run has recorded its start answers
-# from the state it finds (`unknown`, 12, for a new name; the previous run's
-# verdict for a reused one), so start the job first; and a recycled pid keeps
-# `alive` true, so a wait on a run whose pid was reused blocks until that
-# process ends.
-#
-# The job's stdin is /dev/null by default: a job that reads it sees EOF at once
-# instead of waiting on a pipe nothing will close (a probe stalled 33 minutes
-# that way, #1698). `--stdin` hands the job the caller's stdin, for a job that
-# is fed through a pipe.
-#
-# A job also has a wall-clock limit, DEFAULT_TIMEOUT seconds (3600), set per run
-# with `--timeout <seconds>` or for the shell with $JOB_RUN_TIMEOUT; `0` means no
-# limit. A job still running at the limit gets TERM (its descendants too), and
-# KILL after KILL_GRACE seconds; the run records `rc=124 cause=timeout`, so the
-# job-wake mod names it as timed out. A long job, a drain run among them, passes
-# `--timeout 0` or its own bound.
-#
-# The clock runs while the job is paused (SIGSTOP), so a hunt reprioritised that
-# way still counts toward its limit.
-#
-# Each job runs in its own `systemd-run --user --scope` cgroup with a memory cap
-# and no swap (#2367): DEFAULT_MEMORY (4G), set per run with `--memory <n>M|<n>G`
-# or for the shell with $JOB_RUN_MEMORY; `0` means no cap. The cap covers the
-# job and every process under it. Over it, the kernel kills, the whole scope is
-# stopped and the run records `cause=memory`. The stop is not instant, so a job
-# that still exits 0 records `cause=exit` with a note naming the kill. A cap, not `ulimit -v`: that one is
-# per process and counts address space, which node and others reserve freely.
-#
-# A launch is refused when its cap, plus what each live run may still claim (its
-# cap less the anonymous memory it already holds), exceeds MemAvailable
-# ($JOB_RUN_MEMINFO, default /proc/meminfo). A lock makes two launches at once
-# see each other. A launch is also refused when the cap cannot be applied (no
-# user systemd, or no delegated memory controller): an uncapped run happens only
-# on `--memory 0`, which skips both checks. Not counted: `--memory 0` runs, runs
-# under another HOME, and a job whose wrapper was SIGKILLed. A job-run inside a
-# job gets a sibling scope with its own cap, not a share of the outer one.
-#
-# A shell run as `sh|bash|dash|zsh|ksh -c '<script>'` whose script ends in a
-# top-level `&` is refused: the wrapper waits on its direct child only, so that
-# child returns at once and the wake fires before the work ends (#1901). Drop the
-# `&`. Only that shape is read: an `&` in another program's argument is data, and
-# `& disown` is not seen. The same shape of script is also refused when it polls
-# (#1705; `refuse_poll_loop` says which shapes). `--check -- <command>` runs these
-# two tests and nothing else (exit 0 fine, 1 trailing &, 2 poll loop, message on
-# stderr), so the wrap hook asks job-run instead of keeping a copy.
-#
-# A `bash -c '<script>'` job (behind the same `env`, `nohup`, `time`, `timeout`
-# prefixes) runs as `bash -o pipefail -c`, with an ERR trap that saves the
-# failing pipeline's PIPESTATUS (#1703). A job whose exit comes from a stage
-# other than the last then says which: the `exit` file's `note=` line, the
-# `--status` line (`pipeline stage 1 of 2 failed (PIPESTATUS=1 0)`) and a
-# progress line. An rc of 141 is noted as a SIGPIPE stop, not a failure: usually
-# a reader that closed its pipe early (`yes | head -1`). Only bash is touched, since sh has no
-# ERR trap; foreground Bash calls are not touched at all. The trap sits on the
-# script's first line, so line numbers in its errors do not shift. Limit: the
-# saved status is the last failing pipeline, so a tolerated `false | cat`
-# followed by a bare `exit 1` is named as the cause.
-#
-# Otherwise job-run records and does not prevent. No setsid, no detaching, no
-# keep-alive.
+# Usage and the contract: job-run-help.txt beside this file, which --help prints.
+# The code is this file (arguments and the run's lifecycle) and the job-run-*.sh
+# files beside it, found beside this file's real path since job-run is run
+# through an installed link.
 set -uo pipefail
 
 PROGRESS_CAP=$((10 * 1024 * 1024))
 WAIT_INTERVAL=3
+# shellcheck disable=SC2034 # read by await_admit in job-run-admit.sh
+AWAIT_INTERVAL=${JOB_RUN_AWAIT_INTERVAL:-15}
+MAX_AWAIT=7200
 DEFAULT_TIMEOUT=3600
 KILL_GRACE=${JOB_RUN_KILL_GRACE:-5}
-DEFAULT_MEMORY=4G
+DEFAULT_MEMORY=2560M
 
 die() { echo "job-run: $*" >&2; exit 1; }
 
-# The one place "is this run still running" is asked; prune, the name-collision
-# refusal and --status all read it here.
-alive() { # alive <run dir>
-  local p; p=$(cat "$1/pid" 2>/dev/null)
-  [ -n "$p" ] && kill -0 "$p" 2>/dev/null
+# A part that is absent or has lost a function stops the run before anything
+# starts: without its admission or check functions a job would run uncapped and
+# unchecked.
+self=$(readlink -f "${BASH_SOURCE[0]}") || die "cannot resolve ${BASH_SOURCE[0]}"
+libdir=${self%/*}
+load() { # load <part> <function>...
+  local file="$libdir/job-run-$1.sh"; shift
+  # shellcheck source=/dev/null
+  source "$file" && declare -F "$@" >/dev/null || die "cannot load $file; nothing was run"
 }
+load status alive verdict
+load checks cmd_index locate_script refuse_script refuse_poll_loop harden
+load admit prune scope_for size_bytes capped_scope_works mem_available_kb can_cap refuse_uncapped require_cap unclaimed slice_name job_peak end_slice sweep_slices admit_measure admit_fits admit_refusal reset_record now wait_write wait_line wait_exit wait_pause wait_lock await_admit
+load serve ts published_state listeners withdraw unpublished publish publish_when_listening
 
-name="" status="" wait_for="" group="" group_given=0 timeout="${JOB_RUN_TIMEOUT:-$DEFAULT_TIMEOUT}" pass_stdin=0 check_only=0 memory="${JOB_RUN_MEMORY-$DEFAULT_MEMORY}"
+name="" status="" wait_for="" group="" group_given=0 agent="" timeout="${JOB_RUN_TIMEOUT:-$DEFAULT_TIMEOUT}" pass_stdin=0 check_only=0 port="" timeout_given=0 can_cap_only=0 stop_name="" await="" waited=0 argc=$# memory="${JOB_RUN_MEMORY-$DEFAULT_MEMORY}"
 while [ $# -gt 0 ]; do
   case "$1" in
     --name)    [ $# -ge 2 ] || die "--name needs a value"; name="$2"; shift 2 ;;
     --group)   [ $# -ge 2 ] || die "--group needs a value"; group="$2"; group_given=1; shift 2 ;;
-    --timeout) [ $# -ge 2 ] || die "--timeout needs a value"; timeout="$2"; shift 2 ;;
+    --agent)   [ $# -ge 2 ] || die "--agent needs a value"; agent="$2"; shift 2 ;;
+    --timeout) [ $# -ge 2 ] || die "--timeout needs a value"; timeout="$2"; timeout_given=1; shift 2 ;;
+    --serve)   [ $# -ge 2 ] && [ -n "$2" ] || die "--serve needs a port"; port="$2"; shift 2 ;;
+    --stop)    [ $# -ge 2 ] && [ -n "$2" ] || die "--stop needs a value"; stop_name="$2"; shift 2 ;;
     --memory)  [ $# -ge 2 ] || die "--memory needs a value"; memory="$2"; shift 2 ;;
+    --await-memory) [ $# -ge 2 ] || die "--await-memory needs a value"; await="$2"; shift 2
+       [[ $await =~ ^[1-9][0-9]{0,3}$ ]] && [ "$await" -le "$MAX_AWAIT" ] || die "--await-memory needs a whole number of seconds, 1 to $MAX_AWAIT: '$await'" ;;
     --stdin)   pass_stdin=1; shift ;;
     --check)   check_only=1; shift ;;
+    --can-cap) can_cap_only=1; shift ;;
     --status)  [ $# -ge 2 ] || die "--status needs a value"; status="$2"; shift 2 ;;
     --wait)    [ $# -ge 2 ] || die "--wait needs a value"; wait_for="$2"; shift 2 ;;
-    -h|--help) sed -n '2,${/^#/!q;s/^# \{0,1\}//p;}' "$0"; exit 0 ;;
+    -h|--help) exec cat "$libdir/job-run-help.txt" ;;
     --)        shift; break ;;
     -*)        die "unknown flag: $1" ;;
     *)         die "unexpected argument: $1 (put the command after --)" ;;
@@ -166,51 +69,57 @@ check_name() { # check_name <value> [<flag>]
   esac
 }
 
-# --- --status and --wait ----------------------------------------------------
-# One line, and an exit status a caller can branch on without parsing it:
-#   0 finished (an exit record exists)  10 alive  11 killed  12 no such run
-# The three live above the range bash and `die` use for their own failures, so a
-# caller's `case $?` cannot read "the interpreter fell over" as "still running".
-# --wait adds 13: interrupted while waiting, the run's state not known.
-# `verdict` is the one place that line and code are produced; --wait loops on it.
-verdict() { # verdict <name> ; prints the line, returns the code
-  local n="$1" dir="$jobs_dir/$1" up=0 rc cause ended pid last note
-  [ -d "$dir" ] || { echo "unknown $n: no run directory at $dir"; return 12; }
-  # Liveness is read before the exit record: a wrapper writes `exit` and only
-  # then dies, so a pid seen dead has its record on disk already. Reading them
-  # the other way round reports a run that ended between the two as killed.
-  alive "$dir" && up=1
-  if [ -e "$dir/exit" ]; then
-    rc=$(sed -n 's/^rc=//p' "$dir/exit")
-    cause=$(sed -n 's/^cause=//p' "$dir/exit")
-    ended=$(sed -n 's/^ended=//p' "$dir/exit")
-    note=$(sed -n 's/^note=//p' "$dir/exit")
-    echo "finished $n rc=$rc cause=$cause ended=$ended${note:+ $note}"
-    return 0
-  fi
-  pid=$(cat "$dir/pid" 2>/dev/null)
-  # A run directory with neither a pid nor an exit record is a run between its
-  # `mkdir` and its pid write (below), not a dead one: answering `killed` would
-  # end a --wait on a job that has not yet started.
-  if [ ! -e "$dir/pid" ]; then
-    echo "starting $n: run directory exists, no pid recorded yet"
-    return 10
-  fi
-  if [ "$up" = 1 ]; then
-    echo "alive $n pid=$pid last=$(tail -n 1 "$dir/progress" 2>/dev/null | cut -d' ' -f1)"
-    return 10
-  fi
-  last=$(tail -n 1 "$dir/progress" 2>/dev/null)
-  echo "killed $n pid=${pid:-?} gone with no exit record; last progress: ${last:-<none>}"
-  return 11
+# A line from job-run itself, to the caller and to progress.
+say() { # say <line>
+  printf '%s\n' "$1"
+  TZ=UTC printf '%(%Y-%m-%dT%H:%M:%SZ)T [job-run] %s\n' -1 "$1" >> "$dir/progress"
 }
 
 [ "$group_given" = 1 ] && [ -n "$status" ] && die "--group cannot be combined with --status"
 [ "$group_given" = 1 ] && [ -n "$wait_for" ] && die "--group cannot be combined with --wait"
+[ -n "$await" ] && [ -n "$port" ] && die "--await-memory cannot be combined with --serve: the port checks run before the wait, not after it"
+[ -n "$await" ] && { [ -n "$status" ] || [ -n "$wait_for" ] || [ "$check_only" = 1 ]; } && die "--await-memory applies to a launch only"
 [ -n "$status" ] && [ -n "$wait_for" ] && die "--wait cannot be combined with --status"
 if [ -n "$wait_for" ]; then
   [ -n "$name" ] && die "--wait cannot be combined with --name"
   [ $# -eq 0 ] || die "--wait cannot be combined with a command"
+fi
+
+# --- --stop ------------------------------------------------------------------
+# Withdraws the serve job's tailnet entry, then asks its wrapper to end it. The
+# `stop` file is what tells the wrapper's TERM trap to end the whole tree and
+# to record the run as stopped. A run whose wrapper is gone has only its entry
+# left.
+if [ -n "$stop_name" ]; then
+  check_name "$stop_name" --stop
+  [ "$argc" = 2 ] || die "--stop takes a name and nothing else"
+  dir="$jobs_dir/$stop_name"
+  [ -d "$dir" ] || die "no run '$stop_name' at $dir"
+  port=$(cat "$dir/serve" 2>/dev/null)
+  [ -n "$port" ] || die "'$stop_name' is not a serve job; --stop ends only those"
+  pid=$(cat "$dir/pid" 2>/dev/null)
+  up=0
+  if [ ! -e "$dir/exit" ] && alive "$dir"; then
+    argv=$(tr '\0' '\n' < "/proc/$pid/cmdline" 2>/dev/null)
+    grep -qxF -- --serve <<< "$argv" && grep -qxF -- "$stop_name" <<< "$argv" && up=1
+  fi
+  [ "$up" = 1 ] && : > "$dir/stop"
+  failed=0
+  if [ -e "$dir/published" ]; then withdraw || failed=1; fi
+  if [ "$up" = 1 ]; then
+    kill -TERM "$pid" 2>/dev/null
+    # The wrapper writes `exit` last. Before that it may wait out its grace, a
+    # publish in flight and its own withdraw.
+    timeout $((KILL_GRACE + 3 * TS_TIMEOUT + 10)) tail --pid="$pid" -f /dev/null
+    [ -e "$dir/exit" ] || die "'$stop_name' (pid $pid) has not ended"
+  fi
+  verdict "$stop_name"
+  if ! held=$(listeners); then
+    echo "job-run: cannot ask ss whether port $port is still listening" >&2
+  elif [ -n "$held" ]; then
+    echo "job-run: port $port is still listening" >&2
+  fi
+  exit "$failed"
 fi
 
 if [ -n "$status" ]; then
@@ -232,104 +141,15 @@ if [ -n "$wait_for" ]; then
   done
 fi
 
-cmd_index() { # cmd_index <command> [args...] ; sets CMD_I, the index of the command proper
-  local a=("$@") i=0 n=$#
-  while [ "$i" -lt "$n" ]; do
-    case "${a[i]##*/}" in
-      env)
-        i=$((i + 1))
-        while [ "$i" -lt "$n" ]; do
-          case "${a[i]}" in
-            -u|-C|-S|--unset|--chdir) i=$((i + 2)) ;;
-            -*|[A-Za-z_]*=*) i=$((i + 1)) ;;
-            *) break ;;
-          esac
-        done ;;
-      nohup|time|command|exec) i=$((i + 1)) ;;
-      nice)
-        i=$((i + 1))
-        while [[ ${a[i]-} == -* ]]; do
-          if [ "${a[i]}" = -n ]; then i=$((i + 2)); else i=$((i + 1)); fi
-        done ;;
-      timeout)
-        i=$((i + 1))
-        while [[ ${a[i]-} == -* ]]; do
-          case "${a[i]}" in -k|-s|--kill-after|--signal) i=$((i + 2)) ;; *) i=$((i + 1)) ;; esac
-        done
-        i=$((i + 1)) ;;
-      *) break ;;
-    esac
-  done
-  CMD_I=$i
-}
+# systemd-run reaches the user manager through this directory; cron and a
+# scrubbed environment leave it unset.
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 
-# The one reader of `<shell> [flags] -c [options] <script>`, behind the prefixes
-# cmd_index skips: refuse_script judges the script it finds and harden rewrites
-# it, so the two cannot disagree on what a command is (#1703). Sets SHELL_I and
-# SCRIPT_I; SCRIPT_I is -1 for any other shape (a script file, a non-shell
-# program). `-o <option>` before -c and options after -c (`-c -- 'x'`) are read.
-locate_script() { # locate_script <command> [args...]
-  local a=("$@") n=$# j
-  SHELL_I=-1 SCRIPT_I=-1
-  cmd_index "$@"
-  [ "$CMD_I" -lt "$n" ] || return 0
-  case "${a[CMD_I]##*/}" in sh|bash|dash|zsh|ksh) ;; *) return 0 ;; esac
-  SHELL_I=$CMD_I
-  j=$((CMD_I + 1))
-  while [ "$j" -lt "$n" ]; do
-    case "${a[j]}" in
-      -o|+o|-O|+O) j=$((j + 2)) ;;
-      -c|-[a-zA-Z]*c) break ;;
-      -*) j=$((j + 1)) ;;
-      *) return 0 ;;
-    esac
-  done
-  [ "$j" -lt "$n" ] || return 0
-  j=$((j + 1))
-  while [ "$j" -lt "$n" ] && [[ ${a[j]} == -* ]]; do j=$((j + 1)); done
-  [ "$j" -lt "$n" ] && SCRIPT_I=$j
-  return 0
-}
+if [ "$can_cap_only" = 1 ]; then
+  [ "$argc" = 1 ] || die "--can-cap takes nothing else"
+  can_cap; exit
+fi
 
-# The one place a shell script is judged (#1901, #1705). Two refusals: a poll
-# loop (exit 2, so the wrap hook can tell a denial from a pass-through) and a
-# trailing & (exit 1). The poll loop is judged first, so a loop ending in & is
-# denied and never passed through to run unwrapped.
-refuse_script() { # refuse_script <command> [args...]
-  locate_script "$@"
-  [ "$SCRIPT_I" -ge 0 ] || return 0
-  local a=("$@") script
-  script="${a[SCRIPT_I]}"
-  script="${script%"${script##*[![:space:]]}"}"
-  [ -n "$script" ] || return 0
-  refuse_poll_loop "$script"
-  case "$script" in
-    *'&&') ;;
-    *'&') die "the script ends in a trailing &: job-run waits on its direct child, which returns at once, so the wake fires before the work ends. Drop the & (running job-run itself in the background is what backgrounds it)" ;;
-  esac
-}
-
-# A poll loop in a job is the spin the no-poll rule bans, with the wrapper
-# hiding it from the session (#1705). Read: an `until`/`while` loop that sleeps
-# in its condition or its body, a `for` loop that both sleeps and `break`s (a
-# poll that gives up after N tries; a `for` that only paces itself is not one),
-# or a `sleep` chained straight into `gh run watch`. A `while read` loop pacing
-# itself is not a condition poll. The text after the script's last `done` is
-# outside every loop. It is a text match, so a quoted mention of the same shape
-# is refused too; the cure is the same (use the tool, or reword).
-refuse_poll_loop() { # refuse_poll_loop <script>
-  local s="$1" msg nl=$'\n' lead='(^|[^[:alnum:]_.-])'
-  local loop="$lead(until|while)[[:space:]]+(![[:space:]]*)?sleep[[:space:]]|$lead(until|while)[[:space:]].*[;$nl][[:space:]]*do[[:space:]].*sleep[[:space:]]"
-  local forloop="${lead}for[[:space:]].*[;$nl][[:space:]]*do[[:space:]].*(sleep[[:space:]].*break|break.*sleep[[:space:]])"
-  local watch='(^|[;&|({[:space:]])sleep[[:space:]]+[^[:space:];&|]+[[:space:]]*(&&|;)[[:space:]]*gh[[:space:]]+run[[:space:]]+watch'
-  s=$(printf '%s' "$s" | sed -E 's/(^|[^[:alnum:]_.-])while[[:space:]]+(IFS=[^[:space:]]*[[:space:]]+)?read[[:space:]]/\1for /g')
-  local body=${s%done*}
-  if [[ $body =~ $loop || $body =~ $forloop || $s =~ $watch ]]; then
-    msg="this script polls (a loop that sleeps, or a sleep before a watch): wrapping it in a job hides the spin, it does not remove it. Wait on the thing itself: python3 ~/.agents/skills/implement/pr_settle.py <pr> --repo <owner/name> for a PR's checks, gh run watch <run-id> for a run, job-run --wait <name> for another job"
-    [ "$check_only" = 1 ] && { echo "job-run: $msg" >&2; exit 2; }
-    die "$msg"
-  fi
-}
 if [ "$check_only" = 1 ]; then
   [ $# -gt 0 ] || die "no command: put it after --"
   refuse_script "$@"; exit 0
@@ -339,102 +159,30 @@ fi
 check_name "$name"
 [ "$group_given" = 1 ] && { [ -n "$group" ] || die "--group may not be empty"; check_name "$group" --group; }
 [ $# -gt 0 ] || die "no command: put it after --"
+# A server has no wall-clock limit; the shell's JOB_RUN_TIMEOUT does not apply.
+if [ -n "$port" ]; then
+  case "$port" in *[!0-9]*|0*) die "--serve needs a port number, 1 to 65535: '$port'" ;; esac
+  [ "$port" -le 65535 ] || die "--serve needs a port number, 1 to 65535: '$port'"
+  [ "$timeout_given" = 0 ] || die "--serve has no time limit, so it takes no --timeout"
+  [ "$group_given" = 0 ] || die "--serve cannot be combined with --group"
+  timeout=0
+fi
 case "$timeout" in
   ''|*[!0-9]*) die "--timeout (or JOB_RUN_TIMEOUT) must be a whole number of seconds, 0 for none: '$timeout'" ;;
 esac
 cap=0
-case "$memory" in
-  0) ;;
-  # Seven digits at most: more would wrap shell arithmetic to a cap of 0 or less.
-  *) [[ $memory =~ ^([1-9][0-9]{0,6})([MG])$ ]] || die "--memory (or JOB_RUN_MEMORY) must be <n>M or <n>G (up to 7 digits), or 0 for no cap: '$memory'"
-     cap=$((BASH_REMATCH[1] * 1024 * 1024))
-     [ "${BASH_REMATCH[2]}" = G ] && cap=$((cap * 1024)) ;;
-esac
+if [ "$memory" != 0 ]; then
+  cap=$(size_bytes "$memory") || die "--memory (or JOB_RUN_MEMORY) must be <n>M or <n>G (up to 7 digits), or 0 for no cap: '$memory'"
+fi
 refuse_script "$@"
 dir="$jobs_dir/$name"
 
-# `bash -c <script>` gets pipefail and an ERR trap that saves the failing
-# pipeline's PIPESTATUS (#1703). The command is read by locate_script, the same
-# reader refuse_script uses. Any other shape (sh, a script file) runs as given.
 HARD=("$@")
-harden() { # harden <command> [args...] ; sets HARD
-  locate_script "$@"
-  local a=("$@")
-  [ "$SCRIPT_I" -ge 0 ] && [ "${a[SHELL_I]##*/}" = bash ] || return 0
-  # The path is written into the trap, not read from the environment, so a job
-  # run under `env -i` still reports. The name is checked, HOME is the user's.
-  local trap_line
-  trap_line="trap 'printf \"%s\" \"\${PIPESTATUS[*]}\" > $(printf '%q' "$dir/pipestatus")' ERR; "
-  a[SCRIPT_I]="$trap_line${a[SCRIPT_I]}"
-  HARD=("${a[@]:0:SHELL_I+1}" -o pipefail "${a[@]:SHELL_I+1}")
-}
 harden "$@"
 
-# Retention, on every start, so nobody has to remember it: a run directory
-# nothing has touched for 14 days goes — measured on the newest file inside the
-# run, because appending to progress never updates the directory's own mtime and
-# keying on that would prune the killed records first. That kills the stale-read
-# directly: an agent reading a progress file a job left under this name weeks ago.
-# A live run is never pruned however old, and a prune that cannot finish must
-# not stop the job it was launched alongside.
-prune() {
-  local d
-  for d in "$jobs_dir"/*/; do
-    [ -d "$d" ] || continue
-    alive "$d" && continue
-    [ -z "$(find "$d" -maxdepth 1 -newermt '14 days ago' -print -quit 2>/dev/null)" ] \
-      && rm -rf "$d"
-  done
-  return 0
-}
-
 # --- the memory cap -----------------------------------------------------------
-# systemd-run reaches the user manager through this directory; cron and a
-# scrubbed environment leave it unset.
-export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
-# The one spelling of a capped scope: require_cap checks what the launch runs.
-SCOPE=(systemd-run --user --scope --quiet -p MemoryMax="$cap" -p MemorySwapMax=0)
-
-# Asks the kernel what a capped scope really holds: a box with no delegated
-# memory controller accepts the property and enforces nothing. The cap must be
-# read in a cgroup of its own, since a caller that is itself a capped job would
-# otherwise answer with the cap it inherited.
-require_cap() {
-  local got own
-  own=$(sed -n 's/^0:://p' /proc/self/cgroup)
-  got=$("${SCOPE[@]}" -- sh -c 'g=$(sed -n "s/^0:://p" /proc/self/cgroup); cat "/sys/fs/cgroup$g/memory.max" "/sys/fs/cgroup$g/memory.swap.max"; echo "$g"' 2>&1)
-  [ "${got%$'\n'*}" = "$cap"$'\n0' ] && [ "${got##*$'\n'}" != "$own" ] \
-    || die "cannot cap this job's memory at $memory (systemd-run --user --scope answered: ${got//$'\n'/ }). To run it uncapped, pass --memory 0"
-}
-
-# What a live run may still claim: its cap less the anonymous memory it already
-# holds, which MemAvailable no longer counts. A scope that cannot be read holds
-# nothing, so the whole cap stays reserved.
-unclaimed() { # unclaimed <run dir>
-  local c cg used=0 left
-  c=$(cat "$1/memory")
-  case "$c" in ''|*[!0-9]*) die "cannot read the cap of a live run from $1/memory: '$c'" ;; esac
-  cg=$(systemctl --user show -p ControlGroup --value "$(cat "$1/unit")" 2>/dev/null)
-  [ -n "$cg" ] && used=$(awk '$1 == "anon" { print $2 }' "/sys/fs/cgroup$cg/memory.stat" 2>/dev/null)
-  left=$((c - ${used:-0}))
-  echo $((left > 0 ? left : 0))
-}
-
-admit() {
-  local free d left reserved=0 held=""
-  free=$(awk '$1 == "MemAvailable:" { print $2 }' "${JOB_RUN_MEMINFO:-/proc/meminfo}" 2>/dev/null)
-  case "$free" in ''|*[!0-9]*) die "cannot read MemAvailable from ${JOB_RUN_MEMINFO:-/proc/meminfo}, so free memory is unknown. To run anyway, pass --memory 0" ;; esac
-  free=$((free * 1024))
-  for d in "$jobs_dir"/*/; do
-    d=${d%/}
-    [ -s "$d/memory" ] && [ ! -e "$d/exit" ] && alive "$d" || continue
-    left=$(unclaimed "$d") || exit 1
-    reserved=$((reserved + left))
-    held="$held ${d##*/}($((left >> 20))M)"
-  done
-  [ $((cap + reserved)) -le "$free" ] \
-    || die "not enough free memory: this job's cap $memory ($((cap >> 20))M) plus $((reserved >> 20))M still claimable by live runs (${held:- none}) exceeds $((free >> 20))M free. Wait for a run to end (job-run --wait <name>), or pass a smaller --memory"
-}
+[ "$cap" -gt 0 ] || refuse_uncapped
+scope_for "$cap"
 
 # A name collision against a live pid is a refusal, never a quietly different
 # name: the path the caller predicted has to be the path that exists. Against a
@@ -449,27 +197,43 @@ if [ -d "$dir" ] && alive "$dir"; then
   die "run '$name' is already live (pid $(cat "$dir/pid"), progress $dir/progress). Choose another --name; job-run never picks one for you."
 fi
 
-unit=""
+# A serve job's previous entry is withdrawn by --stop before the name is
+# reused, or nothing would remember it.
+[ -e "$dir/published" ] && die "run '$name' left port $(cat "$dir/serve" 2>/dev/null) published on the tailnet. Run job-run --stop $name first"
+# Refused before anything starts. A tailscale that cannot answer refuses
+# nothing here: the publish step asks again and says so.
+if [ -n "$port" ]; then
+  held=$(listeners) || die "cannot ask ss whether port $port is listening"
+  [ -z "$held" ] || die "port $port is already listening; choose another --serve port"
+  published_state && die "port $port is already published by tailscale serve; choose another (if a serve job left it, job-run --stop that job)"
+  for d in "$jobs_dir"/*/; do
+    [ "$(cat "$d/serve" 2>/dev/null)" = "$port" ] && alive "${d%/}" \
+      && die "port $port belongs to the live serve job '$(basename "$d")'"
+  done
+fi
+
+unit="" slice=""
 if [ "$cap" -gt 0 ]; then
   require_cap
-  admit
+  await_admit "$@"
   unit="job-run-$$-${name:0:100}.scope"
+  slice=$(slice_name)
 fi
 
 mkdir -p "$dir" || die "cannot create $dir"
 
 # The previous run's pid and exit record go together, then the new pid lands: a
 # `--wait` racing this start sees `starting`, never the old run's verdict.
-rm -f "$dir/exit" "$dir/pid" "$dir/group" "$dir/timed_out" "$dir/memory" "$dir/unit"
 # Everything a reader pairs with the pid lands before it, so a new pid never
 # sits beside the previous run's output or owner.
-: > "$dir/progress"
-printf '%s\n' "${CLAUDE_CODE_SESSION_ID:-}" > "$dir/session"
-[ -n "$group" ] && printf '%s\n' "$group" > "$dir/group"
+sweep_slices >/dev/null 2>&1 || true
+reset_record
 if [ -n "$unit" ]; then
   printf '%s\n' "$cap" > "$dir/memory"
   printf '%s\n' "$unit" > "$dir/unit"
+  printf '%s\n' "$slice" > "$dir/slice"
 fi
+[ -n "$port" ] && printf '%s\n' "$port" > "$dir/serve"
 printf '%s\n' "$$" > "$dir/pid"
 printf '%s\n' "$*" > "$dir/cmd"
 exec 9>&-
@@ -519,7 +283,9 @@ record() {
   # job that exited. rc above 128 is a death by signal, named rather than left
   # as arithmetic for the reader.
   local cause=exit signame
-  if [ "$timed_out" = 1 ]; then
+  if [ -e "$dir/stop" ]; then
+    cause=stopped
+  elif [ "$timed_out" = 1 ]; then
     cause=timeout
   elif [ "$over_memory" = 1 ] && [ "$rc" != 0 ]; then
     cause=memory
@@ -555,8 +321,13 @@ record() {
   elif [ "$unasked" = 1 ] && [ "$rc" != 0 ]; then
     note="${note:+$note; }could not ask systemd whether the memory cap killed it"
   fi
+  local peak=""
+  if [ -n "$slice" ]; then
+    peak=$(job_peak "$slice") || note="${note:+$note; }could not read the job's peak memory from systemd"
+    end_slice "$slice"
+  fi
   [ -n "$note" ] && printf '%s [job-run] %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$note" >> "$JOB_PROGRESS"
-  printf 'rc=%s\ncause=%s\nended=%s\n' "$rc" "$cause" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$dir/exit"
+  printf 'rc=%s\ncause=%s\nended=%s\n%s' "$rc" "$cause" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${peak:+peak=${peak}M$'\n'}" > "$dir/exit"
   [ -n "$note" ] && printf 'note=%s\n' "$note" >> "$dir/exit"
 }
 
@@ -564,8 +335,21 @@ record() {
 # the wrapper alive, which is the truth: a signal sent to the wrapper is only
 # forwarded. The one thing job-run enforces is the time limit below.
 stop() { [ -n "$child" ] && kill -"$1" "$child" 2>/dev/null; }
+# `--stop` ends the whole tree, not the direct child alone: TERM, then KILL
+# after the grace. The pids are taken before the TERM, since a process whose
+# parent died is no longer found under it.
+doomed="" killer=""
+stop_tree() {
+  local p
+  [ -n "$child" ] && [ -z "$killer" ] || return 0
+  doomed=$(tree "$child")
+  for p in $doomed; do kill -TERM "$p" 2>/dev/null; done
+  ( sleep "$KILL_GRACE"; for p in $doomed; do kill -KILL "$p" 2>/dev/null; done ) >/dev/null 2>&1 </dev/null &
+  killer=$!
+}
+any_doomed() { local p; for p in $doomed; do kill -0 "$p" 2>/dev/null && return 0; done; return 1; }
 trap 'stop INT' INT
-trap 'stop TERM' TERM
+trap 'if [ -e "$dir/stop" ]; then stop_tree; else stop TERM; fi' TERM
 trap 'rm -f "$pipe"; record' EXIT
 
 tee_through < "$pipe" &
@@ -581,11 +365,17 @@ if [ -n "$unit" ]; then
   # bash inside the scope, which runs it or answers 127 or 126; systemd-run
   # would flatten both to 1.
   [ -n "$(type -P -- "${HARD[0]}")" ] || HARD=(bash -c '"$@"' job-run "${HARD[@]}")
-  HARD=("${SCOPE[@]}" --unit="$unit" -- "${HARD[@]}")
+  HARD=("${SCOPE[@]}" --slice="$slice" --unit="$unit" -- "${HARD[@]}")
 fi
-"${HARD[@]}" > "$pipe" 2>&1 <&3 &
+DBUS_SESSION_BUS_ADDRESS=$NO_BUS "${HARD[@]}" > "$pipe" 2>&1 <&3 &
 child=$!
 exec 3<&-
+
+publisher=""
+if [ -n "$port" ]; then
+  publish_when_listening </dev/null &
+  publisher=$!
+fi
 
 # Wall-clock limit. The watchdog is a subshell that sleeps, then signals the
 # job's whole tree; `timed_out` is its only report. It is killed, sleep and all,
@@ -619,6 +409,14 @@ while :; do
   rc=$w
   break
 done
+if [ -n "$killer" ]; then
+  # A survivor of the TERM is waited for until the KILL lands.
+  any_doomed || { pkill -P "$killer" 2>/dev/null; kill "$killer" 2>/dev/null; }
+  wait "$killer" 2>/dev/null
+fi
+# A publish in flight finishes before the run is recorded ended.
+[ -n "$publisher" ] && wait "$publisher" 2>/dev/null
+[ -e "$dir/published" ] && withdraw
 # An OOM kill leaves the scope failed with Result=oom-kill; it stays loaded
 # until reset.
 if [ -n "$unit" ]; then

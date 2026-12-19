@@ -11,18 +11,23 @@ reader of a slice shares, in a throwaway checkout with the run cache under
 - `runfile.py resume` lists it under "resume by `SendMessage` to the agent
   id", apart from the pane worker it re-announces to;
 - `loop.sweep` reports it `not probed` and never asks herdr for it;
-- `drain.subagent_trees` finds its worktree for each of its tickets, so
+- `drain_worker.subagent_trees` finds its worktree for each of its tickets, so
   `slices_working` can look for live work there;
 - the named-ask hook, fed a `PreToolUse` event carrying that agent id and an
   ask-gated command, answers `ask` naming the slice's tickets and run id, and
   answers nothing for the main session's call;
+- a plain ticket's worker is registered the same way in a run file of its own,
+  started by the dispatching session outside any spec run, and every reader
+  above reads it (`test_a_plain_worker_in_its_own_run_file_is_read_by_every_reader`);
+- `runfile.py resume` with no run id lists the plain worker from the repo's
+  run files, which is how a compacted or resumed session finds its workers;
 - once the slice lands, resume, the sweep and drain all drop it.
 
 Not driven here, though the same `bash tests/all.sh` runs them:
 `implement-dispatch --subagent` and `merge-cleanup --unlock-agent` are the
 Rust lane's, each driven through its own CLI by
-`flow/lane/tests/implement_dispatch.rs` and
-`flow/lane/tests/merge_cleanup.rs`. They meet this test's chain
+`flow/lane/tests/implement_dispatch/` and
+`flow/lane/tests/merge_cleanup/`. They meet this test's chain
 at the run file only through the controller's own steps (the `Agent` call
 between the prep and `runfile.py clump`), which no test can drive.
 
@@ -45,14 +50,12 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "common"))
 sys.path.insert(0, str(ROOT / "implement-spec"))
 sys.path.insert(0, str(ROOT / "drain"))
+import drain_worker
 import fixture_identity
 import loop
 import runfile
-
-import drain
 
 RUNFILE = ROOT / "implement-spec" / "runfile.py"
 HOOK = ROOT / "flow" / "claude" / "hooks" / "name-slice-ask.sh"
@@ -168,7 +171,7 @@ def test_a_subagent_slice_is_read_the_same_way_by_every_reader(life):
     assert verdicts[AGENT] == "not probed"
     assert AGENT not in asked
 
-    trees, settled, unread = drain.subagent_trees(
+    trees, settled, unread = drain_worker.subagent_trees(
         types.SimpleNamespace(root=str(life.repo))
     )
     assert unread is None
@@ -186,7 +189,7 @@ def test_a_subagent_slice_is_read_the_same_way_by_every_reader(life):
     )
     decision = out["hookSpecificOutput"]
     assert decision["permissionDecision"] == "ask"
-    assert f"slice #7 #8 of run {RUN}" in decision["permissionDecisionReason"]
+    assert f"worker #7 #8 of run {RUN}" in decision["permissionDecisionReason"]
     assert ASK_RULE in decision["permissionDecisionReason"]
     assert (
         life.hook({"tool_name": "Bash", "tool_input": {"command": ASK_COMMAND}}) == ""
@@ -196,6 +199,199 @@ def test_a_subagent_slice_is_read_the_same_way_by_every_reader(life):
     resumed = life.cli("resume", RUN, "--live", "skills-9", "--controller", "ctl")
     assert "resume by `SendMessage`" not in resumed
     assert AGENT not in [r["agent"] for r in loop.sweep(clumps(), get)["workers"]]
-    trees, settled, _ = drain.subagent_trees(types.SimpleNamespace(root=str(life.repo)))
+    trees, settled, _ = drain_worker.subagent_trees(
+        types.SimpleNamespace(root=str(life.repo))
+    )
     assert trees == {}
     assert settled == {7, 8}
+
+
+def test_a_plain_worker_in_its_own_run_file_is_read_by_every_reader(life):
+    plain_run = "plain-2905-run"
+    plain_agent = "f6e5d4c3b2a1"
+    tree = life.repo / ".claude" / "worktrees" / f"agent-{plain_agent}"
+    subprocess.run(
+        ["git", "-C", str(life.repo), "worktree", "add", "-q", "--detach", str(tree)],
+        check=True,
+        capture_output=True,
+        env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        | fixture_identity.env(),
+    )
+    life.cli("start", plain_run, "--repo", str(life.repo))
+    life.cli(
+        "clump",
+        plain_run,
+        "--tickets",
+        "2905",
+        "--workspace",
+        str(tree),
+        "--agent",
+        plain_agent,
+    )
+    run = runfile.load(plain_run, runfile.env_root())
+    assert run["controller"] is None
+    assert [(c["tickets"], c["kind"], c["agent"]) for c in run["clumps"]] == [
+        ([2905], "subagent", plain_agent)
+    ]
+    assert "resume by `SendMessage`" in life.cli("resume", plain_run)
+    # After a compaction the session has no run id to give: the repo's run
+    # files answer "which workers are mine", this one's plain worker included.
+    listed = life.cli("resume", "--repo", str(life.repo))
+    assert f"subagent   {plain_agent}  #2905  in flight" in listed
+    assert f"run {plain_run}" in listed
+    verdicts = {
+        r["agent"]: r["verdict"]
+        for r in loop.sweep(run["clumps"], lambda a, t: {})["workers"]
+    }
+    assert verdicts[plain_agent] == "not probed"
+    trees, _, unread = drain_worker.subagent_trees(
+        types.SimpleNamespace(root=str(life.repo))
+    )
+    assert unread is None
+    assert trees[2905] == [str(tree)]
+    out = json.loads(
+        life.hook(
+            {
+                "agent_id": plain_agent,
+                "tool_name": "Bash",
+                "tool_input": {"command": ASK_COMMAND},
+            }
+        )
+    )
+    assert (
+        f"worker #2905 of run {plain_run}"
+        in out["hookSpecificOutput"]["permissionDecisionReason"]
+    )
+
+
+def test_an_agy_subagent_clump_records_backend_kind_and_branch_and_legacy_loads_as_claude(
+    life, tmp_path
+):
+    # Pre-existing run file written before `backend` existed loads as "claude".
+    life.cli(
+        "clump",
+        RUN,
+        "--tickets",
+        "7",
+        "--workspace",
+        str(life.tree),
+        "--agent",
+        AGENT,
+    )
+    run_path = Path(runfile.path(RUN, runfile.env_root()))
+    raw = json.loads(run_path.read_text())
+    raw["clumps"][0].pop("backend", None)
+    raw["clumps"][0].pop("subagent_branch", None)
+    run_path.write_text(json.dumps(raw))
+    assert runfile.load(RUN, runfile.env_root())["clumps"][0]["backend"] == "claude"
+
+    agy_run = "plain-3017-run"
+    conv_id = "conv-3017-uuid"
+    branch = "subagent-Worker-3017-self-abcd"
+    agy_ws = (
+        tmp_path
+        / "home"
+        / ".gemini"
+        / "antigravity-cli"
+        / "worktrees"
+        / "parent"
+        / branch
+    )
+    agy_ws.mkdir(parents=True)
+    life.cli("start", agy_run, "--repo", str(life.repo))
+
+    # Even if a Claude agent-<conv_id> worktree exists on disk, --backend agy
+    # must refuse omitting --workspace rather than falling back to agent_tree().
+    claude_shadow = life.repo / ".claude" / "worktrees" / f"agent-{conv_id}"
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(life.repo),
+            "worktree",
+            "add",
+            "-q",
+            "--detach",
+            str(claude_shadow),
+        ],
+        check=True,
+        capture_output=True,
+        env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        | fixture_identity.env(),
+    )
+
+    for bad_args, want in (
+        (("--workspace", str(agy_ws)), "--subagent-branch"),
+        (
+            ("--workspace", str(agy_ws), "--subagent-branch", "implement-3017"),
+            "subagent_branch",
+        ),
+        (
+            ("--workspace", str(agy_ws), "--subagent-branch", "subagent-"),
+            "subagent_branch",
+        ),
+        (
+            ("--workspace", str(agy_ws), "--subagent-branch", "subagent-bad branch"),
+            "subagent_branch",
+        ),
+        (("--subagent-branch", branch), "--backend agy requires --workspace"),
+    ):
+        refused = life.cli(
+            "clump",
+            agy_run,
+            "--tickets",
+            "3017",
+            "--agent",
+            conv_id,
+            "--backend",
+            "agy",
+            *bad_args,
+            ok=False,
+        )
+        assert want in refused, (bad_args, refused)
+    assert runfile.load(agy_run, runfile.env_root())["clumps"] == []
+
+    claude_refused = life.cli(
+        "clump",
+        agy_run,
+        "--tickets",
+        "3017",
+        "--workspace",
+        str(life.tree),
+        "--agent",
+        AGENT,
+        "--backend",
+        "claude",
+        "--subagent-branch",
+        branch,
+        ok=False,
+    )
+    assert "subagent-branch" in claude_refused
+
+    life.cli(
+        "clump",
+        agy_run,
+        "--tickets",
+        "3017",
+        "--workspace",
+        str(agy_ws),
+        "--agent",
+        conv_id,
+        "--backend",
+        "agy",
+        "--subagent-branch",
+        branch,
+    )
+    loaded = runfile.load(agy_run, runfile.env_root())["clumps"][0]
+    assert loaded["backend"] == "agy"
+    assert loaded["kind"] == "subagent"
+    assert loaded["subagent_branch"] == branch
+    assert f"subagent   {conv_id}  #3017  in flight" in life.cli(
+        "resume", "--repo", str(life.repo)
+    )
+    assert "resume by `SendMessage`" in life.cli("resume", agy_run)
+    verdicts = {
+        r["agent"]: r["verdict"]
+        for r in loop.sweep([loaded], lambda a, t: {})["workers"]
+    }
+    assert verdicts[conv_id] == "not probed"

@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
-# The witness check (SKILL.md § 4, *What the witness check costs*): ONE mutation per call,
+# The witness check (references/witness.md): ONE mutation per call,
 # given by flags, applied as one literal string replacement in its own throwaway git worktree,
 # its covering command run there, and the outcome reported under its id. An unreached mutation
 # is reported `unknown`, never as a pass. This is the only way to run a mutation (#1708): no
 # `mutate` file to write, no hand-made worktree, no hand-written ledger row.
 #
+#   witness-check.sh --list|--dispose <file> <flags>   (witness_list.py)
 #   witness-check.sh --worktree <reviewed tree> --id <id> --test <command>
 #                    (--file <path> --old <string> --new <string> | --patch <file>)
 #                    (--repo <repo> --ticket <n> [--round <k>] [--ledger <path>] | --no-ledger)
 #                    [--slots <k>] [--baseline-seconds <s> | --timeout <s>]
+#                    [--memory <size>] [--await-memory <s>]
 #                    [--with-working-tree] [--call-site | --worker [--tokens <in,out,cache_write,cache_read>]]
 #
 # `--file` is a path inside the reviewed tree (relative, tracked at HEAD); `--old` is replaced by
@@ -16,9 +18,9 @@
 # that does not occur exactly once in HEAD's copy of the file (overlapping occurrences count) is
 # refused with exit 2 before any worktree exists and writes no ledger row. `--new ''` deletes.
 # `--patch <file>` is the same one mutation as a unified diff (`git apply` at HEAD, for
-# mutation-audit/witness.sh); one that does not apply is `unknown`. `--test` is a shell command,
-# run as `bash -o pipefail -c` from the witness's top level, for the covering suite only. Several
-# mutations are several calls (loop in your own shell; `--slots` bounds how many run at once).
+# mutation-audit/witness.sh); one that does not apply is `unknown`. `--test` is a shell
+# command, run as a `bash -o pipefail` script from the witness's top level, for the covering
+# suite only. Several mutations are one `--list` call (`--slots` bounds calls).
 #
 # `--with-working-tree` builds the witness from the reviewed tree as it stands, uncommitted edits
 # and untracked files included (but not `.scratch/`), instead of from HEAD alone: for a fan-out
@@ -33,34 +35,8 @@
 # and the covering output, from which the row names a red's failing test (#2114). `--worker
 # --tokens` records the worker's token cost for its mutation pass; without it that reads unknown.
 #
-# Before the mutation lands, the witness gets the setup a fresh worktree lacks
-# (#1219): PYTHONDONTWRITEBYTECODE=1 and no `__pycache__` (why: at the export
-# below), and, when the witness has no `node_modules`, a symlink to the one Node
-# would find from the reviewed tree (#1969): the nearest `node_modules` walking
-# up from its top level, else the primary checkout's (the git common dir's
-# parent), so a review run from a worktree under `.claude/worktrees/` still finds
-# the checkout's. A Node suite then fails on the mutation, not a missing module.
-# When none exists and HEAD's `package.json` declares dependencies, a mutation
-# whose output says the module failed to load (ERR_MODULE_NOT_FOUND, Cannot
-# find module) is `unknown`, never `red`. The link is shared with the reviewed
-# tree, not a copy: a
-# workspace package that `node_modules` links back into the tree resolves to
-# the reviewed tree's files, a tool cache written through it lands there, and
-# the link shows as untracked where `.gitignore` says `node_modules/`
-# (docs/research/2026-10-04-witness-node-modules-symlink.md).
-#
-# A Python load failure is `unknown` too (#2325), with or without
-# `node_modules`: the run failed, a line of its output starts with
-# `ModuleNotFoundError` or `ImportError` (after pytest's `E`, if any), and no
-# line shows an assertion that fired (`FAIL:`, `AssertionError`, pytest's
-# `E assert`). With one, it stays `red`: the traceback may be a child's.
-# `review_ledger.py`'s `_LOAD_FAILURE_RE` is wider on purpose: it only declines
-# to name a failing test, while this changes the outcome.
-#
-# A repo whose HEAD has a `uv.lock` gets `uv sync --frozen` run in each witness
-# (#1528): its own `.venv`, never a link to the reviewed tree's, whose editable
-# install would import the reviewed tree's code. With no `uv.lock` at HEAD the
-# `.venv` stays unset and the run says so. `vendor` is not set up.
+# The setup a fresh witness gets first (`node_modules`, `uv sync`, uncommitted edits) is
+# witness-setup.sh's, with its reasons.
 #
 # The outcome is the covering command's own exit status, `pipefail` set: a command piped
 # through `tail` reports the test's status, not the filter's (#1969). A reader that exits
@@ -68,36 +44,42 @@
 # output to a file instead. A command that fails having printed nothing (`grep -q`, `cmp -s`) has
 # no message to read and is `unknown` too: make it print.
 #
-# The covering command's suite runs under a time limit (#1854); SKILL.md § 4 *The time
+# The covering command's suite runs under a time limit (#1854); witness.md *The time
 # limit* gives the reason. `--baseline-seconds <s>` (the unmutated run's own
 # time) sets it to 3x that, 60 s at least; with neither flag it is 240 s, said
 # in the output; `--timeout <s>` sets it outright, and not with a baseline. A
 # mutant that reached its suite and hit the limit reads `red (timeout)`, its
 # ledger row is `red` with `timeout: true`, and its process group is killed.
 #
+# It also runs under a memory cap (#2904), 4G unless `--memory`: witness-cap.sh says what a
+# cap kill, an admission wait and a refusal read.
+#
 # Calls run alone or side by side: each takes one of `k` slots, a flock on a file under
 # `~/.cache/agent-reviews/.witness-slots/`, and waits for one rather than refusing. `k` is a third of
 # the box's headroom under the agent cap, 4 at most and 1 when the working agents cannot be
 # counted, lowered to `--slots` when that is smaller; a waiting call counts again every 5 s
-# (SKILL.md § 4 *The bound*).
+# (witness.md *The bound*).
 #
 # Each run with `--repo` first prunes the repo's cache-home `witness.*`
 # directories older than 7 days (#1547); the code below says how.
 #
-# Every call makes its own worktree and setup; SKILL.md § 4 *What a call costs* says why and what
+# Every call makes its own worktree and setup; witness.md *What a call costs* says why and what
 # that costs.
 #
 # Exit: 0 the mutation was run and reported (red, HOLLOW or unknown — read the
-# output); 1 setup failed before it ran; 2 bad arguments; 3 a throwaway worktree could not be
-# removed and is still registered; 4 the ledger row was refused; 130 interrupted.
+# output); 1 setup failed before it ran, or the mutation could not be taken back out for the
+# unmutated rerun; 2 bad arguments; 3 a throwaway worktree could not be
+# removed and is still registered; 4 the ledger row was refused; 5 the unmutated suite went
+# over the memory cap; 130 interrupted.
 set -u
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+case "${1-}" in --list|--dispose) exec python3 "$here/witness_list.py" "$@" ;; esac
 
 usage() { sed -n '/^#   witness-check.sh/,/^#$/p' "${BASH_SOURCE[0]}" | sed '$d; s/^# //' >&2; exit 2; }
 die() { echo "witness check: $*" >&2; exit 2; }
 kind=witness-mutation
 worktree="" id="" file="" old="" new="" patch="" test_cmd="" have_old=0 have_new=0 with_wt=0 worker=0 call_site=0
-no_ledger=0 repo_name="" max_slots="" limit="" baseline="" tokens=""
+no_ledger=0 repo_name="" max_slots="" limit="" baseline="" tokens="" memory=4G await=120
 ledger_args=()
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -116,6 +98,14 @@ while [ $# -gt 0 ]; do
     --timeout|--baseline-seconds)
       case "${2-}" in ''|*[!0-9]*|0) die "$1 needs a positive integer, got '${2-}'" ;; esac
       if [ "$1" = --timeout ]; then limit="$2"; else baseline="$2"; fi; shift 2 ;;
+    --memory)
+      # job-run's own spelling, and never 0: an uncapped mutant is what took WSL down (#2904).
+      [[ "${2-}" =~ ^[1-9][0-9]{0,6}[MG]$ ]] || die "--memory needs a cap like 512M or 4G (up to 7 digits), got '${2-}'"
+      memory="$2"; shift 2 ;;
+    --await-memory)
+      # job-run's bounds: 1 to 7200 seconds.
+      [[ "${2-}" =~ ^[1-9][0-9]{0,3}$ ]] && [ "$2" -le 7200 ] || die "--await-memory needs 1 to 7200 seconds, got '${2-}'"
+      await="$2"; shift 2 ;;
     --no-ledger) no_ledger=1; shift ;;
     --worker) worker=1; shift ;;
     --tokens) [ $# -ge 2 ] || usage; tokens="$2"; shift 2 ;;
@@ -230,10 +220,10 @@ esac
 mkdir -p "$root/worktrees" || exit 1
 witness="$root/worktrees/$id"
 out="$root/output"
-echo "witness check: per-mutant limit $limit s ($limit_basis)"
+echo "witness check: per-mutant limit $limit s ($limit_basis), memory cap $memory"
 # Cleanup that reports rather than covers: an `rm -rf` over a worktree git
 # failed to deregister - a full disk is the plausible way - leaves exactly the
-# stale entry SKILL.md says never to create, and the run would exit 0 having
+# stale entry witness.md says never to create, and the run would exit 0 having
 # created it. A failed removal keeps its directory, keeps the root, and says so.
 cleanup() {
   cleanup_failed=0
@@ -268,8 +258,15 @@ stop_children() {
   wait 2>/dev/null
 }
 trap cleanup EXIT
+# The run's last step on every path that gets this far: the worktree goes, the traps with it, and
+# `$1`, when given, is the exit status.
+close_out() {
+  cleanup || exit 3
+  trap - EXIT INT TERM
+  [ -z "${1-}" ] || exit "$1"
+}
 trap 'stop_children; cleanup; exit 130' INT TERM
-# The bound and its reason are SKILL.md's *The bound*. What the code adds is the
+# The bound and its reason are witness.md's *The bound*. What the code adds is the
 # refusal to guess: a count that cannot be taken means a full box, not an idle one.
 count_failure_said=0
 count_slots() { # sets `slots` from the box as it is now
@@ -306,69 +303,14 @@ while :; do
   # Count again while waiting (#2233): a queue formed on a busy box speeds up when it frees.
   if [ "$(( SECONDS - counted ))" -ge 5 ]; then count_slots; counted=$SECONDS; fi
 done
-# Never write bytecode in a witness. Python trusts a .pyc whose recorded source
-# mtime (to the second) and size match, so a body that runs its suite, makes a
-# same-size edit and runs it again inside one second reads the first run's
-# bytecode and reports HOLLOW for a test that would have gone red.
-export PYTHONDONTWRITEBYTECODE=1
-# The witness setup a fresh worktree lacks. Any failure leaves the mutation
-# unreached, so it is reported `unknown`.
-# The `node_modules` Node would find for the reviewed tree (#1969), or empty: the nearest one
-# walking up from its top level, else the primary checkout's.
-nm_source=""
-dir="$top"
-while :; do
-  if [ -d "$dir/node_modules" ]; then nm_source="$dir/node_modules"; break; fi
-  [ "$dir" != / ] || break
-  dir=$(dirname "$dir")
-done
-if [ -z "$nm_source" ] && common=$(git -C "$worktree" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) &&
-   [ -d "$(dirname "$common")/node_modules" ]; then
-  nm_source="$(dirname "$common")/node_modules"
-fi
-# A tree that declares dependencies and has no `node_modules` to link: a Node suite in it
-# cannot load its modules, which the report below reads.
-nm_missing=0
-if [ -z "$nm_source" ] && git -C "$worktree" cat-file -e HEAD:package.json 2>/dev/null &&
-   git -C "$worktree" show HEAD:package.json | grep -Eq '"(dependencies|devDependencies)"'; then
-  nm_missing=1
-  echo "witness check: package.json declares dependencies but no node_modules was found from $top or the primary checkout - a mutation that cannot load a module reads unknown" >&2
-fi
-prepare() { # <witness>
-  find "$1" -name __pycache__ -type d -prune -exec rm -rf {} + || {
-    echo "witness check: could not clear __pycache__ in $1" >&2; return 1; }
-  if [ -n "$nm_source" ] && [ ! -e "$1/node_modules" ] && [ ! -L "$1/node_modules" ]; then
-    ln -s "$nm_source" "$1/node_modules" || {
-      echo "witness check: could not link node_modules into $1" >&2; return 1; }
-  fi
-  # `uv sync` in the witness itself (#1528); the header says why never a link.
-  # `--frozen` installs the lock as committed and never rewrites it, and an
-  # inherited UV_PROJECT_ENVIRONMENT is dropped so the `.venv` is the witness's
-  # own. A failed sync leaves the mutation unreached: `unknown`, never a pass.
-  if [ -f "$1/uv.lock" ]; then
-    (cd "$1" && env -u UV_PROJECT_ENVIRONMENT uv sync --frozen --quiet) || {
-      echo "witness check: uv sync failed in $1" >&2; return 1; }
-  fi
-}
-# Said once per run and read from HEAD, the tree the witness is built from, so it agrees with
-# the sync: a Python suite that needs a `.venv` fails for that reason, and the reviewer should be
-# told it was never set up.
-git -C "$worktree" cat-file -e HEAD:uv.lock 2>/dev/null ||
-  echo "witness check: no uv.lock at HEAD - .venv is left unset in the witness" >&2
+. "$here/witness-setup.sh" || exit 1
 
-# `--with-working-tree`: the committed HEAD is already checked out, so carry the uncommitted
-# edits over (deletions and renames included, binary-safe) and then the untracked files that
-# are not ignored, `.scratch/` excepted, as the fan-out recipe this replaced did.
-carry_working_tree() {
-  git -C "$top" diff HEAD --binary | git -C "$witness" apply || return 1
-  git -C "$top" ls-files -o --exclude-standard -z -- . ':!.scratch' |
-    (cd "$top" && xargs -0 -r -I% cp --parents % "$witness/")
-}
 # The mutation lands, then the covering command runs, in that order and nowhere else. `reached`
 # is set on the line before the command starts: a witness that never got that far (a worktree
 # that failed to create, a setup that failed, a patch that did not apply) is `unknown`, whatever
 # the exit status of what did run.
-reached=0 status="" timed_out=0
+reached=0 status="" timed_out=0 cap_end=""
+. "$here/witness-cap.sh" || exit 1
 started=$(date +%s)
 if git -C "$worktree" worktree add --detach -q "$witness" HEAD && prepare "$witness"; then
   applied=0
@@ -378,70 +320,21 @@ if git -C "$worktree" worktree add --detach -q "$witness" HEAD && prepare "$witn
     if git -C "$witness" apply "$patch" >"$out" 2>&1; then applied=1
     else echo "witness check: the patch does not apply at HEAD" >>"$out"; fi
   else
-    python3 "$here/witness_replace.py" apply "$witness/$file" "$old" "$new" >"$out" 2>&1 && applied=1
+    # The unmutated file is kept for the rerun a cap kill needs.
+    cp "$witness/$file" "$root/unmutated" &&
+      python3 "$here/witness_replace.py" apply "$witness/$file" "$old" "$new" >"$out" 2>&1 && applied=1
   fi
   if [ "$applied" -eq 1 ]; then
     reached=1
     : >"$out"
-    # CARGO_TARGET_DIR: the worktree isolates the tree, not cargo's build, and a shared target
-    # dir leaves a mutated build for the next run (#1696). `timeout` leaves this job's group, so
-    # an interrupt reaches it only through the trap, which signals the group.
-    suite_started=$(date +%s)
-    ( cd "$witness" && exec env CARGO_TARGET_DIR="$witness/target" timeout -k 5 "$limit" bash -o pipefail -c "$test_cmd" \
-        </dev/null >"$out" 2>&1 {slot_fd}>&- ) &
-    tp=$!
-    wait "$tp"; status=$?
-    while kill -0 "$tp" 2>/dev/null; do wait "$tp"; status=$?; done
-    # 124 (TERM) or 137 (KILL after 5 s) counts as the timeout only when the suite itself ran for
-    # the whole limit: the same status earlier is the suite's own.
-    case "$status" in 124|137) [ "$(( $(date +%s) - suite_started ))" -ge "$limit" ] && timed_out=1 ;; esac
+    run_mutant
   fi
 fi
 seconds=$(( $(date +%s) - started ))
 
-# A mutation's own output, head AND tail, every line tagged with the id that produced it: pytest
-# puts the assertion text at the end, so the head alone cuts out exactly what you are reading for.
-show() {
-  n=$(wc -l <"$out" 2>/dev/null || echo 0)
-  if [ "$n" -le 50 ]; then cat "$out"
-  else head -25 "$out"
-       printf '... %s lines omitted from the middle ...\n' "$(( n - 50 ))"
-       tail -25 "$out"
-  fi 2>/dev/null | awk -v p="  $id| " '{print p $0}'
-}
-outcome=unknown
-if [ "$reached" -eq 0 ]; then
-  printf '%s: unknown — it never reached its covering command, whatever it exited with\n' "$id"
-  show   # what it said on the way: a patch that did not apply, a replacement that did not land
-elif [ "$timed_out" -eq 1 ]; then
-  printf '%s: red (timeout) — still running at the %s s limit and killed, so the tests noticed; its output so far follows\n' "$id" "$limit"
-  show; outcome="red (timeout)"
-else
-  # 126 and 127 are the kernel answering directly: the command was not executable, or was not
-  # found, so it never started. Where a real answer exists, take it instead of inferring.
-  case "$status" in
-    126|127) printf '%s: unknown — its covering command never executed (not found, or not executable)\n' "$id"; show ;;
-    0) printf '%s: HOLLOW — the assertion still passed with its constraint stripped\n' "$id"; outcome=green ;;
-    141) printf '%s: unknown — SIGPIPE: a pipe reader closed early, so the exit status is not the test'"'"'s; write the output to a file\n' "$id"; show ;;
-    [1-9]*)
-      if [ "$nm_missing" -eq 1 ] && grep -Eq 'ERR_MODULE_NOT_FOUND|Cannot find (module|package)' "$out"; then
-        printf '%s: unknown — the module failed to load and no node_modules exists to link; not a red\n' "$id"; show
-      elif grep -Eq '^(E +)?(ModuleNotFoundError|ImportError)(:|$)' "$out" &&
-           ! grep -Eq '^FAIL:|^(E +)?AssertionError|^E +assert ' "$out"; then
-        printf '%s: unknown — a Python module failed to load; not a red\n' "$id"; show
-      elif [ ! -s "$out" ]; then
-        # A red is read by its message (defect class 3); one that printed nothing has none to read.
-        printf '%s: unknown — the covering command failed (exit %s) but printed nothing, so there is no assertion to read\n' "$id" "$status"
-      else
-        printf '%s: red — its own message follows; confirm it is your assertion, not a missing file or a denied path\n' "$id"
-        show; outcome=red
-      fi ;;
-    *) printf '%s: unknown — the mutation never ran to completion; report it by name, never as a pass\n' "$id" ;;
-  esac
-fi
-# One ledger row (#1270), written here because cleanup removes the files. The outcome is the word
-# the report above wrote, so the mapping from exit status to outcome has this one home; a missing
-# outcome file or wall clock is refused by `append`, never written as a stand-in.
+. "$here/witness-report.sh" || exit 1
+{ outcome=$(witness_outcome "$id" "$out" "$reached" "$status" "$timed_out" "$limit" "$nm_missing" "$cap_end" "$memory" 3>&4); } 4>&1 || exit 1
+# One ledger row (#1270), before cleanup removes its files.
 append_ok=1
 if [ "$no_ledger" -eq 0 ]; then
   printf '%s\n' "$outcome" >"$root/outcome"
@@ -455,7 +348,6 @@ if [ "$no_ledger" -eq 0 ]; then
     --mutation-id "$id" --status-file "$root/outcome" --seconds "$seconds" \
     "${target_args[@]}" || append_ok=0
 fi
-cleanup || exit 3
-trap - EXIT INT TERM
+close_out
 [ "$append_ok" -eq 1 ] || { echo "witness check: the mutation row was not appended - put the refusal above on the first line of your summary" >&2; exit 4; }
 exit 0

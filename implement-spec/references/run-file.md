@@ -7,7 +7,7 @@ state, and a per-repo log is not this run.
 
 ```
 python3 implement-spec/runfile.py start    <run-id> --repo <checkout> [--slots <k>] [--controller <agent>]
-python3 implement-spec/runfile.py clump    <run-id> --tickets 901,902 --workspace <path> --agent <name>
+python3 implement-spec/runfile.py clump    <run-id> --tickets 901,902 --workspace <path> --agent <name> [--backend claude|agy] [--subagent-branch <name>]
 python3 implement-spec/runfile.py job      <run-id> --clump 901 --cores 8 | --none | --done
 python3 implement-spec/runfile.py land     <run-id> --clump 901 --sha <sha>
 python3 implement-spec/runfile.py close    <run-id> --clump 901 --reason <text>
@@ -16,7 +16,15 @@ python3 implement-spec/runfile.py waive    <run-id> --ticket 902 --hold open-blo
 python3 implement-spec/runfile.py hold     <run-id> --ticket 902 --reason <text>
 python3 implement-spec/runfile.py show     <run-id>
 python3 implement-spec/runfile.py resume   <run-id> --live a,b [--controller <agent>]
+python3 implement-spec/runfile.py resume   [--repo <checkout>]
 ```
+
+`resume` with no run id reads every run file of the repo (the cwd's, or
+`--repo`), plain and spec run, and lists each unsettled subagent worker with
+its agent id, tickets, job, PR and run id: the workers to resume by
+`SendMessage` after a compaction or `claude --resume`. A landed or closed
+clump and a pane worker are not listed, and a run file it cannot read is named
+under `unreadable`, never skipped.
 
 ## What it holds
 
@@ -54,13 +62,19 @@ python3 implement-spec/runfile.py resume   <run-id> --live a,b [--controller <ag
   landing or a close frees a slot for certain.
 - **The controller** is the controller's own **herdr agent name**, rewritten
   by `resume --controller <name>` on every resume.
-- **A clump's kind** is `pane` or `subagent`. A subagent is registered with
-  its agent id as `--agent` and its isolation worktree
-  (`.claude/worktrees/agent-<id>`, from `git worktree list`) as
-  `--workspace`; that path is what records the kind, and another agent's
-  worktree is refused. A run file from before kinds reads the same way.
-  `resume` lists subagent clumps apart, to be resumed by `SendMessage` to the
-  agent id, and `loop.py sweep` does not probe herdr for them.
+- **A clump's kind and backend** (`pane` or `subagent`; `claude` or `agy`,
+  default `claude`). On Claude, a subagent is registered with its agent id as
+  `--agent` and its isolation worktree (`.claude/worktrees/agent-<id>`, from
+  `git worktree list`) as `--workspace`; that path is what records the kind,
+  and another agent's worktree is refused. A run file from before kinds reads
+  the same way, and an older file without `backend` reads as `claude`. With
+  `--backend agy`, the clump explicitly records `kind: "subagent"`,
+  `backend: "agy"`, and `--subagent-branch <subagent-*>` (the initial branch `agy`
+  made for its `Workspace: "share"` worktree, which `merge-cleanup` deletes on
+  cleanup); `--workspace` is required.
+  `resume` lists subagent clumps apart, to be resumed by `SendMessage` (or
+  `send_message` on `agy`) to the agent id, and `loop.py sweep` does not probe
+  herdr for them.
 - **A clump** is keyed by its **lowest ticket** — the same number its branch
   and its workspace are named for. Registering the same lowest again moves the
   workspace and the agent, keeps the landing sha and reopens a closed clump
@@ -72,13 +86,15 @@ python3 implement-spec/runfile.py resume   <run-id> --live a,b [--controller <ag
 - **A waiver** (#2364) is a ruling that dispatch goes past one hold on one
   ticket, with its reason on one line. Recording the same ticket and hold again
   replaces the reason. Who reads each hold and what it does:
-  `implement-spec/SKILL.md` § Waiving a hold. A `shared-file` waiver written
+  `implement-spec/references/rulings.md` § Waiving a hold. A `shared-file`
+  waiver written
   before #2357 still loads and waives nothing: a shared file holds no clump by
   default.
 - **A hold request** (#2357) is a ruling that one ticket's clump waits while it
   overlaps a live workspace or an earlier pick, with its reason on one line.
   Recording the same ticket again replaces the reason. A run file from before
-  hold requests has none. `implement-spec/SKILL.md` § Holding a clump on a
+  hold requests has none. `implement-spec/references/rulings.md` § Holding a
+  clump on a
   shared file.
 - **A ticket list** is digits: `901,902` or `901 902`. `9_01` and `+901` are
   refused rather than read as 901.
@@ -116,7 +132,7 @@ Each clump carries what parallel job its worker has out: `{"state": "none",
 nothing on record and appears only in a file written before jobs existed.
 `runfile.py job <run-id> --clump <n> --cores <k> | --none | --done` writes it.
 The worker writes it before launching its job (#1339), and who writes it when
-that is refused is `implement-spec/SKILL.md` § Liveness.
+that is refused is `implement-spec/references/liveness-rules.md` § Liveness.
 
 Three states and not a bare number. `null` and `none` are different facts: a
 worker nobody recorded and a worker that declared nothing read alike to a
@@ -137,7 +153,8 @@ Each clump carries `pr_up`: the PR number its worker's "PR up" named, or
 resets it to `null` when the controller hands findings back: the PR stays
 open through a fix round, and only the clear lets a worker that stops
 mid-fix read `stalled` again. The sweep
-reads it, and what it reads it for is `implement-spec/SKILL.md` § Liveness. A file
+reads it, and what it reads it for is
+`implement-spec/references/liveness-rules.md` § Liveness. A file
 written before this field existed loads with it as `null`, which reads a
 finished pane as `stalled`: the loud reading, and the controller's read of
 the pane settles it.
@@ -145,7 +162,8 @@ the pane settles it.
 ## Dispositions and counts
 
 The run file holds no review findings: a worker fixes every valid finding in
-its own PR (`implement/SKILL.md` § Review), so nothing is carried from a
+its own PR (`implement/references/review.md` § Review), so nothing is carried
+from a
 landed PR into the run. What a landed PR records is its dispositions sidecar,
 `dispositions-<n>.jsonl` in the review cache, one line per finding with the
 outcome `fixed` (a sha), `moved` (the open ticket it was added to) or
@@ -237,7 +255,8 @@ closed       #907  duplicate of #880, already fixed on main
    may still be holding those tickets. The controller reads the workspace,
    decides whether the work is there, and re-dispatches it — and the slot
    frees when the clump lands. A vanished worker is never parked for being
-   vanished: it is not a park cause (`implement-spec/SKILL.md` § Parking and
+   vanished: it is not a park cause (`implement-spec/references/rulings.md` §
+   Parking and
    escalation). `implement-dispatch` refuses a ticket holding `in-progress`
    and an existing `implement-<n>` branch or workspace, so a re-dispatch
    first moves the kept branch and workspace aside, under a name not already

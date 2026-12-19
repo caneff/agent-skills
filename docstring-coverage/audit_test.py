@@ -1,10 +1,7 @@
 """Tests for docstring-coverage's parser."""
 
 import json
-import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 from audit import parse_coverage
 
 INTERROGATE = (

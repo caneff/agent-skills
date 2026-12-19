@@ -127,11 +127,13 @@ limit=$(cat "$tmp/limit" 2>/dev/null); rm -f "$stubdir/timeout"
 outer=$(jq '[.hooks.PreToolUse[].hooks[] | select(.command | endswith("/worker-send-refuse.sh")) | .timeout][0]' "$here/../settings.json")
 [ "${outer:-0}" -ge $((${limit:-0} + 4)) ] && pass "the registered hook timeout covers that limit and the transcript read" || fail "outer $outer limit ${limit:-none}"
 
+# Padded and fed by here-string: see worker-send-alert.test.sh (#2507).
+past_pipe_buf=200000
 # A lib that cannot be loaded allows the send and says so.
 rm -f "$log"
 mkdir -p "$tmp/nolib" && cp "$hook" "$tmp/nolib/"
-out=$(jq -nc --arg t "$transcript" '{tool_name:"SendMessage",transcript_path:$t,tool_input:{to:"spec-433"}}' \
-      | HOME="$home" PATH="$stubdir:$PATH" bash "$tmp/nolib/worker-send-refuse.sh" 2>&1); rc=$? calls=""
+event=$(jq -nc --arg t "$transcript" --argjson pad "$past_pipe_buf" '{tool_name:"SendMessage",transcript_path:$t,tool_input:{to:"spec-433",message:("x" * $pad)}}')
+out=$(HOME="$home" PATH="$stubdir:$PATH" bash "$tmp/nolib/worker-send-refuse.sh" 2>&1 <<<"$event"); rc=$? calls=""
 expect_allow "a hook with no sibling lib allows the send"
 grep -q 'lib-missing' "$log" 2>/dev/null && pass "…and logs lib-missing" || fail "lib-missing — log: $(cat "$log" 2>/dev/null)"
 

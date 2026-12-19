@@ -35,6 +35,9 @@ run_fixture friction-log-exempt-valid
 run_fixture friction-log-target-valid
 run_fixture comma-cut-valid
 run_fixture comma-step-heading-valid
+run_fixture source-comment-valid
+run_fixture quoted-pointer-valid
+run_fixture source-quoted-name-valid
 
 # Each invalid fixture is rejected for its own reason: a fixture that fails on
 # a crash or a setup error would otherwise count as "rejected". Pairs of
@@ -68,6 +71,37 @@ for pair in \
   'comma-step-locator-invalid|§ Answer not found in target.md' \
   'comma-prefix-invalid|§ Merge not found in target.md' \
   'friction-log-elsewhere-invalid|§ Build typo not found in notes/target.md' \
+  'source-py-comment-invalid|bad.py:2: § Gone not found in target.md' \
+  'source-py-docstring-invalid|bad.py:2: § Before the Merge not found in target.md' \
+  'source-py-trailing-invalid|bad.py:1: § Gone not found in target.md' \
+  'source-sh-invalid|bad.sh:2: § Gone not found in target.md' \
+  'source-rs-invalid|bad.rs:2: § Gone not found in target.md' \
+  'source-sh-quoted-heredoc-invalid|bad.sh:3: § Gone not found in target.md' \
+  'source-of-path-invalid|bad.py:1: § Gone not found in target.md' \
+  'source-missing-path-invalid|bad.py:1: § Build names moved.md, which is no tracked Markdown file' \
+  'source-step-invalid|bad.py:1: § Before the PR steps [3] not all numbered items in target.md' \
+  'source-second-pointer-invalid|bad.py:1: § Gone not found in target.md' \
+  'source-of-later-invalid|bad.py:1: § Gone not found in target.md' \
+  'source-of-later-unpunctuated-invalid|bad.py:1: § Gone and the end of other not found in target.md' \
+  'source-abbreviation-invalid|bad.py:1: § Gone not found in target.md' \
+  'source-trailing-continued-invalid|bad.py:1: § Before the PR steps [9] not all numbered items in target.md' \
+  'source-unparseable-invalid|bad.py: does not parse' \
+  'source-mjs-invalid|bad.mjs:1: § Gone not found in target.md' \
+  'source-shebang-invalid|tool:2: § Gone not found in target.md' \
+  'quoted-wrapped-invalid|source.md:3: see "TypeScript path" below: no such heading in this file' \
+  'quoted-above-invalid|source.md:4: see "Gone" above: no such heading in this file' \
+  'quoted-other-file-invalid|source.md:3: see "Python path" below: no such heading in this file' \
+  'quoted-later-line-invalid|source.md:4: see "Gone" below: no such heading in this file' \
+  'quoted-empty-name-invalid|source.md:3: see "." below: no such heading in this file' \
+  'source-quoted-name-invalid|bad.mjs:2: target.md "Gone reach": no such heading or bold lead-in' \
+  'source-quoted-comma-invalid|bad.sh:2: target.md "Gone": no such heading or bold lead-in' \
+  'source-quoted-code-span-invalid|bad.sh:2: target.md "Gone": no such heading or bold lead-in' \
+  'source-quoted-midline-invalid|bad.sh:2: target.md "mid-line bold": no such heading or bold lead-in' \
+  'source-quoted-fenced-invalid|bad.sh:2: target.md "Fenced lead": no such heading or bold lead-in' \
+  'source-quoted-missing-path-invalid|bad.py:1: "Build" names moved.md, which is no tracked Markdown file' \
+  'source-quoted-docstring-end-invalid|bad.py:2: target.md "Gone": no such heading or bold lead-in' \
+  'source-quoted-docstring-start-invalid|bad.py:2: target.md "Gone": no such heading or bold lead-in' \
+  'source-quoted-docstring-close-invalid|bad.py:2: target.md "Gone": no such heading or bold lead-in' \
   'friction-log-other-file-invalid|§ Build typo not found in docs/agents/target.md'; do
   fixture=${pair%%|*}
   want=${pair#*|}

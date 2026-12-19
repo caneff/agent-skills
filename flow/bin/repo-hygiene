@@ -3,12 +3,17 @@
 
   repo-hygiene [--repo <checkout>] [--stale-days N] [--min-ignored-mb N]
 
-Runs on one repo (default: the current directory's) and prints six sections:
+Runs on one repo (default: the current directory's) and prints eight sections,
+the last of which covers every public repo of that repo's owner:
 
   worktrees           linked worktrees with uncommitted work and no open PR
   branches            local branches merged into origin/<default> or whose PR
                       merged at this exact tip (a squash merge), and branches
                       with no commit for --stale-days (default 30) and no open PR
+  open PRs            open PRs not updated for --stale-days, or in conflict with
+                      their base. A PR whose conflict state GitHub has still not
+                      computed on a second ask is listed as unknown. Nothing is
+                      rebased or closed
   scheduled runs      the latest scheduled workflow run of each workflow, when red
   unlabelled tickets  open tickets with no label
   bot tickets         open tickets a bot filed that have no comment and no assignee
@@ -17,6 +22,11 @@ Runs on one repo (default: the current directory's) and prints six sections:
                       --min-ignored-mb (default 50; 0 lists every one) MB.
                       A path that holds a worktree or a nested .git is listed
                       with its size but never with a delete line.
+  PR creation policy  public repos of this repo's owner -- every one, not just
+                      this repo -- where someone who is not a collaborator can
+                      open a PR (#2627), each with the `! <command>` that sets
+                      it to collaborators_only. Archived repos and repos with
+                      PRs turned off are skipped
 
 It lists and never deletes. A deletion it would propose is printed as a
 `! <command>` line, with what it would remove, for Chris to run or not.
@@ -34,9 +44,12 @@ import re
 import subprocess
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 
 NOT_RUN_EXIT = 3
+# GitHub works out `mergeable` only once asked, and answers UNKNOWN until it has.
+MERGEABLE_WAIT_S = 3
 RED = {"failure", "timed_out", "startup_failure", "cancelled", "action_required"}
 
 
@@ -136,13 +149,18 @@ def check_worktrees(repo, slug, args):
     return found
 
 
+def stale_before(args):
+    """The epoch second a last change must be older than to count as --stale-days old."""
+    return time.time() - args.stale_days * 86400
+
+
 def check_branches(repo, slug, args):
     base = f"origin/{default_branch(repo)}"
     heads, tips = open_pr_heads(need(slug)), merged_pr_tips(slug)
     in_use = {b for _, b in worktrees(repo) if b}
     current = git(repo, "branch", "--show-current").strip()
     merged = set(git(repo, "branch", "--merged", base, "--format=%(refname:short)").split())
-    found, cutoff = [], time.time() - args.stale_days * 86400
+    found, cutoff = [], stale_before(args)
     skip = {base.removeprefix("origin/"), current} | in_use
     for line in git(repo, "for-each-ref", "refs/heads",
                     "--format=%(refname:short) %(objectname) %(committerdate:unix)").splitlines():
@@ -159,6 +177,27 @@ def check_branches(repo, slug, args):
         elif int(stamp) < cutoff and name not in heads:
             found.append(f"{name}: unmerged, no commit for {args.stale_days}+ days, no open PR"
                          f" (no delete proposed: its commits are on no merged PR)")
+    return found
+
+
+def check_open_prs(repo, slug, args):
+    fields = "number,title,url,updatedAt,mergeable"
+    prs = gh_list(slug, "pr", fields, "--state", "open")
+    if any(p["mergeable"] == "UNKNOWN" for p in prs):
+        time.sleep(MERGEABLE_WAIT_S)
+        prs = gh_list(slug, "pr", fields, "--state", "open")
+    found, cutoff = [], stale_before(args)
+    for p in prs:
+        why = []
+        updated = datetime.fromisoformat(p["updatedAt"]).timestamp()
+        if updated < cutoff:
+            why.append(f"untouched for {int((time.time() - updated) // 86400)} days")
+        if p["mergeable"] == "CONFLICTING":
+            why.append("in conflict")
+        elif p["mergeable"] != "MERGEABLE":
+            why.append("conflict state unknown")
+        if why:
+            found.append(f"#{p['number']} {p['title']}  ({', '.join(why)}) {p['url']}")
     return found
 
 
@@ -195,6 +234,33 @@ def check_bot(repo, slug, args):
             if is_bot(i["author"]) and not i["comments"] and not i["assignees"]]
 
 
+def check_pr_policy(repo, slug, args):
+    owner = need(slug).split("/")[0]
+    # This endpoint lists public repos only, so there is no visibility to filter on.
+    out = run(["gh", "api", "--paginate", "--slurp", f"users/{owner}/repos?per_page=100"])
+    try:
+        pages = json.loads(out)
+    except json.JSONDecodeError as e:
+        raise DidNotRun(f"`gh api users/{owner}/repos` printed unreadable JSON: {e}")
+    if not (isinstance(pages, list) and pages and all(isinstance(p, list) for p in pages)):
+        raise DidNotRun(f"`gh api users/{owner}/repos` did not print a list of pages")
+    found = []
+    for row in (r for page in pages for r in page):
+        try:
+            name, archived, has_prs = row["full_name"], row["archived"], row["has_pull_requests"]
+        except (KeyError, TypeError) as e:
+            raise DidNotRun(f"a row of `gh api users/{owner}/repos` lacks a field: {e!r}")
+        if archived or not has_prs:
+            continue
+        policy = row.get("pull_request_creation_policy")
+        if not policy:
+            raise DidNotRun(f"GitHub gave no pull_request_creation_policy for {name}")
+        if policy != "collaborators_only":
+            found.append(f"{name}: PR creation policy is {policy}\n"
+                         f"  ! gh api -X PATCH repos/{name} -f pull_request_creation_policy=collaborators_only")
+    return found
+
+
 def check_ignored(repo, slug, args):
     top = Path(git(repo, "rev-parse", "--show-toplevel").strip())
     holds = [Path(p).resolve() for p, _ in worktrees(repo)]
@@ -222,10 +288,12 @@ def check_ignored(repo, slug, args):
 CHECKS = [
     ("worktrees", check_worktrees),
     ("branches", check_branches),
+    ("open PRs", check_open_prs),
     ("scheduled runs", check_runs),
     ("unlabelled tickets", check_unlabelled),
     ("bot tickets", check_bot),
     ("ignored folders", check_ignored),
+    ("PR creation policy", check_pr_policy),
 ]
 
 

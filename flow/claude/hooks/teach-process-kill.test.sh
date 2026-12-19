@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Contract test for teach-process-kill.sh: a process search (`ps`, `pgrep`,
-# `pidof`) answers with SHELL-SAFETY.md § Killing a process once per session.
+# `pidof`) answers with ../SHELL-SAFETY.md § Killing a process, once per session.
 # Also carries the cases for teach-lib.sh's own failure paths, which every
 # teaching hook shares.
 # Run: bash flow/claude/hooks/teach-process-kill.test.sh

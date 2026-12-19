@@ -10,7 +10,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 SCRIPT = HERE / "review_ledger.py"
-sys.path.insert(0, str(HERE))
+import ledger_store
 import review_ledger
 
 FALSE_ROW = "skills/130/worker-mutation/1/fixm2"
@@ -171,9 +171,9 @@ def test_refuses_a_row_that_is_not_a_mutation_row(tmp_path):
         "--ticket",
         7,
         "--type",
-        "gemini-gate",
+        "standards",
         "--skip-reason",
-        "size",
+        "ablation",
         "--ledger",
         ledger,
     )
@@ -283,7 +283,7 @@ def test_a_correction_of_a_row_that_is_not_a_mutation_row_fails_the_reader_loud(
 
 def test_a_correction_with_an_outcome_no_mutation_has_fails_the_reader_loud(tmp_path):
     ledger = ledger_with_false_red(tmp_path)
-    target = review_ledger.read_ledger_raw(ledger)[0]
+    target = ledger_store.read_ledger_raw(ledger)[0]
     write_rows(
         ledger,
         {
@@ -292,7 +292,7 @@ def test_a_correction_with_an_outcome_no_mutation_has_fails_the_reader_loud(tmp_
             "corrects": FALSE_ROW,
             "outcome": "fixed",
             "reason": "r",
-            "target_sha256": review_ledger.row_digest(target),
+            "target_sha256": ledger_store.row_digest(target),
         },
     )
     try:
@@ -334,7 +334,7 @@ def test_harvest_keeps_the_correction_row(tmp_path):
         tmp_path / "review.md",
     )
     assert r.returncode == 0, r.stderr
-    raw = review_ledger.read_ledger_raw(ledger)
+    raw = ledger_store.read_ledger_raw(ledger)
     assert sorted(r["type"] for r in raw) == [
         "correction",
         "standards",

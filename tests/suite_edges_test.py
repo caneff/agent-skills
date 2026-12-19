@@ -98,6 +98,51 @@ def test_a_sys_path_directory_is_reached_through_what_is_imported(
     assert targets(edges, "b/c.py") == ["common/used.py"]
 
 
+PYTEST_PATH = '[tool.pytest.ini_options]\npythonpath = ["common"]\n'
+
+
+@pytest.mark.parametrize("importer", ["b/c_test.py", "b/conftest.py"])
+def test_a_change_under_a_pytest_pythonpath_folder_selects_its_test_importers(
+    tmp_path, monkeypatch, importer
+):
+    """#2848: with no `sys.path` line in the test, the `pythonpath` setting is
+    the only thing that can carry the edge."""
+    files = {
+        "pyproject.toml": PYTEST_PATH,
+        "common/used.py": "",
+        "common/pkg/__init__.py": "",
+        importer: "import used\nimport pkg\n",
+        "b/tool.py": "import used\n",
+    }
+    tracked, edges, reach = scan_tree(tmp_path, monkeypatch, files)
+    assert targets(edges, importer) == ["common/pkg/__init__.py", "common/used.py"], (
+        "no edge from the pytest pythonpath setting"
+    )
+    assert targets(edges, "b/tool.py") == [], "the setting reaches only test files"
+    _, dirs, _ = se.select(["common/used.py"], {"b", "common"}, tracked, edges, reach)
+    assert dirs == ["b", "common"], "a narrowed run would skip the importing suite"
+
+
+def test_a_string_pythonpath_splits_and_a_dot_is_the_repo_root(tmp_path, monkeypatch):
+    files = {
+        "pyproject.toml": '[tool.pytest.ini_options]\npythonpath = "common ."\n',
+        "common/used.py": "",
+        "atroot.py": "",
+        "b/c_test.py": "import used\nimport atroot\n",
+    }
+    _, edges, _ = scan_tree(tmp_path, monkeypatch, files)
+    assert targets(edges, "b/c_test.py") == ["atroot.py", "common/used.py"]
+
+
+@pytest.mark.parametrize(
+    "setting",
+    ["pythonpath = [", "[tool.pytest.ini_options]\npythonpath = 3\n"],
+)
+def test_an_unreadable_pythonpath_setting_is_no_answer(tmp_path, monkeypatch, setting):
+    with pytest.raises(se.ScanError, match=r"pyproject\.toml"):
+        scan_tree(tmp_path, monkeypatch, {"pyproject.toml": setting})
+
+
 def test_a_module_loaded_from_another_directory_reaches_the_file_it_names_beside_it(
     tmp_path, monkeypatch
 ):

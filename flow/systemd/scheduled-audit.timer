@@ -1,0 +1,8 @@
+[Unit]
+Description=Ask hourly whether a scheduled audit is due (#2429)
+
+[Timer]
+OnCalendar=hourly
+
+[Install]
+WantedBy=timers.target

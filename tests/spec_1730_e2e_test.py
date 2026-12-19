@@ -42,10 +42,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent / "../common"))
 import fixture_identity
+import pytest
+from tracked_scan import production_python
 
 ROOT = Path(__file__).resolve().parent.parent
 LANDED = ROOT / "landed" / "generate.py"
@@ -65,21 +64,53 @@ REDIRECTS = (
 # The callers spec #1730 and its slices (#1778-#1786) move onto the helper and
 # the tracker. Each asks git, gh and herdr through them; none runs a bare one.
 NAMED_CALLERS = [
+    "all-audits/audit_run.py",
     "all-audits/driver.py",
+    "all-audits/index.py",
+    "all-audits/multi.py",
+    "all-audits/multi_index.py",
+    "all-audits/mutation.py",
+    "all-audits/records.py",
+    "all-audits/suggest.py",
+    "all-audits/sweep.py",
+    "all-audits/sweep_record.py",
     "backstop/backstop.py",
+    "backstop/backstop_core.py",
+    "backstop/backstop_night.py",
+    "backstop/backstop_seamlog.py",
+    "backstop/backstop_ticket.py",
     "drain/drain.py",
+    "drain/drain_claims.py",
+    "drain/drain_config.py",
+    "drain/drain_dispatch.py",
+    "drain/drain_errors.py",
+    "drain/drain_finish.py",
+    "drain/drain_merge.py",
+    "drain/drain_queue.py",
+    "drain/drain_seam.py",
+    "drain/drain_shell.py",
+    "drain/drain_work.py",
+    "drain/drain_worker.py",
     "flow/claude/pointer_reads.py",
     "implement-spec/closing_ticket.py",
+    "implement-spec/dispatch_view.py",
     "implement-spec/frontier.py",
+    "implement-spec/frontier_fetch.py",
     "implement-spec/loop.py",
+    "implement-spec/run_records.py",
+    "implement-spec/run_store.py",
     "implement-spec/runfile.py",
-    "implement/gemini-audit.py",
-    "implement/gemini-audit-range.py",
+    "implement-spec/seat_box.py",
     "implement/fix_check.py",
     "implement/pr_settle.py",
+    "implement/seam_declaration.py",
+    "implement/seam_deploy.py",
+    "implement/seam_gate.py",
+    "implement/seam_listing.py",
     "implement/selector_check.py",
     "implement/stale_refs.py",
     "landed/generate.py",
+    "multi-axis-code-review/ledger_escapes.py",
     "multi-axis-code-review/review_ledger.py",
 ]
 # pointer_reads' slice (#1781) moved its git calls only; its gh read is not in
@@ -383,24 +414,6 @@ except shellcmd.CmdError as e:
 # --- the collapse: one home for each thing the spec found duplicated --------------------------
 
 
-def tracked_python():
-    listed = subprocess.run(
-        ["git", "-C", str(ROOT), "ls-files", "-z", "--", "*.py"],
-        check=True,
-        capture_output=True,
-        text=True,
-        env=scrubbed(),
-    ).stdout
-    return [
-        p
-        for p in listed.split("\0")
-        if p
-        and not p.endswith("_test.py")
-        and not p.startswith("tests/")
-        and "fixtures" not in Path(p).name
-    ]
-
-
 @pytest.mark.parametrize(
     "marker, what",
     [
@@ -413,7 +426,9 @@ def tracked_python():
 )
 def test_each_duplicated_piece_has_one_home(marker, what):
     homes = [
-        p for p in tracked_python() if marker in (ROOT / p).read_text(errors="replace")
+        p
+        for p in production_python(ROOT)
+        if marker in (ROOT / p).read_text(errors="replace")
     ]
     assert homes == ["common/shellcmd.py"] or (
         what == "the origin-slug regex"
@@ -486,5 +501,5 @@ def test_a_named_caller_parses_labels_through_the_tracker(path):
         and "['name']" in ast.unparse(n)
     ]
     assert parsers == [], (
-        f"{path} parses label names itself at lines {parsers}; tracker.labels is the one parser"
+        f"{path} parses label names itself at lines {parsers}; tracker_core.labels is the one parser"
     )

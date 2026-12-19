@@ -30,8 +30,12 @@ launching and resizing. Install it on the Windows side with
 `<user>` with `powershell.exe -NoProfile -Command '$env:USERNAME'`):
 
 ```
-claude mcp add windows-mcp --transport stdio -s user -- env -u WSL_INTEROP "BASH_ENV=$HOME/.agents/skills/flow/bin/wsl-interop-repoint.sh" bash -c "exec $HOME/.agents/skills/flow/bin/mcp-exit-log windows-mcp /mnt/c/Users/<user>/.local/bin/windows-mcp.exe serve"
+claude mcp add windows-mcp --transport stdio -s user -- "$HOME/.agents/skills/flow/bin/windows-session-exec" "$HOME/.agents/skills/flow/bin/mcp-exit-log" windows-mcp /mnt/c/Users/<user>/.local/bin/windows-mcp.exe serve
 ```
+
+`windows-session-exec` puts the server on a socket reaching the signed-in
+session; without it a session-0 server finds no desktop (#2201).
+`flow/install-check.sh` names a Windows MCP server registered without it.
 
 **When a call fails with `Connection closed`**, the server has ended. Read
 `~/.cache/mcp-exit/windows-mcp.log` before reconnecting. Every session appends
@@ -81,6 +85,23 @@ Pinned to the npm version the line actually fetches (`0.24.28`, itself two
 tags behind the repo's `v0.24.32`) rather than `@latest` — the skew is the
 whole reason this is second choice, and `@latest` would silently outrun the
 number this file cites.
+
+## Before each Type
+
+Keystrokes land in whatever window has focus, and Chris may be using the
+desktop. Before **each** `Type` (and each `Shortcut` or `SendKeys` that sends
+keys), whichever backend sends it, read the foreground window title and
+compare it with the window you mean to type into:
+
+```bash
+~/.agents/skills/computer-use/foreground-title.sh "<part of the target's title>"
+```
+
+Type only on exit 0. **On any other exit, stop**: send no keys, and tell Chris
+which window the command says is in front. Exit 2 means the title could not be
+read, which is not a match. Give the most specific part of the title (the page
+or file name, not `Chrome`), and run the check again before the next `Type`:
+an earlier pass says nothing about focus now.
 
 ## What doesn't apply here
 

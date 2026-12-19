@@ -60,6 +60,11 @@ class RecordModel:
     dropped: int = 0
     # the ignore file's malformed `match` lines, which drop nothing
     match_errors: list = dataclasses.field(default_factory=list)
+    # "agy" when the sweep ran on agy alone (#2932)
+    backend: str = ""
+    # second opinion (#2482): audit -> agy status, audit -> agy-only findings
+    agy: dict = dataclasses.field(default_factory=dict)
+    agy_only: dict = dataclasses.field(default_factory=dict)
 
 
 def finding_count(model):
@@ -69,9 +74,15 @@ def finding_count(model):
 def worth_filing(model):
     """A repo with a finding, a failed audit, a malformed `match` line, or an
     audit whose manifest counts findings but wrote no log has something to
-    decide. Anything else files nothing."""
+    decide, and so has an agy-only finding. Anything else files nothing."""
     unlogged = any(info.get("count") for info in model.no_log.values())
-    return bool(finding_count(model) or model.failed or unlogged or model.match_errors)
+    return bool(
+        finding_count(model)
+        or sum(model.agy_only.values())
+        or model.failed
+        or unlogged
+        or model.match_errors
+    )
 
 
 class _Headings(html.parser.HTMLParser):
@@ -149,6 +160,8 @@ def _blocks(model):
         f"- Worktree clean: {model.clean}\n- Stored sweep: {model.stored_path}",
         f"## Audits\n\nAudits run: {', '.join(model.ran) or 'none'}",
     ]
+    if model.backend:
+        out[0] += f"\n- Backend: {model.backend}"
     if model.open_record:
         out[0] += f"\n- Earlier open audit record: {model.open_record}"
     if model.skipped:
@@ -198,6 +211,15 @@ def _blocks(model):
     for name, rows in model.findings.items():
         out.append(f"### {name}\n")
         out.extend(render_finding(r) for r in rows)
+    if model.agy:
+        out.append(
+            "## Second opinion (agy)\n\n"
+            + "\n".join(
+                f"- {n}: {status}, agy-only findings: "
+                + (str(model.agy_only[n]) if n in model.agy_only else "not compared")
+                for n, status in model.agy.items()
+            )
+        )
     if model.headings:
         out.append(
             "## Structural audits\n\n"

@@ -1,142 +1,27 @@
 """The one way a Python script asks GitHub about its issues, PRs and workflow runs, and writes
 comments, issues and merges back (#1785, #1786, spec #1730).
 
-`GhTracker` runs `gh`; `MemoryTracker` answers the same calls from a list, so a test of a caller
-drives the real seam without faking a binary. A `gh` that cannot answer (it failed, timed out,
-printed nothing, or printed something that is not the shape asked for) raises `TrackerError`:
-never an empty answer, since an empty queue and an unreadable one are different facts. Issues are
-GitHub REST objects."""
+`GhTracker` runs `gh`; `MemoryTracker` (`tracker_memory.py`) answers the same calls from a list, so
+a test of a caller drives the real seam without faking a binary. A `gh` that cannot answer (it
+failed, timed out, printed nothing, or printed something that is not the shape asked for) raises
+`TrackerError`: never an empty answer, since an empty queue and an unreadable one are different
+facts. Issues are GitHub REST objects. `TrackerError` and the other names both adapters share are
+`tracker_core`'s, and a caller imports them from there."""
 
-import datetime
-import importlib
 import json
 import re
-import sys
-from pathlib import Path
 from urllib.parse import quote
 
 import shellcmd
-
-CLAIMED_LABEL = "in-progress"
-
-
-class TrackerError(Exception):
-    """The tracker could not answer; str() says why in one line."""
-
-
-class BlockedByEdgeError(Exception):
-    """The ticket was filed (`url`) but a native blocked-by edge was not added: `failed` maps each
-    blocker as written (`#7`, `owner/repo#3`) to why. The ticket stays. Deliberately not a
-    `TrackerError`: a caller that files and catches `TrackerError` as "not filed" would drop the URL
-    and file a duplicate on its next run."""
-
-    def __init__(self, url, failed):
-        self.url, self.failed = url, failed
-        super().__init__(
-            f"{url} filed, but the blocked-by edge failed for "
-            + "; ".join(f"{b}: {why}" for b, why in failed.items())
-        )
-
-
-NONE_BLOCKERS = "- None \u2014 can start immediately."
-
-
-def _blocker_ref(blocker, repo=None):
-    """A blocker as written in a body: `#7` for a number or a blocker in `repo`, else `owner/repo#3`."""
-    if isinstance(blocker, int) and not isinstance(blocker, bool):
-        return f"#{blocker}"
-    ref = blocker.strip() if isinstance(blocker, str) else ""
-    if re.fullmatch(r"#?\d+", ref):
-        return "#" + ref.lstrip("#")
-    if re.fullmatch(r"[\w.-]+/[\w.-]+#\d+", ref):
-        slug, number = ref.split("#")
-        return f"#{number}" if slug == repo else ref
-    raise TrackerError(f"blocker {blocker!r} is neither a number nor owner/repo#number")
-
-
-def _blocker_refs(blockers, repo=None):
-    """`blockers` (a list) as `_blocker_ref` writes them; a bare string is refused, not split."""
-    if isinstance(blockers, (str, bytes)):
-        raise TrackerError("blockers must be a list of numbers or owner/repo#number")
-    return [_blocker_ref(b, repo) for b in blockers]
-
-
-def _declares_blocked_by(body):
-    """Whether `body` already states its blockers, or states them more than once, as the frontier
-    reader (`implement-spec/frontier.py`) reads it: a second declaration reads as unresolved too."""
-    path = str(Path(__file__).resolve().parent / ".." / "implement-spec")
-    if path not in sys.path:
-        sys.path.insert(0, path)
-    return importlib.import_module("frontier").blocked_by_section(body) is not None
-
-
-def with_blocked_by(body, blockers=(), repo=None):
-    """`body` ending in a `## Blocked by` section, `/file-ticket`'s contract: one bare `- #N` per
-    blocker in `repo`, `- owner/repo#N` per cross-repo one, or `- None \u2014 can start
-    immediately.` The section is last. A body that already declares one is returned unchanged, and
-    a call that also passes `blockers` is refused: the body and the edges could then disagree.
-    The result is read back by the frontier reader, and a section it cannot read (appended inside
-    a code fence the body never closed) is refused, never filed as "no blockers"."""
-    refs = _blocker_refs(blockers, repo)
-    if _declares_blocked_by(body):
-        if refs:
-            raise TrackerError(
-                "the body already declares a `Blocked by`: pass blockers or declare "
-                "them in the body, not both"
-            )
-        return body
-    items = "\n".join(f"- {r}" for r in refs) or NONE_BLOCKERS
-    filed = body.rstrip("\n") + "\n\n## Blocked by\n\n" + items + "\n"
-    if not _declares_blocked_by(filed):
-        raise TrackerError(
-            "the appended `Blocked by` section is not readable (the body ends inside "
-            "an unclosed code fence?); nothing filed"
-        )
-    return filed
-
-
-def _edge_target(ref):
-    """What `gh issue edit --add-blocked-by` takes for `ref`: the number, or the URL cross-repo."""
-    if ref.startswith("#"):
-        return ref[1:]
-    slug, number = ref.split("#")
-    return f"https://github.com/{slug}/issues/{number}"
-
-
-def _add_edges(url, refs, add_one):
-    """Call `add_one(number, ref)` per blocker ref of the issue at `url`; every failure is
-    collected and raised together as a `BlockedByEdgeError`."""
-    match = re.search(r"/issues/(\d+)\s*$", url.splitlines()[-1])
-    failed = {}
-    for ref in refs:
-        try:
-            if not match:
-                raise TrackerError(f"no issue number in {url!r}")
-            add_one(int(match.group(1)), ref)
-        except TrackerError as exc:
-            failed[ref] = str(exc)
-    if failed:
-        raise BlockedByEdgeError(url, failed)
-
-
-def _read_text(path):
-    try:
-        return Path(path).read_text(encoding="utf-8")
-    except OSError as exc:
-        raise TrackerError(f"cannot read {path}: {exc}") from None
-
-
-def labels(issue):
-    """The set of label names on a REST or `gh issue view` issue. An issue that does not carry a
-    list of named labels raises: a missing field is not an issue with no labels."""
-    listed = issue.get("labels") if isinstance(issue, dict) else None
-    if not isinstance(listed, list) or not all(
-        isinstance(x, dict) and "name" in x for x in listed
-    ):
-        raise TrackerError(
-            f"issue #{issue.get('number') if isinstance(issue, dict) else '?'} does not say its labels"
-        )
-    return {x["name"] for x in listed}
+from tracker_core import (
+    CLAIMED_LABEL,
+    TrackerError,
+    add_edges,
+    blocker_refs,
+    edge_target,
+    read_text,
+    with_blocked_by,
+)
 
 
 def gh_text(args, cwd=None):
@@ -162,6 +47,9 @@ def _parsed(args, out):
 def gh_json(args):
     """`gh <args>` parsed as JSON (empty output is None). Raises TrackerError when gh cannot answer."""
     return _parsed(args, gh_text(args))
+
+
+MERGED_LIMIT = 200  # `gh pr list --limit` for the merged PRs of one branch
 
 
 class GhTracker:
@@ -236,8 +124,9 @@ class GhTracker:
         return answer
 
     def native_blockers(self, ticket):
-        """The numbers of `ticket`'s open native blockers, every page. A blocker outside this repo
-        or a malformed entry raises: its number could collide with a local one."""
+        """Open native blockers: an in-repo one as its number, one in another repo as
+        `owner/repo#N` (a bare number there would name an issue here). A closed blocker in any
+        repo is met. A bad entry, or a foreign one whose repo cannot be read, raises."""
         out = []
         for b in self._pages(
             self._path(
@@ -247,16 +136,25 @@ class GhTracker:
         ):
             if not isinstance(b, dict) or not isinstance(b.get("number"), int):
                 raise TrackerError("a native blocker came back malformed")
-            if not str(b.get("repository_url") or "").endswith(f"/repos/{self.repo}"):
+            if b.get("state") == "closed":  # met, in any repo
+                continue
+            url = str(b.get("repository_url") or "")
+            if url.endswith(f"/repos/{self.repo}"):
+                name = b["number"]
+            elif found := re.search(r"/repos/([\w.-]+/[\w.-]+)$", url):
+                name = f"{found.group(1)}#{b['number']}"
+            else:
                 raise TrackerError(
-                    f"native blocker #{b['number']} is outside {self.repo}"
+                    f"native blocker #{b['number']} has no readable repo: {url!r}"
                 )
             if b.get("state") == "open":
-                out.append(b["number"])
+                out.append(name)
         return out
 
-    def merged_bodies(self, base):
-        """The bodies of the PRs merged into `base`."""
+    def _merged(self, base, fields):
+        """`gh pr list`'s answer for the PRs merged into `base`, which is a list, and not as long
+        as the read's limit: a longer one may be cut off, and a caller that checks every PR must
+        not read a partial answer as a complete one."""
         prs = self._json(
             [
                 "pr",
@@ -268,14 +166,29 @@ class GhTracker:
                 "--state",
                 "merged",
                 "--json",
-                "body",
+                fields,
                 "--limit",
-                "200",
+                str(MERGED_LIMIT),
             ]
         )
         if not isinstance(prs, list):
             raise TrackerError("the merged-PR list was not a list")
-        return [pr.get("body") or "" for pr in prs if isinstance(pr, dict)]
+        if len(prs) >= MERGED_LIMIT:
+            raise TrackerError(
+                f"{len(prs)} PRs merged into {base}: the list may be cut off"
+            )
+        return [pr for pr in prs if isinstance(pr, dict)]
+
+    def merged_bodies(self, base):
+        """The bodies of the PRs merged into `base`."""
+        return [pr.get("body") or "" for pr in self._merged(base, "body")]
+
+    def merged_prs(self, base):
+        """`[{number, body}]` for the PRs merged into `base`; an entry with no number raises."""
+        prs = self._merged(base, "number,body")
+        if not all(isinstance(pr.get("number"), int) for pr in prs):
+            raise TrackerError("the merged-PR list held an entry with no number")
+        return [{"number": pr["number"], "body": pr.get("body") or ""} for pr in prs]
 
     def open_prs(self, head):
         """`[{number, url, baseRefName}]` for the open PRs from branch `head`."""
@@ -315,14 +228,6 @@ class GhTracker:
     def pr_view(self, pr, fields):
         """`gh pr view`'s object with `fields`. `pr` may be a number, a URL or a branch."""
         return self._view("pr", pr, fields)
-
-    def pr_files(self, pr):
-        """The files PR `pr` changes, every page, as REST objects (`filename` and, on a rename,
-        `previous_filename`)."""
-        files = self._pages(self._path(f"pulls/{int(pr)}/files?per_page=100"), "files")
-        if not all(isinstance(f, dict) and "filename" in f for f in files):
-            raise TrackerError(f"PR #{pr}: a changed file came back malformed")
-        return files
 
     def pr_comments(self, pr):
         """The bodies of PR `pr`'s comments, oldest first; a comment with no body reads as ''."""
@@ -374,7 +279,7 @@ class GhTracker:
         """File an issue and return its URL. The body ends with a `## Blocked by` section
         (`with_blocked_by`), and each of `blockers` gets a native edge once the issue exists; an
         edge that fails raises `BlockedByEdgeError` and the issue stays."""
-        refs = _blocker_refs(blockers, self.repo)
+        refs = blocker_refs(blockers, self.repo)
         body = with_blocked_by(body, refs, self.repo)
         args = [
             "issue",
@@ -391,7 +296,7 @@ class GhTracker:
         url = self._run(args).strip()
         if not url:
             raise TrackerError("gh issue create printed no URL")
-        _add_edges(
+        add_edges(
             url,
             refs,
             lambda number, ref: self._run(
@@ -402,7 +307,7 @@ class GhTracker:
                     "--repo",
                     self.repo,
                     "--add-blocked-by",
-                    _edge_target(ref),
+                    edge_target(ref),
                 ]
             ),
         )
@@ -410,7 +315,7 @@ class GhTracker:
 
     def create_issue_from_file(self, title, body_file, labels, blockers=()):
         """`create_issue` with the body read from `body_file`; returns the URL."""
-        return self.create_issue(title, _read_text(body_file), labels, blockers)
+        return self.create_issue(title, read_text(body_file), labels, blockers)
 
     def comment_from_file(self, number, body_file):
         """`comment` with the body read by gh from `body_file`."""
@@ -426,9 +331,8 @@ class GhTracker:
             ]
         )
 
-    def relabel(self, number, add, remove, unassign=None):
-        """Add the labels `add`, remove the labels `remove` and, when `unassign` names a login
-        (`@me` included), drop that assignee, in one `gh issue edit`."""
+    def relabel(self, number, add, remove, unassign=None, assign=None):
+        """One `gh issue edit`: labels `add`/`remove`, logins `assign`/`unassign`."""
         args = ["issue", "edit", str(number), "--repo", self.repo]
         for label in remove:
             args += ["--remove-label", label]
@@ -436,6 +340,8 @@ class GhTracker:
             args += ["--add-label", label]
         if unassign:
             args += ["--remove-assignee", unassign]
+        if assign:
+            args += ["--add-assignee", assign]
         self._run(args)
 
     def closed_events(self, number):
@@ -560,6 +466,16 @@ class GhTracker:
             for e in files
         ]
 
+    def file_text(self, path, ref):
+        """The text of `path` as committed at `ref`; `None` when gh answers 404 for it."""
+        where = self._path(f"contents/{quote(path)}?ref={quote(ref, safe='')}")
+        try:
+            return self._run(["api", "-H", "Accept: application/vnd.github.raw", where])
+        except TrackerError as exc:
+            if not re.search(r"\(HTTP 404\)\s*$", str(exc)):
+                raise
+            return None
+
     def viewer_login(self):
         """The login `gh` is authenticated as."""
         login = self._run(["api", "user", "--jq", ".login"]).strip()
@@ -621,257 +537,3 @@ class GhTracker:
                 head,
             ]
         )
-
-
-class MemoryTracker:
-    """`GhTracker`'s answers from a list of REST issue dicts. An issue may carry `parent` (a number)
-    and `blockers` (open native blocker numbers); `prs` are `{number, url, head}`; `merged` maps a
-    base branch to its merged PR bodies; `broken` maps an operation name (`op` or `op:<key>`, the
-    key a ticket number or base branch) to the message it raises.
-    `pr_views` maps a PR number to its `gh pr view` object, `pr_files` to its changed files,
-    `pr_comments` to its comment bodies,
-    `runs` is the workflow-run list and `logs` maps a run id to its failed log.
-    `comments`, `merges` and the issues `create_issue` adds record what was written; a comment is
-    also appended to its issue's own `comments`, as `issue_view` reads it back. An issue may carry
-    `events` (its timeline). `identity` is the `(owner, name)` every checkout answers, `workflows` the text of
-    each workflow file, and `labels_defined` the repo's label names."""
-
-    def __init__(
-        self,
-        issues=(),
-        prs=(),
-        viewer="me",
-        merged=None,
-        broken=None,
-        repo="owner/repo",
-        pr_views=None,
-        pr_comments=None,
-        runs=(),
-        logs=None,
-        identity=None,
-        labels_defined=(),
-        workflows=(),
-        pr_files=None,
-    ):
-        self.repo = repo
-        self._issues = {i["number"]: i for i in issues}
-        self._prs = list(prs)
-        self._viewer = viewer
-        self._merged = merged or {}
-        self._broken = broken or {}
-        self._pr_views = pr_views or {}
-        self._pr_comments = pr_comments or {}
-        self._pr_files = pr_files or {}
-        self._runs = list(runs)
-        self._logs = logs or {}
-        self._identity = identity
-        self._workflows = list(workflows)
-        self._labels_defined = set(labels_defined)
-        self.edges = []  # (issue number, blocker as written) per native blocked-by edge added
-        self.comments = []
-        self.merges = []
-
-    def _check(self, op, key=None):
-        for name in (f"{op}:{key}", op):
-            if name in self._broken:
-                raise TrackerError(self._broken[name])
-
-    def issues(self, label):
-        self._check("issues")
-        return [
-            i
-            for i in self._issues.values()
-            if i["state"] == "open" and label in labels(i)
-        ]
-
-    def claimed(self):
-        self._check("claimed")
-        return self.issues(CLAIMED_LABEL)
-
-    def issue(self, number):
-        self._check("issue")
-        if number not in self._issues:
-            raise TrackerError(f"issue #{number}: Not Found (HTTP 404)")
-        return self._issues[number]
-
-    def state(self, number):
-        return self._issues[number]["state"] if number in self._issues else None
-
-    def parent_link(self, ticket):
-        self._check("parent_link", ticket["number"])
-        parent = self._issues.get(ticket["number"], {}).get("parent")
-        return self._issues[parent] if parent else None
-
-    def native_blockers(self, ticket):
-        self._check("native_blockers", ticket["number"])
-        return list(self._issues.get(ticket["number"], {}).get("blockers", []))
-
-    def merged_bodies(self, base):
-        self._check("merged_bodies", base)
-        return list(self._merged.get(base, []))
-
-    def open_prs(self, head):
-        self._check("open_prs")
-        return [
-            {"number": p["number"], "url": p["url"], "baseRefName": p.get("base")}
-            for p in self._prs
-            if p.get("head") == head
-        ]
-
-    def issue_view(self, number, fields):
-        self._check("issue_view", number)
-        if number not in self._issues:
-            raise TrackerError(f"issue #{number}: Not Found (HTTP 404)")
-        return {f: self._issues[number].get(f) for f in fields.split(",")}
-
-    def pr_view(self, pr, fields):
-        self._check("pr_view", pr)
-        if pr not in self._pr_views:
-            raise TrackerError(f"PR #{pr}: Not Found (HTTP 404)")
-        return self._pr_views[pr]
-
-    def pr_files(self, pr):
-        self._check("pr_files", pr)
-        if pr not in self._pr_files:
-            raise TrackerError(f"PR #{pr}: Not Found (HTTP 404)")
-        return list(self._pr_files[pr])
-
-    def pr_comments(self, pr):
-        self._check("pr_comments", pr)
-        if pr not in self._pr_comments:
-            raise TrackerError(f"PR #{pr}: Not Found (HTTP 404)")
-        return list(self._pr_comments[pr])
-
-    def runs(self, workflow, branch, event="schedule", limit=1):
-        self._check("runs")
-        return self._runs[:limit]
-
-    def run_failed_log(self, run_id):
-        self._check("run_failed_log", run_id)
-        if run_id not in self._logs:
-            raise TrackerError(f"run {run_id}: gh printed no log")
-        return self._logs[run_id]
-
-    def rerun_failed(self, run_id):
-        self._check("rerun_failed", run_id)
-
-    def create_issue(self, title, body, labels, blockers=()):
-        self._check("create_issue")
-        refs = _blocker_refs(blockers, self.repo)
-        number = max(self._issues, default=0) + 1
-        self._issues[number] = {
-            "number": number,
-            "title": title,
-            "body": with_blocked_by(body, refs, self.repo),
-            "state": "open",
-            "labels": [{"name": x} for x in labels],
-        }
-        url = f"https://github.com/{self.repo}/issues/{number}"
-        _add_edges(
-            url,
-            refs,
-            lambda n, ref: (
-                self._check("add_blocked_by", ref),
-                self.edges.append((n, ref)),
-            ),
-        )
-        return url
-
-    def viewer_login(self):
-        self._check("viewer_login")
-        return self._viewer
-
-    def comment(self, number, body):
-        self._check("comment")
-        self.comments.append((number, body))
-        if number in self._issues:
-            posted = self._issues[number].setdefault("comments", [])
-            # One second apart, so a reader that sorts by time keeps the posting order.
-            stamp = (
-                datetime.datetime(2000, 1, 1) + datetime.timedelta(seconds=len(posted))
-            ).isoformat()
-            posted.append(
-                {
-                    "author": {"login": self._viewer},
-                    "body": body,
-                    "createdAt": stamp + "Z",
-                    "isMinimized": False,
-                }
-            )
-
-    def upsert_comment(self, number, prefix, body):
-        self._check("upsert_comment", number)
-        at = [
-            k
-            for k, (n, b) in enumerate(self.comments)
-            if n == number and b.startswith(prefix)
-        ]
-        if not at:
-            self.comment(number, body)
-            return
-        self.comments[at[-1]] = (number, body)
-        posted = [
-            c
-            for c in self._issues.get(number, {}).get("comments", [])
-            if c["body"].startswith(prefix)
-        ]
-        if posted:
-            posted[-1]["body"] = body
-
-    def create_issue_from_file(self, title, body_file, labels, blockers=()):
-        return self.create_issue(title, _read_text(body_file), labels, blockers)
-
-    def comment_from_file(self, number, body_file):
-        self.comment(number, _read_text(body_file))
-
-    def relabel(self, number, add, remove, unassign=None):
-        self._check("relabel", number)
-        if number not in self._issues:
-            raise TrackerError(f"issue #{number}: Not Found (HTTP 404)")
-        i = self._issues[number]
-        kept = [x for x in i["labels"] if x["name"] not in set(remove)]
-        i["labels"] = kept + [
-            {"name": a} for a in add if a not in {x["name"] for x in kept}
-        ]
-        if unassign:
-            login = self._viewer if unassign == "@me" else unassign
-            i["assignees"] = [
-                a for a in i.get("assignees", []) if a.get("login") != login
-            ]
-
-    def closed_events(self, number):
-        self._check("closed_events", number)
-        if number not in self._issues:
-            raise TrackerError(f"issue #{number}: Not Found (HTTP 404)")
-        return [
-            e
-            for e in self._issues[number].get("events", [])
-            if e.get("event") == "closed"
-        ]
-
-    def repo_identity(self, checkout):
-        self._check("repo_identity")
-        if self._identity is None:
-            raise TrackerError(f"{checkout}: no repo identity")
-        return self._identity
-
-    def workflow_texts(self):
-        self._check("workflow_texts")
-        return list(self._workflows)
-
-    def label_names(self):
-        self._check("label_names")
-        return set(self._labels_defined)
-
-    def open_issues(self, fields, limit):
-        self._check("open_issues")
-        names = fields.split(",")
-        return [
-            {f: i.get(f) for f in names}
-            for i in self._issues.values()
-            if i["state"] == "open"
-        ][:limit]
-
-    def merge(self, pr, head):
-        self._check("merge")
-        self.merges.append((pr, head))

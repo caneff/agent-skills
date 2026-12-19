@@ -9,7 +9,7 @@ Actively build and sharpen the project's domain model as you design. This is the
 
 ## File structure
 
-Most repos have a single context:
+Most repos have a single [bounded context](https://martinfowler.com/bliki/BoundedContext.html), in the DDD sense:
 
 ```
 /
@@ -52,6 +52,8 @@ When the user uses vague or overloaded terms, propose a precise canonical term. 
 ### Discuss concrete scenarios
 
 When domain relationships are being discussed, stress-test them with specific scenarios. Invent scenarios that probe edge cases and force the user to be precise about the boundaries between concepts.
+
+When choosing between term models, put them in one table: one scenario per row, each model's sentence side by side. A sentence that is hard to say means a term is missing.
 
 ### Cross-reference with code
 

@@ -5,15 +5,15 @@
                                 [--spec <n>]
 
 prints the closing report's two counts, fixed and moved, read from each
-landed clump's dispositions sidecar (`implement/SKILL.md` § Review's
-`dispositions-<lowest ticket>.jsonl`, the one the worker writes and
-`implement/fix-check.sh` checks), and names every clump closed with
+landed clump's dispositions sidecar `dispositions-<lowest ticket>.jsonl`, the
+one the worker writes and `implement/fix-check.sh` checks
+(`implement/references/review.md` § Review), and names every clump closed with
 no landing as skipped. Nothing here writes one.
 
 `--spec <n>` is a spec run's form: a slice runs no review wave and has
 no sidecar, so the counts are read from the spec's one
-`dispositions-<n>.jsonl`, which `implement-spec/SKILL.md` keys on the spec
-number, and no per-slice sidecar is read or required.
+`dispositions-<n>.jsonl`, which `implement-spec/references/finish.md` keys
+on the spec number, and no per-slice sidecar is read or required.
 """
 
 import sys

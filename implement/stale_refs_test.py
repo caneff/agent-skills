@@ -1,5 +1,5 @@
-"""Tests for the stale-reference check (implement/SKILL.md § Before the
-PR runs it). Seam: the command line — a repo and a base in, one line per
+"""Tests for the stale-reference check (implement/references/pr.md
+runs it). Seam: the command line — a repo and a base in, one line per
 stale reference and an exit status out.
 
 Each case builds a fixture repo whose `main` holds the base state and whose
@@ -12,10 +12,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import fixture_identity
+import pytest
 
 HERE = Path(__file__).resolve().parent
 CHECK = str(HERE / "stale_refs.py")

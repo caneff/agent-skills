@@ -15,6 +15,7 @@ so a caller can put markup in a heading. Escape untrusted text with
 
 import datetime
 import html
+import itertools
 import json
 import os
 import pathlib
@@ -148,8 +149,8 @@ def check_mermaid(report_path, *, timeout=20):
     return result
 
 
-# The personal Chrome profile `flow/claude/VISUAL-INSPECTION.md` § Showing me a
-# file names. `AUDITS_CHROME` replaces the path, so a test opens nothing real.
+# The personal Chrome profile (`flow/claude/VISUAL-INSPECTION.md` § Showing me a
+# file). `AUDITS_CHROME` replaces the path, so a test opens nothing real.
 CHROME = "/mnt/c/Program Files/Google/Chrome/Application/chrome.exe"
 
 
@@ -158,15 +159,38 @@ CHROME = "/mnt/c/Program Files/Google/Chrome/Application/chrome.exe"
 OPEN_WAIT = 5.0
 
 
+def _unattended():
+    """Why nobody is waiting for this run's pages (#2729), or None.
+    `AUDITS_NO_OPEN=0` says somebody is; any other value of it says nobody is.
+    Unset or empty, a run from a workspace under `.claude/worktrees/` (a
+    worker's) or in a headless Claude session is unattended."""
+    setting = os.environ.get("AUDITS_NO_OPEN")
+    if setting:
+        return None if setting == "0" else f"AUDITS_NO_OPEN={setting}"
+    if os.environ.get("CLAUDE_CODE_ENTRYPOINT", "").startswith("sdk"):
+        return "a headless Claude session"
+    try:
+        parts = pathlib.Path.cwd().parts
+    except OSError:
+        return "the working directory is gone"
+    if (".claude", "worktrees") in itertools.pairwise(parts):
+        return "run from a workspace under .claude/worktrees"
+    return None
+
+
 def open_report(path):
     """Open the report at `path` for the owner. On WSL that is the personal
     Chrome profile, with no fallback to another opener; elsewhere `open` or
-    `xdg-open`. Raises RuntimeError when nothing was started, or the opener
-    failed within `OPEN_WAIT` seconds; one still running then is left to run. A
-    zero exit from the opener does not prove a window appeared."""
+    `xdg-open`. Raises RuntimeError when nothing was started, an unattended run
+    (`_unattended`) included, or the opener failed within `OPEN_WAIT` seconds;
+    one still running then is left to run. A zero exit from the opener does not
+    prove a window appeared."""
     if not pathlib.Path(path).is_file():
         raise RuntimeError(f"no such report: {path}")
     path = str(pathlib.Path(path).resolve())
+    why = _unattended()
+    if why:
+        raise RuntimeError(f"not opened ({why}): {path}; AUDITS_NO_OPEN=0 opens it")
     try:
         if shutil.which("wslpath"):
             chrome = os.environ.get("AUDITS_CHROME", CHROME)

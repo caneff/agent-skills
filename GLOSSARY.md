@@ -9,7 +9,7 @@ The session on the primary checkout's default branch that runs `implement-dispat
 _Avoid_: coordinator, driver, parent session
 
 **Worker**:
-The interactive Claude session that builds one ticket inside its workspace, from dispatch until the ticket lands on the default branch.
+The agent session (`claude` or `agy`, chosen by **Backend**) that builds one ticket inside its **Workspace**, from dispatch until the ticket lands on the default branch.
 _Avoid_: agent (ambiguous), task, builder
 
 **Protected branch**:
@@ -27,7 +27,7 @@ _Avoid_: prompt, instructions, task description
 
 **Controller**:
 The session a worker reports to: the dispatcher that started it, or the session that adopted it once that dispatcher's process exited (`controller-adopt`, #1098), named in its brief by its herdr agent name when it has one (else its session name). A worker resolves that name to the controller's current session name with `resolve-controller` before every send — the two-hop mechanism is `implement/SKILL.md` § Control, the one place that states it. It rules on the worker's questions, merges the worker's PR and runs `merge-cleanup` on a repo Chris owns (a `ready-for-human` ticket's merge, and a one-way PR's, goes to Chris instead), and escalates to Chris only six things: a spec-ruling change, a new dependency, an irreversible deletion, a repo Chris does not own, a spec gap (the spec is silent on something the user needs), and a lane-mandated step the harness refuses. The last is the one escalation where the controller structurally cannot act.
-Everything else it rules on itself, against `implement-spec/SKILL.md` § Before a controller rules.
+Everything else it rules on itself, against `implement-spec/references/rulings.md` § Before a controller rules.
 _Avoid_: coordinator, driver, parent session, owner
 
 **Run**:
@@ -59,8 +59,12 @@ How much process a ticket's build gets, set at dispatch by its `documentation` l
 _Avoid_: lane (that is auto-ship vs code), mode, level
 
 **Front end**:
-Where Chris watches workers and their state; herdr. Not where dispatch happens.
+Where Chris watches and works with sessions: `herdr`. Not where dispatch happens. The drain board is a second, read-mostly view of drains and queues, not a front end for workers.
 _Avoid_: dashboard, viewer, rail
+
+**Drain board**:
+The local page (`drain-board/`, opened by `/drain-board`) that lists every active repo with its ready and triage counts, its drain and what that drain handed to Chris. It reads drain's own record (job folder and progress file), never worker panes.
+_Avoid_: dashboard
 
 **Wake**:
 A worker's report reaching an idle controller as the controller's next turn, about a second after the worker sends it. A controller inside a tool call is not woken; the report waits for the call to return.
@@ -100,8 +104,20 @@ _Avoid_: progress page, run page, summary page
 
 **Audit record**:
 The GitHub issue a `multi` sweep opens in the swept repo, labelled with its triage label, holding every finding and every fact about the sweep as text (body, then ordered comments past GitHub's length limit). One per repo per sweep, and only when the sweep found something or an audit failed. Its stored sweep keeps the issue number in `audit-record.json`; closing it, which `/all-audits triage` does, frees that stored sweep for deletion.
-_Avoid_: report (one audit's HTML), manifest (one audit's `claude -p` answer), finding (one row inside a record)
+_Avoid_: report (one audit's HTML), manifest (one audit run's answer), finding (one row inside a record)
 
 **Mechanism**:
 The code, hook, test, scheduled job, or reliably triggered skill step that carries out a stated rule. A skill step counts only when something invokes that skill on the rule's occasion (a slash command the flow runs, a calling skill, a hook); a rule whose only carrier is someone remembering has none.
 _Avoid_: enforcement, backing, guard (a guard is one kind of mechanism)
+
+**Backend**:
+Which CLI runs the work: `claude` or `agy`, picked by `--backend` or by the caller (`all-audits`, `implement-dispatch`, `drain`). A second opinion is not a backend of a sweep: it runs beside Claude's.
+_Avoid_: engine, provider
+
+**Host session**:
+The one per-repo interactive session (`<repo-short>-host` on `claude`, `<repo-short>-host-agy` on `agy`) that hosts `drain`'s background subagent **Worker**s for its **Backend**.
+_Avoid_: host pane, drain host, wrapper session
+
+**Second opinion**:
+Every selected audit run a second time on `agy` by `driver.py sweep --second-opinion`, in a pool of its own, its report and status shown beside Claude's on the sweep index. It never fails the sweep: the failed list, the exit status and the sweep numbers read Claude alone. Where it runs and what it spends: `all-audits/SKILL.md` § Run.
+_Avoid_: agy sweep, shadow run, backup audit

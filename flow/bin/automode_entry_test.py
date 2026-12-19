@@ -9,13 +9,10 @@ touches the live settings.
 import json
 import os
 import subprocess
-import sys
 from pathlib import Path
 
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent / "../../common"))
 import fixture_identity
+import pytest
 
 SCRIPT = Path(__file__).with_name("automode-entry")
 ODD = "Odd   spacing\tentry."  # collapses to one space per run of whitespace
@@ -187,6 +184,7 @@ def test_add_refusals_leave_file_and_history_alone(rig, args, stdin):
     before = rig.settings.read_bytes()
     r = rig.run(*args, stdin=stdin)
     assert r.returncode != 0 and "refused" in out(r)
+    assert r.stderr.startswith(b"refused: "), out(r)
     assert rig.settings.read_bytes() == before
     assert rig.link.is_symlink()
     assert rig.commits() == 1
@@ -200,6 +198,7 @@ def test_add_refuses_an_argument_that_is_not_utf8(rig):
         capture_output=True,
     )
     assert r.returncode != 0 and "refused" in out(r)
+    assert r.stderr.startswith(b"refused: "), out(r)
     assert rig.settings.read_bytes() == before
 
 
@@ -207,6 +206,7 @@ def test_unparseable_settings_are_refused_untouched(rig):
     rig.settings.write_text("{ not json")
     r = rig.run("add", "allow", "x")
     assert r.returncode != 0 and "refused" in out(r)
+    assert r.stderr.startswith(b"refused: "), out(r)
     assert rig.settings.read_text() == "{ not json"
 
 
@@ -265,6 +265,7 @@ def test_apply_refuses_a_malformed_document(rig, edit, why):
     before = rig.settings.read_bytes()
     r = rig.run("apply")
     assert r.returncode != 0 and "refused" in out(r) and why in out(r)
+    assert r.stderr.startswith(b"refused: "), out(r)
     assert rig.settings.read_bytes() == before
     assert rig.commits() == 1
 
@@ -276,12 +277,14 @@ def test_apply_refuses_when_settings_moved_since_open(rig):
     before = rig.settings.read_bytes()
     r = rig.run("apply")
     assert r.returncode != 0 and "changed since open" in out(r)
+    assert r.stderr.startswith(b"refused: "), out(r)
     assert rig.settings.read_bytes() == before
 
 
 def test_apply_without_open_is_refused(rig):
     r = rig.run("apply")
     assert r.returncode != 0 and "run `automode-entry open` first" in out(r)
+    assert r.stderr.startswith(b"refused: "), out(r)
 
 
 def test_a_settings_entry_that_cannot_be_encoded_is_refused_untouched(rig):
@@ -293,6 +296,7 @@ def test_a_settings_entry_that_cannot_be_encoded_is_refused_untouched(rig):
     before = rig.settings.read_bytes()
     r = rig.run("add", "allow", "fine entry")
     assert r.returncode != 0 and "refused" in out(r)
+    assert r.stderr.startswith(b"refused: "), out(r)
     assert rig.settings.read_bytes() == before
     assert rig.commits() == 2
 
@@ -339,6 +343,7 @@ def test_readback_that_disagrees_leaves_the_change_written_but_uncommitted(rig):
     rig.stub_claude('{"allow": [], "soft_deny": [], "environment": []}')
     r = rig.run("add", "allow", "Gamma entry.")
     assert r.returncode != 0 and "MISSING from claude auto-mode config" in out(r)
+    assert r.stderr.startswith(b"settings written, not committed: "), out(r)
     assert "not committed" in out(r)
     assert "Gamma entry." in rig.data()["autoMode"]["allow"]
     assert rig.commits() == 1
@@ -346,6 +351,7 @@ def test_readback_that_disagrees_leaves_the_change_written_but_uncommitted(rig):
         "add", "allow", "Delta entry."
     )  # the dirty file blocks a second edit
     assert again.returncode != 0 and "uncommitted" in out(again)
+    assert again.stderr.startswith(b"refused: "), out(again)
     assert "Delta entry." not in rig.data()["autoMode"]["allow"]
 
 
@@ -358,6 +364,7 @@ def test_a_removal_is_not_confirmed_by_a_config_that_never_read_the_file(rig, pr
     rig.stub_claude(printed)
     r = rig.run("apply")
     assert r.returncode != 0 and "not committed" in out(r)
+    assert r.stderr.startswith(b"settings written, not committed: "), out(r)
     assert rig.commits() == 1
 
 
@@ -368,6 +375,7 @@ def test_uncommitted_edits_to_the_settings_file_block_a_write(rig):
     before = rig.settings.read_bytes()
     r = rig.run("add", "allow", "Gamma entry.")
     assert r.returncode != 0 and "uncommitted" in out(r)
+    assert r.stderr.startswith(b"refused: "), out(r)
     assert rig.settings.read_bytes() == before
     assert rig.commits() == 1
 
@@ -385,5 +393,6 @@ def test_apply_refuses_a_missing_or_repeated_heading(rig, edit, why):
     before = rig.settings.read_bytes()
     r = rig.run("apply")
     assert r.returncode != 0 and "refused" in out(r) and why in out(r)
+    assert r.stderr.startswith(b"refused: "), out(r)
     assert rig.settings.read_bytes() == before
     assert rig.commits() == 1

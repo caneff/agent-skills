@@ -1,0 +1,7 @@
+# `tests` is a root package so a test's imports are checked too.
+[tool.importlinter]
+root_packages = ["<pkg>", "tests"]
+
+[[tool.importlinter.contracts]]
+name = "Private modules are imported only from within their package"
+type = "private_modules"

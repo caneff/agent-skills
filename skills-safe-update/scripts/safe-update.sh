@@ -4,12 +4,18 @@
 # with upstream instead of being silently overwritten (or silently frozen).
 # Hand-installed skills registered in .extra-skills.json (name -> {repo, path,
 # treeSha}) are synced from their github upstreams in the same run.
+# `sync <skill>` merges one skill on a ticket branch and `record <skill> <sha>`
+# records a hand sync; both leave the live lock for the update run that follows
+# the branch landing (synced.py's header).
 # Sourceable: defining the helpers runs nothing, so tests can call them.
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SKILLS="${SKILLS_DIR:-$HOME/.agents/skills}"
 # where npx links each installed skill for Claude Code
 CLAUDE_SKILLS="${CLAUDE_SKILLS_DIR:-$HOME/.claude/skills}"
+
+# shellcheck source=sync-lib.sh
+. "$SCRIPT_DIR/sync-lib.sh"   # lock_path, on_default_branch, sync_skill, record
 
 # commit_staged <message> — commit what is staged, with the checkout's own
 # identity (no `-c user.*` override: the commit-identity guard refuses one).
@@ -187,7 +193,7 @@ protect_skills(){
       [ -z "$name" ] && continue
       cur=$(git rev-parse "$PRE:$name" 2>/dev/null) || continue
       BASEHASH[$name]=$hash
-      [ "$cur" != "$hash" ] && PROT[$name]=1
+      if [ "$cur" != "$hash" ]; then PROT[$name]=1; fi
     done < "$prelock"
   fi
   if [ -f .protected-skills ]; then
@@ -270,6 +276,14 @@ keep_deleted(){
 }
 
 main(){
+case ${1:-} in
+  "") ;;
+  sync) [ $# -eq 2 ] || { echo "usage: safe-update.sh sync <skill>" >&2; return 2; }
+        sync_skill "$2"; return ;;
+  record) [ $# -eq 3 ] || { echo "usage: safe-update.sh record <skill> <tree-sha>" >&2; return 2; }
+        cd "$SKILLS" && branch_ready && record_sync "$2" "$3"; return ;;
+  *) echo "usage: safe-update.sh [sync <skill> | record <skill> <tree-sha>]" >&2; return 2 ;;
+esac
 cd "$SKILLS"
 
 if ! git rev-parse --git-dir >/dev/null 2>&1; then
@@ -282,8 +296,13 @@ fi
 # snapshot — PRE holds the old lock, POST the new — so the remote fully
 # reconstructs a run. Kept as a plain tracked copy (not a symlink: npx's
 # atomic-rename writes would clobber a symlink with a regular file silently).
-LOCK="${SKILL_LOCK:-$(dirname "$SKILLS")/.skill-lock.json}"
-snap_lock(){ [ -f "$LOCK" ] && cp "$LOCK" "$SKILLS/.skill-lock.json"; }
+LOCK="$(lock_path)"
+# a sync that has landed moves the lock first, so the snapshot, the merge bases
+# and npx all see it (#2547)
+if on_default_branch; then
+  python3 "$SCRIPT_DIR/synced.py" apply-synced --lock "$LOCK" --synced "$SKILLS/.skill-sync.json"
+fi
+snap_lock(){ if [ -f "$LOCK" ]; then cp "$LOCK" "$SKILLS/.skill-lock.json"; fi; }
 
 # snapshot current state, so PRE holds your edits
 snap_lock
@@ -337,7 +356,7 @@ rm -f "$PRELOCK"
 # reported by name below, so exclude them from the plain "updated" list.
 changed=$(git --no-pager diff --name-only "$PRE" "$POST" | cut -d/ -f1 | sort -u | grep -vE '^\.(skill-lock|extra-skills)\.json$' || true)
 declare -A PROTECTED_SET
-for s in "${merged[@]:-}" "${conflicted[@]:-}" "${nobase[@]:-}"; do [ -n "$s" ] && PROTECTED_SET[$s]=1; done
+for s in "${merged[@]:-}" "${conflicted[@]:-}" "${nobase[@]:-}"; do if [ -n "$s" ]; then PROTECTED_SET[$s]=1; fi; done
 
 echo
 echo "=== update summary ==="
@@ -346,7 +365,7 @@ for s in $changed; do
   [ -n "${PROTECTED_SET[$s]:-}" ] || updated+=("$s")
 done
 echo "Updated from upstream (${#updated[@]}):"
-for s in "${updated[@]:-}"; do [ -n "$s" ] && echo "  $s"; done
+for s in "${updated[@]:-}"; do if [ -n "$s" ]; then echo "  $s"; fi; done
 if [ ${#kept_deleted[@]} -gt 0 ]; then
   echo "Kept deleted (${#kept_deleted[@]}): ${kept_deleted[*]}"
 fi

@@ -1,18 +1,24 @@
 #!/usr/bin/env bash
 # backup-sync — copy-only backups for files a repo symlink can't hold (the
-# live file lives on the Windows side of WSL). Walks a manifest of repo<->live
-# pairs; one line per file.
+# live file lives on the Windows side of WSL, or its writer replaces a link
+# with a regular file). Walks a manifest of repo<->live pairs; one line per
+# file.
 #
 #   backup-sync.sh            repo <- live   (refresh the snapshots)
 #   backup-sync.sh --commit   repo <- live, then commit any that changed (hook use)
-#   backup-sync.sh --restore  live <- repo   (write the snapshots onto this machine)
+#   backup-sync.sh --restore  live <- repo   (write the snapshots onto this machine;
+#                             a SEED_ONLY entry only where no live file exists)
 #
 # --commit stages the manifest paths plus claude/settings.json (symlinked by
 # install.sh: a harness write lands straight in it, so it still needs committing
 # even though nothing here copies it), and nothing else — it never sweeps an
-# unrelated working-tree edit into its commit. It leaves settings.json out when
-# that drops a hook entry (settings-hook-drops.sh, #2004). Never exits nonzero
-# on a missing live file (a SessionStart hook must not break the session).
+# unrelated working-tree edit into its commit. It holds back a file that fails a
+# check: a settings.json that drops a hook entry (settings-hook-drops.sh,
+# #2004), a red suite that reads it, or a repo copy changed since the last
+# backup (#2633). stdout carries only those refusals, each starting "NOT ",
+# since the SessionStart hook shows it to the session; progress goes to stderr.
+# Never exits nonzero for one, or for a missing live file (a SessionStart hook
+# must not break the session).
 set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -22,21 +28,125 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # and never copied here.
 declare -A COPIES=(
   ["vscode/settings.json"]="/mnt/c/Users/*/AppData/Roaming/Code/User/settings.json"
-  ["claude/output-styles/quill.md"]="$HOME/.claude/output-styles/quill.md"
+  ["agy/settings.json"]="$HOME/.gemini/antigravity-cli/settings.json"
+)
+# Entries --restore must never overwrite. agy writes its own grants and trusted
+# folders into settings.json, and replaces a symlink there with a regular file
+# (#2413). Each live path here is one literal path, not a glob.
+declare -A SEED_ONLY=(["agy/settings.json"]=1)
+# What gets backed up for each live file: the file itself, except agy's, which
+# drops trusted folders under a .claude/worktrees/ or .scratch/ directory. agy
+# writes every folder it is told to trust into its live settings, and those
+# folders are gone once their work merges (#3003). The copy is byte-identical
+# when nothing is dropped; JSON python cannot read is backed up as it stands.
+snap_dir=$(mktemp -d); trap 'rm -rf "$snap_dir"' EXIT
+snapshot() { # snapshot <rel> <live> -> the path to back up
+  [ "$1" = agy/settings.json ] || { echo "$2"; return; }
+  local out="$snap_dir/${1//\//_}"
+  if python3 - "$2" "$out" <<'PY_EOF'
+import json, re, sys
+src, dst = sys.argv[1:]
+with open(src) as f:
+    data = json.load(f)
+gone = re.compile(r"/(\.claude/worktrees|\.scratch)/")
+kept = [p for p in data.get("trustedWorkspaces", []) if not gone.search(p)]
+if kept == data.get("trustedWorkspaces", kept):
+    sys.exit(1)
+data["trustedWorkspaces"] = kept
+with open(dst, "w") as f:
+    json.dump(data, f, indent=2, ensure_ascii=False)
+    f.write("\n")
+PY_EOF
+  then echo "$out"; else echo "$2"; fi
+}
+# The suites that read each file --commit stages, relative to this directory;
+# backup-sync-gates.test.sh holds the list to the suites that name or scan each one.
+declare -A SUITES=(
+  ["claude/settings.json"]="
+    settings-lint.test.sh settings-rules.test.sh cron-check.test.sh
+    install-check.test.sh install.test.sh install-host.test.sh bin/nvbroadcast-mcp-wait.test.sh
+    backup-sync-gates.test.sh
+    claude/hooks/name-slice-ask.test.sh claude/hooks/subagent-stop-hold.test.sh
+    claude/hooks/warn-ci-download.test.sh
+    claude/hooks/warn-cwd-drift.test.sh claude/hooks/worker-send-refuse.test.sh
+    ../tests/disclosure_levels_e2e_test.py
+    ../tests/retired_name_test.py ../tests/retired_engine_test.py
+    ../tests/permission_flag_test.py"
+  ["agy/settings.json"]="
+    settings-lint.test.sh install-check.test.sh install-agy.test.sh
+    ../tests/retired_name_test.py ../tests/retired_engine_test.py
+    ../tests/permission_flag_test.py"
+  ["vscode/settings.json"]="
+    ../tests/retired_name_test.py ../tests/retired_engine_test.py
+    ../tests/permission_flag_test.py"
 )
 
+# "Since the last backup": the blob each repo copy held when it last matched the
+# live file, kept in the git dir. With no record, the newest backup commit that
+# touched it stands in; with neither, nothing matches and the copy is refused.
+SUBJECT="chore(flow): auto-backup live settings"
+state="$(git -C "$here" rev-parse --absolute-git-dir)/backup-sync"
+remember() { # remember <rel>
+  mkdir -p "$state" && git -C "$here" hash-object "$here/$1" >"$state/${1//\//_}"
+}
+last_synced() { # last_synced <rel>
+  local commit
+  cat "$state/${1//\//_}" 2>/dev/null && return
+  commit=$(git -C "$here" log -1 --format=%H --fixed-strings --grep="$SUBJECT" -- "$1")
+  [ -n "$commit" ] && git -C "$here" rev-parse --verify -q "$commit:./$1"
+}
+
+# Runs each suite that reads <rel> from the repo root; prints each one that did
+# not pass with why, and returns 1 for any.
+red_suites() { # red_suites <rel>
+  local suite run rc why bad=""
+  for suite in ${SUITES[$1]:-}; do
+    case $suite in *.py) run=(uv run --locked pytest) ;; *) run=(bash) ;; esac
+    why=missing
+    if [ -f "$here/$suite" ]; then
+      (cd "$here/.." && env -u BASH_ENV -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE \
+        timeout 300 "${run[@]}" "$here/$suite") >/dev/null 2>&1
+      rc=$?
+      case $rc in 0) continue ;; 124) why="timed out" ;; *) why=failed ;; esac
+    fi
+    bad+=" ${suite##*/} ($why)"
+  done
+  [ -z "$bad" ] || { echo "$bad"; return 1; }
+}
 mode=${1:-}
+declare -A held=()
 for rel in "${!COPIES[@]}"; do
   repo="$here/$rel"
+  if [ "$mode" = --restore ] && [ -n "${SEED_ONLY[$rel]:-}" ]; then
+    live=${COPIES[$rel]}
+    # A dangling link is not "no live file": say so, and leave it.
+    if [ -L "$live" ] && [ ! -e "$live" ]; then
+      echo "skip $rel: $live is a dangling link, left alone" >&2
+    elif [ ! -e "$live" ]; then
+      # agy keeps the file private, so the seeded one is private too.
+      mkdir -p "$(dirname "$live")" && (umask 077; cp "$repo" "$live") && remember "$rel" &&
+        echo "restored $rel -> live" >&2
+    fi
+    continue
+  fi
   # The value is a deliberate glob.
   # shellcheck disable=SC2086
   live=$(ls ${COPIES[$rel]} 2>/dev/null | head -1)
   [ -n "$live" ] || { echo "skip $rel: no live file" >&2; continue; }
+  src=$(snapshot "$rel" "$live")
   if [ "$mode" = --restore ]; then
-    mkdir -p "$(dirname "$live")"; cp "$repo" "$live" && echo "restored $rel -> live"
+    mkdir -p "$(dirname "$live")"; cp "$repo" "$live" && remember "$rel" && echo "restored $rel -> live" >&2
+  elif cmp -s "$src" "$repo"; then
+    remember "$rel"
+  elif [ -e "$repo" ] && { ! synced=$(last_synced "$rel") ||
+    [ "$(git -C "$here" hash-object "$repo")" != "$synced" ]; }; then
+    why="changed in the repo since the last backup"
+    [ -n "$synced" ] || why="has no backup on record"
+    echo "NOT backed up: $rel $why, and $live differs. Copy the right one over the other to resume."
+    held[$rel]=1
   else
     mkdir -p "$(dirname "$repo")"
-    cmp -s "$live" "$repo" || { cp "$live" "$repo"; echo "backed up $rel <- live"; }
+    cp "$src" "$repo" && remember "$rel" && echo "backed up $rel <- live" >&2
   fi
 done
 
@@ -47,17 +157,39 @@ if [ "$mode" = --commit ]; then
   # copies it, but it still has to reach main automatically, so --commit
   # stages it alongside the COPIES manifest even though only the manifest
   # entries were just synced above.
-  rels=("${!COPIES[@]}" claude/settings.json)
-  # Refuse a settings.json that drops a hook (#2004); unreadable counts too.
-  drops=$(bash "$here/settings-hook-drops.sh" "$here" 2>&1) || {
-    echo "NOT committed: claude/settings.json (restore it, or commit it by hand)"
-    echo "$drops"
-    rels=("${!COPIES[@]}")
-  }
+  rels=()
+  for rel in "${!COPIES[@]}" claude/settings.json; do
+    [ -z "${held[$rel]:-}" ] || continue
+    # Refuse a settings.json that drops a hook (#2004); unreadable counts too.
+    if [ "$rel" = claude/settings.json ] &&
+      ! drops=$(bash "$here/settings-hook-drops.sh" "$here" 2>&1); then
+      echo "NOT committed: claude/settings.json (restore it, or commit it by hand)"
+      echo "$drops"
+      continue
+    fi
+    # The suites run only for a file with something to commit; a status git
+    # cannot give runs them too.
+    if ! changed=$(git -C "$here" status --porcelain -- "$rel") || [ -n "$changed" ]; then
+      tested=$(git -C "$here" hash-object "$here/$rel")
+      if ! red=$(red_suites "$rel"); then
+        echo "NOT committed: $rel, on its suites:$red"
+        continue
+      fi
+      # The harness writes settings.json whenever it likes; what gets committed
+      # must be what the suites read.
+      if [ "$(git -C "$here" hash-object "$here/$rel")" != "$tested" ]; then
+        echo "NOT committed: $rel changed while its suites ran; the next run takes it"
+        continue
+      fi
+    fi
+    rels+=("$rel")
+  done
+  # An empty list would hand git no pathspec, which commits everything staged.
+  [ ${#rels[@]} -gt 0 ] || exit 0
   git -C "$here" add -- "${rels[@]}" 2>/dev/null || true
   if ! git -C "$here" diff --cached --quiet -- "${rels[@]}" 2>/dev/null; then
-    git -C "$here" commit -q -m "chore(flow): auto-backup live settings" -- "${rels[@]}"
-    echo "committed backup snapshot"
+    git -C "$here" commit -q -m "$SUBJECT" -- "${rels[@]}"
+    echo "committed backup snapshot" >&2
     # A commit that never leaves the machine is not a backup, and it leaves main
     # ahead of origin, which is what makes the next push refuse to
     # fast-forward. Push only from main: the commit above went onto whatever

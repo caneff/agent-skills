@@ -17,7 +17,7 @@ Work from whatever is already in the conversation context. If the user passes a 
 
 Check whether the source issue already has sub-issues before slicing it: run `gh issue view <n> --repo <owner>/<repo> --json subIssues` bare — piping it through another command (`| jq`, `| grep`) substitutes that command's exit status for `gh`'s own, which reopens the failure this guard exists to close. Its exit status and its output split into three outcomes, never two:
 
-- **Exit 0, `subIssues.nodes` a non-empty array**: already sliced — stop and list the children instead of slicing again. One exception, a re-slice after a ruled spec change (`implement-spec/SKILL.md` § After a ruled spec change): the request names the ruling, and every child is either closed or merged, by the check in that section's step 1, which you run. Slice only what the edited spec still lacks; when `origin/spec-<n>` exists, read the code there wherever this skill says `origin/<default>`.
+- **Exit 0, `subIssues.nodes` a non-empty array**: already sliced — stop and list the children instead of slicing again. One exception, a re-slice after a ruled spec change (`implement-spec/references/rulings.md` § After a ruled spec change): the request names the ruling, and every child is either closed or merged, by the check in that section's step 1, which you run. Slice only what the edited spec still lacks; when `origin/spec-<n>` exists, read the code there wherever this skill says `origin/<default>`.
 - **Exit 0, `subIssues.nodes` present and an empty array**: confirmed no children — proceed to slice.
 - **Non-zero exit, or exit 0 with `subIssues.nodes` missing or not an array** (missing `gh`, no network, an auth failure, an unexpected output shape, any other lookup error): the lookup failed, not "no children" — stop, report the error, and publish nothing. Never fall through to slicing on a failed lookup; a failure read as an empty answer is how a duplicate ticket set gets published under the same parent with nothing erroring to flag it.
 
@@ -37,7 +37,7 @@ Break the work into **tracer bullet** tickets.
 - A completed slice is demoable or verifiable on its own
 - Each slice is sized to fit in a single fresh context window
 - Any prefactoring should be done first
-- A spec's end-to-end test and spec-level review are never a ticket of their own. With more than one slice they run on the spec's integration PR, in a closing-check section the spec run generates once every slice has landed on `spec-<n>`; a one-slice spec's section goes in its only slice (`implement-spec/SKILL.md` § The closing check)
+- A spec's end-to-end test and spec-level review are never a ticket of their own. With more than one slice they run on the spec's integration PR, in a closing-check section the spec run generates once every slice has landed on `spec-<n>`; a one-slice spec's section goes in its only slice (`implement-spec/references/finish.md` § The closing check)
 
 </vertical-slice-rules>
 
@@ -71,9 +71,11 @@ Publish the tickets. **How** depends on the tracker `/setup-matt-pocock-skills` 
 
 On a tracker, **never omit the `## Blocked by` section** — not on a tracker with native edges, and not on a ticket with no blockers, where it reads `None — can start immediately.` The frontier reader reads a ticket with neither native edges nor that section as **unblocked** (#2060), so an omitted section on a ticket that does have a blocker dispatches it before its prerequisite lands. Write the section in the grammar that reader parses — the heading exactly `Blocked by`, one bare `#NNN` per blocking issue in this repo, or the literal `None`. The grammar and what each answer means: `~/.agents/skills/implement-spec/references/frontier.md`.
 
-Either way, give each ticket exactly one of three triage roles — its label on a tracker, its **Status** line in a local file: `ready-for-agent` when it is fully specified and an agent can build it unattended; `ready-for-human` when it is specified but a human builds it (a taste call, credentials, something the user wants to write themselves), or when a worker can build it but its proof needs a live session or Chris's eye, so the live check is Chris's (`~/.agents/skills/flow/claude/WORKFLOW.md` § Auto mode and harness work); `needs-info` when it needs grilling first. A ticket genuinely too unclear to call is `needs-info`, with its body saying what is unclear. Never `needs-triage` — that role is for issues outside people open. Why: a ticket marked ready is dispatched as it stands, so one that still needs grilling must carry `needs-info` or it gets built before anyone grills it.
+Either way, give each ticket exactly one of three triage roles — its label on a tracker, its **Status** line in a local file: `ready-for-agent` when it is fully specified and an agent can build it unattended; `ready-for-human` when it is specified but a human builds it (a taste call, credentials, something the user wants to write themselves), or when it is a plain ticket (no spec parent) or the only slice of a one-slice spec (no integration branch) a worker can build but whose proof needs a live session or Chris's eye, so the live check is Chris's (`~/.agents/skills/flow/claude/WORKFLOW.md` § Auto mode and harness work); `needs-info` when it needs grilling first. A ticket genuinely too unclear to call is `needs-info`, with its body saying what is unclear. Never `needs-triage` — that role is for issues outside people open. Why: a ticket marked ready is dispatched as it stands, so one that still needs grilling must carry `needs-info` or it gets built before anyone grills it.
 
-A `ready-for-human` slice, of either kind, holds its whole spec out of `drain`: the spec is passed over while that slice is open (#2006).
+A slice of a multi-slice spec whose only human part is a live check is `ready-for-agent`, and carries that check as a "Live check after merge" item, written even when nobody asked for one. Why: nothing in a slice is live until the spec's integration PR merges, the run close collects the check after that, and `~/.agents/skills/implement-spec/references/finish.md` § The integration branch step 5 gives that one merge to Chris.
+
+A `ready-for-human` slice is one a human builds, and it holds its whole spec out of `drain`: the spec is passed over while that slice is open (#2006).
 
 Work the **frontier**: any ticket whose blockers are all done. For a purely linear chain that means top to bottom.
 
@@ -101,7 +103,7 @@ When the source was a tracker issue — a spec or plan these tickets now decompo
 
 - [ ] Acceptance criterion 1
 - [ ] Acceptance criterion 2
-- [ ] Live check after merge: <what to look at> (omit unless one was asked for; see below the templates)
+- [ ] Live check after merge: <what to look at> (omit unless owed; see below the templates)
 
 </local-ticket-template>
 
@@ -131,7 +133,7 @@ Each finding, verbatim in a fence, with its file path (a slice cut from a sweep 
 
 - [ ] Criterion 1
 - [ ] Criterion 2
-- [ ] Live check after merge: <what to look at> (omit unless one was asked for; see below the templates)
+- [ ] Live check after merge: <what to look at> (omit unless owed; see below the templates)
 
 ## Blocked by
 
@@ -143,7 +145,7 @@ Each finding, verbatim in a fence, with its file path (a slice cut from a sweep 
 
 </issue-template>
 
-A live or by-eye check the user or the spec asks for is written as a "Live check after merge" item on the slice that makes it true, in those words: the run close collects only that form (`~/.agents/skills/implement-spec/references/run-close-live.md`).
+A live or by-eye check — asked for by the user or the spec, or owed because a slice's proof needs a live check (step 5) — is written as a "Live check after merge" item on the slice that makes it true, in those words: the run close collects only that form (`~/.agents/skills/implement-spec/references/run-close-live.md`).
 
 In either form, name the files and hub files the slice touches: a spec run reads the paths a ticket names to keep colliding tickets apart. A hub file is a shared file the change reaches past one include hop; the closure stops after one hop, so a ticket that reaches one names it as a target (`~/.agents/skills/implement-spec/references/closure.md` § One hop). Give no line numbers and no code snippets — they go stale fast. A copied audit finding (step 5) stays as the audit wrote it, line numbers and snippets included. Exception: if a prototype produced a snippet that encodes a decision more precisely than prose can (state machine, reducer, schema, type shape), inline it and note briefly that it came from a prototype. Trim to the decision-rich parts — not a working demo, just the important bits.
 

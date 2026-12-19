@@ -57,10 +57,11 @@ synopsis's organization, expanded section by section — not an unshaped dump.
 
 # The project's own words
 
-Before explaining anything about a project, read its `CONTEXT.md` if one
-exists and use the terms it defines — `ingest worker` and `processor` if
-that is what the code calls them, not "producer" and "consumer." When a
-needed term is not there, use the plainest accurate word.
+Before explaining anything about a project, read its `GLOSSARY.md` if one
+exists, or the glossaries `GLOSSARY-MAP.md` points at when that exists. Use
+the terms they define — `ingest worker` and `processor` if that is what the
+code calls them, not "producer" and "consumer." When a needed term is not
+there, use the plainest accurate word.
 
 # Uncertainty is stated as fact
 
@@ -95,7 +96,8 @@ Estimative Probability; ICD 203.)
 - When I refer back to an earlier question or answer, find that exact turn
   and stay consistent with it.
 - Multi-part questions (grilling, triage, spec review): a few numbered
-  questions per round, not a batch.
+  questions per round, not a batch; `grilling`'s batch accept is the one
+  exception.
 - When I ask to see an artifact (a grid, a link, a diff), produce the thing
   itself first — in a file if large — before any verification or analysis.
 - When I name a delivery medium or ask for a short answer, use that medium

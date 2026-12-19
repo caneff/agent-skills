@@ -5,7 +5,7 @@
 //! invocations unexercised. These tests run the real binary as a subprocess
 //! against the fake `gh`/`herdr` from `lane-fake` and a scratch
 //! `~/.claude/sessions`, the same seam `resolve_controller.rs` and
-//! `merge_cleanup.rs` test at.
+//! `merge_cleanup/` tests at.
 
 mod support;
 use support::{dead_pid, out_text, stdout, worker_record, Fixture, LiveProc};
@@ -161,7 +161,7 @@ fn an_open_pr_is_reported_with_the_merge_pointer() {
     let out = run(&f, "{}", &[]);
     assert!(out.status.success(), "{}", out_text(&out));
     let line = stdout(&out);
-    assert!(line.contains("PR #152 open, not merged — follow implement/SKILL.md \u{a7} The merge"), "{line}");
+    assert!(line.contains("PR #152 open, not merged — follow implement/references/merge.md \u{a7} The merge"), "{line}");
     // The output assertion above can't tell a right answer from a lucky one
     // if the invocation itself drifts — check the actual argv the real
     // gh/herdr calls carried, not only what they printed back.

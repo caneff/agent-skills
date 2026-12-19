@@ -9,9 +9,6 @@ import time
 from pathlib import Path
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
 import scratch_run
 
 NPM = '#!/bin/sh\necho "npm $* in $(pwd)" >> "$NPM_LOG"\ntest -n "$NPM_RED" && exit 1\nmkdir node_modules\n'
@@ -272,6 +269,7 @@ def test_the_install_cli_names_the_rerun_command_and_npms_tail_on_failure(
         text=True,
     )
     assert r.returncode == 1, r.stdout + r.stderr
+    assert "Traceback" not in r.stderr, r.stderr
     assert f"cd {tmp_path / 'wt'} && npm ci" in r.stderr
     assert (
         "boom" in r.stderr and "line 25" in r.stderr and "line 1\n" not in r.stderr
@@ -299,6 +297,7 @@ def test_the_install_cli_refuses_a_directory_that_is_not_there(npm_stub, tmp_pat
         r.returncode,
         r.stderr,
     )
+    assert "Traceback" not in r.stderr, r.stderr
 
 
 def test_the_rerun_line_quotes_a_path_with_a_space(npm_stub, tmp_path, monkeypatch):
@@ -312,6 +311,7 @@ def test_the_rerun_line_quotes_a_path_with_a_space(npm_stub, tmp_path, monkeypat
     assert (
         r.returncode == 1 and f"re-run: cd '{tmp_path / 'a b'}' && npm ci" in r.stderr
     ), r.stderr
+    assert "Traceback" not in r.stderr, r.stderr
 
 
 def test_the_install_cli_refuses_an_empty_directory(npm_stub, tmp_path):
@@ -326,3 +326,4 @@ def test_the_install_cli_refuses_an_empty_directory(npm_stub, tmp_path):
         r.returncode,
         r.stderr,
     )
+    assert "Traceback" not in r.stderr, r.stderr

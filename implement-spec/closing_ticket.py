@@ -31,7 +31,8 @@ from pathlib import Path
 # has — the readers it imports live beside it in `implement-spec`.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from frontier import HEADING, key_line, unfenced, visible
-from loop import LoopError, origin_default
+from holds import LoopError
+from seat_box import origin_default
 
 # A list item's marker: a bare `**Key**:` line also matches `key_line`, by
 # its first `*`, but is no list item.
@@ -195,7 +196,7 @@ def seam_command(seam):
         0,
         str(Path(__file__).resolve().parent.parent / "implement"),
     )
-    from selector_check import command_of
+    from seam_declaration import command_of
 
     command = command_of(seam)
     if command is None:
@@ -282,7 +283,7 @@ def body(
     `keep_spec_open`: the spec stays open once it lands, so the section
     forbids `Closes #<spec>` where it would demand one and still demands the
     slices' own lines. The run file records no such ruling; the controller
-    passes the flag (`implement-spec/SKILL.md` § The closing check).
+    passes the flag (`implement-spec/references/finish.md` § The closing check).
     """
     if surfaces is None:
         # Not defaulted to none: the failure this check exists to stop
@@ -370,12 +371,11 @@ def body(
             "",
             f"Then one wave over `origin/{default}...{branch}` from a "
             f"workspace on `{branch}`: `/multi-axis-code-review "
-            f"origin/{default}`'s three axes and one Gemini pass "
-            "behind `gemini-usage-gate.py` (`implement/SKILL.md` § The Gemini pass). The ticket text they judge against is "
+            f"origin/{default}`'s three axes. The ticket text they judge against is "
             f"spec #{spec} and every slice, bodies and comments. The findings "
             f"sidecars, `dispositions-{spec}.jsonl` and the review-ledger "
             f"rows are keyed on #{spec}. One fix worker disposes of every "
-            "finding (steps 2–3 of `implement/SKILL.md` § Review) and runs "
+            "finding (steps 2–3 of `implement/references/review.md` § Review) and runs "
             "what `python3 ~/.agents/skills/implement/selector_check.py "
             f"command --root .` prints on `{branch}` with `origin/{default}` "
             "merged in again, the repo's per-change command; the closing "
@@ -414,8 +414,9 @@ def body(
 
 
 def default_branch(root):
-    """`<default>` off the repo's `origin/HEAD` by `loop.origin_default`, the
-    run's own reader, or None when git cannot say."""
+    """`<default>` off the repo's `origin/HEAD` by
+    `seat_box.origin_default`, the run's own reader, or None when git cannot
+    say."""
     try:
         ref = origin_default(root)
     except LoopError:

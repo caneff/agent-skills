@@ -81,6 +81,7 @@ def test_a_printer_that_leaves_no_pdf_fails_and_publishes_nothing(tmp_path):
     out = tmp_path / "out" / "guide.pdf"
     r = run_with(fake_tool(tmp_path, "shot-scraper", NOT_A_PDF), page(tmp_path), out)
     assert r.returncode == 1
+    assert "Traceback" not in r.stderr, r.stderr
     assert "left no PDF" in r.stderr
     assert list(out.parent.iterdir()) == []
 
@@ -115,4 +116,5 @@ def test_a_failed_print_leaves_an_earlier_file_at_the_destination_alone(tmp_path
     out.write_bytes(b"%PDF-1.4 earlier round")
     r = run_with(fake_tool(tmp_path, "shot-scraper", NOT_A_PDF), page(tmp_path), out)
     assert r.returncode == 1
+    assert r.stderr.startswith("print_pdf: shot-scraper exited 0"), r.stderr
     assert out.read_bytes() == b"%PDF-1.4 earlier round"

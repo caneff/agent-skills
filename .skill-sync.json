@@ -1,0 +1,8 @@
+{
+  "domain-modeling": {
+    "replaces": [
+      "ea30ee454ba264543dbe40737973b1a5afb9f0e6"
+    ],
+    "treeSha": "6e2e1a485c9806f700102f7da1a5b0fa8a851dda"
+  }
+}

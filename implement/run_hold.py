@@ -2,8 +2,8 @@
 
 Skills are read in place from this repo's primary checkout, so a merge into its default branch
 that touches `MACHINERY` waits while any drain or spec run on the box is alive. `reason` is the
-one answer, read by `pr_settle.py --merge` (the lane) and `drain/drain.py`, which both turn it
-into their exit-75 deferral.
+one answer, read by `pr_settle.py --merge` (the lane) and drain (`drain/drain_merge.py` before
+the seam, `drain/drain_work.py` at the merge), which both turn it into their exit-75 deferral.
 
 What counts as alive:
 - a drain: a process holding the lock on its `drain_mark` file under `DRAIN_DIR`, so a killed
@@ -13,8 +13,8 @@ What counts as alive:
   landed nor closed. `done` is the only finished state, as for the dispatch cap: a spec run sits
   `idle` while its slices build.
 
-What never holds: the merging session's own spec run, the spec panes a merging drain started
-itself (`own`), and the drain that started the merging spec run, which waits on it.
+What never holds: the merging session's own spec run, a merging drain's own lock, and the drain
+that handed the merging session its spec run (`own`: drain's host session), which waits on it.
 
 An answer that cannot be read (herdr, `gh`, a run file) holds the merge, never passes it.
 """
@@ -34,6 +34,7 @@ sys.path.insert(0, str(ROOT / "implement-spec"))
 import runfile
 import shellcmd
 import tracker as issue_tracker
+import tracker_core
 
 MACHINERY = ("implement/", "implement-spec/", "drain/", "flow/lane/")
 DRAIN_DIR = "~/.cache/drain/alive"
@@ -43,6 +44,22 @@ RUN_FILE_HOURS = 48  # past a spec run's 12 h clock: an abandoned run stops hold
 
 class Unknown(Exception):
     """Something `reason` has to read did not answer."""
+
+
+class Tracker(issue_tracker.GhTracker):
+    """`GhTracker` and the one read only this check makes. It lives here, not in
+    `common/tracker.py`, because that file is over the file-size cap and owed a split
+    (`tests/file-size-exceptions.txt`), so it may not grow."""
+
+    def pr_files(self, pr):
+        """The files PR `pr` changes, every page, as REST objects (`filename` and, on a
+        rename, `previous_filename`)."""
+        files = self._pages(self._path(f"pulls/{int(pr)}/files?per_page=100"), "files")
+        if not all(isinstance(f, dict) and "filename" in f for f in files):
+            raise tracker_core.TrackerError(
+                f"PR #{pr}: a changed file came back malformed"
+            )
+        return files
 
 
 def machinery_repo():
@@ -170,12 +187,13 @@ def live_runs(tracker):
 
 
 def reason(pr, repo, tracker=None):
-    """Why PR `pr` of `repo` must not be merged now, one line, or None."""
+    """Why PR `pr` of `repo` must not be merged now, one line, or None. `tracker` is
+    `repo`'s and answers `pr_files` (`Tracker`, or the in-memory one in a test)."""
     try:
         ours = machinery_repo()
         if ours is None or repo.casefold() != ours.casefold():
             return None
-        tracker = tracker or issue_tracker.GhTracker(repo)
+        tracker = tracker or Tracker(repo)
         if tracker.pr_view(pr, "baseRefName")["baseRefName"] != default_name():
             return None  # a slice into `spec-<n>` changes nothing read in place
         touched = sorted(
@@ -190,7 +208,7 @@ def reason(pr, repo, tracker=None):
     except (
         Unknown,
         shellcmd.CmdError,
-        issue_tracker.TrackerError,
+        tracker_core.TrackerError,
         OSError,
         ValueError,
         KeyError,

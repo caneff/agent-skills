@@ -10,12 +10,11 @@ import os
 import shutil
 import subprocess
 import sys
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent / "../../common"))
 import fixture_identity
+import pytest
 
 SCRIPT = Path(__file__).with_name("repo-hygiene")
 
@@ -23,7 +22,9 @@ STUB_GH = """#!PYTHON
 # Answers `gh <noun> list` from $HYG_FIX/<noun>.json; $HYG_FIX/fail-<noun> makes it fail
 # with a valid-looking empty list on stdout, so only its exit status says it failed.
 # `workflow` is derived from run.json; `run --workflow W` is that workflow's runs, newest
-# first, cut to --limit; `pr --state merged` reads prmerged.json.
+# first, cut to --limit; `pr --state merged` reads prmerged.json. $HYG_FIX/pr-next.json
+# replaces pr.json after the first `pr list` that asks for `mergeable`, as GitHub's answer
+# changes once it has been asked to work mergeability out.
 import json, os, sys
 a = sys.argv[1:]
 noun = a[0]
@@ -33,7 +34,21 @@ if os.path.exists(f"{fix}/fail-{noun}"):
     sys.stderr.write("gh: HTTP 401\\n")
     sys.exit(1)
 arg = lambda f: a[a.index(f) + 1] if f in a else None
-if noun == "workflow":
+if noun == "api":
+    # `gh api --paginate --slurp users/<owner>/repos`: a list of pages, from repos.json
+    if not a[-1].startswith("users/caneff/repos"):
+        sys.exit(f"unexpected api path: {a[-1]}")
+    # As gh does: one page without --paginate, concatenated arrays without --slurp.
+    raw = open(f"{fix}/repos.json").read()
+    if "--slurp" in a and "--paginate" not in a:
+        sys.exit("--paginate required when passing --slurp")
+    if "--slurp" in a:
+        print(raw)
+    elif "--paginate" in a:
+        print("".join(json.dumps(p) for p in json.loads(raw)))
+    else:
+        print(json.dumps(json.loads(raw)[0]))
+elif noun == "workflow":
     names = sorted({r["workflowName"] for r in json.load(open(f"{fix}/run.json"))})
     print(json.dumps([{"name": n, "state": "active"} for n in names]))
 elif noun == "run":
@@ -44,6 +59,8 @@ elif noun == "pr" and arg("--state") == "merged":
     print(open(f"{fix}/prmerged.json").read())
 else:
     print(open(f"{fix}/{noun}.json").read())
+    if noun == "pr" and "mergeable" in arg("--json") and os.path.exists(f"{fix}/pr-next.json"):
+        os.replace(f"{fix}/pr-next.json", f"{fix}/pr.json")
 """
 
 
@@ -87,7 +104,7 @@ class World:
         git(self.repo, "commit", "-q", "-m", "init")
         git(self.repo, "push", "-q", "-u", "origin", "main")
         git(self.repo, "remote", "set-head", "origin", "main")
-        self.gh(pr=[], prmerged=[], issue=[], run=[])
+        self.gh(pr=[], prmerged=[], issue=[], run=[], repos=[[]])
 
     def gh(self, **nouns):
         for noun, data in nouns.items():
@@ -138,16 +155,31 @@ def section(out, name):
     return "\n".join(body)
 
 
+def open_pr(number, head="x", days=0, mergeable="MERGEABLE"):
+    """One `gh pr list` row, last updated `days` ago."""
+    updated = datetime.now(UTC) - timedelta(days=days)
+    return {
+        "number": number,
+        "title": f"title {number}",
+        "url": f"https://x/pull/{number}",
+        "headRefName": head,
+        "updatedAt": updated.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "mergeable": mergeable,
+    }
+
+
 def test_clean_repo_reports_every_check_as_ran_and_exits_zero(world):
     r = world.run()
     assert r.returncode == 0, r.stderr
     for name in (
         "worktrees",
         "branches",
+        "open PRs",
         "scheduled runs",
         "unlabelled tickets",
         "bot tickets",
         "ignored folders",
+        "PR creation policy",
     ):
         assert section(r.stdout, name).strip() == "none", name
 
@@ -158,9 +190,11 @@ def test_no_gh_on_path_says_the_gh_checks_did_not_run_never_none(world):
     for name in (
         "worktrees",
         "branches",
+        "open PRs",
         "scheduled runs",
         "unlabelled tickets",
         "bot tickets",
+        "PR creation policy",
     ):
         body = section(r.stdout, name)
         assert body.startswith("did not run:"), (name, body)
@@ -219,7 +253,7 @@ def test_dirty_worktree_without_a_pr_is_listed_and_a_pr_clears_it(world, tmp_pat
     r = world.run()
     assert "implement-7" in section(r.stdout, "worktrees")
     assert "uncommitted" in section(r.stdout, "worktrees")
-    world.gh(pr=[{"number": 9, "headRefName": "implement-7"}])
+    world.gh(pr=[open_pr(9, "implement-7")])
     r = world.run()
     assert section(r.stdout, "worktrees").strip() == "none"
 
@@ -287,7 +321,7 @@ def test_old_unmerged_branch_without_a_pr_is_listed_without_a_delete_line(world)
     assert (
         section(world.run("--stale-days", "36500").stdout, "branches").strip() == "none"
     )
-    world.gh(pr=[{"number": 3, "headRefName": "stale-work"}])
+    world.gh(pr=[open_pr(3, "stale-work")])
     assert section(world.run().stdout, "branches").strip() == "none"
 
 
@@ -476,3 +510,48 @@ def test_repo_without_a_github_remote_says_the_gh_checks_did_not_run(world):
     r = world.run()
     assert r.returncode == 3
     assert "GitHub remote" in section(r.stdout, "unlabelled tickets")
+
+
+def test_open_pr_untouched_for_stale_days_or_conflicting_is_listed(world):
+    world.gh(
+        pr=[
+            open_pr(1, days=40),
+            open_pr(2, mergeable="CONFLICTING"),
+            open_pr(3, days=5),
+        ]
+    )
+    r = world.run()
+    assert r.returncode == 0, r.stderr
+    body = section(r.stdout, "open PRs")
+    assert "#1 title 1" in body and "untouched for 40 days" in body
+    assert "#2 title 2" in body and "in conflict" in body
+    assert "https://x/pull/2" in body
+    assert "#3" not in body
+    assert "!" not in body, "list only: no command is proposed"
+
+
+def test_stale_days_sets_how_long_an_open_pr_may_sit(world):
+    world.gh(pr=[open_pr(3, days=5)])
+    assert "#3" in section(world.run("--stale-days", "4").stdout, "open PRs")
+    assert section(world.run().stdout, "open PRs").strip() == "none"
+
+
+def test_open_pr_exactly_stale_days_old_is_stale(world):
+    world.gh(pr=[open_pr(3, days=5)])
+    assert "#3" in section(world.run("--stale-days", "5").stdout, "open PRs")
+    assert section(world.run("--stale-days", "6").stdout, "open PRs").strip() == "none"
+
+
+def test_conflict_state_github_has_not_computed_yet_is_asked_again(world):
+    world.gh(pr=[open_pr(4, mergeable="UNKNOWN")])
+    (world.fix / "pr-next.json").write_text(
+        json.dumps([open_pr(4, mergeable="CONFLICTING")])
+    )
+    body = section(world.run().stdout, "open PRs")
+    assert "#4" in body and "in conflict" in body
+
+
+def test_conflict_state_that_stays_unknown_is_listed_never_read_as_clean(world):
+    world.gh(pr=[open_pr(4, mergeable="UNKNOWN")])
+    body = section(world.run().stdout, "open PRs")
+    assert "#4" in body and "conflict state unknown" in body

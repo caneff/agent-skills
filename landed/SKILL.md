@@ -20,9 +20,9 @@ instead of a PR queue.
    python3 ~/.agents/skills/landed/generate.py [range]
    ```
 
-   It scans every git repo under `~/src` plus `~/.agents/skills`, renders a
-   tab for each repo with commits in range, and writes
-   `~/.claude/landed.html` plus the `assets/` folder that page links
+   It scans every git repo under `~/src` (linked worktrees skipped) plus
+   `~/.agents/skills`, renders a tab for each repo with commits in range, and
+   writes `~/.claude/landed.html` plus the `assets/` folder that page links
    (`all-audits/harness/pagelib.py` owns both the shell and the copy). It
    prints the path, tab count, and size — or says so and writes nothing when
    the range is empty everywhere.
@@ -32,6 +32,10 @@ instead of a PR queue.
    ```
    python3 ~/.agents/skills/all-audits/harness/pagelib.py open ~/.claude/landed.html
    ```
+
+   From a workspace under `.claude/worktrees/` or a headless session it opens
+   nothing and exits 2: give the path and say it was not opened
+   (`AUDITS_NO_OPEN=0` opens it).
 
 The page is a snapshot, cheap to rebuild, never appended to. Every `git push`
 also regenerates it in the background via the push-sync hook, so

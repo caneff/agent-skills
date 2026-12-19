@@ -21,7 +21,7 @@ What a green run does NOT cover (the seam is blind to it):
 - `implement-dispatch --spec` cutting `spec-<n>`, a slice's workspace
   branching from it, and `merge-cleanup` treating a slice merged into
   `spec-<n>` as landed: those are the Rust lane's, driven by
-  `flow/lane/tests/implement_dispatch.rs` and `merge_cleanup.rs` under the
+  `flow/lane/tests/implement_dispatch/` and `merge_cleanup/` under the
   same `bash tests/all.sh`, not here;
 - GitHub itself: a slice PR opened with base `spec-<n>`, and the integration
   PR into `main` closing every slice and the spec. The fake `gh` stands in
@@ -33,13 +33,10 @@ What a green run does NOT cover (the seam is blind to it):
 import json
 import os
 import subprocess
-import sys
 from pathlib import Path
 
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent / "../common"))
 import fixture_identity
+import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 GATE = ROOT / "implement" / "pre-report-gate.sh"
@@ -98,22 +95,6 @@ class SpecLife:
             Path(home, ".claude", "projects")
         )  # empty: no cost attributable
         Path(self.transcripts).mkdir(parents=True)
-        # The Gemini pass skipped by the size gate, on record, for the spec's review.
-        code, out = self.run_tool(
-            self.primary,
-            "python3",
-            LEDGER,
-            "append",
-            "--repo",
-            "repo",
-            "--ticket",
-            "3",
-            "--type",
-            "gemini-gate",
-            "--skip-reason",
-            "size",
-        )
-        assert code == 0, out
 
     def git(self, cwd, *args):
         done = subprocess.run(

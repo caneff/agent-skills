@@ -101,11 +101,14 @@ must be on `PATH` (`uv tool install pre-commit`).
 
 Pattern: upstream isolated hooks (ruff, hygiene) + one `local` system hook for
 `ty` (ty needs your venv to resolve imports). **pytest is NOT a hook** — too
-slow for every commit; it runs in the merge gate (`just check`) only. (For a
-JS/TS repo, use `setup-pre-commit` instead — its hook does run tests, a
-reasonable tradeoff for faster JS/TS suites.)
+slow for every commit; it runs in the merge gate (`just check`) only.
 
-**Done when:** `uv run pre-commit run --all-files` executes end to end.
+**Hook budget: 10 seconds.** It bounds one commit, so time
+`uv run pre-commit run --files <one .py file>`, on a second run, after the hook
+environments are installed. A hook that puts it over moves into `just check`.
+
+**Done when:** `uv run pre-commit run --all-files` executes end to end, and the
+one-file run is within the budget.
 
 ## 6. Gates: merge gate
 
@@ -134,7 +137,12 @@ Copy these templates, filling `<pkg>` / project one-liner:
 - [`templates/LICENSE`](templates/LICENSE) → `LICENSE` — MIT, fill year + author.
 - `README.md` — stub if missing.
 
-**Done when:** AGENTS.md points at `just check` and `CODING_STANDARDS.md`.
+Fill AGENTS.md's `## Data sources` from the repo: one command per source an
+agent can read (logs, a running page, a database, the tracker). Delete the line
+of a source the repo does not have.
+
+**Done when:** AGENTS.md points at `just check` and `CODING_STANDARDS.md`, and
+every Data sources line holds a real command, with no `<command>` left.
 
 ## 8. Verify (local, before it goes public)
 

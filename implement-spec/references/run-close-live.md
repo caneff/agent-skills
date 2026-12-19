@@ -1,8 +1,10 @@
 # The run-close live step
 
 One step, written once, that `drain` (`drain/SKILL.md` § On completion),
-`/implement` (`implement/SKILL.md` § The merge step 7) and `/implement-spec`
-(`implement-spec/SKILL.md` § The closing report) each run before they call a
+`/implement` (`implement/references/merge.md` § The merge step 7) and
+`/implement-spec`
+(`implement-spec/references/finish.md` § The closing report) each run before
+they call a
 run green (#2296). A run that merged work and never looked at the live layer
 has reported a 10/10 over broken-looking shots before.
 
@@ -18,7 +20,7 @@ twitch-rules-scroller (#1392).
    the primary checkout, after `git pull --ff-only`), with the owed live
    checks: the "Live check after merge" items of the tickets the run merged,
    and every `deploy: Still owed, by eye:` line a merge's deploy carried
-   (`implement/SKILL.md` § The merge step 7).
+   (`implement/references/merge.md` § The merge step 7).
 2. **Open `scenes.html` and look at every board box.** Where the repo
    delivers its screenshot batches as one durable `scenes.html` page
    (twitch-rules-scroller), open that page and judge each board box on its

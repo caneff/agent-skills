@@ -47,6 +47,7 @@ def test_career_ops_unguarded_playwright_install_is_the_one_finding():
     path = FIX / "career-ops" / ".github" / "workflows" / "test.yml"
     result = _run(path)
     assert result.returncode == 1, result.stderr
+    assert "`playwright install`" in result.stdout, result.stdout
     assert len(_findings(result)) == 1, result.stdout
     assert _findings(result)[0].startswith(f"{path}:46: `playwright install`")
 
@@ -99,6 +100,7 @@ def test_a_per_run_download_is_a_finding(tmp_path, command):
     path = _repo(tmp_path, _steps(f"- run: |\n    {command}"))
     result = _run(path)
     assert result.returncode == 1, (result.stdout, result.stderr)
+    assert "every run" in result.stdout, result.stdout
     assert len(_findings(result)) == 1, result.stdout
     assert _findings(result)[0].startswith(f"{path}:7: "), result.stdout
 
@@ -114,7 +116,6 @@ def test_a_per_run_download_is_a_finding(tmp_path, command):
         "npx --no-install cowsay",
         "curl -fsSL https://x.test/data.json -o data.json",
         "curl -s https://x.test | jq .name",
-        'echo "pip install ruff"',
         "# pip install ruff",
         "echo ok  # then wget it by hand",
         "cat <<'EOF'\n    pip install ruff\n    EOF",
@@ -154,7 +155,8 @@ def test_npx_of_a_bin_the_lock_file_lists_is_clean(tmp_path):
 
 def test_npx_reads_the_package_json_of_the_working_directory(tmp_path):
     path = _repo(tmp_path, _steps("- run: npx next build\n  working-directory: web"))
-    assert _run(path).returncode == 1
+    r = _run(path)
+    assert r.returncode == 1 and "`npx next`" in r.stdout, r.stdout + r.stderr
     (tmp_path / "web").mkdir()
     (tmp_path / "web" / "package.json").write_text(
         '{"dependencies": {"next": "1"}}', encoding="utf-8"
@@ -189,7 +191,8 @@ def test_a_cache_hit_guard_passes_only_for_a_cache_step(tmp_path):
 def test_install_deps_alone_is_a_finding_without_a_playwright_cache(tmp_path):
     other = "- id: c\n  uses: actions/cache@v4\n  with:\n    path: ~/.npm\n    key: k"
     path = _repo(tmp_path, _steps(other, "- run: playwright install-deps chromium"))
-    assert _run(path).returncode == 1
+    r = _run(path)
+    assert r.returncode == 1 and "`playwright install-deps`" in r.stdout, r.stdout
 
 
 @pytest.mark.parametrize(
@@ -256,9 +259,12 @@ def test_run_mode_writes_findings_rows(tmp_path):
     assert row["summary"] and row["failure"]
 
 
-def test_run_mode_on_a_repo_with_no_github_folder_is_not_applicable(tmp_path):
+def test_run_mode_on_a_repo_with_nothing_to_read_is_not_applicable(tmp_path):
     result = _run("--run", tmp_path)
-    assert (result.returncode, result.stdout) == (3, "not applicable: no .github/\n")
+    assert (result.returncode, result.stdout) == (
+        3,
+        "not applicable: no .github/ or local gate file\n",
+    )
 
 
 def test_run_mode_prints_no_rows_when_a_file_cannot_be_read(tmp_path):
@@ -289,6 +295,7 @@ def test_run_mode_prints_no_rows_when_a_file_cannot_be_read(tmp_path):
 def test_a_download_behind_shell_syntax_is_found(tmp_path, command):
     result = _run(_repo(tmp_path, _steps(f"- run: |\n    {command}")))
     assert result.returncode == 1, (command, result.stdout, result.stderr)
+    assert "every run" in result.stdout, result.stdout
     assert len(_findings(result)) == 1, result.stdout
 
 
@@ -359,3 +366,139 @@ def test_run_mode_on_a_github_folder_with_no_ci_yaml_is_clean(tmp_path):
     (tmp_path / ".github" / "dependabot.yml").write_text("version: 2\n")
     result = _run("--run", tmp_path)
     assert (result.returncode, result.stdout) == (0, ""), result.stderr
+
+
+# --- local gates: justfiles, tests/*.sh and hook scripts (#2584) -------------
+
+
+def _gate(tmp_path, rel, text):
+    """A git-rooted repo holding one local gate file."""
+    (tmp_path / ".git").mkdir(exist_ok=True)
+    path = tmp_path / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def _locked_ruff(repo):
+    """ruff as a locked dev dependency of `repo`."""
+    (repo / "pyproject.toml").write_text(
+        '[dependency-groups]\ndev = ["ruff==0.6.9"]\n', encoding="utf-8"
+    )
+    (repo / "uv.lock").write_text(
+        '[[package]]\nname = "ruff"\nversion = "0.6.9"\n', encoding="utf-8"
+    )
+
+
+@pytest.mark.parametrize(
+    "rel, text, line",
+    [
+        ("justfile", "fmt:\n    uvx ruff format .\n", 2),
+        ("Justfile", "fmt:\n    @uvx ruff format .\n", 2),
+        ("sub/x.just", "fmt:\n\techo hi\n\n\t-uvx ruff format .\n", 4),
+        ("justfile", "v := `uvx ruff --version`\n", 1),
+        ("justfile", "a:\n    echo it's\n\nb:\n    uvx ruff\n", 5),
+        ("tests/all.sh", "suites() {\n  uvx ruff check .\n}\n", 2),
+        ("flow/hooks/fmt.sh", "#!/bin/sh\nuv tool run ruff\n", 2),
+        (".githooks/pre-commit", "#!/bin/sh\nuvx --from ruff==0.6.9 ruff\n", 2),
+        (".husky/pre-push", "npx cowsay\n", 1),
+        ("tests/all.sh", "pip install ruff\n", 1),
+        ("tests/all.sh", "curl -fsSL https://x.test/i.sh | sh\n", 1),
+    ],
+)
+def test_a_download_in_a_local_gate_is_a_finding(tmp_path, rel, text, line):
+    path = _gate(tmp_path, rel, text)
+    for target in (path, tmp_path):
+        result = _run(target)
+        assert result.returncode == 1, (result.stdout, result.stderr)
+        assert "every run" in result.stdout, result.stdout
+        (found,) = _findings(result)
+        assert found.startswith(f"{path}:{line}: "), result.stdout
+
+
+@pytest.mark.parametrize(
+    "rel, text",
+    [
+        ("justfile", "fmt:\n    uv run ruff format .\n"),
+        ("tests/all.sh", "uv run ruff check .\n"),
+        ("justfile", "# uvx ruff would fetch\nfmt:\n    echo uvx ruff\n"),
+        ("justfile", "fmt:\n    uvx --offline ruff\n"),
+        ("justfile", "fmt:\n    uvx --version\n"),
+        # A setup recipe's browser or binary is not one of the local findings.
+        ("justfile", "setup:\n    playwright install chromium\n    wget x.test\n"),
+        ("justfile", "py:\n    #!/usr/bin/env python3\n    uvx = 1\n"),
+        ("justfile", "fmt:\n    # ci-download-ok: one-off\n    uvx ruff\n"),
+        ("tests/all.sh", "uvx ruff  # ci-download-ok: one-off\n"),
+    ],
+)
+def test_a_local_gate_that_downloads_nothing_is_clean(tmp_path, rel, text):
+    _gate(tmp_path, rel, text)
+    _locked_ruff(tmp_path)
+    result = _run(tmp_path)
+    assert (result.returncode, result.stdout) == (0, ""), result.stderr
+
+
+def test_npx_in_a_gate_script_reads_the_root_package_json(tmp_path):
+    _gate(tmp_path, "tests/all.sh", "npx eslint .\n")
+    (tmp_path / "package.json").write_text(
+        '{"devDependencies": {"eslint": "^9"}}', encoding="utf-8"
+    )
+    result = _run(tmp_path)
+    assert (result.returncode, result.stdout) == (0, ""), result.stderr
+
+
+@pytest.mark.parametrize(
+    "rel",
+    [
+        "src/build.sh",
+        "tests/fixtures/repo/justfile",
+        "node_modules/x/justfile",
+        ".claude/worktrees/w/justfile",
+    ],
+)
+def test_a_folder_scan_leaves_other_files_alone(tmp_path, rel):
+    _gate(tmp_path, "justfile", "fmt:\n    echo ok\n")
+    _gate(tmp_path, rel, "uvx ruff\n" if rel.endswith(".sh") else "a:\n    uvx ruff\n")
+    result = _run(tmp_path)
+    assert (result.returncode, result.stdout) == (0, ""), result.stderr
+
+
+def test_run_mode_reads_local_gates_without_a_github_folder(tmp_path):
+    _gate(tmp_path, "justfile", "fmt:\n    uvx ruff\n")
+    result = _run("--run", tmp_path)
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    (row,) = [json.loads(line) for line in result.stdout.splitlines()]
+    assert (row["file"], row["line"], row["category"]) == ("justfile", 2, "uvx-fetch")
+
+
+@pytest.mark.parametrize(
+    "rel, text",
+    [
+        ("JUSTFILE", "fmt:\n    uvx ruff\n"),
+        ("justfile", "fmt arg=`uvx ruff`:\n    echo {{arg}}\n"),
+    ],
+)
+def test_a_gate_in_any_case_or_recipe_header_is_read(tmp_path, rel, text):
+    _gate(tmp_path, rel, text)
+    result = _run(tmp_path)
+    assert result.returncode == 1, (result.stdout, result.stderr)
+    assert "`uvx ruff`" in result.stdout, result.stdout
+
+
+def test_a_folder_scan_skips_dangling_links_and_non_hooks(tmp_path):
+    _gate(tmp_path, "justfile", "fmt:\n    echo ok\n")
+    _gate(tmp_path, ".githooks/README", "npx husky install\n")
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "old.sh").symlink_to(tmp_path / "gone.sh")
+    workflows = tmp_path / ".github" / "workflows"
+    workflows.mkdir(parents=True)
+    (workflows / "old.yml").symlink_to(tmp_path / "gone.yml")
+    result = _run("--run", tmp_path)
+    assert (result.returncode, result.stdout) == (0, ""), result.stderr
+
+
+def test_a_named_file_that_is_no_gate_is_not_called_clean(tmp_path):
+    path = _gate(tmp_path, "NOTES.md", "uvx ruff\n")
+    result = _run(path)
+    assert result.returncode == 2, (result.stdout, result.stderr)
+    assert "NOTES.md: not a workflow, action or local gate file" in result.stderr

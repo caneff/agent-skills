@@ -1,0 +1,229 @@
+What the dispatcher runs for the /implement lane: turn a ticket number into a
+worker running in its own workspace inside herdr, report, and stop. It never
+waits on the worker.
+
+  implement-dispatch [--repo <path>] [--backend claude|agy] [--model sonnet|opus|flash|pro|inherit]
+                     [--controller <name>] [--run <run-id>] <issue number>
+  implement-dispatch [--repo <path>] [--backend claude|agy] [--model sonnet|opus|flash|pro|inherit]
+                     [--controller <name>] [--run <run-id>] --clump <issue number> <issue number>...
+  implement-dispatch [--repo <path>] [--model sonnet|opus] [--controller <name>]
+                     --spec <n> [--slots <k>] [--resume]
+  implement-dispatch [--repo <path>] [--backend claude|agy] [--model sonnet|opus|flash|pro|inherit]
+                     --subagent --run <run-id> <issue number> | --clump <issue number> <issue number>...
+  implement-dispatch [--repo <path>] --await-slot [--spec <n>]
+  implement-dispatch [--repo <path>] --spec <n> --branch-only
+
+Plain mode: the brief is `/implement <n>... --tier light|heavy --controller
+"<name>"`, light when one issue is named and it carries the documentation
+label and its body names no code path (a SKILL.md, or a code or config file
+by extension — otherwise the label is stripped at claim and the report says
+so; an unreadable body goes heavy and keeps the label), heavy otherwise;
+a clump is always heavy, because light tier lands without a PR and a merged
+PR's closingIssuesReferences is the only record merge-cleanup can clear a
+clump's claims from. A slice of a spec is heavy too, whatever its label: it
+merges by PR into its spec's integration branch. A ready-for-human issue
+among them puts --chris-merges in the brief: the worker builds the clump and
+Chris merges its PR. --model defaults to sonnet.
+
+--run <run-id> puts `--run <run-id>` in the brief. A spec run's controller
+always passes its run id, so the worker knows a run file
+is under it, where it records a parallel job. A brief with no --run is a
+worker with no run file under it. The id
+follows implement-spec/runfile.py's grammar and must name a run file that exists,
+<id>.json under $SPEC_RUN_CACHE_DIR or else ~/.cache/spec-run, as runfile.py
+reads it; either failing is refused before the claim. Spec mode
+refuses --run, since a spec run keeps its own run file.
+
+Subagent mode (--subagent): prepares a slice, a plain ticket or a clump for
+the dispatching session to start itself, as a background subagent. It
+refuses and claims as plain mode does, records, for a slice, git config
+branch.implement-<n>.base as spec-<p> (the worktree sandbox refuses the
+worker's own write), creates no worktree, branch or pane, and prints the
+worker prompt, under `worker prompt:`, as the last line of its report: the
+plain brief with `--controller subagent`, `--run <run-id>`, the slice note for
+a slice, a scratch note naming `<scratchpad>/<n>/` (the lowest ticket) as the
+folder for scratch files, and the first step `git switch -c implement-<n>
+origin/spec-<p>` (origin/<default> for a plain ticket or clump). No herdr
+agent is started, so the subagent counts toward the caps below through its
+unsettled clump in the run file; and no fork point is recorded, so
+merge-cleanup reads it from the branch's reflog. It needs --run, a run file
+the session started with runfile.py, and refuses --controller and --spec.
+
+Backend (--backend claude|agy): when omitted, non-empty ANTIGRAVITY_AGENT selects
+agy; everywhere else defaults to claude. On --backend agy, --subagent is
+required (pane mode and --spec are refused; pane mode names `drain --backend
+agy --anchor <n> --once` for offloading from a Claude session), --model accepts
+flash|pro|inherit (default flash; sonnet and opus are refused), the brief names
+`review_launch.py --review-model pro` (or `inherit` for an inherit worker), and
+dispatch gates before claiming on implement/gemini-usage-gate.py --percent
+against multi-axis-code-review/claude-usage-gate.py's BLOCK_PERCENT and lift
+file (an `unknown` reading refuses too).
+
+Several issue numbers are one clump: one worker, one workspace, one branch
+and one PR that closes all of them. They need --clump, so a stray second
+number is refused rather than silently making a clump; --clump with one
+number, or with --spec, is refused too. Branch and workspace are implement-<n>
+for the lowest number named, whatever order they are typed in, and the brief
+carries the whole list, lowest first. The same number twice is refused.
+
+Spec mode (--spec): the brief is `/implement-spec <n> --slots <k> --controller
+"<name>"`, a run over a spec issue. Branch and workspace are spec-<n>,
+the herdr agent is <repo>-spec-<n>, and --model defaults to opus. --slots is a
+positive integer, 5 when omitted, and refused without --spec.
+
+Integration branch: a spec with more than one slice (its sub-issues, open or
+closed) has spec-<n> pushed to origin off origin/<default> as its integration
+branch; an origin/spec-<n> already there is reused unmoved and the spec run's
+workspace starts from it. A one-slice spec gets none. A slice count that
+cannot be read refuses.
+
+--branch-only (with --spec) runs that integration-branch step alone, for a spec
+run started by typing /implement-spec: it claims nothing, starts no session,
+worktree or pane, and prints one line, `integration branch: spec-<n> (created)`,
+`(reused)` or `none (1 slice)`. It refuses an issue that is not open and
+labelled spec, one with no sub-issue, and a failed push, and takes no other
+argument but --repo.
+
+A plain dispatch whose tickets' spec parent <p> (the sub-issue parent link)
+has origin/spec-<p> is a slice: its workspace branches from origin/spec-<p>,
+git config branch.implement-<n>.base reads spec-<p>, and the brief names
+spec-<p> as its PR base and merge-in base, names the per-change command
+selector_check.py prints as its run, as for any ticket, and says it runs no
+review wave. Every dispatch that creates a branch records the sha it
+branched from as git config branch.implement-<n>.forkpoint, which
+merge-cleanup reads (#1464). A clump split between bases, or a parent that
+cannot be read while some origin/spec-* exists, refuses. Every other ticket
+branches from origin/<default> with no base recorded, as before.
+
+A slice's brief also links the spec run's exploration summary (a one-slice
+spec's too, found by the ticket's parent when --run is given): the newest
+comment on spec #<p>, by an owner, member or collaborator and not minimized,
+holding the `<!-- exploration-summary <sha> -->` line that
+implement-spec/contradictions.py --comment writes. The brief stamps it "as of
+commit <sha>" and says the code wins over it. The report says which was
+found: its url, `none on #<p>`, or `not read from #<p> (why)`; neither of the
+last two refuses the dispatch.
+
+The controller is --controller, else the herdr agent name of the Claude
+session running this (the nearest ancestor process whose
+~/.claude/sessions/<pid>.json is live, its procStart matching; its sessionId
+looked up in herdr agent list), else that session's name when its agent has
+none. The worker resolves the brief's name to a live session name with
+resolve-controller before every send. Names can hold spaces, hence the quotes.
+resolve-controller, run in a worker's workspace, answers first with the
+controller session dispatch recorded for that workspace (when it bears the
+name asked for), so a worker agent that shares the controller's name is never
+printed in its place.
+
+The report's `send to (SendMessage): <name>` line is the address a controller
+passes to SendMessage: the worker's Claude session name, never its herdr agent
+name. The lookup is retried for up to 5 s (herdr's read-after-write lag); a
+miss after that prints `send to (SendMessage): not registered yet; ListAgents
+shows it as implement-<n>-…` (`spec-<n>-…` for a spec run), and the dispatch
+still succeeds.
+
+The claim swaps ready-for-agent for in-progress on every ticket in the clump.
+A ready-for-human ticket keeps ready-for-human and adds in-progress beside it,
+so the live labels still show Chris-merges after the claim, and a second
+dispatch still refuses on the held in-progress label. Release on a failed
+claim undoes only what the claim did: in-progress off, the ready label back on
+for ready-for-agent, and the assignee removed. A claim that fails partway
+through a clump releases the tickets it had already claimed, so nothing is
+left half-claimed. A claim edit that errors (an HTTP 502, a timeout) may still
+have applied: the ticket is read back and, when its claim is on, released too.
+
+A refusal whose cause is a failed read of the named tickets or their blockers
+(a timeout or a transport error, never an answer about the ticket) exits 75, `EX_TEMPFAIL`, and names the
+failure; a refusal at a cap exits 69 (below); every other refusal exits 1. A
+ticket's body read is tried 3 times before it refuses, so one slow read passes
+(#2133).
+
+--resume (with --spec) starts a fresh spec-run controller in a spec's kept
+workspace: the spec must be labelled in-progress and spec, its `spec-<n>`
+workspace and branch must both exist, and the herdr agent must not. Nothing is
+claimed, created or released, so a failure leaves the spec in-progress; the
+brief ends with a note telling the run to reopen its run file with
+`runfile.py resume`. A drain that stopped mid-spec closed the pane and kept
+the workspace, and this is how the next drain picks the run back up (#2131).
+
+Dispatches of one repository serialize on a lock held from the first ticket
+read to the last claim edit (~/.implement-dispatch-claim-<owner>__<name>.lock,
+an OS flock: a run that dies drops it, so no stale lock wedges dispatch). A
+dispatch that cannot get it in 90s refuses, printing the holder's pid and
+tickets. Each ticket is read again just before its edit, and one taken since
+the first read refuses the run and releases only what this run claimed. The
+lock is under $HOME, so it serializes dispatches sharing a HOME; a hand claim
+or a run under another HOME is caught only by that re-read, which narrows the
+window and does not close it.
+
+A ticket with an open blocker is refused: GitHub's own blocked-by edges (every
+page), and each #<n> in the ticket's `Blocked by` (the heading or the inline
+form, read as body_grammar.py reads them). A blocker that is
+another ticket of the clump, or that landed on the slice's integration branch,
+is not one. A blocker that cannot be read, a blocker in another repo, and a
+ticket declaring its blockers twice refuse; so does a body that cannot be
+read, except on a documentation-labelled ticket, which keeps its
+heavy-and-label-kept reading and is checked on GitHub's edges alone.
+
+With --run, an `open-blocker` waiver on a ticket in that run file (`runfile.py
+waive`, a controller's ruling) dispatches it despite its open blockers: the
+report prints a `waived:` line naming them and the reason, and the brief tells
+the worker the reason and not to park on them. It waives only blockers that were read: a
+failed read still refuses, and so does a run file whose waivers cannot be read.
+
+A worktree whose root holds a package-lock.json gets `npm ci` right after it is
+created (`common/scratch_run.py install`). A failed install fails the dispatch
+non-zero with npm's last lines and the command to re-run, leaving the
+workspace in place and printing each ticket's release command; a repo with no
+lockfile runs no install.
+
+After the brief is sent, the pane is read back (`herdr agent read --source
+visible`, up to 5 reads, LANE_BRIEF_POLL_MS apart, 1000 by default) for the
+`/implement <n>` or `/implement-spec <n>` line. A pane that never shows it, or
+cannot be read, fails the dispatch non-zero but prints no release command: the
+worker is already working and may hold the brief, so the tickets stay claimed.
+A prompt that stalls (`agent_prompt_stalled`: the brief typed, unsubmitted) gets
+Enter resent once and a 30 s wait for the agent to work; if it still is not
+working, every claim is released, the pane closed, the workspace kept, and the
+exit is non-zero naming the stall.
+
+Every mode refuses when 28 implement sessions are live: herdr agents named
+`<repo>-spec-<n>` (spec runs) or `<repo>-<n>` (workers, slices included) that
+are not done, plus every subagent worker a run file holds unsettled (counted
+as `<repo>-<n>`, its lowest ticket; a pane clump counts only through its
+herdr agent), plus the dispatches still starting, of any repo
+(IMPLEMENT_SESSION_CAP overrides the 28, for tests).
+Spec mode refuses when 8 or more spec runs are live, too. A dispatch holds its
+slot, a locked file under ~/.implement-dispatch-slots/, until its agent has
+started, so dispatches of every repo under one HOME count each other. An agent
+list that fails, or a run file that cannot be read, refuses.
+
+A repo declares a worker cap in docs/agents/dispatch.md, read from
+origin/<default>: one bullet starting `- **Dispatch cap**` whose text says
+`at most <k> workers`. Plain mode refuses when that many of the repo's workers
+are live; spec runs do not count, and any other limit the bullet states is the
+controller's own to count. A bullet with no such number, or a second bullet,
+refuses.
+
+A refusal that only waiting clears (any of the three caps) exits 69,
+`EX_UNAVAILABLE`. `implement-dispatch [--repo <path>] --await-slot [--spec <n>]`
+dispatches nothing: it returns once the caps that bind a worker have room, or
+with --spec those that bind a spec run, counting every 30 s. Still full after
+30 minutes, it exits 69 naming the cap; it fails at once when it cannot count.
+It takes no other argument.
+
+Refuses, with nothing claimed or created, when any named issue is not open and
+labelled exactly one of ready-for-agent and ready-for-human, it carries a held
+label (in-progress, needs-info), the same number is named twice, several are
+named without --clump, --clump names one or goes with --spec, it has an open
+blocker, a cap above is reached, spec mode
+names an issue without the spec label or with ready-for-human, with an open
+slice (a sub-issue, or a ticket whose body parent line names it) labelled
+needs-info (--resume does not check it) or names more
+than one, or carries --run, plain mode names one with the spec label, --run
+names no run id, no controller is named or
+found, the herdr server is not running, claude onboarding is incomplete, the
+herdr agent name is taken, or the workspace path or branch already exists.
+After the workspace exists, any herdr failure exits non-zero with herdr's own
+error and leaves the workspace in place for inspection. There is no
+bare-claude fallback.

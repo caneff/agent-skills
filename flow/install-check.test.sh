@@ -21,7 +21,14 @@ fixture() { # fixture <name> -> sets FLOW and HOME_DIR
   printf 'EXTERNAL_HOOKS=(ext.sh)\nUNREGISTERED_BY_DESIGN=(quiet.sh)\nSOURCED_LIBS=(a-lib.sh)\n' > "$FLOW/hooks-manifest.sh"
   declare -f repoint_bashrc_line >> "$FLOW/hooks-manifest.sh"
   for h in a.sh a-lib.sh b.sh quiet.sh a.test.sh; do : > "$FLOW/claude/hooks/$h"; done
-  mkdir -p "$FLOW/bin"; : > "$FLOW/bin/wsl-interop-repoint.sh"
+  mkdir -p "$FLOW/bin" "$FLOW/agy" "$tmp/$1/skills-sync" "$HOME_DIR/.agents/skills" "$tmp/$1/src"
+  cp "$here/../skills-sync/skills-sync.sh" "$tmp/$1/skills-sync/skills-sync.sh"
+  printf '{"permissions":{}}\n' > "$FLOW/agy/settings.json"
+  # The live script, so its `claude` function is what the check reads; no socket
+  # directory, so sourcing it starts no Windows process.
+  printf 'WSL_INTEROP_SOCKET_DIR=%q\n. %q\n' "$tmp/no-sockets" "$here/bin/wsl-interop-repoint.sh" \
+    > "$FLOW/bin/wsl-interop-repoint.sh"
+  mkdir -p "$HOME_DIR/bin"; printf '#!/bin/sh\n' > "$HOME_DIR/bin/claude"; chmod +x "$HOME_DIR/bin/claude"
   printf '# theirs\n%s\n' "$(repoint_bashrc_line "$FLOW/bin/wsl-interop-repoint.sh")" > "$HOME_DIR/.bashrc"
   cat > "$FLOW/claude/settings.json" <<JSON
 {"env":{"BASH_ENV":"$FLOW/bin/wsl-interop-repoint.sh"},"hooks":{"PreToolUse":[{"hooks":[
@@ -31,14 +38,29 @@ JSON
   ln -s "$FLOW/claude/settings.json" "$HOME_DIR/.claude/settings.json"
 }
 case_() {
-  local name=$1 want=$2 needle=$3 out rc
-  out=$(bash "$check" --home "$HOME_DIR" --flow "$FLOW" 2>&1); rc=$?
+  local name=$1 want=$2 needle=$3 out rc cmd
+  cmd=(env -u BASH_ENV -u AGENTS -u CLAUDE "PATH=$HOME_DIR/bin:$PATH" "SRC_ROOT=$(dirname "$FLOW")/src"
+    bash "$check" --home "$HOME_DIR" --flow "$FLOW" --cwd "${CWD_DIR:-$tmp}")
+  if [ "${PTY:-0}" = 1 ]; then
+    local pty_cmd
+    pty_cmd=$(printf '%q ' "${cmd[@]}")
+    out=$(env -u BASH_ENV SHELL=/bin/bash timeout -k 1 8 script -qec "$pty_cmd" /dev/null </dev/null 2>&1); rc=$?
+  elif [ -n "${CASE_TIMEOUT:-}" ]; then
+    out=$(timeout -k 1 "$CASE_TIMEOUT" "${cmd[@]}" 2>&1); rc=$?
+  else
+    out=$("${cmd[@]}" 2>&1); rc=$?
+  fi
   if [ "$rc" != "$want" ]; then echo "FAIL: $name — want exit $want, got $rc"; echo "  out: $out"; fails=1; return; fi
   if [ -n "$needle" ] && [[ "$out" != *"$needle"* ]]; then echo "FAIL: $name — output missing '$needle'"; echo "  out: $out"; fails=1; return; fi
   echo "PASS: $name"
 }
 
 fixture ok;            case_ "healthy install passes" 0 ""
+fixture shadow-here
+sk="$HOME_DIR/.agents/skills/ok"; mkdir -p "$sk" "$tmp/shadow-here/src/repo-a/.claude/skills/ok" "$tmp/shadow-here/src/repo-a/sub" "$tmp/shadow-here/src/repo-b"
+: > "$sk/SKILL.md"; : > "$tmp/shadow-here/src/repo-a/.claude/skills/ok/SKILL.md"
+CWD_DIR="$tmp/shadow-here/src/repo-a/sub" case_ "a shadow in the session's repo is a PROBLEM line naming skill and dir" 1 "PROBLEM: repo-local skill ok ($tmp/shadow-here/src/repo-a/.claude/skills/ok)"
+CWD_DIR="$tmp/shadow-here/src/repo-b" case_ "the same shadow from another repo prints nothing" 0 ""
 fixture plain-settings
 rm "$HOME_DIR/.claude/settings.json"; cp "$FLOW/claude/settings.json" "$HOME_DIR/.claude/settings.json"
 case_ "settings.json as a plain file fails loudly" 1 "settings.json is a regular file"
@@ -86,6 +108,13 @@ cat > "$FLOW/claude/settings.json" <<'JSON'
 JSON
 case_ "a misplaced autoMode block fails the install check" 1 "permissions.autoMode"
 
+fixture broken-agy
+printf '{nope' > "$FLOW/agy/settings.json"
+case_ "an agy settings.json that is not JSON fails the install check" 1 "agy/settings.json: not valid JSON"
+fixture no-agy
+rm "$FLOW/agy/settings.json"
+case_ "a missing agy settings.json fails the install check" 1 "agy/settings.json: cannot read"
+
 # The carriers of the interop repoint: with one missing a shell runs on
 # a dead socket, and nothing else says so.
 fixture no-bashrc
@@ -112,6 +141,65 @@ case_ "a BASH_ENV with the right name in the wrong checkout fails" 1 "env.BASH_E
 fixture bad-settings
 printf '{nope' > "$FLOW/claude/settings.json"
 case_ "settings.json jq cannot read is not reported as a missing key" 2 "cannot read env.BASH_ENV"
+
+# A `claude` launched from a pane shell must repoint first (#1625): an alias,
+# a later definition, or the plain binary bypasses it.
+fixture claude-alias
+printf 'alias claude="command claude"\n' >> "$HOME_DIR/.bashrc"
+case_ "a claude alias in ~/.bashrc fails, naming the launch repoint" 1 "claude in an interactive shell resolves to [alias]"
+fixture claude-redefined
+printf 'claude() { command claude "$@"; }\n' >> "$HOME_DIR/.bashrc"
+case_ "a later claude function that skips the repoint fails" 1 "claude in an interactive shell is a function that skips"
+fixture claude-plain
+printf '# theirs\n' > "$HOME_DIR/.bashrc"
+case_ "with the repoint not sourced, claude is the plain binary and fails" 1 "claude in an interactive shell resolves to [file]"
+fixture claude-unanswered
+printf 'exit 3\n' > "$HOME_DIR/.bashrc"
+case_ "an interactive shell that never answers fails, not reads as no claude" 1 "could not ask an interactive shell"
+fixture claude-absent
+printf 'PATH=/usr/bin:/bin\n%s\n' "$(repoint_bashrc_line "$FLOW/bin/wsl-interop-repoint.sh")" > "$HOME_DIR/.bashrc"
+case_ "with no claude on an interactive PATH there is nothing to wrap" 0 ""
+
+# Under a controlling terminal (agy's PTY, #3010), an interactive bash probe
+# placed in its own process group by `timeout` stops on SIGTTIN/SIGTTOU and
+# ignores SIGTERM, so `timeout` hangs until an outer deadline kills it.
+fixture pty-ok
+PTY=1 case_ "healthy install passes under a PTY" 0 "install check: ok"
+fixture bashrc-hang-resume
+printf 'sleep 7\nalias claude="command claude"\n' >> "$HOME_DIR/.bashrc"
+CASE_TIMEOUT=8 case_ "a timed-out .bashrc does not resume and pass as healthy" 1 "could not ask an interactive shell"
+fixture bashrc-term-ignore
+printf 'while true; do sleep 1; done\n' >> "$HOME_DIR/.bashrc"
+CASE_TIMEOUT=8 case_ "a looping .bashrc ignoring SIGTERM is still killed at the 5 s limit" 1 "could not ask an interactive shell"
+
+# A Windows MCP server started outside windows-session-exec can land in
+# session 0 (#2201): BASH_ENV never reaches an .exe, and a live boot socket does.
+mcp() { # mcp <jq filter building .claude.json>
+  jq -n --arg wrap "$FLOW/bin/windows-session-exec" "$1" > "$HOME_DIR/.claude.json"
+}
+fixture mcp-bare-exe
+mcp '{mcpServers: {win: {command: "/mnt/c/x/win.exe", args: ["serve"]}}}'
+case_ "an MCP server run as a bare .exe fails, naming it" 1 "MCP server win starts a Windows program"
+fixture mcp-bash-exe
+mcp '{mcpServers: {win: {command: "env", args: ["bash", "-c", "exec /mnt/c/x/Win.EXE serve"]}}}'
+case_ "an .exe reached through a shell, outside the launcher, fails" 1 "MCP server win starts a Windows program"
+fixture mcp-project-exe
+mcp '{projects: {"/p": {mcpServers: {pw: {command: "powershell.exe", args: []}}}}}'
+case_ "a project-scoped Windows MCP server fails too" 1 "MCP server pw starts a Windows program"
+fixture mcp-script-exe
+printf '#!/bin/sh\nexec "/mnt/c/x/Thing.exe" "$@"\n' > "$FLOW/bin/thing-wait"; chmod +x "$FLOW/bin/thing-wait"
+mcp '{mcpServers: {thing: {command: "'"$FLOW/bin/thing-wait"'", args: []}}}'
+case_ "a script command that execs an .exe itself fails" 1 "MCP server thing starts a Windows program"
+fixture mcp-script-launched
+printf '#!/bin/sh\nexec windows-session-exec "/mnt/c/x/Thing.exe" "$@"\n' > "$FLOW/bin/thing-wait"; chmod +x "$FLOW/bin/thing-wait"
+mcp '{mcpServers: {thing: {command: "'"$FLOW/bin/thing-wait"'", args: []}}}'
+case_ "a script command that starts its .exe through the launcher passes" 0 ""
+fixture mcp-wrapped
+mcp '{mcpServers: {win: {command: $wrap, args: ["/mnt/c/x/win.exe", "serve"]}, docs: {command: "uvx", args: ["docs-mcp"]}, web: {type: "http", url: "https://x"}}, projects: {"/p": {}}}'
+case_ "a launched-through Windows server and non-Windows servers pass" 0 ""
+fixture mcp-unreadable
+printf '{nope' > "$HOME_DIR/.claude.json"
+case_ "a ~/.claude.json jq cannot read is not read as no servers" 2 "cannot read MCP servers"
 
 fixture dropped-hook
 # The repo root is the fixture's parent, as in the real tree: the BASH_ENV check

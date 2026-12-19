@@ -21,6 +21,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).absolute().parent / ".." / "common"))
 
 import tracker
+import tracker_core
 
 MULTI_DIR = (
     "multi"  # under stored_sweeps_base(): one folder per sweep id, never a repo's
@@ -58,7 +59,7 @@ def repo_identity(repo):
         return None, "no such directory"
     try:
         owner, name = new_tracker().repo_identity(repo)
-    except tracker.TrackerError as e:
+    except tracker_core.TrackerError as e:
         return None, f"owner check failed ({e})"
     if owner != OWNER:
         return None, f"owner is {owner}, not {OWNER}"
@@ -86,12 +87,15 @@ def label_refusal(slug, label):
     is ever created."""
     try:
         names = new_tracker(slug).label_names()
-    except tracker.TrackerError as e:
+    except tracker_core.TrackerError as e:
         return f"label check failed ({e})"
     return None if label in names else f"label `{label}` is missing"
 
 
 RECORD_FILE = "audit-record.json"
+# What every audit record's issue title starts with: the writer's and the
+# scheduled run's open-record count both read it here.
+RECORD_TITLE_PREFIX = "Audit record: "
 
 
 def _hidden_by_glob(entry, pattern):
@@ -142,7 +146,7 @@ def issue_state(number, slug):
     neither is never read as either."""
     try:
         state = new_tracker(slug).issue_view(number, "state").get("state")
-    except tracker.TrackerError as e:
+    except tracker_core.TrackerError as e:
         return None, str(e)
     if state in ("OPEN", "CLOSED"):
         return state, ""
@@ -188,7 +192,7 @@ def resume_unposted(name):
             new_tracker(record_repo(sweep, rec)).comment_from_file(
                 rec["issue"], str(Path(sweep, rec["unposted"][0]))
             )
-        except tracker.TrackerError as e:
+        except tracker_core.TrackerError as e:
             return f"audit record {rec['url']} still misses comments {', '.join(rec['unposted'])} ({e})"
         rec["unposted"].pop(0)
         write_json(str(Path(sweep, RECORD_FILE)), rec)
@@ -224,7 +228,7 @@ def open_specs_of(sweep, rec):
         listed = new_tracker(record_repo(sweep, rec)).open_issues(
             "number,body", SPEC_LIST_LIMIT
         )
-    except tracker.TrackerError as e:
+    except tracker_core.TrackerError as e:
         return None, f"open-spec lookup failed ({e})"
     try:
         issues = [(int(i["number"]), str(i["body"])) for i in listed]
@@ -326,7 +330,7 @@ def file_audit_record(stored, title, label, chunks, meta):
     gh = new_tracker(meta["repo"])
     try:
         out = gh.create_issue_from_file(title, paths[0], [label])
-    except tracker.TrackerError as e:
+    except tracker_core.TrackerError as e:
         return "", f"audit record not filed ({e}); its text is in {stored}"
     match = re.search(r"/issues/(\d+)", out)
     if not match:
@@ -350,7 +354,7 @@ def file_audit_record(stored, title, label, chunks, meta):
     for path in paths[1:]:
         try:
             gh.comment_from_file(int(number), path)
-        except tracker.TrackerError as e:
+        except tracker_core.TrackerError as e:
             return url, (
                 f"audit record {url} is missing continuation comments {', '.join(meta['unposted'])} "
                 f"({e}); their text is in {stored}"

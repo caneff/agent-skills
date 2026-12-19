@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Contract test for name-slice-ask.sh: a synthetic PreToolUse event on stdin,
 # a scratch HOME holding settings.json and run files -> an `ask` whose reason
-# names the slice, or no output at all. Also the two lines of the repo's
-# settings.json that ship with it (#2397). Runs offline; no real session or
+# names the worker (a slice or a plain ticket's), or no output at all. Also
+# the two lines of the repo's settings.json that ship with it (#2397). Runs offline; no real session or
 # run file is touched.
 # Run: bash flow/claude/hooks/name-slice-ask.test.sh
 set -uo pipefail
@@ -57,8 +57,13 @@ kill='taskkill.exe /IM obs64-canary-none.exe'
 
 fresh_home; runfile spec-2381-x ag1 2397 2398
 run "$kill" ag1
-expect_ask "a matching subagent call names its slice's tickets and run id" "#2397" "#2398" "spec-2381-x"
+expect_ask "a matching subagent call names its worker's tickets and run id" "worker #2397 #2398 of run spec-2381-x"
 
+fresh_home; runfile plain-2905 ag2 2905
+run "$kill" ag2
+expect_ask "a plain worker's run file, outside any spec run, names its ticket" "worker #2905 of run plain-2905"
+
+fresh_home; runfile spec-2381-x ag1 2397 2398
 run "$kill" ag-unknown
 expect_ask "with no clump for the agent id the reason names the agent id" "ag-unknown"
 [[ "$(reason)" != *spec-2381-x* ]] && pass "…and names no run" || fail "an unmatched agent id named a run"

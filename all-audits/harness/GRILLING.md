@@ -83,6 +83,12 @@ that turns a written DROP into an ACT deletes that entry, and its ADR if it
 got one (`IGNORE-FILE.md` § Reversing a rejection) — otherwise every later
 sweep keeps hiding the finding its ticket is about.
 
+## Name each finding's backend
+
+When `collection/agy/` exists (a second-opinion sweep), read
+[`FINDING-BACKENDS.md`](FINDING-BACKENDS.md) and label each finding raised by
+both, Claude only or agy only, in both modes. No `collection/agy/`: skip it.
+
 ## Grilling a report
 
 Grill every report the sweep produced, one after another. Start at the top of
@@ -241,6 +247,8 @@ An area closes on its own.
   review and, on a repo with a live gate, a live run. A draft sliced per
   finding came to 47 tickets where the same scope fit in 21, and past sweeps
   filed 23 to 36 (Chris, 2026-12-06: "group like that in the future").
+  One exception: each `audit-instructions` CHECK ruled ACT is its own ticket,
+  never merged with another and not counted toward the twenty.
 - **A ticket that crosses areas** goes in the spec of the area whose code it
   changes most, with a native blocker edge to the other area's ticket. The two
   areas do not merge.

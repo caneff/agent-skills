@@ -1,62 +1,28 @@
-"""Tests for agent counting: the box's caps, the process, herdr and
-session-file counts behind them, and `_proc_start`'s read of a fake `/proc`.
+"""Tests for agent counting and the worker probes: the process, herdr and
+session-file counts, and `_proc_start`'s read of a fake `/proc`.
 The `loop.py box` CLI that reads them is tested in `loop_test.py`.
 """
 
 import json
 import os
-import sys
 from pathlib import Path
 
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 import agents
+import box_caps
+import pytest
+import runfile
+
+
+@pytest.fixture(autouse=True)
+def empty_run_cache(tmp_path, monkeypatch):
+    """No run file unless a test writes one: `agent_count` reads the cache."""
+    monkeypatch.setenv("SPEC_RUN_CACHE_DIR", str(tmp_path / "no-runs"))
 
 
 @pytest.fixture
 def tmp(tmp_path):
     """`tmp_path` as the string the helpers here join paths onto."""
     return str(tmp_path)
-
-
-def test_box_check_allows_a_dispatch_with_room_on_the_box():
-    assert agents.box_check(processes=12, committed_gb=6) == {
-        "ok": True,
-        "refusals": [],
-    }
-
-
-def test_box_check_refuses_when_one_more_process_breaks_the_cap():
-    got = agents.box_check(processes=28, committed_gb=0)
-    assert got["ok"] is False
-    assert any("28" in r for r in got["refusals"]), got
-
-
-def test_box_check_refuses_when_the_committed_caps_break_the_budget():
-    got = agents.box_check(processes=2, committed_gb=25)
-    assert got["ok"] is False
-    assert any("24" in r for r in got["refusals"]), got
-
-
-def test_box_check_refuses_at_the_process_cap_boundary():
-    # The cap is the box's, so the reading it is checked against counts
-    # agent processes on the box — a new worker is charged at its peak, so 23
-    # leaves room for one more and 24 does not.
-    assert agents.box_check(processes=23, committed_gb=0)["ok"] is True
-    assert agents.box_check(processes=24, committed_gb=0)["ok"] is False
-
-
-def test_a_live_worker_keeps_its_fan_out_headroom_against_the_cap():
-    # A live worker is one process now and five at its review peak, so 2
-    # live workers on a box measured at 12 project 12+8+5=25 and fit; a
-    # 3rd live worker projects 29 against the cap of 28 and is refused.
-    assert agents.box_check(12, 0, live=2)["ok"] is True
-    got = agents.box_check(12, 0, live=3)
-    assert got["ok"] is False
-    assert any(
-        "12 of review fan-out headroom for 3 live" in r for r in got["refusals"]
-    ), got
 
 
 def test_agent_processes_are_counted_by_command_name_not_arguments():
@@ -289,7 +255,7 @@ def test_agent_count_prefers_herdrs_working_plus_unlisted_over_ps_alone():
         sessions=sessions_map({"sid-A": 100, "sid-B": 101}),
     )
     assert (count, working, unlisted) == (2, 1, 1)
-    assert agents.box_check(count, 0, counter=counter)["ok"] is True
+    assert box_caps.box_check(count, 0, counter=counter)["ok"] is True
     assert "herdr" in counter and "working" in counter
 
 
@@ -305,28 +271,15 @@ def test_agent_count_falls_back_to_the_process_count_when_herdr_cannot_answer():
     )
     assert count == 19
     assert (working, unlisted) == (None, None)
-    assert agents.box_check(count, 0, counter=counter)["ok"] is True
+    assert box_caps.box_check(count, 0, counter=counter)["ok"] is True
     count, counter, working, unlisted = agents.agent_count(
         Args, herdr=lambda cmd: (1, ""), ps=lambda cmd: (0, idle_box_listing(28))
     )
-    refused = agents.box_check(count, 0, counter=counter)
+    refused = box_caps.box_check(count, 0, counter=counter)
     assert refused["ok"] is False
     assert "28 agent processes" in refused["refusals"][0], refused
     assert "comm=" in refused["refusals"][0], refused
     assert "herdr" in refused["refusals"][0], refused
-
-
-def test_render_peak_names_the_working_and_unlisted_split():
-    line = agents.render_peak(6, 1, 2, working=4, unlisted=2)
-    assert "6 agent processes measured" in line
-    assert "4 working, 2 unlisted" in line, line
-
-
-def test_render_peak_omits_the_split_when_not_given():
-    line = agents.render_peak(6, 1, 2, working=None, unlisted=None)
-    assert "working" not in line and "unlisted" not in line, line
-    line = agents.render_peak(6, 1, 2)
-    assert "working" not in line and "unlisted" not in line, line
 
 
 def test_a_processes_override_of_zero_is_used_not_measured():
@@ -335,14 +288,6 @@ def test_a_processes_override_of_zero_is_used_not_measured():
 
     got = agents.agent_count(Args, herdr=lambda cmd: (1, ""), ps=lambda cmd: (1, ""))
     assert got == (0, "passed by --processes", None, None), got
-
-
-def test_box_check_weighs_every_worker_a_dispatch_would_start():
-    # Three workers at once is three processes and three ulimit caps, not
-    # one: a gate that asks about one more worker passes a tick that starts
-    # three.
-    assert agents.box_check(processes=13, committed_gb=0, workers=3)["ok"] is True
-    assert agents.box_check(processes=14, committed_gb=0, workers=3)["ok"] is False
 
 
 def fake_proc(root, pid, comm, start="4242"):
@@ -405,3 +350,129 @@ def test_herdr_get_reads_both_answer_shapes_as_working(tmp_path, monkeypatch, an
     herdr.chmod(0o755)
     monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
     assert agents.verdict(agents.herdr_get("w", timeout=10)) == ("working", "working")
+
+
+def ps_table(*rows):
+    return (
+        0,
+        "".join(f"{pid} {ppid} {comm} {args}\n" for pid, ppid, comm, args in rows),
+    )
+
+
+def session_answer(sid):
+    return {
+        "result": {"agent": {"agent_status": "idle", "agent_session": {"value": sid}}}
+    }
+
+
+def test_live_jobs_reads_shell_children_of_the_session_and_ignores_mcp_servers():
+    table = ps_table(
+        (100, 1, "claude", "claude"),
+        (101, 100, "uv", "uv tool uvx google-docs-mcp"),
+        (102, 100, "bash", "/bin/bash -c source snap && node --test"),
+        (103, 102, "node", "node --test suites"),
+        (200, 1, "claude", "claude"),
+        (201, 200, "uv", "uv tool uvx google-docs-mcp"),
+    )
+    sessions = lambda: {"sid-1": 100, "sid-2": 200}
+    assert (
+        agents.live_jobs(
+            session_answer("sid-2"), sessions=sessions, ps=lambda cmd: table
+        )
+        == []
+    )
+    found = agents.live_jobs(
+        session_answer("sid-1"), sessions=sessions, ps=lambda cmd: table
+    )
+    assert len(found) == 1 and "node --test suites" in found[0], found
+
+
+def test_live_jobs_refuses_an_unresolvable_session_or_a_failed_ps():
+    with pytest.raises(agents.AgentError):
+        agents.live_jobs(
+            session_answer("nope"), sessions=dict, ps=lambda cmd: (0, "1 0 a b\n")
+        )
+    with pytest.raises(agents.AgentError):
+        agents.live_jobs(
+            session_answer("s"), sessions=lambda: {"s": 5}, ps=lambda cmd: (1, "")
+        )
+
+
+def subagent_run(root, run_id, *clumps):
+    """A run file under `root` holding one subagent clump per ticket given;
+    `(ticket, "closed")` settles it."""
+    runfile.start(run_id, 2, repo=str(Path(__file__).resolve().parent), root=root)
+    for ticket, state in clumps:
+        agent = f"a{ticket}"
+        runfile.clump(
+            run_id,
+            [ticket],
+            f"/w/.claude/worktrees/agent-{agent}",
+            agent,
+            root=root,
+        )
+        if state == "closed":
+            runfile.close(run_id, ticket, "abandoned", root=root)
+
+
+def test_run_file_subagents_counts_unsettled_clumps_across_run_files(tmp):
+    subagent_run(tmp, "run-a", (901, None), (902, "closed"))
+    subagent_run(tmp, "run-b", (903, None))
+    assert agents.run_file_subagents(tmp) == 2
+
+
+def test_run_file_subagents_skips_json_that_is_no_run_file(tmp):
+    subagent_run(tmp, "run-a", (901, None))
+    Path(tmp, "burn.candidates.json").write_text("[1, 2]")
+    assert agents.run_file_subagents(tmp) == 1
+
+
+def test_run_file_subagents_is_zero_for_no_cache_directory(tmp):
+    assert agents.run_file_subagents(str(Path(tmp) / "absent")) == 0
+
+
+@pytest.mark.parametrize("text", ["{not json", '{"run_id": "broken"}'])
+def test_run_file_subagents_refuses_a_run_file_it_cannot_read(tmp, text):
+    subagent_run(tmp, "run-a", (901, None))
+    Path(tmp, "broken.json").write_text(text)
+    with pytest.raises(agents.AgentError, match=r"broken\.json"):
+        agents.run_file_subagents(tmp)
+
+
+def test_agent_count_adds_unsettled_subagent_clumps_to_the_herdr_count(tmp):
+    class Args:
+        processes = None
+
+    subagent_run(tmp, "run-a", (901, None), (902, None), (903, "closed"))
+    listing = herdr_listing(("sid-A", "working"))
+    ps = dual_ps(pid_comm_listing(100), "claude\n")
+    count, _counter, working, unlisted = agents.agent_count(
+        Args,
+        herdr=lambda cmd: (0, listing),
+        ps=ps,
+        sessions=sessions_map({"sid-A": 100}),
+        runs_root=tmp,
+    )
+    assert (count, working, unlisted) == (3, 3, 0)
+
+
+def test_agent_count_adds_them_to_the_fallback_count_and_refuses_on_a_bad_run_file(tmp):
+    class Args:
+        processes = None
+
+    subagent_run(tmp, "run-a", (901, None))
+    count, _c, _w, _u = agents.agent_count(
+        Args,
+        herdr=lambda cmd: (1, ""),
+        ps=lambda cmd: (0, idle_box_listing(5)),
+        runs_root=tmp,
+    )
+    assert count == 6
+    Path(tmp, "broken.json").write_text('{"run_id": "broken"}')
+    with pytest.raises(agents.AgentError):
+        agents.agent_count(
+            Args,
+            herdr=lambda cmd: (1, ""),
+            ps=lambda cmd: (0, idle_box_listing(5)),
+            runs_root=tmp,
+        )

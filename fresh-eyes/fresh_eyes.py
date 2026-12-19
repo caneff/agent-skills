@@ -9,13 +9,12 @@ tracked Markdown file outside `docs/research`; named files replace that set.
 Each file goes in under a `===== FILE: <path> =====` header.
 
 The weekly Gemini reading comes first, read live through the usage gate's own
-reader (`implement/gemini-usage-gate.py`). The gate's kill switch is not read:
-it rations reviews, and this is a question.
+reader (`implement/gemini-usage-gate.py`).
 
 The run may spend `--budget` points of the weekly window (default 15), read
 with that same reader every `--budget-check-seconds` while the session runs and
-once after it. `common/agy_session.py` holds the guard, what it does when a
-reading fails, and how the per-message token figures of the note are summed. A
+once after it. `common/agy_budget.py` holds the guard and what it does when a
+reading fails; `common/agy_session.py` how the note's token figures are summed. A
 refused session prints that token table on stderr, all `unknown` when `agy`
 never started.
 
@@ -24,8 +23,8 @@ random sentinel the question asks back. `common/agy_session.py` holds the
 message and session limits, their evidence and the completeness check; this
 script allows no tool call in a bundle run.
 
-`agy` runs in an empty temporary directory under `--sandbox`: headless `agy`
-can write files
+`agy` runs in an empty temporary directory with `--mode accept-edits` and no
+sandbox (#2800): headless `agy` can write files
 (`docs/research/gemini-agy-plan-mode-write-check-2026-12-05.md`), and this one
 is started with nothing of the repo's in its directory
 (what holds it to audit work: `common/agy_session.py`). Plan mode is not used:
@@ -33,9 +32,9 @@ it makes the model draft a plan and wait for approval instead of answering.
 
 `--walk` (#2304) sends no files: the question is a scenario ("you are a slice worker on
 spec-<p>; walk implement/SKILL.md ..."), one skill per run, and the model opens what the files
-point to with its read tools, anywhere on the box except the secret stores
-(`common/agy_session.py`: the list, and how it is enforced before the launch and checked after).
-The same `agy` empty directory, `--sandbox`, floor and budget apply. The sealed
+point to with its read tools, anywhere on the box. A run whose transcript names a secret store
+is refused (`common/agy_walk.py`: the list, and what the check sees).
+The same `agy` empty directory, mode, floor and budget apply. The sealed
 bundle stays for a question whose whole subject fits in it.
 
 Exit status: 0 the note is written (its path is the last stdout line), 20 under
@@ -58,7 +57,10 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "common"))
+import agy_budget
 import agy_session
+import agy_transcript
+import agy_walk
 import shellcmd
 from agy_session import MAX_MESSAGE_BYTES, MODEL
 
@@ -192,13 +194,6 @@ def walk_messages(question: str, root: Path) -> tuple[list[str], list[str]]:
         raise Refusal(str(exc)) from None
 
 
-def walk_roots(root: Path) -> list[str]:
-    """Where `walk_settings` looks for secret-named files: the repo and the trees a skill points
-    into."""
-    home = Path.home()
-    return [str(root), *(str(home / d) for d in (".agents", ".claude", "src"))]
-
-
 def default_files(root: Path) -> list[Path]:
     out = shellcmd.git(["ls-files", "-z", "--", "*.md"], cwd=root).stdout
     return [
@@ -278,22 +273,21 @@ def ask(
     sent: list[str],
     sentinels: list[str],
     timeout: int,
-    budget: agy_session.Budget,
-    roots: list[str] | None = None,
+    budget: agy_budget.Budget,
+    walk: bool = False,
 ) -> tuple[dict, list[dict]]:
     """The answer of one `agy` session over `sent`, in an empty directory, once the model is
     shown to have seen all of it and used no tool, and each message's tokens; or Refusal.
-    With `roots` (a walk, the trees `walk_settings` scans for secrets) the model reads with tools anywhere but a secret store, and the
-    transcript must show it did (`common/agy_session.py`)."""
+    With `walk` the model reads with tools, and the transcript must show it named no secret
+    store (`common/agy_walk.py`)."""
     turns = []
-    walk = roots is not None
     try:
-        settings = agy_session.walk_settings(roots) if walk else None
+        settings = agy_walk.walk_settings() if walk else None
         with tempfile.TemporaryDirectory(prefix="fresh-eyes-") as work:
             result = agy_session.run(
                 sent, work, timeout, turns=turns, budget=budget, settings=settings
             )[-1]
-            agy_session.verify(
+            agy_transcript.verify(
                 result,
                 str(result["response"]),
                 sent,
@@ -302,7 +296,7 @@ def ask(
                 walk_cwd=work if walk else None,
             )
     except agy_session.Refused as exc:
-        metered = isinstance(exc, (agy_session.OverBudget, agy_session.Unmetered))
+        metered = isinstance(exc, (agy_budget.OverBudget, agy_budget.Unmetered))
         raise Refusal(
             f"{exc}\nTokens per message of the refused run:\n"
             f"{agy_session.token_table(turns)}",
@@ -335,7 +329,7 @@ def note(
     remaining: float,
     result: dict,
     turns: list[dict],
-    budget: agy_session.Budget,
+    budget: agy_budget.Budget,
     walk: bool = False,
 ) -> str:
     quoted = "\n".join(f"> {line}".rstrip() for line in question.splitlines())
@@ -343,8 +337,8 @@ def note(
     usage = json.dumps(result.get("usage"))
     if walk:
         mode = (
-            "- Mode: walk. The model read with its tools anywhere on the box except\n"
-            "  secret stores; the transcript's calls and command lines name none\n"
+            "- Mode: walk. The model read with its tools anywhere on the box; the\n"
+            "  transcript's calls and command lines name no secret store\n"
             "- Completeness check passed: the sentinel came back, and the transcript holds\n"
             "  the message whole, with no cancelled or compaction step\n"
         )
@@ -434,7 +428,7 @@ def run(args: argparse.Namespace) -> Path:
         f"{len(sent)} message(s), to {MODEL}",
         flush=True,
     )
-    budget = agy_session.Budget(
+    budget = agy_budget.Budget(
         args.budget,
         (round(100 - remaining, 4), resets),
         live_reading,
@@ -445,7 +439,7 @@ def run(args: argparse.Namespace) -> Path:
         sentinels,
         args.timeout_seconds,
         budget,
-        walk_roots(root) if args.walk else None,
+        args.walk,
     )
     names = [name for name, _ in files]
     text = note(

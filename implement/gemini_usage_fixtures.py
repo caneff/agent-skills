@@ -1,7 +1,8 @@
-"""Gemini usage fixtures shared by the tests of the usage gate, the status-line helper, the
-Gemini pass, the audit and fresh-eyes: an `agy -p /usage` bucket and reply, the cache file the
+"""Gemini usage fixtures shared by the tests of the usage reader, the status-line helper and
+fresh-eyes: an `agy -p /usage` bucket and reply, the cache file the
 helper keeps, and `install_agy`, the one installer of the one stub `agy` (`fake_agy.py`).
 Not a suite: `tests/all.sh` discovers only `*_test.py`."""
+# test-only: the Gemini usage suites'
 
 import json
 import sys
@@ -11,7 +12,6 @@ from pathlib import Path
 
 DAY = 86400
 CACHE_REL = Path(".cache") / "agent-skills" / "gemini-usage.json"
-SWITCH_REL = Path(".config") / "agent-skills" / "gemini-reviews-off"
 # What `agy` reports for the reset of a window it has no reading for.
 EPOCH_ZERO = "1970-01-01T00:00:00Z"
 
@@ -80,6 +80,19 @@ def cache(weekly=5, fetched=None, items=None, **kw):
         "fetchedAt": time.time() if fetched is None else fetched,
         "buckets": {b["id"]: b for b in items},
     }
+
+
+def put_cache(home, content):
+    """`content` (a dict, or the file's text) as the cache file under `home`."""
+    path = Path(home) / CACHE_REL
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content if isinstance(content, str) else json.dumps(content))
+    return path
+
+
+def unused_week():
+    """A week nothing has drawn on, as `agy` reports it: a full fraction and a 1970 reset."""
+    return [bucket("gemini-weekly", 0, EPOCH_ZERO), bucket("gemini-5h", 0, EPOCH_ZERO)]
 
 
 def token_path(home):

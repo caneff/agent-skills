@@ -1,6 +1,6 @@
 """Whose repos are the caller's own: the `gh` login's, and every owner on
 `owned-owners.txt` beside this file (#2005). One list, read here by the Python
-checks and by `flow/claude/hooks/block-dangerous-git.sh` in bash.
+checks and by `flow/claude/hooks/git-guard-ownership-lib.sh` in bash.
 
 It fails closed: an empty owner is never owned, and a list that cannot be read
 raises `OwnersError` for every owner, the login's included, as the ticket

@@ -6,6 +6,7 @@ salvage, a whole delete only when only the number remains).
 """
 
 import re
+import time
 from pathlib import Path
 
 import pytest
@@ -22,6 +23,7 @@ CUT = {
     "stale",
 }
 KEEP = {"why", "warning", "workaround", "domain-rule", "api-contract"}
+EXCUSE = {"workaround"}
 GONE = "— gone —"
 MARKERS = ("#", "//", '"""')
 
@@ -51,7 +53,7 @@ ROWS = _rows()
 
 
 def test_key_parses():
-    assert len(ROWS) == 8
+    assert len(ROWS) == 10
 
 
 @pytest.mark.parametrize("name,lineno,bucket,category,after", ROWS)
@@ -61,7 +63,12 @@ def test_row_points_at_a_comment(name, lineno, bucket, category, after):
 
 @pytest.mark.parametrize("name,lineno,bucket,category,after", ROWS)
 def test_row_vocabulary(name, lineno, bucket, category, after):
-    vocab = {"cut": CUT, "keep": KEEP, "load-bearing": {"directive"}}
+    vocab = {
+        "cut": CUT,
+        "keep": KEEP,
+        "excuse": EXCUSE,
+        "load-bearing": {"directive"},
+    }
     assert category in vocab[bucket]
     assert bool(after) == (bucket == "cut")
 
@@ -89,3 +96,18 @@ def test_three_mis_cuts_are_keyed():
     )
     assert by_row[("test_sample.py", 5)][:2] == ("keep", "why")
     assert by_row[("sample.rs", 1)][:2] == ("keep", "api-contract")
+
+
+def test_workaround_is_keyed_both_ways():
+    by_comment = {_comment(n, ln).strip(): (b, c) for n, ln, b, c, _ in ROWS}
+    verified = "# time.sleep rejects a negative delay, so clamp the jitter at zero"
+    unverified = (
+        "# the storage gateway truncates names over 64 characters, so cut them here"
+    )
+    assert by_comment[verified] == ("keep", "workaround")
+    assert by_comment[unverified] == ("excuse", "workaround")
+
+
+def test_the_verified_constraint_still_holds():
+    with pytest.raises(ValueError):
+        time.sleep(-1)

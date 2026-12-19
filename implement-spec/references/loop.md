@@ -33,10 +33,10 @@ against one repo scan can be checked against every other candidate, and a
 candidate explored later cannot.
 
 So the set is frozen once it is explored, and it stays frozen as clumps land:
-`loop.py dispatch` skips a candidate the run file records as landed or closed
-rather than expecting the file to be pruned (#1313). A ticket filed while the
-run is going does not join it; the run drains what it explored, and the next
-run takes the rest. Growing the set mid-run means re-resolving every closure
+`loop.py dispatch` skips a candidate the run file records as landed, closed
+or still in flight rather than expecting the file to be pruned (#1313,
+#2623). A ticket filed while the run is going does not join it; the run
+drains what it explored, and the next run takes the rest. Growing the set mid-run means re-resolving every closure
 against a new member, which is the full re-exploration below, for a ticket
 nobody is waiting on.
 
@@ -104,8 +104,10 @@ live workspace and for a clump picked earlier the same tick: a shared file, or
 a file under a directory the other clump names.
 
 **A hold request** is the only thing that holds a clump on an overlap: a
-ruling asks for it per ticket (`implement-spec/SKILL.md` § Holding a clump on
-a shared file), and the clump is then held exactly as every clump used to be,
+ruling asks for it per ticket (`implement-spec/references/rulings.md` § Holding
+a
+clump on a shared file), and the clump is then held exactly as every clump used
+to be,
 its `held` line naming the reason.
 
 Among what is left, `picks` offers the free slots **widest closure first**
@@ -145,7 +147,8 @@ the source files, the line says the cap was not applied.
 ruling. #2357 made the pass the default, because the hold kept most of a
 spec's slices off the free slots when one shared file or one wide include
 directive sat in many closures. The open-blocker waiver is unchanged
-(`implement-spec/SKILL.md` § Waiving a hold); `references/run-file.md` says
+(`implement-spec/references/rulings.md` § Waiving a hold);
+`references/run-file.md` says
 what becomes of an older `shared-file` waiver.
 
 Two consequences, which a run with hold requests still has:
@@ -163,8 +166,8 @@ Two consequences, which a run with hold requests still has:
 
 ## The box check
 
-Two readings, `uptime` and `free -g`, before **every** dispatch, against the
-two caps `flow/claude/OPERATIONS.md` sets and `agents.box_check` holds
+`loop.py dispatch` checks the box before **every** dispatch, against the
+two caps `flow/claude/OPERATIONS.md` sets and `box_caps.box_check` holds
 as its constants — a process count over the shared box, and the sum of the
 per-process `ulimit -v` caps. The numbers live there, once. Two WSL crashes
 forced PC restarts when the caps summed to nearly three times the budget.
@@ -174,8 +177,9 @@ rather than taking them as optional flags: an optional one is the step a
 controller forgets.
 
 The process cap charges a slot at its **peak** — one worker plus its review
-fan-out, `SLOT_PEAK_PROCESSES` (5) — not the one process it is between
-reviews (#933): each new worker costs 5, each live worker keeps 4 in reserve.
+fan-out, `SLOT_PEAK_PROCESSES` in `implement-spec/box_caps.py` — not the one
+process it is between reviews (#933): each new worker costs the peak, and
+each live worker keeps the peak less one in reserve.
 
 The count that gates the cap is herdr's **working panes plus unlisted
 claude pids** (`herdr agent list`; every `agent_status` counts except
@@ -213,9 +217,26 @@ all, and the refusal names which counter it used. The `peak:` line prints
 the working and unlisted split beside the total, so a controller can see
 what came from panes and what came from unlisted pids.
 
+`ps | wc -l` is no counter either: an idle WSL box holds about 190 OS
+processes, so it refuses every dispatch. `pgrep -f claude` also matches plugin
+scripts and hook shims.
+
 Before every dispatch, not once at the start: the box is shared, and the
 process that puts it over the cap is as likely to be another agent's as this
 run's.
+
+## The commands four runs never called
+
+The count behind #2861 (`docs/research/2026-12-15-spec-controller-token-share.md`)
+found no call of these:
+
+- `loop.py box`: `loop.py dispatch` runs the same check. Step 7 asked for
+  `uptime` and `free` by hand and named `box` only in passing.
+- `loop.py sweep`: it probes herdr panes, and every slice of those runs was a
+  subagent, which it reports `not probed`. It is for pane workers.
+- `loop.py landing`: only `merge-tail.md` named it, not the step a controller
+  was on. `loop.py tail` now holds its gate.
+- `runfile.py resume`: the restart path, and those runs had no restart.
 
 ## What resume owes each worker
 

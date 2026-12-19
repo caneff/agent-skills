@@ -9,7 +9,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 SCRIPT = HERE / "review_ledger.py"
-sys.path.insert(0, str(HERE))
+import ledger_store
 import review_ledger
 
 
@@ -231,7 +231,7 @@ def test_report_join_and_round_split(tmp_path):
         extra=["--mutated-file", "g.py", "--old-sha256", "ef" * 32],
     )
     # review rounds: ticket 7 had worker mutations and 2 rounds; ticket 8 none and 1 round
-    led = review_ledger.read_ledger_raw(ledger)
+    led = ledger_store.read_ledger_raw(ledger)
     for t, rnd in ((7, 1), (7, 2), (8, 1)):
         led.append(
             {
@@ -310,6 +310,21 @@ def test_timeout_red_says_so(tmp_path):
     ledger = tmp_path / "l.jsonl"
     rid = mut(tmp_path, ledger, "a", "red (timeout)", output="working...\n")
     assert "time limit" in rows(ledger)[rid]["failing_test"]["reason"]
+
+
+def test_oom_red_is_red_with_oom_true(tmp_path):
+    ledger = tmp_path / "l.jsonl"
+    rid = mut(tmp_path, ledger, "a", "red (oom)", output="working...\n")
+    row = rows(ledger)[rid]
+    assert (row["outcome"], row.get("oom"), row.get("timeout")) == ("red", True, None)
+    assert "memory cap" in row["failing_test"]["reason"]
+
+
+def test_no_memory_is_unknown(tmp_path):
+    ledger = tmp_path / "l.jsonl"
+    rid = mut(tmp_path, ledger, "a", "unknown (no memory)", output="job-run: refused\n")
+    row = rows(ledger)[rid]
+    assert (row["outcome"], row.get("oom")) == ("unknown", None)
 
 
 def test_tokens_refused_on_a_non_worker_row(tmp_path):

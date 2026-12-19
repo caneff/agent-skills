@@ -1,6 +1,6 @@
 """The pure parts of drain's visual check before a merge (#2087): which
 images pair up, what the judge is asked, and how its answer is read.
-`drain.py` runs the screenshots and the judge and owns every side effect;
+`drain` runs the screenshots and the judge and owns every side effect;
 this file reads and writes only what its callers hand it.
 
 A **pair** is one surface rendered on current main (`base`) and on the PR
@@ -84,7 +84,7 @@ def judge_prompt(pairs, ticket_text, changed):
     return (
         "You are the visual judge for an unattended drain, before it merges a PR that changes what a "
         "user sees. Below, each surface is shown on current main (base) and on the PR merged into "
-        "main (head). Open every image with the Read tool and compare each pair. A difference the "
+        "main (head). Open every image with the Read or read_file tool and compare each pair. A difference the "
         "ticket asks for is a pass. A regression is anything else a user would call broken: a blank "
         "or solid shape where an icon was, a label that cannot be read against its background, a "
         "misplaced or missing control, a control unlike its siblings, text cut off or overlapping. "

@@ -11,11 +11,11 @@ path = "src/lib.rs"
 
 [[bin]]
 name = "implement-dispatch"
-path = "src/bin/implement_dispatch.rs"
+path = "src/bin/implement_dispatch/main.rs"
 
 [[bin]]
 name = "merge-cleanup"
-path = "src/bin/merge_cleanup.rs"
+path = "src/bin/merge_cleanup/main.rs"
 
 [[bin]]
 name = "resolve-controller"
@@ -31,7 +31,7 @@ path = "src/bin/controller_adopt.rs"
 
 [[bin]]
 name = "lane-fake"
-path = "src/bin/lane_fake.rs"
+path = "src/bin/lane_fake/main.rs"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

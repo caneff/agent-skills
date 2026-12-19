@@ -1,0 +1,282 @@
+"""The page's state, computed from a sources snapshot. Pure: no clock, no disk, no gh.
+Everything the page shows is decided here."""
+
+import calendar
+import re
+import time
+
+WINDOW_DAYS = 3
+# Where a URL ends is the page's rule too (`linkifyReason` in page.mjs): keep the two alike.
+URL = re.compile(r"https?://[^\s`)]*[^\s`).,;:!?]")
+PATH = re.compile(r"(?<![\w/])((?:~|/)[\w.@+-]*(?:/[\w.@+-]+)+\.[A-Za-z0-9]{1,5})")
+CMD = re.compile(r"`(! [^`]+)`")
+
+
+def epoch(stamp):
+    return calendar.timegm(time.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ"))
+
+
+def tickets(text):
+    return [int(n) for n in re.findall(r"#(\d+)", text)]
+
+
+def bundle_tickets(body):
+    """The tickets a `bundle started:` body names as its own: drain writes
+    `#N <title>; #N <title>`, so a ticket is the leading `#N` or one after `; `. A `(#N)`
+    inside a title is a mention, not a member. Each once."""
+    own = [int(n) for n in re.findall(r"(?:^|; )#(\d+) ", body)]
+    return list(dict.fromkeys(own))
+
+
+def ended_at(job):
+    """Epoch seconds the drain last did anything: its exit file's `ended=`, else its last line."""
+    stamp = (job["exit"] or {}).get("ended") or (
+        job["progress"][-1][0] if job["progress"] else ""
+    )
+    try:
+        return epoch(stamp)
+    except ValueError:
+        return None
+
+
+def outcomes(progress):
+    """`(started, ended)`: the open bundle's `(tickets, title)` or None, and each
+    `bundle ended:` as `(tickets, outcome text)`."""
+    open_bundle, ended = None, []
+    for _, text in progress:
+        if text.startswith("bundle started:"):
+            body = text[len("bundle started:") :].strip()
+            body = re.split(r"\s{2}(?:pane|host session) ", body)[0]
+            open_bundle = {
+                "tickets": bundle_tickets(body),
+                "title": re.sub(r"^(#\d+ )+", "", body),
+            }
+        elif text.startswith("bundle ended:"):
+            body = text[len("bundle ended:") :].strip()
+            head, _, rest = body.partition("  ")
+            ended.append((tickets(head), rest))
+            open_bundle = None
+    return open_bundle, ended
+
+
+def links(*texts):
+    seen = []
+    for text in texts:
+        for m in PATH.findall(
+            URL.sub("", CMD.sub("", text or ""))
+        ):  # a command's own paths and a URL's own path are not files to read
+            if m not in seen:
+                seen.append(m)
+    return seen
+
+
+def lines_of(reason):
+    """The merge, deploy and cleanup lines a hand-over reason carries as `! ...` commands."""
+    out = {"merge": None, "deploy": None, "cleanup": None}
+    for cmd in CMD.findall(reason or ""):
+        if "gh pr merge" in cmd:
+            out["merge"] = cmd
+        elif "selector_check.py deploy" in cmd:
+            out["deploy"] = cmd
+        elif "merge-cleanup" in cmd:
+            out["cleanup"] = cmd
+    return out
+
+
+STEPS = (
+    "choose",
+    "build",
+    "PR checks",
+    "seam",
+    "live gate",
+    "merge",
+    "deploy",
+    "cleanup",
+)
+QUIET_SECONDS = 30 * 60
+STEP_LINE = re.compile(
+    r"^(step|worker): (" + "|".join(STEPS) + r"|working|idle|blocked|PR up)\b"
+    r"(?: (\S+))?(?:  until (\S+) \((.+)\))?\s*$"
+)
+WAITS = {
+    "choose": "the chooser to pick a bundle",
+    "build": "the worker to build",
+    "PR checks": "the PR's checks",
+    "seam": "the seam run",
+    "live gate": "the live gate",
+    "merge": "the merge",
+    "deploy": "the deploy",
+    "cleanup": "the cleanup",
+}
+WORKER_WAITS = {
+    "working": "the worker, which is working",
+    "idle": "the worker, which is idle",
+    "blocked": "the worker, which is blocked",
+    "PR up": "the worker's PR, which is up",
+}
+
+
+def local_time(stamp):
+    return time.strftime("%H:%M", time.localtime(epoch(stamp)))
+
+
+def progress_wait(progress, now):
+    """Where a running drain is and what it waits for, from its `step:` and `worker:` lines
+    (drain/CONTRACT.md § Progress lines): `{step, sentence, until, stalled}` or None before
+    its first step line. Stalled: the deadline it stated has passed, or no line for 30 minutes."""
+    step, latest = None, None
+    for _, text in progress:
+        m = STEP_LINE.match(text)
+        if not m:
+            continue
+        kind, name = m.group(1), m.group(2)
+        if kind == "step":
+            step, latest = name, m
+        elif step is not None:
+            latest = m
+    if step is None:
+        return None
+    name = latest.group(2)
+    what = WAITS[name] if latest.group(1) == "step" else WORKER_WAITS[name]
+    until, limit = latest.group(4), latest.group(5)
+    sentence = f"Waiting on {what}"
+    sentence += (
+        f" until {local_time(until)} ({limit})." if until else ", with no deadline."
+    )
+    last = epoch(progress[-1][0])
+    overdue = until is not None and epoch(until) < now
+    quiet = now - last >= QUIET_SECONDS
+    stalled = overdue or quiet
+    if stalled:
+        sentence += " Overdue." if overdue else " Nothing written for 30 minutes."
+    return {"step": step, "sentence": sentence, "until": until, "stalled": stalled}
+
+
+def failed(job):
+    info = job["exit"] or {}
+    if job["status"] == "killed" or info.get("cause") == "killed":
+        return True
+    if info and info.get("rc") not in (None, "0"):
+        return True
+    return any(t.startswith(("stopped:", "drain.py:")) for _, t in job["progress"])
+
+
+def drain_view(job, now):
+    """One drain's row fragment and its Needs-you cards. A drain with no exit file whose
+    `job-run --status` could not be read is `unknown`, never finished: it may be running,
+    so it keeps its bundle and wait and Drain all leaves it alone."""
+    progress = job["progress"]
+    open_bundle, ended = outcomes(progress)
+    stamp = ended_at(job)
+    age_days = None if stamp is None else int((now - stamp) // 86400)
+    maybe_live = job["status"] in ("alive", "unknown")
+    recent = maybe_live or (age_days is not None and age_days < WINDOW_DAYS)
+    done = [n for t, o in ended if o.startswith("merged") for n in t]
+    cards = []
+    if recent:
+        for t, o in ended:
+            if o.startswith("handed to Chris"):
+                reason = o.split(":", 1)[1].strip()
+                cards.append(card(job, "handed", t, reason))
+        if failed(job):
+            reason = next(
+                (
+                    x
+                    for _, x in reversed(progress)
+                    if x.startswith(("stopped:", "drain.py:"))
+                ),
+                f"the run ended {(job['exit'] or {}).get('cause') or job['status']}",
+            )
+            cards.append(card(job, "failed", [], reason, progress))
+    if job["status"] == "alive":
+        state, label = "running", "running"
+    elif job["status"] == "unknown":
+        state, label = "unknown", "status unreadable (job-run did not answer)"
+    elif not recent:
+        state, label = "idle", f"last ran {age_days} days ago"
+    elif failed(job):
+        state, label = "failed", "failed"
+    else:
+        state, label = "finished", "finished"
+    view = {
+        "job": job["name"],
+        "state": state,
+        "label": label,
+        "bundle": open_bundle if maybe_live else None,
+        "done": done if recent else [],
+        "last_ran_days": age_days,
+        "wait": progress_wait(progress, now) if maybe_live else None,
+    }
+    return view, cards
+
+
+def card(job, kind, ticket_list, reason, progress=()):
+    found = lines_of(reason)
+    if (
+        kind == "failed"
+    ):  # a failed drain carries the lines of any bundle it handed over
+        for _, text in progress:
+            for k, v in lines_of(text).items():
+                found[k] = found[k] or v
+    return {
+        "kind": kind,
+        "job": job["name"],
+        "repo": job["repo"],
+        "tickets": ticket_list,
+        "reason": reason,
+        **found,
+        "links": links(
+            reason, *(t for _, t in progress if kind == "failed" and "log kept at" in t)
+        ),
+    }
+
+
+def drain_all_plan(rows):
+    """The paths Drain all starts, most ready first (ties keep the table's order): repos
+    with an unblocked ready ticket and no drain that is or may be live. An unread count is
+    not ready."""
+    eligible = [
+        r
+        for r in rows
+        if (r["ready"] or 0) > 0
+        and (r["drain"] or {}).get("state") not in ("running", "unknown")
+    ]
+    return [r["path"] for r in sorted(eligible, key=lambda r: -r["ready"])]
+
+
+def build(repos, jobs, counts, now, queue=()):
+    """`{rows, needs_you}`. A row per repo of `repos` (`[(name, path)]`), then one per drain
+    whose repo is not listed. `counts` maps a repo path to its counts or None; `queue` is the
+    repo paths Drain all left waiting for memory, and a row's `queued` is its place in it
+    (1 first) or None."""
+    by_repo = {}
+    for job in jobs:  # the newest run per repo wins
+        old = by_repo.get(job["repo"])
+        if old is None or (ended_at(job) or 0) >= (ended_at(old) or 0):
+            by_repo[job["repo"]] = job
+    listed = {path for _, path in repos}
+    entries = [(n, p, True) for n, p in repos] + [
+        (p.rstrip("/").rsplit("/", 1)[-1] or p, p, False)
+        for p in by_repo
+        if p not in listed
+    ]
+    queue = list(queue)
+    rows, cards = [], []
+    for name, path, active in entries:
+        job = by_repo.get(path)
+        view, job_cards = drain_view(job, now) if job else (None, [])
+        c = counts.get(path)
+        rows.append(
+            {
+                "name": name,
+                "path": path,
+                "listed": active,
+                "ready": c["ready"] if c else None,
+                "human": c["human"] if c else None,
+                "triage": c["triage"] if c else None,
+                "drain": view,
+                "queued": queue.index(path) + 1 if path in queue else None,
+            }
+        )
+        cards += [{**x, "repo_name": name} for x in job_cards]
+    return {"rows": rows, "needs_you": cards}

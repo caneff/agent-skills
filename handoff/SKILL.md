@@ -7,6 +7,8 @@ disable-model-invocation: true
 
 Write a self-contained handoff summary of the current conversation so a fresh agent can continue with only this summary — no dependency on the current session.
 
+Where `/handoff` sits among the moves between phases: `~/.agents/skills/which-skill/references/phase-boundaries.md` § Order of moves.
+
 All modes share these rules:
 
 - **Standalone.** Reference specs, plans, ADRs, issues, commits, and diffs by path or URL — do not duplicate them, and do not lean on context only this session holds.
@@ -17,6 +19,13 @@ All modes share these rules:
 ## Write the file (every mode)
 
 Write the summary to `~/.cache/handoff/handoff-<slug>.md` with the file-write tool (it creates the directory), where `<slug>` is a short kebab-case name for the work. Keep the word `handoff` in the filename so `/pickup` finds it. Why not `/tmp`: a WSL restart wipes it (`~/.agents/skills/flow/claude/OPERATIONS.md`, the scratch convention).
+
+Open the file with these two lines, before anything else. Take the date and time from `date '+%Y-%m-%d %H:%M %Z'`, run now, never from memory:
+
+```
+Written: <date and time>
+Every claim below about branches, PRs and issues was true at that moment and may have changed since: check its live state (`git`, `gh`) before you act on it.
+```
 
 Below, `<handoff>` is that file's absolute path, `~` expanded.
 

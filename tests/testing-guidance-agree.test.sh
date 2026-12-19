@@ -20,7 +20,7 @@ org=$(flat python-testing-patterns/references/test-organization.md) || exit 1
 best=$(flat python-testing-patterns/references/best-practices.md) || exit 1
 patch=$(flat python-testing-patterns/references/monkeypatch.md) || exit 1
 mock=$(flat python-testing-patterns/references/mocking.md) || exit 1
-review=$(flat multi-axis-code-review/SKILL.md) || exit 1
+review=$(flat multi-axis-code-review/references/witness.md) || exit 1
 research=$(flat research/SKILL.md) || exit 1
 notes=$(flat flow/claude/rules/research-notes.md) || exit 1
 way=$(flat wayfinder/SKILL.md) || exit 1
@@ -48,7 +48,10 @@ extra=$(grep -o 'monkeypatch\.setattr([^)]*' "$root/python-testing-patterns/refe
   grep -Ev 'setattr\((config, "(debug|timeout)"|module, "MAX_RETRIES")')
 [ -z "$extra" ] || { echo "FAIL: #18 setattr target is not a value: $extra"; fail=1; }
 
-lacks "$review" 'backgrounded in its own shell' '#19'
+for f in SKILL.md references/{capture,sidecar,witness,standards-baseline}.md; do
+  text=$(flat "multi-axis-code-review/$f") || exit 1
+  lacks "$text" 'backgrounded in its own shell' "#19 $f"
+done
 has "$review" 'with `&` and `wait` inside one foreground Bash call, never `run_in_background`' '#19'
 
 has "$research" 'If you are already a subagent or teammate, you are that background agent' '#20'

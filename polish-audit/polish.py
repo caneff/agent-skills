@@ -3,9 +3,15 @@ paths a fork-owned repo limits them to, the findings check and the designer
 lens's report.
 
     polish.py lenses <repo-name>
+    polish.py siblings <repo-name> <repo-root>
     polish.py fork-paths <repo-root>
     polish.py check <findings.jsonl> [--root <repo-root>]
     polish.py render <findings.jsonl> [--notes <text file>]
+
+`siblings` prints the tracked files of `<repo-root>` that `<repo-name>`'s
+sibling entry includes and does not exclude, one per line. It exits 1 on a repo
+with no entry or an include that matches no file, and 2 where git cannot list
+the root. The entries are in `sibling_lists.py`.
 
 `check` exits 1 and prints one line per problem; `--root <fork>` (penpa-edit)
 also limits the read-only lenses' findings to the paths git gives
@@ -33,6 +39,7 @@ from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "all-audits/harness"))
 import pagelib
+from sibling_lists import SIBLINGS, print_siblings
 
 READ_ONLY_LENSES = ("users-read", "siblings", "tooling", "docs")
 DRIVEN = "driven"
@@ -59,74 +66,6 @@ SHORT_FIELDS = ("short_problem", "short_fix")
 SHORT_WORD_CAP = 12
 _EVIDENCE = re.compile(r".+:\d+$")
 
-# The siblings lens compares units of one repo; this is the one home of which
-# units. A repo with no entry has the lens skipped. `read` names what was read
-# to decide each set, so a later reader can tell a read set from a guessed one.
-SIBLINGS = {
-    "sudokupad-scripts": {
-        "what": "the userscripts",
-        "read": "#1968's 2026-11-21 polish run, which profiled the repo's userscripts as siblings",
-        "include": ["*.user.js"],
-        "exclude": [],
-    },
-    "penpa-edit": {
-        "what": "the solve-UI modules and the CI issue-filing scripts, both fork-owned",
-        "read": "#1968's 2026-11-23 read of penpa-edit's .gitattributes merge=ours paths and the four .github/scripts filers",
-        "include": [
-            "docs/ui/**",
-            "docs/js/*.js",
-            ".github/scripts/file-issue-once.sh",
-            ".github/scripts/file-upstream-triage.sh",
-            ".github/scripts/nightly-seam-issue.sh",
-            ".github/scripts/ui-corpus-issue.sh",
-        ],
-        # Upstream grid-type classes: restructuring them fights every upstream merge.
-        "exclude": ["docs/js/class_*.js"],
-    },
-    "twitch-rules-scroller": {
-        "what": "the shipped userscripts and the OBS browser-source pages",
-        "read": (
-            "2026-11-30: git ls-files; both *.user.js headers and bodies "
-            "(sudokupad-sync 3697 lines, khinsider-media 79); the four *.stub.user.js "
-            "wrappers; caption-page.mjs and chat-page.mjs, which both open "
-            "reconnecting-stream.mjs; the head of output.html; AGENTS.md "
-            "(the userscript deploy rule)"
-        ),
-        # The stubs are siblings of each other (one header shape each); the
-        # page modules are siblings of the html they drive.
-        "include": [
-            "*.user.js",
-            "caption.html",
-            "chat.html",
-            "control.html",
-            "index.html",
-            "output.html",
-            "caption-page.mjs",
-            "chat-page.mjs",
-        ],
-        "exclude": ["*.e2e.stub.user.js"],
-    },
-    "sudokumaker-custom-constraints": {
-        "what": "the examples: one directory each under examples/, all held to one layout",
-        "read": (
-            "2026-11-30: git ls-files examples/ (13 example dirs plus _shared); "
-            "docs/example-layout.md (required files and the example.toml manifest "
-            "that check_layout.py reads); the file lists of house-gac and "
-            "numbered-rooms; AGENTS.md"
-        ),
-        # _shared is the shared-code folder the lens reads for its shape, not a
-        # sibling; .golden holds frozen floors and PUZZLE_LINK*/gen_* hold
-        # generated boards, none of which is hand-written to compare.
-        "include": ["examples/*/*"],
-        "exclude": [
-            "examples/_shared/**",
-            "examples/*/.golden/**",
-            "examples/*/PUZZLE_LINK*",
-            "examples/*/gen_*.json",
-        ],
-    },
-}
-
 
 def lens_plan(repo):
     """[(lens, skip reason or None)] for the four read-only lenses on `repo`,
@@ -134,7 +73,7 @@ def lens_plan(repo):
     skip = (
         None
         if repo in SIBLINGS
-        else f"no sibling list for {repo} in polish-audit/polish.py"
+        else f"no sibling list for {repo} in polish-audit/sibling_lists.py"
     )
     return [(lens, skip if lens == "siblings" else None) for lens in READ_ONLY_LENSES]
 
@@ -471,6 +410,8 @@ def main(argv):
         for lens, skip in lens_plan(argv[2]):
             print(f"{lens}: {'skipped: ' + skip if skip else 'run'}")
         return 0
+    if len(argv) == 4 and argv[1] == "siblings":
+        return print_siblings(argv[2], argv[3])
     if len(argv) == 3 and argv[1] == "fork-paths":
         with (Path(argv[2]) / ".gitattributes").open(encoding="utf-8") as f:
             print("\n".join(fork_owned_patterns(f.read())))

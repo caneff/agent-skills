@@ -212,3 +212,13 @@ def hub_landing(landed_files, hub_files):
     `references/loop.md`.
     """
     return bool(set(landed_files) & set(hub_files))
+
+
+def re_explore(landed, candidates):
+    """The line a landing that touched a hub asks for, else None."""
+    hub_files = hubs(candidates)
+    if not hub_landing(landed, hub_files):
+        return None
+    return "re-explore: this landing touched " + ", ".join(
+        sorted(set(landed) & hub_files)
+    )

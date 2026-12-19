@@ -3,13 +3,11 @@
 import json
 import stat
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
 import shell_audit
 
 FIXTURE = HERE / "fixtures" / "sample.sh"
@@ -156,7 +154,7 @@ def test_cli_exits_nonzero_when_the_tool_is_missing(tmp_path, monkeypatch, capsy
 
 def test_the_whole_pass_over_the_fixture_matches_the_answer_key(tmp_path, monkeypatch):
     """`audit`, the CLI's pass: file discovery, the real pinned shellcheck,
-    the scan and the sort together give the key's five rows (answer-key.md
+    the scan and the sort together give the key's five rows (fixtures/answer-key.md
     § Shell)."""
     monkeypatch.delenv("ERROR_HANDLING_SHELLCHECK", raising=False)
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)

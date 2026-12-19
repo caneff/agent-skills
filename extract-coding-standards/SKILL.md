@@ -149,7 +149,22 @@ If the target file already exists, **merge, don't clobber**: keep every existing
 rule, add only the approved ones. A rule the user ruled on as drift is edited or
 removed only as they said; drift they did not rule on stays as written.
 
-### 5. Report
+### 5. Sweep the code that breaks each new rule
 
-Hand the user the rules written and the file they went into, and the proposals
-and candidates left unwritten.
+Whoever writes new code copies the code already there, often without having read
+the standards file, so a violation left in place gets imitated and then flagged
+in review. For every rule step 4 added or edited, search the whole codebase, not
+only the history range of step 1, and list each site that breaks it. Then either
+fix every listed site in the same change as the rule, or, when the sweep is too
+large to review alongside it, file one ticket with `/file-ticket` that covers
+all the rules, then post the full site list as a comment on it, since the
+ticket body is capped at a few sentences.
+
+Done when every rule written has its list of breaking sites (or "none found",
+with the search that found none), and each listed site is fixed or in that
+ticket's comment.
+
+### 6. Report
+
+Hand the user the rules written and the file they went into, the sites fixed or
+the sweep ticket, and the proposals and candidates left unwritten.

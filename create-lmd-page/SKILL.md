@@ -24,6 +24,9 @@ about the LMD forms and the driver's contract:
 This is the one statement of the failure rule; the steps below say what counts as a
 failure, never how to report it.
 
+To change the HTML of a puzzle already on LMD, read `reference/edit-live-page.md` and
+follow it in place of Inputs and Output.
+
 ## Inputs
 
 Collect from the user **one at a time**, each in its own message, waiting for the reply
@@ -61,9 +64,12 @@ After the link, run:
 ~/.agents/skills/create-lmd-page/extract_puzzle.py "<sudokupad-url-or-id>"
 ```
 
-(needs `uv`, shebang pulls `lzstring`). It prints JSON `{title, author, rules, solution,
-layout}` pulled from the puzzle's `metadata`. `rules` is the ruleset — one named rule per
-paragraph, `\n\n`-separated. `solution` is the puzzle's embedded solution (digits,
+(needs `uv`, shebang pulls `lzstring`). It prints JSON `{title, author, rules, dropped_rules,
+solution, layout}` pulled from the puzzle's `metadata`. `rules` is the ruleset — one named rule per
+paragraph, `\n\n`-separated — without any paragraph about solution checking (the puzzle
+telling solvers the grid checks their answer): those stay off the LMD page, and
+`dropped_rules` lists what was left out. Tell Chris what it dropped when it is not
+empty. `solution` is the puzzle's embedded solution (digits,
 row-major), or `null` when it carries none. `layout` (`"two"`/`"one"`) picks the template
 column count — see the Template section.
 
@@ -104,8 +110,19 @@ Send `""` unless Chris names a tag; never suggest one.
 Work in `~/lmd-pages/work/<slug>/`; `<slug>` comes from the puzzle/rule name, e.g.
 `scell-squish`. Create the directory. Then, in order:
 
-1. **Fill the template** (§ Template, formatting rules below) with `{{IMAGE_ID}}` left as
-   the literal text `{{IMAGE_ID}}`, and write it to `~/lmd-pages/work/<slug>/page.html`.
+1. **Shorten any Penpa+ link, then fill the template.** A Penpa+ link the page will carry
+   goes on it as a TinyURL, never long in an `href`: LMD saves a long one as an empty
+   `href`, and the driver refuses it. Run steps 3 and 4 below (stream gate, stream
+   browser), then once per link, the link in single quotes:
+
+   ```
+   node.exe "$(wslpath -w ~/.agents/skills/create-lmd-page/tinyurl.mjs)" --endpoint http://127.0.0.1:9334 --url '<penpa-url>'
+   ```
+
+   It prints the short link only once that link's `Location` header is the Penpa+ URL
+   exactly; a non-zero exit is a failure. Then fill the template (§ Template, formatting
+   rules below) with `{{IMAGE_ID}}` left as the literal text `{{IMAGE_ID}}`, and write it
+   to `~/lmd-pages/work/<slug>/page.html`.
 2. **Render the board image** that fits inside 800×800. The `<img:ID>` display width stays
    420 (two-column) or 600 (one-column), whatever the file's size:
 
@@ -217,23 +234,11 @@ Formatting rules:
 - Rule text is deliverable prose — write it normally, never compress it.
 - The SudokuPad link goes in **both** the image anchor and the caption anchor, **verbatim as the user gave it** — keep any `?setting-...` query (e.g. `?setting-nogrid=true`), it changes how the puzzle loads. Only the extractor strips the query, and that's just for its API fetch, not the page links.
 
-The template is styled to blend into the Logic Masters Deutschland site (logic-masters.de), whose CSS the page inherits:
-
-- No `font-family` — the site sets `sans-serif` at 90% on the page; inheriting matches the surrounding text.
-- Background `#eef` and border `#ddf` match LMD's sidebar boxes and image borders; `border-radius: 5px` matches LMD's `.box`.
-- Use `%`/`px` units like the site does, not `rem` (site font-size is 90%, so rem values don't line up).
-- `.rp_html IMG` already gets `max-width: 100%` from site CSS.
-- The whole post sits in a thin frame: `background: #fafaff; border: 1px solid #ddf; border-radius: 8px; padding: 26px 30px` on the `<section>` (both layouts). Same `#ddf`/`5px`-family hairline as the Rules card; the `#fafaff` fill is a barely-there lavender tint, deliberately lighter than the `#eef` card so the card still reads as the darker inner panel. Frame widths: 820px two-column, 840px one-column (a wide single column filled by a large centered image up top and a wide rules card below — see the gutter gotcha above for why the card can be wide).
-
 **LMD embeds pasted HTML verbatim — there is no sanitizer.** Verified by extracting a live puzzle's source (search the page source for `HTML-Code des Raetsels: Anfang`; the raw HTML follows). Divs, inline styles, `<hr>`, headings all pass through untouched. If the rendered page loses tags or text, the paste was corrupted (see Output section) — do not redesign the HTML around it. LMD's own docs recommend `<div style="clear:both;text-align:center">` as the image wrapper.
 
 The image is referenced with LMD's custom syntax `<img:XXXXXX>` where XXXXXX is the uploaded file's id, which the driver fills in for `{{IMAGE_ID}}` — beware stray spaces inside it. Extra attributes are passed through to the rendered `<img>` tag: `width="420"` (two-column) / `width="600"` (one-column) sets the display size; `max-width: 100%` keeps it from overflowing (it shrinks to full width when the columns stack on mobile).
 
-Layout — pick by the `layout` field (see the two variants under Template):
-- **Two-column** (`"two"`, shorter rulesets): a centered italic epigraph on top, then a flex row — image left (`flex: 3`), Rules card right (`flex: 2 1 280px`, `#eef`/`#ddf` with a `#ddf` header bar). The ~3:2 split keeps short rules beside the image.
-- **One-column** (`"one"`, long rulesets): epigraph, then a large centered image, then a wide full-width Rules card below — so a verbose ruleset runs across the page instead of towering as a tall side column.
-
-`flex-wrap` stacks the columns vertically on narrow screens. **Flexbox on LMD is unverified — check a real preview; if it doesn't hold, the wrap makes it degrade to stacked blocks anyway.**
+Layout: pick the template variant by the `layout` field (`reference/template.md`, which also says how the template is styled).
 
 ## Archive
 
@@ -250,43 +255,6 @@ uv run --project ~/src/sudokupad-art ~/src/sudokupad-art/lmd_archive.py archive 
 That archives the puzzle and its LMD page and names the folder by the id. A non-zero exit,
 or any `FAILED` line on stderr, is a failure. The puzzle is already posted, so a failed
 archive does not undo it: say that too.
-
-## Edit a live page
-
-Change the HTML of a puzzle that is already on LMD (#1720), where Chris once pasted it
-into LMD's edit form by hand. Inputs: the LMD puzzle id, the new page HTML (a file, with
-the image id already in it, no `{{IMAGE_ID}}`, not empty), the page's slug and SudokuPad
-link as the archive wants them, and optionally a values file holding only the keys that
-change (the driver's header lists the keys and their rules).
-The failure rule above applies: a failing step stops the run, and a driver failure after
-"Change" was clicked means the page may have changed, so say so.
-
-1. Run the stream gate and the stream browser endpoint check, as Output steps 3 and 4.
-2. Run the driver in edit mode through Windows `node.exe`; it opens
-   `Raetselportal/Eigene/einstellen.php?id=<id>`, replaces the English page HTML, clicks
-   "Change", and checks LMD's "The puzzle has been changed." notice for that id:
-
-   ```
-   mkdir -p ~/lmd-pages/work/<slug>/edit && cd ~/lmd-pages/work/<slug>/edit && node.exe "$(wslpath -w ~/.agents/skills/create-lmd-page/lmd_driver.mjs)" --endpoint http://127.0.0.1:9334 --edit <id> --template "$(wslpath -w page.html)" > edit.json
-   ```
-
-   Work in the `edit/` subfolder, so a create run's `page.html` (still holding
-   `{{IMAGE_ID}}`) and `values.json` (holding `slug` and `sudoku`) are never reused: the
-   driver refuses both in edit mode. Write the edited page as `edit/page.html`. Add
-   `--values "$(wslpath -w edit-values.json)"` when fields change too. An active puzzle's edit needs a revision
-   comment, which LMD shows solvers: put `"comment": "<what changed>"` in `edit-values.json`, or LMD saves
-   nothing and the driver fails with LMD's "Please provide a comment" (#1890). When the board changes, render the new image as
-   Output step 2 does (into `edit/board.png`), put `{{IMAGE_ID}}` in `edit/page.html` where the old id
-   was, add `"slug": "<slug>"` to `edit-values.json`, and add `--png "$(wslpath -w board.png)"`: the
-   driver uploads it under that slug and fills the placeholder (#1847). After a failure past the upload,
-   rerun with `--image-id <id>` in place of `--png`, as Output step 6's retry does, never a second upload. It leaves every other
-   field, the activation choice and its date fields included, as the form served it, and
-   it never clicks "Aktivieren": activation is Chris's alone. A non-zero exit is a failure.
-3. Re-archive with § Archive's command, the same `<slug>` and `<sudokupad-link>` and
-   `--lmd <id>` set to this puzzle's id; the archive's folder is named by that id, and
-   re-archiving replaces it. Like § Archive, it reads the page logged out, so it runs only
-   for a puzzle that is active: when Chris has not activated it yet, say the archive waits
-   for his "Aktivieren" and stop there. A failed archive does not undo the edit: say that too.
 
 ## Template
 

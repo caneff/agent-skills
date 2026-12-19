@@ -12,10 +12,13 @@ fixture, never read back from the module:
      #1266, #1267). The ledger already holds one row of the retired pass, so
      the harvest refuses it by name until `migrate` has archived it (#2244).
   2. `append` writes the forward rows a review step writes when it ends: a spec
-     axis (702), a verification pass (701), a Gemini pass with its usage change
-     (701), a Gemini pass skipped at the limit (702), the weekly Gemini audit, and
-     every mutation type (#1268, #1269, #1270). An `append` whose cost source is missing exits non-zero and
-     leaves the ledger as it was.
+     axis (702), a verification pass (701) and every mutation type (#1268,
+     #1269, #1270). Beside them the ledger holds the Gemini rows `append` wrote
+     before the pass was retired (#2582), copied from
+     `fixtures/review_ledger_e2e_gemini_rows.jsonl`: a pass with its usage
+     change (701), a pass skipped at the limit (702) and the weekly audit. An
+     `append` whose cost source is missing exits non-zero and leaves the ledger
+     as it was.
   3. `harvest` over the finished cache and every `append` a second time leave the
      same rows: a run is keyed, so it cannot count twice.
   4. `report` prints the per-type table: weighted value, the 1/k overlap split,
@@ -30,8 +33,7 @@ follows a skill's prose, whether a present `SKILL.md` instruction is also
 unambiguous, and the harness behaviours around them (a hook denying a step, a
 worker spinning on no-op tool calls, a pane closing before a question is answered,
 #925). So a green run here does not show that a diff-reviewer axis or the
-verification pass actually ends by running `append`, that a controller writes one
-`gemini-gate` row per pass at merge, or that a worker and the correctness
+verification pass actually ends by running `append`, or that a worker and the correctness
 reviewer record their mutations: only that every command those steps name does
 what the step relies on. The rest is the closing ticket's
 three opens of the real thing, read off `~/.cache/agent-reviews/ledger.jsonl`.
@@ -44,14 +46,18 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-RESEARCH = ROOT / "docs" / "research"
-sys.path.insert(0, str(RESEARCH))
-from review_ledger_support import (
-    OUT_TWO,
+LEDGER_DIR = ROOT / "multi-axis-code-review"
+# Rows `append --type gemini-gate|gemini-audit` wrote before #2582 retired the pass; the ledger
+# still reads them. `<TMP>` stands where the run's temp dir was.
+GEMINI_HISTORY = (
+    Path(__file__).resolve().parent / "fixtures" / "review_ledger_e2e_gemini_rows.jsonl"
+)
+sys.path.insert(0, str(LEDGER_DIR))
+from review_ledger_gemini_support import OUT_TWO, put
+from review_ledger_support import Env
+from review_ledger_transcript_support import (
     SKILLS_PROJ,
-    Env,
     finding,
-    put,
     transcript,
     usage,
     write_jsonl,
@@ -236,22 +242,6 @@ class LedgerEndToEnd(Env):
         body = json.loads(rec.read_text())
         body.update(usage_before=f"10 {WINDOW}", usage_after=f"12.5 {WINDOW}")
         rec.write_text(json.dumps(body) + "\n")
-        # The weekly audit's record: one finding, 90 s, usage 20 -> 23.
-        audit = self.tmp / "gemini-audit-1.json"
-        audit.write_text(
-            json.dumps(
-                {
-                    "prs": [703, 704],
-                    "range": "aaa..bbb",
-                    "status": 0,
-                    "started": "2026-10-01T09:00:00-04:00",
-                    "completed": "2026-10-01T09:01:30-04:00",
-                    "usage_before": f"20 {WINDOW}",
-                    "usage_after": f"23 {WINDOW}",
-                }
-            )
-        )
-        audit.with_suffix(".out").write_text("Findings:\n- [low] Stale flag (i.py:3)\n")
         (self.tmp / "status").mkdir()
         for mid, text in (
             ("m1", "red\n"),
@@ -262,31 +252,15 @@ class LedgerEndToEnd(Env):
         ):
             (self.tmp / "status" / mid).write_text(text)
 
+    def seed_gemini_history(self):
+        with self.ledger.open("a") as fh:
+            fh.write(GEMINI_HISTORY.read_text())
+
     def append_forward_rows(self):
         st = self.tmp / "status"
         return [
             self.append("--ticket", 702, "--type", "spec"),
             self.append("--ticket", 701, "--type", "verification"),
-            self.append("--ticket", 701, "--type", "gemini-gate"),
-            self.append(
-                "--ticket",
-                702,
-                "--type",
-                "gemini-gate",
-                "--skip-reason",
-                "usage capped until 2026-10-03",
-            ),
-            self.run(
-                "append",
-                "--repo",
-                "skills",
-                "--ledger",
-                self.ledger,
-                "--type",
-                "gemini-audit",
-                "--record",
-                self.tmp / "gemini-audit-1.json",
-            ),
             self.append(
                 "--ticket",
                 701,
@@ -366,6 +340,7 @@ def test_backfill_then_forward_rows_then_report(e2e):
     ):
         refused = e2e.run(*args, "--ledger", e2e.ledger)
         assert refused.returncode != 0, args
+        assert refused.stderr.startswith("review_ledger: "), refused.stderr
         assert f"unknown row type '{RETIRED}-gate'" in refused.stderr, args
         assert e2e.ledger.read_bytes() == old
     e2e.ok("migrate", "--ledger", e2e.ledger)
@@ -418,7 +393,9 @@ def test_backfill_then_forward_rows_then_report(e2e):
     before = e2e.ledger.read_text()
     missing = e2e.append("--ticket", 799, "--type", "spec")
     assert missing.returncode != 0
+    assert missing.stderr.startswith("review_ledger append: "), missing.stderr
     assert e2e.ledger.read_text() == before, "a refused append must write nothing"
+    e2e.seed_gemini_history()
     for r in e2e.append_forward_rows():
         assert r.returncode == 0, r.stderr
     rows = e2e.rows()

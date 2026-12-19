@@ -66,7 +66,7 @@ in `helpers/` (versioned here):
   never calls `agy` and starts no process, since `agy` with no login opens a
   Google sign-in page. The cache is written by `implement/gemini-usage-gate.py`
   (`--refresh`, run every 15 minutes by
-  `flow/systemd/gemini-usage-refresh.timer`, or a gate run). With no reading
+  `flow/systemd/gemini-usage-refresh.timer`). With no reading
   under 30 minutes old the cell is `Gem ?` (`?` in `agy`), or `Gem login`
   (`login` in `agy`) when the token file holds no refresh token and no refresh
   can work.
@@ -75,6 +75,11 @@ Each Claude render also writes the session JSON's `rate_limits` block to
 `~/.cache/agent-skills/claude-usage.json` (`helpers/claude-usage.py`, #1436),
 which `multi-axis-code-review/claude-usage-gate.py` reads before the review axes
 spawn. An absent or malformed block never replaces a good reading.
+
+The same render hands the session JSON to
+`~/src/research-queue/scripts/publish-usage.sh` when that checkout exists
+(#2429). It publishes the usage snapshot, at most hourly, that
+`all-audits/scheduled.py` and the research-queue cloud drainer gate on.
 
 Git branch/changes, model names (`O 4.8 (M)` in Claude; variant + effort such
 as `Neon (H)` or `Carbon (M)` in `agy`), and context tokens

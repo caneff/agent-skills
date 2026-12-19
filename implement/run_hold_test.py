@@ -19,7 +19,7 @@ sys.path.insert(0, str(HERE.parent / "common"))
 
 import run_hold
 import shellcmd
-import tracker
+import tracker_memory
 
 REPO = "me/skills"
 
@@ -58,7 +58,7 @@ def own_spec(n):
 
 
 def reason(files=("drain/drain.py",), base="main", repo=REPO, prs=(), **kw):
-    t = tracker.MemoryTracker(
+    t = tracker_memory.MemoryTracker(
         repo=repo,
         prs=prs,
         pr_views={7: {"baseRefName": base}},
@@ -96,7 +96,7 @@ def test_a_live_spec_run_holds_each_machinery_path(box, path):
 
 def test_a_rename_out_of_a_machinery_directory_is_held(box):
     box.agents = [agent("repo-spec-9")]
-    t = tracker.MemoryTracker(
+    t = tracker_memory.MemoryTracker(
         repo=REPO,
         pr_views={7: {"baseRefName": "main"}},
         pr_files={7: [{"filename": "common/x.py", "previous_filename": "drain/x.py"}]},
@@ -207,7 +207,7 @@ def test_an_unreadable_answer_holds_the_merge(box, broken):
         box.runs.mkdir()
         (box.runs / "r1.json.lock").touch()
         (box.runs / "r1.json").write_text("{")
-    t = tracker.MemoryTracker(
+    t = tracker_memory.MemoryTracker(
         repo=REPO,
         pr_views={7: {"baseRefName": "main"}},
         pr_files={7: [{"filename": "drain/x.py"}]},

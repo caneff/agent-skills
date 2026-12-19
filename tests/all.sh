@@ -2,7 +2,9 @@
 # Runs every test suite in the repo. Discovery rules over git-tracked
 # files, no per-file special cases: `*.test.sh` runs under bash, `*_test.py`
 # runs as `uv run --locked pytest <file>` (the tools pinned by pyproject.toml
-# and uv.lock), each `Cargo.toml` runs `cargo test`, and each mod folder under
+# and uv.lock), `*.test.mjs` runs under `node --test` through
+# `tests/lane-node.sh` (jsdom is a pinned dev dependency, #2870), each
+# `Cargo.toml` runs `cargo test`, and each mod folder under
 # `flow/mods/` runs `claude plugin test <folder>`. The lint gate is one such
 # suite, `tests/ruff.test.sh` (#2067), and the shell gate is another,
 # `tests/shellcheck.test.sh` (#2068); a narrowed run hands each its base as
@@ -73,6 +75,8 @@ suites() { # prints "<label>\t<command>" per discovered suite
     while IFS= read -r f; do printf '%s\tbash %s\n' "$f" "$f"; done
   git ls-files -- '*_test.py' |
     while IFS= read -r f; do printf '%s\tuv run --locked pytest %s\n' "$f" "$f"; done
+  git ls-files -- '*.test.mjs' |
+    while IFS= read -r f; do printf '%s\tbash tests/lane-node.sh %s\n' "$f" "$f"; done
   git ls-files -- '*Cargo.toml' |
     while IFS= read -r f; do printf '%s\tbash tests/lane-cargo.sh %s -- cargo test --manifest-path %s\n' "$f" "$f" "$f"; done
   # Every mod under flow/mods/ (#1368). A plugin elsewhere (`humanizer/`, a
@@ -539,9 +543,7 @@ cpu_budget() { # <label>: prints the suite's budget in seconds
   case $1 in
     flow/lane/Cargo.toml) echo 150 ;; # compiles the lane crate and runs 140+ process-spawning tests (74s on a quiet box with a warm target dir; 129-157s at load 38, #1950, which is sys time from the tests, so it stays 150: an overrun is only a warning, #1606)
     flow/install.test.sh) echo 120 ;; # runs install.sh, which cargo-builds the lane binaries into a scratch HOME; the dependencies sit in the shared target dir (#1950), the lane crate itself still rebuilds per scratch repo (measured 89-102s warm at load 38, 110s cold)
-    flow/claude/hooks/block-dangerous-git.test.sh) echo 45 ;; # every case spawns jq, the hook, git and a gh stub: 9.2s CPU on a quiet box, 14-18s at load average 10-16 (2026-10-13, #1571); 17.3s alone after #1717's per-target cases, 19-21s alone with #1716's at load 5-7 and 32.1s in a parallel all.sh run (2026-11-13)
-    drain/drain_test.py) echo 100 ;; # one real git repo, bare origin and stub processes per case, 146 cases (measured 65.7s CPU alone, 67.7s in an 8-job run, 2026-10-15; 80.5s seen under drain load, #1586)
-    all-audits/driver_test.py) echo 45 ;; # each --multi case builds bare origins, clones and worktrees and spawns the driver, fake claude and fake gh: 30.3s CPU alone on origin/main c245fc48 already, 30.1s with #1721's 139 cases (2026-11-13)
+    drain/drain*_test.py) echo 40 ;; # git repo, bare origin and stubs per case; per file 0.2-20.7s CPU, 0.2-26s wall in a 4-job full run (393 cases, #2484)
     *) echo "$default_cpu_budget" ;;
   esac
 }

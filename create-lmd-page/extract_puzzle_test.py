@@ -7,12 +7,9 @@
 import json
 import sys
 import types
-from pathlib import Path
 
-import pytest
-
-sys.path.insert(0, str(Path(__file__).parent))
 import extract_puzzle
+import pytest
 
 
 @pytest.mark.parametrize(
@@ -78,6 +75,7 @@ def test_main_prints_fields_and_layout(monkeypatch, capsys):
         "title": "T",
         "author": "A",
         "rules": SHORT,
+        "dropped_rules": [],
         "solution": None,
         "layout": "two",
     }
@@ -108,3 +106,59 @@ def test_main_usage(monkeypatch):
     monkeypatch.setattr(sys, "argv", ["extract_puzzle.py"])
     with pytest.raises(SystemExit, match="usage"):
         extract_puzzle.main()
+
+
+CHECKING = "Solution checking: the puzzle will check your solution and turn the grid green when it is right."
+
+
+def test_main_leaves_solution_checking_paragraphs_out_and_lists_them(
+    monkeypatch, capsys
+):
+    blob = json.dumps(
+        {"metadata": {"title": "T", "author": "A", "rules": f"{SHORT}\n\n{CHECKING}"}}
+    )
+    out, _ = _run_main(monkeypatch, capsys, blob)
+    assert out["rules"] == SHORT
+    assert out["dropped_rules"] == [CHECKING]
+
+
+def test_main_without_a_checking_paragraph_drops_nothing(monkeypatch, capsys):
+    blob = json.dumps({"metadata": {"title": "T", "author": "A", "rules": SHORT}})
+    out, _ = _run_main(monkeypatch, capsys, blob)
+    assert out["rules"] == SHORT
+    assert out["dropped_rules"] == []
+
+
+@pytest.mark.parametrize(
+    "para",
+    [
+        "Hit Counts: the number of cells a digit checks along its row.",
+        "Thermometers: digits increase from the bulb.",
+        "Check marks: a digit in a circle is the answer to a clue.",
+    ],
+)
+def test_split_rules_keeps_a_rule_that_only_mentions_the_word(para):
+    assert extract_puzzle.split_rules(para) == (para, [])
+
+
+@pytest.mark.parametrize(
+    "para",
+    [
+        "Solution checker: this puzzle has a solution checker.",
+        "Unique solution, checked by the software.",
+        "The grid turns green when it is solved.",  # only the green rule matches this
+    ],
+)
+def test_split_rules_drops_other_wordings_of_solution_checking(para):
+    assert extract_puzzle.split_rules(f"{SHORT}\n\n{para}") == (SHORT, [para])
+
+
+def test_split_rules_splits_on_crlf_blank_lines():
+    kept, dropped = extract_puzzle.split_rules(f"{SHORT}\r\n\r\n{CHECKING}")
+    assert (kept, dropped) == (SHORT, [CHECKING])
+
+
+def test_main_exits_when_every_paragraph_is_about_checking(monkeypatch, capsys):
+    blob = json.dumps({"metadata": {"title": "T", "rules": CHECKING}})
+    with pytest.raises(SystemExit, match="nothing left"):
+        _run_main(monkeypatch, capsys, blob)

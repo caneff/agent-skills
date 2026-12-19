@@ -39,7 +39,7 @@ def run(home, content):
     """(exit status, stdout) with `content` (a dict, a str, or None) as the cache file."""
     if content is not None:
         path = home / ".cache/agent-skills/claude-usage.json"
-        path.parent.mkdir(parents=True)
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content if isinstance(content, str) else json.dumps(content))
     p = subprocess.run(
         [sys.executable, GATE],
@@ -84,10 +84,22 @@ def cases():
         ),
         ("percentage out of range", cache(win(120)), 30, ""),
         (
-            "a window that has reset is not a reading",
+            "a reset seven_day window is fresh",
+            cache(win(10), win(99, time.time() - 5)),
+            0,
+            "claude usage 10% ok",
+        ),
+        (
+            "a reset five_hour window is fresh",
             cache(win(99, time.time() - 5)),
-            30,
-            "",
+            0,
+            "claude usage 0% ok, reset ",
+        ),
+        (
+            "a reset five_hour window leaves seven_day governing",
+            cache(win(99, time.time() - 5), win(50, later)),
+            0,
+            f"50% ok, resets {when(later)}",
         ),
         ("future-dated stamp", cache(win(10), age=-HOUR), 30, "future"),
         ("crash is exit 30, not 1", cache(win(10, 1e300)), 30, ""),
@@ -105,7 +117,12 @@ def cases():
         ),
         ("cause: missing", None, 30, "no cache file"),
         ("cause: stale", cache(win(10), age=11 * 60), 30, "older than"),
-        ("cause: reset window", cache(win(99, time.time() - 5)), 30, "already reset"),
+        (
+            "a reset time of zero is malformed, not a reset",
+            cache(win(99, 0)),
+            30,
+            "five_hour window malformed",
+        ),
         ("no fetched stamp", {"rate_limits": {"five_hour": win(10)}}, 30, ""),
     ]
 
@@ -118,3 +135,31 @@ def test_gate_exit_status_and_stdout(tmp_path, case_id):
     _, content, status, needle = next(c for c in cases() if c[0] == case_id)
     got = run(tmp_path, content)
     assert got[0] == status and needle in got[1], f"want {status} {needle!r}, got {got}"
+
+
+def write_lift(home, text):
+    path = home / ".cache/agent-skills/claude-usage-gate-lift"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+
+
+def test_a_lift_until_a_future_time_lets_a_capped_reading_proceed_and_says_so(tmp_path):
+    until = time.time() + 3 * HOUR
+    write_lift(tmp_path, f"{until}\n")
+    status, line = run(tmp_path, cache(win(10), win(97)))
+    assert status == 0 and "97%" in line and f"lifted until {when(until)}" in line, line
+
+
+def test_a_lift_that_has_ended_gates_again(tmp_path):
+    write_lift(tmp_path, f"{time.time() - 5}\n")
+    assert run(tmp_path, cache(win(10), win(97)))[0] == 20
+
+
+def test_an_unreadable_lift_is_no_lift(tmp_path):
+    write_lift(tmp_path, "soon\n")
+    assert run(tmp_path, cache(win(10), win(97)))[0] == 20
+
+
+def test_a_lift_leaves_an_unknown_reading_unknown(tmp_path):
+    write_lift(tmp_path, f"{time.time() + HOUR}\n")
+    assert run(tmp_path, None)[0] == 30

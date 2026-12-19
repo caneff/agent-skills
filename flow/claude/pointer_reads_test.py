@@ -13,10 +13,8 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent / "../../common"))
 import fixture_identity
+import pytest
 
 SCRIPT = Path(__file__).with_name("pointer_reads.py")
 NOTE = "docs/research/2026-10-04-claude-md-pointer-reads.md"
@@ -340,6 +338,7 @@ def test_no_recorded_default_branch_is_an_error_never_main(rc):
     rc.gh({"state": "CLOSED", "closedAt": "2026-10-05T12:00:00Z"})
     out = rc.recount("2026-10-19T12:00:00Z")
     assert out.returncode != 0
+    assert "Traceback" not in out.stderr, out.stderr
     assert "git remote set-head origin -a" in out.stderr
     assert rc.origin_note() == "# note\n"
     assert TAG in rc.crontab_file.read_text()
@@ -357,6 +356,7 @@ def test_unreadable_closed_at_fails_without_appending(rc, payload):
         rc.gh(payload)
     out = rc.recount("2026-12-01T00:00:00Z")
     assert out.returncode != 0
+    assert "Traceback" not in out.stderr, out.stderr
     assert "closedAt" in out.stderr
     assert rc.origin_note() == "# note\n"
     assert TAG in rc.crontab_file.read_text()
@@ -374,10 +374,12 @@ def test_unreadable_crontab_is_never_rewritten(rc):
         env=rc.env,
     )
     assert out.returncode != 0
+    assert "Traceback" not in out.stderr, out.stderr
     assert "cannot open spool" in out.stderr
     rc.gh({"state": "CLOSED", "closedAt": "2026-10-05T12:00:00Z"})
     out = rc.recount("2026-10-19T12:00:00Z")
     assert out.returncode != 0
+    assert "Traceback" not in out.stderr, out.stderr
     assert "cannot open spool" in out.stderr
     assert rc.crontab_file.read_text() == before
 
@@ -401,6 +403,7 @@ def test_empty_window_is_an_error_not_a_result(rc):
     (rc.projects / "x" / "s.jsonl").unlink()
     out = rc.recount("2026-10-19T12:00:00Z")
     assert out.returncode != 0
+    assert "Traceback" not in out.stderr, out.stderr
     assert "no transcripts" in out.stderr
     assert rc.origin_note() == "# note\n"
     assert TAG in rc.crontab_file.read_text()
@@ -413,6 +416,7 @@ def test_a_failed_push_names_git_s_reason(rc):
     hook.chmod(0o755)
     out = rc.recount("2026-10-19T12:00:00Z")
     assert out.returncode != 0
+    assert "Traceback" not in out.stderr, out.stderr
     assert "rejected by test hook" in out.stderr
     assert TAG in rc.crontab_file.read_text()
     # the throwaway worktree is removed and unregistered on the failure path too
@@ -433,6 +437,31 @@ def test_install_cron_adds_the_line_once(rc):
     assert cron.count(TAG) == 1
     assert "other-job  # other" in cron
     assert "pointer_reads.py recount" in cron
+
+
+def test_the_installed_line_is_a_job_the_cron_check_reads(rc):
+    rc.crontab_file.write_text("")
+    out = subprocess.run(
+        [sys.executable, str(SCRIPT), "install-cron"],
+        capture_output=True,
+        text=True,
+        env=rc.env,
+    )
+    assert out.returncode == 0, out.stderr
+    line = rc.crontab_file.read_text()
+    assert (
+        "/.local/bin/job-run --name cron-pointer-reads-recount --memory 4G -- python3 "
+        in line
+    )
+    check = subprocess.run(
+        ["bash", str(SCRIPT.parents[1] / "cron-check.sh")],
+        capture_output=True,
+        text=True,
+        env={**rc.env, "HOME": str(rc.tmp)},
+    )
+    assert check.stdout.startswith(
+        "cron job pointer-reads-recount: no job-run record"
+    ), check.stdout + check.stderr
 
 
 def test_install_cron_from_a_worktree_names_the_primary_checkout(rc):

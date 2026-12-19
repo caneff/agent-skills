@@ -3,15 +3,16 @@
 Pointer target for `flow/RULES.md` § Work, for a session doing this with no
 `implement` or `implement-spec` skill loaded; those skills carry the dispatch,
 review and merge procedure themselves. One lane: dispatch, control, wait,
-status, merge preconditions, end. Terms as `~/.agents/skills/GLOSSARY.md`
+status, merge preconditions, end. § Adding a loop, unlike the lane,
+applies with any skill loaded. Terms as `~/.agents/skills/GLOSSARY.md`
 defines them.
 
 ## Dispatch
 
 - A ticket becomes a worker through `implement-dispatch`
-  (`implement/SKILL.md` § Dispatch). Why from the dispatcher: a claim made
-  from inside the workspace let two sessions dispatch the same ticket, and a
-  brief sent before the trust dialog is accepted lands in the dialog.
+  (`implement/references/dispatch.md`). Why from the dispatcher: a claim made
+  from inside the workspace let two sessions dispatch one ticket, and a
+  brief sent before the trust dialog is accepted lands in it.
 - **The commit-identity guard.** The harness states my email so you can tell
   which issues, PRs and commits are mine; that is identification, not a git
   identity, so never set `user.email`/`user.name` to it. GitHub's
@@ -21,10 +22,10 @@ defines them.
   `flow/lane/hooks/commit-identity-guard-pre-push.sh`) beside the repo's hooks and
   unconditionally makes `pre-commit` *and* `pre-push` its own wrapper: a
   foreign hook at either slot is never trusted by its text, only taken
-  over — moved aside under a stable name (`pre-commit.foreign` /
+  over — moved under a stable name (`pre-commit.foreign` /
   `pre-push.foreign`), forced executable, and run by the wrapper before the
   wrapper always runs the guard itself
-  (`flow/lane/src/bin/implement_dispatch.rs`, `install_identity_guard`,
+  (`flow/lane/src/bin/implement_dispatch/guard/`, `install_identity_guard`,
   #1009). `pre-commit` alone never fires on a rebase or cherry-pick that
   replays a commit under a different identity, so `pre-push` re-checks every
   commit about to be pushed against the same checkout-configured
@@ -60,7 +61,9 @@ defines them.
   session-wide and re-pins everyone. Create with `git worktree add`, work via
   absolute paths and `git -C`, pass `--repo` to every `gh` call. Why: an
   EnterWorktree that lands in a path that already exists is someone else's
-  tree. (A worker's own `pwd` and branch check is `implement/SKILL.md`'s.)
+  tree.
+- Subagent or hook `cwd` question: before the docs, read
+  `docs/research/2026-12-13-pane-removal-feasibility.md`.
 - No agent launch carries a permission-skipping flag (`flow/RULES.md` § Work).
   Why: the permission prompt is the only stop between an agent and an
   irreversible command.
@@ -87,76 +90,8 @@ defines them.
 
 ### Herdr configuration
 
-- Worktree path: `[worktrees]` `directory = ".claude/worktrees"` in
-  `~/.config/herdr/config.toml`, so a worktree opened through herdr lands at
-  `<repo>/.claude/worktrees/<branch-slug>`, where `merge-cleanup` looks.
-- `herdr-reviewr` is linked; the `herdr-push` plugin (`herdr.push`, feeds
-  `herdr-remote`'s mobile approval relay) is installed pinned at `f4fdb06`
-  (2026-09-13, #726) but inert: it exits unless `HERDR_RELAY` is set in its
-  `.env`, and no relay is stood up. Reinstalling or updating it needs my own
-  hands (`--ref <sha> --yes`), since the auto-mode classifier denies it as
-  untrusted code integration.
-- **The herdr `claude` integration stays installed** (`herdr integration
-  status` shows `claude: current`). Screen detection gives idle/working/blocked
-  for free, but not the session id: its SessionStart hook
-  (`~/.claude/hooks/herdr-agent-state.sh`) is what reports each pane's Claude
-  sessionId as `agent_session.value`, and `merge-cleanup`'s live-session guard
-  matches a worker's own session against that value — without it, cleanup
-  refuses an idle worker (#745). Never uninstall it; if a herdr update drops
-  it, `herdr integration install claude` needs my own hands (the classifier
-  denies it as self-modification). Ruled 2026-09-13, #725.
-- **herdr's host is Zed's integrated terminal** (Windows Zed over its WSL
-  remote, ruled 2026-09-17), in the same window as the file viewer
-  (`zed <path>:<line>`, see `VISUAL-INSPECTION.md`). It needs no custom
-  bindings: prefix keys, sidebar clicks, Shift+Enter, Wispr Flow dictation
-  and Ctrl+V image paste into Claude Code were all checked working on Zed
-  1.20.2. Image paste needs a live `WSL_INTEROP` in the Claude process itself:
-  `wsl-interop-repoint.sh` fixes shells and Bash tool calls, not a Claude
-  already running on a dead socket, whose clipboard then reads empty.
-  The fix that needs no restart is in `VISUAL-INSPECTION.md` § Getting a
-  pasted image to an agent as a file; until it is applied the controller
-  reads the clipboard. herdr takes one client at a time — attaching from
-  another terminal drops the current one; the server and panes keep
-  running, so re-running `herdr` is the whole recovery.
-- **Zed's terminal attaches herdr by itself.** The hook is in `~/.bashrc`,
-  right after the `herdr()` wrapper: `ZED_TERM` is set only in a Zed
-  terminal, so an interactive login shell there runs `herdr && exit`. It is
-  guarded on `HERDR_PANE_ID` (unset only outside a herdr pane -- without it
-  the shells herdr starts in its own panes re-attach forever), on `$-`
-  containing `i` (never an agent Bash tool), and on `HERDR_NO_AUTOATTACH=1`,
-  which gets you a plain shell in Zed when you want one. `herdr && exit`
-  rather than `exec`, so a failed attach leaves the error on a live shell.
-  Only the first terminal attaches: with a client already attached
-  (`pgrep -u "$USER" -fx herdr`), a new Zed terminal stays a plain shell, and
-  typing `herdr` there takes over. Why: a bare `herdr` kills the attached
-  client, so every new terminal replaced the old one and Zed seemed unable to
-  open a second (Chris, 2026-11-03).
-  Zed's own `terminal.shell` setting is **not** the mechanism: it is ignored
-  over the WSL remote, both in the Windows `settings.json` and in a project
-  `.zed/settings.json` (checked 2026-09-20 on Zed 1.20.2 -- terminals still
-  came up `/bin/bash -l`). `~/.bashrc` is in no git repo; the backup from
-  this change is `~/.bashrc.bak-20260920-001302`.
-- **Toast clicks follow the host.** `[ui.toast] delivery = "system"` calls
-  `~/.local/bin/notify-send`, a shim that raises a Windows toast whose click
-  runs `herdrfocus:<pane>` → `herdr-focus.vbs` → `herdr-focus-pick.ps1`
-  (raises the host window by owning process) → `herdr-focus-latest` (focuses
-  the pane). The picker's host list is `Zed,wezterm-gui,WindowsTerminal,Code`,
-  first match wins; a host missing from it means a click raises nothing.
-  The five live in `flow/bin/`; `flow/bin/herdr-toast-install` (run from the
-  primary checkout) links them into `~/.local/bin` and points the
-  `herdrfocus` registry handler at `flow/bin`. Windows cannot follow a WSL
-  symlink over `\\wsl.localhost`, so the `.vbs` and `.ps1` are addressed by
-  their `flow/bin` path, never the `~/.local/bin` link. Test with
-  `HERDR_TOAST_PANE=<pane id> notify-send "t" "b"` from a different
-  workspace — a toast for the already-focused pane looks like a no-op.
-- **Fallback host: WezTerm nightly**, installed and configured
-  (`C:\Users\canef\.wezterm.lua`). There Wispr pastes with Ctrl+V, so
-  `CTRL+v`, `SHIFT+Insert` and a bare right click are bound to
-  `PasteFrom 'Clipboard'`, and image paste is Alt+V (forwards the raw
-  Ctrl+V). VS Code's terminal is retired as a host: it stopped delivering
-  sidebar clicks, cause never found. The WezTerm install route, the paste
-  probe, and the VS Code Shift+Insert diagnosis (2026-09-14) are in
-  `docs/research/herdr-host-terminal-and-editor.md`.
+Before you change or debug herdr itself (worktree path, plugins, the `claude`
+integration, the host terminal, toast clicks): read `herdr-config.md`.
 
 ## Control
 
@@ -184,64 +119,8 @@ defines them.
   its spawner, and the work is lost.
 - Spawning a teammate I can enter, entering one, and handing it an image
   (save a file, message the path): `docs/research/2026-09-28-teammate-attach.md`.
-- **The controller/worker pairing survives `/clear`** (#964). `/clear` wipes
-  a session's context, not its process: the session's pid, and everything
-  keyed to it, are still there afterward. `implement-dispatch` appends one
-  record per worker it starts to `~/.claude/sessions/<pid>.workers.jsonl`,
-  a sibling of that pid's own session registry file — `{agent, tickets,
-  branch, workspace, repo, cleanup, chris_merges, dispatched_at,
-  proc_start}`, `proc_start` being the controller session's own
-  `/proc/<pid>/stat` starttime at dispatch time. A `SessionStart` hook,
-  `controller-restore` (`flow/lane/src/bin/controller_restore.rs`, wired into
-  `flow/claude/settings.json`'s `SessionStart` array), reads that file for
-  the resuming session's own pid on every session start, `/clear` included,
-  drops any record whose `proc_start` does not match the resuming session's
-  own — pids are small and get reused, especially across a WSL restart, so a
-  sidecar left behind by a dead controller must never restore into whatever
-  unrelated session now holds that pid — asks `herdr agent list` which of
-  the remaining workers' agents are still alive and `gh pr list --head
-  <branch>` whether each has an open or merged PR, and prints one line per
-  worker: `You control implement-143 (sudokupad-art-143, agent working): PR
-  #152 open, not merged — follow implement/SKILL.md § The merge; cleanup:
-  <line>`. Both queries share one 12s deadline (under the hook's own 15s
-  timeout in `settings.json`), so a worker whose query never got its turn is
-  printed `unchecked` rather than silently dropped or misread as `herdr`/`gh`
-  having failed. It is read-only besides that record file — `append` and
-  `merge-cleanup`'s own removal take the same exclusive file lock on the
-  sidecar, so the two can never interleave and lose a record — never
-  re-sends a brief, and re-arms nothing: the printed line is the whole
-  recovery; act on it the same as any other worker report. A session that
-  has dispatched nothing, or whose every record is stale, gets no worker
-  lines. `merge-cleanup` removes a worker's record when it removes that
-  worker's workspace, so a landed and cleaned-up branch has nothing left to
-  restore.
-- **A dead controller's workers can be adopted** (#1098). A controller
-  whose process exits — not a `/clear` — leaves its workers with no one to
-  report to and no one allowed to merge their PRs, and `controller-restore`
-  restores only into the same process. On every session start it also
-  prints one line per orphan: a record whose controller's pid is dead, or
-  alive under another starttime (a reused pid), whose workspace still
-  exists and sits strictly under the session's cwd, so a worker's own
-  session is never offered itself — `Orphaned worker implement-345
-  (twitch-rules-scroller-345): its controller, pid 7313, is gone — adopt it
-  with: controller-adopt twitch-rules-scroller-345`. It prints only.
-  `controller-adopt <agent>`, run from the primary checkout, moves that
-  record into this session's own `<pid>.workers.jsonl` under its starttime,
-  landing it there before removing the dead copy and holding one adoption
-  lock (`~/.claude/sessions/.adopt.lock`) from its scan to its landing, so
-  of two sessions adopting one worker exactly one wins, a crash mid-adopt
-  leaves a duplicate the live copy outranks (never offered, never adopted)
-  rather than a lost worker, and a later `/clear` here restores it like a
-  dispatched worker. It refuses while the worker's controller is alive, when
-  the workspace is gone, off the primary checkout, and — before moving
-  anything — when `herdr agent list` cannot answer, since the name it
-  re-points the worker at would then be a guess. A second run on a worker
-  this session already adopted says so and succeeds. It prints `Your
-  controller is now <name>` — this session's herdr agent name, else its
-  session name — for you to `SendMessage` to the worker; that message
-  replaces the brief's controller (`implement/SKILL.md` § Control). Then the
-  worker is yours, merge included. A spec run has its own path, `runfile.py
-  resume`.
+- After a `/clear`, or on a `You control` or `Orphaned worker` line at session
+  start: read `controller-recovery.md`.
 
 ## Wait
 
@@ -254,6 +133,11 @@ defines them.
   send it `SendMessage` with `notify_when_idle: true`. Why: polling loops
   and "are you done?" messages cost turns and interrupt the worker; measured
   on the socket fan-in prototype (#778).
+- **Waiting on an ad-hoc `agy` pane** (#3015): never poll or block on raw
+  `herdr agent wait --until idle` (wakes early on background shells). Run
+  `job-run --name wait-<agent> -- python3 ~/.agents/skills/implement/agy_wait.py <agent> --worktree <path> [--branch <branch>] [--done-file <path>] [--timeout <seconds>]`.
+  Exits on `done`/`blocked`, `--done-file`/PR, `idle`/`idle_no_pr`, or waits
+  event-driven on live `job-run` / `agy` command shells (#3019 P2).
 - A worker that stops without reporting must still wake the controller. Why:
   in the #781 trial two workers finished without reporting and the run
   stalled ~4 h unseen (#820). The controller subscribes to each worker it
@@ -298,21 +182,31 @@ defines them.
   killed. `job-run` records the session that started it, and the `job-wake`
   mod (`flow/mods/job-wake/`) watches each run its own session started,
   however the command was spelled. When the Bash result carries a
-  `job-wake: watching <n>` line, end the turn: the mod submits a prompt when
-  the job ends, is killed or prints a failure line, naming the job, its
-  `--status` line and the matched line. When the result carries no such
-  line, the mod is not loaded or has not seen the run yet: launch
+  `job-wake: watching <n>` line, end the turn: the mod submits a one-line
+  prompt when the job ends, is killed or prints a failure line, naming the job
+  and its `--status` line. The matched line, the progress path and the end of
+  the output sit in a row beside it that only the model reads. A run a
+  subagent or teammate
+  started with `job-run` in its own Bash command, or as a background call
+  the hook wraps, wakes that agent by message (#1902). The lead gets the
+  wake, naming the agent and why, when the agent is gone, failed, was
+  killed, refuses the message or cannot be looked up. A `job-run` a script
+  starts, or a spelling the mod does not read, names no agent, and its
+  run wakes the lead as before (`LAUNCH` in
+  `flow/mods/job-wake/hooks/register.ts`).
+  When the result carries no such line, the mod is not loaded or has not
+  seen the run yet: launch
   `job-run --wait <n>` as a `run_in_background` Bash call right after
   starting the job. It blocks until the run ends, prints the `--status` line
   and wakes the session; exit 13 means the wait was interrupted, not that
   the run ended. A `run_in_background` call also raises the harness's own
   completion notice, so one job's end can start two turns: they are the same
   event. A sharded run of several `job-run` processes starts each with the
-  same `--group <name>` (rule: `flow/bin/job-run` header), not once per member.
+  same `--group <name>` (rule: `job-run --help`), not once per member.
   `job-run` closes the job's stdin, kills it at a default time limit
   or over a default memory cap, refuses a launch whose cap does not fit in
   free memory, and refuses a `sh -c` script ending in `&` (rules and
-  overrides: `flow/bin/job-run` header). A job meant to run longer than that limit is launched as its own
+  overrides: `job-run --help`). A job meant to run longer than that limit is launched as its own
   `job-run --name <n> --timeout 0 -- <cmd>`, which the background-job hook leaves
   alone; a hook-wrapped call cannot be given another limit. A job that needs
   more than the default memory cap is launched the same way, with
@@ -408,3 +302,19 @@ two preconditions sit here as well so the teaching hook
   `--force`: a workspace holding work, a live session, or an unmerged branch
   is named and skipped. Why: nothing else reaps after a dead controller, and
   a reaper that could override a guard would be a sweep.
+
+## Adding a loop
+
+Answer these before you add a timer, a scheduled job or a tool that files
+tickets. Put the answers where the loop is described: its ticket or spec, or
+its header.
+
+1. What triggers it?
+2. What does it read, and what does it write?
+3. What does it trigger next?
+4. Where does a human re-enter?
+5. What stops two runs doing the same work?
+6. For a ticket source: what stops it filing the same ticket twice?
+
+Why: `backstop` and the Gemini audit each answered the duplicate question
+separately, after a failure.

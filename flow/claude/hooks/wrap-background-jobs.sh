@@ -15,7 +15,8 @@
 # warning banner on every background job would be noise, and nothing here is a
 # warning.
 #
-# It degrades and does not block, with two exceptions: a background
+# It degrades and does not block, with three exceptions: every background call of
+# a review axis (`agent_type` diff-reviewer) is denied (#3001), a background
 # `witness-check.sh` call is denied (#1929), and a poll loop is denied,
 # naming pr_settle.py and `gh run watch` (#1705). job-run owns that test, so a
 # bare `job-run -- bash -c '<loop>'` is refused there too. A call it cannot
@@ -53,6 +54,15 @@ IFS=$'\t' read -r tool background id <<<"$(field '
     .tool_use_id // "" ] | @tsv')"
 [ "$tool" = Bash ] || exit 0
 [ "$background" = true ] || exit 0
+
+# A review axis's background call is denied (#3001): a nested agent that stops
+# with a background shell of its own live reports to the top session, not to the
+# agent that started it (docs/research/2026-12-16-nested-agent-report-routing.md).
+if [ "$(field '.agent_type // ""')" = diff-reviewer ]; then
+  jq -nc '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",
+    permissionDecisionReason:"A review axis runs every command in the foreground, never with run_in_background (#3001): stopping with a background shell live sends your report to the top session, not to the worker waiting for it. Re-issue the call without run_in_background, with a timeout up to 600000 ms, split so it fits: a call that outlives its timeout is moved to the background too."}}'
+  exit 0
+fi
 
 cmd=$(field '.tool_input.command // ""')
 
@@ -162,14 +172,23 @@ slug=${slug:-job}
 [ ${#id} -gt 8 ] && id=${id: -8}
 name="$slug-$(printf '%s' "$id" | tr -c 'A-Za-z0-9' '-')"
 
+# A subagent's call names it to job-run (`--agent`), so the job-wake mod wakes
+# that agent rather than the lead (#1902). The mod names an explicit job-run
+# call itself, but this rewrite runs beneath the mod, so it never sees this one.
+# Only a plain id goes on the command line, quoted besides; any other leaves the
+# wake the lead's. The mod's PLAIN_ID (flow/mods/job-wake/hooks/register.ts) is
+# the same rule for the calls it names.
+agent=$(field '.agent_id // "" | if type == "string" then . else "" end')
+[[ "$agent" =~ ^[A-Za-z0-9@._-]+$ ]] || agent=""
+
 # The rewrite edits the original tool_input rather than replacing it, so a
 # description or a timeout the caller set survives the wrapping.
-out=$(printf '%s' "$INPUT" | jq -c --arg n "$name" --arg c "$cmd" --arg u "$unread" '
+out=$(printf '%s' "$INPUT" | jq -c --arg n "$name" --arg c "$cmd" --arg u "$unread" --arg a "$agent" '
   { hookSpecificOutput: {
       hookEventName: "PreToolUse",
       permissionDecisionReason: "job-run: recording as \($n); read it with `job-run --status \($n)`",
       updatedInput: (.tool_input + {
-        command: ("job-run --name \($n) -- bash -c " + ($c | @sh)),
+        command: ("job-run " + (if $a == "" then "" else "--agent \($a | @sh) " end) + "--name \($n) -- bash -c " + ($c | @sh)),
         run_in_background: true
       }) } }
   + (if $u == "" then {} else {systemMessage: $u} end)' 2>/dev/null)

@@ -15,34 +15,8 @@ set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 fails=0
 
-tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-
-# A scratch repo: backup-sync.sh's own dir doubles as the git repo `--commit`
-# operates on ($here inside the script), so each case gets its own git-init'd
-# copy rather than ever touching this real checkout.
-scratch_repo() { # scratch_repo <dir> -> writes a patched backup-sync.sh + fixtures, git-inits it
-  local dir="$1"
-  mkdir -p "$dir/claude/output-styles" "$dir/vscode" "$dir/fake-vscode"
-  printf '{"env":{}}\n' > "$dir/claude/settings.json"
-  printf '# quill\n' > "$dir/claude/output-styles/quill.md"
-  printf '{"vscode":true}\n' > "$dir/vscode/settings.json"
-  # The real live path is a pre-existing file the glob matches; a glob over a
-  # not-yet-created path matches nothing, so the redirected fake live file
-  # has to already exist too, or every case below silently skips it. Starts
-  # identical to the repo copy (already "synced") so a case that only cares
-  # about claude/settings.json doesn't pick up a spurious vscode commit too.
-  printf '{"vscode":true}\n' > "$dir/fake-vscode/settings.json"
-  # Redirect the one entry whose live path is absolute and machine-real.
-  sed 's#/mnt/c/Users/\*/AppData/Roaming/Code/User/settings.json#'"$dir"'/fake-vscode/settings.json#' \
-    "$here/backup-sync.sh" > "$dir/backup-sync.sh"
-  chmod +x "$dir/backup-sync.sh"
-  cp "$here/settings-hook-drops.sh" "$dir/settings-hook-drops.sh"
-  git -C "$dir" init -q
-  . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../tests/fixture-identity.sh"
-  fixture_identity "$dir" "$tmp" || exit 2
-  git -C "$dir" add -A
-  git -C "$dir" commit -q -m base
-}
+# shellcheck source=backup-sync-fixture.sh
+. "$here/backup-sync-fixture.sh"
 
 # --restore must not touch a symlinked settings.json: it is no longer in the
 # manifest, install.sh owns the link, and a copy through it would clobber
@@ -109,13 +83,13 @@ with_hooks() { # scratch repo whose committed settings.json has two hooks
 }
 drop="$tmp/drop"; with_hooks "$drop"
 printf '%s\n' "$HOOKS1" > "$drop/claude/settings.json"
-printf '# quill changed\n' > "$drop/claude/output-styles/quill.md"
+printf '{"vscode":"changed"}\n' > "$drop/fake-vscode/settings.json"
 before_sha=$(git -C "$drop" rev-parse HEAD)
 out=$(HOME="$tmp/drop-home" bash "$drop/backup-sync.sh" --commit 2>&1); rc=$?
 after_sha=$(git -C "$drop" rev-parse HEAD)
 committed=$(git -C "$drop" show --name-only --format= HEAD)
 if [ "$rc" -eq 0 ] && [ "$after_sha" != "$before_sha" ] \
-   && printf '%s' "$committed" | grep -q 'quill.md' \
+   && printf '%s' "$committed" | grep -q 'vscode/settings.json' \
    && ! printf '%s' "$committed" | grep -q 'claude/settings.json' \
    && [ -n "$(git -C "$drop" status --porcelain -- claude/settings.json)" ] \
    && printf '%s' "$out" | grep -qF 'bash /x/worker-stop-alert.sh'; then
@@ -164,6 +138,79 @@ for bad in live head; do
     echo "FAIL unreadable $bad side was committed or unreported (rc=$rc): $out"; fails=1
   fi
 done
+
+# agy's settings.json (#2413): agy replaces a symlink with a regular file when
+# it writes, so it is copy-only, and --restore only seeds a missing live file.
+agy_rel=.gemini/antigravity-cli/settings.json
+seed="$tmp/seed"; scratch_repo "$seed"
+out=$(HOME="$tmp/seed-home" bash "$seed/backup-sync.sh" --restore 2>&1); rc=$?
+if [ "$rc" -eq 0 ] && [ -f "$tmp/seed-home/$agy_rel" ] && [ ! -L "$tmp/seed-home/$agy_rel" ] \
+   && [ "$(cat "$tmp/seed-home/$agy_rel")" = '{"agy":"repo"}' ] \
+   && [ "$(stat -c %a "$tmp/seed-home/$agy_rel")" = 600 ]; then
+  echo "PASS --restore seeds a missing agy settings.json as a private regular file"
+else
+  echo "FAIL --restore did not seed agy settings.json (rc=$rc): $(ls -la "$tmp/seed-home/$agy_rel" 2>&1) out=[$out]"; fails=1
+fi
+printf '{"agy":"live"}\n' > "$tmp/seed-home/$agy_rel"
+out=$(HOME="$tmp/seed-home" bash "$seed/backup-sync.sh" --restore 2>&1); rc=$?
+if [ "$rc" -eq 0 ] && [ "$(cat "$tmp/seed-home/$agy_rel")" = '{"agy":"live"}' ]; then
+  echo "PASS --restore never overwrites a live agy settings.json"
+else
+  echo "FAIL --restore overwrote the live agy settings.json (rc=$rc): $(cat "$tmp/seed-home/$agy_rel") out=[$out]"; fails=1
+fi
+rm "$tmp/seed-home/$agy_rel"
+ln -s "$tmp/seed-home/nowhere" "$tmp/seed-home/$agy_rel"
+out=$(HOME="$tmp/seed-home" bash "$seed/backup-sync.sh" --restore 2>&1); rc=$?
+# GNU cp refuses a dangling link by itself; the guard is what keeps that an
+# untried write, not an error install.sh could die on.
+if [ "$rc" -eq 0 ] && [ -L "$tmp/seed-home/$agy_rel" ] && [ ! -e "$tmp/seed-home/nowhere" ] \
+   && ! printf '%s' "$out" | grep -q 'cp:' \
+   && printf '%s' "$out" | grep -q 'skip agy/settings.json: .*dangling link'; then
+  echo "PASS --restore does not write through a dangling agy settings link"
+else
+  echo "FAIL --restore wrote through or replaced a dangling link (rc=$rc): out=[$out]"; fails=1
+fi
+
+agyc="$tmp/agyc"; scratch_repo "$agyc"
+mkdir -p "$tmp/agyc-home/.gemini/antigravity-cli"
+printf '{"agy":"granted"}\n' > "$tmp/agyc-home/$agy_rel"
+out=$(HOME="$tmp/agyc-home" bash "$agyc/backup-sync.sh" --commit 2>&1); rc=$?
+if [ "$rc" -eq 0 ] && [ "$(git -C "$agyc" show HEAD:agy/settings.json)" = '{"agy":"granted"}' ]; then
+  echo "PASS --commit backs up and commits a live agy settings.json"
+else
+  echo "FAIL --commit did not commit the agy settings (rc=$rc): $out"; fails=1
+fi
+
+# agy writes every folder it is told to trust into its live settings, so an
+# agy run in a worktree or scratch merge leaves that path behind once the work
+# has merged and the folder is gone. The backup drops those entries and keeps
+# the rest; a second run with nothing new commits nothing.
+agyt="$tmp/agyt"; scratch_repo "$agyt"
+mkdir -p "$tmp/agyt-home/.gemini/antigravity-cli"
+cat > "$tmp/agyt-home/$agy_rel" <<'JSON'
+{
+  "model": "m",
+  "trustedWorkspaces": [
+    "/home/u/src/repo",
+    "/home/u/src/repo/.claude/worktrees/implement-7",
+    "/home/u/src/repo/.scratch/merge-9"
+  ]
+}
+JSON
+out=$(HOME="$tmp/agyt-home" bash "$agyt/backup-sync.sh" --commit 2>&1); rc=$?
+got=$(git -C "$agyt" show HEAD:agy/settings.json 2>&1)
+if [ "$rc" -eq 0 ] && printf '%s' "$got" | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(d["trustedWorkspaces"]!=["/home/u/src/repo"] or d["model"]!="m")'; then
+  echo "PASS --commit backs up agy settings without worktree and scratch trusted folders"
+else
+  echo "FAIL agy backup kept a worktree or scratch trust, or broke the JSON (rc=$rc): $got $out"; fails=1
+fi
+before=$(git -C "$agyt" rev-parse HEAD)
+HOME="$tmp/agyt-home" bash "$agyt/backup-sync.sh" --commit >/dev/null 2>&1
+if [ "$(git -C "$agyt" rev-parse HEAD)" = "$before" ] && [ -z "$(git -C "$agyt" status --porcelain -- agy/settings.json)" ]; then
+  echo "PASS a second backup with nothing new commits nothing and leaves the copy clean"
+else
+  echo "FAIL a second agy backup changed the repo: $(git -C "$agyt" log --oneline -2)"; fails=1
+fi
 
 # install-check reads the same drop live each session start, so the notice
 # repeats until the drop is restored or committed by hand.

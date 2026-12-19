@@ -8,9 +8,11 @@ function and imports this module via a short path hook (see
 `dead-code/audit.py` for the pattern).
 """
 
+import contextlib
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -49,7 +51,9 @@ KEPT_DOT_DIRS = frozenset({".github", ".claude", ".husky", ".circleci", ".gitlab
 def walk_source(root, suffix=".py", skip=None):
     """Sorted repo-relative `suffix` paths (a string or a tuple of them)
     under `root`, pruning `EXCLUDED_DIRS` and dot-dirs other than
-    `KEPT_DOT_DIRS` before descending into them.
+    `KEPT_DOT_DIRS` before descending into them. Only paths that resolve
+    to a regular file: a dangling symlink is dropped, a live link to a file
+    is kept.
 
     `skip`, when given, is a callable taking a `/`-joined relative path and
     returning True to drop it from the result — an additional per-file
@@ -63,10 +67,9 @@ def walk_source(root, suffix=".py", skip=None):
             if d not in EXCLUDED_DIRS and (d in KEPT_DOT_DIRS or not d.startswith("."))
         ]
         for filename in filenames:
-            if filename.endswith(suffix):
-                rel = os.path.relpath(Path(dirpath, filename), root).replace(
-                    os.sep, "/"
-                )
+            path = Path(dirpath, filename)
+            if filename.endswith(suffix) and path.is_file():
+                rel = os.path.relpath(path, root).replace(os.sep, "/")
                 if skip is None or not skip(rel):
                     paths.append(rel)
     return sorted(paths)
@@ -133,6 +136,24 @@ def python_tool(name, env_var):
     """The path of the pinned Python tool `name`: `$env_var` when set, else
     the one the skills repo's lockfile installs under `.venv/bin`."""
     return _tool(_PYTHON_BIN, name, env_var)
+
+
+def kill_tree(pid):
+    """SIGKILL `pid` and every descendant of it. A group kill is not enough:
+    cosmic-ray starts each test run in its own session."""
+    try:
+        os.kill(pid, signal.SIGSTOP)  # so it starts nothing while we walk
+    except ProcessLookupError:
+        return
+    for listing in Path(f"/proc/{pid}/task").glob("*/children"):
+        try:
+            children = listing.read_text().split()
+        except OSError:  # the thread ended
+            continue
+        for child in children:
+            kill_tree(int(child))
+    with contextlib.suppress(ProcessLookupError):
+        os.kill(pid, signal.SIGKILL)
 
 
 def tool_failure(path, cause):
@@ -271,12 +292,6 @@ def repo_not_applicable(repo, allowed):
     return f"repo {name or '(no github origin)'} is not one of {', '.join(allowed)}"
 
 
-def dir_not_applicable(repo, needed):
-    """Why an audit that lists `needs_dir` in `audits_data.py` does not apply
-    to `repo`, else None (#2053)."""
-    return None if Path(repo, needed).is_dir() else f"no {needed}/"
-
-
 def repo_applicable_cli(audit, repo):
     """The `auditlib.py --repo-applicable <audit> <repo>` answer, step 1 of an
     audit that lists `repos` in `audits_data.py`: print `applicable` and return
@@ -310,9 +325,9 @@ def is_test_or_fixture(path):
     `*.test.mjs`/`*.test.js`), `conftest*`, `__init__.py`, not a `.py`,
     `.mjs` or `.js` file, or under an excluded or `fixtures/` directory.
 
-    The one home for the skip rule mutation-audit's `_sibling_tests` used to
+    The one home for the skip rule mutation-audit's `sibling_tests` used to
     carry by hand — pass it as `walk_source`'s `skip=` to get only "real"
-    source modules, or call it directly the way `_sibling_tests` does."""
+    source modules, or call it directly the way `sibling_tests` does."""
     parts = path.split("/")
     dirs, name = parts[:-1], parts[-1]
     if EXCLUDED_DIRS & set(dirs):

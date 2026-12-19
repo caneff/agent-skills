@@ -3,19 +3,17 @@ couple of commits and checks the rendered page, not by running the CLI
 against the real ~/src workspace.
 """
 
+import hashlib
 import os
+import re
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
-import pytest
-
-sys.path.insert(0, str(Path(__file__).parent))
-import generate
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import fixture_identity
+import generate
+import pytest
 
 # A caller's leaked GIT_DIR/GIT_WORK_TREE would redirect every call below at
 # that repo instead of the tmp one; scrub them out of the subprocess env.
@@ -65,6 +63,26 @@ def _page(repo, tmp_path, rng="100"):
     out = str(tmp_path / "landed.html")
     generate.main(["--roots", repo, "--out", out, rng])
     return Path(out).read_text(encoding="utf-8")
+
+
+def test_a_linked_worktree_under_src_gets_no_tab(repo, tmp_path):
+    # The plain CLI with no --roots, so the default root list is what is under test.
+    home = tmp_path / "home"
+    main_repo = home / "src" / "mainrepo"
+    main_repo.parent.mkdir(parents=True)
+    Path(repo).rename(main_repo)
+    _git(str(main_repo), "worktree", "add", "-q", str(home / "src" / "mainrepo-wt"))
+    out = tmp_path / "landed.html"
+    env = {k: v for k, v in os.environ.items() if k not in _GIT_ENV_LEAKS}
+    subprocess.run(
+        [sys.executable, generate.__file__, "--out", str(out), "100"],
+        check=True,
+        env={**env, "HOME": str(home)},
+    )
+    page = out.read_text(encoding="utf-8")
+    # "skills" is the fixed extra root, absent from this home, so it shows as unlisted.
+    assert re.findall(r'data-pane="([^"]+)"', page) == ["mainrepo", "skills"]
+    assert '<span class="tn">2</span>' in page
 
 
 def test_page_contains_commit_subjects_and_hashes(repo, tmp_path):
@@ -205,3 +223,28 @@ def test_render_commit_oversize_diff_without_github_has_no_link():
 def test_render_commit_zero_change_commit_does_not_divide_by_zero():
     html = generate.render_commit(_commit(add=0, rem=0, files=[], diff=""), None, 1)
     assert "+0 −0" in html
+
+
+def test_render_commit_marks_about_one_in_ten_by_hash():
+    pages = [
+        generate.render_commit(
+            _commit(full_hash=hashlib.sha1(str(i).encode()).hexdigest()), None, 4
+        )
+        for i in range(2000)
+    ]
+    assert 150 <= sum("read this one" in p for p in pages) <= 250
+    for p in pages:  # the border class and the label go together
+        assert ('class="commit marked"' in p) == ("read this one" in p)
+
+
+def test_render_commit_mark_ignores_diff_size_and_holds_across_runs():
+    # A rebuild on every push must not move the mark, and size must not earn it.
+    for i in range(50):
+        h = hashlib.sha1(str(i).encode()).hexdigest()
+        small = generate.render_commit(_commit(full_hash=h), None, 5000)
+        big = generate.render_commit(
+            _commit(full_hash=h, add=5000, rem=0, diff=None), None, 5000
+        )
+        again = generate.render_commit(_commit(full_hash=h), None, 5000)
+        assert ("read this one" in small) == ("read this one" in big)
+        assert small == again

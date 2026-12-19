@@ -1,4 +1,5 @@
 """Fixtures the run suites share; not a suite itself."""
+# test-only: the run suites'
 
 import json
 import os

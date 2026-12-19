@@ -1,4 +1,5 @@
 {
+  "cleanupPeriodDays": 120,
   "env": {
     "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1",
     "ENABLE_TOOL_SEARCH": "true",
@@ -158,7 +159,7 @@
     ],
     "defaultMode": "auto"
   },
-  "model": "fable",
+  "model": "opus",
   "disableClaudeAiConnectors": true,
   "skillOverrides": {
     "dataviz": "off",
@@ -276,6 +277,11 @@
             "type": "command",
             "command": "bash /home/caneff/.agents/skills/flow/claude/hooks/fast-forward-primary.sh",
             "statusMessage": "Syncing primary checkout"
+          },
+          {
+            "type": "command",
+            "command": "bash /home/caneff/.agents/skills/flow/claude/hooks/warn-cwd-drift.sh",
+            "timeout": 10
           }
         ]
       },
@@ -299,13 +305,18 @@
           },
           {
             "type": "command",
-            "command": "bash /home/caneff/.agents/skills/flow/backup-sync.sh --commit >/dev/null 2>&1 || true",
+            "command": "bash /home/caneff/.agents/skills/flow/backup-sync.sh --commit 2>/dev/null || true",
             "statusMessage": "Backing up VS Code settings"
           },
           {
             "type": "command",
             "command": "bash /home/caneff/.agents/skills/flow/install-check.sh --quiet 2>&1 || true",
             "statusMessage": "Checking the flow install"
+          },
+          {
+            "type": "command",
+            "command": "bash /home/caneff/.agents/skills/flow/cron-check.sh --hook",
+            "statusMessage": "Checking cron jobs"
           }
         ]
       },
@@ -316,6 +327,16 @@
             "command": "controller-restore 2>/dev/null || true",
             "timeout": 15,
             "statusMessage": "Restoring controlled workers"
+          }
+        ]
+      },
+      {
+        "matcher": "resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 /home/caneff/.agents/skills/flow/claude/hooks/restart_reprompt.py",
+            "timeout": 10
           }
         ]
       },
@@ -351,6 +372,22 @@
           {
             "type": "command",
             "command": "bash /home/caneff/.agents/skills/flow/claude/hooks/worker-dirty-stop.sh",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "bash /home/caneff/.agents/skills/flow/claude/hooks/dirty-sha-stop.sh",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash /home/caneff/.agents/skills/flow/claude/hooks/subagent-stop-hold.sh",
             "timeout": 10
           }
         ]

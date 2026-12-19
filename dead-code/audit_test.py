@@ -7,8 +7,6 @@ import sys
 from pathlib import Path
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 from audit import KnipFailed, parse_knip, parse_vulture, run_knip
 
 HERE = Path(__file__).resolve().parent
@@ -107,6 +105,7 @@ def test_cli_exits_non_zero_when_the_tool_fails(tmp_path):
         env={**os.environ, "KNIP_BIN": str(tmp_path / "missing")},
     )
     assert r.returncode != 0 and r.stdout == "", r.stdout + r.stderr
+    assert r.stderr.startswith("dead-code: "), r.stderr
 
 
 def _installed_knip():

@@ -101,7 +101,8 @@ Docs (headless page, and https://antigravity.google/docs/permissions as read 202
 
 - Rules are `action(target)` under `permissions.allow` / `ask` / `deny` in
   `~/.gemini/antigravity-cli/settings.json`. Deny beats Ask beats Allow, in every mode.
-  `--settings` (`agy --help`) takes the same keys for one session.
+  `--settings` (`agy --help`) takes the same keys for one session; each `permissions` list it
+  names replaces the user's (§ 12 The audit's permissions).
 - Actions: `read_file`, `write_file`, `read_url`, `execute_url`, `command`, `unsandboxed`
   (business and enterprise accounts only), `mcp`.
 - A call that needs approval headless cannot get is soft-denied: the run goes on, exits 0,
@@ -270,9 +271,11 @@ over.
   cannot be read. Rules saved per project are not read.
 
 **`job-run` under `agy`.** A command sees no `XDG_RUNTIME_DIR` and no
-`/run/user/<uid>/bus`, so `job-run`'s default 4G memory cap refuses the job.
-`job-run --memory 0` runs and records it. The rewritten command looks for the bus itself and
-adds `--memory 0` only without one, so a background job under `agy` has no memory cap.
+`/run/user/<uid>/bus`, and `job-run`'s default memory cap then refused the job.
+`job-run --memory 0` ran and recorded it. Since #2903, `job-run` refuses
+`--memory 0` wherever it can cap, so the rewritten command asks
+`job-run --can-cap` and adds `--memory 0` only when that fails.
+Whether an `agy` command can make a scope without the bus was not re-measured.
 
 **Left out: `name-slice-ask.sh`.** It renames a prompt Claude was already going to show.
 `agy` has no way to set the text of a pending prompt without deciding it: `ask` is swallowed
@@ -296,3 +299,145 @@ So every write replaced the link and left the repo file stale: linking this file
 `flow/install.sh` links Claude's does not work. The system calls behind the write were not
 traced. A `/config` change and an `altScreenMode` write on quit were not probed. A symlinked
 parent directory was not tried.
+
+## 12. The audit launch (#2478)
+
+`agy_audit.audit` (`common/agy_audit.py`, beside the size-capped `agy_session.py`) starts one
+long audit session. Its docstring holds the launch contract: argv, `--mode accept-edits` and no
+`--sandbox`, the timeout and its 30 s grace, no budget, and what it returns. This section keeps
+the evidence.
+
+Why no `--sandbox` (probed 2026-12-11): a `--sandbox` `agy` command cannot read
+`~/.agents/skills` and cannot reach the network, both of which an audit needs.
+
+Why `--mode accept-edits` (#2800): without a mode the shell still runs in a mount sandbox, with
+no network, `~/.ssh` shown empty and `~/.cache` and `/tmp` read-only (table under "Outside
+`auto` mode" below; the 2026-12-13
+[correction](2026-12-13-agy-full-sweep-measurement.md#correction-the-audits-shell-was-sandboxed-all-along)).
+
+Allow rules under that mode (probed 2026-12-14, `agy` 1.5.30, a `--settings` allow list of
+`read_file(*)` and `mcp(*)` only): a workspace file write, an `exa` MCP page read, `search_web`
+and a subagent ran; `echo hi` was soft-denied (`denied_actions: [command]`). With `command(*)`
+added, `curl` got HTTP 200 from pypi.org. `agy` declared no `read_url_content` tool in that
+session. So `audit_settings` adds `command(*)`; `ask` and `deny` rules still beat it.
+
+- A command matching an `ask` rule in `~/.gemini/antigravity-cli/settings.json` (`rm -rf`,
+  `sudo`, `git clean`, `git reset --hard`, ...) ends the session in print mode (live check,
+  2026-12-13, sudoku-kit at `5d48667`, `test-audit`). The child ran `uv run`, which made a
+  `.venv`, and then tried `rm -rf .venv && git status`. The CLI log said `Print mode:
+  soft-denying tool confirmation "Bash" at step 114`. Step 114 was the transcript's last,
+  after 371 s, and no manifest was written. `agy` still reported `SUCCESS` and exited 0,
+  with `denied_actions: [command]` in its JSON. So the audit prompt tells the child to
+  delete nothing and run no confirmation-gated command (`all-audits/agy_half.py`
+  `AGY_PROMPT_INSTRUCTION`). A run with no manifest and a `denied_actions` list is reported as
+  `denied: <action>` (`agy_half.denied_reason`), otherwise as `no manifest`.
+- Subagents work headless (probe, 2026-12-13, `agy` 1.5.30, through `agy_audit.audit` in a
+  scratch directory). Told to start two subagents and wait for both, the run made two
+  `invoke_subagent` calls with `Model: inherit`, got both replies, wrote the file it was asked
+  for and exited `SUCCESS` after 50 s and one turn. The calls are in
+  `~/.gemini/antigravity-cli/brain/<conversation_id>/.system_generated/logs/transcript_full.jsonl`.
+  So the parent waits for its subagents in print mode, and `AGY_PROMPT_INSTRUCTION` tells the
+  child to fan out where the skill does (#2593). Not checked: a soft-denied call inside a
+  subagent.
+
+### The audit's permissions (#2593)
+
+`agy_audit.audit_settings` passes `--settings` with the user's own `allow`, `deny` and `ask`
+rules, plus `command(*)`, `read_file(*)` and `mcp(*)` allowed. It adds no deny rule, and
+neither does the corpus walk (`agy_walk.walk_settings`), ruled 2026-12-14 (#2637). So the file
+tool can read any file, secret stores included; the walk alone refuses, after the run, a transcript that
+names one. A settings file that cannot be read refuses the run.
+
+Probed 2026-12-13, `agy` 1.5.30, `gemini-4-neon-xhigh`, headless, against a user file that
+denies `mcp(c4ai/ask)` and allows `mcp(c4ai/md)` and no `nvidia-broadcast` tool:
+
+| `--settings` `permissions` | `c4ai/ask` | `c4ai/md` | `nvidia-broadcast` |
+|---|---|---|---|
+| none | user's deny: tool error, run goes on | ran | soft-denied, turn ended |
+| `allow: [read_file(*)]` | user's deny: tool error | soft-denied, turn ended | not reached |
+| `allow: [read_file(*), mcp(*)]`, `deny: [mcp(c4ai/md)]` | **ran** | session's deny | ran |
+| `walk_settings` plus `mcp(*)` allowed | **ran** | not called | ran |
+
+So **a `--settings` list replaces the user's list of the same name; it is not added to it**,
+and a list left out keeps the user's. "Deny beats Allow" holds inside what is loaded, not
+across a list the session replaced. That is why the audit sends the user's three lists back.
+In the same probe a per-session `mcp(*)` held in the parent and in a subagent, so the
+session's settings reach subagents. A deny rule returns a tool error and the run goes on; it
+is not listed in `denied_actions`. Not checked: whether `command` rules replace the same way
+(a `python3 -c` command ran with and without a session `allow`).
+
+Under those settings, on a linked worktree of this repo (2026-12-13):
+
+- `driver.py sweep --second-opinion --only ponytail-audit,audit-instructions` finished both on
+  `agy` with no `denied_actions` (31 and 28 minutes), calling `invoke_subagent` 8 and 6 times.
+- The child is refused its own large tool outputs, which `agy` saves under
+  `~/.gemini/antigravity-cli/brain/<conversation_id>/.system_generated/steps/`: one refusal in
+  `ponytail-audit`, two in `audit-instructions`. The runs went on.
+- `comment-audit` on `agy` alone made 20 `invoke_subagent` calls and ran out of the account's
+  individual quota (`RESOURCE_EXHAUSTED`, `status: ERROR`) after 2991 s, with 13 of its 21
+  shards validated and no manifest. No subagent met a permission error. The driver called it
+  `reached the print timeout`, because `agy_audit.audit` compares the wall time before it
+  looks for a quota refusal.
+- Shell commands in those two runs failed at sandbox setup twice each, and `agy` then ran
+  commands with `BypassSandbox: true`, unasked (23 and 18 such calls). The cause was the
+  `read_file(/proc)` deny those settings held, gone since #2637.
+
+Acceptance sweep (2026-12-14, commit `26cfd387`): `driver.py sweep --second-opinion --only
+dependencies,ponytail-audit` on a plain clone of sudoku-kit at `5d48667` finished both on `agy`.
+Neither transcript holds `sandbox setup:`, "There were sandbox errors" or a `BypassSandbox`
+call, and `auditlib.py --applicable` exited 0 from the shell.
+
+The sandbox is on because headless `agy` runs in `auto` mode, and `auto` mode turns the
+terminal sandbox on whatever `enableTerminalSandbox` says (docs:
+https://antigravity.google/docs/cli/sandbox and https://antigravity.google/docs/cli/settings,
+read 2026-12-14; `enableTerminalSandbox` defaults to `false`). Outside `auto` mode the sandbox
+is off unless that key or `--sandbox` turns it on.
+
+Probed 2026-12-14 on `agy` 1.5.30, one `agy -p` each in a scratch directory, one command:
+`curl` a URL, count `~/.ssh`, write `~/.cache`.
+
+| Launch | Network | `~/.ssh` entries | `~/.cache` write |
+|---|---|---|---|
+| no mode flag (`auto`) | `Could not resolve host` | 0 | not tried |
+| `--settings '{"enableTerminalSandbox":false}'` | `Could not resolve host` | 0 | not tried |
+| `--mode accept-edits` | HTTP 200 | 5 | written |
+| `--settings '{"agentMode":""}'` | HTTP 200 | 5 | written |
+| `--settings '{"toolPermission":"always-proceed"}'` | HTTP 200 | 5 | written |
+
+`agy_audit.bypass_reason` found no `BypassSandbox` call in the last three transcripts, so the
+commands ran unsandboxed by mode, not by bypass. `--settings '{"disableSandbox":true}'` is
+refused: `unknown setting "disableSandbox"`. Outside `auto` mode commands follow
+`toolPermission` (`request-review` by default), so a headless run needs an allow rule for each
+tool it uses; these probes ran under the user's `command(*)` allow.
+
+Since 2026-12-14 `~/.gemini/antigravity-cli/settings.json` on this box sets
+`"agentMode": "accept-edits"`. `agy_audit.audit` and `agy_session.run` (used by `fresh-eyes`)
+pass `--mode accept-edits` themselves (#2800), so neither depends on that file for it.
+
+Acceptance (#2800, 2026-12-14, commit `97218450`): `driver.py sweep --second-opinion --only
+dependencies` on a plain clone of sudoku-kit at `5d48667` finished on `agy` with a manifest, no
+`denied_actions` and no `BypassSandbox` call; its shell got replies from pypi.org. That run
+typed no `curl`, so the same `agy_audit.audit` launch was run once more: `curl` got HTTP 200
+and `pip-audit` with an empty `--cache-dir` answered and filled it. So `pip-audit` in an audit
+reaches pypi.org (#2730). The same launch told to create a file in `/tmp` with its file tool did
+so, with no `write_file` rule for `/tmp` (the box sets `allowNonWorkspaceAccess`). One `fresh-eyes` bundle run and one `--walk` run each wrote a note.
+
+### The bypass check (#2637)
+
+No rule stops a bypass on this account (`deny: unsandboxed(*)` is refused as invalid), so the
+prompt forbids `BypassSandbox` (`AGY_PROMPT_INSTRUCTION`) and `agy_audit.bypass_reason` reads
+the transcript after the run. A subagent has its own conversation and transcript; the parent
+records each as `.system_generated/subagents/<conversation_id>.json` (seven transcripts of
+2026-12-13 held one record per `invoke_subagent` call). The check follows those records.
+
+## 13. What an `agy` shell exports (#2932)
+
+Probed 2026-12-16, `agy` 1.5.32 (`ANTIGRAVITY_LS_VERSION=cli-1.5.31`), one
+`agy_session.run` started from an `env -i` shell holding only `HOME`, `PATH` and `TERM`, told
+to print its variable names. Beyond the shell's own it exported `ANTIGRAVITY_AGENT=1`,
+`ANTIGRAVITY_CONVERSATION_ID`, `ANTIGRAVITY_ROOT_CONVERSATION_ID`,
+`ANTIGRAVITY_TRAJECTORY_ID`, `ANTIGRAVITY_PROJECT_ID`, `ANTIGRAVITY_LS_ADDRESS`,
+`ANTIGRAVITY_LS_VERSION`, `ANTIGRAVITY_APP_DATA_DIR`, `ANTIGRAVITY_AGENTAPI_EXE`,
+`ANTIGRAVITY_SOURCE_METADATA` and `ANTIGRAVITY_CSRF_TOKEN`. It set no `CLAUDECODE` or
+`AI_AGENT`. It inherits its parent's environment, so an `agy` started from Claude Code still
+holds `CLAUDECODE=1`: `all-audits/procs.py` `caller_backend` reads `ANTIGRAVITY_AGENT` first.

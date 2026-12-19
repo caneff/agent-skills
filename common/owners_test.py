@@ -1,10 +1,5 @@
-import sys
-from pathlib import Path
-
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 import owners
+import pytest
 
 
 @pytest.fixture
@@ -42,7 +37,7 @@ def test_the_shipped_list_holds_the_ruled_owners_and_no_other():
 
 
 def test_comments_blank_lines_padding_and_crlf_name_no_owner(listed):
-    """The hook's reader is held to the same text by block-dangerous-git.test.sh."""
+    """The hook's reader is held to the same text by git-guard-ownership.test.sh."""
     listed("# owners\r\n\r\n  Org-A  # an org\r\n\tOrg-B\r\n")
     assert owners.owned_owners() == {"org-a", "org-b"}
     assert owners.is_owned("org-a", "me") and owners.is_owned("ORG-B", "me")

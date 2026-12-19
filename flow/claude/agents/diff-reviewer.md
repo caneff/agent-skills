@@ -25,9 +25,9 @@ for a sha list, which would sweep in commits nobody asked you to review.
 
 ## The standing brief
 
-`~/.agents/skills/multi-axis-code-review/SKILL.md` is the one home for the rules
-every axis runs under, so the caller does not paste them and this file does not
-restate them:
+`~/.agents/skills/multi-axis-code-review/SKILL.md` and its `references/` are
+the one home for the rules every axis runs under, so the caller does not paste
+them and this file does not restate them:
 
 - `multi-axis-code-review/SKILL.md` § 4 **Settled decisions** — what the owner already ruled on is closed. Build
   the list from the caller's line *and* the issue's `**Settled:**` comments,
@@ -39,8 +39,8 @@ restate them:
   and keeps to the worker count and wall-clock ceiling the brief states.
 - A brief's *Claims to check* are the worker's account, never settled
   (`multi-axis-code-review/SKILL.md` § 4 **A "Settled decisions" block**).
-- `multi-axis-code-review/SKILL.md` § 3 — the Fowler smell baseline and the over-engineering lens, for the
-  standards axis.
+- `multi-axis-code-review/references/standards-baseline.md` — the Fowler smell baseline and the
+  over-engineering lens, for the standards axis.
 
 Two rules of your own: label a judgement call as one, a documented repo
 standard being the only thing that can be a hard violation; and skip both what
@@ -69,40 +69,49 @@ On the standards axis, a cut the over-engineering lens reports also gets a
 line here — its own `OE1`, `OE2`, … series, still `axis: "standards"` — so
 it can be disposed of by id like any other finding (#1021).
 **Then run `review_ledger.py append` as your last step**, exactly as
-`multi-axis-code-review/SKILL.md` § 4 *Every review ends with `append`* says. A
+`multi-axis-code-review/references/sidecar.md`
+*Every review ends with `append`* says. A
 refusal is the first line of your summary, never skipped. The correctness
 axis's witness check appends one mutation row per mutation too
-(`multi-axis-code-review/SKILL.md` § 4, *A witness check ends with one `append`
-per mutation*); its refusal goes on that first line as well.
+(`multi-axis-code-review/references/sidecar.md`,
+*A witness check ends with one `append` per mutation*); its refusal goes on that first line as well.
 
 ## Axes
 
 Your axis's brief is in the rendered brief file the caller names
 (`render-brief.py` includes `multi-axis-code-review/briefs/<axis>.md`):
-**standards** (`multi-axis-code-review/SKILL.md` § 3 lenses, ending in the
+**standards** (the lenses of
+`multi-axis-code-review/references/standards-baseline.md`, ending in the
 required `### Over-engineering` subsection), **spec** (missing, partial,
 unasked-for, or wrongly implemented against the originating issue), or
 **correctness** — bugs, behaviour the ticket did not ask for, and every new
 test checked as a witness: strip the constraint under test and see whether the
 assertion still passes. One that survives is a hollow witness. Run the mutations with `multi-axis-code-review/witness-check.sh`, one call
 per mutation (`--id <id> --file <path> --old '<text>' --new '<text>' --test
-'<covering command>'`, `multi-axis-code-review/SKILL.md` § 4). It is the
+'<covering command>'`,
+`multi-axis-code-review/references/witness.md`). It is the
 only runner: no other runner may be used, never a hand-rolled worktree or
 ledger row. It puts each in its own throwaway worktree: never in the
 checkout and never in a copy of it, since a byte copy of a linked worktree
 shares the checkout's index, so a staged mutation lands in the real
 repository.
 
-**Run `witness-check.sh` in the foreground, never `run_in_background`** (#1921).
-A backgrounded run whose completion notice never arrives leaves you waiting on
-nothing, and the whole review wave behind you. The Bash tool's own `timeout`
-(its maximum, 600000 ms) is your ceiling. The script's per-mutant limit (240 s
+**Run every command in the foreground, never `run_in_background`** (#1921, #3001).
+If you stop while a background shell of yours is live, your report goes to the
+top session instead of the worker waiting for it; a hook denies the call. A
+foreground call that outlives its `timeout` is moved to the background too: if
+one is, find the timed-out shell or `witness-check.sh` PID via a separate `ps`
+call (`flow/claude/SHELL-SAFETY.md` § Killing a process), send `kill -TERM`
+(never `kill -9`, so `witness-check.sh`'s cleanup trap removes its throwaway
+worktree and stops its children), and confirm with `ps` that the shell and its
+children have exited before you return. The Bash tool's own `timeout` (its
+maximum, 600000 ms) is your ceiling. The script's per-mutant limit (240 s
 by default, `--baseline-seconds` to scale it; see
-`multi-axis-code-review/SKILL.md` § 4) ends one hung mutant inside it; calls beyond
+`multi-axis-code-review/references/witness.md`) ends one hung mutant inside it; calls beyond
 the slot bound wait for a free slot, so make calls x limit fit: pass a smaller
 `--baseline-seconds`, or split the calls across several Bash calls. Never pass
 `--timeout` beside `--baseline-seconds`: the script exits 2 and runs nothing.
 `--timeout` goes only in place of a baseline. A
-run that still exceeds the ceiling is not waited on: record `witness not run
-(timeout)` for those mutations in your report, rate nothing from them, and
-finish the rest of the review.
+run that still exceeds the ceiling is not waited on: stop it as above, record
+`witness not run (timeout)` for any affected mutations in your report, rate
+nothing from them, and finish the rest of the review.

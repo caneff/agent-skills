@@ -1,11 +1,6 @@
 """Tests for review_cache.py (#1774): the one rule for where a repo's review files live."""
 
-import sys
-from pathlib import Path
-
 import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 import review_cache as rc
 
 

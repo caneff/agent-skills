@@ -1,6 +1,6 @@
 #!/bin/bash
 # Teaching hook (PreToolUse, Bash): a process search usually comes just
-# before a kill, so it answers with SHELL-SAFETY.md § Killing a process, once
+# before a kill, so it answers with ../SHELL-SAFETY.md § Killing a process, once
 # per session. Shared mechanics: teach-lib.sh.
 
 # shellcheck source=teach-lib.sh

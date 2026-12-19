@@ -27,8 +27,8 @@ shellcheck or uv that could not run, a diff git could not produce. A check that
 did not run is never a pass (defect class 1)."""
 
 import argparse
+import functools
 import os
-import re
 import subprocess
 import sys
 from pathlib import Path
@@ -48,18 +48,6 @@ WIDENING = (
     "tests/pinned_gate.py",
     "all-audits/harness/auditlib.py",
 )
-SHEBANG = re.compile(rb"#!\s*(?:/\S*/env\s+(?:-S\s+)?|/\S*/)(?:ba|da|k)?sh(?:\s|$)")
-
-
-def is_shell(path):
-    if path.endswith(".sh"):
-        return True
-    try:
-        with Path(path).open("rb") as f:
-            first = f.readline(200)
-    except OSError as e:
-        sys.exit(f"{PREFIX}: cannot read {path} to tell whether it is shell: {e}")
-    return bool(SHEBANG.match(first))
 
 
 def main():
@@ -73,7 +61,7 @@ def main():
         args.changed,
         WIDENING,
         "shell",
-        is_shell,
+        functools.partial(pinned_gate.is_shell, PREFIX),
     )
     if not files:
         return 0

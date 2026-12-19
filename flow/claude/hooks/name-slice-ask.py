@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """PreToolUse hook on Bash (#2397): a subagent's permission prompt does not
-say which slice is asking, so answer `ask` with a reason that does.
+say which worker (a spec slice or a plain ticket's) is asking, so answer `ask`
+with a reason that does.
 
 Reads the event on stdin. A call with no `agent_id` is the main session's and
 gets no output. A subagent's command is matched against the `Bash(...)` rules
@@ -8,43 +9,37 @@ of `permissions.ask` in ~/.claude/settings.json, by the grammar of
 code.claude.com/docs/en/permissions: `*` is any text, a trailing ` *` (or
 `:*`) that is the only wildcard also matches the bare command, and a rule
 applies when the whole command or any subcommand matches it, past leading
-assignments and wrappers. The shell reading is block-footguns.py's.
+assignments and wrappers. The shell reading is footgun_shell.py's.
 
 On a match the reason names the run-file clump whose `agent` is the agent id
-(its tickets and run id), else the agent id. The answer is never `allow`.
+(its tickets and run id; a plain worker's run file is the dispatching
+session's own, outside any spec run), else the agent id. The answer is never `allow`.
 Anything unreadable (the event, the settings, a run file when no other run
 file has the clump) prints nothing and leaves Claude's own ask to apply.
 """
 
-import importlib.util
 import json
 import re
 import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parents[2] / "implement-spec"))
 import runfile
 
 
-def shell_reader():
-    """block-footguns.py as a module; its name is not an identifier."""
-    spec = importlib.util.spec_from_file_location(
-        "footguns", HERE / "block-footguns.py"
-    )
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
 def candidates(command):
     """The texts an ask rule is matched against."""
-    shell = shell_reader()
-    scan = shell.strip_heredocs(command)
+    # Imported here: only a subagent's call reads the shell, so a broken module
+    # does not fail the main session's calls.
+    from footgun_shell import scan_commands, strip_heredocs, strip_prefix
+
+    scan = strip_heredocs(command)
     yield scan.strip()
-    for words, _, _, _ in shell.scan_commands(scan):
+    for words, _, _, _ in scan_commands(scan):
         yield " ".join(words)
-        yield " ".join(shell.strip_prefix(words))
+        yield " ".join(strip_prefix(words))
 
 
 def rule_regex(rule):
@@ -73,24 +68,18 @@ def matched_rule(command):
 
 
 def slice_names(agent_id):
-    """`slice #<tickets> of run <id>` for every clump `agent_id` holds. Raises
+    """`worker #<tickets> of run <id>` for every clump `agent_id` holds. Raises
     when none is found and some run file could not be read, since the clump
     may be in that one."""
     names, unread = [], None
-    for path in sorted(Path(runfile.cache_root(runfile.env_root())).glob("*.json")):
-        try:
-            data = json.loads(path.read_text())
-            # The cache also holds lists and other records beside run files.
-            if not (isinstance(data, dict) and "clumps" in data):
-                continue
-            run = runfile.load(path.stem, runfile.env_root())
-        except (OSError, ValueError, runfile.RunFileError) as exc:
-            unread = exc
+    for _, run, error in runfile.run_files(runfile.env_root()):
+        if error is not None:
+            unread = error
             continue
         for clump in run["clumps"]:
             if clump["agent"] == agent_id:
                 tickets = " ".join(f"#{n}" for n in clump["tickets"])
-                names.append(f"slice {tickets} of run {run['run_id']}")
+                names.append(f"worker {tickets} of run {run['run_id']}")
     if not names and unread:
         raise unread
     return names

@@ -1,12 +1,9 @@
 import os
 import subprocess
-import sys
 from pathlib import Path
 
-import pytest
-
-sys.path.insert(0, str(Path(__file__).parent))
 import fixture_identity
+import pytest
 import shellcmd
 
 
@@ -44,12 +41,10 @@ def repo(tmp_path):
 
 
 def test_git_ok_contract(repo):
-    assert (
-        shellcmd.git(
-            ["rev-parse", "--verify", "--quiet", "nope"], ok=(0, 1), cwd=repo
-        ).returncode
-        == 1
+    missing = shellcmd.git(
+        ["rev-parse", "--verify", "--quiet", "nope"], ok=(0, 1), cwd=repo
     )
+    assert missing.returncode == 1 and missing.stderr == "", missing.stderr
     with pytest.raises(shellcmd.CmdError, match="rev-parse"):
         shellcmd.git(["rev-parse", "--verify", "--quiet", "nope"], cwd=repo)
 
