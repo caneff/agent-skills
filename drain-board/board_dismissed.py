@@ -29,7 +29,7 @@ def load():
     return set(raw)
 
 
-def shown_load():
+def load_or_empty():
     """`load()` for the page: a file that cannot be read hides nothing (every card shows)."""
     try:
         return load()

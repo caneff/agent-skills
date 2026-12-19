@@ -174,3 +174,58 @@ def test_the_events_stream_updates_when_a_card_is_dismissed(world, get):
     assert events()["needs_you"] == []
     events.close()
 
+
+
+def test_a_kept_answer_after_a_failed_read_no_longer_lists_open_tickets(
+    world, monkeypatch
+):
+    answers = iter([counts([5]), None])
+    monkeypatch.setattr(board_sources, "fetch_counts", lambda path: next(answers))
+    cache = board_sources.CountsCache()
+    try:
+        cache._refresh("/r/a")
+        assert cache.data["/r/a"][1]["open"] == [5]
+        cache._refresh("/r/a")  # gh failed: the last answer stays, its open list does not
+        kept = cache.data["/r/a"][1]
+        assert kept["open"] is None and kept["ready"] == 0
+        assert len(cards(kept)) == 1
+    finally:
+        cache.close()
+
+
+def test_a_saved_counts_file_never_serves_its_open_list(tmp_path):
+    path = tmp_path / "counts.json"
+    path.write_text(
+        json.dumps({"/r/a": {"at": 1_700_000_000, "counts": counts([5])}})
+    )
+    assert board_sources.load_counts(path)["/r/a"][1]["open"] is None
+
+
+@pytest.mark.parametrize("content", ["{}", '"x"', '["a", 1]'])
+def test_a_dismissed_file_of_the_wrong_shape_is_not_overwritten(
+    world, get, tmp_path, content
+):
+    handed_world(world)
+    bad = tmp_path / "dismissed.json"
+    bad.write_text(content)
+    assert post(get, "x", path="/api/dismiss-all")[0] == 500
+    assert bad.read_text() == content
+
+
+@pytest.mark.parametrize("path", ["/api/dismiss", "/api/dismiss-all"])
+@pytest.mark.parametrize("body", [[], None, 5, "x"])
+def test_a_body_that_is_not_an_object_is_a_400(world, get, path, body):
+    handed_world(world)
+    assert post(get, "x", path=path, body=body)[0] == 400
+
+
+def test_clear_all_dismisses_only_the_keys_the_page_drew(world, get):
+    handed_world(world)
+    (card,) = get()["needs_you"]
+    assert post(get, "x", path="/api/dismiss-all", body={"keys": ["other"]}) == (
+        200,
+        "dismissed 0",
+    )
+    assert len(get()["needs_you"]) == 1
+    post(get, "x", path="/api/dismiss-all", body={"keys": [card["key"]]})
+    assert get()["needs_you"] == []

@@ -208,6 +208,7 @@ test("Dismiss and Clear all post to the board at once, each with the page's toke
   doc.querySelector("#clear-all").click();
   await tick();
   assert.equal(calls[1].url, "/api/dismiss-all");
+  assert.deepEqual(calls[1].body.keys, ["k2"]);
   assert.equal(doc.querySelectorAll("#needs-you .card").length, 0);
 });
 

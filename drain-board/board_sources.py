@@ -205,8 +205,8 @@ def fetch_counts(path):
     """`{ready, human, triage: {unlabeled, needs-triage, needs-info, total}, open}` for the repo
     checked out at `path`, from one `gh issue list`; `None` when gh cannot answer.
     Ready is `ready-for-agent`, with no OPEN blocker and unclaimed (no assignee, no
-    `in-progress` label), as `implement-spec/frontier.py` counts it. `open` is the sorted numbers of every open issue,
-    or None when that list may be cut at the limit or lacks a number."""
+    `in-progress` label), as `implement-spec/frontier.py` counts it. `open` is the sorted numbers of every open
+    issue, or None when that list may be cut at the limit or lacks a number."""
     try:
         done = subprocess.run(
             [
@@ -232,8 +232,7 @@ def fetch_counts(path):
         return None
     ready = human = 0
     numbers = [i.get("number") for i in issues]
-    # The open numbers, only when the answer is whole: a list that hit --limit may be cut,
-    # and a number gh did not give is unknown. Either way the tickets count as open.
+    # `open` is kept only for a whole answer (see the docstring).
     complete = len(issues) < ISSUE_LIMIT and all(type(n) is int for n in numbers)
     split = {"unlabeled": 0, "needs-triage": 0, "needs-info": 0}
     triage = 0
@@ -295,7 +294,8 @@ def load_counts(path):
                 and 0 < at <= time.time() + 60
                 and _is_counts(entry["counts"])
             ):
-                entries[str(repo)] = (float(at), entry["counts"])
+                # A saved open list is old: a ticket filed since would read as closed.
+                entries[str(repo)] = (float(at), {**entry["counts"], "open": None})
         return entries
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return {}
@@ -336,7 +336,9 @@ class CountsCache:
         with self.lock:
             old = self.data.get(path, (0, None))[1]
             # A failed read keeps the last good answer, and is retried at the next ttl.
-            self.data[path] = (time.time(), value if value is not None else old)
+            # The kept answer's open list is stale, so it no longer says a ticket is closed.
+            kept = {**old, "open": None} if old is not None else None
+            self.data[path] = (time.time(), value if value is not None else kept)
             if value is not None:
                 self.saved.pop(path, None)
                 self.good[path] = (time.time(), value)

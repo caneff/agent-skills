@@ -222,16 +222,26 @@ def repo_of(body):
 
 
 def dismiss(body, snapshot, everything):
-    """Hide the Needs-you card whose `key` the body names, or every card shown now. Only a key
+    """Hide the Needs-you card whose `key` the body names, or (all) every card shown now that
+    the body's `keys` lists, else every card shown now. Only a key
     on the board now is taken, so the file holds no stray ones. `(http_code, text)`."""
     keys = [c["key"] for c in snapshot()["needs_you"]]
+    try:
+        asked = json.loads(body or b"{}")
+    except ValueError:
+        return 400, "body is not JSON"
+    if not isinstance(asked, dict):
+        return 400, "body is not an object"
     if everything:
-        chosen = keys
+        # The keys the page drew, so a card that arrived since is not cleared unseen.
+        seen = asked.get("keys")
+        if seen is not None and not (
+            isinstance(seen, list) and all(isinstance(k, str) for k in seen)
+        ):
+            return 400, "keys is not a list of strings"
+        chosen = keys if seen is None else [k for k in keys if k in seen]
     else:
-        try:
-            key = json.loads(body or b"{}").get("key")
-        except ValueError:
-            return 400, "body is not JSON"
+        key = asked.get("key")
         if not isinstance(key, str):
             return 400, "no key"
         if key not in keys:

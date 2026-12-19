@@ -445,9 +445,10 @@ def build(
     repo paths Drain all left waiting for memory, and a row's `queued` is its place in it
     (1 first) or None. `memory` is the figure the summary shows; `merges` the merged
     bundles per repo (`merges_of` the jobs when not given, which forgets an earlier run whose
-    progress a restart emptied). A card is dropped when its key is in `dismissed`, or when every
-    ticket it names is closed (the repo's `open` numbers lack them). A row's `drain` is its `{state}`, which Drain all plans from,
-    or None; all the page draws is in its `view`, which also says whether it is `idle` (folds into the footer) and its default-order `rank`."""
+    progress a restart emptied). A card is dropped when its key is in `dismissed`, or when
+    every ticket it names is closed (`closed`). A row's `drain` is its `{state}`, which Drain
+    all plans from, or None; all the page draws is in its `view`, which also says whether it
+    is `idle` (folds into the footer) and its default-order `rank`."""
     by_repo = {}
     for job in jobs:  # the newest run per repo wins
         old = by_repo.get(job["repo"])

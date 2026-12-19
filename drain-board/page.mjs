@@ -213,7 +213,7 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
     const one = event.target.closest?.("button[data-dismiss]");
     const all = event.target.closest?.("#clear-all");
     if (!one && !all) return;
-    const answer = await (one ? attempt("/api/dismiss", undefined, { key: one.dataset.dismiss }) : attempt("/api/dismiss-all"));
+    const answer = await (one ? attempt("/api/dismiss", undefined, { key: one.dataset.dismiss }) : attempt("/api/dismiss-all", undefined, { keys: state.needs_you.map((c) => c.key) }));
     if (!answer.ok) return say(answer.text);
     state.needs_you = one ? state.needs_you.filter((c) => c.key !== one.dataset.dismiss) : [];
     render();

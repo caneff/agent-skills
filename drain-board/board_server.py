@@ -72,7 +72,7 @@ def snapshot_state(cache, triage, tickets):
         board_queue.peek(),
         board_sources.memory_figure(),
         board_merges.remember(jobs, now),
-        board_dismissed.shown_load(),
+        board_dismissed.load_or_empty(),
     )
     for r in state["rows"]:
         r["slug"] = board_sources.github_slug(r["path"])
