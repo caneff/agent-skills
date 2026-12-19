@@ -32,14 +32,35 @@ PAGES = {
 }
 
 
-def snapshot_state(cache, triage=None):
+def shown_tickets(state):
+    """The `(repo path, number)` of every ticket the page shows: in flight, done, and on a
+    Needs-you card, for the repos on the Active list (the only ones a hovercard answers)."""
+    listed = {r["path"] for r in state["rows"] if r["listed"]}
+    shown = set()
+    for r in state["rows"]:
+        d = r["drain"] or {}
+        if r["listed"]:
+            shown.update(
+                (r["path"], n)
+                for n in [*((d.get("bundle") or {}).get("tickets") or []), *d.get("done", [])]
+            )
+    for c in state["needs_you"]:
+        if c["repo"] in listed:
+            shown.update((c["repo"], n) for n in c["tickets"])
+    return shown
+
+
+def snapshot_state(cache, triage=None, tickets=None):
     repos = board_sources.active_repos()
     jobs = board_sources.drain_jobs()
     paths = {p for _, p in repos} | {j["repo"] for j in jobs if j["repo"]}
     counts = {p: cache.get(p) for p in sorted(paths)}
     state = board_state.build(repos, jobs, counts, time.time(), board_queue.peek())
+    state["counts_saved_at"] = cache.saved_at(paths)  # epoch; set while saved counts show
     if triage:
         state["triage_queue"] = triage.view()
+    if tickets:
+        tickets.prefetch(shown_tickets(state))
     return state
 
 
@@ -63,13 +84,13 @@ def drain_files_signature():
     return sig
 
 
-def event_stream(cache, write, tick, counts_every, triage=None):
+def event_stream(cache, write, tick, counts_every, triage=None, tickets=None):
     """Call `write(text)` with one `data:` event on entry, then one each time the drain files
     change (checked every `tick` seconds) or, every `counts_every` seconds, the state itself
     has changed (the ticket counts). An unchanged state sends nothing. Ends when `write`
     raises (the client dropped)."""
     sig = (drain_files_signature(), triage and triage.version)
-    last = json.dumps(snapshot_state(cache, triage))
+    last = json.dumps(snapshot_state(cache, triage, tickets))
     write(f"data: {last}\n\n")
     next_counts = time.monotonic() + counts_every
     while True:
@@ -81,7 +102,7 @@ def event_stream(cache, write, tick, counts_every, triage=None):
         if now >= next_counts:
             next_counts = now + counts_every
         sig = new_sig
-        body = json.dumps(snapshot_state(cache, triage))
+        body = json.dumps(snapshot_state(cache, triage, tickets))
         if body != last:
             last = body
             write(f"data: {body}\n\n")
@@ -142,7 +163,7 @@ def make_handler(cache, tickets):
                 body = (HERE / name).read_bytes()
                 if name == "page.html":
                     body = body.replace(b"__BOARD_TOKEN__", self.server.token.encode())
-                    first = json.dumps(snapshot_state(cache, self.server.triage))
+                    first = json.dumps(snapshot_state(cache, self.server.triage, tickets))
                     body = body.replace(
                         b"__BOARD_STATE__", first.replace("<", "\\u003c").encode()
                     )
@@ -150,7 +171,7 @@ def make_handler(cache, tickets):
             if route == "/api/state":
                 return self.send(
                     200,
-                    json.dumps(snapshot_state(cache, self.server.triage)),
+                    json.dumps(snapshot_state(cache, self.server.triage, tickets)),
                     "application/json",
                 )
             if route == "/api/events":
@@ -170,6 +191,7 @@ def make_handler(cache, tickets):
                         self.server.tick,
                         self.server.counts_every,
                         self.server.triage,
+                        tickets,
                     )
                 return self.close_connection
             if route == "/api/ticket":
@@ -200,7 +222,7 @@ def make_handler(cache, tickets):
             code, text = board_actions.handle(
                 self.path,
                 self.rfile.read(length),
-                lambda: snapshot_state(cache),
+                lambda: snapshot_state(cache, tickets=tickets),
                 self.server.triage,
             )
             return self.send(code, text, "text/plain; charset=utf-8")

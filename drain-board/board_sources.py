@@ -235,14 +235,58 @@ def fetch_counts(path):
     return {"ready": ready, "human": human, "triage": {**split, "total": triage}}
 
 
+def counts_file():
+    """Where the last counts are kept: `counts.json` in `$DRAIN_BOARD_CACHE_DIR` (the
+    queue's folder), else `~/.cache/drain-board`."""
+    base = os.environ.get("DRAIN_BOARD_CACHE_DIR") or "~/.cache/drain-board"
+    return Path(base).expanduser() / "counts.json"
+
+
+def _is_counts(value):
+    triage = value.get("triage") if isinstance(value, dict) else None
+    return (
+        isinstance(triage, dict)
+        and all(type(value.get(k)) is int for k in ("ready", "human"))
+        and all(
+            type(triage.get(k)) is int
+            for k in ("unlabeled", "needs-triage", "needs-info", "total")
+        )
+    )
+
+
+def load_counts(path):
+    """`{repo path: (saved at, counts)}` from the saved file; `{}` when it is missing or
+    cannot be read, and an entry without a valid stamp or counts is left out: counts
+    without an age are never served."""
+    try:
+        raw = json.loads(Path(path).read_text())
+        entries = {}
+        for repo, entry in raw.items():
+            at = entry["at"]
+            if (
+                type(at) in (int, float)
+                and 0 < at <= time.time() + 60
+                and _is_counts(entry["counts"])
+            ):
+                entries[str(repo)] = (float(at), entry["counts"])
+        return entries
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return {}
+
+
 class CountsCache:
     """Counts per repo path, refreshed in the background, `gh` at most two at a time. A
     read never waits on gh: it returns the last answer (or `None` while the first is
-    out) and starts a refresh once the entry is older than the ttl."""
+    out) and starts a refresh once the entry is older than the ttl. Each good answer is
+    saved to `counts_file()`; at start the saved ones are served with their age until a
+    fresh read replaces them (`saved_age`)."""
 
     def __init__(self):
         self.data, self.inflight = {}, set()
         self.lock = threading.Lock()
+        self.saved = load_counts(counts_file())  # paths not yet refreshed this run
+        self.good = dict(self.saved)  # what the file holds: the last good read per path
+        self.data.update(self.saved)
         self.pool = concurrent.futures.ThreadPoolExecutor(max_workers=GH_AT_A_TIME)
 
     def get(self, path):
@@ -263,6 +307,31 @@ class CountsCache:
             old = self.data.get(path, (0, None))[1]
             # A failed read keeps the last good answer, and is retried at the next ttl.
             self.data[path] = (time.time(), value if value is not None else old)
+            if value is not None:
+                self.saved.pop(path, None)
+                self.good[path] = (time.time(), value)
+                self._save()
+
+    def _save(self):
+        """Write the answers out (the lock is held). A failed write is not an error: the
+        board runs on, and the next good read writes again."""
+        out = {p: {"at": at, "counts": v} for p, (at, v) in self.good.items()}
+        target = counts_file()
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            tmp = target.with_name(target.name + ".tmp")
+            tmp.write_text(json.dumps(out))
+            os.replace(tmp, target)
+        except OSError:
+            pass
+
+    def saved_at(self, paths):
+        """Epoch seconds the oldest answer among `paths` that is still a saved one (not
+        yet refreshed this run) was read, or None when every answer there is fresh. The
+        page's age is its own clock minus this, so the state stays still between reads."""
+        with self.lock:
+            stamps = [self.saved[p][0] for p in paths if p in self.saved]
+        return min(stamps) if stamps else None
 
 
 def excerpt(text):
@@ -318,10 +387,14 @@ def fetch_ticket(path, number):
 
 class TicketCache:
     """Ticket views per `(repo path, number)`, kept `TICKET_TTL_SECONDS`. A failed
-    lookup is not kept, so the next hover retries."""
+    lookup is not kept, so the next hover retries. `prefetch` fills it in the
+    background, one `gh` at a time (so a hover on a ticket not yet fetched always finds a
+    free slot), and tries each ticket again no sooner than `COUNTS_TTL_SECONDS`."""
 
     def __init__(self):
         self.data, self.lock = {}, threading.Lock()
+        self.tried, self.pending = {}, set()
+        self.pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
 
     def get(self, path, number):
         key = (path, number)
@@ -334,3 +407,25 @@ class TicketCache:
             with self.lock:
                 self.data[key] = (time.time(), value)
         return value, why
+
+    def prefetch(self, wanted):
+        """Fetch, in the background, each `(repo path, number)` of `wanted` not tried in
+        the last `COUNTS_TTL_SECONDS`. Returns at once."""
+        now = time.time()
+        with self.lock:
+            for key in wanted:
+                if key in self.pending or now - self.tried.get(key, 0) < COUNTS_TTL_SECONDS:
+                    continue
+                self.pending.add(key)
+                self.pool.submit(self._prefetch_one, key)
+
+    def _prefetch_one(self, key):
+        try:
+            value, _ = fetch_ticket(*key)
+        except Exception:  # the prefetch worker must outlive one bad ticket
+            value = None
+        with self.lock:
+            self.pending.discard(key)
+            self.tried[key] = time.time()
+            if value is not None:
+                self.data[key] = (time.time(), value)
