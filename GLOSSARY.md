@@ -64,6 +64,7 @@ _Avoid_: dashboard, viewer, rail
 
 **Drain board**:
 The local page (`drain-board/`, opened by `/drain-board`) that lists every active repo with its ready and triage counts, its drain and what that drain handed to Chris. It reads drain's own record (job folder and progress file), never worker panes.
+A repo is one row with one **status**: `running`, `stalled` (its stated deadline passed or no line for 30 minutes), `failed`, `queued` (waiting in Drain all for memory), `finished`, `idle` (no drain in three days) or `unknown` (job-run did not answer; it may be running, so Drain stays hidden). The server decides the status; the page only draws it.
 _Avoid_: dashboard
 
 **Wake**:

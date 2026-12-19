@@ -30,13 +30,13 @@ def slow_drains(world, tmp_path):
     return tmp_path / "status" / "job-run-calls"
 
 
-def test_a_warm_state_read_with_eight_live_drains_is_well_under_100ms(
+def test_a_warm_state_read_with_eight_live_drains_does_not_wait_on_job_run(
     world, get, slow_drains
 ):
     get()  # cold: eight status calls, in parallel
     start = time.monotonic()
     state = get()
-    assert time.monotonic() - start < 0.1
+    assert time.monotonic() - start < 0.25  # one status call alone sleeps 0.3 s
     assert {r["drain"]["state"] for r in state["rows"] if r["drain"]} == {"running"}
     assert len(slow_drains.read_text().split()) == 8  # the warm read asked no one
 

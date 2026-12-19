@@ -38,13 +38,13 @@ def shown_tickets(state):
     listed = {r["path"] for r in state["rows"] if r["listed"]}
     shown = set()
     for r in state["rows"]:
-        d = r["drain"] or {}
+        v = r["view"]
         if r["listed"]:
             shown.update(
                 (r["path"], n)
                 for n in [
-                    *((d.get("bundle") or {}).get("tickets") or []),
-                    *d.get("done", []),
+                    *((v["bundle"] or {}).get("tickets") or []),
+                    *(n for b in v["done"] for n in b["tickets"]),
                 ]
             )
     for c in state["needs_you"]:

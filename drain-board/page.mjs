@@ -13,9 +13,9 @@ const KEYS = {
   ready: (r) => r.ready ?? NEVER,
   human: (r) => r.human ?? NEVER,
   triage: (r) => (r.triage ? r.triage.total : NEVER),
-  drain: (r) => (r.drain ? r.drain.label : ""),
+  drain: (r) => r.view.status,
   bundle: (r) => (r.drain?.bundle ? r.drain.bundle.tickets[0] : NEVER),
-  done: (r) => (r.drain ? r.drain.done.length : 0),
+  done: (r) => r.view.done.length,
 };
 
 // The default order: live drains first, then most ready (unread counts last), then name.
@@ -63,20 +63,34 @@ export function triageCell(triage) {
   return `<span title="${escapeHtml(split)}">${triage.total}</span>`;
 }
 
-// The strip's steps; merge, deploy and cleanup share the last one.
+// The strip's steps, as short labels. The server names the step; deploy and cleanup share merge's.
 export const STRIP = [
-  ["choose", "choose"], ["build", "build"], ["PR checks", "PR checks"],
-  ["seam", "seam"], ["live gate", "live gate"], ["merge", "merge + deploy"],
+  ["choose", "choose"], ["build", "build"], ["PR checks", "checks"],
+  ["seam", "seam"], ["live gate", "live"], ["merge", "merge"],
 ];
 const LAST = STRIP.length - 1;
 
-export function renderStrip(wait) {
-  if (!wait) return "";
-  const at = Math.max(0, STRIP.findIndex(([step]) => step === wait.step));
-  const index = ["deploy", "cleanup"].includes(wait.step) ? LAST : at;
+const stripIndex = (step) => (["deploy", "cleanup"].includes(step) ? LAST : Math.max(0, STRIP.findIndex(([name]) => name === step)));
+
+// The step as one word: the strip's own label.
+export const stepLabel = (step) => (step ? STRIP[stripIndex(step)][1] : "");
+
+export function renderStrip(step, stalled = false) {
+  if (!step) return "";
+  const index = stripIndex(step);
   const cells = STRIP.map(([, label], i) => `<span class="step${i === index ? " lit" : ""}">${escapeHtml(label)}</span>`).join("");
-  return `<div class="strip${wait.stalled ? " stalled" : ""}">${cells}</div><div class="why">${escapeHtml(wait.sentence)}</div>`;
+  return `<div class="strip${stalled ? " stalled" : ""}">${cells}</div>`;
 }
+
+// "3m", "1h 05m": a duration in seconds, as short as it reads.
+export function formatElapsed(seconds) {
+  const s = Math.max(0, Math.floor(seconds));
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`;
+}
+
+const clock = (epoch) => new Date(epoch * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
 const ticketRef = (repo, n) => `<span class="ticket" data-repo="${escapeHtml(repo)}" data-n="${n}">#${n}</span>`;
 const refs = (list, repo) => list.map((n) => ticketRef(repo, n)).join(" ");
@@ -93,12 +107,6 @@ export function renderTicket(t) {
   );
 }
 
-// A drain whose status job-run could not give may be running, so it is not started again.
-export function drainButton(row) {
-  const live = ["running", "unknown"].includes(row.drain?.state);
-  return `<button data-drain="${escapeHtml(row.path)}"${live ? " disabled" : ""}>Drain</button>`;
-}
-
 // What Drain all did, one line: which repos started and which wait for memory. A repo
 // whose ready count has not arrived is not drained, and the line says so.
 export function drainAllMessage(result, rows = []) {
@@ -110,10 +118,6 @@ export function drainAllMessage(result, rows = []) {
   const unread = rows.filter((r) => r.ready === null || r.ready === undefined).map((r) => r.name);
   if (unread.length) parts.push(`ticket counts not read yet for ${unread.join(", ")}`);
   return parts.length ? parts.join("; ") : "nothing to drain";
-}
-
-export function triageButton(row) {
-  return `<button data-triage="${escapeHtml(row.path)}">Triage</button>`;
 }
 
 // The Triage all queue: which repo's session is open and who waits behind it.
@@ -129,18 +133,42 @@ export function tabLink(row) {
   return `<a href="#" data-focus="${escapeHtml(row.path)}">${escapeHtml(row.name)}</a>`;
 }
 
-export function renderRow(row) {
-  const d = row.drain;
-  const waiting = row.queued ? ` <span class="muted queued">queued (${row.queued})</span>` : "";
-  const drain = (d ? `<span class="${escapeHtml(d.state)}">${escapeHtml(d.label)}</span>` : '<span class="muted">no drain</span>') + waiting;
-  const flight = d?.bundle ? `${refs(d.bundle.tickets, row.path)} ${escapeHtml(d.bundle.title)}` : "";
-  const strip = renderStrip(d?.wait);
-  const done = d && d.done.length ? `${d.done.length}: ${refs(d.done, row.path)}` : "";
-  return (
-    `<tr data-repo="${escapeHtml(row.name)}"><td>${tabLink(row)}</td>` +
+const COLUMNS = 8;
+
+const pill = (v) => `<span class="pill ${escapeHtml(v.status)}">${escapeHtml(v.status)}</span>`;
+
+// Drain and Triage appear only when the server says they apply.
+function buttons(row) {
+  const a = row.view.actions;
+  return (a.drain ? `<button data-drain="${escapeHtml(row.path)}">Drain</button> ` : "") +
+    (a.triage ? `<button data-triage="${escapeHtml(row.path)}">Triage</button>` : "");
+}
+
+const doneLine = (b, repo) => {
+  const pr = b.pr ? `PR <a href="${escapeHtml(b.url)}">#${b.pr}</a> · ` : "";
+  const mark = b.outcome === "merged" ? "" : ` <span class="muted">(${b.outcome})</span>`;
+  return `<div class="done">${pr}${refs(b.tickets, repo)} ${escapeHtml(b.title)}${mark}</div>`;
+};
+
+// A row is one line; `open` adds the detail line under it.
+export function renderRow(row, open = false) {
+  const v = row.view;
+  const live = ["running", "stalled", "unknown"].includes(v.status);
+  const flight = v.bundle ? `${refs(v.bundle.tickets, row.path)} ${escapeHtml(v.bundle.title)}` : "";
+  const elapsed = live && v.started ? `<span data-since="${v.started}">${formatElapsed(Date.now() / 1000 - v.started)}</span>` : "";
+  const queued = row.queued ? ` <span class="muted">(${row.queued})</span>` : "";
+  const step = v.step ? ` <span class="muted">${escapeHtml(stepLabel(v.step))}</span>` : "";
+  const first =
+    `<tr class="row${open ? " open" : ""}" data-repo="${escapeHtml(row.name)}" data-path="${escapeHtml(row.path)}"><td>${tabLink(row)}</td>` +
     `<td>${count(row.ready)}</td><td>${count(row.human)}</td><td>${triageCell(row.triage)}</td>` +
-    `<td>${drain}${strip}</td><td>${flight}</td><td>${done}</td><td>${drainButton(row)} ${triageButton(row)}</td></tr>`
-  );
+    `<td>${pill(v)}${queued}${step}</td><td class="flight">${flight}</td><td>${elapsed}</td><td>${v.done.length || ""}</td></tr>`;
+  if (!open) return first;
+  const times = [v.started ? `started ${clock(v.started)}` : "", v.last_line ? `last line ${clock(v.last_line)}` : ""].filter(Boolean).join(" · ");
+  const why = v.why ? `<div class="why${v.status === "stalled" ? " stalled" : ""}">${escapeHtml(v.why)}</div>` : "";
+  const detail =
+    renderStrip(v.step, v.status === "stalled") + why + (times ? `<div class="muted">${times}</div>` : "") +
+    v.done.map((b) => doneLine(b, row.path)).join("") + `<div>${buttons(row)}</div>`;
+  return `${first}<tr class="detail" data-detail="${escapeHtml(row.path)}"><td colspan="${COLUMNS}">${detail}</td></tr>`;
 }
 
 // URL ends as `URL` in board_state.py does. The reason's text with each http(s) URL one link to the whole URL; the rest escaped.
@@ -188,7 +216,8 @@ const RETRY_MS = 3000;
 // `fetchFn` reads a hovercard's ticket. `EventSourceCtor` is the browser's EventSource, which a test
 // stubs: a stream the browser gave up on (readyState CLOSED) is reopened after `RETRY_MS`; one it
 // is still retrying is left alone.
-export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, setTimer = setTimeout, storage = browserStorage(doc) } = {}) {
+export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, setTimer = setTimeout, storage = browserStorage(doc), setTick = (f) => setInterval(f, 1000).unref?.() } = {}) {
+  const expanded = new Set();
   let state = null, sort = { key: null, direction: "asc" };
   let hideQuiet = storage?.getItem(QUIET_KEY) === "1";
   const toggle = doc.querySelector("#hide-quiet");
@@ -208,9 +237,10 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
     }
     const queue = doc.querySelector("#triage-queue");
     if (queue) queue.innerHTML = renderQueue(state.triage_queue);
-    doc.querySelector("#repos tbody").innerHTML = sortRows(visibleRows(state.rows, hideQuiet), sort.key, sort.direction).map(renderRow).join("");
+    doc.querySelector("#repos tbody").innerHTML = sortRows(visibleRows(state.rows, hideQuiet), sort.key, sort.direction).map((r) => renderRow(r, expanded.has(r.path))).join("");
+    // Only the collapsed row's count cells grey; the detail row carries no data-repo.
     const onSaved = new Set(state.rows.filter((r) => r.counts_saved_at != null).map((r) => r.name));
-    doc.querySelectorAll("#repos tbody tr").forEach((tr) => tr.classList.toggle("saved-counts", onSaved.has(tr.dataset.repo)));
+    doc.querySelectorAll("#repos tbody tr[data-repo]").forEach((tr) => tr.classList.toggle("saved-counts", onSaved.has(tr.dataset.repo)));
   };
   // The server puts the first state in the page, so the first paint needs no request.
   const first = doc.querySelector("#first-state")?.textContent;
@@ -252,9 +282,16 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
     doc.querySelector("#action-message").textContent = text;
   };
   const post = async (url, repo) => say(await send(url, repo));
+  // The elapsed times tick here, between updates.
+  setTick(() => {
+    const now = Date.now() / 1000;
+    doc.querySelectorAll("[data-since]").forEach((el) => {
+      el.textContent = formatElapsed(now - Number(el.dataset.since));
+    });
+  });
   doc.querySelector("#repos tbody").addEventListener("click", async (event) => {
     const button = event.target.closest?.("button[data-drain]");
-    if (button && !button.disabled) return post("/api/drain", button.dataset.drain);
+    if (button) return post("/api/drain", button.dataset.drain);
     const triage = event.target.closest?.("button[data-triage]");
     if (triage) return post("/api/triage", triage.dataset.triage);
     const tab = event.target.closest?.("a[data-focus]");
@@ -262,6 +299,11 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
       event.preventDefault();
       return post("/api/focus", tab.dataset.focus);
     }
+    if (event.target.closest?.("a, button, .ticket")) return;
+    const path = event.target.closest?.("tr.row")?.dataset.path;
+    if (path === undefined) return;
+    if (!expanded.delete(path)) expanded.add(path);
+    render();
   });
   doc.querySelector("#triage-all")?.addEventListener("click", () => post("/api/triage-all"));
   doc.querySelector("#triage-next")?.addEventListener("click", () => post("/api/triage-next"));
