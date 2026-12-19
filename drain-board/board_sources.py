@@ -167,7 +167,9 @@ def drain_jobs():
         if not exit_info and not unreadable:
             pending.append((job, folder))
     for (job, _), status in zip(
-        pending, STATUS_POOL.map(lambda p: cached_job_status(p[1]), pending)
+        pending,
+        STATUS_POOL.map(lambda p: cached_job_status(p[1]), pending),
+        strict=True,
     ):
         job["status"] = status
     return jobs
