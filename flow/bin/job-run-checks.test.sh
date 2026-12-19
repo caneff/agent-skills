@@ -47,13 +47,18 @@ done' \
   'for i in $(seq 100); do gh run view 1 | grep -q completed && break; sleep 10; done' \
   'while true; do sleep 5; done &'; do
   out=$("$job_run" --name poll-loop --timeout 5 -- bash -c "$script" 2>&1); rc=$?
-  [ "$rc" = 1 ] && grep -q 'pr_settle.py' <<<"$out" && grep -q 'gh run watch' <<<"$out" && [ ! -d "$jobs_dir/poll-loop" ] \
-    && ok "a poll loop is refused naming pr_settle.py and gh run watch: ${script%%$'\n'*}" \
-    || no "a poll loop is refused naming pr_settle.py and gh run watch: ${script%%$'\n'*}" "rc=$rc out=$out"
+  [ "$rc" = 1 ] && grep -q 'pr_settle.py' <<<"$out" && grep -q 'gh run watch' <<<"$out" && grep -q 'agy_wait.py' <<<"$out" && [ ! -d "$jobs_dir/poll-loop" ] \
+    && ok "a poll loop is refused naming pr_settle.py, gh run watch, and agy_wait.py: ${script%%$'\n'*}" \
+    || no "a poll loop is refused naming pr_settle.py, gh run watch, and agy_wait.py: ${script%%$'\n'*}" "rc=$rc out=$out"
   "$job_run" --check -- bash -c "$script" >/dev/null 2>&1; rc=$?
   [ "$rc" = 2 ] && ok "--check answers a poll loop with exit 2: ${script%%$'\n'*}" \
     || no "--check answers a poll loop with exit 2: ${script%%$'\n'*}" "rc=$rc"
 done
+# The sanctioned non-polling wait for an agy pane passes --check directly and under bash -c.
+"$job_run" --check -- python3 ~/.agents/skills/implement/agy_wait.py a1 --worktree /tmp/wt >/dev/null 2>&1; rc=$?
+[ "$rc" = 0 ] && ok "--check allows python3 .../agy_wait.py" || no "--check allows python3 .../agy_wait.py" "rc=$rc"
+"$job_run" --check -- bash -c 'python3 ~/.agents/skills/implement/agy_wait.py a1 --worktree /tmp/wt' >/dev/null 2>&1; rc=$?
+[ "$rc" = 0 ] && ok "--check allows bash -c running agy_wait.py" || no "--check allows bash -c running agy_wait.py" "rc=$rc"
 # A wrapper in front of the shell does not hide the loop from a direct call.
 for pre in 'timeout 600' env nohup; do
   "$job_run" --check -- $pre bash -c 'until false; do sleep 5; done' >/dev/null 2>&1; rc=$?
