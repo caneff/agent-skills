@@ -92,6 +92,36 @@ run "owned merge chained with a one-segment -R value allowed" 0 \
   "gh pr merge 1 --repo caneff/x && grep -R pattern ."
 run "someone else's repo on the merge still blocked beside a path --repo" 2 \
   "merge-cleanup --repo /home/caneff/.agents/skills b && gh pr merge 1 --repo someone-else/x" "BLOCKED"
+# Another command's -R is not gh's repo flag (#2939).
+for other in "ls -R some/dir" "rg -R foo/bar x" "/bin/ls -R some/dir" "grep -R pattern some/dir" \
+    "sudo chown -R me:me some/dir" "ls \"-R\" some/dir" "ls -Rsome/dir"; do
+  run "merge after '$other' allowed" 0 "$other && gh pr merge 12"
+  run "create after '$other' allowed" 0 "$other && gh pr create --fill"
+done
+run "create after ls -R of a variable path allowed" 0 "ls -R \"\$d\" && gh pr create --fill"
+# The words are read, so a quoted separator starts no command.
+run "a quoted ';ls' does not hide gh's own -R" 2 \
+  "gh pr merge 12 --subject 'x; ls' -R someone-else/x" "BLOCKED"
+run "a quoted '; ls' does not hide a -R on the next line's gh" 2 \
+  "echo ';' ls && gh pr merge 12 -R someone-else/x" "BLOCKED"
+run "a command this list does not name keeps its -R" 2 \
+  "sometool -R someone-else/x && gh pr merge 12" "BLOCKED"
+run "a -R after ls handed to a shell is still read" 2 \
+  "sh -c 'gh pr merge 12 -R someone-else/x'" "BLOCKED"
+run "a \$'...' word keeps every -R" 2 \
+  "ls -R someone-else/x \$'a' && gh pr merge 12" "BLOCKED"
+run_without_reader "a -R stays read when the reader cannot run" 2 \
+  "ls -R some/dir && gh pr merge 12" "BLOCKED"
+# gh takes the repo flag before `pr` and between `pr` and the verb (#2939).
+for spelled in "gh pr -R someone-else/x merge 1" "gh pr --repo=someone-else/x merge 1" \
+    "gh pr -Rsomeone-else/x merge 1" "gh pr -R 'someone-else/x' merge 1" \
+    "gh -R someone-else/x pr merge 1" "gh --repo someone-else/x pr merge 1" \
+    "gh -R someone-else/x pr create --fill" "gh pr -Rsomeone-else/x create --fill"; do
+  run "blocked: $spelled" 2 "$spelled" "you don't own"
+done
+run "owned repo flag between pr and merge allowed" 0 "gh pr -R caneff/agent-skills merge 1"
+run "gh pr view with a flag is no merge" 0 "gh pr -R someone-else/x view 1"
+
 # Same rationale as the repo_is_owned case above (#810), for a named owner.
 run "gh pr merge naming an owned repo in a different case allowed" 0 \
   "gh pr merge 1 --repo CANEFF/agent-skills"

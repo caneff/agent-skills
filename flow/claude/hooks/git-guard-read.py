@@ -7,6 +7,9 @@ a crash included, as a hit.
   flags [--handed]    `clean`, `branch` or `push` for a git call whose flags
                       destroy work or force a push, else `none`. `--handed`
                       also reads each word holding blanks as a script.
+  drycleans           how many `git clean -f...` calls are dry runs
+  repo-flags          the text, with each `-R` flag of a command that takes
+                      `-R` for something else blanked
 """
 
 import sys
@@ -16,6 +19,23 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from footgun_hook_bypass import git_call
 from footgun_shell import MAX_DEPTH, launched, scan_commands
+from footgun_tokenize import commands, tokenize
+
+# Commands whose `-R` is recursion or the like, never gh's repo flag (#2939). A
+# command not listed keeps its `-R`, so an unknown one can only over-block.
+OTHER_DASH_R = {
+    "chgrp",
+    "chmod",
+    "chown",
+    "cp",
+    "diff",
+    "egrep",
+    "fgrep",
+    "grep",
+    "ls",
+    "rg",
+    "rm",
+}
 
 # Per verb, the short flag that takes a value (the rest of its group, else the
 # next word) and the long ones that take the next word.
@@ -78,6 +98,36 @@ def has_long(long, name):
     return any(len(o) > 2 and name.startswith(o) for o in long)
 
 
+def clean_flags(short, long):
+    """(forced, dry run) of a `git clean`'s flags."""
+    force = "f" in short or has_long(long, "--force")
+    dry = "n" in short or has_long(long, "--dry-run")
+    return force, dry and not has_long(long, "--no-dry-run")
+
+
+def is_dry_clean(words):
+    """Is `words` a `git clean -f...` that removes nothing? Only the spelling
+    the guard's adjacency patterns match: no option between `git` and `clean`."""
+    words = launched(words)
+    if words[:2] != ["git", "clean"] or not words[2:3] or words[2][:2] != "-f":
+        return False
+    short, long, _ = flags_of("clean", words[2:])
+    return all(clean_flags(short, long))
+
+
+def blank_other_dash_r(text):
+    """`text` with each `-R...` word of an `OTHER_DASH_R` command replaced by
+    `-`, so the owner scan does not read what follows as a repo."""
+    spans = []
+    for words, *_ in commands(tokenize(text, [])):
+        rest = launched(words)
+        if rest and Path(rest[0]).name in OTHER_DASH_R:
+            spans += [w.span for w in rest[1:] if w.startswith("-R")]
+    for start, end in sorted(spans, reverse=True):
+        text = text[:start] + "-" + text[end:]
+    return text
+
+
 def destroys(words):
     """`clean`, `branch` or `push` when `words` run git to destroy work or to
     force a push, else None."""
@@ -87,8 +137,7 @@ def destroys(words):
     _, verb, args = call
     short, long, operands = flags_of(verb, args)
     if verb == "clean":
-        force = "f" in short or has_long(long, "--force")
-        dry = "n" in short or has_long(long, "--dry-run")
+        force, dry = clean_flags(short, long)
         return verb if force and not dry else None
     if verb == "branch":
         delete = "d" in short or has_long(long, "--delete")
@@ -113,6 +162,12 @@ def handed_commands(text, depth=0):
 
 def main():
     text = sys.stdin.read()
+    if sys.argv[1:] == ["drycleans"]:
+        print(sum(map(is_dry_clean, run_commands(text))))
+        return 0
+    if sys.argv[1:] == ["repo-flags"]:
+        sys.stdout.write(blank_other_dash_r(text))
+        return 0
     if sys.argv[1:] == ["cd"]:
         print("cd" if any(map(changes_directory, run_commands(text))) else "none")
         return 0

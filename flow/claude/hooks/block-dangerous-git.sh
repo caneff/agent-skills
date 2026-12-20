@@ -154,6 +154,9 @@ lead_cd_re='^[[:space:]]*cd[[:space:]]+("(/[^"$`\\]*)"|'"'"'(/[^'"'"'$`\\]*)'"'"
 # `-c <key=value>`, `--no-pager`).
 push_re='(^|[;&|(`[:space:]])git([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+push([[:space:]]|$)'
 
+# `push_re` for text handed to a shell, where a quote can bound either word.
+handed_push_re='(^|[;&|(`"'"'"'[:space:]])git([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+push([[:space:]"'"'"'`;&|)]|$)'
+
 # Where a command's git runs before any `-C`: LEAD, the path of one literal
 # leading `cd <absolute path> &&`, empty without one. Returns 1, TARGET_WHY
 # saying why, when anything else can move git off the directory this reads: a

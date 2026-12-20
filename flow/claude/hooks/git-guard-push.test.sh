@@ -190,4 +190,14 @@ RUN_CWD="$fork" run "owned fork: origin whose push URL is non-owned blocked" 2 \
   "git push origin master" "swaroopg92/penpa-edit"
 git -C "$fork" remote set-url --delete --push origin https://github.com/swaroopg92/penpa-edit.git
 
+# A push in text handed to a shell is judged, quotes and heredocs included
+# (#2939).
+foreign=https://github.com/someone-else/x
+for handed in "sh -c \"git push $foreign main\"" "echo 'git push $foreign main' | bash" \
+    "eval \"git push $foreign main\"" $'bash <<EOS\n'"git push $foreign main"$'\nEOS'; do
+  run "blocked: $handed" 2 "$handed" "you don't own"
+done
+RUN_CWD="$fork" run "an owned push handed to a shell allowed" 0 "sh -c \"git push origin master\""
+run "a heredoc nothing runs is still text" 0 $'cat > n.md <<\'EOF\'\n'"git push $foreign main"$'\nEOF'
+
 finish

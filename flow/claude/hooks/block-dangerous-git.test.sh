@@ -140,6 +140,53 @@ for real in "sh -c \"cd /tmp && git push origin main\"" "bash -c 'cd /tmp && git
   run "a cd handed to a shell blocked: $real" 2 "$real" "cannot tell"
 done
 
+# A cd hard against the quote of handed text, no blank between, still runs
+# (#2940). Each line is owned but for the cd, which leaves the session checkout.
+make_fork_fixtures
+for action in "git push origin master|a cd or pushd" "gh pr merge 12|cannot tell its base" \
+    "gh pr create --fill|cannot tell its base"; do
+  line="cd $fork && ${action%|*}" why=${action#*|}
+  for spelled in "sh -c \"$line\"" "bash -c '$line'" "eval \"$line\"" "echo '$line' | bash"; do
+    run "refused: $spelled" 2 "$spelled" "$why"
+  done
+done
+
+# Every reader of handed text reads the heredoc bodies too (#2941). The
+# functions that branch on `cmd_handed`, or read through `read_command_text`,
+# are listed from the source, and each needs a probe here: a command whose
+# dangerous part sits only in a heredoc fed to bash.
+bash_heredoc() { printf 'bash <<EOS\n%s\nEOS' "$1"; }
+declare -A probe=(
+  [runs_cd]="cd /tmp"$'\n'"git push origin main|a cd or pushd"
+  [lead_dir]="cd /tmp"$'\n'"git push origin main|a cd or pushd"
+  [discards_worktree]="git checkout -- .|discards every uncommitted change"
+  [check_dot_discards]="git restore .|discards every uncommitted change"
+  [only_dry_cleans]="git clean -f --dry-run|protected pattern"
+  [check_destroyers]="git reset --hard|protected pattern"
+  [check_worktree_remove]="git worktree remove --force x|handed to a shell"
+  [check_gh_default]="gh repo set-default a/b|sets the gh default"
+  [check_git_flags]="git clean -df|read from git's flags"
+  [check_push]="git push https://github.com/someone-else/x main|you don't own"
+  [gh_dir]="cd $fork"$'\n'"gh pr merge 12|a cd beside text handed to a shell"
+  [read_command_text]="gh pr merge 1 --repo someone-else/x|you don't own"
+  [command_owners_are_owned]="gh pr merge 1 --repo someone-else/x|you don't own"
+  [repo_is_expanded]="gh pr create --repo \$r|a shell expansion"
+  [drop_other_dash_r]="ls -R someone-else/x; gh pr merge 1|you don't own"
+)
+readers=$(awk '
+  /^[a-z_]+\(\) *\{/ { name = $1; sub(/\(.*/, "", name) }
+  !/^[[:space:]]*#/ && /cmd_handed|read_command_text/ && name != "" { print name }
+  /^}/ || /^[a-z_]+\(\) *\{.*\}$/ { name = "" }
+' "$hook" "$here"/git-guard-*-lib.sh | grep -vx command_views | sort -u)
+[ -n "$readers" ] || { echo "FAIL: found no reader of handed text"; fails=1; }
+for reader in $readers; do
+  [ -n "${probe[$reader]:-}" ] || { echo "FAIL: $reader reads handed text and has no heredoc probe"; fails=1; }
+done
+for reader in "${!probe[@]}"; do
+  grep -qx "$reader" <<<"$readers" || { echo "FAIL: probe for $reader, which reads no handed text"; fails=1; }
+  run "heredoc reaches $reader" 2 "$(bash_heredoc "${probe[$reader]%|*}")" "${probe[$reader]##*|}"
+done
+
 # Input the guard cannot read is refused, never read as no command (#2858).
 # raw_input <name> <want-exit> <stdin> [<PATH> [<substring of the output>]]
 raw_input() {
