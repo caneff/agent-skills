@@ -1,4 +1,4 @@
-"""Shares the fixture world with the other board suites."""
+"""The fixture world (`world`, `get`) every board suite shares."""
 
 import json
 import threading
@@ -8,13 +8,31 @@ from pathlib import Path
 import board_server
 import pytest
 from board_actions_test import herdr  # noqa: F401
-from board_testlib import FAKE_GH, FAKE_JOB_RUN, counted_state
+from board_testlib import counted_state
 
 
 @pytest.fixture(autouse=True)
 def own_dismissed_file(tmp_path, monkeypatch):
     """No test reads or writes the real dismissed-cards file."""
     monkeypatch.setenv("DRAIN_BOARD_DISMISSED_FILE", str(tmp_path / "dismissed.json"))
+
+
+FAKE_GH = """#!/usr/bin/env python3
+import os, sys
+if sys.argv[1:3] == ["issue", "view"]:
+    path = os.path.join(os.getcwd(), f"view-{sys.argv[3]}.json")
+    if not os.path.exists(path):
+        sys.exit("no such issue")
+    with open(os.environ["FAKE_STATUS_DIR"] + "/views", "a") as f:
+        f.write(sys.argv[3] + "\\n")
+    print(open(path).read())
+else:
+    print(open(os.path.join(os.getcwd(), "issues.json")).read())
+"""
+FAKE_JOB_RUN = """#!/usr/bin/env python3
+import os, sys
+print(open(os.path.join(os.environ["FAKE_STATUS_DIR"], sys.argv[2])).read().strip())
+"""
 
 
 @pytest.fixture

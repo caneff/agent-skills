@@ -1,5 +1,5 @@
-"""What the board suites share to talk to a running board: its state once the counts
-are in, its event stream, and the token its page carries."""
+"""What the board suites share: a running board's state once the counts are in, its
+event stream and page token, and the fixture helpers `stamp`, `row` and `label`."""
 
 # test-only: the drain board suites' shared helpers
 
@@ -69,24 +69,6 @@ def blocked_by(*nodes):
         ],
         "totalCount": len(nodes),
     }
-
-
-FAKE_GH = """#!/usr/bin/env python3
-import os, sys
-if sys.argv[1:3] == ["issue", "view"]:
-    path = os.path.join(os.getcwd(), f"view-{sys.argv[3]}.json")
-    if not os.path.exists(path):
-        sys.exit("no such issue")
-    with open(os.environ["FAKE_STATUS_DIR"] + "/views", "a") as f:
-        f.write(sys.argv[3] + "\\n")
-    print(open(path).read())
-else:
-    print(open(os.path.join(os.getcwd(), "issues.json")).read())
-"""
-FAKE_JOB_RUN = """#!/usr/bin/env python3
-import os, sys
-print(open(os.path.join(os.environ["FAKE_STATUS_DIR"], sys.argv[2])).read().strip())
-"""
 
 
 def stamp(days_ago):
