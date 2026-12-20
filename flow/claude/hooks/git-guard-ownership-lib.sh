@@ -378,7 +378,28 @@ if runs_gh "$merge_re"; then
 fi
 }
 
+# A worker's workspace: a linked worktree of either harness, or any checkout on
+# an `implement-<n>` branch. WORKER_AT names what matched.
+worker_checkout() { # <dir>
+  local top branch
+  top=$(git -C "$1" rev-parse --show-toplevel 2>/dev/null) || return 1
+  case "$top/" in
+    */.claude/worktrees/* | */.gemini/antigravity-cli/worktrees/*) WORKER_AT=$top; return 0 ;;
+  esac
+  branch=$(git -C "$1" branch --show-current 2>/dev/null)
+  [[ "$branch" =~ ^implement-[0-9]+$ ]] || return 1
+  WORKER_AT="branch $branch"
+}
+# Is the create a worker's: judged in the session's checkout and, when a leading
+# `cd` can be read, in the one gh runs in, so neither clears the other.
+create_is_a_workers() {
+  worker_checkout . && return 0
+  gh_dir && [ "$GH_DIR" != . ] && worker_checkout "$GH_DIR"
+}
+
 # --- PR create policy: a PR whose base is yours = allowed, else handed off. ---
+# A worker's own goes through implement/pr_tail.py (#3067), which refuses a body
+# with no `Door:` line and runs its `gh` in a process this hook does not read.
 
 check_pr_create() {
 if runs_gh "$create_re"; then
@@ -392,6 +413,10 @@ if runs_gh "$create_re"; then
     exit 2
   elif [ "$rc" != 0 ]; then
     echo "BLOCKED: '$COMMAND' opens a PR on $OWNERSHIP_REPO, a repo you don't own.$(unseen_note) That part is the user's, not yours. HAND OFF: re-run the command without it, then give the user the exact '! gh pr create --repo <base> --head <owner>:<branch> --title ... --body ...' line, title and body drafted, to run in their own shell. Do not attempt it yourself." >&2
+    exit 2
+  fi
+  if create_is_a_workers; then
+    echo "BLOCKED: '$COMMAND' opens a PR from a worker workspace ($WORKER_AT) without the Door check. Write the body file (implement/references/pr.md § The PR), then run: python3 ~/.agents/skills/implement/pr_tail.py --title \"<title>\" --ticket <n> [--ticket <m>...] [--body-file <path>]" >&2
     exit 2
   fi
 fi

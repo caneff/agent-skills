@@ -165,6 +165,39 @@ git -C "$fork" config remote.origin.gh-resolved swaroopg92/penpa-edit
 RUN_CWD="$fork" run "origin's gh default naming the parent is not the marker" 2 \
   "gh pr merge 12 --squash" "$notmine"
 git -C "$fork" config --unset remote.origin.gh-resolved
+# A worker's PR goes through implement/pr_tail.py, which holds the Door check
+# (#3067): a bare create is refused in a worker workspace.
+rm -rf "$XDG_CACHE_HOME"
+git -C "$solo" commit -q --allow-empty -m init
+wt="$solo/.claude/worktrees/agent-1"
+git -C "$solo" worktree add -q -b topic "$wt"
+agywt="$tmp/home/.gemini/antigravity-cli/worktrees/solo/agent-2"
+git -C "$solo" worktree add -q -b topic-agy "$agywt"
+RUN_CWD="$wt" run "worker workspace: bare gh pr create refused, naming pr_tail.py" 2 \
+  "gh pr create --title t --body b" "implement/pr_tail.py --title"
+RUN_CWD="$wt" run "worker workspace: a create naming its repo is refused too" 2 \
+  "gh pr create --repo caneff/solo --title t" "implement/pr_tail.py"
+RUN_CWD="$wt" run "worker workspace: gh pr new refused" 2 \
+  "gh pr new --title t" "implement/pr_tail.py"
+RUN_CWD="$agywt" run "agy worker workspace: bare create refused" 2 \
+  "gh pr create --title t" "implement/pr_tail.py"
+RUN_CWD="$wt" run "worker session: a cd out of the worktree does not clear the create" 2 \
+  "cd $solo && gh pr create --title t" "implement/pr_tail.py"
+RUN_CWD="$solo" run "leading cd into a worker workspace: refused" 2 \
+  "cd $wt && gh pr create --title t" "implement/pr_tail.py"
+git -C "$solo" switch -q -c implement-3067
+RUN_CWD="$solo" run "implement-<n> branch: bare create refused" 2 \
+  "gh pr create --title t" "implement/pr_tail.py"
+git -C "$solo" switch -q -c implement-3067-notes
+RUN_CWD="$solo" run "a branch only starting implement-<n>: create allowed" 0 \
+  "gh pr create --title t"
+git -C "$solo" switch -q main
+RUN_CWD="$wt" run "worker workspace: the pr_tail.py call is allowed" 0 \
+  "python3 ~/.agents/skills/implement/pr_tail.py --title t --ticket 3067"
+RUN_CWD="$wt" run "worker workspace: gh pr create named in a commit message allowed" 0 \
+  "git commit -m \"docs: then run gh pr create\""
+RUN_CWD="$wt" run "worker workspace: a foreign base is still the ownership refusal" 2 \
+  "gh pr create --repo swaroopg92/penpa-edit --title t" "a repo you don't own"
 unset STUB_REPOS
 export STUB_LOGIN=caneff STUB_OWNER=caneff
 
