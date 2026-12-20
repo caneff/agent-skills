@@ -45,6 +45,10 @@ fails=0
 ok() { echo "PASS $1"; }
 no() { echo "FAIL $1"; [ $# -gt 1 ] && printf '  %s\n' "$2"; fails=1; }
 
+# The admission suites fake free memory, in MiB, through their own meminfo file.
+mem() { printf 'MemAvailable:   %s kB\n' "$(($1 * 1024))" > "$tmp/meminfo"; }
+admit() { JOB_RUN_MEMINFO="$tmp/meminfo" "$job_run" "$@" 2>&1; }
+
 # A suite ends in one summary and one exit. A second pair partway down ends the
 # run before the cases after it (#1987), and the suite still prints ALL PASS.
 [ "$(grep -c '^exit "\$fails"$' "${BASH_SOURCE[1]}")" = 1 ] \
