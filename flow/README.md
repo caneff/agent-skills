@@ -100,6 +100,13 @@ that starts a Windows program does so through `bin/windows-session-exec`
 appends that line to `~/.bashrc`, once, keeping the first version as
 `~/.bashrc.pre-wsl-interop`.
 
+It also keeps the GNOME keyring from popping a dialog under WSLg (#3040): it
+masks `gnome-keyring-daemon.service` and `.socket`, and writes user D-Bus
+overrides with `Exec=/bin/false` for `org.freedesktop.secrets` and
+`org.gnome.keyring` in `~/.local/share/dbus-1/services/`. To undo, remove those
+two files and run `systemctl --user unmask gnome-keyring-daemon.service
+gnome-keyring-daemon.socket`.
+
 ## Notes
 
 - `CLAUDE.md` `@`-imports the second-brain vault (`~/src/second-brain-v2`),
