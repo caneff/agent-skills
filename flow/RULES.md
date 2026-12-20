@@ -3,9 +3,12 @@ flow/agy/rules/AGENTS.md. Wording that names one harness's tool goes there. -->
 
 # Hard rules — never violate
 
-- **Merges:** a controller merges only its own worker's PR, on my repo, then
+- **Merges:** a controller merges its own worker's PR, on my repo, then
   runs `merge-cleanup`; a `ready-for-human` ticket's PR is mine (hand me the
-  line). Nothing else merges; the ownership guard blocks foreign merges.
+  line). A PR on my repo that a drain or another controller handed to me is
+  also yours to merge, through `implement/references/merge.md`'s checks,
+  once I tell you to merge it — "do it" counts — and never a hand-back of
+  the line. Nothing else merges; the ownership guard blocks foreign merges.
 - **STOP and ask** before anything you cannot undo: deleting untracked work
   or evidence, a history rewrite, a new runtime dependency, a schema change
   (a dev or tooling dependency in my repos proceeds, its reason in the
