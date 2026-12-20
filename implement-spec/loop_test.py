@@ -488,7 +488,12 @@ def test_box_ok_says_which_counter_won(capsys, monkeypatch):
     monkeypatch.setattr(
         loop.agents,
         "agent_count",
-        lambda args: (7, "live claude/agy processes (7) over run files (2)", None, None),
+        lambda args: (
+            7,
+            "live claude/agy processes (7) over run files (2)",
+            None,
+            None,
+        ),
     )
     args = argparse.Namespace(processes=None, committed_gb=0, live=0)
     assert loop.cmd_box(args) == 0
