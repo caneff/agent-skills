@@ -93,7 +93,7 @@ else echo "FAIL: inherited CMD_VIEWS_DONE — want exit 2, got $rc: $out"; fails
 # the git-guard-*-lib.sh siblings beside its real path. Without any one of them
 # it blocks every command rather than letting each one through unscanned.
 for missing in command-scan-lib.sh git-guard-destroyers-lib.sh \
-    git-guard-ownership-lib.sh git-guard-push-lib.sh; do
+    git-guard-ownership-lib.sh git-guard-push-lib.sh git-guard-worker-lib.sh; do
   rm -rf "$tmp/nolib"; mkdir -p "$tmp/nolib"
   copy_hooks "$tmp/nolib"
   rm "$tmp/nolib/$missing"

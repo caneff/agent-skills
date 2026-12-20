@@ -57,7 +57,8 @@
 # The checks are sourced siblings: git-guard-destroyers-lib.sh (tree and history
 # discards, forced worktree removal, stash, hook skipping, gh default,
 # force-push),
-# git-guard-ownership-lib.sh (owner lookup and cache, merge, PR create) and
+# git-guard-ownership-lib.sh (owner lookup and cache, merge, PR create),
+# git-guard-worker-lib.sh (a worker's PR route) and
 # git-guard-push-lib.sh (push target and push policy).
 
 # Input that cannot be read is refused, never read as an empty command
@@ -77,7 +78,7 @@ COMMAND=$(printf '%s' "$INPUT" | jq -er '.tool_input.command | strings' 2>/dev/n
 # unscanned.
 hooks_dir="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
 for lib in command-scan-lib.sh git-guard-destroyers-lib.sh \
-    git-guard-ownership-lib.sh git-guard-push-lib.sh; do
+    git-guard-ownership-lib.sh git-guard-worker-lib.sh git-guard-push-lib.sh; do
   # shellcheck source=/dev/null
   . "$hooks_dir/$lib" 2>/dev/null || { echo "BLOCKED: $hooks_dir/$lib is missing, so this guard cannot scan the command." >&2; exit 2; }
 done
@@ -252,6 +253,7 @@ check_force_push
 check_git_flags
 check_merge
 check_pr_create
+check_worker_pr
 check_push
 
 exit 0
