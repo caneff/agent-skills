@@ -37,19 +37,20 @@ COMMIT_LONG_VALUE = {
 # word is what is being looked for.
 NO_VERIFY_VERBS = {"commit", "push", "merge", "pull", "rebase", "am"}
 # The verbs that run a hook a `core.hooksPath` override would skip, each with the
-# subcommands that do (empty: every form). Source: githooks(5), git 2.43, which
-# names post-checkout (checkout, switch, clone, worktree add), pre-auto-gc,
-# sendemail-validate and the p4 hooks. It names none of the rest: a probe with a
-# logging hooks directory showed cherry-pick and revert run prepare-commit-msg
-# and post-commit, and restore, bisect and submodule update run post-checkout.
+# subcommands that do (empty: every form). git-guard-hook-bypass.test.sh checks
+# this list against git itself, by running every verb under logging hooks
+# (#2952): githooks(5) does not name most of them. `send-email` and `p4` need a
+# server, so githooks(5) is their only source.
+# `subtree` takes options ahead of its subcommand, so it is read on every form.
 # `reference-transaction` and `post-index-change` are left out: nearly every
 # command fires them.
 HOOK_VERBS = dict.fromkeys(
     NO_VERIFY_VERBS
     | {"cherry-pick", "revert", "checkout", "switch", "restore", "bisect"}
-    | {"clone", "submodule", "gc", "send-email", "p4"},
+    | {"clone", "submodule", "gc", "send-email", "p4"}
+    | {"send-pack", "receive-pack", "stash", "subtree"},
     (),
-) | {"worktree": ("add",)}
+) | {"worktree": ("add",), "maintenance": ("run",), "hook": ("run",)}
 HOOKS_KEY = "core.hookspath"  # git config keys are case-insensitive
 HOOKS_ENV = re.compile(
     r"GIT_CONFIG_(KEY_\d+=core\.hookspath$|PARAMETERS=.*core\.hookspath)", re.I
