@@ -18,9 +18,9 @@ lacks() { # lacks <list: allow|ask> <rule>
 # The live e2e lock, narrowed by Chris's ruling: only an e2e.sh run carrying
 # --main-monitor or --cursor-bench (which implies it inside the harness, #3073)
 # is an `ask` rule, since that run takes over Chris's monitor; a virtual-monitor
-# run needs no go. Anchored at the start of a subcommand: a
-# leading `*` matched `e2e.sh` and `--main-monitor` anywhere in a command, so
-# a heredoc quoting a repo's AGENTS.md was denied in a `-p` run. Asserted by
+# run needs no go. Anchored at the start of a subcommand: a leading `*` matched
+# `e2e.sh` and `--main-monitor` anywhere in a command, so a heredoc quoting a
+# repo's AGENTS.md was denied in a `-p` run. Asserted by
 # behaviour: samples are matched against permissions.ask the way the harness
 # matches a Bash rule (code.claude.com/docs/en/permissions: `*` = any text,
 # the rule must match the whole subcommand). This models one subcommand; it
@@ -76,7 +76,7 @@ else echo "FAIL: the --cursor-bench e2e.sh ask rules do not match the --main-mon
 if jq -e '[.autoMode.allow[] | select(startswith("twitch-rules-scroller live e2e runs on the virtual monitor"))]
     | length == 1 and (.[0] | contains("except `--main-monitor` or `--cursor-bench`"))' "$settings" >/dev/null 2>&1
 then echo "PASS: the virtual-monitor allow entry excludes --main-monitor and --cursor-bench"
-else echo "FAIL: the virtual-monitor allow entry does not exclude --cursor-bench"; fails=1; fi
+else echo "FAIL: the virtual-monitor allow entry is missing, duplicated, unreadable or does not exclude --main-monitor or --cursor-bench"; fails=1; fi
 
 # Compute pre-authorization, ruled by Chris: `uv run` and
 # `job-run`, with the narrower `uv run` paths it makes redundant gone.
