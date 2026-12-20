@@ -128,8 +128,6 @@ If a correct seam exists:
 4. Watch it pass.
 5. Re-run the Phase 1 feedback loop against the original (un-minimised) scenario.
 
-**Then the class, seam or no seam.** If the bug can be seen in source alone (reading the code shows it, without running anything), propose a lint rule or structural test that goes red on every instance of the mistake, beside the regression test: the regression test pins one instance, and the same mistake elsewhere stays green. File the proposed check with `/file-ticket` rather than building it in this fix; it is a class check under `~/.agents/skills/flow/claude/WORKFLOW.md` § Before filing a ticket.
-
 ## Phase 6: Cleanup
 
 Required before declaring done:
