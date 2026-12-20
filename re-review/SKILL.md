@@ -16,13 +16,24 @@ The note must be a file under `docs/research/`. Findings that exist only in
 chat: the session that holds them saves them as a `docs/research/` note first,
 then the loop starts from that file.
 
-Every note in the loop opens, in its first paragraph, with
-`Answers: docs/research/<note>.md`. Start at the note you were given and
-follow `Answers:` forward: a note whose `Answers:` line names the current one
-is the next, so the latest note is the one nothing answers. Find the next with
-`rg -l '^Answers: docs/research/<name>' docs/research`. Re-review that latest
-note, not the one in the paste line. A note with no `Answers:` line is the
-loop's first note.
+Every note in the loop opens, in its first paragraph, with a bare line
+`Answers: docs/research/<note>.md` (no backticks or bold). Start at the note
+you were given and follow `Answers:` forward, from the repo root of the note's
+repo (`cd` there; the paste line's path is absolute):
+
+```
+rg -l '^Answers: docs/research/<note>\.md$' docs/research
+```
+
+The note found is the next; repeat until none answers. Re-review that latest
+note, not the one in the paste line, and say which note you took. Two notes
+answering the same one: take the later one and say so. If the search errors
+(exit 2), fix the command before you trust an empty result. A note with no
+`Answers:` line is the loop's first note, so an older note from before this
+skill existed may have a newer answer with no link: check `ls -t
+docs/research` for a note on the same topic, and ask Chris when unsure. If the
+latest note was written by your own model family, stop and tell Chris: the
+paste line is stale.
 
 ## Do the re-review
 
