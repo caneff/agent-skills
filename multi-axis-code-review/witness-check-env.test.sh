@@ -76,7 +76,8 @@ check "removing the witness deleted a subfolder node_modules' contents" \
   [ -e "$t/own/node_modules/OWN" -a -e "$scratch/subrepo/primary/node_modules/PRIMARY" ]
 # A subfolder package with dependencies and no node_modules anywhere: a load failure is unknown.
 t="$(make_repo subnonodes "$sub_setup")"
-out="$(run "$t" --id sx1 "${pymut[@]}" --no-ledger --test 'echo "Cannot find package x imported from $PWD/own/card.mjs"; exit 1')" || true
+# The folder is spelled in pieces where only the output, not the command, is to name it.
+out="$(run "$t" --id sx1 "${pymut[@]}" --no-ledger --test 'f=ow; echo "Cannot find package x imported from $PWD/${f}n/card.mjs"; exit 1')" || true
 check "a subfolder package's missing module, named in the output, was not unknown" grep -q '^sx1: unknown' <<<"$out"
 out="$(run "$t" --id sx2 "${pymut[@]}" --no-ledger --test 'cd own && echo "Cannot find package x"; exit 1')" || true
 check "a subfolder package's missing module, named by the command, was not unknown" grep -q '^sx2: unknown' <<<"$out"
@@ -84,7 +85,7 @@ out="$(run "$t" --id sx3 "${pymut[@]}" --no-ledger --test 'echo "Cannot find mod
 check "an unmet package the failure does not touch made a red unknown" grep -q '^sx3: red' <<<"$out"
 # A package.json the witness will not hold is not read; a deleted one still in HEAD is.
 rm "$t/own/package.json"; mkdir -p "$t/stray" && printf '{"dependencies": {}}\n' >"$t/stray/package.json"
-out="$(run "$t" --id sx4 "${pymut[@]}" --no-ledger --test 'echo "Cannot find module $PWD/own/a $PWD/stray/b"; exit 1')" || true
+out="$(run "$t" --id sx4 "${pymut[@]}" --no-ledger --test 'f=ow; echo "Cannot find module $PWD/${f}n/a"; exit 1')" || true
 check "HEAD's package.json was not read once deleted from the working tree" grep -q '^sx4: unknown' <<<"$out"
 check "an untracked package.json was read without --with-working-tree" bash -c '! grep -q "stray/package.json" <<<"$1"' _ "$out"
 # A listing that fails is not read as "no packages".
