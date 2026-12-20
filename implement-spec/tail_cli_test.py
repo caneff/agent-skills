@@ -183,9 +183,13 @@ def test_tail_after_cleanup_refuses_while_the_ticket_is_still_claimed(world):
 
 
 def test_tail_does_not_call_cleanup_done_while_the_worktree_is_left(world):
+    # everything `cleanup_ran` leaves, but for the worktree
     sha = world.squash()
     world.git("checkout", "-q", "--detach", cwd=world.workspace)
     world.git("branch", "-q", "-D", "implement-7")
+    world.git("push", "-q", "origin", "--delete", "implement-7")
+    runfile.pr_up("run-t", 7, 9, root=str(world.cache))
+    world.view.update(state="MERGED", mergeCommit={"oid": sha})
     got = tail(world, sha, "--no-outstanding")
     assert got.returncode == 1
     assert "already done" not in got.stdout, got.stdout
