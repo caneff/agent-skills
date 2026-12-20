@@ -178,6 +178,9 @@ def main(argv):
                 file=sys.stderr,
             )
             sys.exit(2)
+        if not Path(argv[4]).is_dir():
+            print(f"dead-code: no such report folder: {argv[4]}", file=sys.stderr)
+            sys.exit(2)
         try:
             rows = run_knip(argv[2])
         except NoPackageJson as exc:

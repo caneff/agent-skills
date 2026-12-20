@@ -58,9 +58,13 @@ still `dynamic`, not `unsure`, once the entrypoint evidence is concrete.
    vendored, generated, and dependency trees (`node_modules`, `dist`, `.venv`,
    `vendor`, build output, lockfiles) and any `.git/`, `.scratch/` or `worktrees/` tree.
 
-2. **Pass one — run vulture, parse it.**
+2. **Pass one — run vulture, parse it.** The `report-dir` line below prints
+   `<report-dir>`, the one report folder of this run: the JavaScript pass and
+   step 4 both use it, and you never run `report-dir` a second time (a gap
+   recorded in one folder is lost beside a report in another).
    ```sh
    mkdir -p .scratch/dead-code
+   python3 ~/.agents/skills/all-audits/harness/pagelib.py report-dir dead-code <scope folder>
    uvx vulture <scope> \
      --exclude "*/node_modules/*,*/.venv/*,*/dist/*,*/vendor/*,*/.git/*,*/build/*,*/worktrees/*,*/.scratch/*" \
      > .scratch/dead-code/vulture-out.txt
@@ -77,7 +81,6 @@ still `dynamic`, not `unsure`, once the entrypoint evidence is concrete.
    tool `package.json` and `package-lock.json` at the skills repo root pin
    (`knip` and `typescript`; run `npm ci` there once — never `npx`, which
    downloads at run time):
-   Make the report folder first (step 4's `pagelib.py report-dir`), then:
    ```sh
    python3 ~/.agents/skills/dead-code/audit.py --knip <scope> --report-dir <report-dir> > .scratch/dead-code/knip-rows.jsonl
    ```
@@ -110,7 +113,7 @@ still `dynamic`, not `unsure`, once the entrypoint evidence is concrete.
    them is `dead`.
 
 4. **Write the findings log and render the summary — the default
-   deliverable.** See
+   deliverable**, in step 2's `<report-dir>`. See
    `~/.agents/skills/all-audits/harness/AUDIT-RUN.md` for the shared
    write-and-deliver step (the report folder, `findings.jsonl` +
    `report.html`, opening, and the final print). This audit touches no

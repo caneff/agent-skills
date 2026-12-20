@@ -48,9 +48,15 @@ GAP_FILE = "gap.txt"
 
 
 def read_gap(report_dir):
-    """The stated gap of the report in `report_dir`, or None when it has none."""
+    """The stated gap of the report in `report_dir`, or None when it has none.
+    An empty file is still a gap, never a clean report."""
     path = Path(report_dir, GAP_FILE)
-    return path.read_text(encoding="utf-8").strip() if path.is_file() else None
+    if not path.is_file():
+        return None
+    return (
+        path.read_text(encoding="utf-8").strip()
+        or f"a part did not run ({GAP_FILE} is empty)"
+    )
 
 # The dot-dirs an untracked-folder walk keeps: the ones known to hold executed
 # code (CI scripts and workflows, agent and git hooks). Every other dot-dir

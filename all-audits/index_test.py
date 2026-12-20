@@ -420,6 +420,8 @@ def test_sweep_states_a_js_pass_that_did_not_run(tmp_path, package_json, gap):
     assert r.returncode == 0, r.stdout + r.stderr
     manifest = audit_run.read_manifest(str(Path(repo, "out", "manifests")), "dead-code")
     assert manifest.get("gap") == gap
+    report = Path(repo, "out", "collection", "dead-code", "report.html").read_text()
+    assert ("JS pass not run: no package.json" in report) == (gap is not None)
     page = Path(repo, "out", "collection", "index.html").read_text()
     row = page.split("<tr><td>dead-code</td>", 1)[1].split("</tr>", 1)[0]
     assert ("JS pass not run: no package.json" in row) == (gap is not None), row

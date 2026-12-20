@@ -157,10 +157,20 @@ def collect_from_manifest(manifests_dir, name, collection_dir, dest_name):
 
 def stamp_gap(manifests_dir, name):
     """Copy the gap stated beside `name`'s report into its manifest as `gap`,
-    so a part that did not run is not read as one that came back clean."""
+    and into the report when the audit left it out, so a part that did not run
+    is not read as one that came back clean."""
     data = read_manifest(manifests_dir, name)
-    gap = auditlib.read_gap(Path(data["report_path"]).parent)
+    report = Path(data["report_path"])
+    gap = auditlib.read_gap(report.parent)
     if gap:
+        text = report.read_text(encoding="utf-8", errors="replace")
+        if html.escape(gap) not in text:
+            note = f'<div class="vt-callout warn">{html.escape(gap)}</div>\n'
+            head, body_end, tail = text.rpartition("</body>")
+            report.write_text(
+                head + note + body_end + tail if body_end else text + note,
+                encoding="utf-8",
+            )
         data["gap"] = gap
         Path(manifest_path_for(manifests_dir, name)).write_text(
             json.dumps(data), encoding="utf-8"

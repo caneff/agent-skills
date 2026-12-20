@@ -131,6 +131,13 @@ def test_cli_with_no_package_json_exits_3_and_records_the_gap(tmp_path):
     assert (report / "gap.txt").read_text() == "JS pass not run: no package.json"
 
 
+def test_cli_with_a_report_folder_that_does_not_exist_fails_saying_so(tmp_path):
+    scope, _ = _scope_and_report(tmp_path, package_json=False)
+    r = _knip_cli(scope, tmp_path / "no-folder", tmp_path / "never-run")
+    assert r.returncode == 2, r.stdout + r.stderr
+    assert "no such report folder" in r.stderr, r.stderr
+
+
 def test_cli_with_a_clean_knip_leaves_no_gap(tmp_path):
     scope, report = _scope_and_report(tmp_path)
     knip = tmp_path / "clean-knip"
