@@ -8,10 +8,9 @@
 #
 # One gh call pulls every open issue with its labels; those counts are tallied
 # locally with jq. Ready-now is `implement-spec/frontier.py`'s unblocked bucket
-# for `ready-for-agent`, so the two cannot disagree: it reads native
-# dependencies and the body's `## Blocked by`, and leaves out claimed tickets,
-# specs and slices. It costs a few seconds of extra gh reads. A read that fails
-# is an error, never a count of zero.
+# for `ready-for-agent`, so the two cannot disagree. That costs extra gh reads:
+# one run takes about 9 s on agent-skills. A read that fails is an error, never
+# a count of zero.
 
 fail() { echo "issue-counts: $*" >&2; exit 1; }
 
