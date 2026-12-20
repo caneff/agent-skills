@@ -60,7 +60,9 @@ the merge; every other answer keeps the rerun (class 1).
 `list --root <dir> --state <file>` runs the listing command in `<dir>` and
 records its exit status and output in `<file>`, after removing whatever an
 earlier run left there. `comment --root <dir> --state <file> [--pr <n>
---repo <owner/name>]` prints the record and, given a PR, posts it.
+--repo <owner/name>]` prints the record and, given a PR, posts it; it is run
+after the gating run, in the tree that run used, so it can name the suites the
+run reused (`cache:`).
 
 The declaration is read by `seam_declaration.py`, the listing and its comment are
 `seam_listing.py` (which says what `list` and `comment` record), the gate text and
@@ -73,7 +75,7 @@ import sys
 from seam_declaration import agents_text, ci_of, per_change, slice_scope, unnarrowable
 from seam_deploy import run_deploy
 from seam_gate import extra_run_vouched, never_skipped, seam_section, seam_section_same
-from seam_listing import post, read_listing, record, record_listing
+from seam_listing import post, read_listing, record, record_listing, reused_section
 
 # How `command` starts its refusal on stderr; `drain` reads the reason
 # after it.
@@ -200,6 +202,9 @@ def main(argv=None):
     if read_listing(args.root, args.rev, args.base) is None:
         return 0  # no narrowed line: no comment is owed, and none is the answer
     line = record(args.state)
+    reused = reused_section(args.root, args.state)
+    if reused:
+        line += f"\n\n{reused}"
     print(line)
     if args.pr:
         if not args.repo:

@@ -84,7 +84,8 @@ section is unchanged and declares a command. That merge skips the run with a
 run that happens has `TESTS_JOBS` at most `SEAM_JOBS`, and a repo that
 declares a `Narrowed` line gets that run's listing, or `not checked` with
 nothing run where the section names no command that only lists (#2240), as one
-`selector:` comment on the PR, posted before the command, as the lane's merge
+`selector:` comment on the PR, posted after the command, green or red, so it
+can name the suites the run reused (`cache:`, #3078), as the lane's merge
 step does (#1593).
 Each run writes `<branch>-seam.log` in the log directory (an extra run,
 `<branch>-seam-extra-<i>.log`), over the last one. A failed run's log,

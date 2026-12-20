@@ -197,17 +197,22 @@ def seam(ctx, head, log, pr, body, branch):
 
 def per_change_run(ctx, head, main, log, pr, branch):
     """The per-change command on `head` merged into `main`."""
-    state = shlex.quote(str(Path(log).with_suffix("")) + "-selector.json")
+    stem = str(Path(log).with_suffix(""))
+    state = shlex.quote(f"{stem}-selector.json")
+    # Not the run's log: its last line is read as the run's own (`last_line`).
+    posted = shlex.quote(f"{stem}-selector-comment.log")
     tool = (
         f"{shlex.quote(sys.executable)} {shlex.quote(os.path.normpath(SELECTOR_CHECK))}"
     )
     base = f"--root . --rev {shlex.quote(main)}"
     cmd = (
         f"export TESTS_JOBS={seam_jobs()}; cmd=$({tool} command {base}) || exit 1; "
-        f"if {tool} list {base} --state {state}; then "
-        f"{tool} comment {base} --state {state} --pr {pr} --repo {shlex.quote(ctx.repo)}; fi; "
+        f"{tool} list {base} --state {state}; listed=$?; "
         f"printf '{RUNNING}%s\\n' \"$cmd\"; "
-        'sh -c "$cmd"'
+        'sh -c "$cmd"; ran=$?; '
+        f'if [ "$listed" = 0 ]; then {tool} comment {base} --state {state} '
+        f"--pr {pr} --repo {shlex.quote(ctx.repo)} > {posted} 2>&1; fi; "
+        'exit "$ran"'
     )
     with live_gate_watch(log, branch):
         run_on_merged(ctx, "seam", cmd, log, head, main)

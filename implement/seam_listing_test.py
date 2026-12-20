@@ -18,6 +18,7 @@ import sys
 import time
 from pathlib import Path
 
+import fixture_identity
 import pytest
 import seam_listing
 from selector_check_testlib import (
@@ -424,3 +425,126 @@ def test_a_listing_dies_with_a_caller_whose_group_is_killed(w):
     os.killpg(proc.pid, signal.SIGKILL)
     proc.wait()
     assert gone(pid_file)
+
+
+# The `cache:` section (#3078): the reused suites the gating run recorded in the
+# repo's `seam-runs.jsonl`, under `$XDG_CACHE_HOME/<repo name>/`.
+
+
+def git_at(w, *args):
+    return subprocess.run(
+        ["git", *args],
+        cwd=w.root,
+        env={**w.env, **fixture_identity.env()},
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+
+
+def gated(w):
+    """Make the world's tree a repo with a github origin and one commit, list it
+    (as the merge does before the run), and return `(head, runs log path)`."""
+    git_at(w, "init", "-q")
+    git_at(w, "remote", "add", "origin", "https://github.com/me/repo.git")
+    git_at(w, "add", ".")
+    git_at(w, "commit", "-qm", "c")
+    w.env.pop("SEAM_RUNS_LOG", None)
+    w.env["XDG_CACHE_HOME"] = str(Path(w.tmp) / "cache")
+    return git_at(w, "rev-parse", "HEAD"), Path(w.tmp, "cache/repo/seam-runs.jsonl")
+
+
+def ran(log, *rows):
+    log.parent.mkdir(parents=True, exist_ok=True)
+    with log.open("a") as f:
+        f.writelines(json.dumps(r) + "\n" for r in rows)
+
+
+def cache_section(w, *rows_after_list, before=()):
+    head, log = gated(w)
+    if before:
+        ran(log, *({"sha": head, **r} for r in before))
+    assert w.script("list", "--root", w.root, "--state", w.state).returncode == 0
+    if rows_after_list:
+        ran(log, *({"sha": head, **r} for r in rows_after_list))
+    r = w.script("comment", "--root", w.root, "--state", w.state)
+    assert r.returncode == 0, r.stderr
+    selector, sep, cache = r.stdout.rstrip("\n").partition("\n\ncache:")
+    assert selector == SELECTOR_TWO, r.stdout
+    return (sep + cache).lstrip("\n")
+
+
+SELECTOR_TWO = (
+    "selector: listed 2 suites from `bash tests/all.sh --changed origin/main --list`"
+    "\n\n```\nalpha/a.test.sh\nbeta/b.test.sh\n```"
+)
+
+
+def test_the_suites_the_gating_run_reused_are_listed_under_cache(w):
+    said = cache_section(w, {"reused": ["alpha:a.test.py", "beta:b.test.mjs"]})
+    assert said == "cache: reused 2 suites\n\n```\nalpha:a.test.py\nbeta:b.test.mjs\n```"
+
+
+def test_one_reused_suite_is_said_in_the_singular(w):
+    said = cache_section(w, {"reused": ["alpha:a.test.py"]})
+    assert said == "cache: reused 1 suite\n\n```\nalpha:a.test.py\n```"
+
+
+def test_an_empty_reused_list_says_zero_suites(w):
+    assert cache_section(w, {"reused": []}) == "cache: reused 0 suites"
+
+
+def test_a_record_with_no_reused_field_adds_no_section(w):
+    assert cache_section(w, {"passed": 1}) == ""
+
+
+def test_a_repo_with_no_run_log_adds_no_section(w):
+    assert cache_section(w) == ""
+
+
+def test_only_the_records_the_gating_run_wrote_for_this_head_are_read(w):
+    said = cache_section(
+        w,
+        {"reused": ["alpha:mine"]},
+        {"sha": "0" * 40, "reused": ["other:head"]},
+        before=({"reused": ["older:run"]},),
+    )
+    assert said == "cache: reused 1 suite\n\n```\nalpha:mine\n```"
+
+
+def test_a_gating_run_that_wrote_no_record_is_not_checked_never_zero(w):
+    said = cache_section(w, before=({"reused": []},))
+    assert said.startswith("cache: not checked: no `seam-runs.jsonl` record for ")
+
+
+def test_a_reused_field_that_is_not_a_list_of_addresses_is_not_checked(w):
+    said = cache_section(w, {"reused": "alpha:a"})
+    assert said == "cache: not checked: a record's `reused` is not a list of addresses"
+
+
+def test_the_posted_comment_carries_both_sections(w):
+    head, log = gated(w)
+    w.script("list", "--root", w.root, "--state", w.state)
+    ran(log, {"sha": head, "reused": ["alpha:a"]})
+    w.script(
+        "comment",
+        "--root",
+        w.root,
+        "--state",
+        w.state,
+        "--pr",
+        "7",
+        "--repo",
+        "me/repo",
+    )
+    posted = "\n".join(w.posted())
+    assert "selector: listed 2 suites" in posted and "cache: reused 1 suite" in posted
+
+
+def test_a_run_log_with_no_listing_state_is_not_checked(w):
+    head, log = gated(w)
+    ran(log, {"sha": head, "reused": []})
+    out = verdict(w.comment(post=False))
+    assert out.endswith(
+        "cache: not checked: the run's record could not be looked for (FileNotFoundError)"
+    )

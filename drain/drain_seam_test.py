@@ -313,3 +313,23 @@ def test_a_failed_runs_hand_off_reason_names_the_kept_log(sb, failure):
     kept = Path(sb.tmp, "logs", "implement-1-seam-red-1.log")
     assert kept.exists(), r.stdout
     assert f"(output in {kept})" in handed(sb), handed(sb)
+
+
+@pytest.mark.parametrize("red", [False, True])
+def test_the_selector_comment_names_what_the_run_itself_reused(sb, red):
+    # #3078: posted after the command, so the row the run wrote is there to read.
+    sb.write_state({1: {}})
+    gate_repo(sb, ["alpha/a.test.sh"])
+    log = Path(sb.tmp, "seam-runs.jsonl")
+    write(str(log), "")
+    sb.set_seam(
+        'printf \'{"sha":"%s","reused":["alpha:a.test.sh"]}\\n\' "$(git rev-parse HEAD)" '
+        f">> {log}; test {int(red)} = 0",
+        narrowed=f'printf \'{{"sha":"%s","reused":["alpha:a.test.sh"]}}\\n\' "$(git rev-parse HEAD)" >> {log}; test {int(red)} = 0',
+        listing="bash tests/all.sh --changed origin/main --list",
+    )
+    sb.drain("--once", env={"SEAM_RUNS_LOG": str(log)})
+    assert ("merged" in sb.state()) is not red
+    assert set(pr_comments(sb)) == {
+        LISTED + "\n\ncache: reused 1 suite\n\n```\nalpha:a.test.sh\n```"
+    }
