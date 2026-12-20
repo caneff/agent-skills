@@ -99,6 +99,13 @@ each pair. A `Visual` line with no `Visual paths` line, or the reverse, or one
 that names no command or no `{out}`, is a refusal that hands the PR to Chris,
 never "no visual check". A repo with no `Visual` line has none, and drain's
 report says so.
+The two lines below list every key by whether `implement/seam_gate.py`
+`gate_text` compares it at the seam-rerun skip. `implement/seam_gate_test.py`
+reads them and fails on a key `implement/seam_declaration.py` reads that is on
+neither, so a new key is added to one line.
+
+Gate text: `Seam`, `Narrowed`, `Slice`, `CI`.
+Not gate text: `Blind to`, `Listing`, `Deploy`, `Owed marker`, `Visual`, `Visual paths`, `Advisory checks`.
 An **extra run** (`implement/references/review.md` § Review step 3) is no key:
 it is a
 paragraph or list item of the section that says `extra run` and names its
