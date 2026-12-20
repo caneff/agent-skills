@@ -9,20 +9,15 @@
 set -uo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root" || exit 1
-# Dated research notes record history and are exempt by name, so a new note
-# naming the key as the gate is caught.
+# Dated research notes record history and keep what they said, so the scan
+# skips docs/research/ as a whole, as tests/retired_name_test.py does.
 allowed=(
   flow/claude/WORKFLOW.md
   drain/drain_seam_test.py
   setup-python-repo/SKILL.md
   tests/no-testcmd-gate.test.sh
-  docs/research/2026-09-10-progressive-disclosure-split-report.md
-  docs/research/2026-09-10-rule-contradictions.md
-  docs/research/2026-10-08-test-smell-gaps.md
-  docs/research/2026-10-09-impacted-test-selection.md
-  docs/research/2026-12-20-agy-simplification-review.md
 )
-files=$(git grep -l 'land\.testcmd'); rc=$?
+files=$(git grep -l 'land\.testcmd' -- . ':!docs/research/'); rc=$?
 if [ "$rc" -gt 1 ]; then echo "FAIL: git grep errored (rc=$rc)" >&2; exit 1; fi
 fail=0
 # Every allow-list entry must still be a file naming the key, so moving or

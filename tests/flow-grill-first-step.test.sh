@@ -20,12 +20,10 @@ for f in flow/RULES.md flow/claude/WORKFLOW.md; do
     grep -qF "\`/$s\`" "$root/$f" || { echo "FAIL: $f does not name /$s"; fail=1; }
   done
 done
-# Split so this file does not match the search it runs. The two reports list
-# the files a past run read; the skill and the lock file are vendored.
+# Split so this file does not match the search it runs. Dated research notes
+# keep what they said; the skill and the lock file are vendored.
 old='/grill-with''-docs'
-git -C "$root" grep -nF "$old" -- . ':!grill-with-docs' ':!.skill-lock.json' \
-  ':!docs/research/2026-12-07-fresh-eyes-walk-to-spec.md' \
-  ':!docs/research/2026-12-07-fresh-eyes-walk-triage.md'
+git -C "$root" grep -nF "$old" -- . ':!grill-with-docs' ':!.skill-lock.json' ':!docs/research/'
 case $? in
   0) echo "FAIL: the lines above still name $old"; fail=1 ;;
   1) ;;
