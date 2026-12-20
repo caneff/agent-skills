@@ -120,6 +120,10 @@ test("Drain all before the counts arrive says the counts are unread, not that no
   assert.equal(drainAllMessage({ started: [], queued: [], refused: [] }, rows), "ticket counts not read yet for a");
 });
 
+test("Drain all says the rate-limit hold it stopped on", () => {
+  assert.equal(drainAllMessage({ started: [], queued: ["/a"], refused: [], held: "GitHub rate limit, no drain starts until 03:00:00Z" }, [{ path: "/a", name: "a", ready: 1 }]), "queued a; GitHub rate limit, no drain starts until 03:00:00Z");
+});
+
 test("an unknown drain shows its own pill and no Drain button; Triage hides at count 0", () => {
   const maybe = { ...row("a", 1), view: view("unknown", { actions: { drain: false, triage: false } }) };
   const html = renderRow(maybe, true);

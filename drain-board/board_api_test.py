@@ -29,6 +29,14 @@ if sys.argv[1:3] == ["issue", "view"]:
     with open(os.environ["FAKE_STATUS_DIR"] + "/views", "a") as f:
         f.write(sys.argv[3] + "\\n")
     print(open(path).read())
+elif sys.argv[1:4] == ["api", "-i", "user"]:
+    reset = os.path.join(os.environ["FAKE_STATUS_DIR"], "reset")
+    if not os.path.exists(reset):
+        sys.exit(0)
+    print("HTTP/2.0 403 Forbidden")
+    print("X-Ratelimit-Remaining: 0")
+    print("X-Ratelimit-Reset: " + open(reset).read().strip())
+    sys.exit(1)
 else:
     print(open(os.path.join(os.getcwd(), "issues.json")).read())
 """

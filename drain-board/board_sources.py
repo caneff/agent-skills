@@ -96,6 +96,31 @@ def job_status(name):
     return words[0] if words else "unknown"
 
 
+def rate_limit_reset():
+    """The epoch second GitHub's rate limit lifts, from the headers of `gh api -i user`
+    (`X-Ratelimit-Reset`, else `Retry-After` for a secondary limit), else None. Not
+    `gh api rate_limit`: that endpoint reported budget left while calls were refused
+    (2026-12-20). A call that succeeds is no limit: the answer is the present."""
+    try:
+        done = subprocess.run(
+            ["gh", "api", "-i", "user"], capture_output=True, text=True, timeout=30
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if done.returncode == 0:
+        return time.time()
+    headers = {}
+    for line in done.stdout.splitlines():
+        name, sep, value = line.partition(":")
+        if sep:
+            headers[name.strip().lower()] = value.strip()
+    if headers.get("x-ratelimit-reset", "").isdigit():
+        return float(headers["x-ratelimit-reset"])
+    if headers.get("retry-after", "").isdigit():
+        return time.time() + float(headers["retry-after"])
+    return None
+
+
 STATUS_RETRY_SECONDS = 2.0  # how soon an unanswered `job-run --status` is asked again
 STATUS_CACHE = {}  # folder -> (asked at, folder signature, status)
 STATUS_LOCK = threading.Lock()

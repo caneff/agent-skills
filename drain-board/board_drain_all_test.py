@@ -7,6 +7,8 @@ import time
 import urllib.error
 import urllib.request
 
+import board_actions
+import board_queue
 import board_server
 import pytest
 from board_api_test import label, stamp
@@ -17,7 +19,14 @@ READY = {"labels": label("ready-for-agent"), "blockedBy": blocked_by()}
 BLOCKED = {"labels": label("ready-for-agent"), "blockedBy": blocked_by((1, "OPEN"))}
 
 ADMITTING_JOB_RUN = """#!/usr/bin/env python3
-import os, sys
+import os, sys, time
+
+def say_first_line(name, text="bundle started: #1 X"):
+    d = os.environ["DRAIN_BOARD_JOBS_DIR"]
+    os.makedirs(os.path.join(d, name), exist_ok=True)
+    stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    open(os.path.join(d, name, "progress"), "w").write(stamp + " " + text + "\\n")
+
 d = os.environ["FAKE_STATUS_DIR"]
 if sys.argv[1] == "--status":
     path = os.path.join(d, sys.argv[2])
@@ -34,6 +43,14 @@ if left <= 0:
     sys.stderr.write("job-run: not enough free memory: cap 3072M exceeds 1000M free\\n")
     sys.exit(1)
 open(slots, "w").write(str(left - 1))
+limited = os.path.join(d, "ratelimited")  # the drain dies at its first gh call
+if os.path.exists(limited):
+    say_first_line(sys.argv[2], "drain.py: gh api user --jq .login: gh: API rate limit exceeded for user ID 1 (HTTP 403)")
+    open(os.path.join(os.environ["DRAIN_BOARD_JOBS_DIR"], sys.argv[2], "exit"), "w").write("rc=1\\ncause=exit\\n")
+    sys.exit(0)
+if os.path.exists(os.path.join(d, "silent")):  # alive, but no output yet
+    sys.exit(0)
+say_first_line(sys.argv[2])
 """
 
 
@@ -60,6 +77,16 @@ def busy(world, tmp_path):
 
         def already_live(self, name):
             (status / f"live-{name}").write_text("")
+
+        def silent(self):
+            (status / "silent").write_text("")
+
+        def rate_limited(self, reset):
+            (status / "ratelimited").write_text("")
+            (status / "reset").write_text(str(int(reset)))
+
+        def lift(self):
+            (status / "ratelimited").unlink()
 
         def tried(self):
             calls = status / "calls"
@@ -253,3 +280,66 @@ def test_the_event_stream_pushes_the_queue_the_moment_drain_all_leaves_one(
     finally:
         next_event.close()
         server.shutdown()
+
+
+def test_a_drain_alive_but_silent_is_not_started_and_the_pass_goes_on(
+    world, get, busy, monkeypatch
+):
+    monkeypatch.setattr(board_actions, "FIRST_READ_SECONDS", 0.3)
+    busy.admit(9)
+    busy.silent()
+    result = drain_all(get.port)
+    assert result["started"] == []
+    assert len(result["refused"]) == 5
+    assert "not past its first GitHub read" in result["refused"][0]["text"]
+
+
+def test_a_rate_limited_drain_stops_the_pass_and_holds_the_rest_untried(
+    world, get, busy
+):
+    busy.admit(9)
+    busy.rate_limited(time.time() + 3600)
+    result = drain_all(get.port)
+    assert short(world, result) == {
+        "started": [],
+        "queued": ["eps", "delta", "gamma", "beta", "alpha"],
+    }
+    assert busy.tried() == ["drain-eps"]  # the rest were never tried
+    assert result["refused"] == []
+    assert "rate limit" in result["held"] and "API rate limit exceeded" in result["held"]
+    assert get()["drain_hold"] == result["held"]
+    assert queued_of(get())["eps"] == 1
+
+
+def test_the_hold_ends_at_the_reset_time_gh_api_i_user_gives(world, get, busy):
+    busy.admit(9)
+    reset = int(time.time()) + 3600
+    busy.rate_limited(reset)
+    drain_all(get.port)
+    hold = json.loads(board_queue.hold_file().read_text())
+    assert hold["until"] == reset
+
+
+def test_advance_waits_for_the_reset_and_then_tries_the_queue(world, get, busy):
+    busy.admit(9)
+    busy.rate_limited(time.time() + 3600)
+    drain_all(get.port)
+    busy.lift()
+    assert board_queue.advance() == []  # a drain ended, the limit has not reset
+    assert busy.tried() == ["drain-eps"]
+    board_queue.hold_file().write_text(
+        json.dumps({"reason": "x", "until": time.time() - 1})
+    )
+    assert len(board_queue.advance()) == 5  # reset passed: the queue is tried
+    assert get()["drain_hold"] is None
+
+
+def test_an_unreadable_hold_stops_drain_all_instead_of_being_ignored(world, get, busy):
+    busy.admit(9)
+    state_of(get.port)
+    board_queue.hold_file().parent.mkdir(parents=True, exist_ok=True)
+    board_queue.hold_file().write_text("{nope")
+    with pytest.raises(urllib.error.HTTPError) as err:
+        drain_all(get.port)
+    assert err.value.code == 500
+    assert busy.tried() == []
