@@ -58,6 +58,7 @@ def read_gap(report_dir):
         or f"a part did not run ({GAP_FILE} is empty)"
     )
 
+
 # The dot-dirs an untracked-folder walk keeps: the ones known to hold executed
 # code (CI scripts and workflows, agent and git hooks). Every other dot-dir
 # (`.cache`, `.idea`, ...) is treated as tool state and pruned (#2162). Add a

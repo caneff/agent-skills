@@ -291,9 +291,7 @@ def collect(
         if (lang := collected_not_applicable(collection, n))
     }
     gap_note = {
-        n: gap
-        for n in AUDIT_NAMES
-        if (gap := auditlib.read_gap(Path(collection, n)))
+        n: gap for n in AUDIT_NAMES if (gap := auditlib.read_gap(Path(collection, n)))
     }
     report_link = report_links(collection)
     mut = scan_mutation(collection)

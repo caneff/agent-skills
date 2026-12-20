@@ -148,9 +148,7 @@ def test_cli_with_a_clean_knip_leaves_no_gap(tmp_path):
     assert not (report / "gap.txt").exists()
 
 
-@pytest.mark.parametrize(
-    "script", [None, "#!/bin/sh\nexit 2\n", "#!/bin/sh\nexit 3\n"]
-)
+@pytest.mark.parametrize("script", [None, "#!/bin/sh\nexit 2\n", "#!/bin/sh\nexit 3\n"])
 def test_cli_with_a_package_json_and_a_failing_knip_is_still_a_failed_audit(
     tmp_path, script
 ):
