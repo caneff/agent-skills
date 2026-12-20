@@ -304,10 +304,13 @@ def keep_queue_moving(server):
     def loop():
         seen = None
         while not stopped.wait(seconds):
-            ended = (drains_ended(), board_queue.held())  # a lifted hold is a change
-            if ended == seen:
+            looked_at = (
+                drains_ended(),
+                board_queue.held(),
+            )  # a lifted hold is a change
+            if looked_at == seen:
                 continue
-            seen = ended
+            seen = looked_at
             try:
                 board_queue.advance()
             except Exception as err:  # the queue must outlive one bad pass

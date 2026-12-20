@@ -9,6 +9,7 @@ import urllib.request
 
 import board_actions
 import board_queue
+import board_sources
 import board_server
 import pytest
 from board_api_test import label, stamp
@@ -48,6 +49,14 @@ if os.path.exists(limited):
     say_first_line(sys.argv[2], "drain.py: gh api user --jq .login: gh: API rate limit exceeded for user ID 1 (HTTP 403)")
     open(os.path.join(os.environ["DRAIN_BOARD_JOBS_DIR"], sys.argv[2], "exit"), "w").write("rc=1\\ncause=exit\\n")
     sys.exit(0)
+crashed = os.path.join(d, "crashed")  # exits non-zero for a reason that is not quota
+if os.path.exists(crashed):
+    say_first_line(sys.argv[2], "drain.py: not owned by the caller")
+    open(os.path.join(os.environ["DRAIN_BOARD_JOBS_DIR"], sys.argv[2], "exit"), "w").write("rc=1\\ncause=exit\\n")
+    sys.exit(0)
+if os.path.exists(os.path.join(d, "titled")):  # a ticket title that names a limit, drain alive
+    say_first_line(sys.argv[2], "bundle started: #9 handle a secondary rate limit")
+    sys.exit(0)
 if os.path.exists(os.path.join(d, "silent")):  # alive, but no output yet
     sys.exit(0)
 say_first_line(sys.argv[2])
@@ -84,6 +93,9 @@ def busy(world, tmp_path):
         def rate_limited(self, reset):
             (status / "ratelimited").write_text("")
             (status / "reset").write_text(str(int(reset)))
+
+        def flag(self, name):
+            (status / name).write_text("")
 
         def lift(self):
             (status / "ratelimited").unlink()
@@ -306,7 +318,9 @@ def test_a_rate_limited_drain_stops_the_pass_and_holds_the_rest_untried(
     }
     assert busy.tried() == ["drain-eps"]  # the rest were never tried
     assert result["refused"] == []
-    assert "rate limit" in result["held"] and "API rate limit exceeded" in result["held"]
+    assert (
+        "rate limit" in result["held"] and "API rate limit exceeded" in result["held"]
+    )
     assert get()["drain_hold"] == result["held"]
     assert queued_of(get())["eps"] == 1
 
@@ -343,3 +357,95 @@ def test_an_unreadable_hold_stops_drain_all_instead_of_being_ignored(world, get,
         drain_all(get.port)
     assert err.value.code == 500
     assert busy.tried() == []
+
+
+def test_a_drain_that_exits_non_zero_for_another_reason_is_not_started(
+    world, get, busy
+):
+    busy.admit(9)
+    busy.flag("crashed")
+    result = drain_all(get.port)
+    assert result["started"] == []
+    assert result["held"] is None
+    assert "not owned" in result["refused"][0]["text"]
+    assert len(busy.tried()) == 5  # not a quota stop: every repo is still tried
+
+
+def test_a_running_drain_whose_ticket_title_names_a_limit_is_started(world, get, busy):
+    busy.admit(1)
+    busy.flag("titled")
+    result = drain_all(get.port)
+    assert short(world, result)["started"] == ["eps"]
+    assert result["held"] is None
+
+
+def test_drain_all_during_a_hold_tries_nothing(world, get, busy):
+    busy.admit(9)
+    state_of(get.port)
+    board_queue.hold_file().parent.mkdir(parents=True, exist_ok=True)
+    board_queue.hold_file().write_text(
+        json.dumps({"reason": "held", "until": time.time() + 600})
+    )
+    result = drain_all(get.port)
+    assert result["started"] == [] and result["held"] == "held"
+    assert len(result["queued"]) == 5
+    assert busy.tried() == []
+
+
+def test_advance_refused_for_quota_sets_the_hold_and_keeps_the_queue(world, get, busy):
+    busy.admit(1)
+    drain_all(get.port)  # eps starts, the rest wait for memory
+    busy.admit(9)
+    busy.rate_limited(time.time() + 3600)
+    assert board_queue.advance() == []
+    assert board_queue.held() is not None
+    assert len(board_queue.read()) == 4
+
+
+def test_a_hold_that_lifts_moves_the_queue_with_no_drain_ending(
+    world, busy, fast_server, monkeypatch
+):
+    monkeypatch.setenv("DRAIN_BOARD_QUEUE_SECONDS", "0.05")
+    port = fast_server()
+    busy.admit(9)
+    busy.rate_limited(time.time() + 3600)
+    drain_all(port)
+    busy.lift()
+    board_queue.hold_file().write_text(
+        json.dumps({"reason": "x", "until": time.time() + 0.5})
+    )
+    for _ in range(100):
+        if len(busy.tried()) > 1:
+            break
+        time.sleep(0.1)
+    assert len(busy.tried()) > 1
+
+
+def test_an_older_runs_files_are_not_this_runs_first_read(world):
+    world.drain("drain-old", world.repos["alpha"], [("2026-01-01T00:00:00Z", "old")])
+    assert board_actions.first_read("drain-old", time.time_ns() + 10**9) is None
+
+
+def test_a_secondary_limits_retry_after_wins_over_the_primary_reset(world, tmp_path):
+    (tmp_path / "bin" / "gh").write_text(
+        "#!/usr/bin/env python3\nprint('Retry-After: 60')\nprint('X-Ratelimit-Reset: 9999999999')\nimport sys; sys.exit(1)\n"
+    )
+    reset = board_sources.rate_limit_reset()
+    assert reset is not None and reset < time.time() + 120
+
+
+def test_a_successful_probe_gives_no_reset_so_the_hold_is_the_fallback(
+    world, get, busy
+):
+    busy.admit(9)
+    busy.flag("ratelimited")  # the drain is refused, yet fake `gh api -i user` succeeds
+    result = drain_all(get.port)
+    hold = json.loads(board_queue.hold_file().read_text())
+    assert hold["until"] > time.time() + board_queue.HOLD_FALLBACK_SECONDS - 30
+    assert "no reset time read" in result["held"]
+
+
+def test_an_unreadable_hold_file_shows_on_the_board(world, get):
+    board_queue.hold_file().parent.mkdir(parents=True, exist_ok=True)
+    board_queue.hold_file().write_text("{nope")
+    assert get()["drain_hold"] is not None

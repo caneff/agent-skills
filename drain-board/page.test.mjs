@@ -26,6 +26,16 @@ test("mounted over page.html, an event renders rows, cards and the title, and a 
   assert.deepEqual(order(), ["b", "a"]);
 });
 
+test("an event shows the Drain all rate-limit hold in the toolbar and clears it", () => {
+  streams.length = 0;
+  const doc = page().window.document;
+  mount(doc, noFetch, { EventSourceCtor: StubSource, setTimer: () => {} });
+  streams[0].emit({ summary: EMPTY_SUMMARY, rows: [row("a", 1)], needs_you: [], drain_hold: "GitHub rate limit until 03:00:00Z" });
+  assert.equal(doc.querySelector("#drain-hold").textContent, "GitHub rate limit until 03:00:00Z");
+  streams[0].emit({ summary: EMPTY_SUMMARY, rows: [row("a", 1)], needs_you: [], drain_hold: null });
+  assert.equal(doc.querySelector("#drain-hold").textContent, "");
+});
+
 test("a later event re-renders the newer state", () => {
   streams.length = 0;
   const doc = page().window.document;

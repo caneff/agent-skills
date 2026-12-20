@@ -90,11 +90,12 @@ def read_hold():
 
 
 def held():
-    """The hold's reason for the page, or None; an unreadable hold shows as none."""
+    """The hold's reason for the page, or None; an unreadable hold file shows its own
+    message there, since it stops Drain all and advance until repaired."""
     try:
         hold = read_hold()
-    except QueueUnreadable:
-        return None
+    except QueueUnreadable as err:
+        return str(err)
     return hold["reason"] if hold else None
 
 
@@ -104,9 +105,11 @@ def set_hold(text):
     now = time.time()
     reset = board_sources.rate_limit_reset()
     known = reset is not None
-    until = max(reset if known else now + HOLD_FALLBACK_SECONDS, now + HOLD_MINIMUM_SECONDS)
+    until = max(
+        reset if known else now + HOLD_FALLBACK_SECONDS, now + HOLD_MINIMUM_SECONDS
+    )
     at = datetime.fromtimestamp(until, UTC).strftime("%H:%M:%SZ")
-    when = f"until {at}" if known else f"until {at} (GitHub gave no reset time)"
+    when = f"until {at}" if known else f"until {at} (no reset time read from GitHub)"
     reason = f"GitHub rate limit, no drain starts {when}: {text[:200]}"
     path = hold_file()
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -132,15 +135,17 @@ def drain_all(rows):
         hold = read_hold()
         result["held"] = hold["reason"] if hold else None
 
-        def wait_for_memory(path):
+        def wait_in_queue(path):
             if path not in waiting:
                 waiting.append(path)
             result["queued"].append(path)
 
-        full = hold is not None
+        stopped = hold is not None
         for path in board_state.drain_all_plan(rows):
-            if full:  # job-run said no for memory or GitHub for quota: the rest wait, untried
-                wait_for_memory(path)
+            if (
+                stopped
+            ):  # job-run said no for memory or GitHub for quota: the rest wait, untried
+                wait_in_queue(path)
                 continue
             code, text = board_actions.start_drain(path)
             if code == 200:
@@ -148,12 +153,12 @@ def drain_all(rows):
                     waiting.remove(path)
                 result["started"].append(path)
             elif memory_refused(code, text):
-                full = True
-                wait_for_memory(path)
+                stopped = True
+                wait_in_queue(path)
             elif code == 429:
-                full = True
+                stopped = True
                 result["held"] = set_hold(text)
-                wait_for_memory(path)
+                wait_in_queue(path)
             else:
                 result["refused"].append({"repo": path, "text": text})
         write(waiting)
