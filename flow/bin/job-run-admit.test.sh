@@ -348,6 +348,7 @@ await "$tmp/gp.rc"
 outer par kid 600M --name kid --await-memory 30 --memory 200M -- bash "$tmp/hold.sh" "$tmp/kid.go"
 opid=$!
 await_started kid
+# The parent reserves its cap less what it holds: 600M less a few MB.
 # The kid reserves its 200M and the parent nothing: 700M more fits in 1000M,
 # 900M more is refused by the kid alone.
 out=$(admit --name third-fits --memory 700M -- echo ran); rc=$?
@@ -360,10 +361,23 @@ out=$(admit --name third-big --memory 900M -- echo ran); rc=$?
   || no "the nested child's own reservation stands for the work" "rc=$rc out=$out"
 : > "$tmp/kid.go"; await "$tmp/kid.rc"
 out=$(admit --name after-kid --memory 700M -- echo ran); rc=$?
-[ "$rc" = 1 ] && [[ "$out" == *"par("* ]] \
+[ "$rc" = 1 ] && [[ "$out" =~ par\(5[0-9][0-9]M\) ]] \
   && ok "once the child ends the parent reserves its unused cap again" \
   || no "once the child ends the parent reserves its unused cap again" "rc=$rc out=$out"
 : > "$tmp/kid.stop"; wait "$opid"
+
+# Another run's reservation still counts against a nested launch.
+"$job_run" --name other --await-memory 30 --memory 300M -- bash "$tmp/hold.sh" "$tmp/other.go" >/dev/null 2>&1 &
+hpid=$!
+await_started other
+outer beside-other contested 600M --name contested-kid --memory 800M -- echo ran
+opid=$!
+await "$tmp/contested.rc"
+out=$(cat "$tmp/contested.out")
+[ "$(cat "$tmp/contested.rc" 2>/dev/null)" = 1 ] && [[ "$out" == *"other("* && "$out" != *"beside-other("* ]] \
+  && ok "a nested launch is still refused by another run's reservation" \
+  || no "a nested launch is still refused by another run's reservation" "$out"
+: > "$tmp/contested.stop"; : > "$tmp/other.go"; wait "$opid" "$hpid"
 
 # A child still waiting for memory holds no claim, so its parent keeps its own.
 mem 400

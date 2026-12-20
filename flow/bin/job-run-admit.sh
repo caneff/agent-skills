@@ -150,6 +150,9 @@ unclaimed() { # unclaimed <run dir>
 # parent (#3000).
 outer_unit() { sed -n 's/^0::.*\/\(job-run-[^/]*\.scope\).*/\1/p' /proc/self/cgroup; }
 
+# Whether a run was admitted under a cap and is still running.
+live_capped() { [ -s "$1/memory" ] && [ ! -e "$1/exit" ] && alive "$1"; }
+
 # Measures what admission compares: free memory, what the reserving runs can
 # still claim (reserved) and who holds it (held). Sets all three in the caller's scope, so a
 # caller declares them local. Only a run launched with --await-memory reserves
@@ -163,22 +166,22 @@ outer_unit() { sed -n 's/^0::.*\/\(job-run-[^/]*\.scope\).*/\1/p' /proc/self/cgr
 # child still waiting has no `memory` file, so its parent keeps its claim.
 admit_measure() {
   local d left u
-  local -A nesting=()
+  local -A waived=() # units of the jobs that have a nested job-run under them
   u=$(outer_unit)
-  [ -n "$u" ] && nesting[$u]=1
+  [ -n "$u" ] && waived[$u]=1
   for d in "$jobs_dir"/*/; do
     d=${d%/}
-    [ -s "$d/parent" ] && [ -s "$d/memory" ] && [ ! -e "$d/exit" ] && alive "$d" || continue
-    nesting[$(cat "$d/parent")]=1
+    [ -s "$d/parent" ] && live_capped "$d" || continue
+    waived[$(cat "$d/parent")]=1
   done
   reserved=0 held=""
   free=$(mem_available_kb) || die "cannot read MemAvailable from ${JOB_RUN_MEMINFO:-/proc/meminfo}, so free memory is unknown. To run anyway, pass --memory 0"
   free=$((free * 1024))
   for d in "$jobs_dir"/*/; do
     d=${d%/}
-    [ -e "$d/awaits" ] && [ -s "$d/memory" ] && [ ! -e "$d/exit" ] && alive "$d" || continue
+    [ -e "$d/awaits" ] && live_capped "$d" || continue
     u=$(cat "$d/unit")
-    [ -n "$u" ] && [ -n "${nesting[$u]:-}" ] && continue
+    [ -n "$u" ] && [ -n "${waived[$u]:-}" ] && continue
     left=$(unclaimed "$d") || exit 1
     reserved=$((reserved + left))
     held="$held ${d##*/}($((left >> 20))M)"
@@ -217,7 +220,7 @@ admit_refusal() {
 # hold a directory before it launches: the previous run's files go, then what a
 # reader pairs with the pid lands. A wait's progress lines stay (`waited`).
 reset_record() {
-  rm -f "$dir/exit" "$dir/pid" "$dir/group" "$dir/launcher" "$dir/timed_out" "$dir/memory" "$dir/unit" "$dir/slice" "$dir/serve" "$dir/url" "$dir/published" "$dir/stop" "$dir/waiting" "$dir/awaits" "$dir/parent"
+  rm -f "$dir/exit" "$dir/pid" "$dir/group" "$dir/launcher" "$dir/timed_out" "$dir/memory" "$dir/unit" "$dir/slice" "$dir/serve" "$dir/url" "$dir/published" "$dir/stop" "$dir/waiting" "$dir/awaits"
   outer_unit > "$dir/parent"
   [ -n "$await" ] && : > "$dir/awaits"
   [ "$waited" = 1 ] || : > "$dir/progress"

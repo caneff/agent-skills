@@ -144,7 +144,8 @@ leaves out the reservation of the job it is launched from and of every job
 further up, and while it is admitted and alive the job above it reserves nothing
 against anyone else: the child's own reservation stands for the work, so a child
 launched without --await-memory reserves nothing for either. A child still
-waiting for memory changes nothing. Caps are unchanged; only what admission
+waiting for memory changes nothing, and neither does a `--memory 0` child,
+which stays in its parent's scope. Caps are unchanged; only what admission
 counts is.
 
 A launch is also refused when the cap cannot be applied (no user systemd, or no
@@ -153,7 +154,8 @@ during such an outage or while MemAvailable cannot be read. `job-run --can-cap` 
 refused, 1 while it would be accepted. `job-run --memory-status` runs nothing
 and prints `used=<n>M total=<n>M claimable=<n>M`: claimable is free memory less
 what live --await-memory runs may still claim (what a new launch could take),
-used is total less that; it exits 1 when memory cannot be read. Not counted:
+used is total less that; it exits 1 when memory cannot be read. Run inside a
+job, both figures are what a launch from there would see (above). Not counted:
 `--memory 0` runs, runs under another HOME, and a job whose wrapper was SIGKILLed. A job-run inside a
 job gets a sibling scope with its own cap, not a share of the outer one (see
 admission above).
