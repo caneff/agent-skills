@@ -44,7 +44,7 @@ which `--base` rewrites as in `Narrowed`. It must run no test. Without it the
 merge appends `--list` to the narrowed command, and only to one plain command:
 one holding none of `;`, `&`, `|`, `<`, `>`, `(`, `)` and `#`, quoted or not,
 so a redirection counts too. Any other `Narrowed` line runs nothing to list and
-is recorded `not checked` (#2240). It is not gate text.
+is recorded `not checked` (#2240).
 A further optional key, `- **Slice**: \`npm test && npm run lint\`` (#2601),
 declares a repo's slice scope: the one command line a PR into `spec-<p>`
 runs, every scope run in it, so one backtick span; a value with several
@@ -53,9 +53,8 @@ command --slice` prints it, `--base` rewriting a `--changed <ref>` in it as in
 `Narrowed`; with no `Slice` line it prints the ordinary command, and a line
 that names no command is a refusal (exit 1), never "no scope".
 `selector_check.py slice --rev <rev>` exits 0 printing `declared` for a usable
-line, and 1 otherwise. A declared `CI` outranks the key. The line is gate
-text, so adding or rewording it makes the merge's seam-rerun skip read
-`differs`.
+line, and 1 otherwise. A declared `CI` outranks the key. Adding or
+rewording the line makes the merge's seam-rerun skip read `differs`.
 A further optional key, `- **CI**: runs the seam on PRs into spec-<p>` (#2277),
 declares that the repo's CI runs its seam on every PR into a spec's integration
 branch, so a slice's gate is green CI and not a local run
@@ -64,8 +63,8 @@ that sentence, `<p>` literal, compared with whitespace, case and a trailing
 period ignored; `implement/selector_check.py ci` reads it with this same
 reader. A line that says anything else, an empty one, one in a fence, no seam
 section or none at all is "not declared", never "declared": the repo keeps the
-local suite run and the merge's rerun. The whole line is gate text, so adding,
-removing or rewording it makes the merge's seam-rerun skip read `differs`.
+local suite run and the merge's rerun. Adding,
+removing or rewording the line makes the merge's seam-rerun skip read `differs`.
 A further optional key, `- **Advisory checks**: `fuzz`` (#2888), names the
 PR checks that never gate a merge: the leading backticked spans, each a check
 run's name (the job name) or a commit status's context, matched exactly.
@@ -75,9 +74,9 @@ own checks. A named check is not waited on and not a failed check, an UNSTABLE
 from named checks alone merges as CLEAN does, a red one is named in a PR
 comment at the merge, and it does not count as CI having registered. A line
 naming nothing in backticks, or an `AGENTS.md` that cannot be read, makes no
-check advisory and says so on stderr. It is not gate text.
+check advisory and says so on stderr.
 Two more optional keys serve `drain`'s post-merge step (#1726) and are not
-part of the closing check or of the seam-rerun skip's gate text:
+part of the closing check:
 `- **Deploy**: `node deploy.mjs --since {before}``, the command `drain` runs
 (and `/implement`'s merge, through `selector_check.py deploy`, #2296)
 from the primary checkout after each merge it makes, `{before}` being the
@@ -87,8 +86,7 @@ eye:``, any number of backticked line starts leading the value (prose after them
 pick the deploy's output lines carried into `drain`'s end report (matched at the start of a line, case ignored; as with every key, a second line of the same key replaces the first, so list several markers on one line). A repo with no
 `Deploy` line runs no deploy. A `Deploy` line that names no command, or a section
 that cannot be read, is a refusal and stops the drain, never "no deploy".
-Two more optional keys serve `drain`'s visual check before a merge (#2087)
-and are not gate text either. `- **Visual**: `node shots.mjs --out {out}``
+Two more optional keys serve `drain`'s visual check before a merge (#2087). `- **Visual**: `node shots.mjs --out {out}``
 is the screenshot command (first backtick span); it must name `{out}`, the
 directory it writes images to, one file per surface and theme, with the same
 names on every run. `- **Visual paths**: `solve.html`, `css/*.css`` lists
@@ -99,13 +97,16 @@ each pair. A `Visual` line with no `Visual paths` line, or the reverse, or one
 that names no command or no `{out}`, is a refusal that hands the PR to Chris,
 never "no visual check". A repo with no `Visual` line has none, and drain's
 report says so.
-The two lines below list every key by whether `implement/seam_gate.py`
-`gate_text` compares it at the seam-rerun skip. `implement/seam_gate_test.py`
-reads them and fails on a key `implement/seam_declaration.py` reads that is on
-neither, so a new key is added to one line.
+Which keys the seam-rerun skip compares (`implement/seam_gate.py` `gate_text`)
+is stated by the two paragraphs below and nowhere else.
+`implement/seam_keys_test.py` reads them and fails on a key any module reads
+from the section that is in neither, so a new key is added to one.
 
 Gate text: `Seam`, `Narrowed`, `Slice`, `CI`.
-Not gate text: `Blind to`, `Listing`, `Deploy`, `Owed marker`, `Visual`, `Visual paths`, `Advisory checks`.
+
+Not gate text: `Blind to`, `Listing`, `Deploy`, `Owed marker`, `Visual`,
+`Visual paths`, `Advisory checks`.
+
 An **extra run** (`implement/references/review.md` § Review step 3) is no key:
 it is a
 paragraph or list item of the section that says `extra run` and names its

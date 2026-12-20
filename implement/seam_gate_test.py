@@ -1,10 +1,7 @@
 """`implement/seam_gate.py`: the seam section's gate text and the extra runs a report vouches for."""
 
-import ast
-import re
 import subprocess
 import sys
-from pathlib import Path
 
 import pytest
 import seam_gate
@@ -17,8 +14,6 @@ from selector_check_testlib import (
     seam_section_run,
     two_revs,
 )
-
-ROOT = Path(__file__).resolve().parent.parent
 
 # --- #1911: the seam-section comparison ------------------------------------
 
@@ -318,77 +313,3 @@ def test_a_listing_line_is_not_gate_text():
         SEAM_HEAD + "- **Listing**: `node t.mjs --list`, which runs nothing\n"
     )
     assert seam_gate.gate_text(seam_gate.seam_section(with_listing)) == plain
-
-
-# --- #2959: no key documented as not gate text is gate text ----------------
-
-
-def _classified(label):
-    """The lowercased keys on closing-ticket.md's `<label>:` line."""
-    doc = (ROOT / "implement-spec/references/closing-ticket.md").read_text()
-    lines = [x for x in doc.splitlines() if x.startswith(f"{label}: ")]
-    assert len(lines) == 1, f"closing-ticket.md needs one `{label}:` line"
-    keys = {x.lower() for x in re.findall(r"`([^`]+)`", lines[0])}
-    assert keys, f"the `{label}:` line names no key"
-    return sorted(keys)
-
-
-def _keys_read():
-    """Every key `seam_declaration.py` looks up in a declaration, read from its
-    source so a new one is seen with no list to update. A lookup this cannot
-    read fails, never skips."""
-    tree = ast.parse((ROOT / "implement/seam_declaration.py").read_text())
-    loops = {}  # loop variable -> the literals its `for` gives it
-    for node in ast.walk(tree):
-        if isinstance(node, ast.For) and isinstance(node.iter, ast.Tuple):
-            rows = ast.literal_eval(node.iter)
-            for name, column in zip(node.target.elts, zip(*rows)):
-                loops[name.id] = column
-    keys = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Assign):
-            source = ast.unparse(node.value)
-            if source.startswith(("declaration(", "section_keys(")):
-                target = ast.unparse(node.targets[0]).strip("()")
-                assert target.split(",")[0] == "found", source
-        looked_up = []
-        if isinstance(node, ast.Subscript) and ast.unparse(node.value) == "found":
-            looked_up = [node.slice]
-        elif isinstance(node, ast.Compare):
-            if isinstance(node.ops[0], ast.In | ast.NotIn):
-                if ast.unparse(node.comparators[0]) == "found":
-                    looked_up = [node.left]
-        elif isinstance(node, ast.Call) and ast.unparse(node.func) == "found.get":
-            looked_up = node.args[:1]
-        for key in looked_up:
-            if isinstance(key, ast.Constant):
-                keys.add(key.value)
-            else:
-                keys.update(loops[key.id])  # KeyError: an unreadable lookup
-    return keys
-
-
-def test_every_key_the_declaration_reader_reads_is_classified():
-    read = _keys_read()
-    assert {"seam", "narrowed", "advisory checks", "visual paths"} <= read
-    gate, not_gate = set(_classified("Gate text")), set(_classified("Not gate text"))
-    assert not gate & not_gate
-    assert read - gate - not_gate == set()
-
-
-def _gate_text_of(key):
-    """The gate text of a section declaring only `key`, its prose holding a
-    run word."""
-    return seam_gate.gate_text(
-        f"## End-to-end seam\n\n- **{key}**: `marker` (the PR fuzz runs it)\n"
-    )
-
-
-@pytest.mark.parametrize("key", _classified("Not gate text"))
-def test_a_key_documented_as_not_gate_text_is_not_in_the_gate_text(key):
-    assert "marker" not in _gate_text_of(key)
-
-
-@pytest.mark.parametrize("key", _classified("Gate text"))
-def test_a_key_documented_as_gate_text_is_in_the_gate_text(key):
-    assert "marker" in _gate_text_of(key)
