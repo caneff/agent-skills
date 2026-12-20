@@ -16,6 +16,13 @@ naming the missing line, unless it is a slice's report ("slice of spec-") in
 a repo whose seam section declares CI runs the seam: that slice ran no suite
 and carries neither (`implement/references/slice.md`).
 
+A block on a `SubagentHandback` reaches the worker on Claude Code 2.1.353: the
+hook runs before delivery, the report is withheld and the worker takes another
+turn. On 2.1.347 and 2.1.349, as probed, the report was already delivered and
+the block did nothing. The hook does not check the version: it assumes 2.1.353
+or later, and on an older one it spends its one hold on a block that goes
+nowhere (`docs/research/2026-12-20-subagent-stop-block.md`, #2978).
+
 Any other stop is held, once per agent id, with
 {"decision":"block","reason":...} when the clump is unsettled (neither landed
 nor closed, so its ticket is open), no PR is recorded for it, its job record
