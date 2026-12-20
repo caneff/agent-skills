@@ -186,8 +186,9 @@ and a run with no visual pick skips the step. Why: an idea approved in words
 can turn out confusing once seen (Chris, 2026-12-03).
 
 1. **Mock each pick in a throwaway worktree** of the audited repo:
-   `git worktree add --detach` into a temporary directory, never the repo's
-   checkout and never a branch that ships. Not a clone: a clone lacks the main
+   `git worktree add --detach` at `<repo>/.claude/worktrees/mock-<name>`
+   (`<repo>` is the primary checkout), never outside the repo, never in the
+   checkout itself and never on a branch that ships. Not a clone: a clone lacks the main
    checkout's secrets, such as an `obs-password.txt`. Write the shots where the
    audited repo's `AGENTS.md` says shots go, reading a path there against the
    repo's own checkout, not this worktree. When it names no place, use

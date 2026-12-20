@@ -6,6 +6,8 @@ description: >-
 
 Spin up a **background agent** to do the research, so you keep working while it reads. Start it with a fresh context window. If you are already a subagent or teammate, you are that background agent: do the job below yourself and spawn nothing.
 
+Research that needs its own workspace (a research branch) gets a linked worktree at `<repo>/.claude/worktrees/research-<name>`, `<repo>` being the primary checkout, never outside the repo. Any brief that fans research out to subagents names that path for each.
+
 Its job:
 
 1. Investigate the question against **primary sources** (official docs, source code, specs, first-party APIs), not retail or aggregator pages (Amazon, Google Books, blog summaries) summarizing them. Follow every claim back to the source that owns it, and cite that source once even when others repeat its text.
