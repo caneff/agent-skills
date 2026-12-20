@@ -77,3 +77,13 @@ def test_the_pattern_reads_every_slash_span_whole():
     spans = re.findall(r"`(/[^`\n]+)`", split(ROUTER)[1])
     assert spans, "no `/name` span in the router"
     assert [span for span in spans if not NAMED.fullmatch(span)] == []
+
+
+def test_re_review_start_step_is_routed_and_triggered():
+    """`re-review` has a start step; its trigger is in the skill's description
+    and the router's `/re-review` line, so a session holding an audit finds it."""
+    frontmatter, body = split(ROOT / "re-review" / "SKILL.md")
+    assert "start a re-review" in frontmatter["description"]
+    assert "## Start a re-review" in body
+    line = next(l for l in split(ROUTER)[1].splitlines() if l.startswith("- `/re-review`"))
+    assert "start" in line
