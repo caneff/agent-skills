@@ -22,6 +22,10 @@
 #     PR upstream from an owned fork. That default is read from the session's
 #     checkout, or from the path of one literal leading `cd <absolute path> &&`
 #     (#2374); any other cd, or an expansion in the repo named, is refused.
+#     A create from a worker workspace (a `.claude/worktrees/` or agy
+#     worktree, or an `implement-<n>` branch) is refused whatever its base:
+#     `implement/pr_tail.py` opens that one, after its `Door:` check (#3067).
+#     So is a create behind a `cd` that cannot be read, which could be one.
 #   - `gh pr merge` (and `implement/pr_settle.py ... --merge`, which runs one,
 #     #1526) is gated on the same OWNERSHIP (#790): allowed when this
 #     checkout's base (a fork's parent, except a standalone fork, #1716, per
@@ -53,7 +57,8 @@
 # The checks are sourced siblings: git-guard-destroyers-lib.sh (tree and history
 # discards, forced worktree removal, stash, hook skipping, gh default,
 # force-push),
-# git-guard-ownership-lib.sh (owner lookup and cache, merge, PR create) and
+# git-guard-ownership-lib.sh (owner lookup and cache, merge, PR create),
+# git-guard-worker-lib.sh (a worker's PR route) and
 # git-guard-push-lib.sh (push target and push policy).
 
 # Input that cannot be read is refused, never read as an empty command
@@ -73,7 +78,7 @@ COMMAND=$(printf '%s' "$INPUT" | jq -er '.tool_input.command | strings' 2>/dev/n
 # unscanned.
 hooks_dir="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
 for lib in command-scan-lib.sh git-guard-destroyers-lib.sh \
-    git-guard-ownership-lib.sh git-guard-push-lib.sh; do
+    git-guard-ownership-lib.sh git-guard-worker-lib.sh git-guard-push-lib.sh; do
   # shellcheck source=/dev/null
   . "$hooks_dir/$lib" 2>/dev/null || { echo "BLOCKED: $hooks_dir/$lib is missing, so this guard cannot scan the command." >&2; exit 2; }
 done
@@ -248,6 +253,7 @@ check_force_push
 check_git_flags
 check_merge
 check_pr_create
+check_worker_pr
 check_push
 
 exit 0

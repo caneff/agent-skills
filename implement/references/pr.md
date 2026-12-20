@@ -88,7 +88,10 @@ not the worktree's directory name), never under
 this workspace's `.scratch/`. It is the PR body: `gh pr edit` reuses it.
 
 § Before the PR step 5's one call pushes the branch and runs
-`gh pr create --body-file` on it. A slice (`slice.md` § A slice) opens against
+`gh pr create --body-file` on it. Never run that create yourself: the git guard
+refuses it from a worker workspace (`flow/claude/hooks/block-dangerous-git.sh`
+says which checkouts count), because only `pr_tail.py` checks the `Door:` line
+(#3067). A slice (`slice.md` § A slice) opens against
 `spec-<p>` off its recorded base, with no flag of yours: a PR against
 `<default>` is refused by the slice check (`merge.md` § The merge).
 

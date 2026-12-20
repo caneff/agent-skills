@@ -68,7 +68,7 @@ fn a_slice_of_a_spec_with_an_integration_branch_builds_on_it() {
     assert_eq!(git_out(&repo, &["config", "--get", "branch.implement-395.base"]), "spec-500");
     let prompt = prompt_line(&f);
     assert!(prompt.contains("/implement 395 --tier heavy --controller \"skills-ctl\" -- Slice of spec #500"), "{prompt}");
-    assert!(prompt.contains("gh pr create --base spec-500"), "no PR base in the brief: {prompt}");
+    assert!(prompt.contains("pr_tail.py --title <title> --ticket <n>, which opens it into spec-500"), "no PR route in the brief: {prompt}");
     // A slice runs the resolver's per-change command like any ticket, never a
     // hard-coded `--changed` narrowing.
     assert!(

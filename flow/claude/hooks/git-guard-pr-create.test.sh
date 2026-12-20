@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The PR-create policy, and a fork's cached verdict and merge
-# (git-guard-ownership-lib.sh).
+# (git-guard-ownership-lib.sh), and the worker PR route
+# (git-guard-worker-lib.sh).
 # Run: bash flow/claude/hooks/git-guard-pr-create.test.sh
 set -uo pipefail
 # shellcheck source=git-guard-testlib.sh
@@ -65,8 +66,6 @@ RUN_CWD="$solo" run "leading cd to a foreign checkout, no repo named, blocked fr
   "cd $foreign && gh pr create --title t" "swaroopg92/penpa-edit"
 RUN_CWD="$tmp" run "leading cd from a session directory that is no checkout, allowed" 0 \
   "cd $solo && gh pr create --title t"
-RUN_CWD="$solo" run "a later cd before a create that names its repo stays allowed" 0 \
-  "true && cd $foreign && gh pr create --repo caneff/solo --title t"
 accepted="cd <absolute path> && gh pr create --repo <owner>/<name>"
 while IFS='|' read -r name cmd; do
   RUN_CWD="$solo" run "gh pr create refused: $name" 2 "$cmd" "$accepted"
@@ -81,6 +80,15 @@ a substitution in the cd path|cd \$(pwd) && gh pr create --title t
 a cd path that is no checkout|cd $tmp && gh pr create --title t
 a cd path that does not exist|cd $tmp/nope && gh pr create --title t
 a backgrounded cd chain|cd $solo && true & gh pr create --title t
+CASES
+# Naming the repo settles the base, not whose checkout gh runs in: a cd this
+# guard cannot read could be into a worker workspace (#3067).
+while IFS='|' read -r name cmd; do
+  RUN_CWD="$solo" run "gh pr create naming its repo refused: $name" 2 "$cmd" "cannot tell where"
+done <<CASES
+a later cd|true && cd $foreign && gh pr create --repo caneff/solo --title t
+a variable in the cd path|cd \$WT && gh pr create --repo caneff/solo --title t
+a relative cd|cd ../solo && gh pr create --repo caneff/solo --title t
 CASES
 RUN_CWD="$solo" run "leading cd, then a shell handed a second cd: refused" 2 \
   "cd $solo && bash -c 'cd $foreign; gh pr create --title t'" "$accepted"
@@ -165,6 +173,39 @@ git -C "$fork" config remote.origin.gh-resolved swaroopg92/penpa-edit
 RUN_CWD="$fork" run "origin's gh default naming the parent is not the marker" 2 \
   "gh pr merge 12 --squash" "$notmine"
 git -C "$fork" config --unset remote.origin.gh-resolved
+# A worker's PR goes through implement/pr_tail.py, which holds the Door check
+# (#3067): a bare create is refused in a worker workspace.
+rm -rf "$XDG_CACHE_HOME"
+git -C "$solo" commit -q --allow-empty -m init
+wt="$solo/.claude/worktrees/agent-1"
+git -C "$solo" worktree add -q -b topic "$wt"
+agywt="$tmp/home/.gemini/antigravity-cli/worktrees/solo/agent-2"
+git -C "$solo" worktree add -q -b topic-agy "$agywt"
+RUN_CWD="$wt" run "worker workspace: bare gh pr create refused, naming pr_tail.py" 2 \
+  "gh pr create --title t --body b" "implement/pr_tail.py --title"
+RUN_CWD="$wt" run "worker workspace: a create naming its repo is refused too" 2 \
+  "gh pr create --repo caneff/solo --title t" "implement/pr_tail.py"
+RUN_CWD="$wt" run "worker workspace: gh pr new refused" 2 \
+  "gh pr new --title t" "implement/pr_tail.py"
+RUN_CWD="$agywt" run "agy worker workspace: bare create refused" 2 \
+  "gh pr create --title t" "implement/pr_tail.py"
+RUN_CWD="$wt" run "worker session: a cd out of the worktree does not clear the create" 2 \
+  "cd $solo && gh pr create --title t" "implement/pr_tail.py"
+RUN_CWD="$solo" run "leading cd into a worker workspace: refused" 2 \
+  "cd $wt && gh pr create --title t" "implement/pr_tail.py"
+git -C "$solo" switch -q -c implement-3067
+RUN_CWD="$solo" run "implement-<n> branch: bare create refused" 2 \
+  "gh pr create --title t" "implement/pr_tail.py"
+git -C "$solo" switch -q -c implement-3067-notes
+RUN_CWD="$solo" run "a branch only starting implement-<n>: create allowed" 0 \
+  "gh pr create --title t"
+git -C "$solo" switch -q main
+RUN_CWD="$wt" run "worker workspace: the pr_tail.py call is allowed" 0 \
+  "python3 ~/.agents/skills/implement/pr_tail.py --title t --ticket 3067"
+RUN_CWD="$wt" run "worker workspace: gh pr create named in a commit message allowed" 0 \
+  "git commit -m \"docs: then run gh pr create\""
+RUN_CWD="$wt" run "worker workspace: a foreign base is still the ownership refusal" 2 \
+  "gh pr create --repo swaroopg92/penpa-edit --title t" "a repo you don't own"
 unset STUB_REPOS
 export STUB_LOGIN=caneff STUB_OWNER=caneff
 
