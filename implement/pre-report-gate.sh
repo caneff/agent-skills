@@ -12,8 +12,8 @@
 # branch has landed (#1699).
 # PRE_REPORT_TREE_ONLY=1 stops after the clean-tree check (exit 0 + a pass
 # line): a subagent worker runs it itself before every return
-# (`implement-spec/references/subagent-slice.md` § Return, since no hook
-# runs it for a subagent), and `agy`'s Stop hook runs it on every worker stop,
+# (the Return bullet of `implement-spec/references/subagent-slice.md`: no
+# hook runs it for a subagent), and `agy`'s Stop hook runs it on every worker stop,
 # where a stop for a question has no sha, scratch or dispositions yet.
 # Usage: bash pre-report-gate.sh <sha> [<tip, default HEAD>]
 # Exit 0 + a pass line to quote in the report; 1 + a one-line reason; 2 on

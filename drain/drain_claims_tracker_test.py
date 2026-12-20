@@ -239,5 +239,3 @@ def test_a_handed_ticket_ends_ready_for_human_and_not_ready_for_agent(
     assert drain_work.hand_to_chris(ctx, 5, "boom.", drain_config.TICKET) == [5, 6]
     for n in (5, 6):
         assert tracker_core.labels(ctx.tracker.issue(n)) == {"ready-for-human"}
-
-

@@ -128,7 +128,7 @@ drain's host session). What it rules on and what it escalates is its entry in
 `~/.agents/skills/GLOSSARY.md`. Neither takes a message: no name to resolve
 and no `SendMessage` to send. An ordinary call you make yourself, under an
 assumption you state, and list under Decisions made. Read
-`references/controller-variants.md` § Controller variants before you ask,
+`references/controller-variants.md` § Controller variants, before you ask,
 declare a job or report: it says what each controller does with a question,
 a job record and "PR up".
 

@@ -490,5 +490,3 @@ def test_the_drain_drops_a_deferred_pr_merged_by_hand_before_its_summary_2303(
 
     monkeypatch.setattr(drain, "next_anchor", pick)
     assert drain.drain(ctx, 1, "--once").deferred == []
-
-

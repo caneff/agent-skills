@@ -173,5 +173,3 @@ def test_loop_names_the_subagent_resume_path():
     path = text("references/subagent-slice.md")
     for step in ("claude --resume", "runfile.py resume", "`SendMessage` to each"):
         assert step in path, step
-
-
