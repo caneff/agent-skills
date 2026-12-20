@@ -170,7 +170,7 @@ fn a_merged_slice_workers_clump_lands_at_the_squash_commit_on_its_spec_branch() 
     runfile(&c, &["clump", "plain-69", "--tickets", "69", "--workspace", s(&wt), "--agent", "a1b2"]);
     runfile(&c, &["pr-up", "plain-69", "--clump", "69", "--pr", "7"]);
     c.squash_into(&r, "implement-69", "spec-900");
-    let run = c.mc(Tools::NoHerdr, &["--repo", d, "--unlock-agent", "a1b2", "implement-69"], &ENV);
+    let run = c.mc(Tools::Full, &["--repo", d, "--unlock-agent", "a1b2", "implement-69"], &ENV);
     assert!(run.ok, "{}", run.text());
     let squash = c.git_out(&["-C", d, "log", "-1", "--format=%H", "--grep=(#7)", "origin/spec-900"]);
     assert!(!squash.is_empty(), "{}", run.text());
