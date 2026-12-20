@@ -11,7 +11,10 @@ subagents.
 | Plain end of turn, no hand-back | A block gives another turn. | A block gives another turn. |
 
 The live check of #2907 that #2978 reports ran on 2.1.347: the hand-back row of
-the older column. 2.1.350 to 2.1.352 were not installed and were not probed.
+the older column. Only the three versions above were probed: 2.1.350 to
+2.1.352 were not installed, and 2.1.345, 2.1.346 and 2.1.348 were not run, so
+the version that changed the behaviour is somewhere after 2.1.349. The hook
+does not check the version.
 So `flow/claude/hooks/subagent-stop-hold.py` needs no other way to reach the
 worker on 2.1.353, and the controller has nothing to do for it.
 
