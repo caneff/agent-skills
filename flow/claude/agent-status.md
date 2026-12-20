@@ -22,7 +22,7 @@ for f in ~/.claude/sessions/*.json; do                  # liveness
 done
 git -C <worktree> log --oneline -1                      # HEAD
 git -C <worktree> status --porcelain                    # dirty?
-git -C <worktree> ls-remote origin <branch>             # pushed? empty = no
+git -C <worktree> ls-remote origin refs/heads/<branch>  # pushed? empty = no
 gh pr list --repo <owner/name> --head <branch> --state all   # PR, branch alive
 gh issue view <n> --repo <owner/name> \
   --json closedByPullRequestsReferences --jq '.closedByPullRequestsReferences[].number'
