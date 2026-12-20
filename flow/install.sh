@@ -193,6 +193,27 @@ if ! { systemctl --user daemon-reload && systemctl --user enable --now backstop.
   units_failed=1
 fi
 
+# No Linux GUI in WSL (#3040): a headless Chromium without
+# --password-store=basic asks D-Bus for a secret store, which activates
+# gnome-keyring-daemon and its unlock dialog on the Windows desktop. Masking the
+# units alone is not enough, since D-Bus falls back to the system service file's
+# Exec= line, so a user override of each name fails it too. Undo: README.md.
+dbus_dir="$HOME/.local/share/dbus-1/services"
+mkdir -p "$dbus_dir"
+for name in org.freedesktop.secrets org.gnome.keyring; do
+  cat > "$dbus_dir/$name.service" <<UNIT
+[D-BUS Service]
+# Written by agent-skills flow/install.sh (#3040). Remove this file to undo.
+Name=$name
+Exec=/bin/false
+UNIT
+done
+echo "wrote the keyring D-Bus overrides in $dbus_dir"
+if ! systemctl --user mask gnome-keyring-daemon.service gnome-keyring-daemon.socket; then
+  echo "systemctl --user could not mask gnome-keyring-daemon — a headless browser can still pop the keyring dialog" >&2
+  units_failed=1
+fi
+
 # The Gemini usage cache refresh (#2252): the units live in this repo and are
 # linked, as the second-brain units are. ExecStart reads the primary checkout, so
 # this belongs to the install run from there.

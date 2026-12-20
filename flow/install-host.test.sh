@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Contract test for what install.sh does to the host around the links: the
-# systemd user units, a real file or directory already at a link destination,
-# and the ~/.bashrc repoint line. No case builds the lane crate. The hook and
+# systemd user units, the keyring block, a real file or directory already at a
+# link destination, and the ~/.bashrc repoint line. No case builds the lane crate. The hook and
 # binary handling is install.test.sh's.
 # Run: bash flow/install-host.test.sh
 set -uo pipefail
@@ -207,6 +207,48 @@ if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -q "could not enable backstop.ti
   echo "PASS a failed systemctl enable fails the install and names the timer"
 else
   echo "FAIL a failed systemctl enable did not fail the install (rc=$rc): $out"; fails=1
+fi
+
+# The keyring block (#3040): a headless Chromium asking D-Bus for a secret
+# store must start nothing, so both units are masked and both D-Bus names get a
+# user override whose Exec fails. The systemctl stub records what it was asked.
+kbin="$tmp/kbin"; mkdir -p "$kbin"
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "%s"\nexit 0\n' "$tmp/systemctl.log" > "$kbin/systemctl"
+chmod +x "$kbin/systemctl"
+k_home="$tmp/k-home"; dbus_dir="$k_home/.local/share/dbus-1/services"
+out=$(PATH="$kbin:$PATH" HOME="$k_home" bash "$repo/flow/install.sh" 2>&1) || { echo "FAIL install.sh exited non-zero installing the keyring block: $out"; fails=1; }
+for name in org.freedesktop.secrets org.gnome.keyring; do
+  f="$dbus_dir/$name.service"
+  if [ "$(grep -v '^#' "$f" 2>/dev/null)" = "[D-BUS Service]
+Name=$name
+Exec=/bin/false" ]; then
+    echo "PASS the $name D-Bus override runs /bin/false"
+  else
+    echo "FAIL the $name D-Bus override is missing or wrong: $(cat "$f" 2>&1)"; fails=1
+  fi
+done
+if grep -qx -- '--user mask gnome-keyring-daemon.service gnome-keyring-daemon.socket' "$tmp/systemctl.log" 2>/dev/null; then
+  echo "PASS install.sh masks the keyring service and socket"
+else
+  echo "FAIL the keyring units were not masked: $(cat "$tmp/systemctl.log" 2>&1)"; fails=1
+fi
+before=$(cat "$dbus_dir"/*)
+out=$(PATH="$kbin:$PATH" HOME="$k_home" bash "$repo/flow/install.sh" 2>&1); rc=$?
+if [ "$rc" -eq 0 ] && [ "$(cat "$dbus_dir"/*)" = "$before" ] && [ "$(ls "$dbus_dir" | wc -l)" = 2 ]; then
+  echo "PASS a second install leaves the two overrides as they were"
+else
+  echo "FAIL a second install changed the keyring overrides (rc=$rc): $(ls "$dbus_dir" 2>&1) $out"; fails=1
+fi
+# A mask that fails fails the install and names it; the overrides still land.
+maskfail="$tmp/maskfail"; mkdir -p "$maskfail"
+printf '#!/usr/bin/env bash\n[ "$2" = mask ] && exit 1\nexit 0\n' > "$maskfail/systemctl"
+chmod +x "$maskfail/systemctl"
+out=$(PATH="$maskfail:$PATH" HOME="$tmp/mask-home" bash "$repo/flow/install.sh" 2>&1); rc=$?
+if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -q "could not mask gnome-keyring-daemon" \
+   && [ -f "$tmp/mask-home/.local/share/dbus-1/services/org.freedesktop.secrets.service" ]; then
+  echo "PASS a failed mask fails the install, names the units, and the overrides still land"
+else
+  echo "FAIL a failed mask was not reported (rc=$rc): $out"; fails=1
 fi
 
 [ "$fails" = 0 ] && echo "ALL PASS"
