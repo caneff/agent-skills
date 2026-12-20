@@ -9,8 +9,8 @@ import urllib.request
 
 import board_actions
 import board_queue
-import board_sources
 import board_server
+import board_sources
 import pytest
 from board_api_test import label, stamp
 from board_testlib import EventStream, blocked_by, page_token
