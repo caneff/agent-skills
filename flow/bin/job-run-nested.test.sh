@@ -4,6 +4,8 @@
 set -uo pipefail
 # shellcheck source=flow/bin/job-run-testlib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/job-run-testlib.sh" || exit 1
+# The waiting-child case rechecks each second, not each 15.
+export JOB_RUN_AWAIT_INTERVAL=1
 
 # #3000: a job-run inside a job is not charged twice. The launched scripts are
 # files, since job-run refuses a `-c` script that polls.
