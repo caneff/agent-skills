@@ -74,10 +74,11 @@ chmod +x "$scratch/bin-frees/herdr"
       : >"$scratch/freed"; break
     fi
     sleep 0.1
-  done ) &
+  done
+  [ -e "$scratch/freed" ] || exit 1 ) &
 freer=$!
 pair_ticks=200 shim="$scratch/bin-frees" pair frees
-wait "$freer"
+check "the box was never freed: two busy reads and a running call did not happen in 60 s" wait "$freer"
 check "a call queued on a busy box did not start when the box freed" \
   bash -c '[ -e "$1/frees.a.overlap" ] && [ -e "$1/frees.b.overlap" ]' _ "$scratch"
 

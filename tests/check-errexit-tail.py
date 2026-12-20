@@ -29,10 +29,8 @@ whole repo. The parser is the `shfmt` the lockfile pins (shfmt-py);
 Exit 0 when every file parsed and nothing was flagged, 1 otherwise."""
 
 import functools
-import json
 import os
 import re
-import subprocess
 import sys
 from pathlib import Path
 
@@ -41,29 +39,11 @@ sys.path.insert(0, str(HERE.parent / "all-audits" / "harness"))
 sys.path.insert(0, str(HERE))
 import auditlib
 import pinned_gate
+from pinned_gate import nodes, words
 
 PREFIX = "check-errexit-tail"
 WAIVER = re.compile(r"#\s*errexit-tail:\s*\S")
 SHEBANG_E = re.compile(r"#!.*\s-[a-zA-Z]*e")
-
-
-def nodes(node):
-    """Every dict in shfmt's JSON tree."""
-    if isinstance(node, dict):
-        yield node
-        for child in node.values():
-            yield from nodes(child)
-    elif isinstance(node, list):
-        for child in node:
-            yield from nodes(child)
-
-
-def words(call):
-    """A command's words that are plain literals, others as ""."""
-    return [
-        parts[0].get("Value", "") if len(parts) == 1 else ""
-        for parts in (arg.get("Parts", []) for arg in call.get("Args", []))
-    ]
 
 
 def sets_errexit(tree, text):
@@ -153,20 +133,6 @@ def sourced_names(tree):
                 yield Path(literals[-1]).name
 
 
-def parse(shfmt, path):
-    """(tree, text) of `path`."""
-    data = Path(path).read_bytes()
-    r = subprocess.run(
-        [shfmt, "-ln", "bash", "--to-json"], input=data, capture_output=True
-    )
-    if r.returncode != 0:
-        sys.exit(
-            f"{PREFIX}: shfmt cannot parse {path}, so it was not checked: "
-            f"{r.stderr.decode(errors='replace').strip()}"
-        )
-    return json.loads(r.stdout), data.decode(errors="replace")
-
-
 def under_errexit(parsed):
     """The paths that turn errexit on, and the paths those source."""
     reached = {
@@ -205,7 +171,7 @@ def main():
     )
     project = os.environ.get("CHECK_ERREXIT_TAIL_PROJECT") or str(HERE.parent)
     shfmt = pinned_gate.pinned(PREFIX, "shfmt", project)
-    parsed = {path: parse(shfmt, path) for path in files}
+    parsed = {path: pinned_gate.parse(PREFIX, shfmt, path) for path in files}
     checked = under_errexit(parsed)
     found = [line for path in sorted(checked) for line in check(path, *parsed[path])]
     if found:
