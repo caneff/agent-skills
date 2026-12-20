@@ -18,7 +18,7 @@ rebuilt one by cherry-picking a list of merge shas.
 A spec with more than one slice is built on an **integration branch**,
 `spec-<n>`, cut from the default branch. Its slices land there and run no
 review wave of their own. When the last slice has landed, the default branch
-is merged in (never rebased), and one wave, the three axes and one Codex pass,
+is merged in (never rebased), and one wave, the three axes,
 reviews `origin/<default>...spec-<n>` against the spec and every slice. One
 fix worker, not the slices' authors, disposes of every finding as ADR 0004
 requires and runs the full seam. One PR takes `spec-<n>` to the default
@@ -46,4 +46,4 @@ wave and land on the default branch as before (ruling 3a).
 - A finding the review raises in code an earlier slice wrote is fixed on the
   integration branch by the fix worker, not sent back to that slice's
   author, whose workspace is gone.
-- Per-slice review waves are removed, which ADR 0005 records as a removal.
+- Per-slice review waves are removed.

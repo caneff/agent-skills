@@ -16,14 +16,13 @@ Chris rejected that, since the findings are valid.
 The worker whose PR a review covers fixes every valid finding in that PR.
 No size bar. A valid finding is never dropped. Only a finding that needs a
 design of its own leaves the PR, added to the open ticket for its component
-(or filed, if none exists) under the search-before-filing rule in `CLAUDE.md`.
+(or filed, if none exists) under the search-before-filing rule in `flow/claude/WORKFLOW.md` § Before
+filing a ticket.
 
 ## Review shape (ruled by Chris 2026-10-04, "1 y")
 
-One review wave: the three axes, plus Codex when #1357's size gate admits
-it, run in parallel; the worker fixes every finding; the seam (`bash
-tests/all.sh`) is the convergence check. No verification re-review, no
-second Codex pass. Evidence: `docs/research/2026-10-04-agent-workflow-prior-art.md`
+One review wave: the three axes, run in parallel; the worker fixes every
+finding; the seam (`bash tests/all.sh`) is the convergence check. No
+verification re-review. Evidence: `docs/research/2026-10-04-agent-workflow-prior-art.md`
 (single-pass review beats multi-turn; the ledger's Codex pass 2 scored 3 in
-value over 70 runs). The skill changes land as one spec after burn
-burn-skills-2026-10-03 closes.
+value over 70 runs).

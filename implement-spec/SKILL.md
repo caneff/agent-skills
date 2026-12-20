@@ -328,7 +328,7 @@ turn, a tool that misreported — is one line appended to the one log,
 `docs/agents/friction-log.md` in this skills repo (`~/.agents/skills`),
 whichever repo the run targets, and never a ticket of its own. Each line is
 committed on its own with the subject `friction: <what happened>`; the line
-itself is date, repo, what happened, what it cost (ADR 0005). The weekly retro
+itself is date, repo, what happened, what it cost. The weekly retro
 reads the log; a point becomes a ticket only on its second occurrence, and
 then through the search-before-filing rule in `flow/claude/WORKFLOW.md` § Before
 filing a ticket. The line

@@ -14,7 +14,7 @@ from ledger_schema import GATE_TYPE, REVIEWER_TYPES, _findings_state
 from ledger_store import read_ledger
 from review_cache import CacheDirError, repo_for_checkout
 
-# --- Escapes (#1401, ADR 0005) -----------------------------------------------------------------------
+# --- Escapes (#1401, docs/agents/ablations.md) -------------------------------------------------------
 # What ablation asks of the ledger: after a review component is switched off, did a bug it would
 # have been placed to catch reach the default branch? An escape is a fix commit, within DAYS of a
 # reviewed PR's landing, whose diff changes a line that PR wrote.

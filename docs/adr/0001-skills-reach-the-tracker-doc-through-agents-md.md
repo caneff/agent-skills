@@ -5,8 +5,9 @@ Status: accepted
 ## Context
 
 Most engineering skills here say "the issue tracker should have been provided to
-you — run `/setup-matt-pocock-skills` if not" and never name a file. Only
-`AGENTS.md` and the setup skill name `docs/agents/issue-tracker.md` directly.
+you — run `/setup-matt-pocock-skills` if not" and never name a file. Five places
+name `docs/agents/issue-tracker.md` directly: `AGENTS.md`, the setup skill,
+`multi-axis-code-review/SKILL.md` (twice) and `triage/SKILL.md`.
 Read as a dependency graph this looks like friction: eight consumers, three
 references, five skills apparently depending on a doc they never point at. An
 architecture review raised exactly that and proposed making every consumer cite

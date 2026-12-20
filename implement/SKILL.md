@@ -17,13 +17,12 @@ neither door: say so and stop.
 ## The brief
 
 The worker starts with `/implement <n> [<n>...] --tier light|heavy
---controller "<name>" [--run <run-id>]`, plus `--chris-merges` on a
+--controller subagent --run <run-id>`, plus `--chris-merges` on a
 `ready-for-human` ticket. `--subagent` briefs append `-- First step, before
 anything else: git switch -c <branch> origin/<from>`, and non-slice `agy`
 briefs also carry `-- Review wave: pass review_launch.py --review-model
-pro|inherit (required on agy).`. `--run <run-id>` means a spec run
-dispatched you and its run file is under you, where § Control's job record
-goes; its absence means none is.
+pro|inherit (required on agy).`. `--run <run-id>` is always there: it
+names the run file under you, where § Control's job record goes.
 Every ticket named is `in-progress` and assigned to you already (a
 `ready-for-human` ticket keeps its `ready-for-human` label too); build them
 all. Several numbers are one clump: one workspace, one branch named for the

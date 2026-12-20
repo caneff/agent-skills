@@ -95,7 +95,8 @@ then echo "PASS: SessionStart runs install-check.sh --quiet"
 else echo "FAIL: no SessionStart hook runs install-check.sh --quiet"; fails=1; fi
 
 # Transcripts are kept 120 days (#2427): the 30-day default deletes retro and
-# ablation evidence before the reviews ADR 0005 schedules can use it.
+# ablation evidence before `docs/agents/ablations.md` and the weekly
+# `flow/harness_cost.py` report can use it.
 if jq -e '.cleanupPeriodDays == 120' "$settings" >/dev/null 2>&1
 then echo "PASS: cleanupPeriodDays is 120"
 else echo "FAIL: cleanupPeriodDays is not 120"; fails=1; fi
