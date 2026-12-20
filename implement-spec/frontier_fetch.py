@@ -14,19 +14,29 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import tracker_core
 from body_grammar import _parent_number
 
-_CLOSES = re.compile(r"^[ \t]*Closes[ \t]+#(\d+)[ \t]*$", re.IGNORECASE | re.MULTILINE)
+# A closing line, as `implement-dispatch`'s `closed_numbers` reads it: one of
+# GitHub's closing keywords opening the line, its `#<n>`, then any more joined
+# by a comma or `and`. What follows the last number is ignored.
+_KEYWORD = r"(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?):?[ \t]+"
+_MORE = rf"(?:[ \t]*,[ \t]*(?:and[ \t]+)?|[ \t]+and[ \t]+)(?:{_KEYWORD})?#[0-9]+\b"
+_CLOSES = re.compile(
+    rf"^[ \t]*{_KEYWORD}#[0-9]+\b(?:{_MORE})*",
+    re.IGNORECASE | re.MULTILINE | re.ASCII,
+)
+_NUMBER = re.compile(r"#([0-9]+)")
 
 
 def fetch_landed(tracker, integration_branch):
     """The ticket numbers whose PR merged into `integration_branch`: each
-    merged PR's bare `Closes #<n>` body lines, which a clump's PR carries
-    once per ticket. GitHub's own closing references stay empty for a PR
+    merged PR's closing lines (`_CLOSES`), which a clump's PR carries once per
+    ticket. GitHub's own closing references stay empty for a PR
     into a non-default branch, so the body is the record. Raises
     `TrackerError` when the list cannot be read."""
     return {
         int(n)
         for body in tracker.merged_bodies(integration_branch)
-        for n in _CLOSES.findall(body)
+        for line in _CLOSES.findall(body)
+        for n in _NUMBER.findall(line)
     }
 
 

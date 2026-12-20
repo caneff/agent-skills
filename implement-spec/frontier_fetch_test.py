@@ -273,3 +273,19 @@ def test_merged_prs_refuses_a_list_that_may_be_cut_off():
     full = [{"number": n, "body": ""} for n in range(T.MERGED_LIMIT)]
     with pytest.raises(tracker_core.TrackerError, match="cut off"):
         gh_tracker(lambda args: full).merged_prs("spec-7")
+
+
+@pytest.mark.parametrize(
+    "body, landed",
+    [
+        ("Closes #1763. Slice of #1761.", {1763}),
+        ("closes #1 — part of #9\n", {1}),
+        ("Fixes #2\nResolved: #3\n", {2, 3}),
+        ("Closes #4, #5 and closes #6, then see #7", {4, 5, 6}),
+        ("Closes #8, fixes #9.\r\n", {8, 9}),
+        ("Closes #12abc\nCloses owner/repo#13\nThis closes #14\n", set()),
+        ("Disclose #15\nCloses: see #16", set()),
+    ],
+)
+def test_fetch_landed_reads_githubs_closing_keywords_3035(body, landed):
+    assert F.fetch_landed(gh_tracker(merged_prs(body)), "spec-483") == landed
