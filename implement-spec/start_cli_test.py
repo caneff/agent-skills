@@ -23,10 +23,6 @@ if n == os.environ.get("FAKE_REFUSES"):
     sys.stderr.write("implement-dispatch: at the cap\n"); sys.exit(69)
 if "--subagent" in sys.argv:
     print(f"prepared #{n} (sonnet)\nslice prompt:\n/implement {n}")
-else:
-    print(f"dispatched #{n}\nworktree: /w/implement-{n}")
-    if not os.environ.get("FAKE_NO_AGENT"):
-        print(f"agent:    skills-{n}")
 """
 
 
@@ -103,22 +99,6 @@ def run(tmp_path):
     return Run(tmp_path)
 
 
-def test_start_pane_dispatches_each_pick_and_registers_it(run):
-    got = run.start("pane")
-    assert got.returncode == 0, got.stdout + got.stderr
-    repo = runfile.load("run-t", run.cache)["repo"]
-    assert sorted(run.calls()) == sorted(
-        [
-            ["20", "--run", "run-t", "--repo", repo],
-            ["21", "22", "--clump", "--run", "run-t", "--repo", repo],
-        ]
-    )
-    assert sorted(run.clumps()) == [
-        ([20], "skills-20", "/w/implement-20"),
-        ([21, 22], "skills-21", "/w/implement-21"),
-    ]
-
-
 def test_start_subagent_prepares_and_leaves_registration_to_the_agent_id(run):
     got = run.start("subagent")
     assert got.returncode == 0, got.stdout + got.stderr
@@ -129,19 +109,11 @@ def test_start_subagent_prepares_and_leaves_registration_to_the_agent_id(run):
 
 
 def test_start_stops_at_the_first_refusal_and_keeps_its_status(run):
-    first = run.start("pane", FAKE_REFUSES="20")
+    first = run.start("subagent", FAKE_REFUSES="20")
     assert first.returncode == 69, first.stdout + first.stderr
     # whichever pick came first, nothing after the refused one was started
     started = [call[0] for call in run.calls()]
     assert started[-1] == "20"
-    assert [t for t, _, _ in run.clumps()] == ([[21, 22]] if "21" in started else [])
-
-
-def test_start_says_a_dispatched_worker_it_could_not_register(run):
-    got = run.start("pane", FAKE_NO_AGENT="1")
-    assert got.returncode == 1
-    assert "Traceback" not in got.stderr, got.stderr
-    assert "NOT registered" in got.stderr and "no agent line" in got.stderr
     assert run.clumps() == []
 
 
@@ -162,9 +134,3 @@ def test_clump_without_a_workspace_takes_the_agents_worktree(run, tmp_path):
     assert Path(entry["workspace"]).resolve() == tree.resolve()
 
 
-def test_start_run_again_dispatches_nothing_it_already_registered(run):
-    assert run.start("pane").returncode == 0
-    got = run.start("pane")
-    assert got.returncode == 0, got.stdout + got.stderr
-    assert "in flight #20: skipped" in got.stdout
-    assert len(run.calls()) == 2

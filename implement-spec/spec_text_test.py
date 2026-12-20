@@ -182,7 +182,3 @@ def test_loop_names_the_subagent_resume_path():
         assert step in path, step
 
 
-def test_the_stop_hook_names_a_file_that_holds_the_drain_rule():
-    hook = text("../flow/claude/hooks/worker-stop-drain-lib.sh")
-    named = re.search(r"~/\.agents/skills/(implement/\S+?\.md) and act on it", hook)
-    assert "**A controller named `drain` is no session**" in text("../" + named[1])

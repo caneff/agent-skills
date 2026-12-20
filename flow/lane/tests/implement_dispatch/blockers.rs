@@ -88,52 +88,11 @@ fn a_blocker_that_cannot_be_read_is_a_refusal() {
 }
 
 #[test]
-fn a_brief_that_never_reached_the_pane_fails_the_dispatch_without_release_commands() {
-    let f = Fixture::new();
-    f.reset_home(true);
-    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
-    let scenario = with(&default_scenario(), &[("HERDR_READ_EMPTY", "1"), ("LANE_BRIEF_POLL_MS", "5")]);
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &scenario);
-    let text = out_text(&out);
-    assert!(!out.status.success(), "{text}");
-    assert!(text.contains("did not arrive"), "{text}");
-    // The agent is already working: a release line would unclaim a live worker.
-    assert!(!text.contains("release the ticket"), "{text}");
-    assert!(text.contains("may be running"), "{text}");
-    assert_eq!(f.calls().lines().filter(|l| l.starts_with("herdr agent read")).count(), 5, "{}", f.calls());
-}
-
-#[test]
-fn a_pane_read_that_fails_is_reported_as_unread_not_as_a_brief_that_did_not_arrive() {
-    let f = Fixture::new();
-    f.reset_home(true);
-    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
-    // The fake prints the brief on a failing read too: only the exit status says it failed.
-    let scenario = with(&default_scenario(), &[("HERDR_READ_FAIL", "1"), ("LANE_BRIEF_POLL_MS", "5")]);
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &scenario);
-    let text = out_text(&out);
-    assert!(!out.status.success(), "{text}");
-    assert!(text.contains("could not read"), "{text}");
-    assert!(!text.contains("did not arrive"), "{text}");
-    assert!(!text.contains("release the ticket"), "{text}");
-}
-
-#[test]
-fn a_confirmed_brief_reports_the_dispatch() {
-    let f = Fixture::new();
-    f.reset_home(true);
-    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
-    assert!(out.status.success(), "{}", out_text(&out));
-    assert!(f.calls().lines().any(|l| l.starts_with("herdr agent read")), "{}", f.calls());
-}
-
-#[test]
 fn an_open_blocker_waiver_in_the_run_file_dispatches_past_the_blocker() {
-    let (f, out, _) = blocked_dispatch(r#"[{"ticket":395,"hold":"open-blocker","reason":"build on the stub"}]"#, true);
+    let (_f, out, _) = blocked_dispatch(r#"[{"ticket":395,"hold":"open-blocker","reason":"build on the stub"}]"#, true);
     assert!(out.status.success(), "{}", out_text(&out));
     assert!(out_text(&out).contains("waived: #395 dispatched past open #77 (build on the stub)"), "{}", out_text(&out));
-    assert!(prompt_line(&f).contains("#395 is dispatched ahead of open #77 by ruling: build on the stub."), "{}", prompt_line(&f));
+    assert!(printed_prompt(&out).contains("#395 is dispatched ahead of open #77 by ruling: build on the stub."), "{}", out_text(&out));
 }
 
 #[test]

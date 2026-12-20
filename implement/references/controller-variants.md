@@ -1,11 +1,12 @@
 ## Controller variants
 
-Each replaces the send rules of `implement/SKILL.md` § Control; the rest of
+The two controllers a brief names, `drain` and `subagent`; neither takes a
+message. They state `implement/SKILL.md` § Control's send rules; the rest of
 that file applies.
 
 **A controller named `drain` is no session** (`drain` names it in
-every brief it dispatches). Resolve nothing and send nothing: no question, no
-job notice, and the "PR up" report goes into your pane and no further. The run
+every brief it dispatches). Send nothing: no question, no
+job notice, and the "PR up" report is your final message and no further. The run
 ends when the PR is up (heavy tier) or the ticket has landed (light tier) and
 you go idle, and `drain` waits for exactly that. A question you would have
 put to a controller you decide yourself when a revert undoes the choice: take
@@ -19,9 +20,9 @@ unattended and the ticket closes with the step undone. Commit what you have,
 say in one line what blocks it, and go idle; `drain` reads that as a failed
 build, after one resume prompt (`drain/CONTRACT.md`), and hands it to
 Chris. When the ticket does not ask for it, name it under Decisions made and
-put the PR up. The `Stop` hook `worker-stop-alert.sh` sends a heavy worker back
-to this paragraph once when it stops with nothing running, no open PR and a
-ticket open (#2220). The PR body carries one more line, `Seam run at:`, or
+put the PR up. The `SubagentStop` hook (`subagent-stop-hold.py`) sends a heavy worker
+back once when it stops with nothing running, no open PR and a ticket open
+(#2220). The PR body carries one more line, `Seam run at:`, or
 `Seam deferred at:` when the run exited 75 (`pr.md` § The PR), since the "PR
 up" report
 that would carry it reaches no one. A slice that ran no suite (a repo whose CI
@@ -32,8 +33,7 @@ runs the seam, `slice.md` § A slice) carries neither.
 of a spec run's controller for a slice, or of the session that typed
 `/implement <n>` for a plain ticket or a clump, and your workspace is the
 worktree you started in, on the branch the brief's first step switches
-to). Resolve nothing and send nothing: no `resolve-controller`, no
-`SendMessage`, no job notice. To ask, end your turn with the question as your
+to). Send nothing: no `SendMessage`, no job notice. To ask, end your turn with the question as your
 final message; the controller resumes you with the answer. When the work is
 done your final message is the "PR up" block (`pr.md` § The PR). On `agy`
 (`invoke_subagent` with `TypeName: "self"`, `Workspace: "share"`,

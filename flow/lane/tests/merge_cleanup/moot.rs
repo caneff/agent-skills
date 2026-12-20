@@ -108,8 +108,8 @@ fn a_live_session_refusal_prints_no_discard_line_and_keeps_the_scratch() {
     let c = Cleanup::new();
     let (r, wt) = lane_workspace(&c, "r1699b", "implement-1699b");
     ignored_dirs(&r, &wt, &[".scratch"]);
-    c.session("r1699b", &format!(r#"{{"pid":{},"cwd":"{}","procStart":"{}"}}"#, me(), wt.display(), me_start()));
-    let run = c.mc(Tools::NoHerdr, &["--repo", s(&r), "caneff/merged-one"], &[]);
+    c.live_worker(&r, &wt, 1699);
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/merged-one"], &[]);
     assert!(!run.ok && run.stderr.contains("a live session is in it"), "{}", run.text());
     assert!(!run.stdout.contains("scratch file(s)") && wt.join(".scratch/x").is_file(), "{}", run.text());
 }
@@ -132,7 +132,7 @@ fn a_scratch_file_that_appears_late_on_an_unlanded_branch_refuses_even_with_disc
     ignored_dirs(&r, &wt, &[".scratch"]);
     let late = wt.join(".scratch/late.log");
     let run = c.mc(
-        Tools::NoHerdr,
+        Tools::Full,
         &["--repo", s(&r), "caneff/open-one", "--force", "--discard"],
         &[("MERGE_CLEANUP_AFTER_GUARDS", &format!("echo x > '{}'", late.display()))],
     );

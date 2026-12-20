@@ -45,7 +45,7 @@ pub(super) const READ_GRACE: Duration = Duration::from_secs(2);
 /// to explain it. The drain deadline applies unconditionally, whether or not
 /// the direct child itself timed out — but the process-group kill stays
 /// timeout-only: a child that exited on its own may have legitimately
-/// started a long-lived process (`herdr` launched by a hook) that is not
+/// started a long-lived process (a daemon launched by a hook) that is not
 /// this call's to kill just because its own pipe is still open.
 pub(super) fn run_bounded(mut cmd: Command, timeout: Duration) -> std::io::Result<(ExitStatus, Vec<u8>, Vec<u8>, bool, bool)> {
     cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
@@ -220,7 +220,7 @@ mod tests {
     // These hang via a direct exec of `sleep`, not `sh -c "sleep 5"` — a
     // shell wrapper forks sleep as a grandchild it doesn't exec-replace, so
     // killing the shell leaves sleep holding the pipe open and the test
-    // would still block on it. `herdr`/`git`/`gh`, the real callers, are
+    // would still block on it. `git`/`gh`, the real callers, are
     // always direct execs with no shell in between, so this matches what
     // actually hangs in production.
     #[test]

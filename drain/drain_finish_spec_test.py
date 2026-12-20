@@ -5,7 +5,7 @@
 from drain_sandbox import read
 
 
-def test_a_spec_run_that_fails_hands_the_spec_and_its_claimed_slices_over_and_closes_every_pane(
+def test_a_spec_run_that_fails_hands_the_spec_and_its_claimed_slices_over(
     sb,
 ):
     # Ticket 8 is another run's claim; 9's parent line names another repo, so its parent cannot be read.
@@ -24,9 +24,7 @@ def test_a_spec_run_that_fails_hands_the_spec_and_its_claimed_slices_over_and_cl
         assert "in-progress" not in sb.labels(n)
         assert len(sb.handed_comment(n)) == 1
     assert "The worktree spec-1 is kept" in sb.handed_comment(1)[0]
-    closes = [c for c in sb.herdr_calls() if c[:2] == ["pane", "close"]]
-    assert len(closes) == 2, "each slice worker's pane, never the host session's"
-    assert ["agent", "get", "repo-3"] in sb.herdr_calls()
+    assert not [c for c in sb.herdr_calls() if c[:2] == ["pane", "close"]]
 
 
 def test_a_one_slice_spec_whose_run_lands_it_without_an_integration_pr_is_reported_landed(

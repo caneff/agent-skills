@@ -10,7 +10,7 @@ fn dispatch_on_a_bad_hooks_path(set: impl Fn(&Fixture, &std::path::Path) -> std:
     f.reset_home(true);
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
     let bad_path = set(&f, &repo);
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+    let out = f.dispatch_in_worktree(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
     assert!(!out.status.success(), "dispatch went ahead on an unusable hooksPath: {}", out_text(&out));
     (repo, bad_path, out_text(&out))
 }
@@ -26,7 +26,7 @@ fn dispatch_installs_the_identity_guard_and_a_worktree_commit_is_refused() {
     let f = Fixture::new();
     f.reset_home(true);
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+    let out = f.dispatch_in_worktree(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
     assert!(out.status.success(), "dispatch failed: {}", out_text(&out));
 
     let wt = repo.join(".claude/worktrees/implement-395");
@@ -40,38 +40,18 @@ fn dispatch_installs_the_identity_guard_and_a_worktree_commit_is_refused() {
     assert!(good.status.success(), "configured identity refused: {}", out_text(&good));
 }
 
-/// A relative `core.hooksPath` resolves per worktree; when the worktree
-/// cannot be pointed at the guarded dir, no worker starts (#2421, #2499).
+/// A relative `core.hooksPath` resolves per worktree, so the subagent's
+/// worktree would not run the guard installed under the primary's: the
+/// dispatch refuses before the claim (#2421, #2499).
 #[test]
-fn a_worktree_that_cannot_be_pointed_at_the_guarded_hooks_gets_no_worker() {
-    let f = Fixture::new();
-    f.reset_home(true);
-    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
-    set_local_hooks_path(std::path::Path::new(".githooks"), &repo);
-    // A held lock on the repo's config makes the `extensions.worktreeConfig` write fail.
-    std::fs::write(repo.join(".git/config.lock"), "").unwrap();
-
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
-
-    let text = out_text(&out);
-    assert!(!out.status.success(), "a worker started without the guard: {text}");
-    assert!(text.contains("pointing the workspace at the guarded hooks dir"), "{text}");
-    assert!(text.contains("could not lock config file"), "{text}");
-    assert!(!f.calls().contains("agent start"), "{}", f.calls());
-}
-
-/// A relative `core.hooksPath` that is not husky's: the worktree still runs
-/// the guard the dispatch installed under the primary's copy of that dir.
-#[test]
-fn a_relative_hooks_path_worktree_runs_the_guard_in_the_primary() {
+fn a_relative_hooks_path_is_refused_because_the_worktree_would_not_run_the_guard() {
     let f = Fixture::new();
     f.reset_home(true);
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
     set_local_hooks_path(std::path::Path::new(".githooks"), &repo);
 
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
-    assert!(out.status.success(), "{}", out_text(&out));
-    refuses_a_foreign_email_commit(&repo, "395");
+    assert!(refused(&out, &f.calls(), &repo, "395", "core.hooksPath is relative (.githooks)"), "{}", out_text(&out));
 }
 
 #[test]
@@ -152,7 +132,7 @@ fn a_repo_carrying_the_previous_builds_pre_commit_wrapper_has_it_replaced_not_di
     std::os::unix::fs::PermissionsExt::set_mode(&mut perms, 0o755);
     std::fs::set_permissions(&hook, perms).unwrap();
 
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+    let out = f.dispatch_in_worktree(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
     assert!(out.status.success(), "{}", out_text(&out));
 
     assert_ne!(
@@ -177,14 +157,14 @@ fn a_byte_identical_wrapper_that_lost_its_executable_bit_is_repaired_on_redispat
     let f = Fixture::new();
     f.reset_home(true);
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+    let out = f.dispatch_in_worktree(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
     assert!(out.status.success(), "{}", out_text(&out));
     for slot in ["pre-commit", "pre-push"] {
         let hook = hooks_dir(&repo).join(slot);
         std::fs::set_permissions(&hook, std::os::unix::fs::PermissionsExt::from_mode(0o644)).unwrap();
     }
 
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "396"], &default_scenario());
+    let out = f.dispatch_in_worktree(&["--repo", repo.to_str().unwrap(), "396"], &default_scenario());
     assert!(out.status.success(), "{}", out_text(&out));
 
     for slot in ["pre-commit", "pre-push"] {
@@ -203,14 +183,14 @@ fn a_repo_carrying_the_previous_builds_pre_push_wrapper_has_it_replaced_not_disp
     let f = Fixture::new();
     f.reset_home(true);
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+    let out = f.dispatch_in_worktree(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
     assert!(out.status.success(), "{}", out_text(&out));
     let hook = hooks_dir(&repo).join("pre-push");
     let current = std::fs::read_to_string(&hook).unwrap();
     let previous = "#!/bin/sh\n# lane commit-identity guard wrapper (before #2499)\ndir=\"$(dirname \"$0\")\"\nstdin_buf=\"$(mktemp)\" || exit 1\ntrap 'rm -f \"$stdin_buf\"' EXIT\ncat >\"$stdin_buf\" || { echo \"commit-identity-guard: could not buffer the pre-push ref list; refusing the push\" >&2; exit 1; }\nif [ -e \"$dir/pre-push.foreign\" ]; then\n  \"$dir/pre-push.foreign\" \"$@\" <\"$stdin_buf\" || exit $?\nfi\n\"$dir/commit-identity-guard-pre-push\" \"$@\" <\"$stdin_buf\"\n";
     std::fs::write(&hook, previous).unwrap();
 
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "396"], &default_scenario());
+    let out = f.dispatch_in_worktree(&["--repo", repo.to_str().unwrap(), "396"], &default_scenario());
     assert!(out.status.success(), "{}", out_text(&out));
     assert!(!hooks_dir(&repo).join("pre-push.foreign").exists(), "the previous build's wrapper was displaced onto itself");
     assert_eq!(std::fs::read_to_string(&hook).unwrap(), current, "the previous build's wrapper was not replaced");
@@ -225,7 +205,7 @@ fn a_pre_push_wrapper_differing_only_in_its_comment_is_replaced_not_displaced() 
     let f = Fixture::new();
     f.reset_home(true);
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+    let out = f.dispatch_in_worktree(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
     assert!(out.status.success(), "{}", out_text(&out));
 
     let hook = hooks_dir(&repo).join("pre-push");
@@ -234,7 +214,7 @@ fn a_pre_push_wrapper_differing_only_in_its_comment_is_replaced_not_displaced() 
     lines[1] = "# lane commit-identity guard wrapper (#934, worded as an earlier build had it)";
     std::fs::write(&hook, lines.join("\n")).unwrap();
 
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "396"], &default_scenario());
+    let out = f.dispatch_in_worktree(&["--repo", repo.to_str().unwrap(), "396"], &default_scenario());
     assert!(out.status.success(), "{}", out_text(&out));
     assert!(!hooks_dir(&repo).join("pre-push.foreign").exists(), "the lane's own earlier wrapper was displaced onto itself");
     assert_eq!(std::fs::read_to_string(&hook).unwrap(), current, "the earlier wrapper was not replaced with this build's");

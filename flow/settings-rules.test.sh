@@ -202,12 +202,9 @@ scratch=$(mktemp -d); trap 'rm -rf "$scratch"' EXIT
 nested() { SETTINGS_RULES_NESTED=1 SETTINGS_RULES_SETTINGS="$1" bash "${BASH_SOURCE[0]}" 2>&1; }
 jq 'del(.hooks.Stop)' "$settings" >"$scratch/nostop.json"
 out=$(nested "$scratch/nostop.json")
-if [[ "$out" == *"FAIL: hook script(s) not wired"*worker-stop-alert.sh* ]]
-then echo "PASS: deleting the Stop entry fails the suite naming worker-stop-alert.sh"
-else echo "FAIL: deleting the Stop entry did not fail naming worker-stop-alert.sh"; fails=1; fi
-if [[ "$out" == *"FAIL: hook script(s) not wired"*worker-dirty-stop.sh* ]]
-then echo "PASS: deleting the Stop entry names worker-dirty-stop.sh too"
-else echo "FAIL: deleting the Stop entry did not name worker-dirty-stop.sh"; fails=1; fi
+if [[ "$out" == *"FAIL: hook script(s) not wired"*dirty-sha-stop.sh* ]]
+then echo "PASS: deleting the Stop entry fails the suite naming dirty-sha-stop.sh"
+else echo "FAIL: deleting the Stop entry did not fail naming dirty-sha-stop.sh"; fails=1; fi
 echo '{ not json' >"$scratch/bad.json"
 out=$(unwired_hooks "$scratch/bad.json" "$hooks_dir")
 if [[ "$out" == "unreadable settings:"* ]]
@@ -222,7 +219,7 @@ mkdir "$scratch/hooks"; touch "$scratch/hooks/new-hook.sh" "$scratch/hooks/x-lib
   "$scratch/hooks/stop-alert.sh" "$scratch/hooks/q.sh" "$scratch/hooks/r.sh"
 cat >"$scratch/s.json" <<'JSON'
 {"hooks":{"A":[{"hooks":[{"type":"command","command":"bash /r/flow/claude/hooks/p.sh"},
- {"type":"command","command":"/r/worker-stop-alert.sh"},{"type":"command","command":"/r/q.sh2"},
+ {"type":"command","command":"/r/old-stop-alert.sh"},{"type":"command","command":"/r/q.sh2"},
  {"type":"command","command":"/r/r.sh.bak"}]}]}}
 JSON
 out=$(unwired_hooks "$scratch/s.json" "$scratch/hooks" | tr '\n' ' ')

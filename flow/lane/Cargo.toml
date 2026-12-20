@@ -18,18 +18,6 @@ name = "merge-cleanup"
 path = "src/bin/merge_cleanup/main.rs"
 
 [[bin]]
-name = "resolve-controller"
-path = "src/bin/resolve_controller.rs"
-
-[[bin]]
-name = "controller-restore"
-path = "src/bin/controller_restore.rs"
-
-[[bin]]
-name = "controller-adopt"
-path = "src/bin/controller_adopt.rs"
-
-[[bin]]
 name = "lane-fake"
 path = "src/bin/lane_fake/main.rs"
 

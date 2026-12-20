@@ -1,4 +1,4 @@
-//! The repository and workspace a dispatch is about, and the tickets it may
+//! The repository and branch a dispatch is about, and the tickets it may
 //! claim.
 
 use super::*;
@@ -9,14 +9,12 @@ pub(super) struct Site {
     pub(super) slug: String,
     pub(super) branch: String,
     pub(super) wt: PathBuf,
-    pub(super) agent: String,
 }
 
 /// Names the site, then takes the claim lock the caller holds until the last
 /// claim edit, and installs the identity guard under it.
 pub(super) fn site(args: &Args, request: &Request) -> Result<(Site, ClaimLock), ExitCode> {
-    let Request { n, ns, mode, .. } = request;
-    let mode = *mode;
+    let Request { n, ns, .. } = request;
     let repo = args.repo.clone().unwrap_or_else(|| env::current_dir().map(|p| p.display().to_string()).unwrap_or_default());
     // The one listing a dispatch takes: it names the primary checkout and,
     // after the fetch, answers whether the workspace path is already
@@ -24,14 +22,8 @@ pub(super) fn site(args: &Args, request: &Request) -> Result<(Site, ClaimLock), 
     let listing = worktree::list_timeout(&repo, git_query_timeout()).map_err(die)?;
     let primary = listing.primary().to_string();
     let slug = github_slug(&primary)?;
-    let branch = format!("{}-{n}", mode.branch_prefix());
+    let branch = format!("implement-{n}");
     let wt = PathBuf::from(&primary).join(".claude/worktrees").join(&branch);
-    let suffix = match mode {
-        Mode::Plain => format!("-{n}"),
-        Mode::Spec { .. } => format!("-spec-{n}"),
-    };
-    let repo_name = Path::new(&primary).file_name().and_then(|f| f.to_str()).unwrap_or("");
-    let agent = agent_name(repo_name, &suffix);
 
     // One dispatch at a time per repository from the first read to the last
     // claim edit: without it, two runs naming one ticket both read it free
@@ -53,16 +45,15 @@ pub(super) fn site(args: &Args, request: &Request) -> Result<(Site, ClaimLock), 
         return Err(die(e));
     }
 
-    Ok((Site { listing, primary, slug, branch, wt, agent }, claim_lock))
+    Ok((Site { listing, primary, slug, branch, wt }, claim_lock))
 }
 
 /// Each ticket's number and its body, where the body could be read.
 pub(super) type Bodies = Vec<(String, Option<String>)>;
 
 /// Every ticket's refusals, and each ticket's body as it was read once.
-pub(super) fn tickets(args: &Args, request: &Request, site: &Site) -> Result<(Vec<Ticket>, Bodies), ExitCode> {
-    let Request { ns, mode, .. } = request;
-    let mode = *mode;
+pub(super) fn tickets(request: &Request, site: &Site) -> Result<(Vec<Ticket>, Bodies), ExitCode> {
+    let Request { ns, .. } = request;
     let slug = site.slug.clone();
     // Refusals first, so a refused run leaves nothing claimed or created —
     // and every ticket of the clump is read before any of them is claimed,
@@ -82,20 +73,8 @@ pub(super) fn tickets(args: &Args, request: &Request, site: &Site) -> Result<(Ve
         // The held label first: a ticket a run has claimed carries
         // in-progress beside (or instead of) its ready label, and "not
         // labelled ready" would hide that someone is already on it (#2142).
-        if args.resume {
-            // A resumed spec is the one a run already claimed: in-progress
-            // is the precondition, and nothing here claims or releases it.
-            if !issue.has_label("in-progress") || !issue.has_label("spec") {
-                return Err(die(format!("#{n} is not a claimed spec (labels in-progress and spec); nothing to resume, dispatch it without --resume")));
-            }
-            if issue.has_label("needs-info") {
-                return Err(die(format!("#{n} is labelled needs-info")));
-            }
-            tickets.push(Ticket { n: n.clone(), ready: "ready-for-agent", chris_merges: false, documentation: false, stripped_for: None, body_unreadable: false });
-            continue;
-        }
         if issue.has_label("in-progress") {
-            return Err(die(format!("#{n} is labelled in-progress{}", claimed_pr_note(&slug, n, mode))));
+            return Err(die(format!("#{n} is labelled in-progress")));
         }
         // The ready label the claim swaps for in-progress. A ready-for-human
         // ticket is built the same way, but its brief says Chris merges it.
@@ -108,13 +87,8 @@ pub(super) fn tickets(args: &Args, request: &Request, site: &Site) -> Result<(Ve
         if issue.has_label("needs-info") {
             return Err(die(format!("#{n} is labelled needs-info")));
         }
-        match (mode, issue.has_label("spec")) {
-            (Mode::Spec { .. }, false) => return Err(die(format!("#{n} is not labelled spec"))),
-            (Mode::Plain, true) => return Err(die(format!("#{n} is labelled spec; dispatch it with --spec {n} --slots <k>"))),
-            (Mode::Spec { .. }, true) if chris_merges => {
-                return Err(die(format!("#{n} is labelled ready-for-human; a spec run has no Chris-merges brief")));
-            }
-            _ => {}
+        if issue.has_label("spec") {
+            return Err(die(format!("#{n} is labelled spec; a spec run is started by typing /implement-spec {n}")));
         }
         // A `documentation` label is a filer's claim; the body's targets are
         // the evidence. An unreadable body cannot show the ticket is prose, so

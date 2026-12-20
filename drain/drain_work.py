@@ -23,7 +23,6 @@ import drain_session
 import drain_shell
 import drain_tries
 import drain_worker
-import frontier
 import pr_settle
 import run_hold
 import runfile
@@ -50,44 +49,6 @@ def resume(ctx, agent, spec=None):
         f"resumed: {agent} was idle with no {missing}; sent it one prompt and "
         "restarted the idle grace"
     )
-
-
-def resume_slices(ctx, spec, slices):
-    """Prompt each idle slice worker with no PR, before its stale spec run is, which is once
-    (#2350): a background command it waits on may be hung, or have ended with its notice
-    lost, and the spec run cannot tell. A slice whose PR already merged into `spec-<n>` is
-    left alone, its ticket staying claimed until the integration PR. A look or a prompt
-    that fails is said and costs the spec run nothing."""
-    for n in slices:
-        agent = drain_dispatch.agent_name(ctx, n, drain_config.TICKET)
-        try:
-            if drain_dispatch.agent_status(
-                agent
-            ) not in drain_config.IDLE or drain_worker.open_pr(
-                ctx, drain_claims.branch_of(n, drain_config.TICKET)
-            ):
-                continue
-            if n in drain_shell.asked(
-                frontier.fetch_landed,
-                ctx.tracker,
-                drain_claims.branch_of(spec, drain_config.SPEC),
-            ):
-                continue
-            prompt_agent(ctx, agent, SLICE_PROMPT)
-        except (drain_errors.DrainError, drain_errors.DrainStop) as exc:
-            drain_shell.say(f"not resumed: {agent}: {one_line(exc, 150)}")
-            continue
-        drain_shell.say(
-            f"resumed: {agent} was an idle slice worker with no PR; sent it one prompt"
-        )
-
-
-SLICE_PROMPT = (
-    "Unattended drain: you are idle with no PR and your spec run is waiting on you. A "
-    "background command you were waiting on may be hung, or have ended without a notice: "
-    "read its output, stop it if it is hung, and finish /implement for your ticket, "
-    "reporting to your controller as your brief says."
-)
 
 
 # What a worker with no PR yet is told to finish, by anchor kind.
@@ -126,7 +87,7 @@ def nudge_text(reason, pr_up, kind):
 def nudge(ctx, agent, branch, reason, kind):
     """Prompt the worker with why the first try failed and wait for it to start
     working, so the next look at it is not the idle it was in before the prompt."""
-    # a spec run is the pane prompted; a plain bundle's worker is the host session's subagent
+    # a spec run is the host session prompted; a plain bundle's worker is the host session's subagent
     text = nudge_text(reason, bool(drain_worker.open_pr(ctx, branch)), kind)
     prompt_agent(
         ctx,
@@ -399,8 +360,6 @@ def defer(ctx, tickets, exc):
 
 def hand_to_chris(ctx, anchor, reason, kind, tries=()):
     branch = drain_claims.branch_of(anchor, kind)
-    # the worker, or the spec run, is the host session's: no pane of its own to close
-    closed = []
     unread = ""
     try:
         bundle = drain_claims.bundle_of(ctx, anchor, kind)
@@ -414,24 +373,8 @@ def hand_to_chris(ctx, anchor, reason, kind, tries=()):
             f" Its claimed tickets could not be read ({one_line(exc, 150)}): "
             "any still in-progress were not handed over, so check them by hand."
         )
-    if (
-        kind == drain_config.SPEC
-    ):  # the spec run's slice workers would otherwise keep working with nobody to merge them
-        closed.extend(
-            drain_dispatch.stop_worker(
-                drain_dispatch.agent_name(ctx, n, drain_config.TICKET)
-            )
-            for n in bundle[1:]
-        )
-    pane = (
-        (
-            "its worker's pane is closed"
-            if all(closed)
-            else "herdr could not close its worker's pane, so the worker may still be running: "
-            "check it by hand"
-        )
-        if closed
-        else "its worker is "
+    worker = (
+        "its worker is "
         + ("the" if kind == drain_config.SPEC else "a subagent of the")
         + " repo's host session's, which stays up: check it by hand"
     )
@@ -446,7 +389,7 @@ def hand_to_chris(ctx, anchor, reason, kind, tries=()):
             n,
             drain_config.status(
                 f"{drain_config.HANDED_NOTE} this ticket (bundle {drain_shell.refs(bundle)}). "
-                f"Last failure: {reason} The worktree {kept} is kept for inspection and {pane}; "
+                f"Last failure: {reason} The worktree {kept} is kept for inspection and {worker}; "
                 "drain skips this ticket until that worktree is removed."
                 + unread
                 + drain_tries.section(tries)

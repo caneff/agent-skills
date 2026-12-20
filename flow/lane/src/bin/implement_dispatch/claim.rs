@@ -3,7 +3,7 @@
 use super::*;
 
 /// What a clump's worker is told beyond `/implement`'s own text. One
-/// line, because the brief is one herdr prompt. The per-ticket `Closes #n`
+/// line, because the brief is one prompt line. The per-ticket `Closes #n`
 /// wording lives in `implement/SKILL.md` and is not repeated here.
 pub(crate) const CLUMP_NOTE: &str = " -- Clump: a blocker that is another ticket of this clump is ignored, so build them in dependency order and do not park; \
 per-ticket shas do not survive the squash merge, so pin nothing to a sha of yours; \
@@ -153,28 +153,5 @@ impl Claim<'_> {
             Ok(o) => Err(self.fail(what, &o.combined)),
             Err(e) => Err(self.fail(what, &e.to_string())),
         }
-    }
-}
-
-/// What a refusal on a held `in-progress` label adds for a `--spec` dispatch:
-/// the spec's open integration PR, when a spec run has already got that far.
-/// Empty for a plain dispatch. A failed lookup says so, never reads as "no PR".
-pub(crate) fn claimed_pr_note(slug: &str, n: &str, mode: Mode) -> String {
-    if !matches!(mode, Mode::Spec { .. }) {
-        return String::new();
-    }
-    let branch = format!("spec-{n}");
-    let listed = quiet_stdout_bounded(
-        "gh",
-        &["pr", "list", "--repo", slug, "--head", &branch, "--state", "open", "--json", "number,state", "--jq", r#".[] | "\(.number) \(.state)""#],
-        gh_query_timeout(),
-    );
-    match listed {
-        Ok(Some(out)) => match out.split_whitespace().next() {
-            Some(pr) => format!("; a spec run has claimed it and its integration PR #{pr} is open"),
-            None => "; a spec run has claimed it (no open integration PR)".to_string(),
-        },
-        Ok(None) => "; its integration PR could not be looked up (gh pr list failed)".to_string(),
-        Err(e) => format!("; its integration PR could not be looked up ({e})"),
     }
 }

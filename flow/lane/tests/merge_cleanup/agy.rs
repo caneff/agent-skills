@@ -87,7 +87,7 @@ fn unlocked_agy_share_worktree_is_removed_with_implement_and_run_file_subagent_b
     let sb_tip = c.rev(&r, sb);
     let sb_short = c.git_out(&["-C", s(&r), "rev-parse", "--short", &sb_tip]);
 
-    let run = c.mc(Tools::NoHerdr, &["--repo", s(&r), "implement-71"], &ENV);
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "implement-71"], &ENV);
     assert!(run.ok, "{}", run.text());
     assert!(!wt.exists(), "worktree survived:\n{}", run.text());
     assert!(!c.has_branch(&r, "implement-71"), "{}", run.text());
@@ -110,7 +110,7 @@ fn agy_subagent_branch_holding_unmerged_commits_is_refused_before_touching_anyth
     c.git_ok(&["-C", s(&other), "commit", "-qm", "extra"]);
     c.git_ok(&["-C", s(&r), "worktree", "remove", "--force", s(&other)]);
 
-    let run = c.mc(Tools::NoHerdr, &["--repo", s(&r), "implement-72"], &ENV);
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "implement-72"], &ENV);
     assert!(
         !run.ok && run.stderr.contains(&format!("refusing to delete {sb} — it holds 1 commit(s) not on origin/main")),
         "{}",
@@ -133,7 +133,7 @@ fn malformed_subagent_branch_in_run_file_refuses_cleanup() {
         let sb = "subagent-Worker-77-self-abcd";
         let (r, wt) = agy_worker(&c, "agy_bad", 77, "conv-77", sb, Some(7));
         write_agy_run_file(&c, "plain-77", &r, 77, &wt, "conv-77", bad.clone(), Some(7));
-        let run = c.mc(Tools::NoHerdr, &["--repo", s(&r), "implement-77"], &ENV);
+        let run = c.mc(Tools::Full, &["--repo", s(&r), "implement-77"], &ENV);
         assert!(!run.ok && run.stderr.contains("invalid `subagent_branch`"), "{bad}: {}", run.text());
         assert!(wt.is_dir() && c.has_branch(&r, "implement-77") && c.has_branch(&r, sb), "{bad}: {}", run.text());
     }
@@ -144,7 +144,7 @@ fn agy_subagent_with_no_pr_up_in_run_file_is_refused_as_live() {
     let c = Cleanup::new();
     let sb = "subagent-Worker-73-self-abcd";
     let (r, wt) = agy_worker(&c, "agy3", 73, "conv-73", sb, None);
-    let run = c.mc(Tools::NoHerdr, &["--repo", s(&r), "implement-73"], &ENV);
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "implement-73"], &ENV);
     assert!(!run.ok && run.stderr.contains("a live session is in it: run plain-73 clump #73"), "{}", run.text());
     assert!(wt.is_dir() && c.has_branch(&r, "implement-73") && c.has_branch(&r, sb), "{}", run.text());
 }

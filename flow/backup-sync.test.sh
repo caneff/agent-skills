@@ -74,7 +74,7 @@ fi
 # A commit that drops a hook entry keeps settings.json out (#2004): the other
 # manifest files still commit, the notice names the dropped command, and the
 # hook still exits 0.
-HOOKS2='{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"bash /x/worker-stop-alert.sh"}]}],"SessionStart":[{"hooks":[{"type":"command","command":"bash /x/other.sh"}]}]}}'
+HOOKS2='{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"bash /x/stop-hook.sh"}]}],"SessionStart":[{"hooks":[{"type":"command","command":"bash /x/other.sh"}]}]}}'
 HOOKS1='{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"bash /x/other.sh"}]}]}}'
 with_hooks() { # scratch repo whose committed settings.json has two hooks
   scratch_repo "$1"
@@ -92,7 +92,7 @@ if [ "$rc" -eq 0 ] && [ "$after_sha" != "$before_sha" ] \
    && printf '%s' "$committed" | grep -q 'vscode/settings.json' \
    && ! printf '%s' "$committed" | grep -q 'claude/settings.json' \
    && [ -n "$(git -C "$drop" status --porcelain -- claude/settings.json)" ] \
-   && printf '%s' "$out" | grep -qF 'bash /x/worker-stop-alert.sh'; then
+   && printf '%s' "$out" | grep -qF 'bash /x/stop-hook.sh'; then
   echo "PASS --commit leaves a hook-dropping settings.json uncommitted, commits the rest, names the command"
 else
   echo "FAIL hook drop not refused as expected (rc=$rc): committed=[$committed] out=[$out]"; fails=1
@@ -217,7 +217,7 @@ fi
 ic="$tmp/ic"; with_hooks "$ic"
 printf '%s\n' "$HOOKS1" > "$ic/claude/settings.json"
 out=$(bash "$here/settings-hook-drops.sh" "$ic" 2>&1); rc=$?
-if [ "$rc" -eq 1 ] && printf '%s' "$out" | grep -qF 'bash /x/worker-stop-alert.sh'; then
+if [ "$rc" -eq 1 ] && printf '%s' "$out" | grep -qF 'bash /x/stop-hook.sh'; then
   echo "PASS settings-hook-drops.sh reports the dropped command (exit 1)"
 else
   echo "FAIL settings-hook-drops.sh rc=$rc out=[$out]"; fails=1

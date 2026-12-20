@@ -3,13 +3,19 @@
 use super::*;
 
 #[test]
-fn agy_backend_refuses_pane_mode_naming_drain_offload_and_claims_nothing() {
+fn agy_backend_without_subagent_is_refused_and_claims_nothing() {
     let f = Fixture::new();
     f.reset_home(true);
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "--backend", "agy", "395"], &default_scenario());
-    assert!(refused(&out, &f.calls(), &repo, "395", "drain --backend agy --anchor <n> --once"), "{}", out_text(&out));
-    assert!(out_text(&out).contains("--subagent"), "{}", out_text(&out));
+    seed_run_file(&f, None, "run-1");
+    let out = std::process::Command::new(support::bin_path())
+        .args(["--repo", repo.to_str().unwrap(), "--backend", "agy", "--run", "run-1", "395"])
+        .env("HOME", f.home())
+        .env("PATH", f.path_env())
+        .env("CALL_LOG", f.call_log())
+        .output()
+        .unwrap();
+    assert!(refused(&out, &f.calls(), &repo, "395", "pass --subagent"), "{}", out_text(&out));
 }
 
 #[test]
@@ -58,9 +64,10 @@ fn omitting_backend_picks_agy_when_antigravity_agent_is_non_empty_even_with_clau
     f.reset_home(true);
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
     let scenario = with(&default_scenario(), &[("ANTIGRAVITY_AGENT", "1"), ("CLAUDECODE", "1")]);
-    // Without --subagent, selecting agy refuses pane mode naming drain --backend agy.
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &scenario);
-    assert!(refused(&out, &f.calls(), &repo, "395", "drain --backend agy --anchor <n> --once"), "{}", out_text(&out));
+    // The backend is agy, so the claude-only model default is refused; the
+    // dispatch otherwise goes through as a subagent prep.
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "--model", "sonnet", "395"], &scenario);
+    assert!(refused(&out, &f.calls(), &repo, "395", "--model for --backend agy must be flash|pro|inherit"), "{}", out_text(&out));
 }
 
 #[test]
@@ -312,10 +319,8 @@ fn unsettled_agy_subagent_clumps_count_toward_shared_box_cap_and_repo_worker_cap
     f.reset_home(true);
     setup_gemini_gates(&f, 0, "10 1790000000\n", "");
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
-    let herdr_rows: Vec<String> = (0..25)
-        .map(|i| format!(r#"{{"name":"other-{}","agent_status":"working"}}"#, 700 + i))
-        .collect();
-    f.set_agents(&format!("[{}]", herdr_rows.join(",")));
+    let others: Vec<(u32, bool)> = (0..25).map(|i| (700 + i, false)).collect();
+    caps::write_run_file(&f, "run-other", std::path::Path::new("/r/other"), &others);
     write_agy_run_file(&f, "run-agy", &repo, &[(&[801], false), (&[802], false), (&[805, 803], false)]);
     seed_run_file(&f, None, "run-1");
 
@@ -335,8 +340,7 @@ fn unsettled_agy_subagent_clumps_count_toward_shared_box_cap_and_repo_worker_cap
     setup_gemini_gates(&f2, 0, "10 1790000000\n", "");
     let repo2 = f2.mkfixture("sudokupad-scripts", "main");
     declare_cap(&repo2, "- **Dispatch cap**: at most 2 workers.\n");
-    // Unsorted multi-ticket clump [805, 801] must count under lowest (801), matching herdr agent sudokupad-scripts-801.
-    f2.set_agents(r#"[{"name":"sudokupad-scripts-801","agent_status":"working"}]"#);
+    // Unsorted multi-ticket clump [805, 801] must count under lowest (801).
     write_agy_run_file(&f2, "run-agy", &repo2, &[(&[805, 801], false), (&[802], false), (&[803], true)]);
     seed_run_file(&f2, None, "run-1");
 

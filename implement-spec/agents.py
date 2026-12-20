@@ -26,8 +26,7 @@ class AgentError(Exception):
     zero or as a dead agent."""
 
 
-AGENT_COUNTER = "`ps -eo comm=` lines equal to claude plus unsettled subagent clumps in the run files"
-HERDR_COUNTER = "`herdr agent list` working panes plus claude pids no pane resolves to plus unsettled subagent clumps in the run files"
+RUNFILE_COUNTER = "unsettled subagent clumps in the run files"
 
 
 def _run_counted(cmd, timeout=10):
@@ -81,7 +80,7 @@ def count_agent_processes(ps=None):
 def _proc_start(pid, proc_root="/proc"):
     """Field 22 of `/proc/<pid>/stat` — the kernel's own start-time
     fingerprint for that pid, the same field `agent-status.md`'s liveness
-    check and `worker-alert-lib.sh`/`resolve-controller` compare a
+    check compares a
     registry record's `procStart` against. `None` when the process is
     gone or `/proc` cannot be read.
 
@@ -105,8 +104,8 @@ def _proc_start(pid, proc_root="/proc"):
 def _session_pids(sessions_dir=None, proc_start=None):
     """`{sessionId: pid}` off the live sessions registry
     (`~/.claude/sessions/<pid>.json`), the same file `agent-status.md`
-    reads and `resolve-controller` resolves through — validated against
-    `/proc/<pid>/stat`'s own start time the same way both of those do.
+    reads — validated against
+    `/proc/<pid>/stat`'s own start time the same way it does.
     A pid recycles: after a WSL restart or an ordinary pid reuse, a stale
     record can still name a pid that is alive again as a completely
     different process. Matching on the name alone let that stale record
@@ -280,46 +279,32 @@ def run_file_subagents(root=None):
     try:
         return run_workers.unsettled_subagents(root)
     except runfile.RunFileError as exc:
-        raise AgentError(str(exc)) from exc
+        raise AgentError(
+            f"{exc}; an unmeasured box is not an empty one: refusing to "
+            "dispatch — pass --processes <n> with a count you took"
+        ) from exc
 
 
-def agent_count(args, herdr=None, ps=None, sessions=None, runs_root=None):
+def agent_count(args, runs_root=None):
     """(count, counter label, working, unlisted): the override when one was
-    passed, else herdr's (working panes + unlisted claude pids) — see
-    `count_working_herdr_agents`, which corrected a plain working-panes
-    count once measurement showed herdr does not list a subagent as its own
-    agent. `working`/`unlisted` are `None` when `count` did not come from
-    that split — an override, or the process-count fallback — so the peak
-    line prints a flat number rather than a fabricated one.
+    passed, else the unsettled subagent clumps in the run files, which are
+    every live worker there is (spec #2583: a worker is a background subagent
+    of its controller's session, so no herdr pane stands for one). `working` and
+    `unlisted` are `None`: there is no split, so the peak line prints a flat
+    number. `count_working_herdr_agents` stays for the callers that measure the
+    box's own load (`multi-axis-code-review/witness_busy.py`).
 
-    A herdr or `ps`-pid failure falls back to the plain process count (all
-    `claude` on the box, idle included) for `count` — an unmeasured box is
-    not an empty one, so the fallback is a measurement, never a default
-    that reads as zero — and the counter label names the fallback so a
-    refusal says which counter it used.
-
-    Unsettled subagent clumps in the run files are added to either count as
-    working: neither source lists a subagent. An unreadable run file raises
-    `AgentError` out of here and never reaches the fallback, which would
-    otherwise answer for a box the run files cannot describe.
+    An unreadable run file raises `AgentError` and is never read as no
+    workers.
     """
     if args.processes is not None:
         return args.processes, "passed by --processes", None, None
-    subagents = run_file_subagents(runs_root or runfile.env_root())
-    try:
-        working, unlisted = count_working_herdr_agents(
-            ps=ps, herdr=herdr, sessions=sessions
-        )
-    except AgentError as exc:
-        total = count_agent_processes(ps)
-        return (
-            total + subagents,
-            (f"herdr could not answer ({exc}); fell back to " + AGENT_COUNTER),
-            None,
-            None,
-        )
-    working += subagents
-    return working + unlisted, HERDR_COUNTER, working, unlisted
+    return (
+        run_file_subagents(runs_root or runfile.env_root()),
+        RUNFILE_COUNTER,
+        None,
+        None,
+    )
 
 
 def herdr_get(agent, timeout):

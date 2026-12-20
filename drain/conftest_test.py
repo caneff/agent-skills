@@ -15,14 +15,12 @@ import shellcmd
         lambda ctx: shellcmd.herdr_agent("x-host"),
         lambda ctx: drain_dispatch.prompt(ctx, "x-host", "hi"),
         lambda ctx: drain_dispatch.ensure_host(ctx),
-        lambda ctx: drain_dispatch.stop_worker("x-host"),
     ],
     ids=[
         "shellcmd.herdr",
         "shellcmd.herdr_agent",
         "prompt",
         "ensure_host",
-        "stop_worker",
     ],
 )
 def test_unmocked_herdr_calls_fail_loudly_2973(ctx, tmp_path, call):

@@ -10,8 +10,7 @@ or clear spec parent, whichever has the lower number, or, for the first bundle
 drain picks, the ticket or spec `--anchor <n>` names (refused unless `<n>` is
 open, ready, unblocked and without a kept workspace; a resumed bundle goes
 first and the anchor waits for the next pick). Tickets numbered
-below the anchor never join its bundle, because the worker's branch and herdr
-agent are named for the lowest ticket of a bundle.
+below the anchor never join its bundle, because the worker's branch and run file are named for the lowest ticket of a bundle.
 
 `drain` leaves a `drain anchor:` comment on it, has one headless one-turn
 `claude -p` (or `agy -p` on `--backend agy`) session choose the **bundle** (the other unblocked ready tickets it
@@ -34,7 +33,7 @@ refused at a cap (the box's session cap or the repo's declared worker cap,
 `implement-dispatch --await-slot` returns. A headless build cannot wait on its reviewers, which
 is an exit in `-p` mode, so the worker is an ordinary interactive one and `drain` waits for it:
 its PR appears and its host session goes idle, under a three-hour wall clock. A plain bundle's
-state is read from the run file and the PR, never from a worker pane: it is `working` while a
+state is read from the run file and the PR, never from a pane of the worker's: it is `working` while a
 subagent clump of the bundle in a run file of this checkout has live work in its worktree
 (below), and otherwise it is the host session's own herdr status, with the host gone counting as
 the worker gone. A host session that sits idle or blocked with no PR and no live work in the
@@ -66,8 +65,7 @@ Then it checks (the PR is not draft, CLEAN once `implement/pr_settle.py` has
 waited out UNKNOWN and running checks (#1526), bar those the base declares
 advisory (#2888), closes the anchor within the
 bundle cap, and the repo's per-change command passes on the PR merged into
-current main), squash-merges, runs `merge-cleanup` (which closes the worker's
-pane; for a plain bundle's subagent it first records the merged PR on the
+current main), squash-merges, runs `merge-cleanup` (for a plain bundle's subagent it first records the merged PR on the
 clump with `runfile.py pr-up`, or closes the clump when every ticket closed
 with no PR, since `merge-cleanup` refuses a subagent its run file shows
 working, and passes `--unlock-agent <agent id>` for the locked isolation
@@ -181,8 +179,8 @@ apt fetch) is a red check with no code failure: drain logs `re-ran failed checks
 a failed check with no Actions run behind it is a failed bundle at once. A bundle that fails,
 other than idle or blocked with no PR (the resume was its try), is given one more try by
 prompting the same worker with the reason (waiting for it to start working before it looks
-again); a second failure closes the pane of each slice worker of a spec run (a plain bundle's
-subagent has none, and the host session stays up), labels the anchor and every claimed ticket
+again); a second failure closes no pane (every worker is a subagent of the host
+session, which stays up), labels the anchor and every claimed ticket
 `ready-for-human`, keeps the worktree, and the loop moves on. The comment gives the last failure
 and, under `What was tried:`, one line per try (#2631): how it was run, the commits the worker
 added in it, drain's resume prompt or re-run of a failed check, and what it ended on. A ticket

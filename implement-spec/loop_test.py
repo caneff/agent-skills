@@ -121,12 +121,13 @@ def test_the_cli_accepts_a_processes_override_of_zero():
     assert zero.returncode == 0, zero.stderr
 
 
-def test_the_cli_dispatch_refuses_when_ps_cannot_be_run(tmp, empty_live):
+def test_the_cli_dispatch_refuses_when_a_run_file_cannot_be_read(tmp, empty_live):
     cand = str(Path(tmp, "candidates.json"))
     with Path(cand).open("w") as fh:
         json.dump(candidates_781(), fh)
-    nobin = str(Path(tmp, "empty-path"))
-    Path(nobin).mkdir()
+    runs = Path(tmp, "runs")
+    runs.mkdir()
+    (runs / "broken.json").write_text('{"run_id": "broken"}')
     got = loop_py(
         "dispatch",
         "--in-flight",
@@ -137,17 +138,20 @@ def test_the_cli_dispatch_refuses_when_ps_cannot_be_run(tmp, empty_live):
         "1",
         "--committed-gb",
         "0",
-        env={"PATH": nobin},
+        env={"SPEC_RUN_CACHE_DIR": str(runs)},
     )
     assert got.returncode == 1, got
     assert "Traceback" not in got.stderr, got.stderr
-    assert "could not count the agent processes" in got.stderr, got.stderr
+    assert "could not read the run file" in got.stderr, got.stderr
     assert "dispatch  #" not in got.stdout, got.stdout
     assert_refusal_shape(got)
 
 
-def test_the_cli_refuses_when_ps_cannot_be_run(tmp):
-    env = {**os.environ, "PATH": tmp, "SPEC_RUN_CACHE_DIR": str(Path(tmp) / "runs")}
+def test_the_cli_refuses_when_a_run_file_cannot_be_read(tmp):
+    runs = Path(tmp, "runs")
+    runs.mkdir()
+    (runs / "broken.json").write_text('{"run_id": "broken"}')
+    env = {**os.environ, "SPEC_RUN_CACHE_DIR": str(runs)}
     got = subprocess.run(
         [sys.executable, LOOP, "box", "--committed-gb", "0", "--live", "0"],
         capture_output=True,
@@ -157,7 +161,7 @@ def test_the_cli_refuses_when_ps_cannot_be_run(tmp):
     )
     assert got.returncode == 1, got
     assert "Traceback" not in got.stderr, got.stderr
-    assert "could not count the agent processes" in got.stderr, got.stderr
+    assert "could not read the run file" in got.stderr, got.stderr
     assert_refusal_shape(got)
     assert "box ok" not in got.stdout, got.stdout
 

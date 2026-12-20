@@ -213,5 +213,5 @@ line stays Chris's. Any other state, a null `mergeCommit`, or a read that
 fails leaves the workspace as it is. A session that ends before Chris merges
 leaves cleanup to the single-branch command (`merge-cleanup --repo <primary
 checkout> <branch>`, with `--unlock-agent <agent id>` from the run file for a
-subagent): `merge-cleanup --reap` covers only unlocked `implement-*` pane
+subagent): `merge-cleanup --reap` covers only unlocked `implement-*`
 workspaces and neither removes `spec-<n>` nor unlocks a subagent worktree.

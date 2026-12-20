@@ -101,7 +101,6 @@ impl Cleanup {
         for (wt, verdict) in verdicts {
             safe_println!("  {wt}  {verdict}");
         }
-        self.close_removed_herdr_workspaces();
         rc
     }
 

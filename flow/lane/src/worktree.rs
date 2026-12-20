@@ -169,3 +169,15 @@ worktree /elsewhere/locked\nHEAD 4444444444444444444444444444444444444444\nbranc
         assert_eq!(w.holding("refs/heads/main"), None);
     }
 }
+
+/// `path` resolved to its canonical spelling, for comparing two spellings of
+/// one workspace; `path` verbatim when canonicalization fails (a workspace
+/// already torn down still needs a usable compare key).
+pub fn canonical_workspace_path(path: &str) -> String {
+    std::fs::canonicalize(path).ok().map(|p| p.display().to_string()).unwrap_or_else(|| path.to_string())
+}
+
+/// Whether `path` is `root` or inside it.
+pub fn in_tree(path: &str, root: &str) -> bool {
+    format!("{path}/").starts_with(&format!("{root}/"))
+}

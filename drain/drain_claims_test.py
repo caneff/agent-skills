@@ -6,8 +6,6 @@ import types
 from pathlib import Path
 
 import drain_claims
-import drain_config
-import drain_dispatch
 import pytest
 from drain_sandbox import HERE, STATUS_TAIL, read, write
 from drain_testlib import rendered
@@ -185,7 +183,7 @@ def test_a_ticket_another_worker_holds_is_not_touched_by_a_merge(sb):
     assert sb.state()["issues"]["3"]["assignees"] == ["me"]
 
 
-def test_the_lock_and_agent_names_match_implement_dispatch(sb, tmp_path, monkeypatch):
+def test_the_lock_name_matches_implement_dispatch(sb, tmp_path, monkeypatch):
     # drain cannot import the Rust it mirrors; this pins what it copies.
     modules = sorted(
         Path(HERE, "..", "flow", "lane", "src", "bin", "implement_dispatch").rglob(
@@ -207,14 +205,6 @@ def test_the_lock_and_agent_names_match_implement_dispatch(sb, tmp_path, monkeyp
     with drain_claims.claim_lock(types.SimpleNamespace(repo="owner/name")):
         pass
     assert Path(home, ".implement-dispatch-claim-owner__name.lock").exists()
-    # The worker's herdr agent name drain looks for is the one the Rust formats.
-    assert "32usize.saturating_sub(suffix.len())" in source
-    assert 'Mode::Plain => format!("-{n}")' in source
-    # ...and drain's own cut, called on a checkout name past 32 characters.
-    long_root = "r" * 40
-    ctx = types.SimpleNamespace(root=str(Path("/x", long_root)))
-    name = drain_dispatch.agent_name(ctx, 7, drain_config.TICKET)
-    assert name == long_root[: 32 - len("-7")] + "-7" and len(name) == 32
 
 
 def test_refuses_a_repo_the_user_does_not_own(sb):

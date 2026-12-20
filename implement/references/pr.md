@@ -172,8 +172,8 @@ The body has these sections and nothing else:
   slice of
   spec-<p>, no review wave` here.
 
-Send the controller "PR up" in this shape (on `agy`, via `send_message` to the
-caller's `conversationId`, never `resolve-controller`):
+End your turn with "PR up" in this shape as your final message (on `agy`, also
+`send_message` to the caller's `conversationId`):
 
 ```
 PR up: <pr url>

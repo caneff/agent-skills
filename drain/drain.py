@@ -453,8 +453,5 @@ def main(argv):
     return 1 if run_.stop else 0
 
 
-# `flow/claude/hooks/worker-stop-drain-lib.sh` imports this off `drain`.
-live_job = drain_worker.live_job
-
 if __name__ == "__main__":
     sys.exit(main(sys.argv[1:]))

@@ -159,107 +159,17 @@ def test_a_spec_run_idle_while_its_slice_workers_work_is_not_a_failed_build(
     assert rig.prompts == []
 
 
-@pytest.mark.parametrize(
-    "statuses, expected",
-    [
-        ({"repo-2": "idle", "repo-3": "working"}, True),
-        ({"repo-2": "idle", "repo-3": "blocked"}, False),
-        ({"repo-2": "done", "repo-3": None}, False),
-    ],
-)
-def test_a_slice_worker_counts_as_working_only_while_it_is_working(
-    d, ctx, monkeypatch, statuses, expected
-):
-    monkeypatch.setattr(drain_claims, "claimed_slices", lambda ctx, spec: [2, 3])
-    monkeypatch.setattr(drain_dispatch, "agent_status", statuses.get)
-    assert drain_worker.slices_working(ctx, 1) is expected, statuses
-
-
-def test_a_slice_idle_beside_its_own_live_job_counts_as_working_2227(
-    d, ctx, monkeypatch
-):
-    monkeypatch.setattr(drain_claims, "claimed_slices", lambda ctx, spec: [2, 3])
-    monkeypatch.setattr(drain_dispatch, "agent_status", lambda name: "idle")
-    live = {drain_claims.workspace_path(ctx, 3, drain_config.TICKET): "ci-rerun-3"}
-    monkeypatch.setattr(drain_worker, "live_job", lambda ws: live.get(ws))
-    assert drain_worker.slices_working(ctx, 1) is True
-    live.clear()
-    assert drain_worker.slices_working(ctx, 1) is False
-
-
-def test_a_blocked_slice_is_not_held_by_a_live_job_2227(d, ctx, monkeypatch):
-    monkeypatch.setattr(drain_claims, "claimed_slices", lambda ctx, spec: [2])
-    monkeypatch.setattr(drain_dispatch, "agent_status", lambda name: "blocked")
-    monkeypatch.setattr(drain_worker, "live_job", lambda ws: "j")
-    assert drain_worker.slices_working(ctx, 1) is False
-
-
-def test_stop_worker_says_whether_the_pane_is_closed_2303(d, monkeypatch):
-    import shellcmd
-
-    closed = []
-    monkeypatch.setattr(shellcmd, "herdr", lambda args, **kw: closed.append(args))
-    monkeypatch.setattr(drain_dispatch, "agent_info", lambda name: {"pane_id": "p1"})
-    assert drain_dispatch.stop_worker("w") is True and closed == [
-        ["pane", "close", "p1"]
-    ]
-    monkeypatch.setattr(drain_dispatch, "agent_info", lambda name: None)
-    assert drain_dispatch.stop_worker("w") is True, (
-        "a worker already gone has no pane left"
-    )
-
-    def cannot_ask(name):
-        raise drain_errors.DrainStop("herdr is down")
-
-    monkeypatch.setattr(drain_dispatch, "agent_info", cannot_ask)
-    assert drain_dispatch.stop_worker("w") is False, (
-        "a herdr that cannot be asked closed nothing"
-    )
-    monkeypatch.setattr(drain_dispatch, "agent_info", lambda name: {"pane_id": "p1"})
-
-    def refuse(args, **kw):
-        raise shellcmd.CmdError("herdr pane close p1: refused")
-
-    monkeypatch.setattr(shellcmd, "herdr", refuse)
-    assert drain_dispatch.stop_worker("w") is False
-
-
-@pytest.mark.parametrize(
-    "closed, said", [(True, "pane is closed"), (False, "may still be running")]
-)
-def test_a_handoff_comment_says_the_pane_is_closed_only_when_it_is_2303(
-    d, ctx, monkeypatch, closed, said
-):
-    import tracker_memory
-
-    ctx.tracker = tracker_memory.MemoryTracker(
-        [
-            mem_issue(5, ["in-progress"], assignees=[{"login": "me"}]),
-            mem_issue(6, ["in-progress"], assignees=[{"login": "me"}]),
-        ]
-    )
-    monkeypatch.setattr(drain_dispatch, "stop_worker", lambda name: closed)
-    monkeypatch.setattr(drain_claims, "bundle_of", lambda ctx, anchor, kind: [5, 6])
-    drain_work.hand_to_chris(ctx, 5, "boom.", drain_config.SPEC)
-    comment = ctx.tracker.issue(5)["comments"][-1]["body"]
-    assert said in comment
-    assert ("pane is closed" in comment) is closed
-
-
 def test_a_plain_bundles_handoff_names_no_pane_it_did_not_close(d, ctx, monkeypatch):
     import tracker_memory
 
     ctx.tracker = tracker_memory.MemoryTracker(
         [mem_issue(5, ["in-progress"], assignees=[{"login": "me"}])]
     )
-    stopped = []
-    monkeypatch.setattr(drain_dispatch, "stop_worker", stopped.append)
     monkeypatch.setattr(drain_claims, "bundle_of", lambda ctx, anchor, kind: [5])
     drain_work.hand_to_chris(ctx, 5, "boom.", drain_config.TICKET)
     comment = ctx.tracker.issue(5)["comments"][-1]["body"]
     assert "subagent of the repo's host session" in comment
     assert "pane is closed" not in comment
-    assert stopped == []
 
 
 def test_an_unreadable_jobs_directory_is_not_no_job_2303(d, tmp_path, monkeypatch):

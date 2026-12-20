@@ -7,10 +7,10 @@
 # print {"decision":"block","reason":...} listing the dirty paths, so the
 # session commits them or says which are not its own work.
 # Passes silently for: a worker session (its transcript opens with an
-# `/implement` brief carrying `--controller`; worker-dirty-stop.sh covers it),
+# `/implement` brief carrying `--controller`; subagent-stop-hold.py covers it),
 # a cwd that is not a git repo, a clean tree, a reply naming no HEAD sha.
 # Blocks once: a stop already continued by a hook (`stop_hook_active`) passes,
-# and is logged when the tree is still dirty. A missing jq or lib also passes
+# and is logged when the tree is still dirty. A missing jq also passes
 # but is logged to ~/.claude/dirty-sha-stop.log, never silent.
 set -u
 hook_dir="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
@@ -42,12 +42,16 @@ while IFS= read -r tok; do
 done < <(grep -oE '\b[0-9a-f]{7,40}\b' <<<"$reply")
 [ "$named" = true ] || exit 0
 
-# A worker is judged by worker-dirty-stop.sh.
-source "$hook_dir/worker-alert-lib.sh" 2>/dev/null && declare -F worker_alert_read_brief >/dev/null || {
-  note "lib-missing" "$hook_dir/worker-alert-lib.sh is unreadable or lacks worker_alert_read_brief; cannot tell a worker from a session, so passing"
-  exit 0
+# A worker's transcript opens with an `/implement` brief carrying
+# `--controller`; subagent-stop-hold.py judges a worker, so it passes here.
+worker_brief() { # <transcript> -> the brief's ticket number on stdout, or empty
+  jq -nc '[inputs | fromjson? | objects]' -R "$1" 2>/dev/null | jq -r '
+    [.[] | select(.type == "user" and .origin.kind == "human")
+         | .message.content | strings
+         | capture("<command-name>/implement(-spec)?</command-name>\\s*<command-args>(?<n>[0-9]+)\\b[^<]*--controller \"(?<c>[^\"]+)\"")]
+    | first // empty | .n'
 }
-[ -z "$(worker_alert_read_brief "$transcript")" ] || exit 0
+[ -z "$(worker_brief "$transcript")" ] || exit 0
 
 active=false
 jq -e '.stop_hook_active == true' >/dev/null 2>&1 <<<"$event" && active=true

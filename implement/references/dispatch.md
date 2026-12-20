@@ -26,8 +26,8 @@ spec dispatch) returns when there is room, or exits 69 after 30 minutes full.
 defaults to `opus` instead. On `--backend agy` (auto-selected when
 `ANTIGRAVITY_AGENT` is non-empty), `--model` takes `flash`, `pro`, or `inherit`
 (default `flash`; `sonnet` and `opus` are refused), checks
-`gemini-usage-gate.py --percent`, and requires `--subagent` (pane mode and
-`--spec` are refused). Plain mode refuses an issue labelled `spec`,
+`gemini-usage-gate.py --percent`, and requires `--subagent` (`--spec` is
+refused). Plain mode refuses an issue labelled `spec`,
 naming `--spec <n> --slots <k>` as the way to dispatch it; that hands the
 issue to an `/implement-spec` run instead of a worker. For
 `/implement next`, resolve the lowest-numbered open `ready-for-agent` issue
@@ -75,7 +75,7 @@ order:
 The worker reports by returning (or via `send_message` on `agy`), so end the
 turn; its return wakes you. Answers, findings and a stray report follow the
 `subagent` paragraphs of `controller-variants.md` (`send_message` with
-`Recipient: <conversationId>` on `agy`, never `resolve-controller`), and the
+`Recipient: <conversationId>` on `agy`), and the
 merge follows `merge.md`; a returned Claude subagent's cleanup line carries
 `--unlock-agent <agent id>`, while `merge-cleanup` cleans unlocked `agy`
 `share` worktrees and the recorded `subagent-*` branch without `--unlock-agent`.
@@ -83,9 +83,7 @@ merge follows `merge.md`; a returned Claude subagent's cleanup line carries
 `SubagentHandback` alike), alongside Claude's `SubagentStop` hook
 (`flow/claude/hooks/subagent-stop-hold.py`), which is what lets
 `merge-cleanup` remove the worktree. `drain` hands its plain bundles to the
-repo's host session the same way (`drain/CONTRACT.md`). A pane dispatch, with
-neither flag, still prints a `send to (SendMessage):` line, never the
-`agent:` line's herdr name.
+repo's host session the same way (`drain/CONTRACT.md`).
 On a `ready-for-human` ticket the report says "Chris merges"
 (`implement/SKILL.md` § The brief):
 the claim keeps that label alongside `in-progress`, so `merge.md` § The merge:

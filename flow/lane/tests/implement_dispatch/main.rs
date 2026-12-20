@@ -1,5 +1,5 @@
 //! Contract tests for the `implement-dispatch` binary, against a scratch
-//! origin/clone and the fake `gh`/`herdr` from `lane-fake`.
+//! origin/clone and the fake `gh` from `lane-fake`.
 
 #[path = "../support/mod.rs"]
 mod support;
@@ -10,26 +10,18 @@ mod caps;
 mod claim_lock;
 mod claim_release;
 mod clump;
-mod controller;
 mod exploration;
 mod failed_read;
 mod git_timeouts;
 mod hooks;
 mod hooks_foreign;
-mod hooks_husky;
 mod hooks_push;
 mod integration;
-mod needs_info;
-mod node_install;
 mod pre_commit;
 mod refusals;
-mod resume;
-mod session;
 mod spec_mode;
-mod spec_run_cap;
 mod subagent;
 mod tier_and_run;
-mod workspace;
 
 use support::{default_scenario, out_text, with, Fixture};
 
@@ -43,22 +35,12 @@ fn refused(out: &std::process::Output, calls: &str, repo: &std::path::Path, n: &
         && !std::path::Path::new(&format!("{}/.git/refs/heads/spec-{n}", repo.display())).exists()
 }
 
-/// The mods folder every worker is started with: `--plugin-dir` on the
-/// agent's own command line, because `herdr agent start` has no env channel.
-fn mods(f: &Fixture) -> String {
-    format!("{}/.agents/skills/flow/mods", f.home().display())
-}
-
 fn which(name: &str) -> std::path::PathBuf {
     let path = std::env::var("PATH").unwrap();
     std::env::split_paths(&path).map(|d| d.join(name)).find(|p| p.is_file()).unwrap()
 }
 
 const SLUG: &str = "caneff/sudokumaker-custom-constraints";
-
-fn prompt_line(f: &Fixture) -> String {
-    f.calls().lines().find(|l| l.starts_with("herdr agent prompt")).unwrap_or_default().to_string()
-}
 
 fn hooks_dir(repo: &std::path::Path) -> std::path::PathBuf {
     repo.join(".git/hooks")
@@ -125,25 +107,8 @@ fn push_integration_branch(repo: &std::path::Path, branch: &str) -> String {
 
 const SPEC: &str = "spec,ready-for-agent";
 
-fn spec_agents(k: usize) -> String {
-    let rows: Vec<String> = (0..k).map(|i| format!(r#"{{"name":"repo-spec-{}","agent_status":"working"}}"#, 900 + i)).collect();
-    format!("[{}]", rows.join(","))
-}
-
 fn spec_scenario() -> Vec<(&'static str, &'static str)> {
     with(&default_scenario(), &[("GH_LABELS", "spec,ready-for-agent"), ("GH_SUBISSUES", "2")])
-}
-
-/// A kept spec workspace as a stopped drain leaves it: the `spec-395` branch
-/// checked out under `.claude/worktrees`, the herdr pane gone.
-fn keep_spec_workspace(repo: &std::path::Path) -> std::path::PathBuf {
-    let wt = repo.join(".claude/worktrees/spec-395");
-    let st = std::process::Command::new("git")
-        .args(["-C", repo.to_str().unwrap(), "worktree", "add", "-q", "-b", "spec-395", wt.to_str().unwrap(), "main"])
-        .status()
-        .unwrap();
-    assert!(st.success());
-    wt
 }
 
 /// The worker prompt `--subagent` prints: the report's last line.

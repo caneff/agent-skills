@@ -104,7 +104,6 @@ impl Cleanup {
             // `implement-dispatch`'s own canonicalized spelling, and after
             // `git worktree remove` below there is nothing left on disk to
             // canonicalize against.
-            let wt_canonical = lane::workers::canonical_workspace_path(&wt);
             // A run file that cannot be read may hold a live subagent here:
             // refused before anything is touched (#2583).
             clump = match clump_holding(&self.home, &wt) {
@@ -126,17 +125,15 @@ impl Cleanup {
                     extra_branches.push(sb.to_string());
                 }
             }
-            // Before the live-session guard, which closes idle panes: a
-            // removal refused for its files must not have touched herdr.
             let Some(mut approved) = self.guard_files(&wt, primary, merged.is_some()) else {
                 return false;
             };
             let Some(unlock) = self.guard_lock(&wt, listing) else {
                 return false;
             };
-            let Some(closed) = self.guard_live(&wt) else {
+            if !self.guard_live(&wt) {
                 return false;
-            };
+            }
             self.removal_targets.push(wt.clone());
             #[cfg(debug_assertions)]
             if let Some(cmd) = env::var_os("MERGE_CLEANUP_AFTER_GUARDS") {
@@ -144,7 +141,7 @@ impl Cleanup {
                 // that appears after the guards passed.
                 let _ = std::process::Command::new("sh").arg("-c").arg(cmd).status();
             }
-            if !self.recheck(&wt, primary, &mut approved, &closed, merged.is_some()) {
+            if !self.recheck(&wt, primary, &mut approved, merged.is_some()) {
                 return false;
             }
             if !approved.kept.is_empty() && !self.keep_files(&wt, primary, &approved.kept) {
@@ -189,15 +186,6 @@ impl Cleanup {
                         safe_println!("  {f}");
                     }
                 }
-                // A dispatch's controller/worker record is bookkeeping
-                // alongside the workspace, not something worth its own
-                // guard — a dry run announces the removal without doing it,
-                // so it must not also announce clearing a record that is
-                // still there.
-                if !self.dry && lane::workers::remove_workspace(Path::new(&self.home), &wt_canonical) {
-                    safe_println!("cleared the controller's worker record for {wt}");
-                }
-                self.removed_worktrees.push(wt);
             }
         }
         self.chatter_step("pruning stale worktree entries", "git", &["-C", path, "worktree", "prune"]);

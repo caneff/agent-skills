@@ -238,18 +238,11 @@ closed       #907  duplicate of #880, already fixed on main
    from a terminal tail: `herdr agent get` over the recorded agent names, the
    sessions registry. The file says who the run started; only the box says who
    is still there.
-2. **`re-announce`** is the work, and it is the **controller's** to do:
-   `resume` names who to send to and sends nothing itself, because sending is
-   `SendMessage` and a Python module cannot perform it. The controller sends
-   each live worker its own current address, because that worker's brief
-   carries the name the restart invalidated — a worker whose controller
-   address is dead reports into nothing, and the run loses its fan-in
-   silently. The loop that performs it is
-   [#893](https://github.com/caneff/agent-skills/issues/893); resolving each
-   herdr agent name to a current address — it cannot be stored, only resolved —
-   is `resolve-controller <herdr agent name>` (#923), whose two-hop mechanism
-   is stated once, in `implement/SKILL.md` § Control. The controller resolves
-   each worker's agent name with it before the send.
+2. **`re-announce`** lists a pane worker of a run file from before #2912.
+   Every worker now is a subagent, which `resume` lists apart, with its agent
+   id, to resume by `SendMessage` (`references/subagent-slice.md` § Resume
+   after a crash or exit). `resume` sends nothing itself, because sending is
+   `SendMessage` and a Python module cannot perform it.
 3. **`vanished`** is a clump the run started and cannot reach. It is not a
    landing, and its slot is **not free**: `held` counts it, because its worker
    may still be holding those tickets. The controller reads the workspace,

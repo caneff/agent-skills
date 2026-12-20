@@ -6,7 +6,7 @@ memory:
     python3 implement-spec/loop.py seat
     python3 implement-spec/loop.py box [--processes <n>] --committed-gb <g>
     python3 implement-spec/loop.py sweep --run <run-id> | --workers <clumps.json>
-    python3 implement-spec/loop.py dispatch ... [--start pane|subagent]   (`start.py`)
+    python3 implement-spec/loop.py dispatch ... [--start subagent]   (`start.py`)
     python3 implement-spec/loop.py pr-check <run-id> --clump <n> --pr <n>   (`pr_check.py`)
     python3 implement-spec/loop.py tail <run-id> --clump <n> --sha <sha>    (`tail.py`)
         (--no-outstanding | --outstanding <question>)
@@ -51,7 +51,7 @@ from dispatch_view import (
 from holds import LoopError, frontier, picks, re_explore
 from landing import cleanup_ready, landing_steps
 from pr_check import cmd_pr_check
-from run_schema import PANE, SUBAGENT
+from run_schema import SUBAGENT
 from seat_box import core_room, git, render_cores, seat
 from start import start_picks
 from sweep_view import SWEEP_BUDGET, render_sweep, sweep
@@ -248,10 +248,8 @@ def build_parser():
         "Override for the agent count this run's cap check reads "
         "(Claude sessions, subagents included), not OS processes; "
         "never `ps | wc -l`. Default: "
-        + agents.HERDR_COUNTER
-        + ", falling back to "
-        + agents.AGENT_COUNTER
-        + " only when herdr cannot answer."
+        + agents.RUNFILE_COUNTER
+        + "."
     )
     subs.add_parser(
         "seat", help="refuse unless this is a controller's seat"
@@ -288,10 +286,9 @@ def build_parser():
     dispatch.add_argument("--free", type=int, required=True)
     dispatch.add_argument(
         "--start",
-        choices=(PANE, SUBAGENT),
-        help="also run each pick's implement-dispatch: `pane` registers the "
-        "worker in the run file, `subagent` prepares the slice and prints its "
-        "prompt",
+        choices=(SUBAGENT,),
+        help="also run each pick's implement-dispatch --subagent, which "
+        "prepares the slice and prints its prompt",
     )
     dispatch.add_argument(
         "--no-workspace-diff",

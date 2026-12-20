@@ -1,16 +1,11 @@
 //! The command line: `HELP`, `Args`, `Mode` and `parse_args`.
 
-/// Slot budget a `--spec` dispatch briefs when `--slots` is omitted; the same
-/// default as `DEFAULT_SLOTS` in implement-spec/runfile.py.
-pub(crate) const DEFAULT_SPEC_SLOTS: u32 = 5;
-
 pub(crate) const HELP: &str = include_str!("help.txt");
 
 pub(crate) struct Args {
     pub(crate) repo: Option<String>,
     pub(crate) backend: Option<String>,
     pub(crate) model: Option<String>,
-    pub(crate) controller: Option<String>,
     /// The run this dispatch belongs to, put in the brief as `--run
     /// <id>` so the worker knows a run file is under it.
     pub(crate) run: Option<String>,
@@ -18,12 +13,8 @@ pub(crate) struct Args {
     /// typed. Spec mode's one ticket arrives here too.
     pub(crate) ns: Vec<String>,
     pub(crate) spec: bool,
-    pub(crate) slots: Option<String>,
     /// `--clump`: the caller means several numbers to be one worker's work.
     pub(crate) clump: bool,
-    /// `--resume`: start a fresh spec-run controller in the spec's kept
-    /// workspace, claiming and creating nothing (#2131).
-    pub(crate) resume: bool,
     /// `--await-slot`: wait until the caps have room, dispatching nothing.
     pub(crate) await_slot: bool,
     /// `--subagent`: claim a slice and print its prompt for the controller to
@@ -40,12 +31,12 @@ pub(crate) enum Backend {
     Agy,
 }
 
-/// Which run the worker is briefed for: a plain `/implement` ticket, or a
-/// `/implement-spec` run over a spec issue with its slot count.
+/// What `--await-slot` asks the caps about: a plain `/implement` worker, or a
+/// `/implement-spec` run over a spec issue.
 #[derive(Clone, Copy)]
 pub(crate) enum Mode {
     Plain,
-    Spec { slots: u32 },
+    Spec,
 }
 
 impl Mode {
@@ -53,16 +44,10 @@ impl Mode {
         match (backend, self) {
             (Backend::Agy, _) => "flash",
             (Backend::Claude, Mode::Plain) => "sonnet",
-            (Backend::Claude, Mode::Spec { .. }) => "opus",
+            (Backend::Claude, Mode::Spec) => "opus",
         }
     }
 
-    pub(crate) fn branch_prefix(self) -> &'static str {
-        match self {
-            Mode::Plain => "implement",
-            Mode::Spec { .. } => "spec",
-        }
-    }
 }
 
 pub(crate) enum Parsed {
@@ -79,13 +64,10 @@ pub(crate) fn parse_args(argv: Vec<String>) -> Parsed {
     let mut repo = None;
     let mut backend = None;
     let mut model = None;
-    let mut controller = None;
     let mut run = None;
     let mut ns: Vec<String> = Vec::new();
     let mut spec = false;
-    let mut slots = None;
     let mut clump = false;
-    let mut resume = false;
     let mut await_slot = false;
     let mut subagent = false;
     let mut branch_only = false;
@@ -104,10 +86,6 @@ pub(crate) fn parse_args(argv: Vec<String>) -> Parsed {
                 Some(v) => model = Some(v),
                 None => return Parsed::Err("--model needs a value".into()),
             },
-            "--controller" => match it.next() {
-                Some(v) => controller = Some(v),
-                None => return Parsed::Err("--controller needs a value".into()),
-            },
             "--run" => match it.next() {
                 Some(v) => run = Some(v),
                 None => return Parsed::Err("--run needs a value".into()),
@@ -120,12 +98,7 @@ pub(crate) fn parse_args(argv: Vec<String>) -> Parsed {
                 }
                 None => return Parsed::Err("--spec needs a value".into()),
             },
-            "--slots" => match it.next() {
-                Some(v) => slots = Some(v),
-                None => return Parsed::Err("--slots needs a value".into()),
-            },
             "--clump" => clump = true,
-            "--resume" => resume = true,
             "--await-slot" => await_slot = true,
             "--subagent" => subagent = true,
             "--branch-only" => branch_only = true,
@@ -141,5 +114,5 @@ pub(crate) fn parse_args(argv: Vec<String>) -> Parsed {
             }
         }
     }
-    Parsed::Args(Args { repo, backend, model, controller, run, ns, spec, slots, clump, resume, await_slot, subagent, branch_only })
+    Parsed::Args(Args { repo, backend, model, run, ns, spec, clump, await_slot, subagent, branch_only })
 }

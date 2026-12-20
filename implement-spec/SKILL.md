@@ -202,11 +202,9 @@ slices) and take the resume path, never `runfile.py start`.
    (`references/liveness-rules.md` § Liveness). `loop.py box --live <n>
    --committed-gb <g>` is the same check for a subagent you start outside a
    dispatch (a fix or review worker), `<n>` the workers already running.
-8. **Dispatch in one call.** `loop.py dispatch --start subagent` (a spec with
-   more than one slice) or `--start pane` (a one-slice spec) picks, and runs
-   each pick's `implement-dispatch`; `pane` also registers each worker in
-   the run file, and a `subagent` pick is registered after its `Agent` call
-   (`references/subagent-slice.md`). What `implement-dispatch` does and
+8. **Dispatch in one call.** `loop.py dispatch --start subagent` picks, and runs
+   each pick's `implement-dispatch --subagent`; a pick is registered after
+   its `Agent` call (`references/subagent-slice.md`). What `implement-dispatch` does and
    refuses: `implement/references/dispatch.md` § Dispatch. Merging and
    cleanup are the controller's own: `implement/references/merge.md` § The merge. A dispatch that exits **69** is at a cap (the box's session
    cap, or the repo's declared worker cap), not a failure: register nothing,
@@ -219,7 +217,7 @@ slices) and take the resume path, never `runfile.py start`.
    collision procedure, the closure defect it implies, and the rule that
    every outstanding worker question is answered **before** cleanup:
    [`references/merge-tail.md`](references/merge-tail.md). A clump the run
-   file does not hold leaves step 1's resume nothing to re-announce to, so
+   file does not hold leaves step 1's resume nothing to resume, so
    act on any `NOT registered` line. A clump that finishes with no landing
    of its own (its ticket found already fixed on `main`) is recorded with
    `runfile.py close <run-id> --clump <n> --reason <text>`, never a `land`
@@ -235,10 +233,10 @@ slices) and take the resume path, never `runfile.py start`.
    Subagent behaviour question: before the docs, read
    `~/.agents/skills/docs/research/2026-12-13-pane-removal-feasibility.md`.
 
-   **A slice runs as a subagent** (#2381), inside this session and with no
-   pane: before dispatching a slice of a spec with more than one, read
-   [`references/subagent-slice.md`](references/subagent-slice.md): it changes
-   this step's lines. A one-slice spec's slice takes the pane path above.
+   **A slice runs as a subagent** (#2381), inside this session: before
+   dispatching a slice, read
+   [`references/subagent-slice.md`](references/subagent-slice.md): it states
+   this step's lines.
 
 9. **Wait on the wake, and sweep pane workers on an idle one** (a subagent
    has no pane). The loop waits by being idle, never inside a tool call: a

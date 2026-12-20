@@ -35,7 +35,7 @@ fn subagent_mode_claims_records_the_base_and_prints_the_slice_prompt() {
     let calls = f.calls();
     assert!(
         calls.contains("issue edit 395 --repo caneff/sudokumaker-custom-constraints --remove-label ready-for-agent --add-label in-progress --add-assignee @me"),
-        "not claimed as pane mode claims: {calls}"
+        "not claimed as a plain dispatch claims: {calls}"
     );
     assert_eq!(git_out(&repo, &["config", "--get", "branch.implement-395.base"]), "spec-500");
     let prompt = printed_prompt(&out);
@@ -162,8 +162,8 @@ fn subagent_mode_still_refuses_a_blocked_plain_ticket_before_the_claim() {
 fn subagent_mode_refuses_the_flags_that_cannot_go_with_it() {
     for (args, want) in [
         (vec!["395"], "--subagent needs --run"),
-        (vec!["--run", "run-1", "--controller", "x", "395"], "--subagent takes no --controller"),
-        (vec!["--spec", "395"], "--subagent only goes with a plain dispatch"),
+        (vec!["--run", "run-1", "--controller", "x", "395"], "unknown flag: --controller"),
+        (vec!["--spec", "395"], "--spec only goes with --branch-only or --await-slot"),
         (vec!["--await-slot"], "--await-slot takes only"),
     ] {
         let (f, repo, out) = subagent_slice(&[], &args);

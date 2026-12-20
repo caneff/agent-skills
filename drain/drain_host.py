@@ -16,9 +16,9 @@ import drain_shell
 import runfile
 from scratch_run import one_line
 
-# A spec run's slots: `implement-dispatch --spec`'s own default.
+# A spec run's slots: `/implement-spec`'s own default.
 SPEC_SLOTS = 5
-# What `implement-dispatch --spec --resume` ends a brief with.
+# What a resumed spec run's brief ends with.
 RESUME_NOTE = (
     " -- Resumed run: its workspace and run file are kept; "
     "implement-spec/SKILL.md § Open the run says how to reopen it."
@@ -26,7 +26,7 @@ RESUME_NOTE = (
 
 
 def spec_brief(n, resume=False):
-    """The line a spec run starts from, as `implement-dispatch --spec` types it to a pane."""
+    """The line a spec run starts from, as the host session is typed it."""
     return (
         f'/implement-spec {n} --slots {SPEC_SLOTS} --controller "{drain_config.CONTROLLER}"'
         + (RESUME_NOTE if resume else "")

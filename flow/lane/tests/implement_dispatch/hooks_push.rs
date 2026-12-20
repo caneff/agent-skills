@@ -12,7 +12,7 @@ fn dispatch_installs_the_pre_push_guard_and_a_replayed_foreign_email_commit_is_r
     let f = Fixture::new();
     f.reset_home(true);
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+    let out = f.dispatch_in_worktree(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
     assert!(out.status.success(), "dispatch failed: {}", out_text(&out));
 
     let wt = repo.join(".claude/worktrees/implement-395");
@@ -55,7 +55,7 @@ fn a_successful_push_leaves_no_stray_stdin_buffer_file_behind() {
     let f = Fixture::new();
     f.reset_home(true);
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+    let out = f.dispatch_in_worktree(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
     assert!(out.status.success(), "dispatch failed: {}", out_text(&out));
 
     let scratch_tmpdir = f.tmp.path().join("push-tmpdir");
@@ -97,7 +97,7 @@ fn a_failed_stdin_buffer_copy_refuses_before_either_hook_runs() {
     let foreign = format!("#!/bin/sh\n: >{}\nexit 0\n", foreign_ran.display());
     std::fs::write(&hook, &foreign).unwrap();
 
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+    let out = f.dispatch_in_worktree(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
     assert!(out.status.success(), "dispatch failed: {}", out_text(&out));
 
     // A guard-ran marker is written by wrapping the installed guard binary
@@ -151,7 +151,7 @@ fn the_pre_push_guard_override_escape_lets_a_foreign_email_push_through() {
     let f = Fixture::new();
     f.reset_home(true);
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+    let out = f.dispatch_in_worktree(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
     assert!(out.status.success(), "dispatch failed: {}", out_text(&out));
 
     let wt = repo.join(".claude/worktrees/implement-395");
@@ -192,7 +192,7 @@ fn a_foreign_pre_push_hook_is_preserved_and_the_guard_still_refuses_a_replayed_c
     let hook = hooks_dir(&repo).join("pre-push");
     let foreign = "#!/bin/sh\nwhile read -r a b c d; do :; done\nexit 0\n";
     std::fs::write(&hook, foreign).unwrap();
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+    let out = f.dispatch_in_worktree(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
     assert!(out.status.success(), "dispatch refused over a foreign pre-push hook: {}", out_text(&out));
 
     let moved_aside = hooks_dir(&repo).join("pre-push.foreign");
