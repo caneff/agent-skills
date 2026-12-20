@@ -190,7 +190,8 @@ step 6) and the frontier, and prints a line for each. `--sha` must be on the
 base branch, so a PR's head is refused. When the branch and its worktree are
 already gone (a cleanup that removed them and then failed), the line does not
 run `merge-cleanup` again: it takes the base from the clump's PR, which must be
-merged at `--sha`, and records the landing. `hub ... unknown` or `frontier ...
+merged at `--sha`, and records the landing. It refuses, naming the command,
+while origin still has the branch or the ticket is still `in-progress`. `hub ... unknown` or `frontier ...
 unknown` (exit 1) is a read that failed after the landing was recorded: run
 the same line again, which skips the cleanup and repeats the two reads. Never
 read `unknown` as nothing there.

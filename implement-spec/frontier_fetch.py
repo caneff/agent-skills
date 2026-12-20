@@ -29,9 +29,9 @@ _NUMBER = re.compile(r"#([0-9]+)")
 def fetch_landed(tracker, integration_branch):
     """The ticket numbers whose PR merged into `integration_branch`: each
     merged PR's closing lines (`_CLOSES`), which a clump's PR carries once per
-    ticket. GitHub's own closing references stay empty for a PR
-    into a non-default branch, so the body is the record. Raises
-    `TrackerError` when the list cannot be read."""
+    ticket. GitHub's own closing references stay empty for a PR into a
+    non-default branch, so the body is the record. Raises `TrackerError` when
+    the list cannot be read."""
     return {
         int(n)
         for body in tracker.merged_bodies(integration_branch)

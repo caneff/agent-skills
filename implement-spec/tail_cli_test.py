@@ -112,7 +112,7 @@ def test_tail_refuses_the_prs_head_as_the_merge_sha(world):
     assert world.cleanups() == [] and world.entry()["landed"] is None
 
 
-def already_cleaned(world, sha):
+def cleanup_ran(world, sha):
     """The state a `merge-cleanup` that removed everything and then failed
     leaves (#3034): no workspace, no branch, so no recorded base either."""
     world.git("worktree", "remove", "--force", str(world.workspace))
@@ -124,7 +124,7 @@ def already_cleaned(world, sha):
 
 def test_tail_run_after_a_cleanup_that_already_ran_records_the_landing(world):
     sha = world.squash()
-    already_cleaned(world, sha)
+    cleanup_ran(world, sha)
     got = tail(world, sha, "--no-outstanding")
     assert got.returncode == 0, got.stdout + got.stderr
     assert "cleanup   already done: implement-7" in got.stdout
@@ -144,7 +144,7 @@ def test_tail_after_cleanup_refuses_a_pr_that_does_not_prove_the_landing(
     world, change, said
 ):
     sha = world.squash()
-    already_cleaned(world, sha)
+    cleanup_ran(world, sha)
     world.view.update(change)
     got = tail(world, sha, "--no-outstanding")
     assert got.returncode == 1
@@ -154,7 +154,7 @@ def test_tail_after_cleanup_refuses_a_pr_that_does_not_prove_the_landing(
 
 def test_tail_after_cleanup_refuses_while_the_remote_branch_is_left(world):
     sha = world.squash()
-    already_cleaned(world, sha)
+    cleanup_ran(world, sha)
     world.git("push", "-q", "origin", f"{world.head}:refs/heads/implement-7")
     got = tail(world, sha, "--no-outstanding")
     assert got.returncode == 1
@@ -170,3 +170,23 @@ def test_tail_after_cleanup_with_no_pr_on_record_is_refused(world):
     assert got.returncode == 1
     assert "no PR on record" in got.stderr, got.stderr
     assert world.cleanups() == [] and world.entry()["landed"] is None
+
+
+def test_tail_after_cleanup_refuses_while_the_ticket_is_still_claimed(world):
+    sha = world.squash()
+    cleanup_ran(world, sha)
+    world.ticket_labels = ["in-progress"]
+    got = tail(world, sha, "--no-outstanding")
+    assert got.returncode == 1
+    assert "#7 is still claimed" in got.stderr, got.stderr
+    assert world.entry()["landed"] is None
+
+
+def test_tail_does_not_call_cleanup_done_while_the_worktree_is_left(world):
+    sha = world.squash()
+    world.git("checkout", "-q", "--detach", cwd=world.workspace)
+    world.git("branch", "-q", "-D", "implement-7")
+    got = tail(world, sha, "--no-outstanding")
+    assert got.returncode == 1
+    assert "already done" not in got.stdout, got.stdout
+    assert world.entry()["landed"] is None

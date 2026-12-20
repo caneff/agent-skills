@@ -2,6 +2,7 @@
 native blockers and landed PRs.
 """
 
+import json
 import os
 import subprocess
 import sys
@@ -275,17 +276,14 @@ def test_merged_prs_refuses_a_list_that_may_be_cut_off():
         gh_tracker(lambda args: full).merged_prs("spec-7")
 
 
-@pytest.mark.parametrize(
-    "body, landed",
-    [
-        ("Closes #1763. Slice of #1761.", {1763}),
-        ("closes #1 — part of #9\n", {1}),
-        ("Fixes #2\nResolved: #3\n", {2, 3}),
-        ("Closes #4, #5 and closes #6, then see #7", {4, 5, 6}),
-        ("Closes #8, fixes #9.\r\n", {8, 9}),
-        ("Closes #12abc\nCloses owner/repo#13\nThis closes #14\n", set()),
-        ("Disclose #15\nCloses: see #16", set()),
-    ],
+# The one table both readers of the closing-line grammar run against:
+# `implement-dispatch`'s `closed_numbers` test reads it too.
+CLOSING_LINES = json.loads(
+    Path(__file__).with_name("closing_line_cases.json").read_text(encoding="utf-8")
 )
-def test_fetch_landed_reads_githubs_closing_keywords_3035(body, landed):
-    assert F.fetch_landed(gh_tracker(merged_prs(body)), "spec-483") == landed
+
+
+@pytest.mark.parametrize("case", CLOSING_LINES)
+def test_fetch_landed_reads_githubs_closing_keywords_3035(case):
+    got = F.fetch_landed(gh_tracker(merged_prs(case["body"])), "spec-483")
+    assert got == set(case["closed"])

@@ -105,11 +105,15 @@ def landed_base(args, entry, repo, branch):
     except shellcmd.CmdError as exc:
         raise LoopError(str(exc)) from None
     except (ValueError, KeyError, TypeError) as exc:
-        raise LoopError(f"gh pr view {pr} answered without {exc}") from exc
+        raise LoopError(
+            f"gh pr view {pr} did not answer in the expected shape: {exc!r}"
+        ) from exc
     if head != branch:
         raise LoopError(f"PR #{pr} is for {head}, not {branch}")
-    if state != "MERGED" or not base:
-        raise LoopError(f"PR #{pr} is not merged (state {state}, base {base!r})")
+    if state != "MERGED":
+        raise LoopError(f"PR #{pr} is not merged (state {state})")
+    if not base:
+        raise LoopError(f"gh pr view {pr} named no base branch")
     if not oid or not oid.startswith(args.sha):
         raise LoopError(f"PR #{pr} merged at {oid}, not {args.sha}")
     left = git(["-C", repo, "ls-remote", "origin", f"refs/heads/{branch}"])
@@ -118,7 +122,30 @@ def landed_base(args, entry, repo, branch):
             f"{branch} is still on origin: run `git -C {repo} push origin "
             f"--delete {branch}`, then this line again"
         )
+    claim_cleared(args.clump, repo)
     return base
+
+
+def claim_cleared(ticket, repo):
+    """Refuse while `ticket` is still claimed: `merge-cleanup` clears the claim
+    after it has removed the branch, so a gone branch does not show it did."""
+    name = slug(repo)
+    command = ["issue", "view", str(ticket), "--repo", name, "--json", "labels"]
+    try:
+        view = json.loads(shellcmd.gh(command, cwd=repo).stdout)
+        labels = [label["name"] for label in view["labels"]]
+    except shellcmd.CmdError as exc:
+        raise LoopError(str(exc)) from None
+    except (ValueError, KeyError, TypeError) as exc:
+        raise LoopError(
+            f"gh issue view {ticket} did not answer in the expected shape: {exc!r}"
+        ) from exc
+    if "in-progress" in labels:
+        raise LoopError(
+            f"#{ticket} is still claimed: run `gh issue edit {ticket} --repo "
+            f"{name} --remove-label in-progress --remove-assignee <login>`, then "
+            "this line again"
+        )
 
 
 def clean_and_record(args, entry, repo, root):

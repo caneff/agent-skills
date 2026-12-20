@@ -166,10 +166,9 @@ and stall the spec run. The reader therefore asks of each *open* blocker,
 native or stated, whether it landed on the branch of **the dependent ticket's
 own parent spec**: the numbers on the closing lines (a line opening with one of
 GitHub's closing keywords, then `#<n>` and any more joined by a comma or `and`)
-of the PRs
-merged into `spec-<parent>` (`gh pr list --base spec-<parent> --state
-merged`; GitHub's closing references stay empty off the default branch, so
-the body is the record, and a clump's PR names every ticket it closes). A
+of the PRs merged into `spec-<parent>` (`gh pr list --base spec-<parent>
+--state merged`; GitHub's closing references stay empty off the default branch,
+so the body is the record, and a clump's PR names every ticket it closes). A
 ticket with no `spec` parent is never freed this way, and neither is one
 whose blocker landed on another spec's branch. A ticket whose open blockers
 **all** landed on other specs' branches is its own state, `upstream` (#2485):

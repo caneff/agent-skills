@@ -50,10 +50,15 @@ pub(crate) fn open_blocker_waiver(run_id: &str, n: &str) -> Result<Option<String
     Ok(None)
 }
 
+/// `s` past the blanks it must open with, or `None` when it opens with none.
+fn after_blanks(s: &str) -> Option<&str> {
+    s.starts_with([' ', '\t']).then(|| s.trim_start_matches([' ', '\t']))
+}
+
 /// `s` past a leading `word`, in any case, and the blanks that must follow it.
 fn after_word<'a>(s: &'a str, word: &str) -> Option<&'a str> {
     let rest = s.get(word.len()..).filter(|_| s[..word.len()].eq_ignore_ascii_case(word))?;
-    rest.starts_with([' ', '\t']).then(|| rest.trim_start_matches([' ', '\t']))
+    after_blanks(rest)
 }
 
 /// `s` past one of GitHub's closing keywords, its optional colon and blanks.
@@ -63,8 +68,7 @@ fn after_keyword(s: &str) -> Option<&str> {
     if !["close", "closes", "closed", "fix", "fixes", "fixed", "resolve", "resolves", "resolved"].contains(&word.as_str()) {
         return None;
     }
-    let rest = s[end..].strip_prefix(':').unwrap_or(&s[end..]);
-    rest.starts_with([' ', '\t']).then(|| rest.trim_start_matches([' ', '\t']))
+    after_blanks(s[end..].strip_prefix(':').unwrap_or(&s[end..]))
 }
 
 /// A leading `#<digits>` that ends at a word boundary, and what follows it.
@@ -85,8 +89,8 @@ fn next_ref(s: &str) -> Option<(&str, &str)> {
             let after = after.trim_start_matches([' ', '\t']);
             after_word(after, "and").unwrap_or(after)
         }
-        None if t.len() < s.len() => after_word(t, "and")?,
-        None => return None,
+        // With no comma, only an `and` set off by blanks goes on.
+        None => after_word(after_blanks(s)?, "and")?,
     };
     leading_ref(after_keyword(t).unwrap_or(t))
 }
@@ -97,7 +101,7 @@ fn next_ref(s: &str) -> Option<(&str, &str)> {
 /// same grammar; a change to one is a change to both.
 fn closed_numbers(line: &str) -> Vec<String> {
     let mut found = Vec::new();
-    let mut next = after_keyword(line.trim()).and_then(leading_ref);
+    let mut next = after_keyword(line.trim_start_matches([' ', '\t'])).and_then(leading_ref);
     while let Some((n, rest)) = next {
         found.push(n.to_string());
         next = next_ref(rest);
@@ -162,6 +166,19 @@ pub(crate) fn open_blockers(slug: &str, n: &str, body: Option<&str>, clump: &[St
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `closed_numbers` and `implement-spec/frontier_fetch.py`'s `_CLOSES` read
+    /// one grammar: both run this table.
+    #[test]
+    fn closing_lines_match_the_shared_table() {
+        let table: Value = serde_json::from_str(include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../implement-spec/closing_line_cases.json"))).unwrap();
+        for case in table.as_array().unwrap() {
+            let body = case["body"].as_str().unwrap();
+            let got: Vec<u64> = body.lines().flat_map(closed_numbers).map(|n| n.parse().unwrap()).collect();
+            let want: Vec<u64> = case["closed"].as_array().unwrap().iter().map(|n| n.as_u64().unwrap()).collect();
+            assert_eq!(got, want, "{body:?}");
+        }
+    }
 
     /// `valid_run_id` copies `implement-spec/runfile.py`'s grammar, and an id one
     /// accepts and the other refuses is a brief naming a run file the run

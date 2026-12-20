@@ -29,6 +29,8 @@ if a[:2] == ["pr", "view"]:
         sys.stderr.write("gh: Not Found (HTTP 404)\n"); sys.exit(1)
     wanted = a[a.index("--json") + 1].split(",")
     print(json.dumps({k: view[k] for k in wanted if k in view}))
+elif a[:2] == ["issue", "view"]:
+    print(json.dumps({"labels": [{"name": n} for n in st["ticket_labels"]]}))
 elif a[:2] == ["pr", "list"]:
     print(json.dumps(st["open_prs"]))
 elif a[:1] == ["api"] and a[-1].endswith("contents/.github/workflows"):
@@ -135,6 +137,7 @@ class World:
             ],
         }
         self.issues = []
+        self.ticket_labels = []
         self.open_prs = [{"number": 9, "baseRefName": "spec-1"}]
         bindir = tmp / "bin"
         bindir.mkdir()
@@ -180,7 +183,12 @@ class World:
         state = self.tmp / "gh.json"
         state.write_text(
             json.dumps(
-                {"view": self.view, "issues": self.issues, "open_prs": self.open_prs}
+                {
+                    "view": self.view,
+                    "issues": self.issues,
+                    "open_prs": self.open_prs,
+                    "ticket_labels": self.ticket_labels,
+                }
             )
         )
         return subprocess.run(
