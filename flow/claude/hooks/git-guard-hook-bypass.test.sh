@@ -103,7 +103,7 @@ verbs="$tmp/verb-check"
   git init -q -b main sub
   echo s > sub/s; git -C sub add s; git -C sub commit -qm s
   git init -q --bare -b main bare.git
-  # The remote's hooks are its own: an override on the client never reaches them.
+  # The remote's hooks are its own: a client's override never reaches them.
   git -C bare.git config core.hooksPath "$verbs/none"
   git init -q -b main r
   cd r
