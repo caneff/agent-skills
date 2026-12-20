@@ -112,7 +112,7 @@ fn land_on_dev(c: &Cleanup, r: &std::path::Path, b: &str) {
 }
 
 fn on_origin(c: &Cleanup, r: &std::path::Path, b: &str) -> bool {
-    !c.git_out(&["-C", s(r), "ls-remote", "--heads", "origin", b]).is_empty()
+    !c.git_out(&["-C", s(r), "ls-remote", "--heads", "origin", &format!("refs/heads/{b}")]).is_empty()
 }
 
 #[test]

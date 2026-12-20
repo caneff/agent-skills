@@ -28,7 +28,7 @@ fn reap_with_yes_removes_the_landed_workspace_and_leaves_the_rest() {
     let run = c.mc(Tools::Full, &["--reap", "--repo", s(&r), "--yes"], &[]);
     assert!(run.ok, "{}", run.text());
     assert!(!landed.exists() && !c.has_branch(&r, "implement-101"), "{}", run.text());
-    assert_eq!(c.git_out(&["-C", s(&r), "ls-remote", "--heads", "origin", "implement-101"]), "", "{}", run.text());
+    assert_eq!(c.git_out(&["-C", s(&r), "ls-remote", "--heads", "origin", "refs/heads/implement-101"]), "", "{}", run.text());
     assert_eq!(c.rev(&r, &format!("refs/deleted/implement-101@{short}")), tip);
     assert!(kept.is_dir() && c.has_branch(&r, "implement-102"), "{}", run.text());
     assert!(run.has(&format!("  {}  reaped", landed.display())), "{}", run.text());

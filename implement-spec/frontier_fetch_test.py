@@ -2,6 +2,7 @@
 native blockers and landed PRs.
 """
 
+import json
 import os
 import subprocess
 import sys
@@ -10,9 +11,9 @@ from pathlib import Path
 import frontier as F
 import frontier_fetch
 import pytest
-import tracker as T
 import tracker_core
 import tracker_memory
+import tracker_prs
 from frontier_testlib import (
     blocker,
     gh_tracker,
@@ -270,6 +271,19 @@ def test_merged_prs_refuses_an_entry_with_no_number():
 
 
 def test_merged_prs_refuses_a_list_that_may_be_cut_off():
-    full = [{"number": n, "body": ""} for n in range(T.MERGED_LIMIT)]
+    full = [{"number": n, "body": ""} for n in range(tracker_prs.MERGED_LIMIT)]
     with pytest.raises(tracker_core.TrackerError, match="cut off"):
         gh_tracker(lambda args: full).merged_prs("spec-7")
+
+
+# The one table both readers of the closing-line grammar run against:
+# `implement-dispatch`'s `closed_numbers` test reads it too.
+CLOSING_LINES = json.loads(
+    Path(__file__).with_name("closing_line_cases.json").read_text(encoding="utf-8")
+)
+
+
+@pytest.mark.parametrize("case", CLOSING_LINES)
+def test_fetch_landed_reads_githubs_closing_keywords_3035(case):
+    got = F.fetch_landed(gh_tracker(merged_prs(case["body"])), "spec-483")
+    assert got == set(case["closed"])

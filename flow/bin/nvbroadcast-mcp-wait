@@ -30,6 +30,7 @@ while [ "$SECONDS" -lt "$cap" ]; do
   limit=$((cap - SECONDS))
   [ "$limit" -le 5 ] || limit=5
   # stdin is the MCP client's stream: the probe must not read a byte of it.
+  # timeout-status: only a nonzero connect time ends the wait; no answer probes again.
   connect=$(timeout -s KILL "$limit" "$curl" -s -o NUL -w '%{time_connect}' --connect-timeout 2 \
     --max-time 2 http://127.0.0.1:18100/ </dev/null 2>/dev/null)
   case "$connect" in

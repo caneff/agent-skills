@@ -25,5 +25,5 @@ UNREGISTERED_BY_DESIGN=()
 # glob: a new hook with a library-sounding name must not skip the check.
 # install-check.sh fails when a name here no longer exists.
 SOURCED_LIBS=(command-scan-lib.sh git-guard-destroyers-lib.sh git-guard-ownership-lib.sh
-              git-guard-push-lib.sh git-guard-testlib.sh teach-lib.sh teach-testlib.sh
+              git-guard-push-lib.sh git-guard-worker-lib.sh git-guard-testlib.sh teach-lib.sh teach-testlib.sh
               wrap-background-jobs-testlib.sh)

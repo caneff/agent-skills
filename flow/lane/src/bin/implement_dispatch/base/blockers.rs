@@ -50,8 +50,67 @@ pub(crate) fn open_blocker_waiver(run_id: &str, n: &str) -> Result<Option<String
     Ok(None)
 }
 
-/// The ticket numbers whose PR merged into `spec-<p>`: each merged PR's bare
-/// `Closes #<n>` body lines, as `frontier_fetch.py`'s `fetch_landed`
+/// `s` past the blanks it must open with, or `None` when it opens with none.
+fn after_blanks(s: &str) -> Option<&str> {
+    s.starts_with([' ', '\t']).then(|| s.trim_start_matches([' ', '\t']))
+}
+
+/// `s` past a leading `word`, in any case, and the blanks that must follow it.
+fn after_word<'a>(s: &'a str, word: &str) -> Option<&'a str> {
+    let rest = s.get(word.len()..).filter(|_| s[..word.len()].eq_ignore_ascii_case(word))?;
+    after_blanks(rest)
+}
+
+/// `s` past one of GitHub's closing keywords, its optional colon and blanks.
+fn after_keyword(s: &str) -> Option<&str> {
+    let end = s.find(|c: char| !c.is_ascii_alphabetic()).unwrap_or(s.len());
+    let word = s[..end].to_ascii_lowercase();
+    if !["close", "closes", "closed", "fix", "fixes", "fixed", "resolve", "resolves", "resolved"].contains(&word.as_str()) {
+        return None;
+    }
+    after_blanks(s[end..].strip_prefix(':').unwrap_or(&s[end..]))
+}
+
+/// A leading `#<digits>` that ends at a word boundary, and what follows it.
+fn leading_ref(s: &str) -> Option<(&str, &str)> {
+    let digits = s.strip_prefix('#')?;
+    let end = digits.find(|c: char| !c.is_ascii_digit()).unwrap_or(digits.len());
+    let (n, rest) = digits.split_at(end);
+    let bounded = !rest.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_');
+    (!n.is_empty() && bounded).then_some((n, rest))
+}
+
+/// The next number of a closing line's list: past a comma or `and`, and a
+/// repeated keyword if there is one.
+fn next_ref(s: &str) -> Option<(&str, &str)> {
+    let t = s.trim_start_matches([' ', '\t']);
+    let t = match t.strip_prefix(',') {
+        Some(after) => {
+            let after = after.trim_start_matches([' ', '\t']);
+            after_word(after, "and").unwrap_or(after)
+        }
+        // With no comma, only an `and` set off by blanks goes on.
+        None => after_word(after_blanks(s)?, "and")?,
+    };
+    leading_ref(after_keyword(t).unwrap_or(t))
+}
+
+/// The numbers one PR-body line closes: a closing keyword opening the line,
+/// its `#<n>`, then any more joined by a comma or `and`. What follows the last
+/// number is ignored. `implement-spec/frontier_fetch.py`'s `_CLOSES` reads the
+/// same grammar; a change to one is a change to both.
+fn closed_numbers(line: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut next = after_keyword(line.trim_start_matches([' ', '\t'])).and_then(leading_ref);
+    while let Some((n, rest)) = next {
+        found.push(n.to_string());
+        next = next_ref(rest);
+    }
+    found
+}
+
+/// The ticket numbers whose PR merged into `spec-<p>`: each merged PR's
+/// closing lines (`closed_numbers`), as `frontier_fetch.py`'s `fetch_landed`
 /// reads them (GitHub's closing references stay empty for a PR into a
 /// non-default branch). A slice merged there stays open until the
 /// integration PR closes it, so open alone would stall every dependent slice
@@ -63,16 +122,7 @@ pub(crate) fn landed_on(slug: &str, spec: &str) -> Result<Vec<String>, String> {
         gh_query_timeout(),
     )?
     .ok_or_else(|| format!("could not read the PRs merged into spec-{spec}, so landed blockers cannot be told from open ones"))?;
-    let mut landed: Vec<String> = Vec::new();
-    for line in bodies.lines() {
-        let l = line.trim();
-        if let Some(n) = l.get(..7).filter(|h| h.eq_ignore_ascii_case("closes ")).and_then(|_| l[7..].trim().strip_prefix('#')) {
-            if !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()) {
-                landed.push(n.to_string());
-            }
-        }
-    }
-    Ok(landed)
+    Ok(bodies.lines().flat_map(closed_numbers).collect())
 }
 
 /// The open issues that block `n`: GitHub's own dependency edges (open
@@ -116,6 +166,19 @@ pub(crate) fn open_blockers(slug: &str, n: &str, body: Option<&str>, clump: &[St
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `closed_numbers` and `implement-spec/frontier_fetch.py`'s `_CLOSES` read
+    /// one grammar: both run this table.
+    #[test]
+    fn closing_lines_match_the_shared_table() {
+        let table: Value = serde_json::from_str(include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../implement-spec/closing_line_cases.json"))).unwrap();
+        for case in table.as_array().unwrap() {
+            let body = case["body"].as_str().unwrap();
+            let got: Vec<u64> = body.lines().flat_map(closed_numbers).map(|n| n.parse().unwrap()).collect();
+            let want: Vec<u64> = case["closed"].as_array().unwrap().iter().map(|n| n.as_u64().unwrap()).collect();
+            assert_eq!(got, want, "{body:?}");
+        }
+    }
 
     /// `valid_run_id` copies `implement-spec/runfile.py`'s grammar, and an id one
     /// accepts and the other refuses is a brief naming a run file the run

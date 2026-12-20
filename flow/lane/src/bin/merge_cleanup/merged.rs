@@ -14,6 +14,9 @@ pub(super) struct Merged {
     /// A slice that landed on its spec's integration branch rather than the
     /// default branch.
     pub(super) slice: bool,
+    /// The branch it landed on. Read while the branch's `base` config still
+    /// exists: deleting the branch removes it.
+    pub(super) into: String,
 }
 
 impl Cleanup {
@@ -72,7 +75,7 @@ impl Cleanup {
                 }
                 let slice = slice_of.as_deref() == Some(into);
                 if into == default || slice {
-                    return Some(Merged { at: h.to_string(), by: format!("PR #{n}"), pr: Some(n.to_string()), slice });
+                    return Some(Merged { at: h.to_string(), by: format!("PR #{n}"), pr: Some(n.to_string()), slice, into: into.to_string() });
                 }
                 // Said, so the not-merged refusal does not read as "no PR merged":
                 // GitHub shows this one merged, into a base that is no landing.
@@ -89,7 +92,7 @@ impl Cleanup {
             let base = format!("origin/{into}");
             if quiet_ok("git", &["-C", path, "merge-base", "--is-ancestor", b, &base]) {
                 let at = quiet_stdout("git", &["-C", path, "rev-parse", &base]).unwrap_or_default();
-                return Some(Merged { at, by: base, pr: None, slice });
+                return Some(Merged { at, by: base, pr: None, slice, into });
             }
         }
         None

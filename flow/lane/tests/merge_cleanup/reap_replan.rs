@@ -18,7 +18,7 @@ fn reap_run_from_inside_a_workspace_never_deletes_the_ground_it_stands_on() {
     assert!(here.is_dir() && c.has_branch(&r, "implement-112"), "{}", run.text());
     assert!(run.has(&format!("  {}  this run's own directory, not removed", here.display())), "{}", run.text());
     assert!(!next.exists() && !c.has_branch(&r, "implement-113"), "{}", run.text());
-    assert_eq!(c.git_out(&["-C", s(&r), "ls-remote", "--heads", "origin", "implement-113"]), "", "{}", run.text());
+    assert_eq!(c.git_out(&["-C", s(&r), "ls-remote", "--heads", "origin", "refs/heads/implement-113"]), "", "{}", run.text());
     assert_eq!(c.rev(&r, &format!("refs/deleted/implement-113@{short}")), tip, "{}", run.text());
     assert!(run.has("reap summary: 1 reaped, 1 skipped"), "{}", run.text());
 }
@@ -57,7 +57,7 @@ fn reap_pointed_at_a_workspace_still_cleans_up_every_workspace() {
     for n in ["116", "117"] {
         assert!(!wts.join(format!("implement-{n}")).exists(), "implement-{n}: {}", run.text());
         assert!(!c.has_branch(&r, &format!("implement-{n}")), "implement-{n}: {}", run.text());
-        assert_eq!(c.git_out(&["-C", s(&r), "ls-remote", "--heads", "origin", &format!("implement-{n}")]), "", "{}", run.text());
+        assert_eq!(c.git_out(&["-C", s(&r), "ls-remote", "--heads", "origin", &format!("refs/heads/implement-{n}")]), "", "{}", run.text());
     }
     assert_eq!(deleted_records(&c, &r).len(), 2, "{:?}", deleted_records(&c, &r));
     assert!(run.has("reap summary: 2 reaped, 0 skipped"), "{}", run.text());

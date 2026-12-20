@@ -267,7 +267,7 @@ impl Cleanup {
         // `settle` names the clump and the command that records it.
         if !self.dry
             && let Some(c) = clump.filter(|c| !c.is_settled())
-            && !self.settle(path, &c, merged.as_ref(), b, &default)
+            && !self.settle(path, &c, merged.as_ref(), b)
         {
             self.claim_clear_failed = true;
         }

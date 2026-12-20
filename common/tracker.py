@@ -6,7 +6,8 @@ a test of a caller drives the real seam without faking a binary. A `gh` that can
 failed, timed out, printed nothing, or printed something that is not the shape asked for) raises
 `TrackerError`: never an empty answer, since an empty queue and an unreadable one are different
 facts. Issues are GitHub REST objects. `TrackerError` and the other names both adapters share are
-`tracker_core`'s, and a caller imports them from there."""
+`tracker_core`'s, and a caller imports them from there. `GhTracker`'s PR and Actions-run calls are
+`tracker_prs.PullRequests`'s."""
 
 import json
 import re
@@ -22,6 +23,7 @@ from tracker_core import (
     read_text,
     with_blocked_by,
 )
+from tracker_prs import PullRequests
 
 
 def gh_text(args, cwd=None):
@@ -49,10 +51,7 @@ def gh_json(args):
     return _parsed(args, gh_text(args))
 
 
-MERGED_LIMIT = 200  # `gh pr list --limit` for the merged PRs of one branch
-
-
-class GhTracker:
+class GhTracker(PullRequests):
     """The issues, PRs and runs of one repo, read and written through `gh`. Every call goes through
     `run(args)`, which returns gh's stdout and is the seam a test of this adapter replaces;
     `repo_identity` alone passes `cwd=<checkout>` too, so a replacement accepts that keyword."""
@@ -151,65 +150,6 @@ class GhTracker:
                 out.append(name)
         return out
 
-    def _merged(self, base, fields):
-        """`gh pr list`'s answer for the PRs merged into `base`, which is a list, and not as long
-        as the read's limit: a longer one may be cut off, and a caller that checks every PR must
-        not read a partial answer as a complete one."""
-        prs = self._json(
-            [
-                "pr",
-                "list",
-                "--repo",
-                self.repo,
-                "--base",
-                base,
-                "--state",
-                "merged",
-                "--json",
-                fields,
-                "--limit",
-                str(MERGED_LIMIT),
-            ]
-        )
-        if not isinstance(prs, list):
-            raise TrackerError("the merged-PR list was not a list")
-        if len(prs) >= MERGED_LIMIT:
-            raise TrackerError(
-                f"{len(prs)} PRs merged into {base}: the list may be cut off"
-            )
-        return [pr for pr in prs if isinstance(pr, dict)]
-
-    def merged_bodies(self, base):
-        """The bodies of the PRs merged into `base`."""
-        return [pr.get("body") or "" for pr in self._merged(base, "body")]
-
-    def merged_prs(self, base):
-        """`[{number, body}]` for the PRs merged into `base`; an entry with no number raises."""
-        prs = self._merged(base, "number,body")
-        if not all(isinstance(pr.get("number"), int) for pr in prs):
-            raise TrackerError("the merged-PR list held an entry with no number")
-        return [{"number": pr["number"], "body": pr.get("body") or ""} for pr in prs]
-
-    def open_prs(self, head):
-        """`[{number, url, baseRefName}]` for the open PRs from branch `head`."""
-        prs = self._json(
-            [
-                "pr",
-                "list",
-                "--repo",
-                self.repo,
-                "--head",
-                head,
-                "--state",
-                "open",
-                "--json",
-                "number,url,baseRefName",
-            ]
-        )
-        if not isinstance(prs, list):
-            raise TrackerError("the open-PR list was not a list")
-        return prs
-
     def _view(self, kind, number, fields):
         answer = self._json(
             [kind, "view", str(number), "--repo", self.repo, "--json", fields]
@@ -224,56 +164,6 @@ class GhTracker:
         """`gh issue view`'s object with the comma-separated `fields` (`body,comments` carries each
         comment's author, time and hidden marker, which the REST object does not)."""
         return self._view("issue", number, fields)
-
-    def pr_view(self, pr, fields):
-        """`gh pr view`'s object with `fields`. `pr` may be a number, a URL or a branch."""
-        return self._view("pr", pr, fields)
-
-    def pr_comments(self, pr):
-        """The bodies of PR `pr`'s comments, oldest first; a comment with no body reads as ''."""
-        comments = self._view("pr", pr, "comments").get("comments")
-        if not isinstance(comments, list) or not all(
-            isinstance(c, dict) for c in comments
-        ):
-            raise TrackerError(f"PR #{pr}: gh answered with no list of comments")
-        return [c.get("body") or "" for c in comments]
-
-    def runs(self, workflow, branch, event="schedule", limit=1):
-        """The newest `limit` runs of `workflow` on `branch` for `event`, as gh's run objects."""
-        runs = self._json(
-            [
-                "run",
-                "list",
-                "--repo",
-                self.repo,
-                "--workflow",
-                workflow,
-                "--event",
-                event,
-                "--branch",
-                branch,
-                "--limit",
-                str(limit),
-                "--json",
-                "databaseId,status,conclusion,headSha,createdAt,url",
-            ]
-        )
-        if not isinstance(runs, list):
-            raise TrackerError("the run list was not a list")
-        return runs
-
-    def run_failed_log(self, run_id):
-        """The failed steps' log of run `run_id`. An empty log raises: nothing to read is not a log."""
-        text = self._run(
-            ["run", "view", str(run_id), "--repo", self.repo, "--log-failed"]
-        )
-        if not text.strip():
-            raise TrackerError(f"run {run_id}: gh printed no log")
-        return text.strip()
-
-    def rerun_failed(self, run_id):
-        """Re-run the failed jobs of Actions run `run_id` (`gh run rerun --failed`)."""
-        self._run(["run", "rerun", str(run_id), "--repo", self.repo, "--failed"])
 
     def create_issue(self, title, body, labels, blockers=()):
         """File an issue and return its URL. The body ends with a `## Blocked by` section
@@ -405,29 +295,6 @@ class GhTracker:
             )
         return rows
 
-    def search_prs(self, since, limit):
-        """The `repository` of up to `limit` PRs the viewer authored since `since` (`YYYY-MM-DD`),
-        across every repo; the caller owns the cut-off check, since `limit` is gh's own cap."""
-        rows = self._json(
-            [
-                "search",
-                "prs",
-                "--author",
-                "@me",
-                "--created",
-                f">={since}",
-                "--json",
-                "repository",
-                "--limit",
-                str(limit),
-            ]
-        )
-        if not isinstance(rows, list):
-            raise TrackerError(
-                "gh search prs answered with something other than a list"
-            )
-        return rows
-
     def workflow_texts(self):
         """The text of every workflow file in `.github/workflows` on the repo's default branch; `[]`
         only when the directory does not exist (a 404). Any other failure raises: an unreadable
@@ -520,20 +387,5 @@ class GhTracker:
                 self._path(f"issues/comments/{mine[-1]['id']}"),
                 "-f",
                 f"body={body}",
-            ]
-        )
-
-    def merge(self, pr, head):
-        """Squash-merge `pr`, only if its head is still `head`."""
-        self._run(
-            [
-                "pr",
-                "merge",
-                str(pr),
-                "--repo",
-                self.repo,
-                "--squash",
-                "--match-head-commit",
-                head,
             ]
         )

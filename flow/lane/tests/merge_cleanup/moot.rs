@@ -82,7 +82,7 @@ fn a_moot_branch_whose_pushed_copy_holds_commits_is_refused() {
     let run = c.mc(Tools::Full, &["--repo", d, "implement-1549"], CLOSED_CLAIMED);
     assert!(!run.ok && run.stderr.contains("implement-1549 is not merged"), "{}", run.text());
     assert!(c.has_branch(&r, "implement-1549"), "{}", run.text());
-    assert!(c.git_out(&["-C", d, "ls-remote", "origin", "implement-1549"]).contains("refs/heads/implement-1549"));
+    assert!(c.git_out(&["-C", d, "ls-remote", "origin", "refs/heads/implement-1549"]).contains("refs/heads/implement-1549"));
 }
 
 #[test]
