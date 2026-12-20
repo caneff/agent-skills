@@ -259,4 +259,20 @@ prefixes --force reads_push 2 0 "git push %s origin main"
 # `--force` alone is the bare force, which the push lines above cover.
 prefixes --force-with-lease reads_push 0 2 "git push %s origin +main" "--force"
 
+# A forced clean that is also a dry run removes nothing (#2953).
+for dry in "git clean -f --dry-run" "git clean -f --d" "git clean -f -n" "git clean -fdn" \
+    "git clean -fd --dry-run" "git clean -f -n && git status"; do
+  run "allowed: $dry" 0 "$dry"
+done
+for wet in "git clean -f" "git clean -fd" "git clean -f -e -n" "git clean -f -- --dry-run" \
+    "git clean -f -n --no-dry-run" "git clean -f -n && git clean -f" \
+    "git clean -f -n; echo \$(git clean -fd)" "bash -c 'git clean -f -n; git clean -f'" \
+    "git -C x clean -f -n && git clean -f" "git clean -f -n; echo \"\$(git clean -fd)\"" \
+    "bash -c 'git clean -f'; git clean -f -n" "git clean -d -f -n && git clean -f"; do
+  run "blocked: $wet" 2 "$wet" "protected pattern"
+done
+run "a \$'...' word keeps a dry clean refused" 2 "git clean -f -n \$'x'" "protected pattern"
+run_without_reader "a dry clean stays blocked when the reader cannot run" 2 \
+  "git clean -f -n" "protected pattern"
+
 finish

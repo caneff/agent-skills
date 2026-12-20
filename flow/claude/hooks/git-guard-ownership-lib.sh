@@ -173,9 +173,12 @@ merge_base_is_owned() { # <dir>
 # text an argument carries? `pr_settle.py ... --merge` is a `gh pr merge` run
 # in a process this hook does not see (#1526), so its command line is read as
 # one. `gh pr new` is gh's own alias of `gh pr create`, and gh takes the
-# repo flag between `pr` and the verb too.
-merge_re='(gh[[:space:]]+pr[[:space:]]+merge|[^[:space:];&|]*pr_settle\.py[^;&|]*[[:space:]]--merge)([[:space:]]|$)'
-create_re='gh[[:space:]]+pr[[:space:]]+((-R|--repo)([[:space:]]+|=)[^[:space:]]+[[:space:]]+)?(create|new)([[:space:]]|$)'
+# repo flag before `pr` and between it and the verb (#2939). A quoted flag
+# value is missing from the quote-dropped view, so the value is optional.
+gh_opts='([[:space:]]+-[^[:space:];&|()]*([[:space:]]+[^-[:space:];&|()][^[:space:];&|()]*)?)*'
+gh_pr="gh${gh_opts}[[:space:]]+pr${gh_opts}[[:space:]]+"
+merge_re="(${gh_pr}merge"'|[^[:space:];&|]*pr_settle\.py[^;&|]*[[:space:]]--merge)([[:space:]]|$)'
+create_re="${gh_pr}"'(create|new)([[:space:]]|$)'
 runs_gh() {
   # Cheap gate on the raw command (heredoc bodies included) before the lexer.
   printf '%s\n' "$COMMAND" | grep -qE "$1" || return 1
@@ -218,6 +221,19 @@ named_owners() {
   printf '%s\n' "$1" | grep -oE 'github\.com/[^/[:space:]]+/[^/[:space:]]+/pull/' \
     | cut -d/ -f2
 }
+# The text $1, continued lines joined and without the `-R` of a command such as `ls` or `rg`, which is not a
+# repo flag (#2939), into REPO_TEXT. The words are read by the tokenizer, so a
+# quoted `;` starts no command. Text the tokenizer may misread
+# (`tokenizer_unsure`) and a reader that fails keep every `-R`.
+drop_other_dash_r() { # <text>
+  local text=${1//\\$'\n'/ } out
+  REPO_TEXT=$text
+  [[ "$text" == *-R* ]] || return 0
+  command_views
+  ! tokenizer_unsure "$text" || return 0
+  out=$(printf '%s' "$text" | python3 -I "$hooks_dir/git-guard-read.py" repo-flags 2>/dev/null) || return 0
+  REPO_TEXT=$out
+}
 # Every owner in the list $1 is the user's (owner_is_owned); 2, naming them,
 # when the login or the owned-owners list cannot be read.
 owners_are_owned() {
@@ -235,7 +251,8 @@ owners_are_owned() {
 command_owners_are_owned() {
   local owners
   read_command_text
-  owners=$(named_owners "$COMMAND_TEXT")
+  drop_other_dash_r "$COMMAND_TEXT"
+  owners=$(named_owners "$REPO_TEXT")
   [ -z "$owners" ] || owners_are_owned "$owners"
 }
 # Does every command the shell runs that matches $1 name its repo itself,
@@ -284,15 +301,25 @@ read_command_text() {
   COMMAND_TEXT=$SCAN
   [ "$cmd_handed" != 1 ] || COMMAND_TEXT=$COMMAND
 }
+# `read_command_text` for a checker that cuts the command into segments: the
+# lexer runs only when the command, quotes dropped, matches the regex $1, else
+# COMMAND_TEXT is the stripped text.
+read_text_for() { # <regex>
+  local plain
+  plain=$(unquoted "$COMMAND")
+  COMMAND_TEXT=$SCAN
+  [[ ! "$plain" =~ $1 ]] || read_command_text
+}
 # Does a repo flag anywhere in the command hold a shell expansion (#2374)? Read
-# from the whole command, quotes dropped and continued lines joined, never cut
+# from the whole command, quotes dropped and `drop_other_dash_r`'s text, never cut
 # at a separator or a line: a quoted title or body holds both, and would carry
 # the flag out of what was read. An expansion on another command's flag refuses
 # too.
 repo_is_expanded() {
   local text
   read_command_text
-  text=${COMMAND_TEXT//\\$'\n'/ }
+  drop_other_dash_r "$COMMAND_TEXT"
+  text=$REPO_TEXT
   printf '%s\n' "$text" | tr -d "'\"" \
     | grep -qE "${repo_flag}${repo_value}*[\$\`]"
 }

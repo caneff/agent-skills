@@ -80,7 +80,15 @@ push_is_owned() { # <segment>
 }
 
 check_push() {
-if echo "$SCAN" | grep -qE "$push_re"; then
+local text re=$push_re
+# Text handed to a shell is read whole, heredoc bodies included, and with its
+# quotes dropped, since one can sit against `git` or `push` (#2939).
+read_text_for push
+text=$COMMAND_TEXT
+if [ "$cmd_handed" = 1 ]; then
+  text=$(unquoted "${text//\\$'\n'/ }") re=$handed_push_re
+fi
+if echo "$text" | grep -qE "$re"; then
   while IFS= read -r segment; do
     push_is_owned "$segment"; rc=$?
     case "$rc" in
@@ -90,6 +98,6 @@ if echo "$SCAN" | grep -qE "$push_re"; then
       *) echo "BLOCKED: pushing to a repo you don't own.$(unseen_note) This push goes to $OWNERSHIP_REPO${PUSH_REMOTE:+, through remote '$PUSH_REMOTE'}. Hand the user the exact '! git push -u <remote> <branch>' line and a drafted '! gh pr create ...' line to run in their own shell — the outward-facing step is theirs, not yours." >&2 ;;
     esac
     exit 2
-  done < <(split_segments "$SCAN" | grep -E "$push_re")
+  done < <(split_segments "$text" | grep -E "$re")
 fi
 }

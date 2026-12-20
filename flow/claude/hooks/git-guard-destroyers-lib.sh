@@ -65,12 +65,14 @@ discards_worktree() {
 # one grep, not a fork per line (#1423).
 
 check_dot_discards() {
+# A heredoc body fed to a shell runs, so it is read too (#2941).
+read_text_for 'checkout|restore'
 while IFS= read -r segment; do
   if discards_worktree "$segment"; then
     echo "BLOCKED: '$COMMAND' discards every uncommitted change under '.'. That part is the user's, not yours. HAND OFF: re-run the command without it, then give the user the exact line to run themselves. Do not attempt it yourself." >&2
     exit 2
   fi
-done < <(split_segments "$SCAN" | grep -e checkout -e restore)
+done < <(split_segments "$COMMAND_TEXT" | grep -e checkout -e restore)
 }
 
 # A destroyer is matched in the command run, not in text an argument carries
@@ -90,12 +92,25 @@ destroyer_blocked() { # <pattern>
   exit 2
 }
 
+# `git clean -f --dry-run` holds the pattern and removes nothing (#2953): true
+# when every `git clean -f` the shell runs is read as a dry run. Text handed to
+# a shell, a substitution or `$'...'` is not read this way and stays refused.
+only_dry_cleans() {
+  local seen dry
+  ! tokenizer_unsure "$COMMAND" || return 1
+  ! printf '%s\n' "$cmd_substitutions" | grep -q 'git clean -f' || return 1
+  seen=$(printf '%s\n' "$CMD_BARE" | grep -oE 'git clean -f' | wc -l)
+  dry=$(guard_read "$SCAN" drycleans)
+  [[ "$dry" =~ ^[0-9]+$ ]] && [ "$seen" -gt 0 ] && [ "$dry" -ge "$seen" ]
+}
+
 check_destroyers() {
 for pattern in "${DANGEROUS_PATTERNS[@]}"; do
   printf '%s\n' "$COMMAND" | grep -qE "$pattern" || continue
   command_views
   if printf '%s\n' "$CMD_BARE" | grep -qE "$pattern" || [ "$cmd_handed" = 1 ] \
      || printf '%s\n' "$cmd_substitutions" | grep -qE "$pattern"; then
+    [[ "$pattern" != "git clean"* ]] || ! only_dry_cleans || continue
     destroyer_blocked "$pattern"
   fi
 done
