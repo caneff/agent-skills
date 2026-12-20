@@ -12,8 +12,9 @@ from backstop_ticket import (
     address_of,
     file_red,
     file_ticket,
+    last_selector,
+    listing_of,
     open_backstop_tickets,
-    pr_listing,
     ticket_body,
 )
 
@@ -104,9 +105,10 @@ def test_a_prs_listing_is_read_from_its_last_selector_comment_through_the_tracke
         }
     )
     ctx = _ctx(t)
-    assert pr_listing(ctx, "7") == ({"new"}, None)
-    suites, why = pr_listing(ctx, "8")
-    assert suites is None and "#8's comments could not be read" in why
+    body, why = last_selector(ctx, "7")
+    assert why is None and listing_of("7", body) == ({"new"}, None)
+    body, why = last_selector(ctx, "8")
+    assert body is None and "#8's comments could not be read" in why
 
 
 def test_filing_a_red_night_files_once_then_reports_it_still_red(tmp_path):

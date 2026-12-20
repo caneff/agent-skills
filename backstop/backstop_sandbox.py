@@ -21,6 +21,7 @@ HERE = Path(__file__).resolve().parent
 BACKSTOP = str(HERE / "backstop.py")
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "common"))
+sys.path.insert(0, str(HERE.parent / "implement"))
 
 FAKE_GH = r"""#!/usr/bin/env python3
 import json, os, sys

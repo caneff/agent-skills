@@ -454,7 +454,7 @@ def gated(w):
     return git_at(w, "rev-parse", "HEAD"), Path(w.tmp, "cache/repo/seam-runs.jsonl")
 
 
-def ran(log, *rows):
+def log_rows(log, *rows):
     log.parent.mkdir(parents=True, exist_ok=True)
     with log.open("a") as f:
         f.writelines(json.dumps(r) + "\n" for r in rows)
@@ -463,10 +463,10 @@ def ran(log, *rows):
 def cache_section(w, *rows_after_list, before=()):
     head, log = gated(w)
     if before:
-        ran(log, *({"sha": head, **r} for r in before))
+        log_rows(log, *({"sha": head, **r} for r in before))
     assert w.script("list", "--root", w.root, "--state", w.state).returncode == 0
     if rows_after_list:
-        ran(log, *({"sha": head, **r} for r in rows_after_list))
+        log_rows(log, *({"sha": head, **r} for r in rows_after_list))
     r = w.script("comment", "--root", w.root, "--state", w.state)
     assert r.returncode == 0, r.stderr
     selector, sep, cache = r.stdout.rstrip("\n").partition("\n\ncache:")
@@ -527,7 +527,7 @@ def test_a_reused_field_that_is_not_a_list_of_addresses_is_not_checked(w):
 def test_the_posted_comment_carries_both_sections(w):
     head, log = gated(w)
     w.script("list", "--root", w.root, "--state", w.state)
-    ran(log, {"sha": head, "reused": ["alpha:a"]})
+    log_rows(log, {"sha": head, "reused": ["alpha:a"]})
     w.script(
         "comment",
         "--root",
@@ -545,7 +545,7 @@ def test_the_posted_comment_carries_both_sections(w):
 
 def test_a_run_log_with_no_listing_state_is_not_checked(w):
     head, log = gated(w)
-    ran(log, {"sha": head, "reused": []})
+    log_rows(log, {"sha": head, "reused": []})
     out = verdict(w.comment(post=False))
     assert out.endswith(
         "cache: not checked: the run's record could not be looked for (FileNotFoundError)"

@@ -10,8 +10,10 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "implement"))
 from backstop_core import BackstopError, asked, git, verdicts_path
 from scratch_run import one_line
+from seam_listing import reuse_in
 
 _MARKER = re.compile(r"<!-- backstop suites: (.*?) -->")
 
@@ -82,17 +84,6 @@ def listing_of(number, body):
     return {x.strip() for x in fence.group(1).splitlines() if x.strip()}, None
 
 
-def pr_listing(ctx, number):
-    """`listing_of` the PR's last `selector:` comment."""
-    body, why = last_selector(ctx, number)
-    return (None, why) if why else listing_of(number, body)
-
-
-# The comment's `cache:` section, as `implement/seam_listing.py` writes it.
-_REUSED = re.compile(r"^cache: reused \d+ suites?\n\n```\n(.*?)\n```$", re.M | re.S)
-_UNCHECKED = re.compile(r"^cache: not checked: ", re.M)
-
-
 def merge_comments(ctx, since):
     """`{number: last_selector(...)}` over the PR merges in `since`."""
     numbers = [_PR.search(line).group(1) for line in since.merges]
@@ -111,9 +102,8 @@ def cache_misses(comments, failed):
     `cache:` listing names, by the suite's command or its address."""
     reused = {}
     for number, (body, _) in comments.items():
-        found = _REUSED.search(body or "")
-        for line in found.group(1).splitlines() if found else []:
-            reused.setdefault(line.strip(), []).append(f"#{number}")
+        for name in reuse_in(body or "")[0]:
+            reused.setdefault(name, []).append(f"#{number}")
     out = {}
     for suite in failed:
         for name in (address_of(suite), suite):
@@ -124,10 +114,15 @@ def cache_misses(comments, failed):
 
 
 def reuse_unchecked(comments):
-    """The merges whose reuse could not be read: no tag there says nothing."""
-    return [
-        f"#{n}" for n, (body, why) in comments.items() if why or _UNCHECKED.search(body)
-    ]
+    """`#<n> (<why>)` per merge whose reuse is not known: no tag there says
+    nothing. A merge with no `selector:` comment (a skipped rerun posts none)
+    is one."""
+    out = []
+    for n, (body, why) in comments.items():
+        why = why or (reuse_in(body)[1] if body else "no `selector:` comment")
+        if why:
+            out.append(f"#{n} ({why})")
+    return out
 
 
 def verdicts(ctx, last, since, failed, comments):
@@ -158,7 +153,7 @@ def verdicts(ctx, last, since, failed, comments):
     return out
 
 
-def record_verdicts(ctx, tip, judged, suites, cached):
+def record_verdicts(ctx, tip, judged, suites, missed):
     """Append the filed suites' verdicts; the running `miss` count."""
     path = verdicts_path(ctx)
     with path.open("a") as f:
@@ -169,17 +164,17 @@ def record_verdicts(ctx, tip, judged, suites, cached):
                 "verdict": judged[s][0],
                 "date": datetime.date.today().isoformat(),
             }
-            if s in cached:
+            if s in missed:
                 row["cache_miss"] = True
             f.write(json.dumps(row) + "\n")
     with path.open() as f:
         return sum(json.loads(x).get("verdict") == "miss" for x in f if x.strip())
 
 
-def suite_line(suite, judged, cached):
+def suite_line(suite, judged, missed):
     line = f"- `{suite}`: {judged[suite][0]}, {judged[suite][1]}"
-    if suite in cached:
-        address, merges = cached[suite]
+    if suite in missed:
+        address, merges = missed[suite]
         line += (
             f"; **cache miss**, reused by {merges}: drop `{address}` from the "
             "cache allowlist (`tests/cacheable.txt`)"
@@ -187,7 +182,10 @@ def suite_line(suite, judged, cached):
     return line
 
 
-def ticket_body(ctx, tip, last, failed, judged, ref, since, cached=(), unread=()):
+def ticket_body(ctx, tip, last, failed, judged, ref, since, comments=None):
+    """The ticket's text; `comments` (`merge_comments`) carries the merges' reuse."""
+    comments = comments or {}
+    missed, unread = cache_misses(comments, failed), reuse_unchecked(comments)
     lines = [
         f"The nightly backstop read the full seam of `{ctx.repo}` on `{ctx.default}` at {tip} and it went red.",
         "",
@@ -198,11 +196,12 @@ def ticket_body(ctx, tip, last, failed, judged, ref, since, cached=(), unread=()
         "below reused the suite's cached result.",
         "",
     ]
-    lines += [suite_line(s, judged, dict(cached)) for s in failed]
+    lines += [suite_line(s, judged, missed) for s in failed]
     if unread:
         lines += [
             "",
-            f"Cache reuse not checked for {', '.join(unread)}: a suite one of them reused is not tagged.",
+            f"Cache reuse not checked for {', '.join(unread)}: no suite is tagged for "
+            "what they may have reused.",
         ]
     lines += [
         "",
@@ -271,22 +270,12 @@ def _file_or_name(ctx, red, last, failing):
     since = commits_since(ctx, last, tip)
     comments = merge_comments(ctx, since)
     judged = verdicts(ctx, last, since, failed, comments)
-    cached = cache_misses(comments, failed)
-    text = ticket_body(
-        ctx,
-        tip,
-        last,
-        failed,
-        judged,
-        red.ref,
-        since,
-        cached,
-        reuse_unchecked(comments),
-    )
+    text = ticket_body(ctx, tip, last, failed, judged, red.ref, since, comments)
     url = file_ticket(ctx, tip, failed, text)
     body = f"{failing}; filed {url}"
     try:
-        misses = record_verdicts(ctx, tip, judged, new, cached)
+        missed = cache_misses(comments, failed)
+        misses = record_verdicts(ctx, tip, judged, new, missed)
     except (OSError, ValueError) as exc:
         print(
             f"backstop.py: selector verdicts not recorded: {one_line(exc, 200)}",

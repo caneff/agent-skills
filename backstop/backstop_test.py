@@ -16,6 +16,7 @@ from backstop_sandbox import (
     verdict_lines,
     write,
 )
+from seam_listing import reuse_text
 
 
 def test_green_advances_last_green_to_origin_tip(sb):
@@ -372,12 +373,7 @@ def test_only_direct_commits_since_green_make_the_suite_unknown(sb):
 
 def reused(*addresses):
     """The `cache:` section `selector_check.py comment` appends."""
-    noun = "suite" if len(addresses) == 1 else "suites"
-    return (
-        f"\n\ncache: reused {len(addresses)} {noun}\n\n```\n"
-        + "\n".join(addresses)
-        + "\n```"
-    )
+    return "\n\n" + reuse_text(list(addresses))
 
 
 def verdict_rows(sb):
@@ -454,3 +450,11 @@ def test_a_merge_whose_reuse_was_not_checked_is_named_on_the_ticket(sb):
     body = sb.tickets()[0]["body"]
     assert "Cache reuse not checked for #7" in body
     assert "**cache miss**" not in body
+
+
+def test_a_merge_that_posted_no_comment_is_named_as_reuse_not_checked(sb):
+    red_night(sb)
+    sb.set(prs={"7": [listed("a/a_test.py")], "8": ["seam rerun skipped: x"]})
+    failed_night(sb)
+    body = sb.tickets()[0]["body"]
+    assert "Cache reuse not checked for #8 (no `selector:` comment)" in body

@@ -197,10 +197,7 @@ def seam(ctx, head, log, pr, body, branch):
 
 def per_change_run(ctx, head, main, log, pr, branch):
     """The per-change command on `head` merged into `main`."""
-    stem = str(Path(log).with_suffix(""))
-    state = shlex.quote(f"{stem}-selector.json")
-    # Not the run's log: its last line is read as the run's own (`last_line`).
-    posted = shlex.quote(f"{stem}-selector-comment.log")
+    state = shlex.quote(str(Path(log).with_suffix("")) + "-selector.json")
     tool = (
         f"{shlex.quote(sys.executable)} {shlex.quote(os.path.normpath(SELECTOR_CHECK))}"
     )
@@ -210,8 +207,11 @@ def per_change_run(ctx, head, main, log, pr, branch):
         f"{tool} list {base} --state {state}; listed=$?; "
         f"printf '{RUNNING}%s\\n' \"$cmd\"; "
         'sh -c "$cmd"; ran=$?; '
-        f'if [ "$listed" = 0 ]; then {tool} comment {base} --state {state} '
-        f"--pr {pr} --repo {shlex.quote(ctx.repo)} > {posted} 2>&1; fi; "
+        # A deferral's last line is read as the run's own (`last_line`), and
+        # merges nothing: it posts no comment.
+        f'if [ "$listed" = 0 ] && [ "$ran" != {DEFER_EXIT} ]; then '
+        f"{tool} comment {base} --state {state} --pr {pr} "
+        f"--repo {shlex.quote(ctx.repo)}; fi; "
         'exit "$ran"'
     )
     with live_gate_watch(log, branch):

@@ -4,7 +4,8 @@ names. The CLI over it is `selector_check.py`.
 
 When a merge's run is the narrowed command, the merge records what it selected
 (#1593): `list` runs the listing command before the run, and
-`comment`, after it, posts one line, followed by the suites one per line in a fence:
+`comment`, after it, posts one line, followed by the suites one per line in a
+fence:
 
     selector: listed <k> suites from `<listing command>`
     selector: not checked: <why>    no readable listing
@@ -200,15 +201,36 @@ def counted(verb, suites):
     return f"{verb} {len(suites)} {noun}"
 
 
+# The reader of `reuse_text`, and of the section saying it was not checked.
+_REUSED = re.compile(r"^cache: reused \d+ suites?\n\n```\n(.*?)\n```$", re.M | re.S)
+_UNCHECKED = re.compile(r"^cache: not checked: (.*)$", re.M)
+
+
+def not_checked(part, why):
+    return f"{part}: not checked: {why}"
+
+
+def reuse_text(suites):
+    """The `cache:` section naming `suites`."""
+    return fenced(f"cache: {counted('reused', suites)}", suites)
+
+
+def reuse_in(body):
+    """`(suites, None)` from a comment's `cache:` section, none for a comment
+    without one, or `([], why)` when it says it was not checked."""
+    unread = _UNCHECKED.search(body)
+    if unread:
+        return [], unread.group(1)
+    found = _REUSED.search(body)
+    return [x.strip() for x in found.group(1).splitlines()] if found else [], None
+
+
 def reused_section(root, state_path):
     """The `cache:` section for the run made in `root` since `list` wrote
     `state_path`, or `None` when none is owed (no log, or no `reused` field)."""
     path = runs_log(root)
     if path is None or not path.is_file():
         return None
-
-    def unchecked(why):
-        return f"cache: not checked: {why}"
 
     try:
         with Path(state_path).open() as f:
@@ -218,8 +240,9 @@ def reused_section(root, state_path):
             f.seek(since)
             added = f.read().decode(errors="replace").splitlines()
     except (OSError, ValueError, KeyError, TypeError, shellcmd.CmdError) as exc:
-        return unchecked(
-            f"the run's record could not be looked for ({type(exc).__name__})"
+        return not_checked(
+            "cache",
+            f"the run's record could not be looked for ({type(exc).__name__})",
         )
     rows = []
     for line in added:
@@ -230,16 +253,15 @@ def reused_section(root, state_path):
         if isinstance(row, dict) and row.get("sha") == head:
             rows.append(row)
     if not rows:
-        return unchecked(f"no `seam-runs.jsonl` record for {head}")
+        return not_checked("cache", f"no `seam-runs.jsonl` record for {head}")
     lists = [r["reused"] for r in rows if "reused" in r]
     if not lists:
         return None
     if not all(
         isinstance(x, list) and all(isinstance(a, str) for a in x) for x in lists
     ):
-        return unchecked("a record's `reused` is not a list of addresses")
-    suites = list(dict.fromkeys(a for x in lists for a in x))
-    return fenced(f"cache: {counted('reused', suites)}", suites)
+        return not_checked("cache", "a record's `reused` is not a list of addresses")
+    return reuse_text(list(dict.fromkeys(a for x in lists for a in x)))
 
 
 def record(state_path):
@@ -247,7 +269,7 @@ def record(state_path):
     run selected."""
 
     def unchecked(why):
-        return f"selector: not checked: {why}"
+        return not_checked("selector", why)
 
     try:
         with Path(state_path).open() as f:

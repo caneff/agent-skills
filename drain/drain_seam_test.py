@@ -333,3 +333,19 @@ def test_the_selector_comment_names_what_the_run_itself_reused(sb, red):
     assert set(pr_comments(sb)) == {
         LISTED + "\n\ncache: reused 1 suite\n\n```\nalpha:a.test.sh\n```"
     }
+
+
+def test_a_deferred_run_posts_no_comment_so_its_last_line_stays_the_reason(sb):
+    sb.write_state({1: {}})
+    gate_repo(sb, ["alpha/a.test.sh"])
+    sb.set_seam(
+        "true",
+        narrowed="echo OBS is streaming; exit 75",
+        listing="bash tests/all.sh --changed origin/main --list",
+    )
+    r = sb.drain("--once")
+    assert "merged" not in sb.state()
+    assert pr_comments(sb) and not any(
+        x.startswith("selector:") for x in pr_comments(sb)
+    )
+    assert any("OBS is streaming" in x for x in pr_comments(sb)), r.stdout
