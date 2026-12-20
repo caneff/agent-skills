@@ -1,7 +1,8 @@
 // The drain board's pure functions (render.mjs): sorting, filtering and every piece of html.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { drainAllMessage, issuesLink, nextSort, renderCard, renderRow, renderStrip, renderSummary, renderTicket, sortRows, tabTitle } from "./render.mjs";
+import { JSDOM } from "jsdom";
+import { cardKind, drainAllMessage, issuesLink, nextSort, renderCard, renderMemory, renderRow, renderStrip, renderSummary, renderTicket, sortRows, tabTitle } from "./render.mjs";
 import { BUSY_SUMMARY, bundle, card, row, running, view } from "./fixtures.mjs";
 
 test("sorting by Ready goes by number, either direction, with unread counts last", () => {
@@ -134,23 +135,72 @@ test("a queued repo shows its place, and an empty result says nothing to drain",
 
 test("the summary line shows each count and the memory, with unknown only when there is one and ? for an unread memory", () => {
   const text = (h) => h.replace(/<[^>]+>/g, "");
-  assert.equal(text(renderSummary(BUSY_SUMMARY)), "2 running · 1 queued · 0 stalled · 4 merged today · memory 10.0/16.0 G");
-  assert.equal(text(renderSummary({ ...BUSY_SUMMARY, unknown: 2, memory: null })), "2 running · 1 queued · 0 stalled · 2 unknown · 4 merged today · memory ?");
+  assert.equal(text(renderSummary(BUSY_SUMMARY)), "2running1queued0stalled4merged today");
+  assert.equal(text(renderSummary({ ...BUSY_SUMMARY, unknown: 2 })), "2running1queued0stalled2unknown4merged today");
+  assert.match(renderSummary(BUSY_SUMMARY, "queued"), /<a href="#" class="stat queued on" data-filter="queued">/);
+  assert.equal(text(renderMemory(BUSY_SUMMARY.memory)), "memory 10.0 / 16.0 G");
+  assert.match(renderMemory(BUSY_SUMMARY.memory), /width:63%/);
+  assert.equal(text(renderMemory(null)), "memory ?");
 });
 
-test("a card reads repo · PR #n (tickets) · reason · age, the PR number is the link and no raw URL shows", () => {
+test("a card row holds repo, tickets, reason, age and actions; the PR number is a button-link and no raw URL shows", () => {
   const html = renderCard({ ...card, pr: { number: 9, url: "https://github.com/o/r/pull/9" }, at: 1000, reason: "seam failed, see https://example.com/x/y `! gh pr merge 9` then `! merge-cleanup`", cleanup: "! merge-cleanup" }, 1000 + 3 * 3600);
-  const text = html.replace(/<code[\s\S]*?<\/code>/g, "").replace(/<[^>]+>/g, "");
-  assert.match(text, /^a · PR #9 \(#5\) · seam failed, see link · 3h 00m/);
-  assert.match(html, /<a class="pr" href="https:\/\/github\.com\/o\/r\/pull\/9">PR #9<\/a>/);
-  assert.doesNotMatch(text, /https?:/);
-  assert.match(html, /gh pr merge 9/);
+  const text = html.replace(/<[^>]+>/g, "|");
+  assert.match(text, /a\|.*#5/);
+  assert.doesNotMatch(text, /\(/);
+  assert.match(html, /<div class="reason" title="seam failed, see https:\/\/example.com\/x\/y">seam failed, see <a href="https:\/\/example.com\/x\/y">link<\/a><\/div>/);
+  assert.match(html, /<span class="age">3h 00m<\/span>/);
+  assert.match(html, /<a class="pr button" href="https:\/\/github\.com\/o\/r\/pull\/9">PR #9<\/a>/);
+  assert.doesNotMatch(html.replace(/ (href|title|data-line)="[^"]*"/g, ""), /https?:/);
 });
 
-test("a command in a reason that the card does not print below stays in the reason", () => {
+test("a card's kind is a class: handed, merge for a card with a merge line, failed", () => {
+  assert.equal(cardKind({ ...card, merge: null }), "handed");
+  assert.equal(cardKind(card), "merge");
+  assert.equal(cardKind({ ...card, kind: "failed", merge: null }), "failed");
+  for (const [c, want] of [[{ ...card, merge: null }, "handed"], [card, "merge"], [{ ...card, kind: "failed" }, "failed"]]) {
+    assert.match(renderCard(c), new RegExp(`<div class="card ${want}"`));
+  }
+});
+
+test("merge, deploy and cleanup lines are Copy buttons holding the line exactly, and never printed as text", () => {
+  const lines = { merge: `! gh pr merge 9 --repo "o/a" & <x>`, deploy: "! deploy x", cleanup: "! merge-cleanup a" };
+  const html = renderCard({ ...card, ...lines });
+  const doc = new JSDOM(html).window.document;
+  for (const k of ["merge", "deploy", "cleanup"]) {
+    assert.equal(doc.querySelector(`button[data-copy="${k}"]`).dataset.line, lines[k]);
+  }
+  assert.equal(doc.body.textContent.includes("! "), false);
+  assert.equal(doc.querySelector("code"), null);
+  assert.equal(doc.querySelectorAll("button.copy").length, 3);
+  assert.equal(new JSDOM(renderCard({ ...card, merge: null, deploy: null })).window.document.querySelectorAll("button.copy").length, 0);
+});
+
+test("a zero count is faint plain text, not a link; a non-zero count keeps its filtered-issues link", () => {
+  const zero = renderRow({ ...row("a", 0), human: 0, slug: "o/r", triage: { unlabeled: 0, "needs-triage": 0, "needs-info": 0, total: 0 } });
+  assert.equal((zero.match(/<td class="n num0">/g) || []).length, 4, "ready, for you, triage and done");
+  assert.doesNotMatch(zero, /issues\?q=/);
+  const some = renderRow({ ...row("a", 3), human: 0, slug: "o/r" });
+  assert.match(some, /<td class="n"><a href="https:\/\/github\.com\/o\/r\/issues[^"]*ready-for-agent">3<\/a><\/td>/);
+  assert.match(some, /<td class="n num0">0<\/td><td class="n"><span title="unlabeled 1[^"]*">1<\/span>|<td class="n"><a href="[^"]*"><span title/);
+});
+
+test("a row's tone is a class: live, bad for failed, quiet; a live row draws a step bar with the current step pulsing", () => {
+  assert.match(renderRow(running({ step: "seam" })), /class="row live"/);
+  assert.match(renderRow({ ...row("a", 1), view: view("failed") }), /class="row bad"/);
+  assert.match(renderRow(row("a", 1)), /class="row quiet"/);
+  const html = renderRow(running({ step: "seam" }));
+  assert.match(html, /<span class="steps"><i class="on"><\/i><i class="on"><\/i><i class="on"><\/i><i class="now"><\/i><i><\/i><i><\/i><\/span>/);
+  assert.doesNotMatch(renderRow(running({ step: null })), /class="steps/);
+});
+test("a command in a reason that the card gives no Copy button stays in the reason", () => {
   const html = renderCard({ ...card, reason: "gate failed, run `! bash ~/x/check.sh --retry` then `! gh pr merge 9`" });
-  assert.match(html, /gate failed, run `! bash ~\/x\/check\.sh --retry` ·|gate failed, run `! bash ~\/x\/check\.sh --retry`</);
-  assert.equal(html.match(/gh pr merge 9/g).length, 1, "the merge line shows once, below");
+  assert.match(html, /gate failed, run `! bash ~\/x\/check\.sh --retry`<\/div>/);
+  assert.doesNotMatch(html, /gh pr merge 9`/, "the merge line is a Copy button, not text");
+});
+
+test("a repo with a card for Chris is never quiet", () => {
+  assert.match(renderRow({ ...row("a", 1), view: view("finished", { needs_you: true }) }), /class="row need"/);
 });
 
 test("a done line escapes its title", () => {
@@ -159,10 +209,10 @@ test("a done line escapes its title", () => {
   assert.doesNotMatch(html, /<img/);
 });
 
-test("a card with no PR leaves the PR part out but keeps its lines and file links", () => {
-  const text = renderCard({ ...card, pr: null, at: 1000, reason: "done with no PR" }, 1060).replace(/<code[\s\S]*?<\/code>/g, "").replace(/<[^>]+>/g, "");
-  assert.match(text, /^a · \(#5\) · done with no PR · 1m/);
-  assert.doesNotMatch(text, /PR #/);
+test("a card with no PR leaves the PR part out but keeps its file links", () => {
+  const html = renderCard({ ...card, pr: null, at: 1000, reason: "done with no PR" }, 1060);
+  assert.match(html, /<div class="reason" title="done with no PR">done with no PR<\/div><span class="age">1m<\/span>/);
+  assert.doesNotMatch(html, /PR #|class="pr/);
   assert.match(renderCard({ ...card, pr: null }), /api\/file/);
 });
 

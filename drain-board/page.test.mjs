@@ -6,7 +6,7 @@ import { countsAgeNote, renderRow } from "./render.mjs";
 import { EMPTY_SUMMARY, StubSource, bundle, card, noFetch, open, order, page, row, running, start, streams, tick, view } from "./fixtures.mjs";
 
 test("a row without counts yet shows an ellipsis, not zero", () => {
-  assert.match(renderRow({ ...row("a", null), human: null, triage: null }), /<td>…<\/td><td>…<\/td><td>…<\/td>/);
+  assert.match(renderRow({ ...row("a", null), human: null, triage: null }), /<td class="n">…<\/td><td class="n">…<\/td><td class="n">…<\/td>/);
 });
 
 test("mounted over page.html, an event renders rows, cards and the title, and a header click re-sorts", () => {
@@ -185,7 +185,7 @@ test("an expanded row on saved counts greys only the collapsed row's count cells
   mount(doc, () => assert.fail("no fetch"), { EventSourceCtor: StubSource, setTimer: () => {}, setTick: () => {} }).source.emit({ summary: EMPTY_SUMMARY, rows, needs_you: [] });
   open(doc, "/r/a");
   assert.equal(doc.querySelectorAll("tr.detail").length, 1);
-  assert.deepEqual([...doc.querySelectorAll("tr.saved-counts")].map((tr) => tr.className), ["row open saved-counts"]);
+  assert.deepEqual([...doc.querySelectorAll("tr.saved-counts")].map((tr) => tr.className), ["row quiet open saved-counts"]);
   assert.equal(doc.querySelector("tr.detail").classList.contains("saved-counts"), false);
 });
 
@@ -221,4 +221,30 @@ test("a refused dismissal leaves the card and says why", async () => {
   await tick();
   assert.equal(doc.querySelectorAll("#needs-you .card").length, 1);
   assert.equal(doc.querySelector("#action-message").textContent, "no such card");
+});
+
+test("a Copy button copies its line exactly, and the card prints no command text", async () => {
+  const doc = page().window.document;
+  const line = `! gh pr merge 9 --repo o/a "x" && echo 'y' <z>`;
+  const copied = [];
+  const m = mount(doc, noFetch, { EventSourceCtor: StubSource, setTimer: () => {}, setTick: () => {}, writeClipboard: async (t) => copied.push(t) });
+  m.source.emit({ summary: EMPTY_SUMMARY, rows: [row("a", 1)], needs_you: [{ ...card, key: "k", merge: line, cleanup: "! merge-cleanup a" }] });
+  assert.equal(doc.querySelector("#needs-you").textContent.includes("! "), false);
+  doc.querySelector('button[data-copy="merge"]').click();
+  doc.querySelector('button[data-copy="cleanup"]').click();
+  await tick();
+  assert.deepEqual(copied, [line, "! merge-cleanup a"]);
+});
+
+test("the quiet separator sits before the trailing quiet rows, and rows keep their places around it", () => {
+  const doc = page().window.document;
+  const m = mount(doc, noFetch, { EventSourceCtor: StubSource, setTimer: () => {}, setTick: () => {} });
+  const live = { ...running(), name: "l", path: "/r/l" };
+  m.source.emit({ summary: EMPTY_SUMMARY, rows: [live, row("q", 1)], needs_you: [] });
+  const kinds = () => [...doc.querySelectorAll("#repos tbody tr")].map((tr) => (tr.classList.contains("sep") ? "sep" : tr.dataset.repo));
+  assert.deepEqual(kinds(), ["l", "sep", "q"]);
+  m.source.emit({ summary: EMPTY_SUMMARY, rows: [live, row("q", 1)], needs_you: [] });
+  assert.deepEqual(kinds(), ["l", "sep", "q"]);
+  m.source.emit({ summary: EMPTY_SUMMARY, rows: [row("q", 1)], needs_you: [] });
+  assert.deepEqual(kinds(), ["q"], "no separator with nothing live above it");
 });
