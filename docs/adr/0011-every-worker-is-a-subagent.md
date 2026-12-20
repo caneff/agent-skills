@@ -49,7 +49,7 @@ The pane path is deleted, with the layer that kept it working:
 - the pane half of the dispatch caps. The session cap and a repo's declared
   worker cap count unsettled subagent clumps across the run files.
 
-A silent stop is caught by the `SubagentStop` hook (`subagent-stop-hold.sh`),
+A silent stop is caught by the `SubagentStop` hook (`subagent-stop-hold.py`),
 which reads the run file, and by `dirty-sha-stop.sh`.
 
 One consequence is recorded here because it changes a limit. The spec-run cap

@@ -15,8 +15,7 @@ mod tidy;
 
 use lane::git_origin::{default_branch, origin_slug};
 use lane::runner::{on_path, quiet_code_bounded, quiet_ok, quiet_stderr_ok, quiet_stdout, status_bounded};
-use lane::worktree::in_tree;
-use lane::worktree::{self, Worktrees};
+use lane::worktree::{self, Worktrees, in_tree};
 use lane::worktree_files::{CACHE_DIRS, DirtyKind, WorktreeFiles, collapse_nested_worktrees, first_names, names_shown};
 use lane::{safe_print, safe_println};
 use std::env;

@@ -1,35 +1,30 @@
 ## Dispatch
 
 ```
-implement-dispatch [--backend claude|agy] <n> [--model sonnet|opus|flash|pro|inherit] [--run <run-id>]
-implement-dispatch [--backend claude|agy] --clump <n> <n>... [--model sonnet|opus|flash|pro|inherit] [--run <run-id>]
-implement-dispatch --spec <n> [--slots <k>] [--model sonnet|opus]
+implement-dispatch [--backend claude|agy] --subagent --run <run-id> <n> [--model sonnet|opus|flash|pro|inherit]
+implement-dispatch [--backend claude|agy] --subagent --run <run-id> --clump <n> <n>... [--model sonnet|opus|flash|pro|inherit]
+implement-dispatch --spec <n> --branch-only
 ```
 
-`--slots` defaults to 5 and goes into the spec run's brief either way.
-A spec run's controller always passes `--run <run-id>` on a plain dispatch of
-a slice, and it goes into the brief: that is how the worker knows a run file
-is under it, where `implement/SKILL.md` § Control's job record goes. A
-dispatch outside any run
-passes none. `--spec` refuses the flag,
-since the spec run keeps its own run file.
+Every dispatch passes `--subagent --run <run-id>`: it claims the ticket and
+prints the worker's prompt, and the dispatching session makes the `Agent`
+call. The run file under `<run-id>` is where the worker's record and
+`implement/SKILL.md` § Control's job record go. `--spec <n> --branch-only`
+cuts a spec's integration branch and starts nothing.
 
 Several numbers need `--clump`; without it the dispatch is refused, so a
 stray second number never makes a clump. The other refusals (an open blocker,
-the cap on live implement sessions or spec runs, a repo's declared worker cap)
+the cap on live workers, a repo's declared worker cap)
 and the brief read-back are in `implement-dispatch --help`. A refusal that
 exits 69 is at a cap and only waiting clears it:
-`implement-dispatch --repo <checkout> --await-slot` (`--spec <n>` added for a
-spec dispatch) returns when there is room, or exits 69 after 30 minutes full.
+`implement-dispatch --repo <checkout> --await-slot` returns when there is room, or exits 69 after 30 minutes full.
 
-`sonnet` for an ordinary ticket, `opus` for a subtle seam — `--spec` mode
-defaults to `opus` instead. On `--backend agy` (auto-selected when
+`sonnet` for an ordinary ticket, `opus` for a subtle seam. On `--backend agy` (auto-selected when
 `ANTIGRAVITY_AGENT` is non-empty), `--model` takes `flash`, `pro`, or `inherit`
 (default `flash`; `sonnet` and `opus` are refused), checks
-`gemini-usage-gate.py --percent`, and requires `--subagent` (`--spec` is
-refused). Plain mode refuses an issue labelled `spec`,
-naming `--spec <n> --slots <k>` as the way to dispatch it; that hands the
-issue to an `/implement-spec` run instead of a worker. For
+`gemini-usage-gate.py --percent`, and the dispatch is a subagent one like every other. Plain
+mode refuses an issue labelled `spec`, naming `/implement-spec <n>` as the way
+to run it; that hands the issue to a spec run instead of a worker. For
 `/implement next`, resolve the lowest-numbered open `ready-for-agent` issue
 first and pass that number:
 

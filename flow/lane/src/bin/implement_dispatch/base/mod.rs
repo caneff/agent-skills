@@ -194,7 +194,7 @@ pub(crate) fn body_parent(body: &str, slug: &str) -> BodyParent {
         if part {
             let rest = &t["part of".len()..];
             let spaced = rest.trim_start();
-            if let Some(_) = spaced.strip_prefix('#').filter(|_| spaced.len() < rest.len()).and_then(leading_number) {
+            if spaced.strip_prefix('#').filter(|_| spaced.len() < rest.len()).and_then(leading_number).is_some() {
                 return BodyParent::Here;
             }
         }
@@ -205,7 +205,7 @@ pub(crate) fn body_parent(body: &str, slug: &str) -> BodyParent {
         if !part && !in_parent {
             continue;
         }
-        if let Some(_) = lower.match_indices(&link).find_map(|(i, _)| leading_number(&lower[i + link.len()..])) {
+        if lower.match_indices(&link).find_map(|(i, _)| leading_number(&lower[i + link.len()..])).is_some() {
             return BodyParent::Here;
         }
         if in_parent {

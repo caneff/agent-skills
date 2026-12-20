@@ -146,7 +146,7 @@ def test_a_closed_clump_is_not_diffed():
 
 
 def test_load_run_reads_a_run_file_and_wraps_its_refusal_as_a_loop_error(tmp):
-    # One loader behind `with_run_jobs` and `sweep --run`.
+    # One loader behind `with_run_jobs`.
     runfile.start("run-loader", slots=2, root=tmp, repo=REPO)
     runfile.clump("run-loader", [7], "/w/7", "skills-7", root=tmp)
     run = dispatch_view.load_run("run-loader", tmp)

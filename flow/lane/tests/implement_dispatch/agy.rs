@@ -328,11 +328,11 @@ fn unsettled_agy_subagent_clumps_count_toward_shared_box_cap_and_repo_worker_cap
         &["--repo", repo.to_str().unwrap(), "--backend", "agy", "--subagent", "--run", "run-1", "395"],
         &default_scenario(),
     );
-    assert!(refused(&out_agy, &f.calls(), &repo, "395", "28 implement sessions are live, at the cap of 28"), "{}", out_text(&out_agy));
+    assert!(refused(&out_agy, &f.calls(), &repo, "395", "28 workers are live, at the cap of 28"), "{}", out_text(&out_agy));
     assert_eq!(out_agy.status.code(), Some(69));
 
     let out_claude = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
-    assert!(refused(&out_claude, &f.calls(), &repo, "395", "28 implement sessions are live, at the cap of 28"), "{}", out_text(&out_claude));
+    assert!(refused(&out_claude, &f.calls(), &repo, "395", "28 workers are live, at the cap of 28"), "{}", out_text(&out_claude));
     assert_eq!(out_claude.status.code(), Some(69));
 
     let f2 = Fixture::new();

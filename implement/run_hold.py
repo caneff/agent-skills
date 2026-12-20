@@ -8,8 +8,7 @@ the seam, `drain/drain_work.py` at the merge), which both turn it into their exi
 What counts as alive:
 - a drain: a process holding the lock on its `drain_mark` file under `DRAIN_DIR`, so a killed
   drain stops counting by dying;
-- a spec run: a herdr agent that is not `done` and is either named `<repo>-spec-<n>` (the name
-  `implement-dispatch --spec` gives it) or is the controller of a run file with a clump neither
+- a spec run: a herdr agent that is not `done` and is either named `<repo>-spec-<n>` or is the controller of a run file with a clump neither
   landed nor closed. `done` is the only finished state, as for the dispatch cap: a spec run sits
   `idle` while its slices build.
 - a spec run drain handed its host session: a run file with such a clump whose controller is

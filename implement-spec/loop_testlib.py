@@ -122,34 +122,6 @@ def fixture_run(cache, in_flight_path, holds=()):
     return "fixture"
 
 
-def agent_stub(answers, calls):
-    """Stands in for `herdr agent get <name>` as the sweep calls it: one
-    decoded answer per agent, and a list the test reads to count the calls."""
-
-    def get(agent, timeout):
-        calls.append(agent)
-        assert timeout > 0, f"a probe was called with {timeout}s left"
-        answer = answers[agent]
-        if isinstance(answer, Exception):
-            raise answer
-        return answer
-
-    return get
-
-
-def herdr_agent(status):
-    return {
-        "id": "cli:agent:get",
-        "result": {"agent": "claude", "agent_status": status, "name": "skills-1"},
-    }
-
-
-HERDR_GONE = {
-    "id": "cli:agent:get",
-    "error": {"code": "agent_not_found", "message": "agent target skills-3 not found"},
-}
-
-
 def live_clumps():
     # skills-2 has sent "PR up", so an `idle` answer for it passes through as
     # herdr's word rather than reading `stalled`.

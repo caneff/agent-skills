@@ -20,7 +20,6 @@ import drain_finish
 import drain_shell
 import drain_summary
 import drain_work
-import drain_worker
 import main_red
 import owners
 import run_hold

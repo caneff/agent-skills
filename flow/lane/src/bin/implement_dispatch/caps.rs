@@ -92,13 +92,6 @@ pub(crate) fn run_file_workers() -> Result<Vec<String>, String> {
     Ok(names)
 }
 
-/// The names of the live workers on the box: every unsettled subagent clump
-/// of the run files. An idle one still counts: it sits idle while its
-/// reviewers run. A run file that cannot be read is an `Err`, never zero.
-pub(crate) fn live_sessions() -> Result<Vec<String>, String> {
-    run_file_workers()
-}
-
 pub(crate) const DISPATCH_DOC: &str = "docs/agents/dispatch.md";
 
 /// The worker cap `text` declares: the `at most <k> workers` of its one
@@ -153,7 +146,7 @@ pub(crate) fn declared_worker_cap(primary: &str, default: &str) -> Result<Option
 pub(crate) fn over_cap(live: &[String], mode: Mode, repo_name: &str, worker_cap: Option<usize>) -> Result<Option<String>, String> {
     let cap = session_cap()?;
     if live.len() >= cap {
-        return Ok(Some(format!("{} implement sessions are live, at the cap of {cap}; dispatch again when one lands", live.len())));
+        return Ok(Some(format!("{} workers are live, at the cap of {cap}; dispatch again when one lands", live.len())));
     }
     if let (Mode::Plain, Some(cap)) = (mode, worker_cap) {
         let workers = live.iter().filter(|n| is_worker_of(n, repo_name)).count();
@@ -175,7 +168,7 @@ pub(crate) fn check_caps(primary: &str, default: &str, mode: Mode) -> Result<(Cl
         Mode::Spec => None,
     };
     let lock = cap_lock()?;
-    let why = over_cap(&live_sessions()?, mode, repo_name, worker_cap)?;
+    let why = over_cap(&run_file_workers()?, mode, repo_name, worker_cap)?;
     Ok((lock, why))
 }
 

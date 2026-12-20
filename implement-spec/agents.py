@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Agent counting and the worker probes: how many agents the box is running,
 and what one worker's pane and jobs are doing. They live here so a reader of
-the box (`loop.py`, `drain`, the backstop) imports them without the dispatch
+the box (`loop.py`, `drain`) imports them without the dispatch
 loop. Whether the box has room for that count is `box_caps.py`'s.
 
 Why each rule reads the way it does: `references/loop.md`.
@@ -12,9 +12,6 @@ import json
 import subprocess
 import sys
 from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
-import shellcmd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import run_workers
@@ -305,135 +302,3 @@ def agent_count(args, runs_root=None):
         None,
         None,
     )
-
-
-def herdr_get(agent, timeout):
-    """`herdr agent get <name>` through `shellcmd.herdr_agent`, in the answer
-    shape `verdict` reads: `{"result": {"agent": ...}}`, or an
-    `agent_not_found` error for an agent herdr has no pane for. herdr that
-    cannot be asked (a timeout, an unparseable answer, any other error) is an
-    `AgentError`.
-
-    `timeout` is what the sweep has left of its whole deadline, not a fresh
-    allowance: "bounded" has to mean the wall clock too, and a herdr that
-    never answers would otherwise hold the controller inside a tool call,
-    where no worker can reach it at all."""
-    try:
-        record = shellcmd.herdr_agent(agent, timeout=timeout)
-    except shellcmd.CmdError as exc:
-        raise AgentError(str(exc)) from None
-    if record is None:
-        return {
-            "error": {"code": "agent_not_found", "message": f"no agent named {agent}"}
-        }
-    return {"result": {"agent": record}}
-
-
-_SHELLS = ("bash", "sh", "zsh", "dash")
-
-
-def live_jobs(answer, timeout=10, sessions=None, ps=None):
-    """The live background jobs under a worker's session, one description each.
-
-    A job is a **shell** that is a direct child of the worker's `claude`
-    process: the Bash tool runs a background command in one and the shell
-    stays until the command ends. A child that is not a shell (an MCP server,
-    a `powershell.exe` bridge) lives as long as the session and is no job, so
-    counting children by number would call every idle worker busy.
-
-    The session comes from the pane's own answer (`agent_session.value`),
-    resolved to a pid through the live sessions registry. A session that
-    cannot be resolved, or a `ps` that fails, raises `AgentError`: the caller
-    reads an unanswered probe as "no job seen", never as "no job".
-    """
-    result = answer.get("result") if isinstance(answer, dict) else None
-    record = result.get("agent") if isinstance(result, dict) else None
-    session = record.get("agent_session") if isinstance(record, dict) else None
-    sid = session.get("value") if isinstance(session, dict) else None
-    pid = (sessions or _session_pids)().get(sid) if isinstance(sid, str) else None
-    if pid is None:
-        raise AgentError(f"could not resolve the pane's session {sid!r} to a pid")
-    cmd = ["ps", "-eo", "pid=,ppid=,comm=,args="]
-    status, out = ps(cmd) if ps else _run_counted(cmd, timeout)
-    if status != 0:
-        raise AgentError("could not read the process table (`ps` failed)")
-    rows = []
-    for line in out.splitlines():
-        parts = line.split(None, 3)
-        if len(parts) >= 3 and parts[0].isdigit() and parts[1].isdigit():
-            rows.append(
-                (
-                    int(parts[0]),
-                    int(parts[1]),
-                    parts[2],
-                    parts[3] if len(parts) > 3 else "",
-                )
-            )
-    if not rows:
-        raise AgentError("could not read the process table (`ps` listed nothing)")
-    found = []
-    for spid, ppid, comm, _ in rows:
-        if ppid != pid or comm not in _SHELLS:
-            continue
-        below = [r for r in rows if r[1] == spid]
-        what = below[0][3] if below else "shell"
-        found.append(f"shell pid {spid}: {what[:60]}")
-    return found
-
-
-def running_job(clump, answer, jobs, timeout=10):
-    """`(waiting, note)` for an idle pane with no PR up: `waiting` is what it
-    is waiting on, or "" when nothing is known; `note` is what to add to a
-    `stalled` line. A live process the `jobs` probe finds is the evidence.
-    The run file's `running` record stands in only when the probe could not
-    run (no probe, or it raised): a record the probe contradicts is stale
-    (a worker that never said `--done`), so it reads `stalled`, never as a
-    healthy wait (class 1)."""
-    record = clump.get("job")
-    recorded = isinstance(record, dict) and record.get("state") == "running"
-    found = None
-    why = "no process probe"
-    if jobs is not None:
-        try:
-            found = jobs(answer, timeout)
-        except AgentError as exc:
-            why = f"process probe failed: {exc}"
-    if found:
-        return "live process: " + "; ".join(found), ""
-    if found is None:
-        if recorded:
-            return f"job on record: {record.get('cores')} cores ({why})", ""
-        return "", f"; {why}"
-    if recorded:
-        return "", "; the job record says running but no live process was found"
-    return "", ""
-
-
-# The pane states `herdr agent get` reports that the sweep passes through as
-# its verdict. A state herdr grows later reads as `unknown` and is reported
-# with the word herdr used, rather than being silently folded into `working` —
-# which is the reading that would let a stuck worker pass as healthy.
-_AGENT_STATES = frozenset({"working", "idle", "blocked", "done"})
-
-
-def verdict(answer):
-    """One `herdr agent get` answer read as a verdict and the detail behind
-    it: the sweep's reading of `herdr_get`."""
-    if not isinstance(answer, dict):
-        return "unknown", f"herdr answered {answer!r}"
-    error = answer.get("error")
-    if isinstance(error, dict):
-        code = error.get("code", "")
-        if code == "agent_not_found":
-            return "vanished", error.get("message", code)
-        return "unreachable", error.get("message", code) or "herdr errored"
-    result = answer.get("result")
-    if not isinstance(result, dict):
-        return "unknown", f"herdr answered {answer!r}"
-    nested = result.get("agent")
-    status = nested.get("agent_status") if isinstance(nested, dict) else None
-    if status is None:
-        status = result.get("agent_status")
-    if status in _AGENT_STATES:
-        return status, str(status)
-    return "unknown", f"herdr reports agent_status {status!r}"

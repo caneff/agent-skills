@@ -4,7 +4,7 @@ The contract's spec-parent rule, read when a spec anchors a bundle or a stopped 
 in progress (`drain/CONTRACT.md`).
 
 A **spec parent** is a bundle of its own (#1477). The frontier's `spec` bucket holds the parents
-`implement-dispatch --spec` accepts (`ready-for-agent`, not claimed, not blocked), so only they
+`implement-dispatch --spec <n> --branch-only` accepts (`ready-for-agent`, not claimed, not blocked), so only they
 anchor: a spec without the ready label, or one a session already runs, leaves its slices
 unbuilt, as a slice never is built as a lone ticket. `drain` hands it to the host session with
 no chooser, since the spec's slices are its bundle: it runs `implement-dispatch --spec <n>

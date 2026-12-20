@@ -14,8 +14,8 @@ tickets is `drain`'s, one bundle at a time. Parallel work exists only here.
 
 A spec run needs slices: sub-issues of the spec, filed by `/to-tickets`. A
 spec with none is not run. Slice it with `/to-tickets` first, or, when its
-slices exist unlinked, link them as sub-issues. `implement-dispatch --spec`
-refuses such a spec and prints the link command.
+slices exist unlinked, link them as sub-issues. `implement-dispatch --spec <n>
+--branch-only` refuses such a spec and prints the link command.
 
 ## The dispatcher
 
@@ -23,11 +23,6 @@ A run is started by a session or by `drain`, and it has its own `--slots`,
 5 when omitted. Nothing debits them: the box rule (§ The loop step 7) is the
 only bound across runs.
 
-- **Started with `implement-dispatch --spec <n> --slots <k>`** from a session.
-  That session is this run's controller, and the brief names it. This run
-  reports, parks and escalates to it the way any worker does
-  (`implement/SKILL.md` § Control), and a message these sections address to
-  Chris goes to that session, which rules or relays.
 - **Started by `drain`.** A controller named `drain` is no session
   (`drain` dispatches spec runs too, #1477):
   `implement/references/controller-variants.md` governs it, with the
@@ -44,9 +39,8 @@ only bound across runs.
   implement-dispatch --repo <primary checkout> --spec <n> --branch-only
   ```
 
-  It leaves `origin/spec-<n>` as `implement-dispatch --spec` would
-  (`references/finish.md` § The integration branch), starting no session, and
-  says which it did.
+  It leaves `origin/spec-<n>` (`references/finish.md` § The integration
+  branch), starting no session, and says which it did.
   A non-zero exit stops the run: report its reason.
 
 Toward its slices it is always a controller: what one rules on
@@ -86,7 +80,7 @@ the way it does, with the evidence it came from:
 
 **Where the controller runs.** A primary checkout's **default branch** — read
 from `refs/remotes/origin/HEAD`, never assumed to be `main` — or the linked
-worktree on this run's `spec-<n>` branch that `implement-dispatch --spec` makes.
+worktree on this run's `spec-<n>` branch.
 It need not be the target repo's checkout: the loop addresses the target with
 `--repo` on every tracker call. `python3 implement-spec/loop.py seat` refuses
 any other linked worktree and says why, because inside one `/implement`'s
@@ -96,15 +90,14 @@ branch too.
 
 **Open the run.**
 
-A brief ending `-- Resumed run:` (`implement-dispatch --spec <n> --resume`, which
-`drain` starts in a spec's kept workspace after a stop, #2131) means this
+A brief ending `-- Resumed run:` (which `drain` types into its host session
+after a stop, #2131) means this
 run's file exists: find it under `~/.cache/spec-run/` (`runfile.py show
 <run-id>`: its target repo is this checkout and its clumps are this spec's
 slices) and take the resume path, never `runfile.py start`.
 
 1. Take the seat (above), then `runfile.py start` the run with its slot
-   budget (5 when `--slots` is omitted), the controller's own herdr
-   agent name, and `--repo <primary checkout>`, required: the run's target,
+   budget (5 when `--slots` is omitted), the controller's own name, and `--repo <primary checkout>`, required: the run's target,
    which every printed `implement-dispatch` command carries and
    `counts.py --repo` is checked against (§ Run state).
    Resuming an existing run instead:
@@ -238,12 +231,10 @@ slices) and take the resume path, never `runfile.py start`.
    [`references/subagent-slice.md`](references/subagent-slice.md): it states
    this step's lines.
 
-9. **Wait on the wake, and sweep pane workers on an idle one** (a subagent
-   has no pane). The loop waits by being idle, never inside a tool call: a
-   controller in one hears no worker until it returns. A `job-run` wake
+9. **Wait on the wake.** The loop waits by being idle, never inside a tool
+   call: a controller in one hears no worker until it returns. A `job-run` wake
    carries the end of the job's output, so read no file for what it shows.
-   What it trusts while it waits, in rank order, and the bounded backstop it
-   runs when it wakes with nothing else to do:
+   What it trusts while it waits, in rank order:
    `references/liveness-rules.md` § Liveness. A clump that cannot go on
    parks, and a run that parks twice with no landing between stops:
    `references/rulings.md` § Parking and escalation.
@@ -299,22 +290,22 @@ the grammar and evidence:
 A run's state is **one JSON file per run** at `~/.cache/spec-run/<run-id>.json`,
 read and written by `runfile.py` — not the controller's context, and
 not a per-repo log. It holds the run id, the slot budget (default 5, set by
-`runfile.py start --slots <k>`), the controller's herdr agent name, the target
+`runfile.py start --slots <k>`), the controller's name, the target
 repo
 (`runfile.py start --repo <checkout>`, recorded as the absolute path of its
 primary checkout, so a linked worktree names the same target; a
 run file from before the field makes `loop.py dispatch` and `counts.py
 --repo` refuse, since a missing target must not read as no check), and
-per clump its ticket list, workspace, worker's herdr agent name, the
+per clump its ticket list, workspace, worker's agent id, the
 parallel job its worker has out (`references/liveness-rules.md` § Liveness) and
 squash sha once it
 lands. `runfile.py resume <run-id> --live
 <names> --controller <my agent name>` reads it back and splits the clumps into
-the live workers to **re-announce** the controller to, the vanished ones to
+the live workers to resume, the vanished ones to
 reconcile by hand, and the landings already banked — the live names read off
 the machine, never off the file.
 
-Workers are addressed by herdr agent name. The contract, the JSON shape and the
+Workers are addressed by agent id. The contract, the JSON shape and the
 resume procedure: [`references/run-file.md`](references/run-file.md).
 
 ## Liveness

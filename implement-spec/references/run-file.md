@@ -73,8 +73,7 @@ under `unreadable`, never skipped.
   made for its `Workspace: "share"` worktree, which `merge-cleanup` deletes on
   cleanup); `--workspace` is required.
   `resume` lists subagent clumps apart, to be resumed by `SendMessage` (or
-  `send_message` on `agy`) to the agent id, and `loop.py sweep` does not probe
-  herdr for them.
+  `send_message` on `agy`) to the agent id.
 - **A clump** is keyed by its **lowest ticket** — the same number its branch
   and its workspace are named for. Registering the same lowest again moves the
   workspace and the agent, keeps the landing sha and reopens a closed clump
@@ -108,8 +107,7 @@ under `unreadable`, never skipped.
   clump and `land` a closed one. Recording `main`'s tip as a landing instead is
   a sha with no PR behind it, and `counts.py` then refuses the run over
   the sidecar that PR never wrote. A closed clump holds no slot, gets no
-  re-announce, is no live workspace to `loop.py dispatch` or its liveness
-  sweep, and `counts.py` names it as skipped. A file written before this
+  re-announce, is no live workspace to `loop.py dispatch`, and `counts.py` names it as skipped. A file written before this
   field existed loads with it as `null`.
 
   A landing already recorded at `main`'s tip cannot be moved to closed by any
@@ -152,12 +150,8 @@ Each clump carries `pr_up`: the PR number its worker's "PR up" named, or
 <n> --pr <n>` writes it, when the controller reads that message, and `--clear`
 resets it to `null` when the controller hands findings back: the PR stays
 open through a fix round, and only the clear lets a worker that stops
-mid-fix read `stalled` again. The sweep
-reads it, and what it reads it for is
-`implement-spec/references/liveness-rules.md` § Liveness. A file
-written before this field existed loads with it as `null`, which reads a
-finished pane as `stalled`: the loud reading, and the controller's read of
-the pane settles it.
+mid-fix read as having no PR up. A file
+written before this field existed loads with it as `null`: no PR up on record.
 
 ## Dispositions and counts
 
@@ -208,7 +202,7 @@ directory named for the run, under the run file's own cache directory
 `<run-id>.candidates.json`: a run id may contain dots, so that name could be
 another run's run file. Nothing in `runfile.py` lists the directory.
 
-**Machine-readable.** Resume, the liveness sweep and the run's closing report
+**Machine-readable.** Resume and the run's closing report
 all read the same file, so none of them re-derives the run from prose.
 
 ## Addressing: the herdr agent name

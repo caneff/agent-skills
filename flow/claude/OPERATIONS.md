@@ -69,12 +69,13 @@ defines them.
   irreversible command.
 - Before every launch on this box, check `uptime` and `free -g`. Background
   runs share one 32-core, 39 GB WSL box with other agents; count every
-  working Claude session against a 28-session cap, sessions you did not
-  start included (idle and done do not count — the cap protects cores).
-  `implement-spec/agents.py`'s counter, behind `loop.py box`, is the
-  reference: herdr's working panes plus every
-  `claude` pid no pane resolves to; without herdr, `ps -eo comm= | grep -cx
-  claude` (`ps aux | grep -c '[c]laude'` over-counts more than 2×). Keep the
+  working Claude session against a 28-session cap (idle and done do not
+  count — the cap protects cores). `implement-spec/agents.py`'s counter,
+  behind `loop.py box` and `implement-dispatch`, counts the unsettled
+  subagent clumps in the run files; it cannot see a session no run file
+  names, so count those by hand (`ps -eo comm= | grep -cx claude`;
+  `ps aux | grep -c '[c]laude'` over-counts more than 2×) and pass the
+  total as `--processes`. Keep the
   sum of per-process `ulimit -v` caps under about 24 GB. A brief that asks an
   agent to run solves, builds or test gates states the worker count and a
   wall-clock ceiling. Why: three reviewers each defaulting to 8 workers is
@@ -127,9 +128,7 @@ integration, the host terminal, toast clicks): read `herdr-config.md`.
   `SendMessage` wakes an idle controller as its next turn about a second
   after the send. While the controller is inside a tool call the message is
   held, unseen, until that call returns, so it never sits in a long tool
-  call (an untimed `herdr agent wait`, a long sleep, a blocking
-  `TaskOutput`) while workers are out. To hear when a session goes idle,
-  send it `SendMessage` with `notify_when_idle: true`. Why: polling loops
+  call (a long sleep, a blocking `TaskOutput`) while workers are out. Why: polling loops
   and "are you done?" messages cost turns and interrupt the worker; measured
   on the socket fan-in prototype (#778).
 - **Waiting on an ad-hoc `agy` pane** (#3015): never poll or block on raw
@@ -255,12 +254,10 @@ two preconditions sit here as well so the teaching hook
   before deleting; `--yes` answers for an unattended run. It removes the
   workspace, deletes the branch local and remote (the tip stays under
   `refs/deleted/<branch>`; `git branch <branch> refs/deleted/<branch>`
-  restores it), closes the herdr workspace, and fast-forwards the primary
-  checkout. Its live-session guard stops an idle worker's herdr agent itself
-  and proceeds; a working or blocked agent, or a live session outside herdr,
-  still refuses. Why: nothing else cleans up after a merge, worktrees pile
-  up, and closing an idle worker's pane by hand was a chore Chris no longer
-  does.
+  restores it), and fast-forwards the primary checkout. Its live-worker
+  guard reads the run files: a clump with no "PR up" recorded, or a run file
+  it cannot read, refuses. Why: nothing else cleans up after a merge, and
+  worktrees pile up.
 - A controller that died mid-run never makes that call, so its worker's
   workspace is stranded. `merge-cleanup --reap --repo <primary checkout>`
   lists that one repo's `implement-*` workspaces with a disposition each and

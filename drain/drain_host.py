@@ -62,8 +62,7 @@ def ignore_workspaces(ctx):
 
 def prepare_spec(ctx, n):
     """The spec's integration branch, then its claim and its workspace `spec-<n>`, as
-    `implement-dispatch --spec` leaves them: the dispatcher starts a pane, which a hosted
-    spec run does not have. A refusal before the claim claims nothing."""
+    a spec run needs them: a hosted spec run has no dispatcher to make them. A refusal before the claim claims nothing."""
     out = subprocess.run(
         ["implement-dispatch", "--repo", ctx.root, "--spec", str(n), "--branch-only"],
         capture_output=True,

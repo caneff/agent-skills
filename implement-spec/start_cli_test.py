@@ -112,7 +112,7 @@ def test_start_stops_at_the_first_refusal_and_keeps_its_status(run):
     first = run.start("subagent", FAKE_REFUSES="20")
     assert first.returncode == 69, first.stdout + first.stderr
     # whichever pick came first, nothing after the refused one was started
-    started = [call[0] for call in run.calls()]
+    started = [next(a for a in call if a.isdigit()) for call in run.calls()]
     assert started[-1] == "20"
     assert run.clumps() == []
 
@@ -132,5 +132,3 @@ def test_clump_without_a_workspace_takes_the_agents_worktree(run, tmp_path):
     entry = runfile.load("run-s", run.cache)["clumps"][0]
     assert entry["kind"] == runfile.SUBAGENT
     assert Path(entry["workspace"]).resolve() == tree.resolve()
-
-

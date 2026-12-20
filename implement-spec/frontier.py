@@ -59,7 +59,7 @@ NON_DISPATCHABLE_LABELS = frozenset({"needs-info"})
 
 # A spec parent is neither of those things. `implement-dispatch` refuses it
 # in plain mode while naming the route that does take it — a spec run,
-# `--spec <n> --slots <k>` — so it is dispatchable work in a different mode.
+# `/implement-spec <n> --slots <k>` — so it is dispatchable work in a different mode.
 # Dropping it hides real work from the only reader that surfaces it, and
 # calling it `unresolved` says a human must determine its blocking state
 # when what it needs is a different verb. Both would be a lie about what the
@@ -93,7 +93,7 @@ def _native(issue):
 def _handoff(number):
     """The one verb a spec run is dispatched by, for a spec parent's own
     entry and for each of its slices'."""
-    return f"`implement-dispatch --spec {number} --slots <k>`"
+    return f"`/implement-spec {number} --slots <k>`"
 
 
 def _stranded_reason(parent, repo):

@@ -74,13 +74,6 @@ def test_closure_reads_a_fast_forwarded_workspace():
     assert "as `<repo-root>`" in loop
 
 
-def test_stalled_pane_without_question_has_a_next_action():
-    live = text("references/liveness-rules.md")
-    assert "send it one `continue` message" in live
-    assert "reads `stalled` again with no new commit on its branch" in live
-    assert "that message parks" in live
-
-
 def test_integration_steps_run_in_the_spec_worktree():
     branch = section(text("references/finish.md"), "## The integration branch")
     assert "git -C <that worktree>" in branch

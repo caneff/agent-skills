@@ -32,7 +32,7 @@ fn a_dispatch_without_subagent_is_refused_and_claims_nothing() {
     f.reset_home(true);
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
     seed_run_file(&f, None, "run-1");
-    // `--branch-only` stands in for nothing here: only the bare form names no mode of its own.
+    // Spelled out by hand: `Fixture::dispatch` adds `--subagent` to a bare call.
     let out = std::process::Command::new(support::bin_path())
         .args(["--repo", repo.to_str().unwrap(), "--run", "run-1", "395"])
         .env("HOME", f.home())

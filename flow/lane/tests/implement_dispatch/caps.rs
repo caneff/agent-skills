@@ -36,7 +36,7 @@ fn a_plain_dispatch_at_the_session_cap_is_refused() {
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
     set_workers(&f, "other", 28);
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
-    assert!(refused(&out, &f.calls(), &repo, "395", "28 implement sessions are live, at the cap of 28; dispatch again when one lands"), "{}", out_text(&out));
+    assert!(refused(&out, &f.calls(), &repo, "395", "28 workers are live, at the cap of 28; dispatch again when one lands"), "{}", out_text(&out));
     assert_eq!(out.status.code(), Some(69), "{}", out_text(&out));
 }
 
@@ -49,7 +49,7 @@ fn a_slice_dispatch_at_the_session_cap_is_refused() {
     set_workers(&f, "other", 28);
     let scenario = with(&default_scenario(), &[("GH_PARENT_395", "500")]);
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &scenario);
-    assert!(refused(&out, &f.calls(), &repo, "395", "28 implement sessions are live, at the cap of 28"), "{}", out_text(&out));
+    assert!(refused(&out, &f.calls(), &repo, "395", "28 workers are live, at the cap of 28"), "{}", out_text(&out));
     assert_eq!(out.status.code(), Some(69), "{}", out_text(&out));
 }
 
@@ -161,7 +161,7 @@ fn await_slot_for_a_spec_run_ignores_the_worker_cap_and_gives_up_at_the_session_
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "--await-slot", "--spec", "395"], &scenario);
     assert_eq!(out.status.code(), Some(69), "{}", out_text(&out));
     assert!(out_text(&out).contains("still no room after"), "{}", out_text(&out));
-    assert!(out_text(&out).contains("28 implement sessions are live"), "{}", out_text(&out));
+    assert!(out_text(&out).contains("28 workers are live"), "{}", out_text(&out));
 }
 
 #[test]
@@ -233,4 +233,9 @@ fn a_clump_that_is_no_subagent_does_not_count() {
     std::fs::write(dir.join("old.json"), body).unwrap();
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
     assert!(out.status.success(), "{}", out_text(&out));
+    // The control: the same two clumps as subagents are at the cap, so the
+    // pass above is the kind check and not a fixture that never reaches it.
+    write_run_file(&f, "old", &repo, &[(801, false), (802, false)]);
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "396"], &default_scenario());
+    assert!(!out.status.success() && out_text(&out).contains("2 sudokupad-scripts workers are live, at the cap of 2"), "{}", out_text(&out));
 }

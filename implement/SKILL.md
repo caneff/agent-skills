@@ -126,12 +126,11 @@ The controller is whoever spawned you: the brief's `--controller` is
 `/implement <n>` for a plain ticket or a clump) or `drain` (an unattended
 drain's host session). What it rules on and what it escalates is its entry in
 `~/.agents/skills/GLOSSARY.md`. Neither takes a message: no name to resolve
-and no `SendMessage` to send. To ask, end your turn with the question as your
-final message; the controller resumes you with the answer. An ordinary call
-you make yourself, under an assumption you state, and list under Decisions
-made. `references/controller-variants.md` § Controller variants, which says what
-each does with questions, job records and "PR up"; read it before you send or
-launch anything.
+and no `SendMessage` to send. An ordinary call you make yourself, under an
+assumption you state, and list under Decisions made. Read
+`references/controller-variants.md` § Controller variants before you ask,
+declare a job or report: it says what each controller does with a question,
+a job record and "PR up".
 
 **After a compaction or `claude --resume`**, the conversation no longer says
 which workers are yours: run `python3 ~/.agents/skills/implement-spec/runfile.py

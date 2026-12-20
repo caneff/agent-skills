@@ -22,7 +22,7 @@ def test_a_slice_entry_names_its_parent_and_the_handoff():
     got = read([issue(491, body=NO_BLOCKERS)], parents={491: spec_parent(483)})
     why = got["slice"][0]["why"]
     assert "#483" in why, why
-    assert "implement-dispatch --spec 483 --slots" in why, why
+    assert "/implement-spec 483 --slots" in why, why
     assert got["slice"][0]["spec"] == 483, got["slice"][0]  # the field drain reads
 
 
@@ -94,7 +94,7 @@ def test_the_rendered_report_names_the_slice_handoff():
         )
     ).splitlines()[0]
     assert line.startswith("slice       491 Slice one  ("), line
-    assert "--spec 483" in line, line
+    assert "/implement-spec 483" in line, line
 
 
 def test_the_parent_is_read_for_the_ticket_not_a_spec_parent():
@@ -121,7 +121,7 @@ def test_a_slice_of_a_spec_in_another_repo_is_stranded_and_names_the_repo():
     assert numbers(got["slice"]) == [], got
     why = got["stranded"][0]["why"]
     assert "caneff/sudokupad-art#259" in why, why
-    assert "implement-dispatch --spec" not in why, why
+    assert "/implement-spec" not in why, why
 
 
 def test_a_slice_of_a_closed_spec_is_stranded():
@@ -138,7 +138,7 @@ def test_a_parent_whose_repo_was_not_read_is_not_handed_off():
     del unread["repository_url"]
     got = read([issue(491, body=NO_BLOCKERS)], parents={491: unread})
     assert numbers(got["stranded"]) == [491], got
-    assert "implement-dispatch --spec" not in got["stranded"][0]["why"]
+    assert "/implement-spec" not in got["stranded"][0]["why"]
 
 
 def test_a_parent_whose_state_was_not_read_is_not_handed_off():

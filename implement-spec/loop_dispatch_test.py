@@ -191,6 +191,7 @@ def test_the_cli_dispatch_measures_before_it_says_a_declared_job_holds_the_slot(
     cand, live = dispatch_files(tmp, {"state": "running", "cores": 8})
     runs = Path(tmp, "runs")
     runs.mkdir()
+    run_id = fixture_run(str(runs), live)
     (runs / "broken.json").write_text('{"run_id": "broken"}')
     got = loop_py(
         "dispatch",
@@ -202,6 +203,8 @@ def test_the_cli_dispatch_measures_before_it_says_a_declared_job_holds_the_slot(
         "1",
         "--committed-gb",
         "4",
+        "--run",
+        run_id,
         env={"SPEC_RUN_CACHE_DIR": str(runs)},
     )
     assert got.returncode == 1, got

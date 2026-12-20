@@ -13,8 +13,8 @@ unblocked   901 The closure resolver
 blocked     903 The dispatch loop  (blocked by #901)
 upstream    905 Board  (blocked by #12 landed on spec-9, not on this ticket's own spec branch: that spec's PR frees it)
 unresolved  907 Liveness  (`Blocked by` names #912, whose state could not be read)
-spec        885 Spec: the lane rebuilt  (a spec parent: dispatch with `implement-dispatch --spec 885 --slots <k>`)
-slice       891 Slice one  (a slice of spec #885: hand off with `implement-dispatch --spec 885 --slots <k>`, never as its own ticket)
+spec        885 Spec: the lane rebuilt  (a spec parent: dispatch with `/implement-spec 885 --slots <k>`)
+slice       891 Slice one  (a slice of spec #885: hand off with `/implement-spec 885 --slots <k>`, never as its own ticket)
 stranded    895 Slice two  (a slice of spec #880, which is closed or its state unread: reopen the spec or remove the slice's `## Parent` line and sub-issue link)
 ```
 
@@ -59,7 +59,7 @@ A `spec`-labelled parent is **neither** of the above, which is why it has a
 bucket of its own (#910).
 
 It is not a drop: `implement-dispatch` refuses it in plain mode *while
-naming the route that takes it* — `implement-dispatch --spec <n> --slots
+naming the route that takes it* — `/implement-spec <n> --slots
 <k>`, the spec run #897 landed. It is dispatchable work, and dropping it
 hides real work from the only reader that surfaces it.
 

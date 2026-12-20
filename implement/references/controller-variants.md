@@ -1,8 +1,8 @@
 ## Controller variants
 
 The two controllers a brief names, `drain` and `subagent`; neither takes a
-message. They state `implement/SKILL.md` § Control's send rules; the rest of
-that file applies.
+message. This file is where a question, a job record and "PR up" go; the rest
+of `implement/SKILL.md` applies.
 
 **A controller named `drain` is no session** (`drain` names it in
 every brief it dispatches). Send nothing: no question, no
@@ -33,7 +33,7 @@ runs the seam, `slice.md` § A slice) carries neither.
 of a spec run's controller for a slice, or of the session that typed
 `/implement <n>` for a plain ticket or a clump, and your workspace is the
 worktree you started in, on the branch the brief's first step switches
-to). Send nothing: no `SendMessage`, no job notice. To ask, end your turn with the question as your
+to). Resolve nothing and send nothing: no `SendMessage`, no job notice. To ask, end your turn with the question as your
 final message; the controller resumes you with the answer. When the work is
 done your final message is the "PR up" block (`pr.md` § The PR). On `agy`
 (`invoke_subagent` with `TypeName: "self"`, `Workspace: "share"`,
