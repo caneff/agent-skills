@@ -13,6 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, str(Path(__file__).parent / "harness"))
 import agy_half
+import auditlib
 import findings_log
 import ignore_match
 import pagelib
@@ -289,6 +290,9 @@ def collect(
         for n in AUDIT_NAMES
         if (lang := collected_not_applicable(collection, n))
     }
+    gap_note = {
+        n: gap for n in AUDIT_NAMES if (gap := auditlib.read_gap(Path(collection, n)))
+    }
     report_link = report_links(collection)
     mut = scan_mutation(collection)
     if agy is not None and (agy or plan.agy_reused or plan.agy_to_run):
@@ -377,6 +381,7 @@ def collect(
             synthesis=synthesis or no_synthesis,
             agy_ran=[n for n in AUDIT_NAMES if collected_on_agy(collection, n)],
             diagram_note=diagram_note,
+            gap_note=gap_note,
             mutation_modules=mut.modules,
             mutation_survivors_sum=mut.survivors_sum,
             mutation_inconclusive=mut.inconclusive,

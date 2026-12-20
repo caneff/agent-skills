@@ -10,6 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, str(Path(__file__).parent / "harness"))
 import agy_half
+import auditlib
 import findings_log
 import ignore_match
 import pagelib
@@ -152,6 +153,28 @@ def collect_from_manifest(manifests_dir, name, collection_dir, dest_name):
     report = read_manifest(manifests_dir, name)["report_path"]
     replace_dir(str(Path(report).parent), str(Path(collection_dir, dest_name)))
     return None
+
+
+def stamp_gap(manifests_dir, name):
+    """Copy the gap stated beside `name`'s report into its manifest as `gap`,
+    and into the report when the audit left it out, so a part that did not run
+    is not read as one that came back clean."""
+    data = read_manifest(manifests_dir, name)
+    report = Path(data["report_path"])
+    gap = auditlib.read_gap(report.parent)
+    if gap:
+        text = report.read_text(encoding="utf-8", errors="replace")
+        if html.escape(gap) not in text:
+            note = f'<div class="vt-callout warn">{html.escape(gap)}</div>\n'
+            head, body_end, tail = text.rpartition("</body>")
+            report.write_text(
+                head + note + body_end + tail if body_end else text + note,
+                encoding="utf-8",
+            )
+        data["gap"] = gap
+        Path(manifest_path_for(manifests_dir, name)).write_text(
+            json.dumps(data), encoding="utf-8"
+        )
 
 
 def diagram_check_note(report_path):
@@ -336,6 +359,7 @@ def run_one(
     if reason:
         report_failure(label, reason, log_path)
         return reason
+    stamp_gap(manifests_dir, name)
     print(f"[{label}] done")
     return None
 

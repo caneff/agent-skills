@@ -69,6 +69,14 @@ class KnipFailed(RuntimeError):
 _KNIP_KINDS = (("exports", "export"), ("types", "type"))
 
 
+class NoPackageJson(KnipFailed):
+    """The one failure that is a stated gap, not a failed audit: there is no
+    project for knip to read (#2987)."""
+
+
+NO_PACKAGE_JSON_GAP = "JS pass not run: no package.json"
+
+
 def parse_knip(text):
     """Parse knip's `--reporter json` output into findings rows.
 
@@ -131,10 +139,7 @@ def _package_root(scope):
         if (d / "package.json").is_file():
             return d
         if d == stop or d.parent == d:
-            raise KnipFailed(
-                f"knip needs a package.json at or above {scope} (up to {stop}) and there is none; "
-                "this audit's JavaScript pass cannot run on this repo"
-            )
+            raise NoPackageJson(NO_PACKAGE_JSON_GAP)
         d = d.parent
 
 
@@ -144,12 +149,15 @@ def run_knip(root, knip_bin=None):
     knip runs from the nearest `package.json` at or above `root` (it refuses a
     directory with none); rows outside `root` are dropped and the rest are
     made `root`-relative. knip exits 1 when it has findings, so 0 and 1 both
-    carry a report; any other exit, a tool that cannot start, or no
-    `package.json` raises `KnipFailed`. Nothing is downloaded: the tool is
+    carry a report; any other exit, a tool that cannot start, or a `root` that
+    does not exist raises `KnipFailed`, and no `package.json` raises its
+    subclass `NoPackageJson`. Nothing is downloaded: the tool is
     the one package-lock.json pins.
     """
     knip_bin = knip_bin or auditlib.node_tool("knip", "KNIP_BIN")
     scope = Path(root).resolve()
+    if not scope.exists():
+        raise KnipFailed(f"no such scope: {root}")
     project = _package_root(scope)
     done = auditlib.run_tool(knip_bin, ["--reporter", "json"], project, KnipFailed)
     if done.returncode not in (0, 1):
@@ -163,9 +171,22 @@ def run_knip(root, knip_bin=None):
 
 
 def main(argv):
-    if argv[1:2] == ["--knip"] and len(argv) == 3:
+    if argv[1:2] == ["--knip"]:
+        if len(argv) != 5 or argv[3] != "--report-dir":
+            print(
+                "usage: audit.py --knip <scope> --report-dir <report-dir>",
+                file=sys.stderr,
+            )
+            sys.exit(2)
+        if not Path(argv[4]).is_dir():
+            print(f"dead-code: no such report folder: {argv[4]}", file=sys.stderr)
+            sys.exit(2)
         try:
             rows = run_knip(argv[2])
+        except NoPackageJson as exc:
+            Path(argv[4], auditlib.GAP_FILE).write_text(str(exc), encoding="utf-8")
+            print(f"dead-code: {exc}", file=sys.stderr)
+            sys.exit(3)
         except KnipFailed as exc:
             print(f"dead-code: {exc}", file=sys.stderr)
             sys.exit(2)
