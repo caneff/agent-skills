@@ -474,3 +474,12 @@ Recommendation:
 - **No ticket:** 12a (the ratchet owns it; optional comment on #3077), 12d, 9c, 9d, 14's runner column.
 - **Comment on #3003:** 15c split and the `write` mode's fate.
 - **Chris's call:** 12b, whether `gh` count reads share the ticket-view cap (hover latency against memory). Default: fix the comment only.
+
+## Ruled 2026-12-20 by Chris, after agy's re-review
+
+agy's re-review: `docs/research/2026-12-20-agy-thermo-rereview.md` (A 10/10 agree; B 10 agree, 6 disagree; all six disagreements accepted after spot checks against `b97f11c0`). Approved in one pass:
+
+- Tickets: (1) F2 repo-scoped drain run IDs with a repo-checked legacy read fallback, the repo check in `subagent_clump`, and one bundle anchor in `drain_dispatch.py`; (2) F3 `$'...'` in `footgun_tokenize.py` and `QUOTE_VIEW_AWK`, the word-span fix, double-quoted backticks into `nested`, delete `check_force_push` and update the pinned `$SCAN` count, absorbing #3091 R5; (3) F7 `classify_checks`; (4) agy hardening, F4 quota-before-timeout including `agy_audit.py`'s exact-string check, plus F6 with the 6b list check; (5) lane hardening (Rust); (6) `job-run` hardening (Bash) with `witness-cap.sh`'s `unattributed` field and `started_at` inside `$root/covering`; (7) all-audits `write_json` and `returncode`; (8) quick fixes (F13 cache and window guard, F14, F15 unknown mode plus all 10 dead modes trimmed, `closing_ticket.py` path guard, `run_store` single parse keeping `checked_run_id`); (9) F1 narrowed, blocked by #3083; (10) F11, union of native and body blockers, with a cross-repo `owner/repo#N` in the body read as unresolved in both languages.
+- F12's `GH_SLOTS` comment moves into the ratchet's `board_sources.py` split, filed after #3077; no hand-filed split.
+- Comments: #3091 (R5 moved; blocked by ticket 2), #3074 (F10 cleanup list), #3003 (two `agy_wait.py` defects), #3087 (`--remove`).
+- Skipped: `exec_agy` unification, `bypass_reason` deletion, F7 tracker arguments, `collect` split, F12 split by hand, `GH_SLOTS` sharing, single progress scan, runner-tag column, `main()` split, F1 shared fixture table. Deferred: F10, F13 full rewrite.
