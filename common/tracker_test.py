@@ -529,7 +529,9 @@ def test_gh_adapter_raises_on_a_workflow_entry_with_no_path():
         tracker.GhTracker("o/r", run=run).workflow_texts()
 
 
-@pytest.mark.parametrize("adapter", ["tracker.py", "tracker_memory.py"])
+@pytest.mark.parametrize(
+    "adapter", ["tracker.py", "tracker_memory.py", "tracker_prs.py"]
+)
 def test_an_adapter_takes_only_public_names_from_tracker_core(adapter):
     """What crosses from `tracker_core` is its interface; a private name there is not one."""
     tree = ast.parse((Path(__file__).parent / adapter).read_text(encoding="utf-8"))
