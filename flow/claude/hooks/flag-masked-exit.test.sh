@@ -58,6 +58,9 @@ expect_lacks "a trailing command alone is not a pipe flag" "$got" "set -o pipefa
 expect_has "trailing command on the next line" "$(denial "$hook" s3 "bash tests/all.sh
 uptime")" "${trail[@]}"
 expect_has "job-run then ; echo" "$(denial "$hook" s3 "job-run --name x -- bash tests/all.sh; echo done")" "${trail[@]}"
+expect_none "job-run --help piped to grep is a read, not a gate" "$(rawout "$hook" s3 "job-run --help | grep -- --stop")"
+expect_none "job-run --stop then ; echo is a read, not a gate" "$(rawout "$hook" s3 "job-run --stop board; echo done")"
+expect_has "job-run --status exits with the job's code, so a pipe masks it" "$(denial "$hook" s3 "job-run --status seam | head -3")" "${pipe[@]}"
 
 # Shapes the first cut missed (review round 1): grouping, `|&`, chains, wrappers.
 expect_has "subshell around the gate, piped" "$(denial "$hook" g1 "(cd repo && bash tests/all.sh) 2>&1 | tail -20")" "${pipe[@]}"
