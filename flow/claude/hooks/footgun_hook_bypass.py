@@ -38,17 +38,17 @@ COMMIT_LONG_VALUE = {
 NO_VERIFY_VERBS = {"commit", "push", "merge", "pull", "rebase", "am"}
 # The verbs that run a hook a `core.hooksPath` override would skip, each with the
 # subcommands that do (empty: every form). git-guard-hook-bypass.test.sh checks
-# this list against git itself, by running every verb under logging hooks
-# (#2952): githooks(5) does not name most of them. `send-email` and `p4` need a
-# server, so githooks(5) is their only source.
-# `subtree` takes options ahead of its subcommand, so it is read on every form.
+# this list against git by running its verbs under logging hooks (#2952):
+# githooks(5) does not name most of them. `send-email` and `p4` need a server,
+# so githooks(5) is their only source. `subtree` takes options ahead of its
+# subcommand, and `for-each-repo` runs any verb, so both are read on every form.
 # `reference-transaction` and `post-index-change` are left out: nearly every
 # command fires them.
 HOOK_VERBS = dict.fromkeys(
     NO_VERIFY_VERBS
     | {"cherry-pick", "revert", "checkout", "switch", "restore", "bisect"}
     | {"clone", "submodule", "gc", "send-email", "p4"}
-    | {"receive-pack", "stash", "subtree"},
+    | {"receive-pack", "stash", "subtree", "for-each-repo"},
     (),
 ) | {"worktree": ("add",), "maintenance": ("run",), "hook": ("run",)}
 HOOKS_KEY = "core.hookspath"  # git config keys are case-insensitive

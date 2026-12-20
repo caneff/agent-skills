@@ -80,37 +80,36 @@ run "bypass: -c core.hooksPath on worktree list allowed" 0 "git -c core.hooksPat
 
 # Class check (#2952): HOOK_VERBS against git itself. Every verb is run against
 # a hooks directory whose hooks log; a `core.hooksPath` override must be refused
-# for exactly the verbs that ran one. reference-transaction and post-index-change
-# are not counted (nearly every command runs them). Auto maintenance is due only
-# in the gc and maintenance probes: elsewhere pre-auto-gc depends on the repo's
-# state, not on the verb.
-cls="$tmp/class"
+# for exactly the verbs that ran one (HOOK_VERBS says which hooks don't count).
+# Auto maintenance is due only in the gc and maintenance probes: elsewhere
+# pre-auto-gc depends on the repo's state, not on the verb.
+verbs="$tmp/verb-check"
 (
-  export GIT_CONFIG_GLOBAL="$cls/gitconfig" GIT_EDITOR=true GIT_SEQUENCE_EDITOR=true GIT_PAGER=cat
-  mkdir -p "$cls/hooks" "$cls/base"
-  printf '[user]\n\tname = test\n\temail = test@example.invalid\n[core]\n\thooksPath = %s\n[protocol "file"]\n\tallow = always\n' "$cls/hooks" > "$GIT_CONFIG_GLOBAL"
-  # The hook names of githooks(5) but the two above and fsmonitor-watchman,
-  # which core.fsmonitor names and core.hooksPath does not.
+  export GIT_CONFIG_GLOBAL="$verbs/gitconfig" GIT_EDITOR=true GIT_SEQUENCE_EDITOR=true GIT_PAGER=cat
+  mkdir -p "$verbs/hooks" "$verbs/base"
+  printf '[user]\n\tname = test\n\temail = test@example.invalid\n[core]\n\thooksPath = %s\n[protocol "file"]\n\tallow = always\n' "$verbs/hooks" > "$GIT_CONFIG_GLOBAL"
+  # The hook names of githooks(5) but reference-transaction, post-index-change
+  # and fsmonitor-watchman (core.fsmonitor names that one, not core.hooksPath).
   for h in applypatch-msg pre-applypatch post-applypatch pre-commit pre-merge-commit prepare-commit-msg \
       commit-msg post-commit pre-rebase post-checkout post-merge pre-push pre-receive update proc-receive \
       post-receive post-update push-to-checkout pre-auto-gc post-rewrite sendemail-validate \
       p4-changelist p4-prepare-changelist p4-post-changelist p4-pre-submit; do
-    printf '#!/bin/sh\necho %s >> "%s/log"\n' "$h" "$cls" > "$cls/hooks/$h"
-    chmod +x "$cls/hooks/$h"
+    printf '#!/bin/sh\necho %s >> "%s/log"\n' "$h" "$verbs" > "$verbs/hooks/$h"
+    chmod +x "$verbs/hooks/$h"
   done
 
   set -e
-  cd "$cls/base"
+  cd "$verbs/base"
   git init -q -b main sub
   echo s > sub/s; git -C sub add s; git -C sub commit -qm s
   git init -q --bare -b main bare.git
   # The remote's hooks are its own: an override on the client never reaches them.
-  git -C bare.git config core.hooksPath "$cls/none"
+  git -C bare.git config core.hooksPath "$verbs/none"
   git init -q -b main r
   cd r
   echo a > f; git add f; git commit -qm one
   git branch topic
-  git submodule --quiet add "$cls/base/sub" sm; git commit -qm sm
+  git submodule --quiet add "$verbs/base/sub" sm; git commit -qm sm
   echo b > g; git add g; git commit -qm two
   git checkout -q topic 2> /dev/null; echo t > t; git add t; git commit -qm topic; git checkout -q main
   git remote add origin ../bare.git
@@ -121,20 +120,20 @@ cls="$tmp/class"
   set +e
 
   # probe <setup> <git args...>: the args run in a fresh copy of the fixture,
-  # after <setup>, with $cls/in (when <setup> wrote it) as stdin. One line of
-  # $cls/probes: exit status, hooks that ran, the args.
+  # after <setup>, with $verbs/in (when <setup> wrote it) as stdin. One line of
+  # $verbs/probes: exit status, hooks that ran, the args.
   probe() {
     local setup=$1 rc; shift
-    rm -rf "$cls/w" "$cls/in"; cp -r "$cls/base" "$cls/w"; cd "$cls/w/r" || exit 1
+    rm -rf "$verbs/w" "$verbs/in"; cp -r "$verbs/base" "$verbs/w"; cd "$verbs/w/r" || exit 1
     git update-index -q --refresh # the copy's files are new to the index
-    if ! eval "$setup" > "$cls/out" 2>&1; then rc=setup; else
-      rm -f "$cls/log"; [ -f "$cls/in" ] || : > "$cls/in"
-      timeout 30 git "$@" < "$cls/in" > "$cls/out" 2>&1; rc=$?
+    if ! eval "$setup" > "$verbs/out" 2>&1; then rc=setup; else
+      rm -f "$verbs/log"; [ -f "$verbs/in" ] || : > "$verbs/in"
+      timeout 30 git "$@" < "$verbs/in" > "$verbs/out" 2>&1; rc=$?
     fi
-    [ "$rc" = 0 ] || { echo "probe 'git $*' said:"; tail -n 3 "$cls/out"; }
-    printf '%s\t%s' "$rc" "$(sort -u "$cls/log" 2>/dev/null | tr '\n' ' ')" >> "$cls/probes"
-    printf '\t%s' "$@" >> "$cls/probes"; echo >> "$cls/probes"
-    cd "$cls" || exit 1
+    [ "$rc" = 0 ] || { echo "probe 'git $*' said:"; tail -n 3 "$verbs/out"; }
+    printf '%s\t%s' "$rc" "$(sort -u "$verbs/log" 2>/dev/null | tr '\n' ' ')" >> "$verbs/probes"
+    printf '\t%s' "$@" >> "$verbs/probes"; echo >> "$verbs/probes"
+    cd "$verbs" || exit 1
   }
   dirty='echo x >> f; echo u > u'
   gc_due='git repack -q && git commit -q --allow-empty -m p && echo p > p && git add p && git commit -qm p && git repack -q && git config gc.autoPackLimit 1 && git config gc.autoDetach false'
@@ -144,7 +143,7 @@ cls="$tmp/class"
   probe '' send-pack ../bare.git topic:t3
   # A push as its client would send it: one new ref at a commit already there.
   probe 'git clone -q --bare . ../recv.git && l="0000000000000000000000000000000000000000 $(git rev-parse HEAD) refs/heads/rp"
-    { printf "%04x%s\0 report-status" $((${#l} + 19)) "$l"; printf 0000; git pack-objects -q --stdout < /dev/null; } > "$cls/in"' \
+    { printf "%04x%s\0 report-status" $((${#l} + 19)) "$l"; printf 0000; git pack-objects -q --stdout < /dev/null; } > "$verbs/in"' \
     receive-pack ../recv.git
   probe '' merge -q topic -m m
   probe '' pull -q --no-rebase --no-edit origin main
@@ -179,10 +178,10 @@ cls="$tmp/class"
   probe "$dirty; git stash -q" stash branch sb
   probe "$dirty; git stash -q" stash drop
   probe "$dirty; git stash -q" stash list
-  probe '' subtree add -q --prefix=st -m s "$cls/base/sub" main
-  probe 'git subtree add -q --prefix=st -m s "$cls/base/sub" main && git -C ../sub commit -q --allow-empty -m q' \
+  probe '' subtree add -q --prefix=st -m s "$verbs/base/sub" main
+  probe 'git subtree add -q --prefix=st -m s "$verbs/base/sub" main && git -C ../sub commit -q --allow-empty -m q' \
     subtree pull -q --prefix=st -m p ../sub main
-  probe 'git subtree add -q --prefix=st -m s "$cls/base/sub" main' subtree split -q --prefix=st
+  probe 'git subtree add -q --prefix=st -m s "$verbs/base/sub" main' subtree split -q --prefix=st
   probe "$dirty" add .
   probe "$dirty" stage f
   probe '' apply --index ../0001-topic.patch
@@ -194,6 +193,7 @@ cls="$tmp/class"
   probe '' config core.abbrev 12
   probe '' fast-import --quiet
   probe '' fetch -q origin
+  probe 'git config --add probe.repo "$PWD"' for-each-repo --config=probe.repo commit -q --allow-empty -m x
   probe '' fetch-pack -q ../bare.git refs/heads/main
   probe '' filter-branch -f --msg-filter cat HEAD~1..HEAD
   probe '' hash-object -w f
@@ -206,7 +206,7 @@ cls="$tmp/class"
   probe '' merge-recursive HEAD~2 -- HEAD topic
   probe '' merge-resolve HEAD~2 -- HEAD topic
   probe '' merge-subtree HEAD~2 -- HEAD topic
-  probe 'printf "object %s\ntype commit\ntag t\ntagger t <t@example.invalid> 0 +0000\n\nm\n" "$(git rev-parse HEAD)" > "$cls/in"' mktag
+  probe 'printf "object %s\ntype commit\ntag t\ntagger t <t@example.invalid> 0 +0000\n\nm\n" "$(git rev-parse HEAD)" > "$verbs/in"' mktag
   probe '' mktree
   probe '' mv g h
   probe '' notes add -m n
@@ -226,30 +226,13 @@ cls="$tmp/class"
   probe '' sparse-checkout set nothing
   probe '' symbolic-ref HEAD refs/heads/topic
   probe '' tag -a -m t v1
-  probe 'git pack-objects -q --all --stdout < /dev/null > "$cls/in"' unpack-objects -q
+  probe 'git pack-objects -q --all --stdout < /dev/null > "$verbs/in"' unpack-objects -q
   probe '' update-index --refresh
   probe '' update-ref refs/heads/zz HEAD
   probe '' write-tree
-) || { echo "FAIL: class: the fixture did not build"; fails=1; }
+) || { echo "FAIL: class: the probes did not run to the end"; fails=1; }
 
-# Not probed. CLS_UNPROBED: the guard lists them on githooks(5)'s word, and they
-# need a mail or Perforce server. CLS_NO_HOOK: reads, transport helpers,
-# daemons, GUIs, editors and bridges to other version control.
-CLS_UNPROBED="send-email p4" \
-CLS_NO_HOOK="annotate archive blame bugreport cat-file check-attr check-ignore check-mailmap check-ref-format
-  checkout--worker cherry column commit-graph count-objects credential credential-cache credential-cache--daemon
-  credential-store daemon describe diagnose diff diff-files diff-index diff-tree difftool difftool--helper
-  fast-export fmt-merge-msg for-each-ref for-each-repo format-patch fsck fsck-objects fsmonitor--daemon
-  get-tar-commit-id grep help http-backend http-fetch http-push imap-send instaweb interpret-trailers log
-  ls-files ls-remote ls-tree mailinfo mailsplit merge-base merge-file merge-tree mergetool merge-recursive-ours
-  merge-recursive-theirs merge-one-file multi-pack-index name-rev pack-objects pack-redundant patch-id pickaxe prune-packed
-  range-diff remote-ext remote-fd remote-ftp remote-ftps remote-http remote-https request-pull rev-list
-  rev-parse sh-i18n--envsubst shell shortlog show show-branch show-index show-ref status stripspace
-  submodule--helper unpack-file update-server-info upload-archive upload-archive--writer upload-pack var
-  verify-commit verify-pack verify-tag version web--browse whatchanged citool gui gitk svn cvsserver
-  cvsimport cvsexportcommit archimport" \
-python3 - "$here" "$cls/probes" "$(git --list-cmds=builtins,main)" <<'PY' || fails=1
-import os
+python3 - "$here" "$verbs/probes" "$(git --list-cmds=builtins,main)" <<'PY' || fails=1
 import shlex
 import sys
 
@@ -257,13 +240,35 @@ here, probes, listed = sys.argv[1:]
 sys.path.insert(0, here)
 from footgun_hook_bypass import HOOK_VERBS, hook_bypass
 
-unprobed = set(os.environ["CLS_UNPROBED"].split())
-no_hook = set(os.environ["CLS_NO_HOOK"].split())
+# The guard lists these on githooks(5)'s word: they need a mail or Perforce
+# server.
+unprobed = {"send-email", "p4"}
+# Reads, transport helpers, daemons and editors: nothing a hook guards.
+no_hook = set("""
+annotate archive blame bugreport cat-file check-attr check-ignore check-mailmap
+check-ref-format checkout--worker cherry column commit-graph count-objects
+credential credential-cache credential-cache--daemon credential-store daemon
+describe diagnose diff diff-files diff-index diff-tree difftool difftool--helper
+fast-export fmt-merge-msg for-each-ref format-patch fsck fsck-objects
+fsmonitor--daemon get-tar-commit-id grep help http-backend http-fetch http-push
+imap-send instaweb interpret-trailers log ls-files ls-remote ls-tree mailinfo
+mailsplit merge-base merge-file merge-tree mergetool merge-recursive-ours
+merge-recursive-theirs merge-one-file multi-pack-index name-rev pack-objects
+pack-redundant patch-id pickaxe prune-packed range-diff remote-ext remote-fd
+remote-ftp remote-ftps remote-http remote-https request-pull rev-list rev-parse
+sh-i18n--envsubst shell shortlog show show-branch show-index show-ref status
+stripspace submodule--helper unpack-file update-server-info upload-archive
+upload-archive--writer upload-pack var verify-commit verify-pack verify-tag
+version web--browse whatchanged
+""".split())
+# GUIs and bridges to other version control, which may run hooks: not installed
+# where this was written, so never measured.
+unmeasured = set("citool gui gitk svn cvsserver cvsimport cvsexportcommit archimport".split())
 bad, fired, refused = [], set(), {}
 probed = set()
 for line in open(probes):
     rc, hooks, *args = line.rstrip("\n").split("\t")
-    hooks = set(hooks.split()) - {"reference-transaction", "post-index-change"}
+    hooks = hooks.split()
     verb, text = args[0], "git " + shlex.join(args)
     refusal = hook_bypass("git -c core.hooksPath=/dev/null " + shlex.join(args))
     probed.add(verb)
@@ -281,7 +286,10 @@ for verb, text in refused.items():
         bad.append(f"refused, but no probe of {verb} ran a hook: {text}")
 for verb in sorted(set(HOOK_VERBS) - unprobed - fired):
     bad.append(f"in HOOK_VERBS, but no probe ran a hook: {verb}")
-for verb in sorted(set(listed.split()) - probed - unprobed - no_hook):
+# An empty listing would leave nothing to be missing.
+if "commit" not in listed.split():
+    bad.append("git --list-cmds did not name its verbs")
+for verb in sorted(set(listed.split()) - probed - unprobed - no_hook - unmeasured):
     bad.append(f"git has a verb with no probe: {verb}")
 for message in bad:
     print(f"FAIL: class: {message}")
