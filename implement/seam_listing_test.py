@@ -482,7 +482,9 @@ SELECTOR_TWO = (
 
 def test_the_suites_the_gating_run_reused_are_listed_under_cache(w):
     said = cache_section(w, {"reused": ["alpha:a.test.py", "beta:b.test.mjs"]})
-    assert said == "cache: reused 2 suites\n\n```\nalpha:a.test.py\nbeta:b.test.mjs\n```"
+    assert (
+        said == "cache: reused 2 suites\n\n```\nalpha:a.test.py\nbeta:b.test.mjs\n```"
+    )
 
 
 def test_one_reused_suite_is_said_in_the_singular(w):

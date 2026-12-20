@@ -9,6 +9,7 @@ import tracker_memory
 from backstop_core import RED, BackstopError, Ctx, Night
 from backstop_ticket import (
     Since,
+    address_of,
     file_red,
     file_ticket,
     open_backstop_tickets,
@@ -138,3 +139,17 @@ def test_a_filing_that_cannot_be_made_raises_the_whole_notification_body(tmp_pat
     said = str(failure.value)
     assert said.startswith(f"a, b failing at {'a' * 12}; no ticket filed: "), said
     assert "gh down" in said
+
+
+@pytest.mark.parametrize(
+    "suite, address",
+    [
+        ("node examples/z/z.test.mjs", "examples/z:z.test.mjs"),
+        ("uv run python tests/a.py", "tests:a.py"),
+        ("node top.test.mjs", "//:top.test.mjs"),
+    ],
+)
+def test_a_suite_commands_pants_address_is_its_last_word_as_directory_and_file(
+    suite, address
+):
+    assert address_of(suite) == address

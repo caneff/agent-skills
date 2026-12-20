@@ -84,6 +84,7 @@ case "$FAKE_SEAM" in
   alwayson) echo "always-on: total 1109 words, over its budget of 1100"; echo "PASS a/a_test.py (1.0s cpu)"; echo "1 suites passed" ;;
   red) echo "PASS a/a_test.py"; echo "FAIL b/b.test.sh"; echo "boom"; exit 1 ;;
   red2) echo "FAIL a/a_test.py"; echo "FAIL b/b.test.sh"; exit 1 ;;
+  red_command) echo "FAIL node b/b.test.mjs"; exit 1 ;;
   garbled) echo "Segmentation fault"; exit 1 ;;
   silent) ;;
   contradiction) echo "FAIL b/b.test.sh" ;;

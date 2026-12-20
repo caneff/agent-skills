@@ -365,3 +365,92 @@ def test_only_direct_commits_since_green_make_the_suite_unknown(sb):
     (line,) = verdict_lines(sb.tickets()[0]["body"])
     assert line.startswith("- `b/b.test.sh`: unknown") and "no PR merge" in line, line
     assert sb.misses() == []
+
+
+# The cache-miss tag (#3079): a failing suite a merge's `cache:` listing names.
+
+
+def reused(*addresses):
+    """The `cache:` section `selector_check.py comment` appends."""
+    noun = "suite" if len(addresses) == 1 else "suites"
+    return (
+        f"\n\ncache: reused {len(addresses)} {noun}\n\n```\n"
+        + "\n".join(addresses)
+        + "\n```"
+    )
+
+
+def verdict_rows(sb):
+    path = sb.state_dir / "selector-verdicts-me__repo.jsonl"
+    return [json.loads(x) for x in path.read_text().splitlines()]
+
+
+@pytest.mark.parametrize(
+    "selected, verdict",
+    [
+        ("a/a_test.py", "miss, selected by none of #7, #8"),
+        ("node b/b.test.mjs", "hit, selected by #7"),
+    ],
+)
+def test_a_failing_suite_a_merge_reused_is_tagged_a_cache_miss_beside_its_verdict(
+    sb, selected, verdict
+):
+    red_night(sb)
+    sb.set(
+        prs={
+            "7": [listed(selected) + reused("b:b.test.mjs")],
+            "8": [listed("a/a_test.py") + reused()],
+        }
+    )
+    failed_night(
+        sb,
+        "red_command",
+        said="node b/b.test.mjs failing at",
+    )
+    (ticket,) = sb.tickets()
+    assert verdict_lines(ticket["body"]) == [
+        f"- `node b/b.test.mjs`: {verdict}; **cache miss**, reused by #7: "
+        "drop `b:b.test.mjs` from the cache allowlist (`tests/cacheable.txt`)"
+    ]
+    (row,) = verdict_rows(sb)
+    assert (row["verdict"], row["cache_miss"]) == (verdict.split(",")[0], True)
+
+
+def test_a_suite_no_merge_reused_gets_no_cache_tag(sb):
+    red_night(sb)
+    sb.set(
+        prs={
+            "7": [listed("a/a_test.py") + reused("a:a_test.py")],
+            "8": [listed("a/a_test.py")],
+        }
+    )
+    failed_night(sb)
+    (ticket,) = sb.tickets()
+    assert verdict_lines(ticket["body"]) == [
+        "- `b/b.test.sh`: miss, selected by none of #7, #8"
+    ]
+    assert "cacheable" not in ticket["body"]
+    assert "cache_miss" not in verdict_rows(sb)[0]
+
+
+def test_a_reused_suite_is_tagged_when_the_selector_listing_was_not_checked(sb):
+    red_night(sb)
+    sb.set(prs={"7": ["selector: not checked: gone" + reused("b:b.test.sh")]})
+    failed_night(sb)
+    (line,) = verdict_lines(sb.tickets()[0]["body"])
+    assert line.startswith("- `b/b.test.sh`: unknown, "), line
+    assert "**cache miss**, reused by #7: drop `b:b.test.sh`" in line, line
+
+
+def test_a_merge_whose_reuse_was_not_checked_is_named_on_the_ticket(sb):
+    red_night(sb)
+    sb.set(
+        prs={
+            "7": [listed("a/a_test.py") + "\n\ncache: not checked: no record"],
+            "8": [listed("a/a_test.py")],
+        }
+    )
+    failed_night(sb)
+    body = sb.tickets()[0]["body"]
+    assert "Cache reuse not checked for #7" in body
+    assert "**cache miss**" not in body
