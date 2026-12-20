@@ -158,6 +158,7 @@ def test_tail_after_cleanup_refuses_while_the_remote_branch_is_left(world):
     world.git("push", "-q", "origin", f"{world.head}:refs/heads/implement-7")
     got = tail(world, sha, "--no-outstanding")
     assert got.returncode == 1
+    assert "Traceback" not in got.stderr, got.stderr
     assert "push origin --delete implement-7" in got.stderr, got.stderr
     assert world.entry()["landed"] is None
 
@@ -168,6 +169,7 @@ def test_tail_after_cleanup_with_no_pr_on_record_is_refused(world):
     world.git("branch", "-q", "-D", "implement-7")
     got = tail(world, sha, "--no-outstanding")
     assert got.returncode == 1
+    assert "Traceback" not in got.stderr, got.stderr
     assert "no PR on record" in got.stderr, got.stderr
     assert world.cleanups() == [] and world.entry()["landed"] is None
 
@@ -178,6 +180,7 @@ def test_tail_after_cleanup_refuses_while_the_ticket_is_still_claimed(world):
     world.ticket_labels = ["in-progress"]
     got = tail(world, sha, "--no-outstanding")
     assert got.returncode == 1
+    assert "Traceback" not in got.stderr, got.stderr
     assert "#7 is still claimed" in got.stderr, got.stderr
     assert world.entry()["landed"] is None
 
@@ -192,5 +195,6 @@ def test_tail_does_not_call_cleanup_done_while_the_worktree_is_left(world):
     world.view.update(state="MERGED", mergeCommit={"oid": sha})
     got = tail(world, sha, "--no-outstanding")
     assert got.returncode == 1
+    assert "Traceback" not in got.stderr, got.stderr
     assert "already done" not in got.stdout, got.stdout
     assert world.entry()["landed"] is None
