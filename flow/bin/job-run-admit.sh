@@ -145,6 +145,14 @@ unclaimed() { # unclaimed <run dir>
   echo $((left > 0 ? left : 0))
 }
 
+# The unit of the job this process runs inside, empty outside any job-run. A
+# nested job-run gets a sibling scope, so its own record is what names the
+# parent (#3000).
+outer_unit() { sed -n 's/^0::.*\/\(job-run-[^/]*\.scope\).*/\1/p' /proc/self/cgroup; }
+
+# Whether a run was admitted under a cap and is still running.
+live_capped() { [ -s "$1/memory" ] && [ ! -e "$1/exit" ] && alive "$1"; }
+
 # Measures what admission compares: free memory, what the reserving runs can
 # still claim (reserved) and who holds it (held). Sets all three in the caller's scope, so a
 # caller declares them local. Only a run launched with --await-memory reserves
@@ -152,14 +160,28 @@ unclaimed() { # unclaimed <run dir>
 # once. Drains, board and serve runs never grow towards theirs, and what they
 # really use is already out of MemAvailable. A run waiting for memory has no
 # `memory` file yet, so it is never among them.
+# A job that has a nested job-run under it reserves nothing (#3000): the child's
+# own cap stands for the work, and counting both charges it twice. That is the
+# job this launch is made from, and every job with an admitted live child; a
+# child still waiting has no `memory` file, so its parent keeps its claim.
 admit_measure() {
-  local d left
+  local d left u
+  local -A waived=() # units of the jobs that have a nested job-run under them
+  u=$(outer_unit)
+  [ -n "$u" ] && waived[$u]=1
+  for d in "$jobs_dir"/*/; do
+    d=${d%/}
+    [ -s "$d/parent" ] && live_capped "$d" || continue
+    waived[$(cat "$d/parent")]=1
+  done
   reserved=0 held=""
   free=$(mem_available_kb) || die "cannot read MemAvailable from ${JOB_RUN_MEMINFO:-/proc/meminfo}, so free memory is unknown. To run anyway, pass --memory 0"
   free=$((free * 1024))
   for d in "$jobs_dir"/*/; do
     d=${d%/}
-    [ -e "$d/awaits" ] && [ -s "$d/memory" ] && [ ! -e "$d/exit" ] && alive "$d" || continue
+    [ -e "$d/awaits" ] && live_capped "$d" || continue
+    u=$(cat "$d/unit")
+    [ -n "$u" ] && [ -n "${waived[$u]:-}" ] && continue
     left=$(unclaimed "$d") || exit 1
     reserved=$((reserved + left))
     held="$held ${d##*/}($((left >> 20))M)"
@@ -199,6 +221,7 @@ admit_refusal() {
 # reader pairs with the pid lands. A wait's progress lines stay (`waited`).
 reset_record() {
   rm -f "$dir/exit" "$dir/pid" "$dir/group" "$dir/launcher" "$dir/timed_out" "$dir/memory" "$dir/unit" "$dir/slice" "$dir/serve" "$dir/url" "$dir/published" "$dir/stop" "$dir/waiting" "$dir/awaits"
+  outer_unit > "$dir/parent"
   [ -n "$await" ] && : > "$dir/awaits"
   [ "$waited" = 1 ] || : > "$dir/progress"
   printf '%s\n' "${CLAUDE_CODE_SESSION_ID:-}" > "$dir/session"

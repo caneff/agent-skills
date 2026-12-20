@@ -38,8 +38,6 @@ line=$("$job_run" --status oom-tree)
 
 # Admission: the caps that live --await-memory runs have yet to use, plus the new
 # one, must fit in MemAvailable. The meminfo file is the one input faked.
-mem() { printf 'MemAvailable:   %s kB\n' "$(($1 * 1024))" > "$tmp/meminfo"; }
-admit() { JOB_RUN_MEMINFO="$tmp/meminfo" "$job_run" "$@" 2>&1; }
 
 mem 300
 out=$(admit --name solo-big --memory 400M -- echo ran); rc=$?
