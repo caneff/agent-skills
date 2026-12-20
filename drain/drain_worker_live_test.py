@@ -14,6 +14,7 @@ import drain_claims
 import drain_config
 import drain_dispatch
 import drain_errors
+import drain_proc
 import drain_shell
 import drain_worker
 import pytest
@@ -90,7 +91,7 @@ def test_a_workers_background_shell_is_found_wherever_it_has_cd_ed_2350(
 ):
     ws = tmp_path / "ws"
     with session(tmp_path, ws, SHELL.replace("touch", move + "touch")):
-        assert drain_worker.live_shell(str(ws)) is True
+        assert drain_proc.live_shell(str(ws)) is True
 
 
 @pytest.mark.parametrize("case", ["other-workspace", "not-a-harness-shell", "too-old"])
@@ -106,7 +107,7 @@ def test_a_process_that_is_not_live_shell_work_is_not_found_2350(
     with session(tmp_path, ws, body):
         asked = tmp_path / "ws0" if case == "other-workspace" else ws
         asked.mkdir(exist_ok=True)
-        assert drain_worker.live_shell(str(asked)) is False, case
+        assert drain_proc.live_shell(str(asked)) is False, case
 
 
 def test_a_young_subshell_does_not_keep_a_hung_shell_alive_2350(
@@ -116,7 +117,7 @@ def test_a_young_subshell_does_not_keep_a_hung_shell_alive_2350(
     ws = tmp_path / "ws"
     body = f"bash -c 'sleep 1.5; (touch READY; sleep 30; :); :' {SNAPSHOT} &"
     with session(tmp_path, ws, body):
-        assert drain_worker.live_shell(str(ws)) is False
+        assert drain_proc.live_shell(str(ws)) is False
 
 
 def test_an_idle_worker_beside_a_background_shell_is_not_resumed_until_it_ends_2350(
@@ -124,7 +125,7 @@ def test_an_idle_worker_beside_a_background_shell_is_not_resumed_until_it_ends_2
 ):
     rig = ResumeRig(d, ctx, monkeypatch, pr_at=8)
     monkeypatch.setattr(
-        drain_worker,
+        drain_proc,
         "live_shell",
         lambda ws, own_cwd=False: 4242 if rig.clock.tick < 6 else None,
     )
@@ -143,7 +144,7 @@ def test_a_slice_idle_beside_its_background_shell_counts_as_working_2350(
     )
     live = {"/w/a3": 4242}
     monkeypatch.setattr(
-        drain_worker, "live_shell", lambda ws, own_cwd=False: live.get(ws)
+        drain_proc, "live_shell", lambda ws, own_cwd=False: live.get(ws)
     )
     assert drain_worker.slices_working(ctx, 1) is True
     live.clear()
@@ -266,8 +267,8 @@ def test_agy_command_shell_in_workspace_is_found_3018(d, tmp_path, exec_bin, exe
     with agy_session(
         tmp_path, host, ws, own_sid=True, exec_bin=exec_bin, exec_a=exec_a
     ):
-        assert drain_worker.live_shell(str(ws), own_cwd=True) is True
-        assert drain_worker.live_shell(str(ws)) is True
+        assert drain_proc.live_shell(str(ws), own_cwd=True) is True
+        assert drain_proc.live_shell(str(ws)) is True
 
 
 @pytest.mark.parametrize("case", ["same-sid", "other-workspace", "too-old"])
@@ -281,7 +282,7 @@ def test_agy_non_command_or_stale_or_other_workspace_child_is_not_found_3018(
     with agy_session(tmp_path, host, ws, own_sid=(case != "same-sid")):
         asked = tmp_path / "subagent-ws0" if case == "other-workspace" else ws
         asked.mkdir(exist_ok=True)
-        assert drain_worker.live_shell(str(asked), own_cwd=True) is False, case
+        assert drain_proc.live_shell(str(asked), own_cwd=True) is False, case
 
 
 def test_host_status_treats_agy_command_shell_in_subagent_worktree_as_working_3018(

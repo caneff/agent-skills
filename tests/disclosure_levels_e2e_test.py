@@ -43,21 +43,27 @@ def teach_commands():
     out = {}
     for entry in settings["hooks"]["PreToolUse"]:
         for h in entry["hooks"]:
-            m = re.search(r"flow/claude/hooks/(teach-[a-z-]+\.sh)", h["command"])
+            m = re.search(r"flow/claude/hooks/(teach(?:-[a-z]+)?\.sh)", h["command"])
             if m:
                 out[m.group(1)] = h["command"].replace(LIVE_PREFIX, f"{ROOT}/")
     return out
 
 
-# hook -> (precursor command, a sentence from the section it must show)
+# case -> (hook script, precursor command, a sentence from the section it must show)
 TEACH_CASES = {
-    "teach-process-kill.sh": (
+    "process-kill": (
+        "teach.sh",
         "ps -eo pid,args",
         "A kill gets its own Bash call and nothing else.",
     ),
-    "teach-visual.sh": ("zed docs/x.md:3", "never print a path and ask me to open it"),
-    "teach-merge.sh": ("gh pr view 5 --repo caneff/agent-skills", "names its repo"),
-    "teach-filing.sh": (
+    "visual": (
+        "teach.sh",
+        "zed docs/x.md:3",
+        "never print a path and ask me to open it",
+    ),
+    "merge": ("teach.sh", "gh pr view 5 --repo caneff/agent-skills", "names its repo"),
+    "filing": (
+        "teach-filing.sh",
         'gh issue create --repo caneff/agent-skills --title "teach-lib: x" --body y',
         "instead of a new issue",
     ),
@@ -98,19 +104,19 @@ def fire(env, command_line, session, cmd):
 
 
 def test_every_teaching_hook_is_wired():
-    assert set(teach_commands()) == set(TEACH_CASES), (
+    assert set(teach_commands()) == {c[0] for c in TEACH_CASES.values()}, (
         "settings.json teaching hooks changed"
     )
 
 
 @pytest.mark.parametrize("hook", sorted(TEACH_CASES))
 def test_a_teaching_hook_teaches_once(hook, hook_env):
-    cmd, sentence = TEACH_CASES[hook]
-    command_line = teach_commands()[hook]
+    script, cmd, sentence = TEACH_CASES[hook]
+    command_line = teach_commands()[script]
     first = fire(hook_env, command_line, f"e2e-{hook}", cmd)
     assert sentence in first
     second = fire(hook_env, command_line, f"e2e-{hook}", cmd)
-    if hook == "teach-filing.sh":
+    if hook == "filing":
         # The search answers every filing; the section only once.
         assert sentence not in second
     else:

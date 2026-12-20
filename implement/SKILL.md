@@ -94,7 +94,7 @@ outcome the heavy tier exists to stop.
 **Showing Chris an image?** A task that has you show Chris an image, a
 contact sheet or a render starts by reading
 `~/.agents/skills/flow/claude/VISUAL-INSPECTION.md` § Showing me a file. The
-hook `flow/claude/hooks/teach-visual.sh` teaches the same section on an
+hook `flow/claude/hooks/teach.sh` teaches the same section on an
 opener's first call and fires in a worker session (#1531); this line covers
 the task that never reaches an opener.
 

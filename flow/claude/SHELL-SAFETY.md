@@ -1,6 +1,6 @@
 # Shell safety (read before a search you will assert from, or a process kill)
 
-The teaching hook `hooks/teach-process-kill.sh` shows the kill section on a
+The teaching hook `hooks/teach.sh` shows the kill section on a
 session's first process search; `CLAUDE.md` no longer points here (#1413).
 `hooks/flag-masked-exit.sh` denies the slip that this file's § Reading a gate
 exit status describes, on every call it sees (#2135, #2628).

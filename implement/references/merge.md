@@ -81,7 +81,7 @@ closed.
 3. Merge. First read `merge-seam.md` § The seam at merge. It holds the
    seam rerun on the merged PR, its extra runs, and when each is skipped. A PR
    that changes what a user script shows also reads
-   `merge-visual.md` § The merge-time screenshot gate. The merge waits on
+   `visual-prs.md` § The merge-time screenshot. The merge waits on
    both.
 
    Immediately before the merge, `git fetch origin` again: when

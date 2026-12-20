@@ -166,19 +166,6 @@ def proc_root():
     return Path(os.environ.get("AGY_WAIT_PROC_DIR", "/proc"))
 
 
-def read_stat_fields(stat_path):
-    """`(state, ppid, sid)` from a Linux `/proc/<pid>/stat` file, or None."""
-    _, sep, tail = stat_path.read_text(encoding="utf-8", errors="replace").rpartition(
-        ")"
-    )
-    if not sep:
-        return None
-    fields = tail.split()
-    if len(fields) < 4:
-        return None
-    return fields[0], int(fields[1]), int(fields[3])
-
-
 def own_ancestors():
     """PIDs of this process and its ancestors in the real `/proc` tree."""
     ancestors = {os.getpid(), os.getppid()}
@@ -186,7 +173,7 @@ def own_ancestors():
     real_proc = Path("/proc")
     while cur > 1:
         try:
-            parsed = read_stat_fields(real_proc / str(cur) / "stat")
+            parsed = job_runs.read_stat_fields(real_proc / str(cur) / "stat")
         except (OSError, ValueError):
             break
         if parsed is None:
@@ -224,55 +211,12 @@ def wait_for_job(job_name, deadline=None):
         raise WaitError(f"job-run --wait {job_name}: {detail}")
 
 
-def is_agy_process(pid, proc_dir):
-    """True when `pid` in `proc_dir` is an `agy` process."""
-    p = proc_dir / str(pid)
-    try:
-        if (p / "comm").read_text(encoding="utf-8", errors="replace").strip() == "agy":
-            return True
-    except OSError:
-        return False
-    try:
-        arg0 = (p / "cmdline").read_bytes().split(b"\0", 1)[0]
-    except OSError:
-        return False
-    return bool(arg0) and Path(arg0.decode("utf-8", "replace")).name == "agy"
-
-
 def live_agy_shell(worktree, proc_dir, ancestors):
-    """PID of a live `agy` command shell in `worktree` per #3019 P2, else None.
-
-    Matches a direct child of an `agy` process (`ppid == agy_pid`) that is its own
-    session leader (`pid == sid`) and has `/proc/<pid>/cwd` inside `worktree`,
-    regardless of `comm` or `argv[0]` (bash exec-optimizes simple commands).
-    """
-    root = os.path.realpath(worktree)
+    """PID of a live `agy` command shell in `worktree` per #3019 P2, else None."""
     try:
-        entries = sorted(
-            (p for p in proc_dir.iterdir() if p.name.isdigit()),
-            key=lambda p: int(p.name),
-        )
+        return job_runs.live_agy_shell(worktree, proc_dir, exclude_pids=ancestors)
     except OSError as exc:
         raise WaitError(f"cannot read proc directory {proc_dir}: {exc}") from None
-    for p in entries:
-        pid = int(p.name)
-        if pid in ancestors:
-            continue
-        try:
-            parsed = read_stat_fields(p / "stat")
-            if parsed is None:
-                continue
-            state, ppid, sid = parsed
-            if state == "Z" or sid != pid:
-                continue
-            if not is_agy_process(ppid, proc_dir):
-                continue
-            cwd = os.path.realpath((p / "cwd").readlink())
-        except (OSError, ValueError):
-            continue
-        if job_runs.inside(cwd, root):
-            return pid
-    return None
 
 
 def _close_fd(fd):

@@ -155,7 +155,7 @@ merged. The verdicts go on the PR as one `visual check:` comment and into the pr
 path, merges as before and says `visual #<n>: no visual check declared` or `no visual path
 touched`. Main is not re-read after the check, so a merge onto a main that moved since was
 judged against the older one.
-`implement/references/merge-visual.md` § The merge-time screenshot gate, is
+`implement/references/visual-prs.md` § The merge-time screenshot, is
 the interactive
 lanes' version, which a controller judges by eye.
 After each merge, before the next bundle starts, a repo that declares a
