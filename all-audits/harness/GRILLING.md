@@ -187,11 +187,13 @@ can turn out confusing once seen (Chris, 2026-12-03).
 
 1. **Mock each pick in a throwaway worktree** of the audited repo:
    `git worktree add --detach` at `<repo>/.claude/worktrees/mock-<name>`
-   (`<repo>` is the primary checkout), never outside the repo, never in the
-   checkout itself and never on a branch that ships. Not a clone: a clone lacks the main
-   checkout's secrets, such as an `obs-password.txt`. Write the shots where the
-   audited repo's `AGENTS.md` says shots go, reading a path there against the
-   repo's own checkout, not this worktree. When it names no place, use
+   (`<repo>` is the primary checkout, even from inside another worktree),
+   never outside the repo, never in the checkout itself and never on a
+   branch that ships. Where the repo does not ignore `.claude/worktrees/`,
+   first add that line to its `.git/info/exclude`. Not a clone: a clone
+   lacks the main checkout's secrets, such as an `obs-password.txt`. Write
+   the shots where the audited repo's `AGENTS.md` says shots go, reading a
+   path there against the repo's own checkout, not this worktree. When it names no place, use
    `~/.local/share/all-audits-mocks/<repo>/`. Never write them under `/tmp`.
    The mock-up code is thrown away once the user has ruled
    (`git worktree remove --force`); the ticket's worker implements from the
