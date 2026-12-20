@@ -1,6 +1,6 @@
 ---
 name: re-review
-description: Answer the other model family's latest research note on the same findings, and save the answer as the next note. Use when Chris pastes "Read ~/.agents/skills/re-review/SKILL.md, then re-review <note path>", or says "re-review" about a note.
+description: Answer the other model family's latest research note on the same findings, and save the answer as the next note. Use when Chris pastes "Read ~/.agents/skills/re-review/SKILL.md, then re-review <note path>", says "re-review" about a note, or says "start a re-review" in the session that holds an audit's findings.
 disable-model-invocation: true
 ---
 
@@ -10,11 +10,27 @@ One model family answers the other's latest note. Chris carries the paste line
 between the two CLIs; this skill fixes what each side does. The term is in
 `GLOSSARY.md`. Not a **Second opinion** (that answers an audit, not a note).
 
+## Start a re-review
+
+Triggered by "start a re-review", in the session that holds the audit's
+findings. It writes the loop's first note and reviews nothing; the stop for a
+note written by your own model family (§ Before you start) does not apply to
+it.
+
+1. Save the findings (from chat, a `.scratch/` report or an HTML report) as
+   `docs/research/<date>-<topic>.md`, with no `Answers:` line. Keep every
+   finding, its evidence and any ruling; do not summarize them away.
+2. Commit the note (it auto-ships: `flow/claude/rules/research-notes.md`).
+3. Print only the note's absolute path and one paste line for the other
+   session:
+   `Read ~/.agents/skills/re-review/SKILL.md, then re-review <absolute note path>`
+   Never print the note's body (§ Finish).
+
 ## Before you start
 
 The note must be a file under `docs/research/`. Findings that exist only in
-chat: the session that holds them saves them as a `docs/research/` note first,
-then the loop starts from that file.
+chat or a report: the session that holds them saves them first
+(§ Start a re-review), then the loop starts from that file.
 
 Every note in the loop opens, in its first paragraph, with a bare line
 `Answers: docs/research/<note>.md` (no backticks or bold). Start at the note
