@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # #1881: a repo's merge gate is the command its AGENTS.md `## End-to-end seam`
 # section names; no merge path reads `git config land.testcmd` (Chris, 2026-11-14;
-# drain/drain_seam_test.py pins it). Only the files that state that fact may name the
-# key, and each sentence there that names it must say it is not read. Both
+# drain/drain_seam_test.py pins it). Outside docs/research/, only the files that state
+# that fact may name the key, and each sentence there that names it must say it is
+# not read. Both
 # `git grep` outcomes are checked: exit 1 (no match) is the only clean "none";
 # any other non-zero exit fails, never reads as an empty result.
-# all.sh: prose-check (greps the whole tree, Markdown included, for a retired key)
+# all.sh: prose-check (greps the tree but docs/research/, Markdown included, for a retired key)
 set -uo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root" || exit 1
