@@ -52,6 +52,28 @@ FLAGGED = {
         "[[ $p =~ ^[0-9]+$ ]] && {\n  " + LOOP + "  [ -e x ] || exit 1\n}\n",
         3,
     ),
+    "a failure on the success arm only": (
+        LOOP + "if [ -e x ]; then check 'x holds y' grep -q y x; fi\n",
+        3,
+    ),
+    "a failing case arm that is not the default": (
+        LOOP + 'case "$s" in done) echo "FAIL: odd" ;; esac\n',
+        3,
+    ),
+    "a failure in a pipeline": (LOOP + "[ -e x ] | false\n", 3),
+    "a failure after && alone": (LOOP + "[ -e x ] && no found\n", 3),
+    "a counter-bounded while": (
+        "while [ ! -e x ] && [ $n -lt 9 ]; do sleep 1; n=$((n+1)); done\n",
+        3,
+    ),
+    "a regex || guard": (
+        "[[ ! $p =~ ^[0-9]+$ ]] || {\n  " + LOOP + "  [ -e x ] || exit 1\n}\n",
+        3,
+    ),
+    "a regex early exit 0 before the wait": (
+        "[[ $p =~ ^[0-9]+$ ]] || exit 0\n" + LOOP + "[ -e x ] || exit 1\n",
+        3,
+    ),
     "a waiver with no reason": (LOOP.rstrip() + " # poll-fallthrough:\n", 3),
 }
 
@@ -70,6 +92,17 @@ PASSED = {
         "if ! [[ $p =~ ^[0-9]+$ ]]; then\n  no bad-pid\nelse\n  "
         + LOOP
         + "  [ -e x ] || no never\nfi\n"
+    ),
+    "a negated if that fails": LOOP + "if [ ! -e x ]; then no never; fi\n",
+    "an unequal if that fails": LOOP + 'if [ "$s" != up ]; then no never; fi\n',
+    "a negated && that fails": LOOP + "[ ! -e x ] && no never\n",
+    "a failing default case arm": (
+        LOOP + 'case "$s" in up) ;; *) echo "FAIL: never up" ;; esac\n'
+    ),
+    "a regex && guard with an or-fail": (
+        "[[ $p =~ ^[0-9]+$ ]] && {\n  "
+        + LOOP
+        + "  [ -e x ] || no never\n} || no bad-pid\n"
     ),
     "a loop with no sleep": "for i in 1 2; do [ -e x ] && break; done\n",
     "a loop with no break": "for i in 1 2; do sleep 1; done\n",

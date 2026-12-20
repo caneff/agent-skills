@@ -1,24 +1,30 @@
 #!/usr/bin/env python3
 """The poll-fallthrough gate (#3029, defect class 1). A suite that waits in a
 loop and runs out of tries goes on as if the thing it waited for had happened;
-so does one whose regex precondition skips the wait with no `else`.
+so does one whose regex precondition skips the wait with no failing way out.
 
 Checked: every tracked `*.test.sh`. A polling loop is a `for`, `while` or
-`until` that runs `sleep` and leaves early on `break`, `return 0` or `exit 0`.
+`until` (shfmt reads `until` as a while) that runs `sleep` and either leaves
+early on `break`, `return 0` or `exit 0`, or, for `while` and `until`, counts
+its tries in the condition.
 
 Flagged:
-- a polling loop whose next statement, in the same list, is not one that can
-  fail: an `if`, `case` or `&&`/`||` list with a failure in it, a `check` call,
-  or `return`/`exit` with a non-zero number. A failure is a call to `no`, `fail`,
-  `die`, `bad` or `check`, such a `return`/`exit`, `false`, or an `echo`/`printf`
-  that starts "FAIL". The loop's own status does not count: a loop that runs out
-  ends with `sleep`'s 0.
-- an `if` or `&&` list on a `=~` test that holds a polling loop, with no other
-  branch that fails.
+- a polling loop whose next statement, in the same list, cannot fail when the
+  wait ran out. It can when it is: an `||` list whose right side fails; an `&&`
+  list on a negated test whose right side fails; an `if` that fails in an
+  `elif` or `else`, or in its `then` when the condition is negated; a `case`
+  whose `*` arm fails; a `check` call; or `return`/`exit` with a non-zero
+  number. A failure is a call to `no`, `fail`, `die`, `bad` or `check`, such a
+  `return`/`exit`, `false`, or an `echo`/`printf` that starts "FAIL". The
+  loop's own status does not count: a loop that runs out ends with `sleep`'s 0.
+- a `=~` guard that can skip a polling loop without failing: an `if` around it
+  with no other branch that fails, an `&&` list with no failing `||` after it,
+  an `||` list holding it, or `|| exit 0` (or `return 0`) before it.
 
-Not read: a loop written inside a string or a heredoc, and whether the check
-after a loop tests the thing the loop waited for. Waive a finding on a line of
-the statement, with the reason: `# poll-fallthrough: <why>`.
+Not checked: a loop written inside a string or a heredoc, whether the failure
+names the state it waited for, and whether the test after a loop is of the
+thing the loop waited for. Waive a finding on a line of the statement, with the
+reason: `# poll-fallthrough: <why>`.
 
     check-poll-fallthrough.py
 
@@ -45,6 +51,8 @@ PREFIX = "check-poll-fallthrough"
 WAIVER = re.compile(r"#\s*poll-fallthrough:\s*\S")
 LOOPS = ("ForClause", "WhileClause")
 REPORTERS = ("no", "fail", "die", "bad", "check")
+COUNTS = ("-lt", "-le", "-gt", "-ge")
+NEGATIONS = ("!", "!=", "-z")
 
 
 def calls(node):
@@ -77,23 +85,56 @@ def fails(node):
     return False
 
 
+def is_counted(cond):
+    """Whether a loop condition counts, so the loop can run out."""
+    return any(
+        child.get("Type") == "ArithmCmd"
+        or child.get("Op") in COUNTS
+        or (child.get("Type") == "CallExpr" and set(words(child)) & set(COUNTS))
+        for child in nodes(cond)
+    )
+
+
 def is_polling(node):
-    """Whether this loop sleeps and can leave before it runs out."""
+    """Whether this loop sleeps and can end without what it waited for."""
     if node.get("Type") not in LOOPS:
         return False
     argvs = [words(call) for call in calls(node.get("Do"))]
-    return any(a[0] == "sleep" for a in argvs) and any(
-        a[0] == "break" or (a[0] in ("return", "exit") and a[1:] == ["0"])
-        for a in argvs
+    return any(a[0] == "sleep" for a in argvs) and (
+        is_counted(node.get("Cond", []))
+        or any(
+            a[0] == "break" or (a[0] in ("return", "exit") and a[1:] == ["0"])
+            for a in argvs
+        )
     )
+
+
+def is_negated(node):
+    """Whether this condition is true when the thing tested is missing."""
+    return any(
+        child.get("Negated") or child.get("Op") in NEGATIONS for child in nodes(node)
+    ) or any(set(words(call)) & set(NEGATIONS) for call in calls(node))
 
 
 def is_checked(stmt):
     """Whether `stmt`, coming after a loop, can fail on what the loop left."""
     cmd = stmt.get("Cmd", {})
     kind = cmd.get("Type")
-    if kind in ("IfClause", "CaseClause", "BinaryCmd"):
-        return fails(cmd)
+    if kind == "BinaryCmd":
+        if cmd["Op"] == "||":
+            return fails(cmd["Y"])
+        return cmd["Op"] == "&&" and is_negated(cmd["X"]) and fails(cmd["Y"])
+    if kind == "IfClause":
+        first, *rest = branches(cmd)
+        return any(fails(arm) for arm in rest) or (
+            is_negated(cmd.get("Cond", [])) and fails(first)
+        )
+    if kind == "CaseClause":
+        return any(
+            fails(item.get("Stmts", []))
+            for item in cmd.get("Items", [])
+            if ["*"] in [[p.get("Value") for p in w["Parts"]] for w in item["Patterns"]]
+        )
     if kind == "CallExpr" and cmd.get("Args"):
         argv = words(cmd)
         return argv[0] == "check" or is_nonzero_exit(argv)
@@ -132,8 +173,31 @@ def unchecked_loops(tree):
     return [stmt for stmt in stmts if id(stmt) not in checked]
 
 
+def is_quiet_exit(stmt):
+    return any(
+        words(call)[0] in ("return", "exit") and words(call)[1:] in ([], ["0"])
+        for call in calls(stmt)
+    )
+
+
 def silent_guards(tree):
-    """The regex guards around a polling loop with no failing way round it."""
+    """The `=~` guards that can skip a polling loop without failing."""
+    named = set()  # `&&` lists a failing `||` follows
+    for node in nodes(tree):
+        cmd = node.get("Cmd", {})
+        if cmd.get("Type") == "BinaryCmd" and cmd["Op"] == "||" and fails(cmd["Y"]):
+            named.add(id(cmd["X"]))
+        for key in ("Stmts", "Then", "Do"):
+            for i, stmt in enumerate(node.get(key, [])):
+                guard = stmt.get("Cmd", {})
+                if (
+                    guard.get("Type") == "BinaryCmd"
+                    and guard["Op"] == "||"
+                    and is_regex(guard["X"])
+                    and is_quiet_exit(guard["Y"])
+                    and has_polling(node[key][i + 1 :])
+                ):
+                    yield stmt
     for node in nodes(tree):
         cmd = node.get("Cmd", {})
         kind = cmd.get("Type")
@@ -145,7 +209,8 @@ def silent_guards(tree):
                 yield node
         elif (
             kind == "BinaryCmd"
-            and cmd["Op"] == "&&"
+            and cmd["Op"] in ("&&", "||")
+            and id(node) not in named
             and is_regex(cmd["X"])
             and has_polling(cmd["Y"])
         ):
@@ -189,7 +254,7 @@ def main():
     if found:
         print("\n".join(found))
         print(
-            f"{PREFIX}: fail by name after the loop, or waive with "
+            f"{PREFIX}: fail after the loop, naming what never came, or waive with "
             "`# poll-fallthrough: <why>`"
         )
         return 1
