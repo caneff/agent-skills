@@ -16,40 +16,25 @@ job_peak() { # job_peak <slice>
 }
 
 # Stopping a slice kills what is in it, so one still holding a process (a child
-# that outlived its job) is left for a later launch's sweep.
-slice_populated() { # slice_populated <control group>
-  [ -n "$1" ] && grep -qsx 'populated 1' "/sys/fs/cgroup$1/cgroup.events"
-}
-
+# that outlived its job) is left for a later launch's sweep. Only a slice with
+# no control group, or one that reads as empty, is stopped: an events file that
+# cannot be read says nothing about what is in it.
 end_slice() { # end_slice <slice>
   local cg
   cg=$(systemctl --user show -p ControlGroup --value "$1" 2>/dev/null) || return 0
-  slice_populated "$cg" && return 0
+  [ -n "$cg" ] && ! grep -qsx 'populated 0' "/sys/fs/cgroup$cg/cgroup.events" && return 0
   systemctl --user stop "$1" 2>/dev/null
 }
 
 # Slices whose wrapper is gone (killed, or ended with a child still running),
 # whichever HOME recorded them: a temp HOME's records are deleted with it, and
-# its slices stayed active for good (#3028). One systemctl call reads them all
-# and one stops the empty ones.
+# its slices stayed active for good (#3028).
 sweep_slices() {
-  local s p line id="" cg="" dead=() empty=()
+  local s p
   while read -r s _; do
     p=${s#app-jobrun}; p=${p%%_*}
-    [[ $p =~ ^[0-9]+$ ]] && ! kill -0 "$p" 2>/dev/null && dead+=("$s")
+    [[ $p =~ ^[0-9]+$ ]] && ! kill -0 "$p" 2>/dev/null && end_slice "$s"
   done < <(systemctl --user list-units --plain --no-legend 'app-jobrun*.slice' 2>/dev/null)
-  [ ${#dead[@]} -gt 0 ] || return 0
-  # A block per unit, blank lines between, properties in systemd's own order.
-  while IFS= read -r line; do
-    case $line in
-      Id=*) id=${line#Id=} ;;
-      ControlGroup=*) cg=${line#ControlGroup=} ;;
-      '')
-        [ -n "$id" ] && ! slice_populated "$cg" && empty+=("$id")
-        id="" cg="" ;;
-    esac
-  done < <(systemctl --user show -p Id -p ControlGroup "${dead[@]}" 2>/dev/null && echo)
-  [ ${#empty[@]} -gt 0 ] && systemctl --user stop "${empty[@]}" 2>/dev/null
 }
 
 # Retention, on every start, so nobody has to remember it: a run directory

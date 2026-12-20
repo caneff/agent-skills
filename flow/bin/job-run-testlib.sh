@@ -26,6 +26,21 @@ unset JOB_RUN_MEMORY JOB_RUN_TIMEOUT
 printf 'MemAvailable:   %s kB\n' $((64 * 1024 * 1024)) > "$tmp/meminfo-roomy"
 export JOB_RUN_MEMINFO="$tmp/meminfo-roomy"
 jobs_dir="$HOME/.cache/agent-jobs"
+# A launch stops the empty slices of dead wrappers across this user's systemd. A
+# suite's runs see only its own: those a run here recorded, and those a case
+# names after the suite's pid.
+mkdir -p "$tmp/bin"
+cat > "$tmp/bin/systemctl" <<SHIM
+#!/bin/bash
+case "\$*" in
+  *list-units*) $(type -P systemctl) "\$@" | while read -r u rest; do
+    { [[ \$u == *_$$.slice ]] || grep -qsxF -- "\$u" "$jobs_dir"/*/slice; } && echo "\$u \$rest"
+  done ;;
+  *) exec $(type -P systemctl) "\$@" ;;
+esac
+SHIM
+chmod +x "$tmp/bin/systemctl"
+export PATH="$tmp/bin:$PATH"
 fails=0
 ok() { echo "PASS $1"; }
 no() { echo "FAIL $1"; [ $# -gt 1 ] && printf '  %s\n' "$2"; fails=1; }
