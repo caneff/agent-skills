@@ -1,5 +1,5 @@
 //! Contract tests for the `merge-cleanup` binary, against scratch origins and
-//! clones and the fake `gh`/`herdr` from `lane-fake`.
+//! clones and the fake `gh` from `lane-fake`.
 
 #[path = "../support/mod.rs"]
 mod support;
@@ -17,7 +17,6 @@ mod fork_point;
 mod ignored_dirs;
 mod live;
 mod moot;
-mod panes;
 mod reap;
 mod reap_replan;
 mod rebuild;
@@ -27,7 +26,6 @@ mod sweep;
 mod tools;
 mod unlock;
 mod worker_run;
-mod worker_record;
 
 use support::cleanup::{spawn, which, write_executable, Cleanup, Tools};
 
@@ -55,16 +53,6 @@ fn lane_workspace(c: &Cleanup, rel: &str, name: &str) -> (std::path::PathBuf, st
     (r, wt)
 }
 
-fn me() -> u32 {
-    std::process::id()
-}
-
-/// This test process's own `/proc` starttime, for a registry fixture whose
-/// pid is `me()` to read as live (`live_in` checks `procStart` matches).
-fn me_start() -> String {
-    lane::proc_info::read_stat(me() as i32).unwrap().start
-}
-
 fn blocker_lines(run: &support::cleanup::Run) -> Vec<String> {
     run.stdout.lines().filter(|l| l.starts_with("blocker: ") || l.starts_with("blockers: ")).map(str::to_string).collect()
 }
@@ -75,11 +63,11 @@ fn blocker_lines(run: &support::cleanup::Run) -> Vec<String> {
 fn mc_with_late(c: &Cleanup, r: &std::path::Path, extra: &[&str], late: &str) -> support::cleanup::Run {
     let mut args = vec!["--repo", s(r), "caneff/merged-one"];
     args.extend_from_slice(extra);
-    c.mc(Tools::NoHerdr, &args, &[("MERGE_CLEANUP_AFTER_GUARDS", late)])
+    c.mc(Tools::Full, &args, &[("MERGE_CLEANUP_AFTER_GUARDS", late)])
 }
 
 /// The sweep root: `other` holds merged branches, a stale sibling and
-/// implement-9's workspace (with a herdr workspace w4); `noremote` has a
+/// implement-9's workspace; `noremote` has a
 /// branch nothing can prove merged.
 fn sweep_root(c: &Cleanup) -> std::path::PathBuf {
     let root = c.root().join("src");
@@ -98,7 +86,6 @@ fn sweep_root(c: &Cleanup) -> std::path::PathBuf {
     let wts = other.join(".claude/worktrees");
     c.worktree_add(&other, &["--detach", s(&wts.join("agent-old")), "origin/main"]);
     c.worktree_add(&other, &[s(&wts.join("implement-9")), "caneff/merged-one"]);
-    c.set_workspaces_at(&[("w4", &wts.join("implement-9"))]);
     root
 }
 

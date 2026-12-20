@@ -4,7 +4,6 @@ The `loop.py box` CLI that reads them is tested in `loop_test.py`.
 """
 
 import json
-import os
 from pathlib import Path
 
 import agents
@@ -242,51 +241,11 @@ def dual_ps(pid_out, comm_out):
     return ps
 
 
-def test_agent_count_prefers_herdrs_working_plus_unlisted_over_ps_alone():
-    class Args:
-        processes = None
-
-    listing = herdr_listing(("sid-A", "working"), ("sid-B", "idle"))
-    ps = dual_ps(pid_comm_listing(100, 101, 102), "claude\nclaude\nclaude\nbash\n")
-    count, counter, working, unlisted = agents.agent_count(
-        Args,
-        herdr=lambda cmd: (0, listing),
-        ps=ps,
-        sessions=sessions_map({"sid-A": 100, "sid-B": 101}),
-    )
-    assert (count, working, unlisted) == (2, 1, 1)
-    assert box_caps.box_check(count, 0, counter=counter)["ok"] is True
-    assert "herdr" in counter and "working" in counter
-
-
-def test_agent_count_falls_back_to_the_process_count_when_herdr_cannot_answer():
-    class Args:
-        processes = None
-
-    idle = idle_box_listing(19)
-    count, counter, working, unlisted = agents.agent_count(
-        Args,
-        herdr=lambda cmd: (1, "herdr: connection refused"),
-        ps=lambda cmd: (0, idle),
-    )
-    assert count == 19
-    assert (working, unlisted) == (None, None)
-    assert box_caps.box_check(count, 0, counter=counter)["ok"] is True
-    count, counter, working, unlisted = agents.agent_count(
-        Args, herdr=lambda cmd: (1, ""), ps=lambda cmd: (0, idle_box_listing(28))
-    )
-    refused = box_caps.box_check(count, 0, counter=counter)
-    assert refused["ok"] is False
-    assert "28 agent processes" in refused["refusals"][0], refused
-    assert "comm=" in refused["refusals"][0], refused
-    assert "herdr" in refused["refusals"][0], refused
-
-
 def test_a_processes_override_of_zero_is_used_not_measured():
     class Args:
         processes = 0
 
-    got = agents.agent_count(Args, herdr=lambda cmd: (1, ""), ps=lambda cmd: (1, ""))
+    got = agents.agent_count(Args)
     assert got == (0, "passed by --processes", None, None), got
 
 
@@ -337,67 +296,6 @@ def test_session_pids_validates_records_against_a_fake_proc(tmp_path):
     assert got == {"sid-A": 100}
 
 
-@pytest.mark.parametrize(
-    "answer",
-    [
-        '{"result":{"agent":{"agent_status":"working"}}}',
-        '{"result":{"agent":"claude","agent_status":"working"}}',  # the flat shape
-    ],
-)
-def test_herdr_get_reads_both_answer_shapes_as_working(tmp_path, monkeypatch, answer):
-    herdr = tmp_path / "herdr"
-    herdr.write_text(f"#!/bin/sh\necho '{answer}'\n")
-    herdr.chmod(0o755)
-    monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
-    assert agents.verdict(agents.herdr_get("w", timeout=10)) == ("working", "working")
-
-
-def ps_table(*rows):
-    return (
-        0,
-        "".join(f"{pid} {ppid} {comm} {args}\n" for pid, ppid, comm, args in rows),
-    )
-
-
-def session_answer(sid):
-    return {
-        "result": {"agent": {"agent_status": "idle", "agent_session": {"value": sid}}}
-    }
-
-
-def test_live_jobs_reads_shell_children_of_the_session_and_ignores_mcp_servers():
-    table = ps_table(
-        (100, 1, "claude", "claude"),
-        (101, 100, "uv", "uv tool uvx google-docs-mcp"),
-        (102, 100, "bash", "/bin/bash -c source snap && node --test"),
-        (103, 102, "node", "node --test suites"),
-        (200, 1, "claude", "claude"),
-        (201, 200, "uv", "uv tool uvx google-docs-mcp"),
-    )
-    sessions = lambda: {"sid-1": 100, "sid-2": 200}
-    assert (
-        agents.live_jobs(
-            session_answer("sid-2"), sessions=sessions, ps=lambda cmd: table
-        )
-        == []
-    )
-    found = agents.live_jobs(
-        session_answer("sid-1"), sessions=sessions, ps=lambda cmd: table
-    )
-    assert len(found) == 1 and "node --test suites" in found[0], found
-
-
-def test_live_jobs_refuses_an_unresolvable_session_or_a_failed_ps():
-    with pytest.raises(agents.AgentError):
-        agents.live_jobs(
-            session_answer("nope"), sessions=dict, ps=lambda cmd: (0, "1 0 a b\n")
-        )
-    with pytest.raises(agents.AgentError):
-        agents.live_jobs(
-            session_answer("s"), sessions=lambda: {"s": 5}, ps=lambda cmd: (1, "")
-        )
-
-
 def subagent_run(root, run_id, *clumps):
     """A run file under `root` holding one subagent clump per ticket given;
     `(ticket, "closed")` settles it."""
@@ -439,40 +337,21 @@ def test_run_file_subagents_refuses_a_run_file_it_cannot_read(tmp, text):
         agents.run_file_subagents(tmp)
 
 
-def test_agent_count_adds_unsettled_subagent_clumps_to_the_herdr_count(tmp):
+def test_agent_count_is_the_unsettled_subagent_clumps_alone(tmp):
     class Args:
         processes = None
 
     subagent_run(tmp, "run-a", (901, None), (902, None), (903, "closed"))
-    listing = herdr_listing(("sid-A", "working"))
-    ps = dual_ps(pid_comm_listing(100), "claude\n")
-    count, _counter, working, unlisted = agents.agent_count(
-        Args,
-        herdr=lambda cmd: (0, listing),
-        ps=ps,
-        sessions=sessions_map({"sid-A": 100}),
-        runs_root=tmp,
-    )
-    assert (count, working, unlisted) == (3, 3, 0)
+    got = agents.agent_count(Args, runs_root=tmp)
+    assert got == (2, agents.RUNFILE_COUNTER, None, None), got
+    assert box_caps.box_check(got[0], 0, counter=got[1])["ok"] is True
 
 
-def test_agent_count_adds_them_to_the_fallback_count_and_refuses_on_a_bad_run_file(tmp):
+def test_agent_count_refuses_on_a_run_file_it_cannot_read(tmp):
     class Args:
         processes = None
 
     subagent_run(tmp, "run-a", (901, None))
-    count, _c, _w, _u = agents.agent_count(
-        Args,
-        herdr=lambda cmd: (1, ""),
-        ps=lambda cmd: (0, idle_box_listing(5)),
-        runs_root=tmp,
-    )
-    assert count == 6
     Path(tmp, "broken.json").write_text('{"run_id": "broken"}')
     with pytest.raises(agents.AgentError):
-        agents.agent_count(
-            Args,
-            herdr=lambda cmd: (1, ""),
-            ps=lambda cmd: (0, idle_box_listing(5)),
-            runs_root=tmp,
-        )
+        agents.agent_count(Args, runs_root=tmp)

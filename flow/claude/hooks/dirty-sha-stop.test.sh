@@ -29,8 +29,8 @@ full="$tmp/full.jsonl";    transcript "$full" "Landed as $head_full."
 other="$tmp/other.jsonl";  transcript "$other" "Landed as deadbeef1, done."
 none="$tmp/none.jsonl";    transcript "$none" "Nothing to report."
 brief='<command-message>implement</command-message>
-<command-name>/implement</command-name>
-<command-args>77 --tier heavy --controller "ctl"</command-args>'
+<command-name>/implement-spec</command-name>
+<command-args>77 --slots 5 --controller "drain"</command-args>'
 worker="$tmp/worker.jsonl"; transcript "$worker" "PR up at $head_short" "$brief"
 
 fails=0
@@ -58,7 +58,7 @@ check "dirty tree + full 40-hex sha blocks" block "$full" "$repo"
 check "stop_hook_active true passes" pass "$short" "$repo" true
 check "a reply naming another sha passes" pass "$other" "$repo"
 check "a reply naming no sha passes" pass "$none" "$repo"
-check "a worker transcript passes" pass "$worker" "$repo"
+check "a top-level session carrying a drain brief is judged like any other" block "$worker" "$repo"
 
 nogit="$tmp/nogit"; mkdir "$nogit"
 check "non-repo cwd passes" pass "$short" "$nogit"

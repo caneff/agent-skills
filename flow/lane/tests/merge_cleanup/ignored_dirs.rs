@@ -130,7 +130,7 @@ fn the_empty_directory_line_is_not_printed_when_nothing_is_removed() {
     let (r, wt) = lane_workspace(&c, "r38", "implement-38");
     std::fs::write(r.join(".git/info/exclude"), "e2e-artifacts/\n").unwrap();
     std::fs::create_dir(wt.join("e2e-artifacts")).unwrap();
-    c.session("live", &format!(r#"{{"pid":{},"cwd":"{}","procStart":"{}"}}"#, me(), wt.display(), me_start()));
+    c.live_worker(&r, &wt, 38);
 
     let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/merged-one"], &[]);
     assert!(!run.ok && run.stderr.contains("a live session is in it"), "{}", run.text());
@@ -229,27 +229,6 @@ fn a_repo_with_no_worktrees_dir_adds_no_stale_line() {
     let r = c.mkfixture("plain");
     let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/merged-one"], &[]);
     assert!(run.ok && !run.has("stale, not removed"), "{}", run.text());
-}
-
-#[test]
-fn a_sibling_whose_only_live_signal_is_an_idle_workers_own_session_is_stale() {
-    for (status, stale) in [("idle", true), ("working", false)] {
-        let c = Cleanup::new();
-        let r = c.mkfixture("r21");
-        let wts = r.join(".claude/worktrees");
-        let sibling = wts.join("implement-done");
-        c.worktree_add(&r, &["--detach", s(&sibling), "origin/main"]);
-        c.session("worker", &format!(r#"{{"pid":{},"cwd":"{}","sessionId":"sess-21"}}"#, me(), sibling.display()));
-        c.set_agents(&format!(
-            r#"[{{"name":"skills-21","pane_id":"w21:p1","cwd":"{}","agent_status":"{status}","agent_session":{{"value":"sess-21"}}}}]"#,
-            sibling.display()
-        ));
-        let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/ff-merged", "--dry-run"], &[]);
-        assert!(run.ok, "{}", run.text());
-        let want: Vec<String> = if stale { vec![sibling.display().to_string()] } else { vec![] };
-        assert_eq!(run.stale(), want, "{status}: {}", run.text());
-        assert!(sibling.is_dir() && !c.calls().contains("pane close"), "{}", c.calls());
-    }
 }
 
 #[test]

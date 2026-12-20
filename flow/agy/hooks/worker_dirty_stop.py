@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Stop hook: prevent a worker checkout from stopping with uncommitted work.
 
-Mirrors `flow/claude/hooks/worker-dirty-stop.sh` (#1907) for Antigravity CLI:
+Antigravity CLI's own worker stop hook (Claude's counterpart, `worker-dirty-stop.sh` (#1907), went with the pane path, #2912):
 - Triggers only on normal turn completion (`terminationReason == "NO_TOOL_CALL"`).
 - Triggers for a worker only: the user's own message, `lastUserInput` or one in
   the transcript, opens with an `/implement` or `/implement-spec` brief
@@ -22,7 +22,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 GATE = Path(__file__).resolve().parents[3] / "implement" / "pre-report-gate.sh"
-# The brief `flow/claude/hooks/worker-alert-lib.sh` reads, in `agy`'s wrapper.
+# The worker brief, in `agy`'s wrapper.
 # `[^<]` keeps `--controller` inside the request, not in what follows it.
 WORKER_BRIEF_RE = re.compile(
     r"^\s*(?:<USER_REQUEST>\s*)?/implement(?:-spec)?\s+[0-9]+\b"

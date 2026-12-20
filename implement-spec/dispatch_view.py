@@ -15,15 +15,12 @@ from holds import LoopError, key_of, owned, paths
 from seat_box import INTEGRATION_BRANCH, git, origin_default
 
 
-def read_clumps(path, live=False, closure=True):
+def read_clumps(path, live=False):
     """A clump list from a JSON file — `closure.py --json`'s output, each
     entry with the `workspace` an in-flight one sits in.
 
     `live=True` for the in-flight list, whose entries are also named in
-    every held-clump line and so must carry a `workspace`. `closure=False`
-    for the sweep's list, which is the run file's own entries: the sweep asks
-    about panes and not about files, and a run file holds no closure.
-
+    every held-clump line and so must carry a `workspace`.
     Validated field by field, as `runfile.py` validates its own state: a
     hand-built or half-written file is the normal case here, and it reaches
     this reader while a controller is recovering, which needs the reason and
@@ -56,8 +53,7 @@ def read_clumps(path, live=False, closure=True):
                 f"{path}: clump #{min(tickets)} names no workspace, and an "
                 "in-flight clump is reported by the workspace holding it"
             )
-        if closure:
-            paths(entry)
+        paths(entry)
     return clumps
 
 

@@ -20,14 +20,6 @@ import shellcmd
 from scratch_run import one_line
 
 
-def agent_name(ctx, lead, kind):
-    """The herdr agent `implement-dispatch` names its worker: the checkout's
-    directory name cut to fit 32 characters with `-<lead>` (`-spec-<lead>` for a
-    spec run), as that command does (`implement_dispatch/caps.rs`)."""
-    suffix = f"-spec-{lead}" if kind == drain_config.SPEC else f"-{lead}"
-    return suffixed(ctx, suffix)
-
-
 def suffixed(ctx, suffix):
     """The checkout's directory name cut so that it and `suffix` fit 32 characters."""
     return Path(ctx.root).name[: 32 - len(suffix)] + suffix
@@ -49,7 +41,7 @@ def run_id(anchor):
 
 
 def agent_info(name):
-    """The worker's herdr record (`agent_status`, `pane_id`, ...), or `None` when
+    """The host session's herdr record (`agent_status`, ...), or `None` when
     herdr has no such agent. Any other herdr failure is a `DrainStop`: a herdr
     that cannot be asked is not a worker that is gone."""
     try:
@@ -181,30 +173,6 @@ def host_prompt(ctx, bundle, model, worker_prompt):
         "again, since drain reads the run file and the PR and merges. One exception. "
         f"{forward_prompt(run, bundle)} Ask nobody."
     )
-
-
-def stop_worker(name):
-    """Close the worker's pane, so a bundle handed to Chris does not keep working
-    beside the next one. The workspace stays for inspection; the session's
-    transcript stays with claude. Best effort, and it says what happened: `True` when
-    the pane is closed or the worker is already gone, `False` when herdr could not be
-    asked or could not close it, so a worker that may still be working is never worded
-    as a closed pane."""
-    try:
-        info = agent_info(name)
-        if info:
-            shellcmd.herdr(
-                ["pane", "close", info["pane_id"]], timeout=drain_config.HERDR_SECONDS
-            )
-    except (
-        drain_errors.DrainStop,
-        drain_errors.DrainError,
-        KeyError,
-        OSError,
-        shellcmd.CmdError,
-    ):
-        return False
-    return True
 
 
 def ticket_text(view, limit):

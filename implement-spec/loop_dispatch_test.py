@@ -187,10 +187,12 @@ def test_the_cli_says_the_declared_job_holds_the_slot_and_not_the_box(tmp):
 
 def test_the_cli_dispatch_measures_before_it_says_a_declared_job_holds_the_slot(tmp):
     # A "nothing to dispatch" early return must not run before the
-    # measurement, or a broken `ps` hides behind a healthy exit 0.
+    # measurement, or an unreadable run file hides behind a healthy exit 0.
     cand, live = dispatch_files(tmp, {"state": "running", "cores": 8})
-    nobin = str(Path(tmp, "empty-path"))
-    Path(nobin).mkdir()
+    runs = Path(tmp, "runs")
+    runs.mkdir()
+    run_id = fixture_run(str(runs), live)
+    (runs / "broken.json").write_text('{"run_id": "broken"}')
     got = loop_py(
         "dispatch",
         "--candidates",
@@ -201,7 +203,9 @@ def test_the_cli_dispatch_measures_before_it_says_a_declared_job_holds_the_slot(
         "1",
         "--committed-gb",
         "4",
-        env={"PATH": nobin},
+        "--run",
+        run_id,
+        env={"SPEC_RUN_CACHE_DIR": str(runs)},
     )
     assert got.returncode == 1, got
     assert "Traceback" not in got.stderr, got.stderr

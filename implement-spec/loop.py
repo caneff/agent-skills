@@ -5,8 +5,7 @@ memory:
 
     python3 implement-spec/loop.py seat
     python3 implement-spec/loop.py box [--processes <n>] --committed-gb <g>
-    python3 implement-spec/loop.py sweep --run <run-id> | --workers <clumps.json>
-    python3 implement-spec/loop.py dispatch ... [--start pane|subagent]   (`start.py`)
+    python3 implement-spec/loop.py dispatch ... [--start subagent]   (`start.py`)
     python3 implement-spec/loop.py pr-check <run-id> --clump <n> --pr <n>   (`pr_check.py`)
     python3 implement-spec/loop.py tail <run-id> --clump <n> --sha <sha>    (`tail.py`)
         (--no-outstanding | --outstanding <question>)
@@ -14,13 +13,12 @@ memory:
 The judgment steps stay in the skill. What lives here is what a run got wrong
 by hand: which clumps are dispatchable once the live workspaces are excluded,
 whether a landing was a hub landing, whether the box has room for one more
-worker, which live slots still have a pane behind them, how many free slots a
-declared parallel job leaves, and which live workers a resumed controller owes
-a message. The counting and the herdr probe behind `box`, `dispatch` and
-`sweep` live in `agents.py`, and the box's caps in `box_caps.py`.
+worker, how many free slots a declared parallel job leaves, and which live
+workers a resumed controller owes a message. The counting behind `box` and
+`dispatch` lives in `agents.py`, and the box's caps in `box_caps.py`.
 
 The hold rules live in `holds.py`, the seat and core-room rules in
-`seat_box.py`, a landing's tail in `landing.py`, the sweep in `sweep_view.py`
+`seat_box.py`, a landing's tail in `landing.py`
 and what `dispatch` reads and prints in `dispatch_view.py`. This file is the
 parser, the handlers and `main`.
 Why each rule reads the way it does: `references/loop.md`.
@@ -28,7 +26,6 @@ Why each rule reads the way it does: `references/loop.md`.
 
 import argparse
 import os
-import shutil
 import sys
 from pathlib import Path
 
@@ -51,10 +48,9 @@ from dispatch_view import (
 from holds import LoopError, frontier, picks, re_explore
 from landing import cleanup_ready, landing_steps
 from pr_check import cmd_pr_check
-from run_schema import PANE, SUBAGENT
+from run_schema import SUBAGENT
 from seat_box import core_room, git, render_cores, seat
 from start import start_picks
-from sweep_view import SWEEP_BUDGET, render_sweep, sweep
 from tail import cmd_tail
 
 
@@ -195,33 +191,6 @@ def cmd_landing(args):
     return 0
 
 
-def cmd_sweep(args):
-    # Checked once, before any probe: without it every slot reads
-    # `unreachable`, which is a dead roster and a missing tool telling
-    # the same story — and § Parking would park the run on it.
-    if shutil.which("herdr") is None:
-        raise LoopError(
-            "herdr is not on PATH, so the sweep has nothing to ask — "
-            "this is a broken controller box, not a roster of dead "
-            "workers"
-        )
-    budget = float(os.environ.get("SPEC_RUN_SWEEP_BUDGET") or SWEEP_BUDGET)
-    if args.run:
-        workers = load_run(args.run, runfile.env_root())["clumps"]
-    else:
-        workers = read_clumps(args.workers, closure=False)
-        # The run file fills in a clump's kind; a hand-written list is read the same way.
-        for c in workers:
-            if "kind" not in c and isinstance(c.get("workspace"), str):
-                c["kind"] = runfile.worker_kind(c["workspace"], c.get("agent") or "")
-    print(
-        render_sweep(
-            sweep(workers, agents.herdr_get, budget=budget, jobs=agents.live_jobs)
-        )
-    )
-    return 0
-
-
 def cmd_hub(args):
     landed = [p for p in args.landed.replace(",", " ").split() if p]
     said = re_explore(landed, read_clumps(args.candidates))
@@ -247,11 +216,7 @@ def build_parser():
     agent_help = (
         "Override for the agent count this run's cap check reads "
         "(Claude sessions, subagents included), not OS processes; "
-        "never `ps | wc -l`. Default: "
-        + agents.HERDR_COUNTER
-        + ", falling back to "
-        + agents.AGENT_COUNTER
-        + " only when herdr cannot answer."
+        "never `ps | wc -l`. Default: " + agents.RUNFILE_COUNTER + "."
     )
     subs.add_parser(
         "seat", help="refuse unless this is a controller's seat"
@@ -288,10 +253,9 @@ def build_parser():
     dispatch.add_argument("--free", type=int, required=True)
     dispatch.add_argument(
         "--start",
-        choices=(PANE, SUBAGENT),
-        help="also run each pick's implement-dispatch: `pane` registers the "
-        "worker in the run file, `subagent` prepares the slice and prints its "
-        "prompt",
+        choices=(SUBAGENT,),
+        help="also run each pick's implement-dispatch --subagent, which "
+        "prepares the slice and prints its prompt",
     )
     dispatch.add_argument(
         "--no-workspace-diff",
@@ -306,17 +270,6 @@ def build_parser():
     dispatch.add_argument("--processes", type=agents.process_count, help=agent_help)
     dispatch.add_argument("--committed-gb", type=float, required=True)
     dispatch.set_defaults(func=cmd_dispatch)
-    sweep_cmd = subs.add_parser(
-        "sweep", help="one herdr probe per live slot, the backstop under the wake"
-    )
-    roster = sweep_cmd.add_mutually_exclusive_group(required=True)
-    roster.add_argument(
-        "--run", help="the run id; its clumps are read from the run file"
-    )
-    roster.add_argument(
-        "--workers", help="the run's clumps, as the run file holds them"
-    )
-    sweep_cmd.set_defaults(func=cmd_sweep)
     hub = subs.add_parser("hub", help="whether a landing asks for full re-exploration")
     hub.add_argument("--candidates", required=True)
     hub.add_argument(

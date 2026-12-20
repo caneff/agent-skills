@@ -246,7 +246,7 @@ def test_re_registering_a_landed_clump_keeps_its_sha(cache):
 
 
 # Landed and closed are two different facts about one clump; recording
-# both would make the sweep both count its sidecar and skip it.
+# both would make a reader both count its sidecar and skip it.
 
 
 def test_closing_a_landed_clump_is_refused(three_clumps):

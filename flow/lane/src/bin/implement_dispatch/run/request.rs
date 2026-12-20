@@ -3,10 +3,9 @@
 use super::*;
 
 pub(super) struct Request {
-    /// The lowest ticket: it names the branch, the workspace and the agent.
+    /// The lowest ticket: it names the branch.
     pub(super) n: String,
     pub(super) ns: Vec<String>,
-    pub(super) mode: Mode,
     pub(super) backend: Backend,
     pub(super) model: String,
 }
@@ -37,9 +36,6 @@ pub(super) fn read(args: &Args) -> Result<Request, ExitCode> {
     let n = ns[0].clone();
     // Several numbers are one worker, one branch and one PR: a choice the
     // caller makes out loud, never one a stray second number makes for it.
-    if args.clump && args.spec {
-        return Err(die("--clump only goes with a plain dispatch, not --spec"));
-    }
     if args.clump && ns.len() < 2 {
         return Err(die("--clump names several issues; this names one"));
     }
@@ -58,45 +54,18 @@ pub(super) fn read(args: &Args) -> Result<Request, ExitCode> {
             _ => Backend::Claude,
         },
     };
-    if backend == Backend::Agy {
-        if args.spec {
-            return Err(die("--backend agy does not support --spec"));
-        }
-        if !args.subagent {
-            return Err(die(
-                "--backend agy requires --subagent (pane mode is not supported on agy; run drain --backend agy --anchor <n> --once to offload a ticket from a Claude session)",
-            ));
-        }
+    // Pane mode is gone (#2912): the dispatching session starts the worker
+    // itself, so --subagent is the one way to dispatch and names that.
+    if args.spec {
+        return Err(die("--spec only goes with --branch-only or --await-slot: a spec run is started by the session that types /implement-spec"));
     }
-    if args.resume && !args.spec {
-        return Err(die("--resume only goes with --spec"));
+    if !args.subagent {
+        return Err(die("pass --subagent: the pane path is gone, and the dispatching session starts the worker itself from the prompt this prints"));
     }
-    if args.subagent {
-        if args.spec {
-            return Err(die("--subagent only goes with a plain dispatch, not --spec"));
-        }
-        if args.run.is_none() {
-            return Err(die("--subagent needs --run <run-id>: the subagent records its parallel jobs in that run file"));
-        }
-        if args.controller.is_some() {
-            return Err(die("--subagent takes no --controller: a subagent reports through its return value"));
-        }
+    if args.run.is_none() {
+        return Err(die("--subagent needs --run <run-id>: the subagent records its parallel jobs in that run file"));
     }
-    let mode = match (&args.slots, args.spec) {
-        (None, false) => Mode::Plain,
-        (None, true) => Mode::Spec { slots: DEFAULT_SPEC_SLOTS },
-        (Some(_), false) => return Err(die("--slots only goes with --spec")),
-        (Some(k), true) => match k.parse::<u32>() {
-            Ok(slots) if slots > 0 => Mode::Spec { slots },
-            _ => return Err(die(format!("--slots must be a positive integer, not '{k}'"))),
-        },
-    };
     if let Some(id) = &args.run {
-        // A spec run keeps its own run file and passes its own id to the
-        // slices it dispatches; its dispatcher's id would reach no one there.
-        if let Mode::Spec { .. } = mode {
-            return Err(die("--run only goes with a plain dispatch; a spec run keeps its own run file"));
-        }
         if !valid_run_id(id) {
             return Err(die(format!("not a run id: {id:?} (letters, digits, dash, dot, underscore, starting with a letter or digit)")));
         }
@@ -107,7 +76,7 @@ pub(super) fn read(args: &Args) -> Result<Request, ExitCode> {
             return Err(die(format!("no run file for --run {id}: {} is not a file", file.display())));
         }
     }
-    let model = args.model.clone().unwrap_or_else(|| mode.default_model(backend).to_string());
+    let model = args.model.clone().unwrap_or_else(|| Mode::Plain.default_model(backend).to_string());
     match backend {
         Backend::Claude => {
             if model != "sonnet" && model != "opus" {
@@ -123,5 +92,5 @@ pub(super) fn read(args: &Args) -> Result<Request, ExitCode> {
     if !runner::on_path("flock") {
         return Err(die("flock is not on PATH"));
     }
-    Ok(Request { n, ns, mode, backend, model })
+    Ok(Request { n, ns, backend, model })
 }

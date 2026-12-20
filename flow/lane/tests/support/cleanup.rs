@@ -1,7 +1,7 @@
 //! Fixture for the merge-cleanup integration tests: scratch origins and
 //! clones under a temp dir, a temp HOME, and PATHs holding the fake
-//! `gh`/`herdr` plus only the real tools the binary shells out to — so the
-//! gh- and herdr-absent branches are reachable and nothing live is touched.
+//! `gh` plus only the real tools the binary shells out to — so the
+//! gh-absent branch is reachable and nothing live is touched.
 
 mod run;
 // Not every test binary that includes this fixture names them.
@@ -45,7 +45,6 @@ pub fn write_executable(path: &Path, body: &str) {
 pub enum Tools {
     Full,
     NoGh,
-    NoHerdr,
 }
 
 pub struct Cleanup {
@@ -64,11 +63,11 @@ impl Cleanup {
     pub fn new() -> Self {
         let tmp = tempfile::tempdir().unwrap();
         let c = Cleanup { tmp };
-        std::fs::create_dir_all(c.home().join(".claude/sessions")).unwrap();
+        std::fs::create_dir_all(c.home()).unwrap();
         std::fs::create_dir_all(c.pr_heads()).unwrap();
         std::fs::create_dir_all(c.pr_closes()).unwrap();
         let fake = PathBuf::from(env!("CARGO_BIN_EXE_lane-fake"));
-        for (dir, stubs) in [("full", &["gh", "herdr"][..]), ("nogh", &["herdr"][..]), ("noherdr", &["gh"][..])] {
+        for (dir, stubs) in [("full", &["gh"][..]), ("nogh", &[][..])] {
             let d = c.root().join(dir);
             std::fs::create_dir_all(&d).unwrap();
             for t in ["git", "bash", "sh", "cat", "env", "mkdir", "dirname", "python3"] {
@@ -78,8 +77,6 @@ impl Cleanup {
                 symlink(&fake, d.join(s)).unwrap();
             }
         }
-        c.set_agents("[]");
-        c.set_workspaces("[]");
         c
     }
 
@@ -107,22 +104,21 @@ impl Cleanup {
         std::fs::write(self.call_log(), "").unwrap();
     }
 
-    pub fn set_agents(&self, agents: &str) {
-        std::fs::write(self.root().join("agents.json"), format!(r#"{{"result":{{"agents":{agents}}}}}"#)).unwrap();
-    }
-    pub fn set_workspaces_at(&self, ws: &[(&str, &Path)]) {
-        let items: Vec<String> = ws
-            .iter()
-            .map(|(id, p)| format!(r#"{{"workspace_id":"{id}","worktree":{{"checkout_path":"{}"}}}}"#, p.display()))
-            .collect();
-        self.set_workspaces(&format!("[{}]", items.join(",")));
-    }
-    fn set_workspaces(&self, ws: &str) {
-        std::fs::write(self.root().join("workspaces.json"), format!(r#"{{"result":{{"workspaces":{ws}}}}}"#)).unwrap();
-    }
-
-    pub fn session(&self, name: &str, body: &str) {
-        std::fs::write(self.home().join(".claude/sessions").join(format!("{name}.json")), body).unwrap();
+    /// A run file of `repo` holding one unsettled subagent clump in `wt` with
+    /// no "PR up": what the removal guard reads as a worker still working.
+    /// The clump is ticket `ticket`, in run `live-<ticket>`.
+    pub fn live_worker(&self, repo: &Path, wt: &Path, ticket: u32) {
+        let dir = self.home().join(".cache/spec-run");
+        std::fs::create_dir_all(&dir).unwrap();
+        let clump = format!(
+            r#"{{"tickets":[{ticket}],"workspace":"{}","agent":"live","kind":"subagent","job":{{"state":"none","cores":0}},"pr_up":null,"landed":null,"closed":null}}"#,
+            wt.display()
+        );
+        let run = format!(
+            r#"{{"run_id":"live-{ticket}","slots":1,"controller":"x","repo":"{}","clumps":[{clump}],"waivers":[],"holds":[]}}"#,
+            repo.display()
+        );
+        std::fs::write(dir.join(format!("live-{ticket}.json")), run).unwrap();
     }
 
     pub fn git(&self, args: &[&str]) -> Output {

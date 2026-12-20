@@ -4,9 +4,8 @@ use super::*;
 
 #[test]
 fn a_worktree_with_a_modified_or_untracked_file_is_refused_naming_it() {
-    // An idle herdr agent sits in the worktree: the refusal comes before the
-    // live-session guard would close its pane. `status.showUntrackedFiles=no`
-    // hides untracked files from a bare `git status`, but not from the guard.
+    // `status.showUntrackedFiles=no` hides untracked files from a bare
+    // `git status`, but not from the guard.
     for (kind, name, hide_untracked) in [("modified", "f", false), ("untracked", "notes", false), ("untracked", "notes", true)] {
         let c = Cleanup::new();
         let (r, wt) = lane_workspace(&c, "r23", "implement-23");
@@ -14,13 +13,10 @@ fn a_worktree_with_a_modified_or_untracked_file_is_refused_naming_it() {
             c.git_ok(&["-C", s(&r), "config", "status.showUntrackedFiles", "no"]);
         }
         dirty(&wt, kind);
-        c.set_agents(&format!(r#"[{{"name":"skills-23","pane_id":"w23:p1","cwd":"{}","agent_status":"idle"}}]"#, wt.display()));
-        c.clear_calls();
         let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/merged-one"], &[]);
         let want = format!("merge-cleanup: refusing to remove {} — 1 {kind} file(s) would be lost: {name} (--discard overrides)", wt.display());
         assert!(!run.ok && run.stderr.contains(&want), "{kind} {hide_untracked}: {}", run.text());
         assert!(wt.join(name).is_file() && c.has_branch(&r, "caneff/merged-one"), "{kind}: {}", run.text());
-        assert!(!c.calls().contains("pane close"), "{kind}: {}", c.calls());
     }
 }
 

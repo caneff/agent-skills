@@ -65,7 +65,8 @@ linked() { # linked <label> <path under the scratch HOME> <path under flow/>
 linked claude/settings.json .claude/settings.json claude/settings.json
 linked claude/output-styles/quill.md .claude/output-styles/quill.md claude/output-styles/quill.md
 linked "agy plugin" .gemini/config/plugins/chris-flow agy
-dispatch_out=$(HOME="$tmp/home" "$tmp/home/.local/bin/implement-dispatch" --backend claude --repo "$tmp/nowhere" 1 2>&1)
+mkdir -p "$tmp/home/.cache/spec-run" && echo "{}" > "$tmp/home/.cache/spec-run/r1.json"
+dispatch_out=$(HOME="$tmp/home" "$tmp/home/.local/bin/implement-dispatch" --backend claude --subagent --run r1 --repo "$tmp/nowhere" 1 2>&1)
 if [ -x "$tmp/home/.local/bin/implement-dispatch" ] && [ ! -L "$tmp/home/.local/bin/implement-dispatch" ] \
    && [ ! -e "$tmp/home/.local/bin/lane-fake" ] \
    && printf '%s' "$dispatch_out" | grep -q "worktree list --porcelain failed"; then
@@ -95,11 +96,11 @@ else
 fi
 # A link an earlier install made is removed; a file install.sh did not make stays.
 mkdir -p "$tmp/home/.claude/hooks"
-ln -s "$repo/flow/claude/hooks/worker-dirty-stop.sh" "$tmp/home/.claude/hooks/worker-dirty-stop.sh"
+ln -s "$repo/flow/claude/hooks/wrap-background-jobs.sh" "$tmp/home/.claude/hooks/wrap-background-jobs.sh"
 printf 'mine\n' > "$tmp/home/.claude/hooks/herdr-agent-state.sh"
 printf 'mine\n' > "$tmp/home/.claude/hooks/refresh-landed.sh"  # a real file under a retired name
 HOME="$tmp/home" bash "$repo/flow/install.sh" >/dev/null 2>&1
-if [ ! -e "$tmp/home/.claude/hooks/worker-dirty-stop.sh" ] && [ ! -L "$tmp/home/.claude/hooks/worker-dirty-stop.sh" ] \
+if [ ! -e "$tmp/home/.claude/hooks/wrap-background-jobs.sh" ] && [ ! -L "$tmp/home/.claude/hooks/wrap-background-jobs.sh" ] \
    && [ -f "$tmp/home/.claude/hooks/herdr-agent-state.sh" ] \
    && [ -f "$tmp/home/.claude/hooks/refresh-landed.sh" ] && [ ! -L "$tmp/home/.claude/hooks/refresh-landed.sh" ]; then
   echo "PASS install.sh removes the old hook links and leaves a real file alone"

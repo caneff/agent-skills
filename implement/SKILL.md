@@ -38,7 +38,7 @@ set it, however they phrase it.
 
 Your "PR up" message ends with the controller trailer
 (`references/pr.md` § The PR), so plan to
-send it: the controller may have been cleared since dispatch, and the trailer
+end with it: the controller may have been cleared since dispatch, and the trailer
 is what tells it what it owes.
 
 **Read the ticket before you build it — its comments as well as its body.**
@@ -121,34 +121,16 @@ the task that never reaches an opener.
 
 ## Control
 
-The controller is the session named in the brief; what it rules on and what
-it escalates is its entry in `~/.agents/skills/GLOSSARY.md`. The brief's
-`--controller "<name>"` is the controller's herdr agent name when it has one,
-and a WSL restart renames its Claude session but not that. `SendMessage` takes
-only the session name, so **resolve before every send**:
-`resolve-controller "<name>"` takes `<name>` as either a herdr agent name
-(`herdr agent list` -> `agent_session.value` -> that session's current name
-in `~/.claude/sessions`) or a session name a live session bears now, and
-prints the controller's live session name either way; that output is the
-`to`. Never save the printed name for later, and never send
-to the brief's literal: it may be a herdr agent name, which `SendMessage`
-rejects, and the `worker-send-refuse.sh` hook refuses such a send when
-`resolve-controller` prints another name. Non-zero exit means the name
-resolves to nothing live, to a name several live sessions bear, or to a
-session whose messaging socket is missing,
-refuses a connection or does not accept one in 3 s (the error names the
-path): retry once, then stop and say so in your pane, sending nothing to a
-guessed name. A send to the controller that comes back `success: false` is
-also typed into its pane by `worker-send-alert.sh`
-(`flow/claude/OPERATIONS.md`); that does not replace your own stop. When what
-could not be delivered is "PR up", print the whole "PR up" block
-(`references/pr.md` § The PR) in your pane beside the error. Send it on the
-controller's next message of any kind, `Your controller is now <name>`
-included, resolving again first: the merge reads its `Seam run at:` line
-(#2331). A controller announcing a new name (`Your controller is now <name>`)
-replaces the brief's. Send it every question and your finish notice with
-`SendMessage` to that resolved name — never to Chris. An ordinary call you
-make yourself, under an assumption you state, and list under Decisions made.
+The controller is whoever spawned you: the brief's `--controller` is
+`subagent` (a spec run's controller for a slice, or the session that typed
+`/implement <n>` for a plain ticket or a clump) or `drain` (an unattended
+drain's host session). What it rules on and what it escalates is its entry in
+`~/.agents/skills/GLOSSARY.md`. Neither takes a message: no name to resolve
+and no `SendMessage` to send. An ordinary call you make yourself, under an
+assumption you state, and list under Decisions made. Read
+`references/controller-variants.md` § Controller variants, before you ask,
+declare a job or report: it says what each controller does with a question,
+a job record and "PR up".
 
 **After a compaction or `claude --resume`**, the conversation no longer says
 which workers are yours: run `python3 ~/.agents/skills/implement-spec/runfile.py
@@ -159,18 +141,10 @@ worker is not listed, and a worker that was running when the session died
 continues from its last commit. Read the list from the run file, never the
 recalled conversation.
 
-**A controller named `drain` or `subagent` takes no message** (a plain
-ticket's worker is a `subagent` too, since #2905): before you send or
-launch anything, read
-[`references/controller-variants.md`](references/controller-variants.md) § Control
-ler variants, which replaces the send rules above.
-
-**Your turn ends mid-lane only on a message to the controller**: a question,
-a job declaration, or "PR up". A summary in your own pane reaches no one.
-herdr shows such a pane `done` while review, the fix round and the PR sit
-undone. The stop hook alerts the controller on such a stop, and a spec
-run's sweep reads the pane as `stalled`, but both are backstops that fire after
-the time is lost; the send is the report.
+**Your turn ends mid-lane only on a question or on "PR up"**: your final
+message is what reaches the controller, and a summary that stops short of the
+PR reaches no one. A `SubagentStop` hook sends a worker that stops with a
+ticket open, no PR and no question back to finish once.
 
 **Declare a parallel job before you launch it** (#1311, #1339). The seam run
 declares itself (`revalidate.py --run`, `references/review.md` § Review step 3);
@@ -191,17 +165,15 @@ next `loop.py dispatch` tick reads the declared cores with no controller turn
 in between. When the job ends, run the same line with `--done` in place of
 `--cores <k>`.
 
-Then send the controller one message naming the job and its core count
-(`job: <k> cores`), and `job done` when it finishes: a notice, not the record.
-A subagent is a process the controller's box check already counts, so it needs
-neither; the "PR up" `Parallel jobs` line stays as the closing statement of
+A worker is a subagent the caps already count through its clump in the run
+file, and the record above is what charges its job, so no message announces
+it; the "PR up" `Parallel jobs` line stays as the closing statement of
 everything you launched.
 
 If `runfile.py` refuses (the clump is not registered yet, or the lock times
-out), do not launch: send the controller the refusal and the job's core count
-in place of the notice and end your turn. The controller records the job
-itself and replies; launch on that reply. A brief with no `--run <run-id>` has
-no run file: send the notice and launch after the send.
+out), do not launch: end your turn with the refusal and the job's core count,
+and launch when the controller resumes you. A brief with no `--run <run-id>`
+has no run file: launch.
 
 ## Light tier
 
@@ -223,7 +195,7 @@ no run file: send the notice and launch after the send.
    a rebase can rewrite the commit so the trailer never fires. One still open
    is closed by hand: `gh issue close <n> --repo <owner/name> --comment
    "Landed in <sha>"`, and the sha you send in step 4 is the same one.
-4. Send the controller the landed sha. The controller runs
+4. End your turn with the landed sha. The controller runs
    `cd <absolute primary checkout> && merge-cleanup --repo <absolute primary checkout> implement-<n>`
    itself.
 

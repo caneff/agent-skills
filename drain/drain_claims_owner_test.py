@@ -198,15 +198,14 @@ def test_a_spec_closed_with_no_pr_counts_every_ticket_it_held_toward_max_2302(sb
     )
 
 
-def test_a_slice_still_open_when_its_spec_closes_is_handed_over_and_its_pane_closed_2302(
+def test_a_slice_still_open_when_its_spec_closes_is_handed_over_2302(
     sb,
 ):
     sb.spec_state()
     r = sb.drain("--once", env={**SPEC_ENDS, "CLOSE_ISSUES": "1 2"})
     assert "ready-for-human" in sb.labels(3), r.stdout
     assert "in-progress" not in sb.labels(3)
-    assert ["agent", "get", "repo-3"] in sb.herdr_calls()
-    assert len([c for c in sb.herdr_calls() if c[:2] == ["pane", "close"]]) == 1
+    assert not [c for c in sb.herdr_calls() if c[:2] == ["pane", "close"]]
 
 
 def test_an_unreadable_slice_parent_at_handoff_is_said_not_dropped_2302(sb):

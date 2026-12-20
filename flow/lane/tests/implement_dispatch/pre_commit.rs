@@ -46,7 +46,7 @@ fn a_repo_with_a_pre_commit_config_runs_its_hooks_from_the_foreign_slot_and_the_
     let f = Fixture::new();
     let repo = dispatch_with_config(&f);
     let (path, code, log) = stub_pre_commit(&f);
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+    let out = f.dispatch_in_worktree(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
     assert!(out.status.success(), "dispatch refused over a pre-commit config: {}", out_text(&out));
     assert!(hooks_dir(&repo).join("pre-commit.foreign").exists() && hooks_dir(&repo).join("pre-push.foreign").exists());
 
@@ -85,7 +85,7 @@ fn a_repo_with_a_pre_commit_config_runs_its_hooks_from_the_foreign_slot_and_the_
 fn without_pre_commit_on_path_the_foreign_hook_fails_and_names_the_tool() {
     let f = Fixture::new();
     let repo = dispatch_with_config(&f);
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+    let out = f.dispatch_in_worktree(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
     assert!(out.status.success(), "{}", out_text(&out));
     // A PATH with every system tool but `pre-commit`, so the result holds on a
     // box that has it installed.
@@ -115,7 +115,7 @@ fn pre_commits_own_script_in_a_slot_is_refused_with_the_fix_named() {
         let repo = dispatch_with_config(&f);
         let hook = hooks_dir(&repo).join(slot);
         std::fs::write(&hook, PRE_COMMIT_OWN_SCRIPT).unwrap();
-        let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+        let out = f.dispatch_in_worktree(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
         assert!(refused(&out, &f.calls(), &repo, "395", "pre-commit uninstall"), "{slot}: {}", out_text(&out));
         assert!(out_text(&out).contains("re-run"), "{slot}: the refusal does not say to re-run: {}", out_text(&out));
         assert_eq!(std::fs::read_to_string(&hook).unwrap(), PRE_COMMIT_OWN_SCRIPT, "{slot}: the refused install touched the slot");
@@ -132,7 +132,7 @@ fn guard_wrappers_moved_to_legacy_by_pre_commit_install_are_refused_with_the_fix
     let dir = hooks_dir(&repo);
     std::fs::write(dir.join("pre-commit.legacy"), "#!/bin/sh\n# lane commit-identity guard wrapper (#934)\nexec commit-identity-guard\n").unwrap();
     std::fs::write(dir.join("pre-commit"), "#!/bin/sh\nexit 0\n").unwrap();
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+    let out = f.dispatch_in_worktree(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
     assert!(refused(&out, &f.calls(), &repo, "395", "pre-commit uninstall"), "{}", out_text(&out));
 }
 
@@ -145,7 +145,7 @@ fn pre_commits_script_left_at_the_foreign_name_is_replaced_by_the_runner() {
     let repo = dispatch_with_config(&f);
     let foreign = hooks_dir(&repo).join("pre-commit.foreign");
     std::fs::write(&foreign, PRE_COMMIT_OWN_SCRIPT).unwrap();
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+    let out = f.dispatch_in_worktree(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
     assert!(out.status.success(), "{}", out_text(&out));
     assert!(std::fs::read_to_string(&foreign).unwrap().contains("hook-impl"), "the foreign name still holds pre-commit's script");
 }
@@ -160,7 +160,7 @@ fn an_earlier_lane_wrapper_in_the_slot_or_foreign_name_does_not_block_the_runner
     std::fs::write(dir.join("pre-commit.foreign"), STALE_LANE_WRAPPER).unwrap();
     std::fs::write(dir.join("pre-commit"), STALE_LANE_WRAPPER).unwrap();
     std::fs::write(dir.join("pre-push"), STALE_LANE_WRAPPER).unwrap();
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+    let out = f.dispatch_in_worktree(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
     assert!(out.status.success(), "{}", out_text(&out));
     for slot in ["pre-commit", "pre-push"] {
         assert!(std::fs::read_to_string(dir.join(format!("{slot}.foreign"))).unwrap().contains("hook-impl"), "{slot}.foreign is not the runner");
@@ -180,7 +180,7 @@ fn a_users_own_hook_in_a_slot_of_a_repo_with_a_config_is_refused_and_nothing_is_
     let dir = hooks_dir(&repo);
     let mine = "#!/bin/sh\nexit 0\n";
     std::fs::write(dir.join("pre-push"), mine).unwrap();
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+    let out = f.dispatch_in_worktree(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
     assert!(refused(&out, &f.calls(), &repo, "395", "pre-push"), "{}", out_text(&out));
     assert!(out_text(&out).contains("already holds a hook of its own"), "{}", out_text(&out));
     assert_eq!(std::fs::read_to_string(dir.join("pre-push")).unwrap(), mine, "the user's hook was touched");
@@ -191,15 +191,15 @@ fn a_users_own_hook_in_a_slot_of_a_repo_with_a_config_is_refused_and_nothing_is_
 fn a_second_dispatch_into_a_repo_with_a_config_is_unchanged_and_a_dropped_config_removes_the_runner() {
     let f = Fixture::new();
     let repo = dispatch_with_config(&f);
-    let first = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+    let first = f.dispatch_in_worktree(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
     assert!(first.status.success(), "{}", out_text(&first));
     let dir = hooks_dir(&repo);
     let before = (std::fs::read(dir.join("pre-commit")).unwrap(), std::fs::read(dir.join("pre-commit.foreign")).unwrap());
-    let second = f.dispatch(&["--repo", repo.to_str().unwrap(), "396"], &default_scenario());
+    let second = f.dispatch_in_worktree(&["--repo", repo.to_str().unwrap(), "396"], &default_scenario());
     assert!(second.status.success(), "a repeat dispatch refused: {}", out_text(&second));
     assert_eq!(before, (std::fs::read(dir.join("pre-commit")).unwrap(), std::fs::read(dir.join("pre-commit.foreign")).unwrap()));
     std::fs::remove_file(repo.join(".pre-commit-config.yaml")).unwrap();
-    let third = f.dispatch(&["--repo", repo.to_str().unwrap(), "397"], &default_scenario());
+    let third = f.dispatch_in_worktree(&["--repo", repo.to_str().unwrap(), "397"], &default_scenario());
     assert!(third.status.success(), "{}", out_text(&third));
     assert!(!dir.join("pre-commit.foreign").exists() && !dir.join("pre-push.foreign").exists(), "the runner outlived the config");
 }
@@ -219,7 +219,7 @@ fn a_config_only_on_origin_main_still_gets_the_runner() {
     git(&["push", "-q", "origin", "main"]);
     git(&["reset", "-q", "--hard", "HEAD~1"]);
     assert!(!repo.join(".pre-commit-config.yaml").exists());
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+    let out = f.dispatch_in_worktree(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
     assert!(out.status.success(), "{}", out_text(&out));
     assert!(hooks_dir(&repo).join("pre-commit.foreign").exists(), "no runner for a config that is on origin/main");
 }
@@ -229,7 +229,7 @@ fn a_repo_without_a_pre_commit_config_gets_no_pre_commit_runner() {
     let f = Fixture::new();
     f.reset_home(true);
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+    let out = f.dispatch_in_worktree(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
     assert!(out.status.success(), "{}", out_text(&out));
     assert!(!hooks_dir(&repo).join("pre-commit.foreign").exists(), "a repo with no config got a foreign hook");
     assert!(!hooks_dir(&repo).join("pre-push.foreign").exists());
@@ -256,7 +256,7 @@ fn real_pre_commit_runs_a_failing_hook_on_commit_and_push_with_no_migration_mode
     std::fs::write(shim.join("pre-commit"), "#!/bin/sh\nexec uvx pre-commit \"$@\"\n").unwrap();
     std::fs::set_permissions(shim.join("pre-commit"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
     let path = format!("{}:{}:{}", shim.display(), std::env::var("HOME").map(|h| format!("{h}/.local/bin")).unwrap(), std::env::var("PATH").unwrap());
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+    let out = f.dispatch_in_worktree(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
     assert!(out.status.success(), "{}", out_text(&out));
     let wt = repo.join(".claude/worktrees/implement-395");
     std::fs::write(wt.join("g"), "x\n").unwrap();

@@ -12,7 +12,7 @@ fn unlock_agent_unlocks_and_removes_the_worktree_that_agent_locked() {
     let c = Cleanup::new();
     let (r, wt) = lane_workspace(&c, "r2400a", "agent-a8cb");
     lock_as(&c, &r, &wt, "claude agent agent-a8cb (pid 2705204 start 1)");
-    let run = c.mc(Tools::NoHerdr, &["--repo", s(&r), "caneff/merged-one", "--unlock-agent", "a8cb"], &[]);
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/merged-one", "--unlock-agent", "a8cb"], &[]);
     assert!(run.ok && !wt.exists() && !c.has_branch(&r, "caneff/merged-one"), "{}", run.text());
 }
 
@@ -35,13 +35,11 @@ fn unlock_agent_refuses_a_lock_that_does_not_name_that_agent_and_leaves_it() {
         } else {
             lock_as(&c, &r, &wt, reason);
         }
-        c.set_agents(&format!(r#"[{{"name":"skills-idle","pane_id":"w8:p1","cwd":"{}","agent_status":"idle"}}]"#, wt.display()));
         c.clear_calls();
         let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/merged-one", "--unlock-agent", "a8cb"], &[]);
         assert!(!run.ok && wt.is_dir() && c.has_branch(&r, "caneff/merged-one"), "{reason}: {}", run.text());
         assert!(run.stderr.contains("the lock does not name agent a8cb"), "{reason}: {}", run.text());
         assert_eq!(lock_of(&c, &r, &wt).as_deref(), Some(reason), "{}", run.text());
-        assert!(!c.calls().contains("herdr pane close"), "{reason}: {}", c.calls());
     }
 }
 
@@ -52,7 +50,7 @@ fn without_unlock_agent_an_agents_locked_worktree_is_refused_and_stays_locked() 
     lock_as(&c, &r, &wt, "claude agent agent-a8cb (pid 7)");
     for flags in [&[][..], &["--discard"]] {
         let args: Vec<&str> = ["--repo", s(&r), "caneff/merged-one"].iter().chain(flags).copied().collect();
-        let run = c.mc(Tools::NoHerdr, &args, &[]);
+        let run = c.mc(Tools::Full, &args, &[]);
         assert!(!run.ok && wt.is_dir() && c.has_branch(&r, "caneff/merged-one"), "{}", run.text());
         assert_eq!(lock_of(&c, &r, &wt).as_deref(), Some("claude agent agent-a8cb (pid 7)"), "{}", run.text());
     }
@@ -65,12 +63,12 @@ fn unlock_agent_leaves_the_lock_when_another_guard_refuses_or_the_run_is_dry() {
     lock_as(&c, &r, &wt, "claude agent agent-a8cb (pid 7)");
     let args = ["--repo", s(&r), "caneff/merged-one", "--unlock-agent", "a8cb"];
     std::fs::write(wt.join("notes"), "unsaved").unwrap();
-    let run = c.mc(Tools::NoHerdr, &args, &[]);
+    let run = c.mc(Tools::Full, &args, &[]);
     assert!(!run.ok && run.stderr.contains("untracked"), "{}", run.text());
     assert!(lock_of(&c, &r, &wt).is_some(), "{}", run.text());
 
     std::fs::remove_file(wt.join("notes")).unwrap();
-    let dry = c.mc(Tools::NoHerdr, &[&args[..], &["--dry-run"]].concat(), &[]);
+    let dry = c.mc(Tools::Full, &[&args[..], &["--dry-run"]].concat(), &[]);
     assert!(dry.ok && wt.is_dir() && lock_of(&c, &r, &wt).is_some(), "{}", dry.text());
     assert!(dry.stdout.contains("would unlocking the worktree at"), "{}", dry.text());
 }
@@ -79,7 +77,7 @@ fn unlock_agent_leaves_the_lock_when_another_guard_refuses_or_the_run_is_dry() {
 fn unlock_agent_cleans_up_a_worktree_that_is_not_locked() {
     let c = Cleanup::new();
     let (r, wt) = lane_workspace(&c, "r2400e", "agent-a8cb");
-    let run = c.mc(Tools::NoHerdr, &["--repo", s(&r), "caneff/merged-one", "--unlock-agent", "a8cb"], &[]);
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/merged-one", "--unlock-agent", "a8cb"], &[]);
     assert!(run.ok && !wt.exists(), "{}", run.text());
 }
 
@@ -94,7 +92,7 @@ fn unlock_agent_wants_an_id_and_the_single_branch_form() {
         (&["--reap", "--unlock-agent", "a8cb"], "--unlock-agent takes one branch, not --reap"),
     ] {
         let args: Vec<&str> = ["--repo", s(&r)].iter().chain(args).copied().collect();
-        let run = c.mc(Tools::NoHerdr, &args, &[]);
+        let run = c.mc(Tools::Full, &args, &[]);
         assert!(!run.ok && run.stderr.contains(want), "{args:?}: {}", run.text());
     }
     assert!(c.has_branch(&r, "caneff/merged-one"));
@@ -103,20 +101,8 @@ fn unlock_agent_wants_an_id_and_the_single_branch_form() {
 #[test]
 fn help_documents_unlock_agent() {
     let c = Cleanup::new();
-    let run = c.mc(Tools::NoHerdr, &["--help"], &[]);
+    let run = c.mc(Tools::Full, &["--help"], &[]);
     assert!(run.ok && run.stdout.contains("[--unlock-agent <id>]") && run.stdout.contains("claude agent agent-<id>"), "{}", run.text());
-}
-
-#[test]
-fn a_failure_after_the_removal_still_closes_the_herdr_workspace() {
-    let c = Cleanup::new();
-    let (r, wt) = lane_workspace(&c, "r9", "implement-4");
-    std::fs::write(r.join(".git/refs/heads/caneff/merged-one.lock"), "").unwrap();
-    c.set_workspaces_at(&[("w6", &wt)]);
-    c.clear_calls();
-    let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/merged-one"], &[]);
-    assert!(!run.ok && !wt.exists(), "{}", run.text());
-    assert!(c.calls().lines().any(|l| l == "herdr workspace close w6"), "{}", c.calls());
 }
 
 #[test]

@@ -3,25 +3,6 @@
 use super::*;
 
 #[test]
-fn refuses_when_no_herdr_server_is_running() {
-    let f = Fixture::new();
-    f.reset_home(true);
-    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
-    let scenario = with(&default_scenario(), &[("HERDR_RUNNING", "false")]);
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &scenario);
-    assert!(refused(&out, &f.calls(), &repo, "395", "herdr server"), "{}", out_text(&out));
-}
-
-#[test]
-fn refuses_when_claude_onboarding_is_not_complete() {
-    let f = Fixture::new();
-    f.reset_home(false);
-    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
-    assert!(refused(&out, &f.calls(), &repo, "395", "onboarding"), "{}", out_text(&out));
-}
-
-#[test]
 fn refuses_a_closed_issue() {
     let f = Fixture::new();
     f.reset_home(true);
@@ -76,6 +57,7 @@ fn refuses_when_flock_is_not_on_path() {
     f.reset_home(true);
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
     // A PATH with the fake dir and every real tool except flock.
+    seed_run_file(&f, None, "run-1");
     let noflock = f.tmp.path().join("noflock");
     std::fs::create_dir_all(&noflock).unwrap();
     for t in ["git"] {
@@ -84,7 +66,7 @@ fn refuses_when_flock_is_not_on_path() {
     }
     std::os::unix::fs::symlink(support::bin_path(), f.tmp.path().join("bin/implement-dispatch-noop")).ok();
     let out = std::process::Command::new(support::bin_path())
-        .args(["--repo", repo.to_str().unwrap(), "395"])
+        .args(["--repo", repo.to_str().unwrap(), "--subagent", "--run", "run-1", "395"])
         .env_clear()
         .env("PATH", format!("{}:{}", noflock.display(), f.tmp.path().join("bin").display()))
         .env("HOME", f.home())
@@ -113,20 +95,6 @@ fn refuses_a_ready_for_agent_issue_that_is_also_held() {
     let scenario = with(&default_scenario(), &[("GH_LABELS", "ready-for-agent,in-progress")]);
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &scenario);
     assert!(refused(&out, &f.calls(), &repo, "395", "in-progress"), "{}", out_text(&out));
-}
-
-#[test]
-fn refuses_when_herdr_agent_name_is_already_taken() {
-    let f = Fixture::new();
-    f.reset_home(true);
-    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
-    let scenario = with(&default_scenario(), &[("HERDR_AGENT_TAKEN", "1")]);
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &scenario);
-    assert!(
-        refused(&out, &f.calls(), &repo, "395", "sudokumaker-custom-constrain-395"),
-        "{}",
-        out_text(&out)
-    );
 }
 
 #[test]
@@ -163,5 +131,5 @@ fn refuses_when_the_branch_exists() {
     assert!(!out.status.success());
     assert!(out_text(&out).contains("already exists"), "{}", out_text(&out));
     assert!(!repo.join(".claude/worktrees/implement-396").exists());
-    assert!(!f.calls().contains("worktree open") && !f.calls().contains("issue edit"));
+    assert!(!f.calls().contains("issue edit"));
 }

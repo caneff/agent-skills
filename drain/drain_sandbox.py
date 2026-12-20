@@ -286,7 +286,7 @@ class Sandbox:
 
     def spec_state(self, slices=(2, 3), extra=None):
         """A spec parent in the `spec` bucket is a bundle in its own right:
-        drain starts it with `implement-dispatch --spec` and merges the
+        drain starts it with `implement-dispatch --spec <n> --branch-only` and merges the
         integration PR its run reports. The stub dispatch claims `SPEC_SLICES`
         as the spec run would and its PR closes them with the spec."""
         self.write_state(

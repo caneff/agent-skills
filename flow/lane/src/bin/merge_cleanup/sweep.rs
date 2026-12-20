@@ -104,7 +104,6 @@ impl Cleanup {
         }
         let stale_repos: Vec<(&str, &Worktrees)> = repos.iter().map(|(r, w)| (r.as_str(), w)).collect();
         self.report_stale(&stale_repos);
-        self.close_removed_herdr_workspaces();
         rc
     }
 }
@@ -172,7 +171,7 @@ fn repos_under(root: &str) -> Vec<(String, Result<Worktrees, String>)> {
 }
 
 /// The branch shapes agents cut: `implement-dispatch`'s tickets and specs,
-/// prototypes, Claude Code's and herdr's worktrees, and sandcastle's.
+/// prototypes, Claude Code's worktrees, and sandcastle's.
 const AGENT_PREFIXES: [&str; 6] = ["implement-", "spec-", "prototype/", "worktree-", "worktree/", "sandcastle/"];
 
 /// Why the sweep leaves a merged branch alone, if it does. Being level with

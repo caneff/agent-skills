@@ -45,7 +45,7 @@ fn a_merged_plain_worker_is_removed_and_its_clump_lands_at_the_squash_commit() {
     let c = Cleanup::new();
     let (r, wt) = plain_worker(&c, "w1", "61");
     runfile(&c, &["pr-up", "plain-61", "--clump", "61", "--pr", "7"]);
-    let run = c.mc(Tools::NoHerdr, &["--repo", s(&r), "--unlock-agent", "a1b2", "implement-61"], &ENV);
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "--unlock-agent", "a1b2", "implement-61"], &ENV);
     assert!(run.ok, "{}", run.text());
     assert!(!wt.exists() && !c.has_branch(&r, "implement-61"), "{}", run.text());
     let squash = c.git_out(&["-C", s(&r), "log", "-1", "--format=%H", "--grep=(#7)", "origin/main"]);
@@ -57,7 +57,7 @@ fn a_merged_plain_worker_is_removed_and_its_clump_lands_at_the_squash_commit() {
 fn a_plain_worker_the_run_file_shows_working_is_refused() {
     let c = Cleanup::new();
     let (r, wt) = plain_worker(&c, "w2", "62");
-    let run = c.mc(Tools::NoHerdr, &["--repo", s(&r), "--unlock-agent", "a1b2", "implement-62"], &ENV);
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "--unlock-agent", "a1b2", "implement-62"], &ENV);
     assert!(!run.ok && run.stderr.contains("a live session is in it: run plain-62 clump #62"), "{}", run.text());
     assert!(wt.is_dir() && c.has_branch(&r, "implement-62"), "{}", run.text());
     assert!(run_json(&c, "62")["clumps"][0]["landed"].is_null());
@@ -68,7 +68,7 @@ fn a_dry_run_leaves_the_clump_unsettled() {
     let c = Cleanup::new();
     let (r, wt) = plain_worker(&c, "w3", "63");
     runfile(&c, &["pr-up", "plain-63", "--clump", "63", "--pr", "7"]);
-    let run = c.mc(Tools::NoHerdr, &["--repo", s(&r), "--unlock-agent", "a1b2", "implement-63", "--dry-run"], &ENV);
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "--unlock-agent", "a1b2", "implement-63", "--dry-run"], &ENV);
     assert!(run.ok && wt.is_dir(), "{}", run.text());
     assert!(run_json(&c, "63")["clumps"][0]["landed"].is_null(), "{}", run.text());
 }
@@ -79,7 +79,7 @@ fn a_clump_that_cannot_be_settled_fails_the_run_and_names_the_command() {
     let (r, _wt) = plain_worker(&c, "w4", "64");
     runfile(&c, &["pr-up", "plain-64", "--clump", "64", "--pr", "7"]);
     let env = [("MERGE_CLEANUP_RUNFILE", "/nonexistent.py"), ("GH_STATE", "CLOSED"), ("GH_LABELS", "")];
-    let run = c.mc(Tools::NoHerdr, &["--repo", s(&r), "--unlock-agent", "a1b2", "implement-64"], &env);
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "--unlock-agent", "a1b2", "implement-64"], &env);
     assert!(!run.ok && run.stderr.contains("could not settle clump #64 in run plain-64"), "{}", run.text());
 }
 
@@ -95,7 +95,7 @@ fn the_subagents_own_branch_goes_with_it_and_its_tip_is_recorded() {
     runfile(&c, &["pr-up", "plain-65", "--clump", "65", "--pr", "7"]);
     agent_branch(&c, &r);
     let tip = c.rev(&r, "worktree-agent-a1b2");
-    let run = c.mc(Tools::NoHerdr, &["--repo", s(&r), "--unlock-agent", "a1b2", "implement-65"], &ENV);
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "--unlock-agent", "a1b2", "implement-65"], &ENV);
     assert!(run.ok && !wt.exists() && !c.has_branch(&r, "worktree-agent-a1b2"), "{}", run.text());
     let short = c.git_out(&["-C", s(&r), "rev-parse", "--short", &tip]);
     assert_eq!(c.rev(&r, &format!("refs/deleted/worktree-agent-a1b2@{short}")), tip, "{}", run.text());
@@ -113,7 +113,7 @@ fn a_subagent_branch_with_commits_not_on_the_base_is_refused_and_named() {
     c.git_ok(&["-C", s(&other), "add", "extra"]);
     c.git_ok(&["-C", s(&other), "commit", "-qm", "extra"]);
     c.git_ok(&["-C", s(&r), "worktree", "remove", "--force", s(&other)]);
-    let run = c.mc(Tools::NoHerdr, &["--repo", s(&r), "--unlock-agent", "a1b2", "implement-66"], &ENV);
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "--unlock-agent", "a1b2", "implement-66"], &ENV);
     assert!(!run.ok && run.stderr.contains("refusing to delete worktree-agent-a1b2 — it holds 1 commit(s) not on origin/main"), "{}", run.text());
     assert!(wt.is_dir() && c.has_branch(&r, "implement-66") && c.has_branch(&r, "worktree-agent-a1b2"), "{}", run.text());
 }
@@ -124,7 +124,7 @@ fn a_run_file_that_cannot_be_read_refuses_the_removal_and_names_it() {
     let (r, wt) = plain_worker(&c, "w7", "67");
     runfile(&c, &["pr-up", "plain-67", "--clump", "67", "--pr", "7"]);
     std::fs::write(c.home().join(".cache/spec-run/broken.json"), "{not json").unwrap();
-    let run = c.mc(Tools::NoHerdr, &["--repo", s(&r), "--unlock-agent", "a1b2", "implement-67"], &ENV);
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "--unlock-agent", "a1b2", "implement-67"], &ENV);
     assert!(!run.ok && run.stderr.contains("refusing to remove") && run.stderr.contains("broken.json"), "{}", run.text());
     assert!(wt.is_dir() && c.has_branch(&r, "implement-67"), "{}", run.text());
 }
@@ -137,7 +137,7 @@ fn a_clump_recorded_before_kind_is_read_as_the_subagent_its_workspace_names() {
     let mut run: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
     run["clumps"][0].as_object_mut().unwrap().remove("kind");
     std::fs::write(&path, run.to_string()).unwrap();
-    let run = c.mc(Tools::NoHerdr, &["--repo", s(&r), "--unlock-agent", "a1b2", "implement-68"], &ENV);
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "--unlock-agent", "a1b2", "implement-68"], &ENV);
     assert!(!run.ok && run.stderr.contains("a live session is in it: run plain-68 clump #68"), "{}", run.text());
     assert!(wt.is_dir(), "{}", run.text());
 }
@@ -151,7 +151,7 @@ fn a_fetch_that_fails_is_named_when_no_squash_commit_is_found() {
     // can reach.
     c.git_ok(&["-C", s(&r), "update-ref", "refs/remotes/origin/main", "origin/main~1"]);
     c.git_ok(&["-C", s(&r), "remote", "set-url", "origin", "/nonexistent/origin.git"]);
-    let run = c.mc(Tools::NoHerdr, &["--repo", s(&r), "--unlock-agent", "a1b2", "implement-69"], &ENV);
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "--unlock-agent", "a1b2", "implement-69"], &ENV);
     assert!(!run.ok && run.stderr.contains("git fetch origin failed, so its squash commit could not be looked for"), "{}", run.text());
 }
 
@@ -170,7 +170,7 @@ fn a_merged_slice_workers_clump_lands_at_the_squash_commit_on_its_spec_branch() 
     runfile(&c, &["clump", "plain-69", "--tickets", "69", "--workspace", s(&wt), "--agent", "a1b2"]);
     runfile(&c, &["pr-up", "plain-69", "--clump", "69", "--pr", "7"]);
     c.squash_into(&r, "implement-69", "spec-900");
-    let run = c.mc(Tools::NoHerdr, &["--repo", d, "--unlock-agent", "a1b2", "implement-69"], &ENV);
+    let run = c.mc(Tools::Full, &["--repo", d, "--unlock-agent", "a1b2", "implement-69"], &ENV);
     assert!(run.ok, "{}", run.text());
     let squash = c.git_out(&["-C", d, "log", "-1", "--format=%H", "--grep=(#7)", "origin/spec-900"]);
     assert!(!squash.is_empty(), "{}", run.text());

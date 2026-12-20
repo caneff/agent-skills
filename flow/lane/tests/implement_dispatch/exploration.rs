@@ -26,7 +26,7 @@ fn dispatch_slice_of_500(extra: &[(&str, &str)]) -> (String, String) {
     vars.extend_from_slice(extra);
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &with(&default_scenario(), &vars));
     assert!(out.status.success(), "{}", out_text(&out));
-    (prompt_line(&f), out_text(&out))
+    (printed_prompt(&out), out_text(&out))
 }
 
 #[test]
@@ -98,7 +98,7 @@ fn dispatch_one_slice(extra: &[(&str, &str)]) -> (String, String) {
     seed_run_file(&f, None, "run-1");
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "--run", "run-1", "395"], &with(&default_scenario(), extra));
     assert!(out.status.success(), "{}", out_text(&out));
-    (prompt_line(&f), out_text(&out))
+    (printed_prompt(&out), out_text(&out))
 }
 
 #[test]
@@ -128,7 +128,7 @@ fn a_slice_is_heavy_even_when_it_carries_the_documentation_label() {
     let scenario = with(&default_scenario(), &[("GH_PARENT_395", "500"), ("GH_LABELS", "documentation,ready-for-agent")]);
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &scenario);
     assert!(out.status.success(), "{}", out_text(&out));
-    let prompt = prompt_line(&f);
+    let prompt = printed_prompt(&out);
     assert!(prompt.contains("/implement 395 --tier heavy "), "{prompt}");
     assert!(!prompt.contains("--tier light"), "{prompt}");
     assert!(out_text(&out).contains("heavy tier"), "{}", out_text(&out));

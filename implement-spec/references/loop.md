@@ -181,41 +181,15 @@ fan-out, `SLOT_PEAK_PROCESSES` in `implement-spec/box_caps.py` — not the one
 process it is between reviews (#933): each new worker costs the peak, and
 each live worker keeps the peak less one in reserve.
 
-The count that gates the cap is herdr's **working panes plus unlisted
-claude pids** (`herdr agent list`; every `agent_status` counts except
-`idle` and `done`, so a pane with no status or one herdr hasn't grown a
-name for yet fails closed as working rather than reading as neither —
-equality against the literal `"working"` let such a pane vanish from the
-count, a second-model review finding), not every `claude` process on the box
-read as one flat total: an idle or done pane costs no cores, and counting it
-held a run to fewer live workers than the box actually had room for
-(#1075). Like `ps`, herdr counts by pane — one
-entry per Claude session, a review fan-out's subagents folded into that
-entry rather than listed on their own — so a *foreign* controller's own
-review fan-out is not visible as extra herdr entries. What the first
-version of this fix (#1075's original build) missed is that those
-subagents are still real `claude` processes `ps` sees: `count_working_
-herdr_agents` matches each herdr pane to a pid through the sessions
-registry (`~/.claude/sessions/<pid>.json`, the same resolution
-`resolve-controller` does), validated against `/proc/<pid>/stat`'s own
-start time the same way `worker-alert-lib.sh` and `resolve-controller`
-do — a pid recycles, so a registry record surviving a WSL restart or an
-ordinary pid reuse can name a pid now held by a live, unrelated process,
-and a match on the name alone let that stale record silently claim the
-live process's pid, dropping it out of `unlisted` while the record's own
-(often idle) status counted nothing for it (second-model review finding on
-9391bd8) — and adds every `claude` pid that matches no pane — a subagent
-or a headless run — to the count, fail-closed, the same
-way a herdr pane whose own session cannot be resolved is. A herdr listing
-that is empty, or that resolves to none of the box's actual pids while
-`claude` processes exist, is not read as an idle box: herdr's registry
-reads as broken, and the count refuses the same way an all-idle `ps`
-listing does. `agents.py` falls back to a flat process count (`ps -eo comm=
-| grep -cx claude`, by command name, never a substring of the command line,
-which overcounted 2x) only when herdr or the pid match cannot be taken at
-all, and the refusal names which counter it used. The `peak:` line prints
-the working and unlisted split beside the total, so a controller can see
-what came from panes and what came from unlisted pids.
+The count that gates the cap is the **unsettled subagent clumps in the run
+files** (spec #2583, #2912): every worker is a background subagent of a
+controller session, so a clump in a run file is the only record of a live
+one, and no `herdr` pane stands for it. `agents.py` reads every run file
+under the cache root (`agent_count`); a run file it cannot read refuses the
+dispatch and is never counted as no workers, and `--processes <n>` is the
+override for a count you took. `peak:` prints the flat total.
+(`count_working_herdr_agents` stays in `agents.py` for
+`multi-axis-code-review/witness_busy.py`, which measures the box's own load.)
 
 `ps | wc -l` is no counter either: an idle WSL box holds about 190 OS
 processes, so it refuses every dispatch. `pgrep -f claude` also matches plugin
@@ -232,38 +206,13 @@ found no call of these:
 
 - `loop.py box`: `loop.py dispatch` runs the same check. Step 7 asked for
   `uptime` and `free` by hand and named `box` only in passing.
-- `loop.py sweep`: it probes herdr panes, and every slice of those runs was a
-  subagent, which it reports `not probed`. It is for pane workers.
 - `loop.py landing`: only `merge-tail.md` named it, not the step a controller
   was on. `loop.py tail` now holds its gate.
 - `runfile.py resume`: the restart path, and those runs had no restart.
 
 ## What resume owes each worker
 
-A WSL restart renames every Claude session, and every worker's brief
-names its controller in `--controller "<name>"`, a session name that a restart
-invalidates when the controller had no herdr agent name. So on resume the
-controller re-announces
-itself — **exactly one message per live, unsettled worker**, which is
-`runfile.reconcile`'s `announce` bucket and only that one. A landed or
-closed clump's worker is finished however its agent looks. A vanished one is
-reconciled or
-re-dispatched by hand; messaging an agent nobody can find is not reconciliation.
-
-The controller sends these itself: sending is `SendMessage`, which a Python
-module cannot call, and no function stands between the `announce` bucket and
-the send. The procedure, the message and what an unreached worker means are
-stated once, in `SKILL.md`'s step 1; this section keeps only the why. An
-unreached worker is named rather than left silently addressing a controller
-that no longer exists.
-
-The run file keys each worker by its **herdr agent name**. That name is the
-durable key and not an address — the controller runs
-`resolve-controller <herdr agent name>` immediately before each send, the
-same resolution `implement-dispatch` does for the controller (#923), and
-sends to what it prints. Skipping the resolve once sent a resumed
-controller's re-announcement to no worker (#1013). Nothing is sent to a
-guess. The message names the controller the same way, by the herdr agent
-name the run file holds: a session name put there would re-point every
-worker at a name the next restart invalidates. A resolved address
-written into the run file is what aged and broke the last trial.
+Every worker is a subagent, resumed by `SendMessage` to its agent id after
+`claude --resume` (the resume bullet of `implement-spec/references/subagent-slice.md`). A landed or closed clump's worker is finished however its agent looks.
+A vanished one is reconciled or re-dispatched by hand; messaging an agent
+nobody can find is not reconciliation.

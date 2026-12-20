@@ -4,7 +4,6 @@
 
 import time
 
-import drain_claims
 import drain_config
 import drain_dispatch
 import drain_errors
@@ -127,102 +126,6 @@ def test_a_plain_worker_idle_beside_a_live_job_is_not_resumed_2151(d, ctx, monke
     assert rig.prompts == []
 
 
-def spec_with_slices(d, ctx, monkeypatch, statuses, with_pr=()):
-    """A `ResumeRig` whose spec #1 holds the slices of `statuses`, each in the named status."""
-    rig = ResumeRig(d, ctx, monkeypatch)
-    names = {
-        drain_dispatch.agent_name(ctx, n, drain_config.TICKET): s
-        for n, s in statuses.items()
-    }
-    monkeypatch.setattr(
-        drain_claims, "claimed_slices", lambda ctx, spec: list(statuses)
-    )
-    monkeypatch.setattr(
-        drain_dispatch, "agent_status", lambda name: names.get(name, "idle")
-    )
-    monkeypatch.setattr(
-        drain_worker,
-        "open_pr",
-        lambda ctx, branch: (
-            {"number": 9}
-            if branch
-            in {drain_claims.branch_of(n, drain_config.TICKET) for n in with_pr}
-            else None
-        ),
-    )
-    monkeypatch.setattr(
-        drain_shell,
-        "issue_view",
-        lambda ctx, n, fields: {"state": "OPEN"},
-    )
-    return rig
-
-
-def test_a_stale_spec_run_also_prompts_each_idle_slice_worker_with_no_pr_once_2350(
-    d, ctx, monkeypatch
-):
-    statuses = {2: "idle", 3: "idle", 4: "blocked"}
-    rig = spec_with_slices(d, ctx, monkeypatch, statuses, with_pr=(3,))
-    with pytest.raises(drain_errors.IdleAfterResume):
-        drain_worker.wait_for_worker(ctx, "spec-1", "repo-spec-1", [1], spec=1)
-    assert [cmd[3] for cmd in rig.prompts] == [
-        drain_dispatch.agent_name(ctx, 2, drain_config.TICKET),
-        "repo-spec-1",
-    ]
-    assert "background command" in rig.prompts[0][4]
-    assert [t for t in rig.said if t.startswith("resumed: " + rig.prompts[0][3])]
-
-
-def test_a_slice_prompt_that_fails_is_said_and_the_spec_is_still_resumed_2350(
-    d, ctx, monkeypatch
-):
-    rig = spec_with_slices(d, ctx, monkeypatch, {2: "idle"})
-    slice_agent = drain_dispatch.agent_name(ctx, 2, drain_config.TICKET)
-
-    def run(cmd, cwd, timeout, preexec=None):
-        rig.prompts.append(cmd)
-        return (1, "no such pane") if cmd[3] == slice_agent else (0, "")
-
-    monkeypatch.setattr(drain_shell, "run_group", run)
-    with pytest.raises(drain_errors.IdleAfterResume):
-        drain_worker.wait_for_worker(ctx, "spec-1", "repo-spec-1", [1], spec=1)
-    assert [cmd[3] for cmd in rig.prompts] == [slice_agent, "repo-spec-1"]
-    assert [t for t in rig.said if "no such pane" in t], rig.said
-
-
-def test_a_slice_already_merged_into_the_spec_branch_is_not_prompted_2350(
-    d, ctx, monkeypatch
-):
-    import tracker_memory
-
-    rig = spec_with_slices(d, ctx, monkeypatch, {2: "idle", 3: "idle"})
-    ctx.tracker = tracker_memory.MemoryTracker(merged={"spec-1": ["Closes #2"]})
-    with pytest.raises(drain_errors.IdleAfterResume):
-        drain_worker.wait_for_worker(ctx, "spec-1", "repo-spec-1", [1], spec=1)
-    assert [cmd[3] for cmd in rig.prompts] == [
-        drain_dispatch.agent_name(ctx, 3, drain_config.TICKET),
-        "repo-spec-1",
-    ]
-
-
-def test_a_herdr_that_stops_answering_for_a_slice_still_resumes_the_spec_2350(
-    d, ctx, monkeypatch
-):
-    rig = spec_with_slices(d, ctx, monkeypatch, {2: "idle"})
-    slice_agent = drain_dispatch.agent_name(ctx, 2, drain_config.TICKET)
-
-    def status(name):
-        if name == slice_agent:
-            raise drain_errors.DrainStop("herdr did not answer")
-        return "idle"
-
-    monkeypatch.setattr(drain_dispatch, "agent_status", status)
-    with pytest.raises(drain_errors.IdleAfterResume):
-        drain_worker.wait_for_worker(ctx, "spec-1", "repo-spec-1", [1], spec=1)
-    assert [cmd[3] for cmd in rig.prompts] == ["repo-spec-1"]
-    assert [t for t in rig.said if "herdr did not answer" in t], rig.said
-
-
 def test_a_blocked_spec_run_is_not_resumed(d, ctx, monkeypatch):
     rig = ResumeRig(d, ctx, monkeypatch)
     monkeypatch.setattr(drain_dispatch, "agent_status", lambda name: "blocked")
@@ -263,9 +166,6 @@ def test_work_hands_a_spec_over_after_the_resume_without_a_second_try(d, monkeyp
     monkeypatch.setattr(drain_host, "hand_spec", lambda ctx, n: None)
     monkeypatch.setattr(drain_work, "announce", lambda *a: None)
     monkeypatch.setattr(drain_work, "nudge", lambda *a: calls.append("nudge"))
-    monkeypatch.setattr(
-        drain_dispatch, "agent_name", lambda ctx, lead, kind: "repo-spec-1"
-    )
     started = []
     results, reason = drain_work.work(ctx, 1, [], False, started, drain_config.SPEC)
     assert results is None and "resume prompt did not help" in reason

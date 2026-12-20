@@ -177,15 +177,11 @@ Every local branch delete first records the tip under
 refs/deleted/<branch>@<short sha>, which
 `git branch <branch> refs/deleted/<branch>@<short sha>` restores.
 
-A linked worktree is never removed while a live session is in it: a sessions
-registry session refuses unless its sessionId equals a herdr agent's
-agent_session.value for that worktree, in which case the herdr agent's own
-status decides it instead — working or blocked (or herdr cannot classify it)
-refuses, idle (or done) this run closes its pane and the removal proceeds. A
-registry session with no matching herdr agent always refuses. Both guards
-read again immediately before the removal: a file or a live session that
-appeared after they passed refuses, and --discard never covers it. Other idle
+A linked worktree is never removed while a subagent worker is in it: the run
+file's clump registered with the worktree must be settled or have its "PR up"
+recorded, and a run file that cannot be read refuses. The guard reads again
+immediately before the removal: a file or a live worker that appeared after
+it passed refuses, and --discard never covers it. Other idle
 entries under .claude/worktrees (and agy worktrees registered for this repo
 under ~/.gemini/antigravity-cli/worktrees) are listed as "stale, not removed",
-bar a directory that is not a worktree but holds one. The
-herdr workspaces of removed worktrees close at exit, after everything else.
+bar a directory that is not a worktree but holds one.

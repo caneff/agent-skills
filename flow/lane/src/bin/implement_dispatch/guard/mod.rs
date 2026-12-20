@@ -175,67 +175,12 @@ pub(crate) fn hooks_dir_is_writable(dir: &str) -> std::io::Result<()> {
     std::fs::remove_file(&probe)
 }
 
-/// Proves the hooks git runs in the worktree `wt` are the guard (#2421). The
-/// install goes to the hooks dir the primary checkout resolves; a relative
-/// `core.hooksPath` or a config that differs by worktree sends the worker's
-/// commits to another one, where nothing checks them.
-pub(crate) fn check_worktree_hooks(wt: &str) -> Result<(), String> {
-    let dir = quiet_stdout_bounded("git", &["-C", wt, "rev-parse", "--path-format=absolute", "--git-path", "hooks"], git_query_timeout())?
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .ok_or_else(|| with_hooks_path_hint(format!("cannot resolve the hooks dir of {wt}"), wt))?;
-    let fault = |name: &str, is_it: &dyn Fn(&[u8]) -> bool| {
-        let path = Path::new(&dir).join(name);
-        match (std::fs::metadata(&path), std::fs::read(&path)) {
-            (Ok(m), Ok(_)) if m.permissions().mode() & 0o111 == 0 => Some("is not executable".to_string()),
-            (Ok(_), Ok(b)) if !is_it(&b) => Some("is not the lane's".to_string()),
-            (Ok(_), Ok(_)) => None,
-            (Err(e), _) | (_, Err(e)) => Some(format!("cannot be read ({e})")),
-        }
-    };
-    for &HookSlot { slot, foreign_name, guard_name, guard_content, buffer_stdin } in &HOOK_SLOTS {
-        let wrapper = hook_wrapper(guard_name, foreign_name, buffer_stdin);
-        let found = fault(slot, &|b| is_this_wrapper(b, &wrapper))
-            .map(|why| (slot, why))
-            .or_else(|| fault(guard_name, &|b| b == guard_content.as_bytes()).map(|why| (guard_name, why)));
-        if let Some((name, why)) = found {
-            let msg = format!("{dir}/{name} {why}, so the commit-identity guard would not check a commit in {wt}");
-            return Err(match relative_hooks_path(wt) {
-                Some(value) => format!("{msg} — core.hooksPath is relative ({value}), so each worktree has its own hooks dir"),
-                None => with_hooks_path_hint(msg, wt),
-            });
-        }
-    }
-    Ok(())
-}
-
 /// The `core.hooksPath` git reads in `dir` when it is relative: it then names a
 /// different dir in every worktree.
 pub(crate) fn relative_hooks_path(dir: &str) -> Option<String> {
     let value = quiet_stdout_bounded("git", &["-C", dir, "config", "--get", "core.hooksPath"], git_query_timeout()).ok()??;
     let value = value.trim();
     (!value.is_empty() && !value.starts_with('/') && !value.starts_with('~')).then(|| value.to_string())
-}
-
-/// Points the worktree `wt` at the hooks dir the primary resolves, where the
-/// guard is installed (#2499), through a worktree-scoped absolute
-/// `core.hooksPath` (`extensions.worktreeConfig` is set in the repo first).
-/// Err names the step that failed, an empty answer included.
-pub(crate) fn share_hooks_dir(primary: &str, wt: &str) -> Result<(), String> {
-    let t = git_query_timeout();
-    let path = quiet_stdout_bounded("git", &["-C", primary, "rev-parse", "--path-format=absolute", "--git-path", "hooks"], t)?
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .ok_or_else(|| format!("cannot resolve the hooks dir of {primary}"))?;
-    for (dir, args) in [(primary, ["extensions.worktreeConfig", "true"].as_slice()), (wt, ["--worktree", "core.hooksPath", path.as_str()].as_slice())] {
-        let mut full = vec!["-C", dir, "config"];
-        full.extend_from_slice(args);
-        let out = run_timeout("git", &full, t).map_err(|e| e.to_string())?;
-        if !out.success {
-            return Err(out.combined);
-        }
-    }
-    Ok(())
 }
 
 /// Installs both halves of the commit-identity guard: pre-commit and
@@ -275,37 +220,4 @@ pub(crate) fn install_identity_guard(primary: &str) -> Result<(), String> {
         install_hook_slot(&dir, slot, foreign_name, guard_name, guard_content, buffer_stdin)?;
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    /// Each way a hook in the worktree can be there and still not be the guard
-    /// (#2421).
-    #[test]
-    fn the_worktree_check_refuses_every_hook_that_is_not_the_guard() {
-        use std::os::unix::fs::PermissionsExt;
-        let repo = std::env::temp_dir().join(format!("lane-hooks-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&repo);
-        let dir = repo.to_str().unwrap().to_string();
-        assert!(std::process::Command::new("git").args(["init", "-q", &dir]).status().unwrap().success());
-        let hooks = repo.join(".git/hooks");
-        super::install_identity_guard(&dir).unwrap();
-        super::check_worktree_hooks(&dir).unwrap();
-
-        for name in ["pre-commit", "pre-push", "commit-identity-guard", "commit-identity-guard-pre-push"] {
-            let path = hooks.join(name);
-            let good = std::fs::read(&path).unwrap();
-            std::fs::write(&path, "#!/bin/sh\nexit 0\n").unwrap();
-            let why = super::check_worktree_hooks(&dir).unwrap_err();
-            assert!(why.contains(&format!("{name} is not the lane's")), "{why}");
-            std::fs::write(&path, good).unwrap();
-
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
-            let why = super::check_worktree_hooks(&dir).unwrap_err();
-            assert!(why.contains(&format!("{name} is not executable")), "{why}");
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-        }
-        super::check_worktree_hooks(&dir).unwrap();
-        std::fs::remove_dir_all(&repo).unwrap();
-    }
 }

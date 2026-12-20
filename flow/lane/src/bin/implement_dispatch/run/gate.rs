@@ -14,77 +14,42 @@ pub(super) struct Facts {
 }
 
 pub(super) struct Gate {
-    /// Held until `herdr agent start` has run.
-    pub(super) slot: Option<Slot>,
     pub(super) base: Base,
     pub(super) facts: Facts,
 }
 
 pub(super) fn check(args: &Args, request: &Request, site: &Site, tickets: &[Ticket], bodies: &[(String, Option<String>)]) -> Result<Gate, ExitCode> {
-    let Request { n, ns, mode, .. } = request;
-    let mode = *mode;
-    let Site { listing, primary, slug, branch, wt, agent } = site;
+    let Request { ns, .. } = request;
+    let Site { listing, primary, slug, branch, wt } = site;
     fetch_origin(&primary)?;
     let registered_worktree = listing.all().iter().any(|w| Path::new(&w.path) == wt);
     let branch_exists = quiet_ok_bounded("git", &["-C", &primary, "show-ref", "-q", "--verify", &format!("refs/heads/{branch}")], git_query_timeout())
         .map_err(die)?;
-    if args.resume {
-        // The mirror of a fresh dispatch: the kept workspace and its branch
-        // must both be there, or there is nothing to resume in.
-        if !wt.is_dir() || !registered_worktree || !branch_exists {
-            return Err(die(format!("no kept workspace to resume: {} (registered: {registered_worktree}) and branch {branch} (exists: {branch_exists}) must both exist", wt.display())));
-        }
-    } else {
-        if wt.exists() || registered_worktree {
-            return Err(die(format!("{} already exists", wt.display())));
-        }
-        if branch_exists {
-            return Err(die(format!("branch {branch} already exists")));
-        }
+    if wt.exists() || registered_worktree {
+        return Err(die(format!("{} already exists", wt.display())));
+    }
+    if branch_exists {
+        return Err(die(format!("branch {branch} already exists")));
     }
     let default = git_origin::default_branch_timeout(Path::new(&primary), git_query_timeout()).map_err(die)?;
     if !remote_branch_exists(&primary, &default).map_err(die)? {
         return Err(die(format!("no origin/{default} to branch from")));
     }
-    // A burst of dispatches all pass a per-dispatch load check before any
-    // session starts; the live count is what stops the burst (#1904, #2152).
-    // The slot is held until `herdr agent start` has run, so the next count,
-    // from any repo, includes this dispatch.
-    let slot = {
-        let (_lock, why) = check_caps(&primary, &default, mode).map_err(die)?;
-        if let Some(why) = why {
-            return Err(die_at_cap(why));
-        }
-        if args.subagent { None } else { Some(take_slot(&agent).map_err(die)?) }
-    };
+    // The live count is what stops a burst of dispatches (#1904, #2152): a
+    // worker shows in its run file, which the session writes right after this
+    // run prints the prompt.
+    let (_lock, why) = check_caps(&primary, &default, Mode::Plain).map_err(die)?;
+    if let Some(why) = why {
+        return Err(die_at_cap(why));
+    }
     // Where the workspace branches from, settled before the claim so a
     // refusal here still leaves nothing claimed.
-    let base = match mode {
-        Mode::Spec { .. } => {
-            let slices = required_slice_count(&slug, &n).map_err(die)?;
-            // The run never dispatches a needs-info slice, and its integration
-            // PR would close it unbuilt (#2333). A resume is past this gate:
-            // refusing it would stop the drain that resumes it.
-            if !args.resume {
-                let held = needs_info_slices(&slug, &n, slices).map_err(die_read_failed)?;
-                if !held.is_empty() {
-                    let each: Vec<String> = held.iter().map(|s| format!("#{s}")).collect();
-                    return Err(die(format!("#{n} has open slices labelled needs-info: {}", each.join(", "))));
-                }
-            }
-            integration_base(&primary, &branch, slices).map_err(die)?
-        }
-        Mode::Plain => slice_base(&primary, &slug, &ns).map_err(die)?,
-    };
+    let base = slice_base(&primary, &slug, &ns).map_err(die)?;
     // The harness makes a subagent's worktree after this run, so there is
     // nothing to check yet: refuse the one config that would give it other
     // hooks than the primary's.
-    if args.subagent {
-        if let Some(value) = relative_hooks_path(&primary) {
-            return Err(die(format!(
-                "core.hooksPath is relative ({value}), so a subagent's worktree would not run the commit-identity guard; dispatch without --subagent"
-            )));
-        }
+    if let Some(value) = relative_hooks_path(&primary) {
+        return Err(die(format!("core.hooksPath is relative ({value}), so a subagent's worktree would not run the commit-identity guard")));
     }
     // Blockers, now that the base is known: on a slice, a blocker that landed
     // on the integration branch is met though its issue stays open.
@@ -94,9 +59,9 @@ pub(super) fn check(args: &Args, request: &Request, site: &Site, tickets: &[Tick
     };
     // A one-slice spec has no integration branch to name it, so a spec run's
     // dispatch (--run) asks for the parent.
-    let summary_spec = match (&base, mode) {
-        (Base::Slice { spec }, _) => Ok(Some(spec.clone())),
-        (_, Mode::Plain) if args.run.is_some() => parent_of(&slug, &n),
+    let summary_spec = match &base {
+        Base::Slice { spec } => Ok(Some(spec.clone())),
+        _ if args.run.is_some() => parent_of(&slug, &ns[0]),
         _ => Ok(None),
     };
     let (summary_line, summary_note) = exploration::lines(&slug, summary_spec, gh_query_timeout());
@@ -135,7 +100,7 @@ pub(super) fn check(args: &Args, request: &Request, site: &Site, tickets: &[Tick
     // spec's integration branch by PR.
     let tier = if tickets.len() == 1 && tickets[0].documentation && !matches!(base, Base::Slice { .. }) { "light" } else { "heavy" };
 
-    Ok(Gate { slot, base, facts: Facts { default, tier, summary_line, summary_note, waived_lines, waived_note } })
+    Ok(Gate { base, facts: Facts { default, tier, summary_line, summary_note, waived_lines, waived_note } })
 }
 
 const CLAUDE_GATE_READ: &str = "\

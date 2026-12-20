@@ -2,62 +2,26 @@
 
 `implement-spec/SKILL.md` § The loop steps 8 and 9 send you here, as do its Run
 state and Liveness sections: read this when a controller waits,
-wakes with nothing to do, reads a stop alert or handles a worker's parallel job.
+wakes with nothing to do or handles a worker's parallel job.
 
 ## Liveness
 
-How a controller knows its workers are alive, in rank order. The measurements
-behind the ranking, and what each source costs when it is read the other way:
-[`liveness.md`](liveness.md).
+How a controller knows its workers are alive, in rank order. Every worker is a
+subagent (ADR 0011), so there is no pane to probe.
 
-1. **The wake is primary.** A worker's `SendMessage` reaches an idle
-   controller as its next turn, about a second after the send (#778). Nothing
-   replaces it, and nothing below is read as a report that has not arrived.
-2. **The stop alert is a hint.** It means *read this pane*, and never that a
-   worker is stuck: it fires on benign causes too, which the
-   reference names. So a
-   controller reads the pane the alert names and rules from what that pane
-   says; it never parks a clump, holds a slot or calls a worker stalled on
-   the alert alone.
-3. **The backstop is a bounded sweep.** `python3 implement-spec/loop.py sweep
-   --run <run-id>` probes each live slot once through `herdr
-   agent get` — no retry, no wait, one call per slot and none for a landed
-   clump. Run it when the controller wakes for any reason and has **nothing
-   else to do**. It is **never a timer** and never a blocking call: the wake
-   is the primary path, and a controller sitting in a blocking call while
-   workers are out cannot hear any of them.
-
-   Bounded is **one deadline for the whole sweep**, not one per probe — a
-   per-probe bound composes, and five hung panes at ten seconds each is
-   fifty seconds deaf, which is the same deafness by another route. Each
-   probe gets what is left of it, and a slot the deadline did not reach is
-   `unswept`: nobody asked, it is read on the next wake, and it is never
-   confused with a pane that answered.
-
-   A **vanished** pane — herdr has no agent by that name — is the sweep's own
-   verdict, distinct from an `idle` one, and it is the only failure nothing
-   else in the lane can find (#778). What the sweep cannot see is the
-   opposite shape: a pane that is present and busy reads `working` whatever
-   it is busy with, so a worker spinning on no-op calls passes every signal
-   the sweep has (#925). The sweep answers whether there is still a pane and
-   what herdr says it is doing — never whether the work is progressing.
-
-   A finished pane — `done`, or `idle` once someone has focused it — on an
-   unsettled clump with no "PR up" on record is **`stalled`**, distinct from
-   `idle`. Its turn ended with no "PR up", so it either stopped mid-lane or
-   is waiting on your answer to a question; the line says to read the pane,
-   and the pane says which. A pane that shows no question is a worker
-   that stopped mid-lane: send it one `continue` message naming the step it
-   was on, and say so in the status line. A clump that reads `stalled` again
-   with no new commit on its branch since that message parks (cause 3's
-   shape: it will not reach CLEAN on its own). One exception (#2088): a
-   live background shell under the pane's session makes it
-   **`waiting on a job`**, and the line names the job. That is a healthy worker
-   waiting for its wake. The run
-   file's `running` job record stands in only when the process probe could
-   not run; a record the probe contradicts reads `stalled`. The record is
-   the run file's `pr_up` (`run-file.md` § The PR-up record); with
-   it, the sweep prints herdr's own word.
+1. **The wake is primary.** A worker's return reaches an idle controller as its
+   next turn (#778). Nothing replaces it, and nothing below is read as a report
+   that has not arrived.
+2. **The `SubagentStop` hold is a backstop.** A worker that stops mid-lane, with
+   no open PR and a ticket open, is sent back once by
+   `flow/claude/hooks/subagent-stop-hold.py`. It never parks a clump, holds a
+   slot or calls a worker stalled on its own.
+3. **The run file is the record.** After a compaction or `claude --resume`,
+   `runfile.py resume <run-id>` lists every unsettled worker with its agent id,
+   and `SendMessage` to each id continues it from its last commit. A clump
+   whose agent cannot be reached is reconciled by hand as a vanished worker
+   (`run-file.md`; `rulings.md` § Parking and escalation). The record of a
+   "PR up" is the run file's `pr_up` (`run-file.md` § The PR-up record).
 
 **A worker declares its job size.** A worker that launches a parallel job
 writes its own record, naming the job's **core count**, before it launches,

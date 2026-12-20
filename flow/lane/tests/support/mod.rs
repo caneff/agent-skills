@@ -40,17 +40,13 @@ impl Fixture {
         std::fs::create_dir_all(tmp.path().join("bin")).unwrap();
         let fake = fake_path();
         std::os::unix::fs::symlink(&fake, tmp.path().join("bin/gh")).unwrap();
-        std::os::unix::fs::symlink(&fake, tmp.path().join("bin/herdr")).unwrap();
         // `git` itself is NOT faked here: every other test file that builds
-        // its own Command from `path_env()` (controller_adopt.rs,
-        // merge-cleanup's fixture) never sets REAL_GIT, and a shadowed
+        // its own Command from `path_env()` never sets REAL_GIT, and a shadowed
         // "git" with nothing to delegate to recurses into itself. Only
         // `dispatch_with_git_hang` below adds it, on a PATH of its own —
         // `real_git_path` is resolved there too (#849 standards gate, S6),
         // not here, since no other method needs it.
-        let f = Fixture { tmp };
-        f.set_agents("[]");
-        f
+        Fixture { tmp }
     }
 
     pub fn home(&self) -> PathBuf {
@@ -59,32 +55,6 @@ impl Fixture {
     pub fn call_log(&self) -> PathBuf {
         self.tmp.path().join("calls.log")
     }
-    pub fn agents_file(&self) -> PathBuf {
-        self.tmp.path().join("agents.json")
-    }
-    /// `$GH_PR_STATUS`'s directory: `controller-restore`'s `gh pr list
-    /// --json number,state` fake answers from `<dir>/<branch-with-/-as-__>`,
-    /// one `<number> <STATE>` line — see `set_pr_status`.
-    pub fn pr_status_dir(&self) -> PathBuf {
-        self.tmp.path().join("pr-status")
-    }
-    /// Records the `<number> <STATE>` line (e.g. `"152 OPEN"`) `gh pr list
-    /// --head <branch>` answers with, for a caller whose spawned process has
-    /// `GH_PR_STATUS` set to `pr_status_dir()`. No call for a branch means no
-    /// PR — `controller_restore.rs`'s `run` sets `GH_PR_STATUS` in its own
-    /// base env for every test, so this is the only setup a PR-bearing
-    /// scenario needs.
-    pub fn set_pr_status(&self, branch: &str, line: &str) {
-        std::fs::create_dir_all(self.pr_status_dir()).unwrap();
-        std::fs::write(self.pr_status_dir().join(branch.replace('/', "__")), format!("{line}\n")).unwrap();
-    }
-    /// `herdr agent list`'s agents array, as JSON — what the session lookup
-    /// reads to find the sessionId herdr attached to the agent it just
-    /// started.
-    pub fn set_agents(&self, agents: &str) {
-        std::fs::write(self.agents_file(), format!(r#"{{"result":{{"agents":{agents}}}}}"#)).unwrap();
-    }
-
     /// Fresh ~/.claude.json with one other project, and an empty call log.
     pub fn reset_home(&self, onboarding: bool) {
         std::fs::write(
@@ -93,29 +63,6 @@ impl Fixture {
         )
         .unwrap();
         std::fs::write(&self.call_log(), "").unwrap();
-        // The controller: this test process stands in for the dispatching
-        // Claude session, an ancestor of every dispatch it runs.
-        let pid = std::process::id() as i32;
-        let stat = lane::proc_info::read_stat(pid).unwrap();
-        std::fs::create_dir_all(self.home().join(".claude/sessions")).unwrap();
-        self.set_session("skills-ctl", &stat.start);
-    }
-
-    pub fn set_session(&self, name: &str, proc_start: &str) {
-        let pid = std::process::id();
-        std::fs::write(
-            self.home().join(".claude/sessions").join(format!("{pid}.json")),
-            format!(r#"{{"pid":{pid},"sessionId":"sid-test","procStart":"{proc_start}","name":"{name}"}}"#),
-        )
-        .unwrap();
-    }
-    pub fn session_file(&self) -> PathBuf {
-        let pid = std::process::id();
-        self.home().join(".claude/sessions").join(format!("{pid}.json"))
-    }
-    pub fn own_proc_start(&self) -> String {
-        let pid = std::process::id() as i32;
-        lane::proc_info::read_stat(pid).unwrap().start
     }
 
     /// A scratch origin under github.com/caneff/<name>.git plus a clone whose
@@ -178,14 +125,52 @@ impl Fixture {
         format!("{}:{}", self.tmp.path().join("bin").display(), real)
     }
 
+    /// A plain dispatch of the tests below names only `--repo` and its
+    /// tickets; the one mode the binary has (`--subagent`, which needs a run
+    /// file) is added here, and run file `run-1` is seeded when none exists.
+    /// Anything that names its own mode (`--subagent`, `--spec`,
+    /// `--await-slot`, `--help`) or its own `--run` goes through untouched.
+    fn mode_args(&self, args: &[&str]) -> Vec<String> {
+        let own = args.iter().any(|a| matches!(*a, "--subagent" | "--spec" | "--await-slot" | "--branch-only" | "--help" | "-h"));
+        let mut out: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+        if !own {
+            out.insert(0, "--subagent".into());
+            if !args.contains(&"--run") {
+                let dir = self.home().join(".cache/spec-run");
+                std::fs::create_dir_all(&dir).unwrap();
+                let file = dir.join("run-1.json");
+                if !file.exists() {
+                    std::fs::write(file, "{}").unwrap();
+                }
+                out.splice(1..1, ["--run".to_string(), "run-1".to_string()]);
+            }
+        }
+        out
+    }
+
+    /// `dispatch`, then what the dispatching session does next: the worker's
+    /// workspace and branch `implement-<n>` for the lowest ticket named, made
+    /// off origin/main under `<repo>/.claude/worktrees/` (the subagent's own
+    /// worktree is `agent-<id>`; where it sits does not matter to the guard
+    /// tests that commit in it).
+    pub fn dispatch_in_worktree(&self, args: &[&str], scenario: &[(&str, &str)]) -> Output {
+        let out = self.dispatch(args, scenario);
+        if out.status.success() {
+            let repo = args.iter().position(|a| *a == "--repo").map(|i| args[i + 1]).unwrap();
+            let n = args.iter().filter(|a| a.chars().all(|c| c.is_ascii_digit()) && !a.is_empty()).min_by_key(|a| a.parse::<u64>().unwrap()).unwrap();
+            let wt = Path::new(repo).join(".claude/worktrees").join(format!("implement-{n}"));
+            run_ok("git", &["-C", repo, "worktree", "add", "-q", "-b", &format!("implement-{n}"), wt.to_str().unwrap(), "origin/main"], None);
+        }
+        out
+    }
+
     pub fn dispatch(&self, args: &[&str], scenario: &[(&str, &str)]) -> Output {
         let mut cmd = Command::new(bin_path());
-        cmd.args(args);
+        cmd.args(self.mode_args(args));
         cmd.env_clear();
         cmd.env("PATH", self.path_env());
         cmd.env("HOME", self.home());
         cmd.env("CALL_LOG", self.call_log());
-        cmd.env("HERDR_AGENTS", self.agents_file());
         for (k, v) in scenario {
             cmd.env(k, v);
         }
@@ -204,12 +189,11 @@ impl Fixture {
         std::fs::create_dir_all(&git_bin).unwrap();
         std::os::unix::fs::symlink(fake_path(), git_bin.join("git")).unwrap();
         let mut cmd = Command::new(bin_path());
-        cmd.args(args);
+        cmd.args(self.mode_args(args));
         cmd.env_clear();
         cmd.env("PATH", format!("{}:{}", git_bin.display(), self.path_env()));
         cmd.env("HOME", self.home());
         cmd.env("CALL_LOG", self.call_log());
-        cmd.env("HERDR_AGENTS", self.agents_file());
         cmd.env("REAL_GIT", real_git_path());
         cmd.env("GIT_HANG", hang);
         for (k, v) in scenario {
@@ -230,12 +214,11 @@ impl Fixture {
     pub fn dispatch_broken_pipe(&self, args: &[&str], scenario: &[(&str, &str)]) -> (Option<i32>, String) {
         use std::io::Read;
         let mut cmd = Command::new(bin_path());
-        cmd.args(args);
+        cmd.args(self.mode_args(args));
         cmd.env_clear();
         cmd.env("PATH", self.path_env());
         cmd.env("HOME", self.home());
         cmd.env("CALL_LOG", self.call_log());
-        cmd.env("HERDR_AGENTS", self.agents_file());
         for (k, v) in scenario {
             cmd.env(k, v);
         }
@@ -252,76 +235,6 @@ impl Fixture {
         (status.code(), stderr)
     }
 
-    /// A primary checkout (`mkfixture`) with one linked worktree at
-    /// `.claude/worktrees/<branch>`, the layout `implement-dispatch` builds.
-    /// Returns both paths canonicalized, the spelling a `WorkerRecord`
-    /// stores.
-    pub fn repo_with_workspace(&self, name: &str, branch: &str) -> (String, String) {
-        let primary = self.mkfixture(name, "main");
-        let wt = primary.join(".claude/worktrees").join(branch);
-        run_ok("git", &["-C", primary.to_str().unwrap(), "worktree", "add", "-q", "-b", branch, wt.to_str().unwrap()], None);
-        let canon = |p: &Path| std::fs::canonicalize(p).unwrap().display().to_string();
-        (canon(&primary), canon(&wt))
-    }
-
-    /// Writes `<pid>.json` for the live process `pid`, as Claude Code does
-    /// for a session, with its real starttime.
-    pub fn live_session_at(&self, pid: i32, name: &str, session_id: &str) {
-        let start = lane::proc_info::read_stat(pid).unwrap().start;
-        std::fs::create_dir_all(self.home().join(".claude/sessions")).unwrap();
-        std::fs::write(
-            self.home().join(".claude/sessions").join(format!("{pid}.json")),
-            format!(r#"{{"pid":{pid},"sessionId":"{session_id}","procStart":"{start}","name":"{name}"}}"#),
-        )
-        .unwrap();
-    }
-}
-
-/// One dispatched worker's record, as `implement-dispatch` writes it.
-pub fn worker_record(agent: &str, branch: &str, workspace: &str, proc_start: &str) -> lane::workers::WorkerRecord {
-    lane::workers::WorkerRecord {
-        agent: agent.into(),
-        tickets: vec![branch.trim_start_matches("implement-").into()],
-        branch: branch.into(),
-        workspace: workspace.into(),
-        repo: "caneff/agent-skills".into(),
-        cleanup: format!("cd /repo && merge-cleanup {branch} --repo /repo"),
-        chris_merges: false,
-        dispatched_at: "2026-09-22T00:00:00Z".into(),
-        proc_start: proc_start.into(),
-    }
-}
-
-/// A pid that was alive a moment ago and is reaped now: a controller
-/// session whose process exited.
-pub fn dead_pid() -> i32 {
-    let mut child = Command::new("true").spawn().unwrap();
-    let pid = child.id() as i32;
-    child.wait().unwrap();
-    pid
-}
-
-/// A live process other than this test, standing in for another session;
-/// killed and reaped on drop.
-pub struct LiveProc(std::process::Child);
-
-impl LiveProc {
-    pub fn start() -> Self {
-        LiveProc(Command::new("sleep").arg("300").spawn().unwrap())
-    }
-    pub fn pid(&self) -> i32 {
-        self.0.id() as i32
-    }
-    pub fn proc_start(&self) -> String {
-        lane::proc_info::read_stat(self.pid()).unwrap().start
-    }
-}
-
-impl Drop for LiveProc {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
 }
 
 fn run_ok(program: &str, args: &[&str], cwd: Option<&Path>) {

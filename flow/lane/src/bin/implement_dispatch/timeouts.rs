@@ -1,34 +1,6 @@
-//! The bound on every herdr, git, gh and node call.
+//! The bound on every git and gh call.
 
 use super::*;
-
-/// OS-level bound for the two herdr calls that mutate state (`worktree
-/// open`, `agent start`) rather than just read it — looser than
-/// `HERDR_QUERY_TIMEOUT` because registering a workspace or spawning a
-/// claude process on a loaded box can legitimately take longer than a
-/// status query, and killing one mid-mutation risks a half-registered
-/// agent that the next retry then trips over (`herdr agent <n> already
-/// exists`) instead of cleanly retrying.
-pub(crate) const HERDR_MUTATION_TIMEOUT: Duration = Duration::from_secs(30);
-
-/// OS-level bound for `herdr agent prompt --wait --timeout 120000`: herdr's
-/// own `--timeout` is an internal flag it enforces itself, not an OS-level
-/// bound on the subprocess — this is the backstop for herdr's own wait
-/// logic hanging past the deadline it was told to keep.
-pub(crate) const HERDR_PROMPT_TIMEOUT: Duration = Duration::from_secs(130);
-
-/// How long the stalled-prompt path waits, after resending Enter, for the
-/// agent to start working (herdr's own `--timeout`), and the OS-level backstop
-/// on that subprocess.
-pub(crate) const STALL_RESEND_WAIT_MS: &str = "30000";
-
-pub(crate) const STALL_RESEND_WAIT_TIMEOUT: Duration = Duration::from_secs(40);
-
-/// Per-call bound inside `poll_worker_session_name`'s loop: short enough
-/// that one hung `herdr agent list` call can't eat the whole
-/// `SESSION_POLL_DEADLINE` by itself, since the loop's own elapsed check
-/// only runs between calls, not during one.
-pub(crate) const HERDR_POLL_CALL_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// How long a dispatch waits for another dispatch of the same repository to
 /// finish claiming before it refuses. `LANE_CLAIM_LOCK_WAIT_MS` shortens it
@@ -66,24 +38,7 @@ pub(crate) fn git_query_timeout() -> std::time::Duration {
     env_ms_or("LANE_GIT_QUERY_TIMEOUT_MS", 10_000)
 }
 
-/// OS-level bound for a `git` call that mutates the repo (`worktree add`) —
-/// looser than `git_query_timeout`, on the same reasoning as
-/// `HERDR_MUTATION_TIMEOUT` above: killing one mid-mutation risks a
-/// half-registered worktree the next retry then trips over.
-/// `LANE_GIT_MUTATION_TIMEOUT_MS` shortens it for tests.
-pub(crate) fn git_mutation_timeout() -> std::time::Duration {
-    env_ms_or("LANE_GIT_MUTATION_TIMEOUT_MS", 30_000)
-}
-
-/// The bound on `npm ci` in a new worktree, passed to `scratch_run.py install`
-/// so the script's own failure (npm's tail, the re-run line) is what a slow
-/// install reports. `LANE_NODE_INSTALL_TIMEOUT_MS` shortens it for tests.
-pub(crate) fn node_install_timeout() -> std::time::Duration {
-    env_ms_or("LANE_NODE_INSTALL_TIMEOUT_MS", 900_000)
-}
-
-/// OS-level bound for a `gh` read (`issue view`) — a GitHub API round trip,
-/// so looser than a local git query. `LANE_GH_QUERY_TIMEOUT_MS` shortens it
+/// OS-level bound for a `gh` query. `LANE_GH_QUERY_TIMEOUT_MS` shortens it
 /// for tests.
 pub(crate) fn gh_query_timeout() -> std::time::Duration {
     env_ms_or("LANE_GH_QUERY_TIMEOUT_MS", 15_000)
