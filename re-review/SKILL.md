@@ -13,9 +13,9 @@ between the two CLIs; this skill fixes what each side does. The term is in
 ## Start a re-review
 
 Triggered by "start a re-review", in the session that holds the audit's
-findings. It writes the loop's first note and reviews nothing; the "latest
-note was written by your own model family" stop under § Before you start does
-not apply to it.
+findings. It writes the loop's first note and reviews nothing; the stop for a
+note written by your own model family (§ Before you start) does not apply to
+it.
 
 1. Save the findings (from chat, a `.scratch/` report or an HTML report) as
    `docs/research/<date>-<topic>.md`, with no `Answers:` line. Keep every
@@ -29,8 +29,8 @@ not apply to it.
 ## Before you start
 
 The note must be a file under `docs/research/`. Findings that exist only in
-chat: the session that holds them saves them as a `docs/research/` note first,
-then the loop starts from that file.
+chat or a report: the session that holds them saves them first
+(§ Start a re-review), then the loop starts from that file.
 
 Every note in the loop opens, in its first paragraph, with a bare line
 `Answers: docs/research/<note>.md` (no backticks or bold). Start at the note

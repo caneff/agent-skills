@@ -1,5 +1,6 @@
 # all.sh: repo-wide (parking or removing any skill can break the router)
-"""Tests for `which-skill/SKILL.md`, the router over our own skills. It writes
+"""Tests for `which-skill/SKILL.md`, the router over our own skills (and the
+one trigger it names that `re-review/SKILL.md` must carry). It writes
 every skill it names as `/name`; each such name must be a skill directory that
 exists and is not parked (`AGENTS.md` § Skill frontmatter). A
 name written as a plain word in prose is not read.
@@ -80,10 +81,14 @@ def test_the_pattern_reads_every_slash_span_whole():
 
 
 def test_re_review_start_step_is_routed_and_triggered():
-    """`re-review` has a start step; its trigger is in the skill's description
-    and the router's `/re-review` line, so a session holding an audit finds it."""
+    """The router's `/re-review` line and the skill's own trigger and rules
+    cover the start step, so a session holding an audit finds it."""
     frontmatter, body = split(ROOT / "re-review" / "SKILL.md")
     assert "start a re-review" in frontmatter["description"]
-    assert "## Start a re-review" in body
-    line = next(l for l in split(ROUTER)[1].splitlines() if l.startswith("- `/re-review`"))
-    assert "start" in line
+    start = body.split("## Start a re-review")[1].split("\n## ")[0]
+    assert "no `Answers:` line" in start
+    assert "Commit the note" in start
+    assert "Never print the note's body" in start
+    lines = split(ROUTER)[1].splitlines()
+    router_line = next(x for x in lines if x.startswith("- `/re-review`"))
+    assert "start" in router_line
