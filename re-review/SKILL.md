@@ -49,8 +49,8 @@ it.
    line. Keep every finding, its evidence and any ruling; do not summarize
    them away.
 2. Commit the note (it auto-ships: `flow/claude/rules/research-notes.md`).
-3. Print only the handover of § Rounds and handovers, round 1. Never print
-   the note's body (§ Finish).
+3. Print only the handover of § Rounds and handovers, round 1.
+   Never print the note's body (§ Finish).
 
 ## Status
 
