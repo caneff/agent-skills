@@ -16,37 +16,48 @@ job_peak() { # job_peak <slice>
 }
 
 # Stopping a slice kills what is in it, so one still holding a process (a child
-# that outlived its job) is left for a later launch's sweep.
+# that outlived its job) is left for a later launch's sweep. Only a slice with
+# no control group, or one that reads as empty, is stopped: an events file that
+# cannot be read says nothing about what is in it.
 end_slice() { # end_slice <slice>
   local cg
   cg=$(systemctl --user show -p ControlGroup --value "$1" 2>/dev/null) || return 0
-  [ -n "$cg" ] && grep -qsx 'populated 1' "/sys/fs/cgroup$cg/cgroup.events" && return 0
+  [ -n "$cg" ] && ! grep -qsx 'populated 0' "/sys/fs/cgroup$cg/cgroup.events" && return 0
   systemctl --user stop "$1" 2>/dev/null
 }
 
-# Slices whose wrapper is gone (killed, or ended with a child still running).
-# Only ones a run directory here recorded: another HOME's are not ours to stop.
+# Slices whose wrapper is gone (killed, or ended with a child still running),
+# whichever HOME recorded them: a temp HOME's records are deleted with it, and
+# its slices stayed active for good (#3028).
 sweep_slices() {
   local s p
   while read -r s _; do
     p=${s#app-jobrun}; p=${p%%_*}
-    [[ $p =~ ^[0-9]+$ ]] && ! kill -0 "$p" 2>/dev/null \
-      && grep -qsxF -- "$s" "$jobs_dir"/*/slice && end_slice "$s"
+    [[ $p =~ ^[0-9]+$ ]] && ! kill -0 "$p" 2>/dev/null && end_slice "$s"
   done < <(systemctl --user list-units --plain --no-legend 'app-jobrun*.slice' 2>/dev/null)
 }
 
 # Retention, on every start, so nobody has to remember it: a run directory
 # nothing has touched for 14 days goes — measured on the newest file inside the
 # run, because appending to progress never updates the directory's own mtime
-# and
-# keying on that would prune the killed records first. That kills the stale-read
-# directly: an agent reading a progress file a job left under this name weeks ago.
+# and keying on that would prune the killed records first. That kills the
+# stale-read directly: an agent reading a progress file a job left under this
+# name weeks ago.
 # A live run is never pruned however old, and a prune that cannot finish must
 # not stop the job it was launched alongside.
+# One find reads the whole cache: one per directory took 32 s over 1,676 of them
+# (#3028). It only clears a directory as fresh; a stale one is asked about again
+# on its own, so a find that fails part-way removes nothing by that.
 prune() {
-  local d
+  local d n f
+  local -A fresh=()
+  while IFS= read -r f; do
+    fresh[${f%%/*}]=1
+  done < <(find "$jobs_dir" -mindepth 1 -maxdepth 2 -newermt '14 days ago' -printf '%P\n' 2>/dev/null)
   for d in "$jobs_dir"/*/; do
     [ -d "$d" ] || continue
+    n=${d%/}; n=${n##*/}
+    [ -n "${fresh[$n]:-}" ] && continue
     alive "$d" && continue
     [ -z "$(find "$d" -maxdepth 1 -newermt '14 days ago' -print -quit 2>/dev/null)" ] \
       && rm -rf "$d"
@@ -134,6 +145,14 @@ unclaimed() { # unclaimed <run dir>
   echo $((left > 0 ? left : 0))
 }
 
+# The unit of the job this process runs inside, empty outside any job-run. A
+# nested job-run gets a sibling scope, so its own record is what names the
+# parent (#3000).
+outer_unit() { sed -n 's/^0::.*\/\(job-run-[^/]*\.scope\).*/\1/p' /proc/self/cgroup; }
+
+# Whether a run was admitted under a cap and is still running.
+live_capped() { [ -s "$1/memory" ] && [ ! -e "$1/exit" ] && alive "$1"; }
+
 # Measures what admission compares: free memory, what the reserving runs can
 # still claim (reserved) and who holds it (held). Sets all three in the caller's scope, so a
 # caller declares them local. Only a run launched with --await-memory reserves
@@ -141,14 +160,28 @@ unclaimed() { # unclaimed <run dir>
 # once. Drains, board and serve runs never grow towards theirs, and what they
 # really use is already out of MemAvailable. A run waiting for memory has no
 # `memory` file yet, so it is never among them.
+# A job that has a nested job-run under it reserves nothing (#3000): the child's
+# own cap stands for the work, and counting both charges it twice. That is the
+# job this launch is made from, and every job with an admitted live child; a
+# child still waiting has no `memory` file, so its parent keeps its claim.
 admit_measure() {
-  local d left
+  local d left u
+  local -A waived=() # units of the jobs that have a nested job-run under them
+  u=$(outer_unit)
+  [ -n "$u" ] && waived[$u]=1
+  for d in "$jobs_dir"/*/; do
+    d=${d%/}
+    [ -s "$d/parent" ] && live_capped "$d" || continue
+    waived[$(cat "$d/parent")]=1
+  done
   reserved=0 held=""
   free=$(mem_available_kb) || die "cannot read MemAvailable from ${JOB_RUN_MEMINFO:-/proc/meminfo}, so free memory is unknown. To run anyway, pass --memory 0"
   free=$((free * 1024))
   for d in "$jobs_dir"/*/; do
     d=${d%/}
-    [ -e "$d/awaits" ] && [ -s "$d/memory" ] && [ ! -e "$d/exit" ] && alive "$d" || continue
+    [ -e "$d/awaits" ] && live_capped "$d" || continue
+    u=$(cat "$d/unit")
+    [ -n "$u" ] && [ -n "${waived[$u]:-}" ] && continue
     left=$(unclaimed "$d") || exit 1
     reserved=$((reserved + left))
     held="$held ${d##*/}($((left >> 20))M)"
@@ -188,6 +221,7 @@ admit_refusal() {
 # reader pairs with the pid lands. A wait's progress lines stay (`waited`).
 reset_record() {
   rm -f "$dir/exit" "$dir/pid" "$dir/group" "$dir/launcher" "$dir/timed_out" "$dir/memory" "$dir/unit" "$dir/slice" "$dir/serve" "$dir/url" "$dir/published" "$dir/stop" "$dir/waiting" "$dir/awaits"
+  outer_unit > "$dir/parent"
   [ -n "$await" ] && : > "$dir/awaits"
   [ "$waited" = 1 ] || : > "$dir/progress"
   printf '%s\n' "${CLAUDE_CODE_SESSION_ID:-}" > "$dir/session"

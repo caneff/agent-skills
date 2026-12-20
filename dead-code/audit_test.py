@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from audit import KnipFailed, parse_knip, parse_vulture, run_knip
+from audit import KnipFailed, NoPackageJson, parse_knip, parse_vulture, run_knip
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
@@ -97,15 +97,80 @@ def test_run_knip_with_a_failing_tool_fails_rather_than_returning_no_findings(tm
         run_knip(str(tmp_path), knip_bin=str(broken))
 
 
-def test_cli_exits_non_zero_when_the_tool_fails(tmp_path):
-    r = subprocess.run(
-        [sys.executable, str(HERE / "audit.py"), "--knip", str(tmp_path)],
+def _knip_cli(scope, report_dir, knip_bin):
+    return subprocess.run(
+        [
+            sys.executable,
+            str(HERE / "audit.py"),
+            "--knip",
+            str(scope),
+            "--report-dir",
+            str(report_dir),
+        ],
         capture_output=True,
         text=True,
-        env={**os.environ, "KNIP_BIN": str(tmp_path / "missing")},
+        env={**os.environ, "KNIP_BIN": str(knip_bin)},
     )
-    assert r.returncode != 0 and r.stdout == "", r.stdout + r.stderr
+
+
+def _scope_and_report(tmp_path, package_json=True):
+    scope, report = tmp_path / "scope", tmp_path / "report"
+    scope.mkdir()
+    report.mkdir()
+    subprocess.run(["git", "init", "-q", str(scope)], check=True)
+    if package_json:
+        (scope / "package.json").write_text("{}")
+    return scope, report
+
+
+def test_cli_with_no_package_json_exits_3_and_records_the_gap(tmp_path):
+    scope, report = _scope_and_report(tmp_path, package_json=False)
+    r = _knip_cli(scope, report, tmp_path / "never-run")
+    assert (r.returncode, r.stdout) == (3, ""), r.stdout + r.stderr
+    assert r.stderr == "dead-code: JS pass not run: no package.json\n"
+    assert (report / "gap.txt").read_text() == "JS pass not run: no package.json"
+
+
+def test_cli_with_a_report_folder_that_does_not_exist_fails_saying_so(tmp_path):
+    scope, _ = _scope_and_report(tmp_path, package_json=False)
+    r = _knip_cli(scope, tmp_path / "no-folder", tmp_path / "never-run")
+    assert r.returncode == 2, r.stdout + r.stderr
+    assert "no such report folder" in r.stderr, r.stderr
+
+
+def test_cli_with_a_clean_knip_leaves_no_gap(tmp_path):
+    scope, report = _scope_and_report(tmp_path)
+    knip = tmp_path / "clean-knip"
+    knip.write_text("#!/bin/sh\necho '{\"issues\": []}'\n")
+    knip.chmod(0o755)
+    r = _knip_cli(scope, report, knip)
+    assert (r.returncode, r.stdout) == (0, ""), r.stdout + r.stderr
+    assert not (report / "gap.txt").exists()
+
+
+@pytest.mark.parametrize("script", [None, "#!/bin/sh\nexit 2\n", "#!/bin/sh\nexit 3\n"])
+def test_cli_with_a_package_json_and_a_failing_knip_is_still_a_failed_audit(
+    tmp_path, script
+):
+    scope, report = _scope_and_report(tmp_path)
+    knip = tmp_path / "knip"
+    if script:
+        knip.write_text(script)
+        knip.chmod(0o755)
+    r = _knip_cli(scope, report, knip)
+    assert (r.returncode, r.stdout) == (2, ""), r.stdout + r.stderr
     assert r.stderr.startswith("dead-code: "), r.stderr
+    assert not (report / "gap.txt").exists()
+
+
+def test_cli_with_a_scope_that_does_not_exist_fails_rather_than_stating_a_gap(
+    tmp_path,
+):
+    _, report = _scope_and_report(tmp_path, package_json=False)
+    r = _knip_cli(tmp_path / "typo", report, tmp_path / "never-run")
+    assert r.returncode == 2, r.stdout + r.stderr
+    assert "no such scope" in r.stderr
+    assert not (report / "gap.txt").exists()
 
 
 def _installed_knip():
@@ -157,7 +222,7 @@ def test_a_repo_with_no_package_json_fails_naming_it_rather_than_returning_no_fi
 ):
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     (tmp_path / "a.js").write_text("export const a = 1;\n")
-    with pytest.raises(KnipFailed, match=r"needs a package\.json"):
+    with pytest.raises(NoPackageJson):
         run_knip(str(tmp_path), knip_bin=_fake_knip(tmp_path, {"issues": []}))
 
 
@@ -168,7 +233,7 @@ def test_the_search_stops_at_the_git_top_level_even_with_a_package_json_above_it
     repo = tmp_path / "repo"
     (repo / "src").mkdir(parents=True)
     subprocess.run(["git", "init", "-q", str(repo)], check=True)
-    with pytest.raises(KnipFailed, match=r"needs a package\.json"):
+    with pytest.raises(NoPackageJson):
         run_knip(str(repo / "src"), knip_bin=_fake_knip(tmp_path, {"issues": []}))
 
 

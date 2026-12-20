@@ -47,6 +47,7 @@ repo — holding:
   slice    the systemd slice holding that scope, one per job
   awaits   present when the launch passed --await-memory: the run reserves its
            unused cap against later launches
+  parent   the scope of the job the launch was made from, empty outside one
 
 The wrapper traps EXIT, TERM and INT. SIGKILL cannot be trapped, so a killed
 run simply leaves no `exit` file, and that absence is the signal `--status`
@@ -127,7 +128,8 @@ such line. The scope is gone when the job ends, so each job's scope sits in its
 own slice, `app-jobrun<pid>_<start>.slice`: the wrapper reads the slice's
 MemoryPeak and then stops it. A slice still holding a process (a child that
 outlived the job) is left, and a later launch stops it once it is empty, as it
-does a killed wrapper's; only slices recorded in a run directory are touched.
+does a killed wrapper's. That sweep takes every empty `app-jobrun` slice whose
+wrapper pid is gone, another HOME's included (#3028).
 A peak systemd will not give is named in the record's note.
 
 A launch is refused when its cap, plus what each live --await-memory run may
@@ -137,15 +139,26 @@ launches at once see each other. A run launched without --await-memory (a
 drain, `board`, a serve job) is checked the same way but reserves nothing
 (#2988): only the memory it already holds counts, by leaving MemAvailable.
 
+A job-run launched inside a job is not charged twice (#3000). Its admission
+leaves out the reservation of the job it is launched from and of every job
+further up, and while it is admitted and alive the job above it reserves nothing
+against anyone else: the child's own reservation stands for the work, so a child
+launched without --await-memory reserves nothing for either. A child still
+waiting for memory changes nothing, and neither does a `--memory 0` child,
+which stays in its parent's scope. Caps are unchanged; only what admission
+counts is.
+
 A launch is also refused when the cap cannot be applied (no user systemd, or no
 delegated memory controller): an uncapped run happens only on `--memory 0`,
 during such an outage or while MemAvailable cannot be read. `job-run --can-cap` runs nothing and exits 0 while `--memory 0` would be
 refused, 1 while it would be accepted. `job-run --memory-status` runs nothing
 and prints `used=<n>M total=<n>M claimable=<n>M`: claimable is free memory less
 what live --await-memory runs may still claim (what a new launch could take),
-used is total less that; it exits 1 when memory cannot be read. Not counted:
+used is total less that; it exits 1 when memory cannot be read. Run inside a
+job, both figures are what a launch from there would see (above). Not counted:
 `--memory 0` runs, runs under another HOME, and a job whose wrapper was SIGKILLed. A job-run inside a
-job gets a sibling scope with its own cap, not a share of the outer one.
+job gets a sibling scope with its own cap, not a share of the outer one (see
+admission above).
 
 `--await-memory <seconds>` (#2619) makes a launch that admission would refuse
 wait instead: it rechecks every 15 seconds (JOB_RUN_AWAIT_INTERVAL) and starts

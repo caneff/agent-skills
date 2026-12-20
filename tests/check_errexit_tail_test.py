@@ -13,7 +13,6 @@ from gate_fixture import seam as gate_seam
 GATE_FILES = (
     "tests/errexit-tail.test.sh",
     "tests/check-errexit-tail.py",
-    "tests/shell_tree.py",
 )
 HEAD = "#!/usr/bin/env bash\nset -euo pipefail\n"
 

@@ -58,9 +58,13 @@ still `dynamic`, not `unsure`, once the entrypoint evidence is concrete.
    vendored, generated, and dependency trees (`node_modules`, `dist`, `.venv`,
    `vendor`, build output, lockfiles) and any `.git/`, `.scratch/` or `worktrees/` tree.
 
-2. **Pass one — run vulture, parse it.**
+2. **Pass one — run vulture, parse it.** The `report-dir` line below prints
+   `<report-dir>`, the one report folder of this run: the JavaScript pass and
+   step 4 both use it, and you never run `report-dir` a second time (a gap
+   recorded in one folder is lost beside a report in another).
    ```sh
    mkdir -p .scratch/dead-code
+   python3 ~/.agents/skills/all-audits/harness/pagelib.py report-dir dead-code <scope folder>
    uvx vulture <scope> \
      --exclude "*/node_modules/*,*/.venv/*,*/dist/*,*/vendor/*,*/.git/*,*/build/*,*/worktrees/*,*/.scratch/*" \
      > .scratch/dead-code/vulture-out.txt
@@ -78,16 +82,22 @@ still `dynamic`, not `unsure`, once the entrypoint evidence is concrete.
    (`knip` and `typescript`; run `npm ci` there once — never `npx`, which
    downloads at run time):
    ```sh
-   python3 ~/.agents/skills/dead-code/audit.py --knip <scope> > .scratch/dead-code/knip-rows.jsonl
+   python3 ~/.agents/skills/dead-code/audit.py --knip <scope> --report-dir <report-dir> > .scratch/dead-code/knip-rows.jsonl
    ```
    It prints the same JSON rows, `unused-file`, `unused-export` or
-   `unused-type`, every one `unsure`. **A non-zero exit is a failed audit:**
-   knip missing or crashed prints the cause and no rows, and the audit
-   reports failed, never "no findings". knip's dependency findings are the
-   `dependencies` audit's (#2012) and are not emitted. knip reads its project
-   from the nearest `package.json` at or above the scope, and only rows inside
-   the scope are kept; a repo with no `package.json` at all cannot run this
-   pass, and the audit reports that failure with its cause.
+   `unused-type`, every one `unsure`. knip reads its project from the nearest
+   `package.json` at or above the scope, and only rows inside the scope are
+   kept. knip's dependency findings are the `dependencies` audit's (#2012) and
+   are not emitted.
+
+   **Exit 3 is a stated gap, not a failure:** there is no `package.json` to
+   read, and `audit.py` wrote `JS pass not run: no package.json` to
+   `gap.txt` in the report folder. Finish on the Python rows, and put that
+   sentence, as is, in a `vt-callout` in the report and in the manifest's
+   `headline`; never report the JavaScript clean. Do not add a `package.json`
+   or a `knip.json` to the audited repo to get past it. **Any other non-zero
+   exit is a failed audit:** knip missing or crashed prints the cause and no
+   rows, and the audit reports failed, never "no findings".
 
 3. **Pass two — judge every row.** For each row, read the flagged symbol
    in context: its definition, its decorators, whether it's named or shaped
@@ -103,7 +113,7 @@ still `dynamic`, not `unsure`, once the entrypoint evidence is concrete.
    them is `dead`.
 
 4. **Write the findings log and render the summary — the default
-   deliverable.** See
+   deliverable**, in step 2's `<report-dir>`. See
    `~/.agents/skills/all-audits/harness/AUDIT-RUN.md` for the shared
    write-and-deliver step (the report folder, `findings.jsonl` +
    `report.html`, opening, and the final print). This audit touches no

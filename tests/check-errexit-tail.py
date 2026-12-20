@@ -39,7 +39,7 @@ sys.path.insert(0, str(HERE.parent / "all-audits" / "harness"))
 sys.path.insert(0, str(HERE))
 import auditlib
 import pinned_gate
-from shell_tree import nodes, parse, sets_errexit, words
+from pinned_gate import nodes, sets_errexit, words
 
 PREFIX = "check-errexit-tail"
 WAIVER = re.compile(r"#\s*errexit-tail:\s*\S")
@@ -153,7 +153,7 @@ def main():
     )
     project = os.environ.get("CHECK_ERREXIT_TAIL_PROJECT") or str(HERE.parent)
     shfmt = pinned_gate.pinned(PREFIX, "shfmt", project)
-    parsed = {path: parse(PREFIX, shfmt, path) for path in files}
+    parsed = {path: pinned_gate.parse(PREFIX, shfmt, path) for path in files}
     checked = under_errexit(parsed)
     found = [line for path in sorted(checked) for line in check(path, *parsed[path])]
     if found:

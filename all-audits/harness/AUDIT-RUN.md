@@ -98,6 +98,11 @@ nothing to hand it to. A sweep audit that crashes or times out with no
 manifest renders as a named failure row in the index, never a silent
 "no report" that could be mistaken for a clean pass.
 
+A part of an audit that could not run is a **stated gap**: the audit writes
+one line naming it to `gap.txt` beside its report, and the sweep copies it into
+the manifest as `gap` and onto the audit's index line (`dead-code` with no
+`package.json`).
+
 An audit whose figure the sweep records adds a `numbers` object to the
 manifest: `duplication` writes `"numbers": {"clone_percent": <jscpd's
 `statistics.total.percentage`, a number>}`. A sweep that finds no such key

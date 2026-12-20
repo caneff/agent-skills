@@ -23,7 +23,7 @@ from pathlib import Path
 
 import pinned_gate
 import pytest
-from shell_tree import nodes, parse, parse_source, sets_errexit, words
+from pinned_gate import nodes, parse, parse_source, sets_errexit, words
 from tracked_scan import tracked
 
 ROOT = Path(__file__).resolve().parent.parent

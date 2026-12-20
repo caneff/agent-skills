@@ -241,3 +241,27 @@ def test_a_reason_from_before_the_child_started_is_the_whole_outcome(tmp_path, h
     )
 
     assert got == reason
+
+
+@pytest.mark.parametrize(
+    ("written", "gap"),
+    [
+        ("part A not run", "part A not run"),
+        ("", "a part did not run (gap.txt is empty)"),
+    ],
+)
+def test_stamp_gap_states_the_gap_in_the_manifest_and_once_in_the_report(
+    tmp_path, written, gap
+):
+    manifests, report_dir = _mkdirs(tmp_path, "manifests", "report")
+    report = Path(report_dir, "report.html")
+    report.write_text("<html><body>rows</body></html>")
+    Path(report_dir, "gap.txt").write_text(written)
+    manifest = Path(audit_run.manifest_path_for(manifests, "dead-code"))
+    manifest.parent.mkdir(parents=True, exist_ok=True)
+    manifest.write_text(json.dumps({"report_path": str(report)}))
+    audit_run.stamp_gap(manifests, "dead-code")
+    audit_run.stamp_gap(manifests, "dead-code")
+    assert json.loads(manifest.read_text())["gap"] == gap
+    text = report.read_text()
+    assert text.count(gap) == 1 and text.endswith("</div>\n</body></html>"), text

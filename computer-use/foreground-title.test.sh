@@ -54,6 +54,7 @@ run() { # run <args>... -> sets out (stdout+stderr) and rc
 chrome_args() { # the stub runs in the background: give it up to 5 s to write
   local i
   for i in $(seq 50); do [ -f "$tmp/chrome-args" ] && break; sleep 0.1; done
+  [ -f "$tmp/chrome-args" ] || { echo "FAIL: the chrome stub wrote no args in 5 s" >&2; return 1; }
   cat "$tmp/chrome-args" 2>/dev/null
 }
 
