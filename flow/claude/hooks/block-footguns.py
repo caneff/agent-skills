@@ -69,7 +69,7 @@ wrap-background-jobs.sh (`starts_job_run`), and `--git-hook-bypass` exits 3 or
    `pr checks`), and two long watches used all 5,000 requests an hour and
    refused every agent. Read through the tokenizer, so a watch inside
    `job-run ... -- bash -c '...'` counts. A non-numeric interval is refused:
-   it cannot be shown to be 30 or more.
+   it cannot be shown to be 30 or more. `--help` is not a watch.
 
 A failure of the guard itself is said out loud (a systemMessage, exit 0): a
 guard that crashed quietly would read as a command with nothing wrong in it.
@@ -222,8 +222,8 @@ def main():
         watch = fast_watch(command)
         if watch:
             print(
-                f"BLOCKED: '{command[:200]}' runs `gh {watch}` with an interval "
-                "under 30 s: it polls the shared 5,000-an-hour GitHub REST "
+                f"BLOCKED: '{command[:200]}' runs `{watch[0]}` and it {watch[1]}: "
+                "it polls the shared 5,000-an-hour GitHub REST "
                 "budget and starves every agent. Add `-i 60`.",
                 file=sys.stderr,
             )

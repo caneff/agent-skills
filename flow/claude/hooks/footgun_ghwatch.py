@@ -13,25 +13,23 @@ from footgun_shell import (
 )
 
 MIN_INTERVAL = 30
-# gh's global options whose value is the next word.
-GH_VALUE = {"-R", "--repo", "--hostname"}
+# gh options, before the subcommand words, whose value is the next word.
+GH_VALUE = {"-R", "--repo"}
 
 
 def _subcommand(args):
-    """(words naming the subcommand, the options after it) of gh's arguments."""
-    names, rest, i = [], [], 0
-    while i < len(args):
+    """(the first two subcommand words, every option and word after them) of
+    gh's arguments. An option may sit between the words (`gh run -R o/r
+    watch`), so options are skipped while the words are collected."""
+    names, i = [], 0
+    while i < len(args) and len(names) < 2:
         a = args[i]
         i += 1
-        if a in GH_VALUE and not names:
+        if a in GH_VALUE:
             i += 1
-        elif a.startswith("-") or len(names) >= 2:
-            rest.append(a)
-            rest.extend(args[i:])
-            break
-        else:
+        elif not a.startswith("-"):
             names.append(a)
-    return names, rest
+    return names, args[i:]
 
 
 def _interval(opts):
@@ -55,18 +53,21 @@ def _interval(opts):
 
 
 def _watches(names, opts):
-    if names[:2] == ["run", "watch"]:
+    if any(o in ("-h", "--help") for o in opts):
+        return False
+    if names == ["run", "watch"]:
         return True
-    return names[:2] == ["pr", "checks"] and any(
-        o == "--watch" or (o.startswith("--w") and "--watch".startswith(o))
+    return names == ["pr", "checks"] and any(
+        o == "--watch" or (o.startswith("--watch=") and o[8:] not in ("false", "0"))
         for o in opts
         if o != "--"
     )
 
 
 def fast_watch(command, depth=0):
-    """The text of the first `gh run watch` or `gh pr checks --watch` in
-    `command` whose interval is absent or below 30, else None."""
+    """(`gh run watch` or `gh pr checks --watch`, why it is refused) for the
+    first such command in `command` whose interval is absent, below 30 or not
+    a number, else None."""
     if "gh" not in re.sub(r"""[\\'"]""", "", command):
         return None
     for words, _, _, _ in scan_commands(strip_heredocs(command)):
@@ -81,6 +82,11 @@ def fast_watch(command, depth=0):
         if not _watches(names, opts):
             continue
         n = _interval(opts)
-        if not isinstance(n, int) or n < MIN_INTERVAL:
-            return " ".join(names[:2]) + (" --watch" if names[0] == "pr" else "")
+        what = "gh run watch" if names[0] == "run" else "gh pr checks --watch"
+        if n is None:
+            return what, "has no -i/--interval, so it polls every 3-10 s"
+        if not isinstance(n, int):
+            return what, f"has interval {n!r}, which is not a whole number of seconds"
+        if n < MIN_INTERVAL:
+            return what, f"has interval {n}, under {MIN_INTERVAL} s"
     return None
