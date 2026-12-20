@@ -152,16 +152,17 @@ for action in "git push origin master|a cd or pushd" "gh pr merge 12|cannot tell
 done
 
 # Every reader of handed text reads the heredoc bodies too (#2941). The
-# functions that branch on `cmd_handed`, or read through `read_command_text`,
+# functions that branch on `cmd_handed` or `tokenizer_unsure`, or read through
+# `read_command_text` or `read_text_for`,
 # are listed from the source, and each needs a probe here: a command whose
 # dangerous part sits only in a heredoc fed to bash.
 bash_heredoc() { printf 'bash <<EOS\n%s\nEOS' "$1"; }
 declare -A probe=(
+  [tokenizer_unsure]="git clean -f --dry-run|protected pattern"
   [runs_cd]="cd /tmp"$'\n'"git push origin main|a cd or pushd"
   [lead_dir]="cd /tmp"$'\n'"git push origin main|a cd or pushd"
   [discards_worktree]="git checkout -- .|discards every uncommitted change"
   [check_dot_discards]="git restore .|discards every uncommitted change"
-  [only_dry_cleans]="git clean -f --dry-run|protected pattern"
   [check_destroyers]="git reset --hard|protected pattern"
   [check_worktree_remove]="git worktree remove --force x|handed to a shell"
   [check_gh_default]="gh repo set-default a/b|sets the gh default"
@@ -171,11 +172,13 @@ declare -A probe=(
   [read_command_text]="gh pr merge 1 --repo someone-else/x|you don't own"
   [command_owners_are_owned]="gh pr merge 1 --repo someone-else/x|you don't own"
   [repo_is_expanded]="gh pr create --repo \$r|a shell expansion"
+  [read_text_for]="git restore .|discards every uncommitted change"
+  [only_dry_cleans]="git clean -f --dry-run|protected pattern"
   [drop_other_dash_r]="ls -R someone-else/x; gh pr merge 1|you don't own"
 )
 readers=$(awk '
   /^[a-z_]+\(\) *\{/ { name = $1; sub(/\(.*/, "", name) }
-  !/^[[:space:]]*#/ && /cmd_handed|read_command_text/ && name != "" { print name }
+  !/^[[:space:]]*#/ && /cmd_handed|tokenizer_unsure|read_command_text|read_text_for/ && name != "" { print name }
   /^}/ || /^[a-z_]+\(\) *\{.*\}$/ { name = "" }
 ' "$hook" "$here"/git-guard-*-lib.sh | grep -vx command_views | sort -u)
 [ -n "$readers" ] || { echo "FAIL: found no reader of handed text"; fails=1; }
@@ -186,6 +189,27 @@ for reader in "${!probe[@]}"; do
   grep -qx "$reader" <<<"$readers" || { echo "FAIL: probe for $reader, which reads no handed text"; fails=1; }
   run "heredoc reaches $reader" 2 "$(bash_heredoc "${probe[$reader]%|*}")" "${probe[$reader]##*|}"
 done
+
+# `$SCAN` has the heredoc bodies stripped, so each read of it is pinned here by
+# function and count: a new one must be a read that no shell-fed body reaches,
+# or one that takes `read_command_text`'s text when the command is handed.
+want_scan="check_force_push 1
+check_gh_default 1
+check_git_flags 1
+check_stash 1
+command_views 1
+lead_dir 2
+only_dry_cleans 1
+read_command_text 1
+read_text_for 1
+runs_gh 1"
+got_scan=$(awk '
+  /^[a-z_]+\(\) *\{/ { name = $1; sub(/\(.*/, "", name) }
+  !/^[[:space:]]*#/ && /\$SCAN/ { print (name == "" ? "top-level" : name) }
+  /^}/ || /^[a-z_]+\(\) *\{.*\}$/ { name = "" }
+' "$hook" "$here"/git-guard-*-lib.sh | sort | uniq -c | awk '{ print $2, $1 }')
+if [ "$got_scan" = "$want_scan" ]; then echo "PASS: reads of \$SCAN are the pinned ones"
+else echo "FAIL: reads of \$SCAN changed; got:"; echo "$got_scan"; fails=1; fi
 
 # Input the guard cannot read is refused, never read as no command (#2858).
 # raw_input <name> <want-exit> <stdin> [<PATH> [<substring of the output>]]

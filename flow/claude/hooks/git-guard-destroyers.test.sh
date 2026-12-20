@@ -267,9 +267,11 @@ done
 for wet in "git clean -f" "git clean -fd" "git clean -f -e -n" "git clean -f -- --dry-run" \
     "git clean -f -n --no-dry-run" "git clean -f -n && git clean -f" \
     "git clean -f -n; echo \$(git clean -fd)" "bash -c 'git clean -f -n; git clean -f'" \
-    "git -C x clean -f -n && git clean -f" "git clean -f -n \$'\\''; git clean -f"; do
-  run "blocked: $wet" 2 "$wet" "BLOCKED"
+    "git -C x clean -f -n && git clean -f" "git clean -f -n; echo \"\$(git clean -fd)\"" \
+    "bash -c 'git clean -f'; git clean -f -n" "git clean -d -f -n && git clean -f"; do
+  run "blocked: $wet" 2 "$wet" "protected pattern"
 done
+run "a \$'...' word keeps a dry clean refused" 2 "git clean -f -n \$'x'" "protected pattern"
 run_without_reader "a dry clean stays blocked when the reader cannot run" 2 \
   "git clean -f -n" "protected pattern"
 

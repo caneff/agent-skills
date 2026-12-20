@@ -221,16 +221,16 @@ named_owners() {
   printf '%s\n' "$1" | grep -oE 'github\.com/[^/[:space:]]+/[^/[:space:]]+/pull/' \
     | cut -d/ -f2
 }
-# The text $1 without the `-R` of a command such as `ls` or `rg`, which is not a
+# The text $1, continued lines joined and without the `-R` of a command such as `ls` or `rg`, which is not a
 # repo flag (#2939), into REPO_TEXT. The words are read by the tokenizer, so a
-# quoted `;` starts no command. Text handed to a shell, or holding `$'...'`
-# (which the tokenizer does not read), and a reader that fails keep every `-R`.
+# quoted `;` starts no command. Text the tokenizer may misread
+# (`tokenizer_unsure`) and a reader that fails keep every `-R`.
 drop_other_dash_r() { # <text>
   local text=${1//\\$'\n'/ } out
   REPO_TEXT=$text
-  [[ "$text" == *-R* && "$text" != *"\$'"* ]] || return 0
+  [[ "$text" == *-R* ]] || return 0
   command_views
-  [ "$cmd_handed" != 1 ] || return 0
+  ! tokenizer_unsure "$text" || return 0
   out=$(printf '%s' "$text" | python3 -I "$hooks_dir/git-guard-read.py" repo-flags 2>/dev/null) || return 0
   REPO_TEXT=$out
 }
@@ -301,8 +301,17 @@ read_command_text() {
   COMMAND_TEXT=$SCAN
   [ "$cmd_handed" != 1 ] || COMMAND_TEXT=$COMMAND
 }
+# `read_command_text` for a checker that cuts the command into segments: the
+# lexer runs only when the command, quotes dropped, matches the regex $1, else
+# COMMAND_TEXT is the stripped text.
+read_text_for() { # <regex>
+  local plain
+  plain=$(unquoted "$COMMAND")
+  COMMAND_TEXT=$SCAN
+  [[ ! "$plain" =~ $1 ]] || read_command_text
+}
 # Does a repo flag anywhere in the command hold a shell expansion (#2374)? Read
-# from the whole command, quotes dropped and continued lines joined, never cut
+# from the whole command, quotes dropped and `drop_other_dash_r`'s text, never cut
 # at a separator or a line: a quoted title or body holds both, and would carry
 # the flag out of what was read. An expansion on another command's flag refuses
 # too.

@@ -80,12 +80,13 @@ push_is_owned() { # <segment>
 }
 
 check_push() {
-local text=$SCAN re=$push_re
-# Text handed to a shell is read whole, heredoc bodies included, and there a
-# quote can sit against `git` or `push` (#2939).
-if [[ "$COMMAND" == *push* ]]; then
-  read_command_text
-  [ "$cmd_handed" != 1 ] || { text=$COMMAND_TEXT re=$handed_push_re; }
+local text re=$push_re
+# Text handed to a shell is read whole, heredoc bodies included, and with its
+# quotes dropped, since one can sit against `git` or `push` (#2939).
+read_text_for push
+text=$COMMAND_TEXT
+if [ "$cmd_handed" = 1 ]; then
+  text=$(unquoted "${text//\\$'\n'/ }") re=$handed_push_re
 fi
 if echo "$text" | grep -qE "$re"; then
   while IFS= read -r segment; do

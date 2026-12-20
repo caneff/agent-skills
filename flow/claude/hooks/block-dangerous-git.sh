@@ -95,7 +95,10 @@ SCAN=$(printf '%s\n' "$COMMAND" | strip_heredocs)
 cmd_start='(^|[;&|(`[:space:]])'
 shell_word='([^[:space:];&|(]*/)?(bash|sh|zsh|dash|ksh)'
 shell_runners='eval|xargs|watch|parallel|ssh|tmux[[:space:]]+send-keys|python3?[[:space:]]+-c|git[[:space:]]+submodule[[:space:]]+foreach|git[[:space:]]+([^;&|]*[[:space:]])?rebase[[:space:]]([^;&|]*[[:space:]])?(-x|--exec)'
-shell_handed="$cmd_start(${shell_word}[[:space:]]+(-[^[:space:]]+[[:space:]]+)*-[a-z]*c|${shell_runners})([[:space:]]|\$)|\|[[:space:]]*${shell_word}([[:space:]]|\$)|${shell_word}[[:space:]]*<<|alias\.[^[:space:]=]+="
+# What may stand between a shell and the heredoc that is its script: options,
+# `/dev/stdin` and redirections (#2939).
+stdin_opts='([[:space:]]+(-[a-zA-Z]*[oO][[:space:]]+[a-z]+|-[^[:space:];&|<]*|/dev/(stdin|fd/0)|[0-9]*>+&?[^[:space:];&|<]*))*'
+shell_handed="$cmd_start(${shell_word}[[:space:]]+(-[^[:space:]]+[[:space:]]+)*-[a-z]*c|${shell_runners})([[:space:]]|\$)|\|[[:space:]]*${shell_word}([[:space:]]|\$)|${shell_word}${stdin_opts}[[:space:]]*<<|alias\.[^[:space:]=]+="
 # The words a shell runs, from one lexer pass over the whole command: CMD_BARE
 # drops quoted text, CMD_EXPANDS keeps what `$(...)` and backticks still run.
 # The pass costs two awk forks, so it runs on first need (#1566): a command
@@ -130,6 +133,9 @@ unquoted() { printf '%s' "$1" | tr -d "'\"\\\\"; }
 guard_read() { # <text> <mode>...
   printf '%s' "$1" | python3 -I "$hooks_dir/git-guard-read.py" "${@:2}" 2>&1
 }
+# May the tokenizer misread what the text $1 runs: it is handed to a shell, or
+# holds `$'...'`, whose escaped quote it does not read. After `command_views`.
+tokenizer_unsure() { [ "$cmd_handed" = 1 ] || [[ "$1" == *"\$'"* ]]; }
 # Does the text $1 run a cd or pushd (#2847)? `cd_re` on the text without its
 # quotes is the cheap gate; the words then decide, so one inside quotes or a
 # comment is data. In text handed to a shell, or holding `$'...'` (whose
@@ -140,9 +146,7 @@ runs_cd() { # <text>
   plain=$(unquoted "$1")
   printf '%s\n' "$plain" | grep -qE "$cd_re" || return 1
   command_views
-  if [ "$cmd_handed" = 1 ] || [[ "$1" == *"\$'"* ]]; then
-    return 0
-  fi
+  ! tokenizer_unsure "$1" || return 0
   [ "$(guard_read "$1" cd)" != none ]
 }
 # A literal leading `cd <absolute path> &&` (#1900): the path bare, or in one
@@ -154,8 +158,9 @@ lead_cd_re='^[[:space:]]*cd[[:space:]]+("(/[^"$`\\]*)"|'"'"'(/[^'"'"'$`\\]*)'"'"
 # `-c <key=value>`, `--no-pager`).
 push_re='(^|[;&|(`[:space:]])git([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+push([[:space:]]|$)'
 
-# `push_re` for text handed to a shell, where a quote can bound either word.
-handed_push_re='(^|[;&|(`"'"'"'[:space:]])git([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+push([[:space:]"'"'"'`;&|)]|$)'
+# `push_re` for text handed to a shell, read with its quotes dropped, where a
+# separator can sit against `push`.
+handed_push_re=${push_re%'([[:space:]]|$)'}'([[:space:]`;&|)]|$)'
 
 # Where a command's git runs before any `-C`: LEAD, the path of one literal
 # leading `cd <absolute path> &&`, empty without one. Returns 1, TARGET_WHY

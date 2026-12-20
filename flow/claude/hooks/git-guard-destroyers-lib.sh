@@ -65,18 +65,14 @@ discards_worktree() {
 # one grep, not a fork per line (#1423).
 
 check_dot_discards() {
-local text=$SCAN
 # A heredoc body fed to a shell runs, so it is read too (#2941).
-if [[ "$COMMAND" == *'<<'* ]] && [[ "$COMMAND" == *checkout* || "$COMMAND" == *restore* ]]; then
-  read_command_text
-  text=$COMMAND_TEXT
-fi
+read_text_for 'checkout|restore'
 while IFS= read -r segment; do
   if discards_worktree "$segment"; then
     echo "BLOCKED: '$COMMAND' discards every uncommitted change under '.'. That part is the user's, not yours. HAND OFF: re-run the command without it, then give the user the exact line to run themselves. Do not attempt it yourself." >&2
     exit 2
   fi
-done < <(split_segments "$text" | grep -e checkout -e restore)
+done < <(split_segments "$COMMAND_TEXT" | grep -e checkout -e restore)
 }
 
 # A destroyer is matched in the command run, not in text an argument carries
@@ -101,7 +97,7 @@ destroyer_blocked() { # <pattern>
 # a shell, a substitution or `$'...'` is not read this way and stays refused.
 only_dry_cleans() {
   local seen dry
-  [ "$cmd_handed" != 1 ] && [[ "$COMMAND" != *"\$'"* ]] || return 1
+  ! tokenizer_unsure "$COMMAND" || return 1
   ! printf '%s\n' "$cmd_substitutions" | grep -q 'git clean -f' || return 1
   seen=$(printf '%s\n' "$CMD_BARE" | grep -oE 'git clean -f' | wc -l)
   dry=$(guard_read "$SCAN" drycleans)

@@ -107,7 +107,7 @@ run "a quoted '; ls' does not hide a -R on the next line's gh" 2 \
 run "a command this list does not name keeps its -R" 2 \
   "sometool -R someone-else/x && gh pr merge 12" "BLOCKED"
 run "a -R after ls handed to a shell is still read" 2 \
-  "sh -c 'gh pr merge 12 -R someone-else/x'" "BLOCKED"
+  "sh -c 'gh pr merge 12'; ls -R someone-else/x" "you don't own"
 run "a \$'...' word keeps every -R" 2 \
   "ls -R someone-else/x \$'a' && gh pr merge 12" "BLOCKED"
 run_without_reader "a -R stays read when the reader cannot run" 2 \
