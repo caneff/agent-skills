@@ -59,7 +59,9 @@ def _literals(tree):
     for node in ast.walk(tree):
         if isinstance(node, ast.For) and isinstance(node.iter, ast.Tuple):
             rows = ast.literal_eval(node.iter)
-            for target, column in zip(node.target.elts, zip(*rows)):
+            for target, column in zip(
+                node.target.elts, zip(*rows, strict=True), strict=True
+            ):
                 names[target.id] = column
         elif isinstance(node, ast.Assign) and isinstance(node.value, ast.IfExp):
             choices = [node.value.body, node.value.orelse]
@@ -87,26 +89,36 @@ def _keys_of(tree):
                 held.update(map(id, ast.walk(node.value)))
         elif isinstance(node, ast.Attribute) and node.attr == "get":
             held.update(map(id, ast.walk(node.value)))
-        if isinstance(node, ast.Subscript) and isinstance(node.ctx, ast.Load):
-            if _is_declaration(node.value):
-                looked_up = [node.slice]
-        elif isinstance(node, ast.Compare) and isinstance(
-            node.ops[0], ast.In | ast.NotIn
+        if (
+            isinstance(node, ast.Subscript)
+            and isinstance(node.ctx, ast.Load)
+            and _is_declaration(node.value)
         ):
-            if _is_declaration(node.comparators[0]):
-                looked_up = [node.left]
-        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-            if node.func.attr == "get" and _is_declaration(node.func.value):
-                looked_up = node.args[:1]
+            looked_up = [node.slice]
+        elif (
+            isinstance(node, ast.Compare)
+            and isinstance(node.ops[0], ast.In | ast.NotIn)
+            and _is_declaration(node.comparators[0])
+        ):
+            looked_up = [node.left]
+        elif (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "get"
+            and _is_declaration(node.func.value)
+        ):
+            looked_up = node.args[:1]
         for key in looked_up:
             if isinstance(key, ast.Constant):
                 keys.add(key.value)
             else:
                 keys.update(names[key.id])  # KeyError: an unreadable lookup
     for node in ast.walk(tree):
-        if isinstance(node, ast.Call):
-            if ast.unparse(node.func) in ("declaration", "section_keys"):
-                assert id(node) in held, f"not held as `found`: {ast.unparse(node)}"
+        if isinstance(node, ast.Call) and ast.unparse(node.func) in (
+            "declaration",
+            "section_keys",
+        ):
+            assert id(node) in held, f"not held as `found`: {ast.unparse(node)}"
     return keys
 
 
