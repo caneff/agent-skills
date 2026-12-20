@@ -10,8 +10,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from board_api_test import label, stamp
-from board_testlib import blocked_by
+from board_testlib import blocked_by, label, stamp
 
 NODE = shutil.which("node")  # before the fixture world narrows PATH
 DRAW = """

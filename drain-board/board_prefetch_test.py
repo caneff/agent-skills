@@ -9,8 +9,7 @@ import urllib.request
 import board_server
 import board_sources
 import pytest
-from board_api_test import blocked_by, row, stamp
-from board_testlib import counted_state
+from board_testlib import blocked_by, counted_state, row, stamp
 
 
 def view_json(number):
