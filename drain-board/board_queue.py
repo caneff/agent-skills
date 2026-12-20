@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import board_actions
-import board_sources
+import board_limits
 import board_state
 
 MEMORY_REFUSAL = "not enough free memory"  # job-run-admit.sh's refusal, exit 1
@@ -101,9 +101,9 @@ def held():
 
 def set_hold(text):
     """Stop trying repos until GitHub's rate limit lifts, which `gh api -i user` says
-    (`board_sources.rate_limit_reset`). Returns the reason shown on the board."""
+    (`board_limits.rate_limit_reset`). Returns the reason shown on the board."""
     now = time.time()
-    reset = board_sources.rate_limit_reset()
+    reset = board_limits.rate_limit_reset()
     known = reset is not None
     until = max(
         reset if known else now + HOLD_FALLBACK_SECONDS, now + HOLD_MINIMUM_SECONDS

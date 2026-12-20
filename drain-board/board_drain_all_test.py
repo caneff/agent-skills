@@ -8,9 +8,9 @@ import urllib.error
 import urllib.request
 
 import board_actions
+import board_limits
 import board_queue
 import board_server
-import board_sources
 import pytest
 from board_api_test import label, stamp
 from board_testlib import EventStream, blocked_by, page_token
@@ -63,6 +63,17 @@ say_first_line(sys.argv[2])
 """
 
 
+GH_API_USER = """elif sys.argv[1:4] == ["api", "-i", "user"]:
+    reset = os.path.join(os.environ["FAKE_STATUS_DIR"], "reset")
+    if not os.path.exists(reset):
+        sys.exit(0)
+    print("HTTP/2.0 403 Forbidden")
+    print("X-Ratelimit-Remaining: 0")
+    print("X-Ratelimit-Reset: " + open(reset).read().strip())
+    sys.exit(1)
+"""
+
+
 @pytest.fixture
 def busy(world, tmp_path):
     """Five repos with 1 to 5 ready tickets (so the ready order is eps, delta, gamma,
@@ -78,6 +89,14 @@ def busy(world, tmp_path):
     for i, n in enumerate(names):
         world.issues(n, [READY] * (i + 1) + [BLOCKED])
     (tmp_path / "bin" / "job-run").write_text(ADMITTING_JOB_RUN)
+    gh = (
+        tmp_path / "bin" / "gh"
+    )  # the fixture gh, plus a `gh api -i user` that can be limited
+    gh.write_text(
+        gh.read_text().replace(
+            "else:\n    print(open", GH_API_USER + "else:\n    print(open", 1
+        )
+    )
     status = tmp_path / "status"
 
     class Busy:
@@ -430,7 +449,7 @@ def test_a_secondary_limits_retry_after_wins_over_the_primary_reset(world, tmp_p
     (tmp_path / "bin" / "gh").write_text(
         "#!/usr/bin/env python3\nprint('Retry-After: 60')\nprint('X-Ratelimit-Reset: 9999999999')\nimport sys; sys.exit(1)\n"
     )
-    reset = board_sources.rate_limit_reset()
+    reset = board_limits.rate_limit_reset()
     assert reset is not None and reset < time.time() + 120
 
 
@@ -448,4 +467,4 @@ def test_a_successful_probe_gives_no_reset_so_the_hold_is_the_fallback(
 def test_an_unreadable_hold_file_shows_on_the_board(world, get):
     board_queue.hold_file().parent.mkdir(parents=True, exist_ok=True)
     board_queue.hold_file().write_text("{nope")
-    assert get()["drain_hold"] is not None
+    assert "cannot read the Drain all hold" in get()["drain_hold"]
