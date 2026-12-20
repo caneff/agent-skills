@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Contract test for what install.sh does to the host around the links: the
-# systemd user units, the keyring block, a real file or directory already at a link destination,
-# and the ~/.bashrc repoint line. No case builds the lane crate. The hook and
+# systemd user units, the keyring block, a real file or directory already at a
+# link destination, and the ~/.bashrc repoint line. No case builds the lane crate. The hook and
 # binary handling is install.test.sh's.
 # Run: bash flow/install-host.test.sh
 set -uo pipefail

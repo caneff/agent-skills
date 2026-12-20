@@ -197,8 +197,7 @@ fi
 # --password-store=basic asks D-Bus for a secret store, which activates
 # gnome-keyring-daemon and its unlock dialog on the Windows desktop. Masking the
 # units alone is not enough, since D-Bus falls back to the system service file's
-# Exec= line, so a user override of each name fails it too. To undo, remove the
-# two files and `systemctl --user unmask` the two units.
+# Exec= line, so a user override of each name fails it too. Undo: README.md.
 dbus_dir="$HOME/.local/share/dbus-1/services"
 mkdir -p "$dbus_dir"
 for name in org.freedesktop.secrets org.gnome.keyring; do
