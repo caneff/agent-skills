@@ -20,8 +20,8 @@ fn a_documentation_label_on_a_ticket_targeting_a_skill_body_dispatches_heavy_and
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "403"], &scenario);
     assert!(out.status.success(), "{}", out_text(&out));
     let calls = f.calls();
-    assert!(calls.contains("/implement 403 --tier heavy"), "{calls}");
-    assert!(!calls.contains("--tier light"), "{calls}");
+    assert!(printed_prompt(&out).contains("/implement 403 --tier heavy"), "{}", out_text(&out));
+    assert!(!printed_prompt(&out).contains("--tier light"), "{}", out_text(&out));
     assert!(
         calls.lines().any(|l| l
             == format!("gh issue edit 403 --repo {SLUG} --remove-label ready-for-agent --remove-label documentation --add-label in-progress --add-assignee @me")),
@@ -49,7 +49,7 @@ fn a_documentation_ticket_naming_a_script_build_file_or_unlisted_path_dispatches
         let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "403"], &scenario);
         assert!(out.status.success(), "{body}: {}", out_text(&out));
         let calls = f.calls();
-        assert!(calls.contains("/implement 403 --tier heavy"), "{body}: {calls}");
+        assert!(printed_prompt(&out).contains("/implement 403 --tier heavy"), "{body}: {}", out_text(&out));
         assert!(
             calls.lines().any(|l| l
                 == format!("gh issue edit 403 --repo {SLUG} --remove-label ready-for-agent --remove-label documentation --add-label in-progress --add-assignee @me")),
@@ -71,7 +71,7 @@ fn a_documentation_ticket_naming_only_prose_stays_light_and_keeps_its_label() {
     );
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "403"], &scenario);
     assert!(out.status.success(), "{}", out_text(&out));
-    assert!(f.calls().contains("/implement 403 --tier light"), "{}", f.calls());
+    assert!(printed_prompt(&out).contains("/implement 403 --tier light"), "{}", out_text(&out));
     assert!(!f.calls().contains("--remove-label documentation"), "{}", f.calls());
 }
 
@@ -86,7 +86,7 @@ fn an_unreadable_body_dispatches_heavy_and_keeps_the_documentation_label() {
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "403"], &scenario);
     assert!(out.status.success(), "{}", out_text(&out));
     let calls = f.calls();
-    assert!(calls.contains("/implement 403 --tier heavy"), "{calls}");
+    assert!(printed_prompt(&out).contains("/implement 403 --tier heavy"), "{}", out_text(&out));
     assert!(!calls.contains("--remove-label documentation"), "{calls}");
     assert!(out_text(&out).contains("body unreadable, dispatched heavy: #403"), "{}", out_text(&out));
 }
@@ -99,11 +99,12 @@ fn a_run_id_is_carried_in_the_brief_so_the_worker_knows_a_run_file_is_under_it()
     seed_run_file(&f, None, "run-2026-09-23-0700");
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "--run", "run-2026-09-23-0700", "412"], &default_scenario());
     assert!(out.status.success(), "{}", out_text(&out));
-    assert_eq!(
-        prompt_line(&f),
-        "herdr agent prompt sudokumaker-custom-constrain-412 /implement 412 --tier heavy --controller \"skills-ctl\" --run run-2026-09-23-0700 --wait --until working --timeout 120000"
+    assert!(
+        printed_prompt(&out).starts_with("/implement 412 --tier heavy --controller subagent --run run-2026-09-23-0700 -- Scratch: "),
+        "{}",
+        out_text(&out)
     );
-    assert!(out_text(&out).contains("dispatched #412 (sonnet, heavy tier, run run-2026-09-23-0700, controller skills-ctl)"), "{}", out_text(&out));
+    assert!(out_text(&out).contains("prepared #412 (sonnet, heavy tier, run run-2026-09-23-0700, plain, subagent)"), "{}", out_text(&out));
 }
 
 #[test]
@@ -120,16 +121,6 @@ fn a_run_id_outside_the_run_file_grammar_is_refused_before_the_claim() {
 }
 
 #[test]
-fn a_run_id_on_a_spec_dispatch_is_refused() {
-    let f = Fixture::new();
-    f.reset_home(true);
-    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
-    let scenario = with(&default_scenario(), &[("GH_LABELS", "spec,ready-for-agent")]);
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "--run", "run-2026-09-23-0700", "--spec", "395"], &scenario);
-    assert!(refused(&out, &f.calls(), &repo, "395", "--run"), "{}", out_text(&out));
-}
-
-#[test]
 fn a_clumps_run_id_sits_before_the_clump_note() {
     let f = Fixture::new();
     f.reset_home(true);
@@ -137,11 +128,8 @@ fn a_clumps_run_id_sits_before_the_clump_note() {
     seed_run_file(&f, None, "run-2026-09-23-0700");
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "--run", "run-2026-09-23-0700", "--clump", "424", "423"], &default_scenario());
     assert!(out.status.success(), "{}", out_text(&out));
-    let line = prompt_line(&f);
-    assert!(
-        line.starts_with("herdr agent prompt sudokumaker-custom-constrain-423 /implement 423 424 --tier heavy --controller \"skills-ctl\" --run run-2026-09-23-0700 -- Clump:"),
-        "{line}"
-    );
+    let line = printed_prompt(&out);
+    assert!(line.starts_with("/implement 423 424 --tier heavy --controller subagent --run run-2026-09-23-0700 -- Clump:"), "{line}");
 }
 
 #[test]
@@ -150,7 +138,7 @@ fn help_documents_the_run_flag() {
     let out = f.dispatch(&["--help"], &default_scenario());
     assert!(out.status.success(), "{}", out_text(&out));
     let text = out_text(&out);
-    for want in ["[--run <run-id>]", "no run file"] {
+    for want in ["--subagent --run <run-id>", "must name a run file that exists"] {
         assert!(text.contains(want), "help lacks {want:?}:\n{text}");
     }
 }
@@ -168,7 +156,7 @@ fn a_run_id_naming_no_run_file_is_refused_before_the_claim_and_the_prompt() {
     let scenario = with(&default_scenario(), &[("SPEC_RUN_CACHE_DIR", runs.to_str().unwrap())]);
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "--run", "run-typo", "414"], &scenario);
     assert!(refused(&out, &f.calls(), &repo, "414", "no run file"), "{}", out_text(&out));
-    assert!(!f.calls().contains("herdr agent prompt"), "{}", f.calls());
+    assert!(!out_text(&out).contains("worker prompt:"), "{}", out_text(&out));
     assert!(out_text(&out).contains(&runs.join("run-typo.json").display().to_string()), "{}", out_text(&out));
 }
 
@@ -191,8 +179,8 @@ fn the_run_file_is_found_under_a_tilde_spec_run_cache_dir() {
     let scenario = with(&default_scenario(), &[("SPEC_RUN_CACHE_DIR", "~/runs")]);
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "--run", "run-2026-09-23-0700", "416"], &scenario);
     assert!(out.status.success(), "{}", out_text(&out));
-    assert!(prompt_line(&f).contains("--run run-2026-09-23-0700"), "{}", prompt_line(&f));
+    assert!(printed_prompt(&out).contains("--run run-2026-09-23-0700"), "{}", out_text(&out));
 }
 
 // implement-dispatch's git and gh subprocess calls must carry an OS-level
-// timeout, like its herdr calls. These three tests pin that.
+// timeout, like every other subprocess call. These three tests pin that.

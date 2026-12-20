@@ -136,8 +136,12 @@ def test_a_slice_idle_beside_its_background_shell_counts_as_working_2350(
     d, ctx, monkeypatch
 ):
     monkeypatch.setattr(drain_claims, "claimed_slices", lambda ctx, spec: [2, 3])
-    monkeypatch.setattr(drain_dispatch, "agent_status", lambda name: "idle")
-    live = {drain_claims.workspace_path(ctx, 3, drain_config.TICKET): 4242}
+    monkeypatch.setattr(
+        drain_worker,
+        "subagent_trees",
+        lambda ctx: ({2: ["/w/a2"], 3: ["/w/a3"]}, set(), None),
+    )
+    live = {"/w/a3": 4242}
     monkeypatch.setattr(
         drain_worker, "live_shell", lambda ws, own_cwd=False: live.get(ws)
     )

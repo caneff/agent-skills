@@ -4,7 +4,7 @@ The contract's spec-parent rule, read when a spec anchors a bundle or a stopped 
 in progress (`drain/CONTRACT.md`).
 
 A **spec parent** is a bundle of its own (#1477). The frontier's `spec` bucket holds the parents
-`implement-dispatch --spec` accepts (`ready-for-agent`, not claimed, not blocked), so only they
+`implement-dispatch --spec <n> --branch-only` accepts (`ready-for-agent`, not claimed, not blocked), so only they
 anchor: a spec without the ready label, or one a session already runs, leaves its slices
 unbuilt, as a slice never is built as a lone ticket. `drain` hands it to the host session with
 no chooser, since the spec's slices are its bundle: it runs `implement-dispatch --spec <n>
@@ -29,17 +29,15 @@ and its branch, since nothing else lands that blocker (#2166). When nothing else
 `waiting:` line names each spec whose slices are ready but which `drain` cannot start. The spec
 run is the worker: the host session, workspace and branch `spec-<n>`, and it drives its slices
 itself (`implement-spec/SKILL.md`). Its stop is the integration PR up and the host session idle,
-and the wait differs in two ways: the half-hour idle grace does not run while a slice worker is
-`working` or idle beside live work in its workspace, the one resume also prompts each idle slice
-worker with no PR (#2350), the wall clock is twelve hours (`SPEC_WALL_CLOCK_SECONDS`), and the
+and the wait differs in these ways: the half-hour idle grace does not run while a slice worker is
+`working` or idle beside live work in its workspace, the wall clock is twelve hours (`SPEC_WALL_CLOCK_SECONDS`), and the
 PR must close the spec and may close any number of its slices (a ticket whose parent is the
 spec), with no `--bundle-max` cap, since the spec's size is its own. A failed spec run is handed
-to Chris with the spec, its claimed slices and every pane of the slices closed; the host session
-stays up. A spec with one slice has no integration branch and no `spec-<n>` PR: its run lands
+to Chris with the spec and its claimed slices; the host session stays up. A spec with one slice has no integration branch and no `spec-<n>` PR: its run lands
 the slice itself, and `drain` reports the spec as landed with no PR, its own PR check never
 having run. A spec run is waited on with the slices it claims, and a spec closed with no PR is
 recorded with them, each counted toward `--max`; a slice still claimed when its spec closes is a
-failed build, handed to Chris with its pane closed (#2302). `--anchor` on a spec that waits on
+failed build, handed to Chris (#2302). `--anchor` on a spec that waits on
 an upstream spec is refused, and a wanted anchor whose dispatch exits 75 or is lost stops the
 drain rather than building another ticket (#2301).
 

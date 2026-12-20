@@ -197,7 +197,7 @@ def test_a_spec_entry_names_the_route_that_dispatches_it():
         ]
     )
     why = got["spec"][0]["why"]
-    assert "implement-dispatch --spec 885 --slots" in why, why
+    assert "/implement-spec 885 --slots" in why, why
 
 
 def test_a_spec_parent_with_a_native_open_blocker_is_blocked():
@@ -289,7 +289,7 @@ def test_the_rendered_report_names_the_spec_route():
         )
     )
     assert line.startswith("spec        885 Spec: the lane  ("), line
-    assert "implement-dispatch --spec 885 --slots <k>" in line, line
+    assert "/implement-spec 885 --slots <k>" in line, line
 
 
 def test_a_needs_info_ticket_is_off_the_frontier():

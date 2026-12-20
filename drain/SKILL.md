@@ -73,7 +73,7 @@ deferred the same way while another drain or a spec run is alive (#2426,
    ```
 
    - A `bundle started:` line: print its tickets with their titles and the
-     worker pane, as drain printed them, and say `/drain status` shows the
+     host session, as drain printed them, and say `/drain status` shows the
      batch from here on. Then end the turn. Any `unresolved at start:` lines
      in the progress file after `<start>` come first: print each as it stands
      (they name ready tickets with no readable `Blocked by`, which drain

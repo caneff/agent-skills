@@ -11,14 +11,12 @@ from pathlib import Path
 
 import drain_claims
 import drain_config
-import drain_dispatch
 import drain_errors
 import drain_finish
 import drain_queue
 import drain_shell
 import drain_work
 from drain_sandbox import DRAIN, HERE, write
-from drain_testlib import mem_issue
 
 import drain
 
@@ -492,19 +490,3 @@ def test_the_drain_drops_a_deferred_pr_merged_by_hand_before_its_summary_2303(
 
     monkeypatch.setattr(drain, "next_anchor", pick)
     assert drain.drain(ctx, 1, "--once").deferred == []
-
-
-def test_a_slice_pane_herdr_could_not_close_is_not_worded_as_closed_2303(
-    d, ctx, monkeypatch
-):
-    import tracker_memory
-
-    ctx.tracker = tracker_memory.MemoryTracker(
-        [mem_issue(5, ["in-progress"]), mem_issue(6, ["in-progress"], parent=5)]
-    )
-    monkeypatch.setattr(
-        drain_dispatch, "stop_worker", lambda name: not name.endswith("-6")
-    )
-    monkeypatch.setattr(drain_claims, "bundle_of", lambda ctx, anchor, kind: [5, 6])
-    drain_work.hand_to_chris(ctx, 5, "boom.", drain_config.SPEC)
-    assert "may still be running" in ctx.tracker.issue(5)["comments"][-1]["body"]

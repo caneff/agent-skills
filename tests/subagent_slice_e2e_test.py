@@ -10,7 +10,6 @@ reader of a slice shares, in a throwaway checkout with the run cache under
   agent's worktree;
 - `runfile.py resume` lists it under "resume by `SendMessage` to the agent
   id", apart from the pane worker it re-announces to;
-- `loop.sweep` reports it `not probed` and never asks herdr for it;
 - `drain_worker.subagent_trees` finds its worktree for each of its tickets, so
   `slices_working` can look for live work there;
 - the named-ask hook, fed a `PreToolUse` event carrying that agent id and an
@@ -21,7 +20,7 @@ reader of a slice shares, in a throwaway checkout with the run cache under
   above reads it (`test_a_plain_worker_in_its_own_run_file_is_read_by_every_reader`);
 - `runfile.py resume` with no run id lists the plain worker from the repo's
   run files, which is how a compacted or resumed session finds its workers;
-- once the slice lands, resume, the sweep and drain all drop it.
+- once the slice lands, resume and drain drop it.
 
 Not driven here, though the same `bash tests/all.sh` runs them:
 `implement-dispatch --subagent` and `merge-cleanup --unlock-agent` are the
@@ -54,7 +53,6 @@ sys.path.insert(0, str(ROOT / "implement-spec"))
 sys.path.insert(0, str(ROOT / "drain"))
 import drain_worker
 import fixture_identity
-import loop
 import runfile
 
 RUNFILE = ROOT / "implement-spec" / "runfile.py"
@@ -161,16 +159,6 @@ def test_a_subagent_slice_is_read_the_same_way_by_every_reader(life):
     assert not any(AGENT in line for line in lines[:header])
     assert any(line.startswith("re-announce  skills-9") for line in lines)
 
-    asked = []
-
-    def get(agent, timeout):
-        asked.append(agent)
-        return {"result": {"agent": {"agent_status": "working"}}}
-
-    verdicts = {r["agent"]: r["verdict"] for r in loop.sweep(clumps(), get)["workers"]}
-    assert verdicts[AGENT] == "not probed"
-    assert AGENT not in asked
-
     trees, settled, unread = drain_worker.subagent_trees(
         types.SimpleNamespace(root=str(life.repo))
     )
@@ -198,7 +186,6 @@ def test_a_subagent_slice_is_read_the_same_way_by_every_reader(life):
     life.cli("land", RUN, "--clump", "7", "--sha", life.sha)
     resumed = life.cli("resume", RUN, "--live", "skills-9", "--controller", "ctl")
     assert "resume by `SendMessage`" not in resumed
-    assert AGENT not in [r["agent"] for r in loop.sweep(clumps(), get)["workers"]]
     trees, settled, _ = drain_worker.subagent_trees(
         types.SimpleNamespace(root=str(life.repo))
     )
@@ -239,11 +226,6 @@ def test_a_plain_worker_in_its_own_run_file_is_read_by_every_reader(life):
     listed = life.cli("resume", "--repo", str(life.repo))
     assert f"subagent   {plain_agent}  #2905  in flight" in listed
     assert f"run {plain_run}" in listed
-    verdicts = {
-        r["agent"]: r["verdict"]
-        for r in loop.sweep(run["clumps"], lambda a, t: {})["workers"]
-    }
-    assert verdicts[plain_agent] == "not probed"
     trees, _, unread = drain_worker.subagent_trees(
         types.SimpleNamespace(root=str(life.repo))
     )
@@ -390,8 +372,3 @@ def test_an_agy_subagent_clump_records_backend_kind_and_branch_and_legacy_loads_
         "resume", "--repo", str(life.repo)
     )
     assert "resume by `SendMessage`" in life.cli("resume", agy_run)
-    verdicts = {
-        r["agent"]: r["verdict"]
-        for r in loop.sweep([loaded], lambda a, t: {})["workers"]
-    }
-    assert verdicts[conv_id] == "not probed"

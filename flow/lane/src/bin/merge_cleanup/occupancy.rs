@@ -1,79 +1,36 @@
-//! Who and what is in a worktree: herdr agents, live sessions, locks and
-//! files, and the recheck before a removal.
+//! Who and what is in a worktree: a subagent the run file shows working,
+//! locks and files, and the recheck before a removal.
 
 use super::*;
 
-/// The herdr agents whose cwd is in `wt`; `Err` when `herdr agent list`
-/// fails or answers something unreadable.
-fn herdr_agents_in(wt: &str) -> Result<Vec<Agent>, ()> {
-    let out = quiet_stdout("herdr", &["agent", "list"]).ok_or(())?;
-    let agents = herdr::parse_agents(&out).ok_or(())?;
-    Ok(agents.into_iter().filter(|a| in_tree(a.cwd(), wt)).collect())
-}
-
-pub(super) enum HerdrAnswer {
-    /// herdr is not on PATH.
-    Absent,
-    /// `herdr agent list` failed or answered something unreadable.
-    Failed,
-    /// The herdr agents whose cwd is in the worktree.
-    Agents(Vec<Agent>),
-}
-
 pub(super) struct Occupancy {
-    /// Registry sessions no herdr agent explains, as "pid <n>".
-    pub(super) unresolved: Vec<String>,
     /// A subagent worker the run file still shows working: its clump is
     /// unsettled and has no "PR up" on record, as "run <id> clump #<n>".
     pub(super) run_live: Vec<String>,
     /// The run files could not be read, so a subagent there may be working:
     /// why, naming the file. Never read as "no subagent".
     pub(super) run_unread: Option<String>,
-    pub(super) herdr: HerdrAnswer,
 }
 
 impl Occupancy {
     /// What a removal would be refused over, named the way `guard_live`
-    /// names it: the unresolved registry sessions if there are any, else the
-    /// herdr agents that are not idle — or herdr itself when it could not
-    /// answer. Empty means the guard would clear the worktree.
+    /// names it: the subagent the run file shows working, else the run files
+    /// that could not be read. Empty means the guard would clear the
+    /// worktree.
     pub(super) fn live_items(&self) -> Vec<String> {
-        if !self.unresolved.is_empty() {
-            return self.unresolved.clone();
-        }
         if !self.run_live.is_empty() {
             return self.run_live.clone();
         }
         if let Some(why) = &self.run_unread {
             return vec![why.clone()];
         }
-        match &self.herdr {
-            HerdrAnswer::Absent => Vec::new(),
-            HerdrAnswer::Failed => vec!["herdr agent list failed".into()],
-            HerdrAnswer::Agents(agents) => blockers(agents),
-        }
+        Vec::new()
     }
 
-    /// Nothing the guard would refuse on: no unresolved session, and herdr
-    /// absent or answering with idle agents only.
+    /// Nothing the guard would refuse on.
     pub(super) fn is_clear(&self) -> bool {
         self.live_items().is_empty()
     }
-}
-
-/// The agents that block a removal, as "herdr agent <name> (<pane>)": every
-/// one that is not idle, and every one herdr gives no name — an agent that
-/// cannot be named cannot be classified, so it never clears the worktree,
-/// and a registry session it explains is refused through it instead.
-fn blockers(agents: &[Agent]) -> Vec<String> {
-    agents
-        .iter()
-        .filter(|a| !a.is_idle() || a.name().is_empty())
-        .map(|a| match a.name() {
-            "" => format!("an unnamed herdr agent ({})", a.pane()),
-            name => format!("herdr agent {name} ({})", a.pane()),
-        })
-        .collect()
 }
 
 fn refuse_live(wt: &str, items: &[String], suffix: &str) {
@@ -142,41 +99,14 @@ impl Cleanup {
 
     /// What is alive in `wt`, classified once for both the guard and the
     /// stale report, so a worktree is listed as stale exactly when the guard
-    /// would clear it. Two sources: a sessions registry file whose cwd is
-    /// in the workspace and whose pid is alive is unresolved — unless its
-    /// sessionId equals a herdr agent's agent_session.value for that same
-    /// worktree, in which case that session is the worker's own pane and the
-    /// herdr agent's status decides it instead.
+    /// would clear it. The source is the run file: a subagent has no process
+    /// of its own to look for.
     pub(super) fn occupancy(&self, wt: &str) -> Occupancy {
-        self.occupancy_excusing(wt, &[])
-    }
-
-    /// `occupancy`, with the registry sessions in `excused` explained away
-    /// too: the ones `guard_live` already cleared by closing their idle
-    /// herdr pane, which herdr stops listing once the pane is gone while the
-    /// session's pid may take a moment longer to exit.
-    fn occupancy_excusing(&self, wt: &str, excused: &[String]) -> Occupancy {
-        let herdr = match on_path("herdr").then(|| herdr_agents_in(wt)) {
-            None => HerdrAnswer::Absent,
-            Some(Err(())) => HerdrAnswer::Failed,
-            Some(Ok(agents)) => HerdrAnswer::Agents(agents),
-        };
-        // A registry session is explained away only by a herdr agent whose
-        // own sessionId matches it — herdr agent list has to have answered.
-        let herdr_sessions: Vec<&str> = match &herdr {
-            HerdrAnswer::Agents(agents) => agents.iter().map(Agent::session).filter(|s| !s.is_empty()).collect(),
-            _ => Vec::new(),
-        };
-        let unresolved = sessions::live_in(Path::new(&self.home), wt)
-            .into_iter()
-            .filter(|s| s.session_id.is_empty() || !(herdr_sessions.contains(&s.session_id.as_str()) || excused.contains(&s.session_id)))
-            .map(|s| format!("pid {}", s.pid))
-            .collect();
         let (run_live, run_unread) = match runs::clump_holding(&self.home, wt) {
             Ok(clump) => (clump.filter(runs::RunClump::is_live).map(|c| vec![c.name()]).unwrap_or_default(), None),
             Err(why) => (Vec::new(), Some(why)),
         };
-        Occupancy { unresolved, run_live, run_unread, herdr }
+        Occupancy { run_live, run_unread }
     }
 
     /// The lock guard, for `--unlock-agent`: `Some(true)` when `wt` is
@@ -199,54 +129,19 @@ impl Cleanup {
         None
     }
 
-    /// The live-session guard. An unresolved registry session refuses. A
-    /// herdr agent whose cwd is in the workspace refuses only while its
-    /// agent_status is working or blocked (or herdr cannot classify it); an
-    /// idle one (idle or done) has its pane closed by this run, then proceeds.
-    /// `None` refuses; otherwise the (pane, sessionId) of each agent whose
-    /// pane it closed, for `recheck` to excuse.
-    pub(super) fn guard_live(&self, wt: &str) -> Option<Vec<(String, String)>> {
+    /// The live-worker guard: a subagent the run file shows working, or run
+    /// files that cannot be read, refuses. `false` refuses.
+    pub(super) fn guard_live(&self, wt: &str) -> bool {
         let occupancy = self.occupancy(wt);
-        if !occupancy.unresolved.is_empty() {
-            refuse_live(wt, &occupancy.unresolved, "");
-            return None;
-        }
         if !occupancy.run_live.is_empty() {
             refuse_live(wt, &occupancy.run_live, " (the run file shows it working: no PR up recorded)");
-            return None;
+            return false;
         }
         if let Some(why) = &occupancy.run_unread {
             eprintln!("merge-cleanup: refusing to remove {wt} — {why}");
-            return None;
+            return false;
         }
-        let agents = match occupancy.herdr {
-            HerdrAnswer::Absent => {
-                skip("the herdr agent check", "herdr is not on PATH");
-                return Some(Vec::new());
-            }
-            // A herdr that cannot answer cannot clear the workspace either.
-            HerdrAnswer::Failed => {
-                eprintln!("merge-cleanup: refusing to remove {wt} — herdr agent list failed");
-                return None;
-            }
-            HerdrAnswer::Agents(agents) => agents,
-        };
-        // Classify every agent before closing any: a working or blocked
-        // sibling must refuse the whole worktree before an idle one is
-        // touched, so the outcome never depends on herdr agent list's order.
-        let blockers = blockers(&agents);
-        if !blockers.is_empty() {
-            refuse_live(wt, &blockers, "");
-            return None;
-        }
-        for a in &agents {
-            let (name, pane) = (a.name(), a.pane());
-            if !self.step(&format!("closing idle herdr agent {name}'s pane ({pane})"), "herdr", &["pane", "close", pane]) {
-                eprintln!("merge-cleanup: refusing to remove {wt} — failed to close herdr agent {name}'s pane ({pane})");
-                return None;
-            }
-        }
-        Some(agents.iter().map(|a| (a.pane().to_string(), a.session().to_string())).collect())
+        true
     }
 
     /// The guards' read, taken again with no step between it and the forced
@@ -258,7 +153,7 @@ impl Cleanup {
     /// fails reads as a new ignored entry, so it refuses here as it does
     /// there. The window between this read and git's removal is not zero;
     /// only dropping `--force` would close it, and that was ruled out.
-    pub(super) fn recheck(&self, wt: &str, primary: &str, approved: &mut WorktreeFiles, closed: &[(String, String)], landed: bool) -> bool {
+    pub(super) fn recheck(&self, wt: &str, primary: &str, approved: &mut WorktreeFiles, landed: bool) -> bool {
         const LATE: &str = " (appeared after the guards passed)";
         let Some(mut now) = WorktreeFiles::read(wt, primary) else {
             eprintln!("merge-cleanup: refusing to remove {wt} — git status failed there{LATE}");
@@ -276,16 +171,7 @@ impl Cleanup {
             eprintln!("merge-cleanup: refusing to remove {wt} — {}{LATE}", late.dirty_text());
             return false;
         }
-        let excused: Vec<String> = closed.iter().map(|(_, s)| s.clone()).filter(|s| !s.is_empty()).collect();
-        let occupancy = self.occupancy_excusing(wt, &excused);
-        let mut live = occupancy.live_items();
-        // Any agent whose pane `guard_live` did not close refuses, idle
-        // included: idle is what clears a pane the guard closes, not one
-        // that arrived after it.
-        if let HerdrAnswer::Agents(agents) = &occupancy.herdr {
-            let late = agents.iter().filter(|a| a.is_idle() && !a.name().is_empty() && !closed.iter().any(|(p, _)| p == a.pane()));
-            live.extend(late.map(|a| format!("herdr agent {} ({})", a.name(), a.pane())));
-        }
+        let live = self.occupancy(wt).live_items();
         if !live.is_empty() {
             refuse_live(wt, &live, LATE);
             return false;

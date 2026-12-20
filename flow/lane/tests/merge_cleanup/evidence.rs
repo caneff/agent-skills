@@ -141,7 +141,7 @@ fn keep_moves_nothing_when_a_file_appearing_after_the_guards_refuses_the_removal
     let c = Cleanup::new();
     let (r, wt, _) = evidence_workspace(&c, "r41i");
     let late = format!("echo late > '{}'", wt.join("late.txt").display());
-    let run = c.mc(Tools::NoHerdr, &["--repo", s(&r), "caneff/merged-one", KEEP], &[("MERGE_CLEANUP_AFTER_GUARDS", &late)]);
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/merged-one", KEEP], &[("MERGE_CLEANUP_AFTER_GUARDS", &late)]);
     assert!(wt.join("late.txt").is_file(), "the failpoint did not run: {}", run.text());
     assert!(!run.ok && run.stderr.contains("appeared after the guards passed"), "{}", run.text());
     assert!(wt.join("e2e-artifacts/a.png").is_file() && !r.join("e2e-artifacts").exists(), "{}", run.text());
@@ -152,7 +152,7 @@ fn keep_keeps_a_file_that_appears_at_a_kept_path_after_the_guards() {
     let c = Cleanup::new();
     let (r, wt, kept) = evidence_workspace(&c, "r41j");
     let late = format!("echo late > '{}'", wt.join("e2e-artifacts/a.png").display());
-    let run = c.mc(Tools::NoHerdr, &["--repo", s(&r), "caneff/merged-one", KEEP], &[("MERGE_CLEANUP_AFTER_GUARDS", &late)]);
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/merged-one", KEEP], &[("MERGE_CLEANUP_AFTER_GUARDS", &late)]);
     assert!(run.ok, "{}", run.text());
     assert_eq!(std::fs::read_to_string(kept.join("a.png")).unwrap(), "late\n", "the late write was lost: {}", run.text());
 }

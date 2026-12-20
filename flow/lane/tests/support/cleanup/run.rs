@@ -10,7 +10,6 @@ impl Cleanup {
         let dir = match tools {
             Tools::Full => "full",
             Tools::NoGh => "nogh",
-            Tools::NoHerdr => "noherdr",
         };
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_merge-cleanup"));
         cmd.args(args)
@@ -19,9 +18,7 @@ impl Cleanup {
             .env("HOME", self.home())
             .env("CALL_LOG", self.call_log())
             .env("GH_PR_HEADS", self.pr_heads())
-            .env("GH_PR_CLOSES", self.pr_closes())
-            .env("HERDR_AGENTS", self.root().join("agents.json"))
-            .env("HERDR_WORKSPACES", self.root().join("workspaces.json"));
+            .env("GH_PR_CLOSES", self.pr_closes());
         for (k, v) in env {
             cmd.env(k, v);
         }

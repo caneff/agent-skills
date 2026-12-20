@@ -115,11 +115,8 @@ fn branch_only_takes_only_a_spec_and_a_repo_2363() {
     let r = repo.to_str().unwrap();
     for args in [
         vec!["--repo", r, "--branch-only", "395"],
-        vec!["--repo", r, "--spec", "395", "--branch-only", "--slots", "3"],
-        vec!["--repo", r, "--spec", "395", "--branch-only", "--resume"],
         vec!["--repo", r, "--spec", "395", "--branch-only", "--model", "opus"],
         vec!["--repo", r, "--spec", "395", "--branch-only", "--await-slot"],
-        vec!["--repo", r, "--spec", "395", "--branch-only", "--controller", "c"],
         vec!["--repo", r, "--spec", "395", "--branch-only", "--run", "r1"],
         vec!["--repo", r, "--spec", "395", "--branch-only", "--clump"],
         vec!["--repo", r, "--spec", "395", "--branch-only", "--subagent"],

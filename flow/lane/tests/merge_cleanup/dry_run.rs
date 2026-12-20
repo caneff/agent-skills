@@ -12,7 +12,7 @@ fn a_dry_run_names_an_ignored_non_cache_file_as_a_blocker_and_changes_nothing() 
     std::fs::create_dir_all(wt.join(".scratch")).unwrap();
     std::fs::write(wt.join(".scratch/evidence.log"), "kept\n").unwrap();
     let origin = c.root().join("r40.origin.git");
-    let run = c.mc(Tools::NoHerdr, &["--repo", s(&r), "caneff/open-one", "--dry-run"], &[]);
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/open-one", "--dry-run"], &[]);
     assert_eq!(
         blocker_lines(&run),
         vec!["blocker: ignored 1 file(s): build/fast.so".to_string(), "blocker: scratch 1 file(s): .scratch/evidence.log".to_string()],
@@ -30,7 +30,7 @@ fn a_dry_run_on_a_landed_branch_does_not_call_its_scratch_a_blocker() {
     std::fs::write(r.join(".git/info/exclude"), ".scratch/\n").unwrap();
     std::fs::create_dir_all(wt.join(".scratch")).unwrap();
     std::fs::write(wt.join(".scratch/evidence.log"), "x\n").unwrap();
-    let run = c.mc(Tools::NoHerdr, &["--repo", s(&r), "caneff/merged-one", "--dry-run"], &[]);
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/merged-one", "--dry-run"], &[]);
     assert!(run.ok && blocker_lines(&run) == vec!["blockers: none".to_string()], "{}", run.text());
     assert!(run.has(&format!("would discard 1 scratch file(s) in {}:", wt.display())), "{}", run.text());
 }
@@ -44,7 +44,7 @@ fn a_dry_run_caps_the_scratch_blocker_at_the_first_names() {
     for i in 1..=8 {
         std::fs::write(wt.join(format!(".scratch/f{i}.log")), "kept\n").unwrap();
     }
-    let run = c.mc(Tools::NoHerdr, &["--repo", s(&r), "caneff/open-one", "--dry-run"], &[]);
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/open-one", "--dry-run"], &[]);
     assert_eq!(
         blocker_lines(&run),
         vec!["blocker: scratch 8 file(s): .scratch/f1.log, .scratch/f2.log, .scratch/f3.log, .scratch/f4.log, .scratch/f5.log and 3 more".to_string()],
@@ -65,7 +65,7 @@ fn a_dry_run_names_a_nested_git_worktree_in_scratch_as_one_entry() {
         std::fs::write(nested.join(format!("src/deep/f{i}.rs")), "x\n").unwrap();
     }
     std::fs::write(wt.join(".scratch/evidence.log"), "kept\n").unwrap();
-    let run = c.mc(Tools::NoHerdr, &["--repo", s(&r), "caneff/open-one", "--dry-run"], &[]);
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/open-one", "--dry-run"], &[]);
     assert_eq!(
         blocker_lines(&run),
         vec!["blocker: scratch 10 file(s): .scratch/evidence.log, .scratch/verify-mut/".to_string()],
@@ -84,7 +84,7 @@ fn a_dry_run_names_the_outermost_of_two_nested_git_worktrees() {
     std::fs::write(wt.join(".scratch/outer/.git"), "gitdir: /elsewhere\n").unwrap();
     std::fs::write(inner.join(".git"), "gitdir: /elsewhere\n").unwrap();
     std::fs::write(inner.join("f.rs"), "x\n").unwrap();
-    let run = c.mc(Tools::NoHerdr, &["--repo", s(&r), "caneff/open-one", "--dry-run"], &[]);
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/open-one", "--dry-run"], &[]);
     assert_eq!(blocker_lines(&run), vec!["blocker: scratch 3 file(s): .scratch/outer/".to_string()], "{}", run.text());
 }
 
@@ -92,9 +92,9 @@ fn a_dry_run_names_the_outermost_of_two_nested_git_worktrees() {
 fn a_dry_run_names_a_live_session_as_a_blocker_and_changes_nothing() {
     let c = Cleanup::new();
     let (r, wt) = lane_workspace(&c, "r41", "implement-1032b");
-    c.session("live", &format!(r#"{{"pid":{},"cwd":"{}","procStart":"{}"}}"#, me(), wt.display(), me_start()));
-    let run = c.mc(Tools::NoHerdr, &["--repo", s(&r), "caneff/merged-one", "--dry-run"], &[]);
-    assert_eq!(blocker_lines(&run), vec![format!("blocker: live-session pid {}", me())], "{}", run.text());
+    c.live_worker(&r, &wt, 1032);
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/merged-one", "--dry-run"], &[]);
+    assert_eq!(blocker_lines(&run), vec!["blocker: live-session run live-1032 clump #1032".to_string()], "{}", run.text());
     assert!(wt.is_dir() && c.has_branch(&r, "caneff/merged-one"), "{}", run.text());
 }
 
@@ -107,7 +107,7 @@ fn a_dry_run_on_a_branch_not_yet_merged_still_names_its_blockers() {
     let wt = r.join(".claude/worktrees/implement-1032c");
     c.worktree_add(&r, &[s(&wt), "caneff/open-one"]);
     std::fs::write(wt.join("notes"), "unsaved\n").unwrap();
-    let run = c.mc(Tools::NoHerdr, &["--repo", s(&r), "caneff/open-one", "--dry-run"], &[]);
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/open-one", "--dry-run"], &[]);
     assert_eq!(blocker_lines(&run), vec!["blocker: untracked 1 file(s): notes".to_string()], "{}", run.text());
     assert!(run.has("caneff/open-one is not merged"), "{}", run.text());
 }
@@ -118,8 +118,8 @@ fn a_dry_run_that_cannot_list_worktrees_names_that_as_a_blocker() {
     let c = Cleanup::new();
     // The blocker carries git's own words, not just "failed".
     let (r, _wt) = lane_workspace(&c, "r46", "implement-1032g");
-    fail_worktree_list(&c, "noherdr");
-    let run = c.mc(Tools::NoHerdr, &["--repo", s(&r), "caneff/merged-one", "--dry-run"], &[]);
+    fail_worktree_list(&c, "full");
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/merged-one", "--dry-run"], &[]);
     let want = format!("blocker: unreadable git worktree list failed in {}: fatal: listing refused", r.display());
     assert_eq!(blocker_lines(&run), vec![want], "{}", run.text());
 }
@@ -210,7 +210,7 @@ fn a_sweep_that_cannot_list_worktrees_stops_naming_git() {
 fn a_dry_run_with_nothing_blocking_says_so() {
     let c = Cleanup::new();
     let (r, _wt) = lane_workspace(&c, "r43", "implement-1032d");
-    let run = c.mc(Tools::NoHerdr, &["--repo", s(&r), "caneff/merged-one", "--dry-run"], &[]);
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/merged-one", "--dry-run"], &[]);
     assert!(run.ok, "{}", run.text());
     assert_eq!(blocker_lines(&run), vec!["blockers: none".to_string()], "{}", run.text());
 }
@@ -221,7 +221,7 @@ fn quiet_prints_only_the_action_lines() {
     let (r, wt) = lane_workspace(&c, "r44", "implement-1032e");
     let wts = r.join(".claude/worktrees");
     c.worktree_add(&r, &["--detach", s(&wts.join("agent-old")), "origin/main"]);
-    let run = c.mc(Tools::NoHerdr, &["--repo", s(&r), "caneff/merged-one", "--quiet"], &[]);
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/merged-one", "--quiet"], &[]);
     assert!(run.ok && !wt.exists() && !c.has_branch(&r, "caneff/merged-one"), "{}", run.text());
     let lines: Vec<&str> = run.stdout.lines().collect();
     let actions = [
@@ -242,7 +242,7 @@ fn a_directory_holding_only_nested_worktrees_is_not_stale() {
     let (r, _wt) = lane_workspace(&c, "r45", "implement-1032f");
     let parent = r.join(".claude/worktrees/other-repo");
     c.worktree_add(&r, &["--detach", s(&parent.join("implement-9")), "origin/main"]);
-    let run = c.mc(Tools::NoHerdr, &["--repo", s(&r), "caneff/merged-one"], &[]);
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/merged-one"], &[]);
     assert!(run.ok, "{}", run.text());
     assert!(!run.stale().iter().any(|l| l.contains("other-repo")), "{}", run.text());
     assert!(parent.join("implement-9").is_dir(), "{}", run.text());
@@ -256,6 +256,6 @@ fn a_directory_holding_a_nested_worktree_and_a_leftover_is_still_stale() {
     let parent = r.join(".claude/worktrees/other-repo");
     c.worktree_add(&r, &["--detach", s(&parent.join("implement-9")), "origin/main"]);
     std::fs::write(parent.join("leftover"), "junk\n").unwrap();
-    let run = c.mc(Tools::NoHerdr, &["--repo", s(&r), "caneff/merged-one"], &[]);
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/merged-one"], &[]);
     assert!(run.stale().contains(&format!("{} (not a git worktree)", parent.display())), "{}", run.text());
 }

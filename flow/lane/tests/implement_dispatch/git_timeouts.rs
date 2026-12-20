@@ -94,7 +94,7 @@ fn no_unbounded_git_or_gh_call_remains_in_implement_dispatchs_reach() {
     // siblings. Each pattern's trailing "(" is what keeps it from matching
     // its own `_timeout(`/`_bounded(` sibling as a false positive.
     // `worktree::primary(`: dispatch's own first git call, bounded via
-    // `worktree::list_timeout`; `worktree::list` is controller-adopt's and
+    // `worktree::list_timeout`; `worktree::list` is
     // merge-cleanup's, out of scope.
     let unbounded_shared = [
         "git_origin::default_branch(",

@@ -1,4 +1,4 @@
-"""The wait on a worker: pane, shell and job liveness. The contract: `drain/CONTRACT.md`."""
+"""The wait on a worker: host session, shell and job liveness. The contract: `drain/CONTRACT.md`."""
 
 import json
 import os
@@ -71,34 +71,24 @@ def spec_waiting_on(ctx, spec):
 
 def slices_working(ctx, spec):
     """Whether any slice worker of `spec` is `working`, or idle beside live work in its
-    workspace (`live_work`, #2227, #2350): the spec run's pane sits idle while it waits
-    on them, which is no failed build. A subagent slice has no pane: it is working when
+    workspace (`live_work`, #2227, #2350): the spec run's host session sits idle while it
+    waits on them, which is no failed build. A slice is a subagent: it is working when
     there is live work in its worktree, which the run file names."""
     trees, settled, unread = subagent_trees(ctx)
     for n in drain_claims.claimed_slices(ctx, spec):
         if any(live_work(tree, subagent=True) for tree in trees.get(n, ())):
             return True
-        status = drain_dispatch.agent_status(
-            drain_dispatch.agent_name(ctx, n, drain_config.TICKET)
-        )
-        # A slice with neither a pane nor a subagent worktree may be the subagent of
-        # a run file that could not be read: a failed look, never "not working".
-        if status is None and n not in trees and n not in settled and unread:
+        # A slice with no subagent worktree may be the subagent of a run file that could
+        # not be read: a failed look, never "not working".
+        if n not in trees and n not in settled and unread:
             raise drain_errors.DrainError(f"a run file cannot be read: {unread}")
-        if status is None or status in drain_config.STALLED:
-            continue
-        if status not in drain_config.IDLE:
-            return True
-        if live_work(drain_claims.workspace_path(ctx, n, drain_config.TICKET)):
-            return True
     return False
 
 
 def subagent_trees(ctx):
     """`({ticket: [worktree]}, settled, unread)`: the worktrees of the unsettled subagent
     clumps in every run file whose target is this checkout, the tickets of the ones that
-    landed or closed (a landed slice stays claimed until the integration PR, and has no
-    pane), and why the first run file that could not be read could not, else `None`. A run
+    landed or closed (a landed slice stays claimed until the integration PR), and why the first run file that could not be read could not, else `None`. A run
     file is a `.json` with its `.lock` beside it, which leaves out the candidates and
     in-flight files a controller keeps there."""
     cache = Path(runfile.cache_root(runfile.env_root()))
@@ -212,8 +202,7 @@ def wait_for_worker(
     idle worker (`live_work`): the wall clock still ends the wait. A
     host session that is gone with no PR is started again once (`drain_host.restart`,
     `restarted`, shared like `resumed`) and the wait goes on, gone again is a failed build. A
-    worker idle past the grace with no PR is prompted once (`resume`, a spec run's idle
-    slice workers first, `resume_slices`) and its grace restarts; idle again past it, or blocked, is an `IdleAfterResume`
+    worker idle past the grace with no PR is prompted once (`resume`) and its grace restarts; idle again past it, or blocked, is an `IdleAfterResume`
     (#1710, #2151). `resumed` is the set of agents already resumed, which a
     bundle's waits share so a worker is resumed once, not once per wait. A spec run's
     `bundle` grows in place with the slices it claims (#2302), which `work` reads after the
@@ -344,7 +333,6 @@ def wait_for_worker(
                         agent
                     )  # before the prompt: one that failed was still the one
                     stalled_since = None
-                    drain_work.resume_slices(ctx, spec, held)
                     try:
                         drain_work.resume(ctx, agent, spec)
                     except drain_errors.WorkerGone:

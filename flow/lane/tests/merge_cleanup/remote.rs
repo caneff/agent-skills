@@ -18,8 +18,8 @@ fn a_failed_remote_branch_lookup_is_a_partial_failure_not_branch_absent() {
     let c = Cleanup::new();
     let r = c.mkfixture("r16");
     let origin = c.root().join("r16.origin.git");
-    replace_git_with(&c, "noherdr", git_with_ls_remote_exit(128));
-    let run = c.mc(Tools::NoHerdr, &["--repo", s(&r), "caneff/merged-one"], &[]);
+    replace_git_with(&c, "full", git_with_ls_remote_exit(128));
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/merged-one"], &[]);
     assert!(!run.ok, "a failed lookup must fail the run: {}", run.text());
     assert!(c.has_branch(&origin, "caneff/merged-one"), "nothing should have deleted the remote branch");
     assert!(
@@ -35,8 +35,8 @@ fn a_failed_remote_branch_lookup_is_a_partial_failure_not_branch_absent() {
 fn a_remote_branch_lookup_answering_no_such_ref_still_exits_zero() {
     let c = Cleanup::new();
     let r = c.mkfixture("r17");
-    replace_git_with(&c, "noherdr", git_with_ls_remote_exit(2));
-    let run = c.mc(Tools::NoHerdr, &["--repo", s(&r), "caneff/merged-one"], &[]);
+    replace_git_with(&c, "full", git_with_ls_remote_exit(2));
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/merged-one"], &[]);
     assert!(run.ok, "{}", run.text());
     assert!(run.has("skipped the remote branch delete (origin has no caneff/merged-one)"), "{}", run.text());
 }
@@ -65,10 +65,10 @@ fn a_hung_remote_branch_lookup_is_killed_at_its_bound_and_fails_the_run() {
     let c = Cleanup::new();
     let r = c.mkfixture("r16");
     let origin = c.root().join("r16.origin.git");
-    replace_git_with(&c, "noherdr", git_hanging_on("ls-remote"));
-    add_kill(&c, "noherdr");
+    replace_git_with(&c, "full", git_hanging_on("ls-remote"));
+    add_kill(&c, "full");
     let start = std::time::Instant::now();
-    let run = c.mc(Tools::NoHerdr, &["--repo", s(&r), "caneff/merged-one"], &[("LANE_REMOTE_QUERY_TIMEOUT_MS", "500")]);
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/merged-one"], &[("LANE_REMOTE_QUERY_TIMEOUT_MS", "500")]);
     assert!(start.elapsed() < std::time::Duration::from_secs(30), "took {:?}: {}", start.elapsed(), run.text());
     assert!(!run.ok, "a lookup that never answered must fail the run: {}", run.text());
     assert!(c.has_branch(&origin, "caneff/merged-one"), "nothing should have deleted the remote branch");
@@ -84,14 +84,14 @@ fn a_hung_step_is_killed_at_its_bound_and_fails_the_run() {
         let c = Cleanup::new();
         let name = format!("r18-{i}");
         let r = c.mkfixture(&name);
-        replace_git_with(&c, "noherdr", git_hanging_on("push"));
-        add_kill(&c, "noherdr");
+        replace_git_with(&c, "full", git_hanging_on("push"));
+        add_kill(&c, "full");
         let mut args = vec!["--repo", s(&r), "caneff/merged-one"];
         if quiet {
             args.insert(0, "--quiet");
         }
         let start = std::time::Instant::now();
-        let run = c.mc(Tools::NoHerdr, &args, &[("LANE_STEP_TIMEOUT_MS", "500")]);
+        let run = c.mc(Tools::Full, &args, &[("LANE_STEP_TIMEOUT_MS", "500")]);
         assert!(start.elapsed() < std::time::Duration::from_secs(30), "quiet={quiet} took {:?}: {}", start.elapsed(), run.text());
         assert!(!run.ok, "quiet={quiet}: {}", run.text());
         assert!(run.stderr.contains("push origin --delete caneff/merged-one timed out after"), "quiet={quiet}: {}", run.text());
@@ -117,10 +117,10 @@ fn the_bound_holds_with_no_kill_on_path() {
     for (sub, env) in [("ls-remote", "LANE_REMOTE_QUERY_TIMEOUT_MS"), ("push", "LANE_STEP_TIMEOUT_MS")] {
         let c = Cleanup::new();
         let r = c.mkfixture(&format!("r19-{sub}"));
-        replace_git_with(&c, "noherdr", git_exec_hanging_on(sub));
-        assert!(!c.root().join("noherdr").join("kill").exists(), "the fixture PATH must lack kill");
+        replace_git_with(&c, "full", git_exec_hanging_on(sub));
+        assert!(!c.root().join("full").join("kill").exists(), "the fixture PATH must lack kill");
         let start = std::time::Instant::now();
-        let run = c.mc(Tools::NoHerdr, &["--repo", s(&r), "caneff/merged-one"], &[(env, "500")]);
+        let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/merged-one"], &[(env, "500")]);
         assert!(start.elapsed() < std::time::Duration::from_secs(30), "{sub} took {:?}: {}", start.elapsed(), run.text());
         assert!(!run.ok, "{sub}: {}", run.text());
         assert!(run.stderr.contains("timed out after"), "{sub}: {}", run.text());

@@ -69,12 +69,13 @@ defines them.
   irreversible command.
 - Before every launch on this box, check `uptime` and `free -g`. Background
   runs share one 32-core, 39 GB WSL box with other agents; count every
-  working Claude session against a 28-session cap, sessions you did not
-  start included (idle and done do not count — the cap protects cores).
-  `implement-spec/agents.py`'s counter, behind `loop.py box`, is the
-  reference: herdr's working panes plus every
-  `claude` pid no pane resolves to; without herdr, `ps -eo comm= | grep -cx
-  claude` (`ps aux | grep -c '[c]laude'` over-counts more than 2×). Keep the
+  working Claude session against a 28-session cap (idle and done do not
+  count — the cap protects cores). `implement-spec/agents.py`'s counter,
+  behind `loop.py box` and `implement-dispatch`, counts the unsettled
+  subagent clumps in the run files; it cannot see a session no run file
+  names, so count those by hand (`ps -eo comm= | grep -cx claude`;
+  `ps aux | grep -c '[c]laude'` over-counts more than 2×) and pass the
+  total as `--processes`. Keep the
   sum of per-process `ulimit -v` caps under about 24 GB. A brief that asks an
   agent to run solves, builds or test gates states the worker count and a
   wall-clock ceiling. Why: three reviewers each defaulting to 8 workers is
@@ -119,8 +120,7 @@ integration, the host terminal, toast clicks): read `herdr-config.md`.
   its spawner, and the work is lost.
 - Spawning a teammate I can enter, entering one, and handing it an image
   (save a file, message the path): `docs/research/2026-09-28-teammate-attach.md`.
-- After a `/clear`, or on a `You control` or `Orphaned worker` line at session
-  start: read `controller-recovery.md`.
+- After a restart cut a session off mid-turn: read `controller-recovery.md`.
 
 ## Wait
 
@@ -128,9 +128,7 @@ integration, the host terminal, toast clicks): read `herdr-config.md`.
   `SendMessage` wakes an idle controller as its next turn about a second
   after the send. While the controller is inside a tool call the message is
   held, unseen, until that call returns, so it never sits in a long tool
-  call (an untimed `herdr agent wait`, a long sleep, a blocking
-  `TaskOutput`) while workers are out. To hear when a session goes idle,
-  send it `SendMessage` with `notify_when_idle: true`. Why: polling loops
+  call (a long sleep, a blocking `TaskOutput`) while workers are out. Why: polling loops
   and "are you done?" messages cost turns and interrupt the worker; measured
   on the socket fan-in prototype (#778).
 - **Waiting on an ad-hoc `agy` pane** (#3015): never poll or block on raw
@@ -138,45 +136,13 @@ integration, the host terminal, toast clicks): read `herdr-config.md`.
   `job-run --name wait-<agent> -- python3 ~/.agents/skills/implement/agy_wait.py <agent> --worktree <path> [--branch <branch>] [--done-file <path>] [--timeout <seconds>]`.
   Exits on `done`/`blocked`, `--done-file`/PR, `idle`/`idle_no_pr`, or waits
   event-driven on live `job-run` / `agy` command shells (#3019 P2).
-- A worker that stops without reporting must still wake the controller. Why:
-  in the #781 trial two workers finished without reporting and the run
-  stalled ~4 h unseen (#820). The controller subscribes to each worker it
-  dispatches, and again after every message it sends one: `SendMessage` to
-  the worker with `notify_when_idle: true` and no `message` key at all:
-  `SendMessage({to: "<worker session name>", notify_when_idle: true})`, the
-  name on the dispatch report's `send to (SendMessage):` line — never the
-  herdr agent name on its `agent:` line, which `SendMessage` rejects. A
-  `not registered yet` line means `ListAgents` shows the worker as
-  `implement-<n>-…`; send to that name.
-  Omit `message` rather than passing `""`: the tool's schema lists `message`
-  under `required` but defaults it, so a call that leaves it out validates
-  and routes, while an empty `message` fails as invalid. A worker that is
-  already idle when you subscribe, such as one that ended its turn to wait
-  on its own background job, fires the notice at once on that same finished
-  turn. Read its pane once, and don't subscribe again until it sends you
-  something: in spec-300 (2026-11-07) three re-subscriptions gave three
-  identical notices. The idle notice reaches the controller only. On it, read that worker's pane
-  (`herdr agent read <name>`) and say nothing to Chris unless the pane holds
-  a question for him. The `Stop` hook `worker-stop-alert.sh` is registered:
-  Chris retired it on 2026-10-04 because typing into the controller's pane
-  landed in his own input, and re-registered it on 2026-11-17. Its alert is
-  a peer message on the controller's inbox socket (#1946), never typed into
-  a pane; `worker_alert_send_peer` in `hooks/worker-alert-lib.sh` holds the
-  protocol. A missing record, key or socket is logged `not-sent` with its
-  cause in `~/.claude/worker-stop-alerts.log`, with no fallback to typing.
-  `sent` means the frame was written: the receiver replies with nothing, so
-  a changed frame format or a rotated token also logs `sent`. Claude Code
-  does not document the protocol
-  (`docs/research/2026-11-21-peer-socket-auth-1946.md`). The false repeats
-  are #1945. Under controller `drain` it sends nothing; it holds a heavy
-  worker's stop once when nothing is running and no PR is open (#2220, its
-  header states when). The send-time sibling `worker-send-alert.sh`
-  (`PostToolUse` on `SendMessage`, #1540) is registered; its header states
-  when it fires, and `worker-send-refuse.sh` (`PreToolUse` on `SendMessage`,
-  #2050) refuses the bad send before it goes; its header states when.
-- Dirty-stop guard (#1907): the registered `Stop` hook `worker-dirty-stop.sh`
-  holds a worker's stop while its worktree has uncommitted files; its header
-  states the contract.
+- A worker that stops without reporting is a subagent whose return wakes the
+  controller. Why: in the #781 trial two workers finished without reporting
+  and the run stalled ~4 h unseen (#820). The registered `SubagentStop` hook
+  `subagent-stop-hold.py` keeps a worker that stops with a ticket open, no PR
+  and no question running once; its header states the contract. The
+  dirty-sha guard (#2715) is the registered `Stop` hook `dirty-sha-stop.sh`:
+  a session may not report HEAD's sha over a dirty tree.
 - Long-running job: run it under `job-run --name <n> -- <cmd>` — output and
   exit survive a kill, and `job-run --status <n>` answers alive / finished /
   killed. `job-run` records the session that started it, and the `job-wake`
@@ -288,12 +254,10 @@ two preconditions sit here as well so the teaching hook
   before deleting; `--yes` answers for an unattended run. It removes the
   workspace, deletes the branch local and remote (the tip stays under
   `refs/deleted/<branch>`; `git branch <branch> refs/deleted/<branch>`
-  restores it), closes the herdr workspace, and fast-forwards the primary
-  checkout. Its live-session guard stops an idle worker's herdr agent itself
-  and proceeds; a working or blocked agent, or a live session outside herdr,
-  still refuses. Why: nothing else cleans up after a merge, worktrees pile
-  up, and closing an idle worker's pane by hand was a chore Chris no longer
-  does.
+  restores it), and fast-forwards the primary checkout. Its live-worker
+  guard reads the run files: a clump with no "PR up" recorded, or a run file
+  it cannot read, refuses. Why: nothing else cleans up after a merge, and
+  worktrees pile up.
 - A controller that died mid-run never makes that call, so its worker's
   workspace is stranded. `merge-cleanup --reap --repo <primary checkout>`
   lists that one repo's `implement-*` workspaces with a disposition each and

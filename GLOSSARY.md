@@ -5,11 +5,11 @@ The skills, rules, and lane mechanics Chris's agents run under. One context; the
 ## Language
 
 **Dispatcher**:
-The session on the primary checkout's default branch that runs `implement-dispatch` to claim a ticket, create its workspace, and start its worker; it then stays that worker's controller unless its session exits, when another session may adopt the worker (`controller-adopt`).
+The session on the primary checkout's default branch that runs `implement-dispatch` to claim a ticket, then starts the worker as a background subagent with the prompt it printed; it stays that worker's controller, and after a restart `claude --resume` and `runfile.py resume` re-attach it to every unsettled worker.
 _Avoid_: coordinator, driver, parent session
 
 **Worker**:
-The agent session (`claude` or `agy`, chosen by **Backend**) that builds one ticket inside its **Workspace**, from dispatch until the ticket lands on the default branch.
+A background subagent (`claude` or `agy`, chosen by **Backend**) of its controller session that builds one ticket or clump inside its **Workspace**, from dispatch until the ticket lands on the default branch. Every worker is one (ADR 0011); it reports by returning to its controller and is recorded in a **Run file**.
 _Avoid_: agent (ambiguous), task, builder
 
 **Protected branch**:
@@ -18,24 +18,24 @@ one: rewriting either is a history rewrite (`flow/claude/WORKFLOW.md` §
 Undoable or not).
 
 **Workspace**:
-A git worktree under `<repo>/.claude/worktrees/<name>` on its own branch, holding exactly one worker.
-_Avoid_: worktree (when the herdr pane is meant too)
+The isolation worktree Claude Code makes for a worker, `<repo>/.claude/worktrees/agent-<id>`, holding exactly one worker; its branch, `implement-<n>`, is made by the worker's first step.
+_Avoid_: pane, worktree (when the subagent is meant too)
 
 **Brief**:
-The single prefilled prompt a worker receives at start, `/implement <n>... --tier light|heavy --controller "<name>"` — every ticket of the clump, lowest first — plus `--chris-merges` when one of them is a `ready-for-human` ticket; the skill supplies everything else.
+The single prefilled prompt a worker receives at start, `/implement <n>... --tier light|heavy --controller subagent --run <run-id>` — every ticket of the clump, lowest first — plus `--chris-merges` when one of them is a `ready-for-human` ticket; the skill supplies everything else.
 _Avoid_: prompt, instructions, task description
 
 **Controller**:
-The session a worker reports to: the dispatcher that started it, or the session that adopted it once that dispatcher's process exited (`controller-adopt`, #1098), named in its brief by its herdr agent name when it has one (else its session name). A worker resolves that name to the controller's current session name with `resolve-controller` before every send — the two-hop mechanism is `implement/SKILL.md` § Control, the one place that states it. It rules on the worker's questions, merges the worker's PR and runs `merge-cleanup` on a repo Chris owns (a `ready-for-human` ticket's merge, and a one-way PR's, goes to Chris instead), and escalates to Chris only six things: a spec-ruling change, a new dependency, an irreversible deletion, a repo Chris does not own, a spec gap (the spec is silent on something the user needs), and a lane-mandated step the harness refuses. The last is the one escalation where the controller structurally cannot act.
+The session a worker reports to: the one that started it as a background subagent. The worker's brief names it as `subagent` and its report arrives as the worker's own return value, so no address is looked up and none ages out with a restart. It rules on the worker's questions, merges the worker's PR and runs `merge-cleanup` on a repo Chris owns (a `ready-for-human` ticket's merge, and a one-way PR's, goes to Chris instead), and escalates to Chris only six things: a spec-ruling change, a new dependency, an irreversible deletion, a repo Chris does not own, a spec gap (the spec is silent on something the user needs), and a lane-mandated step the harness refuses. The last is the one escalation where the controller structurally cannot act.
 Everything else it rules on itself, against `implement-spec/references/rulings.md` § Before a controller rules.
 _Avoid_: coordinator, driver, parent session, owner
 
 **Run**:
-One controller session driving N workers, each in its own workspace via `implement-dispatch`, until its queue is empty or it stops. A spec run (`/implement-spec`) is the only kind; `drain` works unrelated tickets serially and is no run.
+One controller session driving N workers, each a subagent in its own workspace prepared by `implement-dispatch`, until its queue is empty or it stops. A spec run (`/implement-spec`) is the only kind; `drain` works unrelated tickets serially and is no run.
 _Avoid_: burn (retired), batch, session
 
 **Slot**:
-One live worker a run may hold. `--slots` caps a run's slots; the box rule bounds the sum across every run on the machine.
+One live worker a run may hold. `--slots` caps a run's slots; the dispatch caps bound the sum across every run on the machine, counted from the run files' unsettled clumps.
 _Avoid_: builder, lane, parallelism
 
 **Family**:
@@ -51,7 +51,7 @@ The oldest unblocked `ready-for-agent` ticket or clear spec parent (or the one `
 _Avoid_: seed, lead ticket
 
 **Bundle**:
-The anchor plus the tickets the agent chose to fix with it, at most `--bundle-max` (8): one agent, one worktree, one PR that closes every one, one review wave. A one-turn session chooses it after reading the queue; `drain` groups nothing by directory or closure. A spec parent is a bundle of its own: the spec and all its slices, built by one `implement-dispatch --spec` run. Unlike a clump, which is one slice's slot in a spec run.
+The anchor plus the tickets the agent chose to fix with it, at most `--bundle-max` (8): one agent, one worktree, one PR that closes every one, one review wave. A one-turn session chooses it after reading the queue; `drain` groups nothing by directory or closure. A spec parent is a bundle of its own: the spec and all its slices, built by one spec run. Unlike a clump, which is one slice's slot in a spec run.
 _Avoid_: clump (a spec run's term), batch
 
 **Tier**:
@@ -68,19 +68,19 @@ A repo is one row with one **status**: `running`, `stalled` (its stated deadline
 _Avoid_: dashboard
 
 **Wake**:
-A worker's report reaching an idle controller as the controller's next turn, about a second after the worker sends it. A controller inside a tool call is not woken; the report waits for the call to return.
+A worker's report reaching an idle controller as the controller's next turn, as the worker's own return value. A controller inside a tool call is not woken; the report waits for the call to return.
 _Avoid_: notification, ping, callback
 
 **Live-session guard**:
-The refusal in `merge-cleanup` to remove a workspace while a session is alive in it.
+The refusal in `merge-cleanup` to remove a workspace while the run file shows its worker still working (a clump unsettled, no "PR up" recorded), or a run file cannot be read.
 _Avoid_: safety check, lock
 
 **Reap**:
-`merge-cleanup --reap`: tearing down every workspace of one repo whose ticket landed and whose worker is gone, without anyone naming a branch. A dead controller's leftovers, not a merge's tail.
+`merge-cleanup --reap`: tearing down every workspace of one repo whose ticket landed and whose worker is gone, without anyone naming a branch. A lost controller's leftovers, not a merge's tail.
 _Avoid_: sweep (that is every repo under a root), clean up, garbage collect
 
 **Integration branch**:
-`spec-<n>`, the branch a spec run with more than one slice builds its spec on: cut from `origin/<default>` by `implement-dispatch --spec <n>`, the spec run's own workspace branch. Its slices branch from it and merge into it with no review wave; the default branch is merged in, never rebased; one review and one fix round run on it; one integration PR takes it to the default branch, closing every slice and the spec (ADR 0006).
+`spec-<n>`, the branch a spec run with more than one slice builds its spec on: cut from `origin/<default>` by `implement-dispatch --spec <n> --branch-only` when the session starts the spec run. Its slices branch from it and merge into it with no review wave; the default branch is merged in, never rebased; one review and one fix round run on it; one integration PR takes it to the default branch, closing every slice and the spec (ADR 0006).
 _Avoid_: feature branch, spec branch, staging branch
 
 **Closing test**:
@@ -88,7 +88,7 @@ The one end-to-end test a spec's closing check adds in the target repo (for exam
 _Avoid_: spec test, seam test, acceptance test
 
 **Run file**:
-One JSON file per run at `~/.cache/spec-run/<run-id>.json` holding that run's whole state: run id, slot budget, controller, and per clump its tickets, workspace, herdr agent name and squash sha. What a resumed controller reads instead of its own context.
+One JSON file per run at `~/.cache/spec-run/<run-id>.json` holding that run's whole state: run id, slot budget, controller, and per clump its tickets, workspace, subagent id and squash sha. What a resumed controller reads instead of its own context.
 _Avoid_: progress file, state file, log
 
 **Sweep**:

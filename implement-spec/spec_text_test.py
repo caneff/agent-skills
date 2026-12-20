@@ -74,13 +74,6 @@ def test_closure_reads_a_fast_forwarded_workspace():
     assert "as `<repo-root>`" in loop
 
 
-def test_stalled_pane_without_question_has_a_next_action():
-    live = text("references/liveness-rules.md")
-    assert "send it one `continue` message" in live
-    assert "reads `stalled` again with no new commit on its branch" in live
-    assert "that message parks" in live
-
-
 def test_integration_steps_run_in_the_spec_worktree():
     branch = section(text("references/finish.md"), "## The integration branch")
     assert "git -C <that worktree>" in branch
@@ -180,9 +173,3 @@ def test_loop_names_the_subagent_resume_path():
     path = text("references/subagent-slice.md")
     for step in ("claude --resume", "runfile.py resume", "`SendMessage` to each"):
         assert step in path, step
-
-
-def test_the_stop_hook_names_a_file_that_holds_the_drain_rule():
-    hook = text("../flow/claude/hooks/worker-stop-drain-lib.sh")
-    named = re.search(r"~/\.agents/skills/(implement/\S+?\.md) and act on it", hook)
-    assert "**A controller named `drain` is no session**" in text("../" + named[1])

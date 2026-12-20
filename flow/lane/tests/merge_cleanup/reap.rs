@@ -51,30 +51,15 @@ fn reap_skips_a_workspace_holding_work_and_names_the_files() {
 }
 
 #[test]
-fn reap_skips_a_workspace_with_a_live_session_and_names_it() {
-    for who in ["registry", "herdr"] {
-        let c = Cleanup::new();
-        let r = reap_repo(&c, "r33", &["104"]);
-        let wt = r.join(".claude/worktrees/implement-104");
-        let want = match who {
-            "registry" => {
-                c.session("live", &format!(r#"{{"pid":{},"cwd":"{}","procStart":"{}"}}"#, me(), wt.display(), me_start()));
-                format!("live session, not removed: pid {}", me())
-            }
-            _ => {
-                c.set_agents(&format!(
-                    r#"[{{"name":"skills-33","pane_id":"w33:p1","cwd":"{}","agent_status":"working"}}]"#,
-                    wt.display()
-                ));
-                "live session, not removed: herdr agent skills-33 (w33:p1)".to_string()
-            }
-        };
-        let run = c.mc(Tools::Full, &["--reap", "--repo", s(&r), "--yes"], &[]);
-        assert!(run.ok, "{who}: {}", run.text());
-        assert!(run.has(&format!("  {}  {want}", wt.display())), "{who}: {}", run.text());
-        assert!(wt.is_dir() && c.has_branch(&r, "implement-104"), "{who}: {}", run.text());
-        assert!(!c.calls().contains("pane close"), "{who}: {}", c.calls());
-    }
+fn reap_skips_a_workspace_with_a_live_worker_and_names_it() {
+    let c = Cleanup::new();
+    let r = reap_repo(&c, "r33", &["104"]);
+    let wt = r.join(".claude/worktrees/implement-104");
+    c.live_worker(&r, &wt, 104);
+    let run = c.mc(Tools::Full, &["--reap", "--repo", s(&r), "--yes"], &[]);
+    assert!(run.ok, "{}", run.text());
+    assert!(run.has(&format!("  {}  live session, not removed: run live-104 clump #104", wt.display())), "{}", run.text());
+    assert!(wt.is_dir() && c.has_branch(&r, "implement-104"), "{}", run.text());
 }
 
 #[test]

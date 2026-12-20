@@ -105,6 +105,18 @@ fn named(repo: &str, porcelain: &str) -> Result<Worktrees, String> {
     Worktrees::parse(porcelain).ok_or_else(|| format!("git worktree list named no worktree in {repo}"))
 }
 
+/// `path` resolved to its canonical spelling, for comparing two spellings of
+/// one workspace; `path` verbatim when canonicalization fails (a workspace
+/// already torn down still needs a usable compare key).
+pub fn canonical_workspace_path(path: &str) -> String {
+    std::fs::canonicalize(path).ok().map(|p| p.display().to_string()).unwrap_or_else(|| path.to_string())
+}
+
+/// Whether `path` is `root` or inside it.
+pub fn in_tree(path: &str, root: &str) -> bool {
+    format!("{path}/").starts_with(&format!("{root}/"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -167,5 +179,26 @@ worktree /elsewhere/locked\nHEAD 4444444444444444444444444444444444444444\nbranc
         let w = Worktrees::parse(LISTING).unwrap();
         assert_eq!(w.holding("implement"), None);
         assert_eq!(w.holding("refs/heads/main"), None);
+    }
+
+    /// A symlinked repo root makes two spellings of one workspace differ;
+    /// `canonical_workspace_path` is the compare key both converge on.
+    #[test]
+    fn canonical_workspace_path_matches_across_a_symlinked_root() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let real = tmp.path().join("real");
+        std::fs::create_dir_all(real.join("wt")).unwrap();
+        let link = tmp.path().join("link");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        let via_real = real.join("wt").display().to_string();
+        let via_link = link.join("wt").display().to_string();
+        assert_ne!(via_real, via_link, "the two spellings must differ for this test to mean anything");
+        assert_eq!(canonical_workspace_path(&via_real), canonical_workspace_path(&via_link));
+    }
+
+    /// A path already torn down is still a usable compare key.
+    #[test]
+    fn canonical_workspace_path_falls_back_when_the_path_is_gone() {
+        assert_eq!(canonical_workspace_path("/no/such/path/at/all"), "/no/such/path/at/all");
     }
 }

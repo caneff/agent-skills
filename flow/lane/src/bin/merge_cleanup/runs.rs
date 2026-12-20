@@ -49,7 +49,7 @@ fn run_dir(home: &str) -> PathBuf {
 
 /// The clump registered with workspace `wt`, in any run file, or `Ok(None)`
 /// when no run file holds it (or there is no run-file directory). The removal
-/// guard reads a subagent's life here alone, since herdr lists no subagent, so
+/// guard reads a subagent's life here alone, since a subagent has no process of its own, so
 /// anything that cannot be read is an `Err` naming it, never "holds none": a
 /// `*.json` that is not JSON, or a run (an object with a `run_id`) whose
 /// clumps cannot be read. Other JSON (a candidates list) is no run file and is
@@ -62,7 +62,7 @@ pub(super) fn clump_holding(home: &str, wt: &str) -> Result<Option<RunClump>, St
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(cannot(e)),
     };
-    let want = lane::workers::canonical_workspace_path(wt);
+    let want = lane::worktree::canonical_workspace_path(wt);
     for entry in entries {
         let path = entry.map_err(cannot)?.path();
         if path.extension().is_none_or(|e| e != "json") {
@@ -82,7 +82,7 @@ pub(super) fn clump_holding(home: &str, wt: &str) -> Result<Option<RunClump>, St
             let (Some(ws), Some(agent), Some(lowest)) = (c["workspace"].as_str(), c["agent"].as_str(), lowest) else {
                 return Err(bad(format!("not a clump: {c}")));
             };
-            if lane::workers::canonical_workspace_path(ws) != want {
+            if lane::worktree::canonical_workspace_path(ws) != want {
                 continue;
             }
             // A clump from before `kind` was recorded is a subagent when its

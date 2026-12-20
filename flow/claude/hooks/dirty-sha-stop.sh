@@ -6,14 +6,15 @@
 # `git rev-parse HEAD`, and `git status --porcelain` in the cwd is non-empty,
 # print {"decision":"block","reason":...} listing the dirty paths, so the
 # session commits them or says which are not its own work.
-# Passes silently for: a worker session (its transcript opens with an
-# `/implement` brief carrying `--controller`; worker-dirty-stop.sh covers it),
-# a cwd that is not a git repo, a clean tree, a reply naming no HEAD sha.
+# A background subagent worker's stop is judged by subagent-stop-hold.py (a
+# subagent never fires this hook); every top-level session, `drain`'s hosted
+# spec run included, is judged here.
+# Passes silently for: a cwd that is not a git repo, a clean tree, a reply
+# naming no HEAD sha.
 # Blocks once: a stop already continued by a hook (`stop_hook_active`) passes,
-# and is logged when the tree is still dirty. A missing jq or lib also passes
+# and is logged when the tree is still dirty. A missing jq also passes
 # but is logged to ~/.claude/dirty-sha-stop.log, never silent.
 set -u
-hook_dir="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 log="$HOME/.claude/dirty-sha-stop.log"
 note() { mkdir -p "$(dirname "$log")"; printf '%s\t%s\t%s\n' "$(date -u +%FT%TZ)" "$1" "$2" >> "$log"; }
 
@@ -41,13 +42,6 @@ while IFS= read -r tok; do
   [[ "$head_sha" == "$tok"* ]] && { named=true; break; }
 done < <(grep -oE '\b[0-9a-f]{7,40}\b' <<<"$reply")
 [ "$named" = true ] || exit 0
-
-# A worker is judged by worker-dirty-stop.sh.
-source "$hook_dir/worker-alert-lib.sh" 2>/dev/null && declare -F worker_alert_read_brief >/dev/null || {
-  note "lib-missing" "$hook_dir/worker-alert-lib.sh is unreadable or lacks worker_alert_read_brief; cannot tell a worker from a session, so passing"
-  exit 0
-}
-[ -z "$(worker_alert_read_brief "$transcript")" ] || exit 0
 
 active=false
 jq -e '.stop_hook_active == true' >/dev/null 2>&1 <<<"$event" && active=true

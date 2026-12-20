@@ -14,10 +14,8 @@ mod sweep;
 mod tidy;
 
 use lane::git_origin::{default_branch, origin_slug};
-use lane::herdr::{self, Agent};
 use lane::runner::{on_path, quiet_code_bounded, quiet_ok, quiet_stderr_ok, quiet_stdout, status_bounded};
-use lane::sessions::{self, in_tree};
-use lane::worktree::{self, Worktrees};
+use lane::worktree::{self, Worktrees, in_tree};
 use lane::worktree_files::{CACHE_DIRS, DirtyKind, WorktreeFiles, collapse_nested_worktrees, first_names, names_shown};
 use lane::{safe_print, safe_println};
 use std::env;
@@ -64,8 +62,6 @@ struct Cleanup {
     home: String,
     /// Worktrees this run passed the guard for, dry runs included.
     removal_targets: Vec<String>,
-    /// Worktrees this run removed; their herdr workspaces close at exit.
-    removed_worktrees: Vec<String>,
     /// Set by `clear_ticket_if_closed` when its `gh issue edit` fails,
     /// after the git cleanup it ran alongside already succeeded. Kept
     /// separate from `cleanup_branch`'s own bool, which callers read as
@@ -166,7 +162,6 @@ fn main() -> ExitCode {
         unlock_agent: a.unlock_agent.clone(),
         home: env::var("HOME").unwrap_or_default(),
         removal_targets: Vec::new(),
-        removed_worktrees: Vec::new(),
         claim_clear_failed: false,
         remote_delete_failed: false,
     };
@@ -275,6 +270,5 @@ fn main() -> ExitCode {
         // remote_delete_failed will fail the exit.
         c.report_stale(&[(&repo, listing)]);
     }
-    c.close_removed_herdr_workspaces();
     if ok && !c.claim_clear_failed && !c.remote_delete_failed { ExitCode::SUCCESS } else { ExitCode::FAILURE }
 }

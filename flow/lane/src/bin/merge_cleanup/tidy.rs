@@ -1,4 +1,4 @@
-//! What runs around a removal: stale worktrees, herdr workspaces, the
+//! What runs around a removal: stale worktrees, the
 //! fast-forward, the locked tools and the lane rebuild.
 
 use super::*;
@@ -75,28 +75,6 @@ impl Cleanup {
         safe_println!("stale, not removed:");
         for e in list {
             safe_println!("  {e}");
-        }
-    }
-
-    /// herdr keeps its own workspace record per checkout. Once the checkout
-    /// is gone, close the herdr workspace whose path matched, so herdr does
-    /// not keep panes open on deleted directories. It closes every pane
-    /// there, the one this runs in included, so this runs once, after
-    /// everything else.
-    pub(super) fn close_removed_herdr_workspaces(&self) {
-        for wt in &self.removed_worktrees {
-            if !on_path("herdr") {
-                skip("the herdr workspace close", "herdr is not on PATH");
-                continue;
-            }
-            let ids = herdr::workspaces_at(&quiet_stdout("herdr", &["workspace", "list"]).unwrap_or_default(), wt);
-            if ids.is_empty() {
-                skip("the herdr workspace close", &format!("no herdr workspace at {wt}"));
-                continue;
-            }
-            for id in ids {
-                self.step(&format!("closing herdr workspace {id}"), "herdr", &["workspace", "close", &id]);
-            }
         }
     }
 

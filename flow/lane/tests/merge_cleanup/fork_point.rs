@@ -100,18 +100,15 @@ fn with_neither_a_fork_point_key_nor_a_reflog_an_ancestor_branch_is_refused() {
 }
 
 #[test]
-fn a_refused_fresh_branch_keeps_its_idle_workers_pane() {
-    // The harm: an idle worker waiting on a question had its pane closed by
-    // the live guard once the ancestor test read it merged.
+fn a_refused_fresh_branch_is_kept() {
+    // The harm: an idle worker waiting on a question had its workspace
+    // removed once the ancestor test read it merged.
     let c = Cleanup::new();
     let (r, wt) = fresh_workspace(&c, "f7", "87", true);
-    c.set_agents(&format!(r#"[{{"name":"skills-87","pane_id":"w87:p1","cwd":"{}","agent_status":"idle"}}]"#, wt.display()));
     let run = c.mc(Tools::Full, &["--repo", s(&r), "implement-87"], &[]);
     assert_refused(&c, &r, &wt, "87", &run);
-    assert!(!c.calls().contains("pane close"), "{}", c.calls());
     let run = c.mc(Tools::Full, &["--reap", "--repo", s(&r), "--yes"], &[]);
     assert!(run.has(&format!("  {}  not merged, not removed", wt.display())), "{}", run.text());
-    assert!(!c.calls().contains("pane close"), "{}", c.calls());
 }
 
 #[test]
@@ -165,16 +162,14 @@ fn a_branch_fast_forwarded_onto_its_moved_base_with_no_commit_is_refused() {
 }
 
 #[test]
-fn reap_skips_a_branch_fast_forwarded_with_no_commit_and_keeps_its_pane() {
+fn reap_skips_a_branch_fast_forwarded_with_no_commit() {
     let c = Cleanup::new();
     let (r, wt) = fresh_workspace(&c, "g2", "95", true);
     sync_without_committing(&c, &wt, &["merge", "-q", "--ff-only", "origin/main"]);
-    c.set_agents(&format!(r#"[{{"name":"skills-95","pane_id":"w95:p1","cwd":"{}","agent_status":"idle"}}]"#, wt.display()));
     let run = c.mc(Tools::Full, &["--reap", "--repo", s(&r), "--yes"], &[]);
     assert!(run.ok, "{}", run.text());
     assert!(run.has(&format!("  {}  not merged, not removed", wt.display())), "{}", run.text());
     assert!(wt.is_dir() && c.has_branch(&r, "implement-95"), "{}", run.text());
-    assert!(!c.calls().contains("pane close"), "{}", c.calls());
 }
 
 #[test]

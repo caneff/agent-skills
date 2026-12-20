@@ -235,24 +235,7 @@ def test_a_handed_ticket_ends_ready_for_human_and_not_ready_for_agent(
             ),
         ]
     )
-    monkeypatch.setattr(drain_dispatch, "stop_worker", lambda name: None)
     monkeypatch.setattr(drain_claims, "bundle_of", lambda ctx, anchor, kind: [5, 6])
     assert drain_work.hand_to_chris(ctx, 5, "boom.", drain_config.TICKET) == [5, 6]
     for n in (5, 6):
         assert tracker_core.labels(ctx.tracker.issue(n)) == {"ready-for-human"}
-
-
-def test_stop_worker_swallows_a_pane_close_that_fails(d, monkeypatch):
-    """A pane already gone makes `herdr pane close` exit non-zero: `stop_worker` is best effort."""
-    import shellcmd
-
-    monkeypatch.setattr(drain_dispatch, "agent_info", lambda name: {"pane_id": "p9"})
-    seen = []
-
-    def close(args, **kw):
-        seen.append(args)
-        raise shellcmd.CmdError("herdr pane close p9: pane not found")
-
-    monkeypatch.setattr(shellcmd, "herdr", close)
-    drain_dispatch.stop_worker("w")
-    assert seen == [["pane", "close", "p9"]]

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """SubagentStop hook (#2907): send a silent-stopping subagent worker back once.
 
-The subagent counterpart of worker-stop-alert.sh and worker-dirty-stop.sh,
-which cover pane workers. Reads the event on stdin (`agent_id`,
+The subagent form of the old pane-worker stop hooks,
+which are gone. Reads the event on stdin (`agent_id`,
 `last_assistant_message`) and the worker's clump from the run files under
 the spec-run cache (`runfile.run_files`).
 
