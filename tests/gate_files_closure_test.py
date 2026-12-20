@@ -66,18 +66,12 @@ def local_imports(script, root, search=SEARCH):
 def missing(suite, root, shared=SHARED_FILES, search=SEARCH):
     """`(script, import)` pairs the suite's scratch repo would lack."""
     have = set(shared) | set(gate_files(suite))
-    out, queue, seen = [], sorted(p for p in have if p.endswith(".py")), set()
-    while queue:
-        rel = queue.pop()
-        if rel in seen:
-            continue
-        seen.add(rel)
-        for dep in sorted(local_imports(root / rel, root, search)):
-            if dep not in have:
-                out.append((rel, dep))
-            else:
-                queue.append(dep)
-    return out
+    return [
+        (rel, dep)
+        for rel in sorted(p for p in have if p.endswith(".py"))
+        for dep in sorted(local_imports(root / rel, root, search))
+        if dep not in have
+    ]
 
 
 def suites():
