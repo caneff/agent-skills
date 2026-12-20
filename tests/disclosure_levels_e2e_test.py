@@ -9,15 +9,13 @@ What it drives, through the same entry points a session reaches:
 - Always-on text: the size budget is owned by always_on_budget_test.py.
 - Path rules: each file under flow/claude/rules/ scopes itself with `paths:`
   to the files it is about.
-- The 14-day re-count: pointer_reads.py count prints both tables.
 
 What a green run does NOT cover (the seam is blind to it):
 - whether a model follows any of this text once it is in context;
 - a fresh interactive session: that the hooks fire through the live
   ~/.claude/settings.json, that the live ~/.claude/output-styles/quill.md
   matches the repo copy, that the text /memory or an InstructionsLoaded log
-  shows is what the budget gate counted, and that `crontab -l` holds the
-  tagged re-count line. Those are checked by opening the real thing
+  shows is what the budget gate counted. Those are checked by opening the real thing
   (#1413's closing check), not here;
 - the live ~/.claude/rules/ links (`ls -l ~/.claude/rules`, three links into
   flow/claude/rules/), which install.test.sh checks under a scratch HOME
@@ -28,7 +26,6 @@ import json
 import os
 import re
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
@@ -135,22 +132,3 @@ def test_each_rule_is_scoped_to_its_files():
         head = f.read_text().split("---")[1]
         found[f.name] = set(re.findall(r'^\s*-\s*"([^"]+)"', head, re.M))
     assert found == WANT_RULE_PATHS
-
-
-def test_recount_count_prints_both_tables(tmp_path):
-    p = subprocess.run(
-        [
-            sys.executable,
-            str(CLAUDE / "pointer_reads.py"),
-            "count",
-            "--end",
-            "2026-10-04T00:00:00Z",
-            "--projects",
-            str(tmp_path),
-        ],
-        capture_output=True,
-        text=True,
-    )
-    assert p.returncode == 0, p.stderr
-    assert "Sessions in the window: 0." in p.stdout
-    assert p.stdout.count("| SHELL-SAFETY |") == 2

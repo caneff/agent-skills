@@ -28,8 +28,7 @@
 # `# all.sh: prose-check`, the repo-wide ones and the suites of any directory
 # whose files reach the changed Markdown: it does not keep everything under
 # `tests/` (#1955). `--list --files <listfile>` prints what a
-# change to those paths would run, for replaying history
-# (`tests/replay_selection.py`). A suite with a line `# all.sh: repo-wide (<why>)`
+# change to those paths would run, for replaying history. A suite with a line `# all.sh: repo-wide (<why>)`
 # in its first twenty lines reads the whole tree and is always kept. A
 # narrowed run's last line says so:
 # `N of M suites passed (narrowed: ...)`. Suites run concurrently, `TESTS_JOBS`
@@ -388,10 +387,10 @@ fi
 # PASS (#954).
 #
 # Three words, anchored to the start of a line. The loose form is unusable.
-# `tests/section-references.test.sh` is the worked counter-example: it prints
-# `not found` four times as legitimate narration while its own mutation check
-# goes red by design, so a set containing `not found` would have fired on it
-# the day it was written. Running every suite and grepping its output for the
+# The old shell suite for section references was the worked counter-example: it
+# printed `not found` four times as legitimate
+# narration while its own mutation check went red by design, so a set containing
+# `not found` would have fired on it the day it was written. Running every suite and grepping its output for the
 # loose set (`not found`, `missing`, `does not exist`) matched 14 suites that
 # were green at the time of writing; the anchored set matched none of them.
 # Re-derive rather than trust that count: run each label from `--list` and

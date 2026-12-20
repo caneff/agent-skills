@@ -93,8 +93,7 @@ def label_refusal(slug, label):
 
 
 RECORD_FILE = "audit-record.json"
-# What every audit record's issue title starts with: the writer's and the
-# scheduled run's open-record count both read it here.
+# What every audit record's issue title starts with.
 RECORD_TITLE_PREFIX = "Audit record: "
 
 

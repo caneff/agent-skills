@@ -26,10 +26,22 @@ def seam(repo, *args, env=None):
     return gate_seam(repo, "CHECK_ERREXIT_TAIL_PROJECT", *args, env=env)
 
 
-def run_with(repo, body, head=HEAD, name="s.sh"):
+def suite(repo, env=None):
+    """The gate's suite run directly, without `all.sh` around it: (exit code, output)."""
+    r = subprocess.run(
+        ["bash", "tests/errexit-tail.test.sh"],
+        cwd=repo,
+        env={**os.environ, "CHECK_ERREXIT_TAIL_PROJECT": str(ROOT), **(env or {})},
+        capture_output=True,
+        text=True,
+    )
+    return r.returncode, r.stdout + r.stderr
+
+
+def run_with(repo, body, head=HEAD, name="s.sh", through_seam=False):
     (repo / name).write_text(head + body)
     commit(repo, "plant")
-    return seam(repo)
+    return seam(repo) if through_seam else suite(repo)
 
 
 # Each body is planted under HEAD, so its first line is line 3.
@@ -78,15 +90,26 @@ PASSED = {
 def test_a_false_test_in_tail_position_fails_the_seam(repo, body, line):
     code, out = run_with(repo, body)
     assert code != 0, out
-    assert "FAIL tests/errexit-tail.test.sh" in out, out
     assert f"s.sh:{line}: a false test here" in out, out
+
+
+def test_the_seam_runs_the_gate_and_reports_its_verdict_by_name(repo):
+    code, out = run_with(repo, "f() { [ a ] && echo y; }\n", through_seam=True)
+    assert code != 0, out
+    assert "FAIL tests/errexit-tail.test.sh" in out, out
+    assert "s.sh:3: a false test here" in out, out
+    (repo / "s.sh").write_text(HEAD + "echo ok\n")
+    commit(repo, "fix")
+    code, out = seam(repo)
+    assert code == 0, out
+    assert "PASS tests/errexit-tail.test.sh" in out, out
 
 
 @pytest.mark.parametrize("body", PASSED.values(), ids=PASSED.keys())
 def test_other_shapes_pass(repo, body):
     code, out = run_with(repo, body)
     assert code == 0, out
-    assert "PASS tests/errexit-tail.test.sh" in out, out
+    assert "errexit files clean" in out, out
 
 
 @pytest.mark.parametrize(

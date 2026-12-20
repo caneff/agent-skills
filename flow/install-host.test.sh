@@ -183,17 +183,6 @@ else
   echo "FAIL the gemini-usage-refresh units are missing or wrong under the scratch HOME: $(ls -la "$unit_dir" 2>&1)"; fails=1
 fi
 
-# The scheduled audit (#2429): linked units, hourly, running the driver.
-if [ "$(readlink "$unit_dir/scheduled-audit.timer")" = "$repo/flow/systemd/scheduled-audit.timer" ] \
-   && [ "$(readlink "$unit_dir/scheduled-audit.service")" = "$repo/flow/systemd/scheduled-audit.service" ] \
-   && grep -q '^OnCalendar=hourly$' "$unit_dir/scheduled-audit.timer" \
-   && grep -q '^WantedBy=timers.target$' "$unit_dir/scheduled-audit.timer" \
-   && grep -q '^ExecStart=.* %h/.agents/skills/all-audits/scheduled.py$' "$unit_dir/scheduled-audit.service"; then
-  echo "PASS the scheduled-audit units are linked, hourly, running scheduled.py"
-else
-  echo "FAIL the scheduled-audit units are missing or wrong under the scratch HOME: $(ls -la "$unit_dir" 2>&1)"; fails=1
-fi
-
 # A failed `systemctl --user enable` fails the install and says why (a timer
 # that is not enabled never fires). Everything else is made to succeed, so the
 # non-zero exit can only come from the unit step; the install above, with a

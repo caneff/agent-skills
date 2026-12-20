@@ -67,7 +67,7 @@ class RunDir:
         cutoff = _dt.datetime.now().timestamp() - RUN_TTL_DAYS * 86400
         for child in list(Path(base).iterdir()):
             if (
-                child.name.startswith(("run-", "multi-", "scheduled-"))
+                child.name.startswith(("run-", "multi-"))
                 and child.is_dir()
                 and str(child) != root
                 and child.stat().st_mtime < cutoff

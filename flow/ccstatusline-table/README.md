@@ -79,7 +79,7 @@ spawn. An absent or malformed block never replaces a good reading.
 The same render hands the session JSON to
 `~/src/research-queue/scripts/publish-usage.sh` when that checkout exists
 (#2429). It publishes the usage snapshot, at most hourly, that
-`all-audits/scheduled.py` and the research-queue cloud drainer gate on.
+the research-queue cloud drainer gates on.
 
 Git branch/changes, model names (`O 4.8 (M)` in Claude; variant + effort such
 as `Neon (H)` or `Carbon (M)` in `agy`), and context tokens
