@@ -109,6 +109,7 @@ def test_ask_host_hazards_blocks_hazards_and_malformed_inputs(tmp_path: Path) ->
     hook = HOOKS_DIR / "ask_host_hazards.py"
     for dangerous in (
         "./e2e.sh --main-monitor",
+        "./e2e.sh --cursor-bench",
         "taskkill /IM obs64.exe /F",
         "taskkill /IM obs.exe /F",
         "powershell.exe -c 'Stop-Process -Name obs -Force'",

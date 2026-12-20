@@ -16,8 +16,9 @@ lacks() { # lacks <list: allow|ask> <rule>
 }
 
 # The live e2e lock, narrowed by Chris's ruling: only an e2e.sh run carrying
-# --main-monitor is an `ask` rule, since that run takes over Chris's monitor;
-# a virtual-monitor run needs no go. Anchored at the start of a subcommand: a
+# --main-monitor or --cursor-bench (which implies it inside the harness, #3073)
+# is an `ask` rule, since that run takes over Chris's monitor; a virtual-monitor
+# run needs no go. Anchored at the start of a subcommand: a
 # leading `*` matched `e2e.sh` and `--main-monitor` anywhere in a command, so
 # a heredoc quoting a repo's AGENTS.md was denied in a `-p` run. Asserted by
 # behaviour: samples are matched against permissions.ask the way the harness
@@ -44,6 +45,7 @@ starts += [("bash -c \"./e2e.sh", "\""), ("sh -c \"./e2e.sh", "\"")]
 bad = []
 for head, close in starts:
     for tail, want in ((" --main-monitor", True), (" --only foo --main-monitor", True),
+                       (" --cursor-bench", True), (" --only foo --cursor-bench", True),
                        ("", False), (" --only foo", False)):
         cmd = head + tail + close
         if bool(matches(cmd)) != want:
@@ -51,15 +53,30 @@ for head, close in starts:
 # The 2026-11-13 denial: e2e.sh ~4.7k chars into a heredoc, --main-monitor ~9k
 # chars after it (the sizes only make the sample as long as the real one).
 heredoc = "cat > f <<\x27PY\x27\n" + "x" * 4600 + " ./e2e.sh --only x " + "y" * 9000 + " --main-monitor\nPY"
-for cmd in (heredoc, "echo e2e.sh --main-monitor", "grep -n e2e.sh AGENTS.md; echo --main-monitor"):
+for cmd in (heredoc, "echo e2e.sh --main-monitor", "grep -n e2e.sh AGENTS.md; echo --main-monitor",
+            "echo e2e.sh --cursor-bench", "grep -n e2e.sh AGENTS.md; echo --cursor-bench"):
     if matches(cmd):
         bad.append("must not match: " + cmd[:40].replace("\n", " "))
 bad += ["rule starts with *: " + r for r in ask if r.startswith("Bash(*")]
 if bad: print("\n".join(bad))
 ' 2>&1; echo "rc=$?")
 if [ "$e2e_check" = "rc=0" ]
-then echo "PASS: ask rules match every e2e.sh --main-monitor start form and nothing else, none starts with *"
+then echo "PASS: ask rules match every e2e.sh --main-monitor and --cursor-bench start form and nothing else, none starts with *"
 else echo "FAIL: e2e ask rules:"; echo "$e2e_check"; fails=1; fi
+
+# Every --main-monitor e2e.sh rule has its --cursor-bench twin, and no twin is
+# left over (#3073): a new start form added for one flag only goes red here.
+if jq -e '.permissions.ask | map(select(test("e2e\\.sh"))) as $e
+    | ($e | map(select(contains("--main-monitor")) | sub("--main-monitor"; "--cursor-bench")) | sort) as $want
+    | ($want | length) > 0 and $want == ($e | map(select(contains("--cursor-bench"))) | sort)' "$settings" >/dev/null 2>&1
+then echo "PASS: the --cursor-bench e2e.sh ask rules match the --main-monitor ones one for one"
+else echo "FAIL: the --cursor-bench e2e.sh ask rules do not match the --main-monitor ones"; fails=1; fi
+
+# The auto-mode virtual-monitor allow entry excludes both flags (#3073).
+if jq -e '[.autoMode.allow[] | select(startswith("twitch-rules-scroller live e2e runs on the virtual monitor"))]
+    | length == 1 and (.[0] | contains("except `--main-monitor` or `--cursor-bench`"))' "$settings" >/dev/null 2>&1
+then echo "PASS: the virtual-monitor allow entry excludes --main-monitor and --cursor-bench"
+else echo "FAIL: the virtual-monitor allow entry does not exclude --cursor-bench"; fails=1; fi
 
 # Compute pre-authorization, ruled by Chris: `uv run` and
 # `job-run`, with the narrower `uv run` paths it makes redundant gone.
