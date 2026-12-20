@@ -1,7 +1,5 @@
 """Tests for `drain`: what a closed or handed-over bundle is recorded as. The seam and the
 sandbox: `drain/drain_sandbox.py`.
-
-(Also: Tests for `drain`: a spec run that fails. The seam and the sandbox:)
 """
 
 import os

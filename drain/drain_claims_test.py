@@ -1,7 +1,5 @@
 """Tests for `drain`: anchors, resume of claimed work and what drain never adopts. The seam
 and the sandbox: `drain/drain_sandbox.py`.
-
-(Also: Tests for `drain`: resume of a spec run. The seam and the sandbox:)
 """
 
 import types

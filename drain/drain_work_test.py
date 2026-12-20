@@ -1,7 +1,5 @@
 """Tests for `drain`: resume and nudge of an idle worker. The seam and the sandbox:
 `drain/drain_sandbox.py`.
-
-(Also: Tests for `drain`: the hand-over comment says what was tried (#2631). The seam and the)
 """
 
 import time

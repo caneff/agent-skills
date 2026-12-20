@@ -1,4 +1,4 @@
-"""Shared `job-run` worktree liveness scan for `drain` and `implement` (#3015)."""
+"""Shared `job-run` and `agy` command-shell liveness scans for `drain` and `implement` (#3015, #3075)."""
 
 import os
 from pathlib import Path

@@ -1,7 +1,4 @@
-"""Tests for `drain`: extra runs. The seam and the sandbox: `drain/drain_sandbox.py`.
-
-(Also: Tests for `drain`: a red seam run is compared with the same command on main (#2622). The seam)
-"""
+"""Tests for `drain`: extra runs. The seam and the sandbox: `drain/drain_sandbox.py`."""
 
 import json
 import subprocess

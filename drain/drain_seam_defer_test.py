@@ -1,7 +1,5 @@
 """Tests for `drain`: a run that defers the PR. The seam and the sandbox:
 `drain/drain_sandbox.py`.
-
-(Also: Tests for `drain`: the skip of a run the worker already made. The seam and the sandbox:)
 """
 
 import json

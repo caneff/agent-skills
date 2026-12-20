@@ -1,7 +1,5 @@
 """Tests for `drain`: what is ready and what is passed over. The seam and the sandbox:
 `drain/drain_sandbox.py`.
-
-(Also: Tests for `drain`: specs held by a slice that waits on a person. The seam and the)
 """
 
 import drain_errors
