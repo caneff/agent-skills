@@ -16,6 +16,7 @@ from driver_testlib import (
     DRIVER,
     _fake_openers,
     _index_repo,
+    _init_git_repo,
     _mkdirs,
     _pages_opened,
     _run_index,
@@ -390,3 +391,35 @@ def test_a_corrupt_mutation_log_is_not_counted_as_measured_on_the_main_index(tmp
     assert r.returncode == 0, r.stdout + r.stderr
     index = Path(tmp, "collection", "index.html").read_text()
     assert "1 modules measured, 3 total survivors, 1 CORRUPT" in index, index
+
+
+@pytest.mark.parametrize(
+    ("package_json", "gap"),
+    [(False, "JS pass not run: no package.json"), (True, None)],
+)
+def test_sweep_states_a_js_pass_that_did_not_run(tmp_path, package_json, gap):
+    """A sweep of a repo with JavaScript and no package.json must not read
+    like one whose JavaScript pass came back clean, in the manifest or on the
+    index line."""
+    repo, cache_dir, bin_dir = _mkdirs(tmp_path, "repo", "cache", "bin")
+    _init_git_repo(repo)
+    Path(repo, "a.js").write_text("export const a = 1;\n")
+    if package_json:
+        Path(repo, "package.json").write_text("{}")
+    knip = Path(bin_dir, "knip")
+    knip.write_text("#!/bin/sh\necho '{\"issues\": []}'\n")
+    knip.chmod(0o755)
+    r = _sweep_with_fake_claude(
+        repo,
+        cache_dir,
+        bin_dir,
+        "dead-code",
+        FAKE_CLAUDE_KNIP_SCOPE=repo,
+        KNIP_BIN=str(knip),
+    )
+    assert r.returncode == 0, r.stdout + r.stderr
+    manifest = audit_run.read_manifest(str(Path(repo, "out", "manifests")), "dead-code")
+    assert manifest.get("gap") == gap
+    page = Path(repo, "out", "collection", "index.html").read_text()
+    row = page.split("<tr><td>dead-code</td>", 1)[1].split("</tr>", 1)[0]
+    assert ("JS pass not run: no package.json" in row) == (gap is not None), row

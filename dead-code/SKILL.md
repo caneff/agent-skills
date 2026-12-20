@@ -77,17 +77,24 @@ still `dynamic`, not `unsure`, once the entrypoint evidence is concrete.
    tool `package.json` and `package-lock.json` at the skills repo root pin
    (`knip` and `typescript`; run `npm ci` there once — never `npx`, which
    downloads at run time):
+   Make the report folder first (step 4's `pagelib.py report-dir`), then:
    ```sh
-   python3 ~/.agents/skills/dead-code/audit.py --knip <scope> > .scratch/dead-code/knip-rows.jsonl
+   python3 ~/.agents/skills/dead-code/audit.py --knip <scope> --report-dir <report-dir> > .scratch/dead-code/knip-rows.jsonl
    ```
    It prints the same JSON rows, `unused-file`, `unused-export` or
-   `unused-type`, every one `unsure`. **A non-zero exit is a failed audit:**
-   knip missing or crashed prints the cause and no rows, and the audit
-   reports failed, never "no findings". knip's dependency findings are the
-   `dependencies` audit's (#2012) and are not emitted. knip reads its project
-   from the nearest `package.json` at or above the scope, and only rows inside
-   the scope are kept; a repo with no `package.json` at all cannot run this
-   pass, and the audit reports that failure with its cause.
+   `unused-type`, every one `unsure`. knip reads its project from the nearest
+   `package.json` at or above the scope, and only rows inside the scope are
+   kept. knip's dependency findings are the `dependencies` audit's (#2012) and
+   are not emitted.
+
+   **Exit 3 is a stated gap, not a failure:** there is no `package.json` to
+   read, and `audit.py` wrote `JS pass not run: no package.json` to
+   `gap.txt` in the report folder. Finish on the Python rows, and put that
+   sentence, as is, in a `vt-callout` in the report and in the manifest's
+   `headline`; never report the JavaScript clean. Do not add a `package.json`
+   or a `knip.json` to the audited repo to get past it. **Any other non-zero
+   exit is a failed audit:** knip missing or crashed prints the cause and no
+   rows, and the audit reports failed, never "no findings".
 
 3. **Pass two — judge every row.** For each row, read the flagged symbol
    in context: its definition, its decorators, whether it's named or shaped

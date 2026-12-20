@@ -10,6 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, str(Path(__file__).parent / "harness"))
 import agy_half
+import auditlib
 import findings_log
 import ignore_match
 import pagelib
@@ -152,6 +153,18 @@ def collect_from_manifest(manifests_dir, name, collection_dir, dest_name):
     report = read_manifest(manifests_dir, name)["report_path"]
     replace_dir(str(Path(report).parent), str(Path(collection_dir, dest_name)))
     return None
+
+
+def stamp_gap(manifests_dir, name):
+    """Copy the gap stated beside `name`'s report into its manifest as `gap`,
+    so a part that did not run is not read as one that came back clean."""
+    data = read_manifest(manifests_dir, name)
+    gap = auditlib.read_gap(Path(data["report_path"]).parent)
+    if gap:
+        data["gap"] = gap
+        Path(manifest_path_for(manifests_dir, name)).write_text(
+            json.dumps(data), encoding="utf-8"
+        )
 
 
 def diagram_check_note(report_path):
@@ -336,6 +349,7 @@ def run_one(
     if reason:
         report_failure(label, reason, log_path)
         return reason
+    stamp_gap(manifests_dir, name)
     print(f"[{label}] done")
     return None
 

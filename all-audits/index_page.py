@@ -38,6 +38,9 @@ class IndexModel:
     diagram_note: dict = dataclasses.field(
         default_factory=dict
     )  # audit -> diagram-check status
+    gap_note: dict = dataclasses.field(
+        default_factory=dict
+    )  # audit -> the part of it that did not run (#2987)
     second_opinion: dict = (
         None  # audit -> (agy report link or "", status); None: no column
     )
@@ -95,6 +98,7 @@ def build_index(model):
             n
             for n in (
                 model.skip_note.get(name, ""),
+                html.escape(model.gap_note.get(name, "")),
                 html.escape(model.diagram_note.get(name, "")),
             )
             if n

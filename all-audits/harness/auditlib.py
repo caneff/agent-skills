@@ -41,6 +41,17 @@ EXCLUDED_DIRS = frozenset(
 
 JS_SUFFIXES = (".mjs", ".js")
 
+# A file beside an audit's report naming a part of it that did not run. The
+# sweep copies it into the manifest and the index line, so the audit never
+# reads as clean (#2987).
+GAP_FILE = "gap.txt"
+
+
+def read_gap(report_dir):
+    """The stated gap of the report in `report_dir`, or None when it has none."""
+    path = Path(report_dir, GAP_FILE)
+    return path.read_text(encoding="utf-8").strip() if path.is_file() else None
+
 # The dot-dirs an untracked-folder walk keeps: the ones known to hold executed
 # code (CI scripts and workflows, agent and git hooks). Every other dot-dir
 # (`.cache`, `.idea`, ...) is treated as tool state and pruned (#2162). Add a
