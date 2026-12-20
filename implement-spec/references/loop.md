@@ -181,10 +181,13 @@ fan-out, `SLOT_PEAK_PROCESSES` in `implement-spec/box_caps.py` — not the one
 process it is between reviews (#933): each new worker costs the peak, and
 each live worker keeps the peak less one in reserve.
 
-The count that gates the cap is the **unsettled subagent clumps in the run
-files** (spec #2583, #2912): every worker is a background subagent of a
-controller session, so a clump in a run file is the only record of a live
-one, and no `herdr` pane stands for it. `agents.py` reads every run file
+The count that gates the cap is the **larger of the live `claude` and `agy`
+processes and the unsettled subagent clumps in the run files** (spec #2583,
+#2912, #3083): every worker is a background subagent of a controller session,
+so a clump in a run file is the only record of a live one, and no `herdr`
+pane stands for it; the process count sees the sessions no run file names.
+An unreadable `ps` refuses like an unreadable run file, and the counter label
+says which one won. `agents.py` reads every run file
 under the cache root (`agent_count`); a run file it cannot read refuses the
 dispatch and is never counted as no workers, and `--processes <n>` is the
 override for a count you took. `peak:` prints the flat total.

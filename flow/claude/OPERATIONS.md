@@ -71,11 +71,11 @@ defines them.
   runs share one 32-core, 39 GB WSL box with other agents; count every
   working Claude session against a 28-session cap (idle and done do not
   count — the cap protects cores). `implement-spec/agents.py`'s counter,
-  behind `loop.py box` and `implement-dispatch`, counts the unsettled
-  subagent clumps in the run files; it cannot see a session no run file
-  names, so count those by hand (`ps -eo comm= | grep -cx claude`;
-  `ps aux | grep -c '[c]laude'` over-counts more than 2×) and pass the
-  total as `--processes`. Keep the
+  behind `loop.py box` and `implement-dispatch`, takes the larger of the live
+  `claude` and `agy` processes (`ps -eo comm=`, exact name) and the unsettled
+  subagent clumps in the run files, and prints which won; an unreadable `ps`
+  refuses. Pass `--processes` only for a count you took yourself
+  (`ps aux | grep -c '[c]laude'` over-counts more than 2×). Keep the
   sum of per-process `ulimit -v` caps under about 24 GB. A brief that asks an
   agent to run solves, builds or test gates states the worker count and a
   wall-clock ceiling. Why: three reviewers each defaulting to 8 workers is
