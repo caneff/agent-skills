@@ -41,8 +41,8 @@ def _run_counted(cmd, timeout=10):
 
 def count_agent_processes(ps=None):
     """The agent processes on the box, counted by command name: one per
-    `claude` or `agy` session (subagents run inside it). Counting by name and not by
-    argument (`pgrep -f claude`) keeps plugin scripts and hook shims, whose
+    `claude` or `agy` session (subagents run inside it). Counting by name
+    and not by argument (`pgrep -f claude`) keeps plugin scripts and hook shims, whose
     arguments merely mention a claude path, out of the count.
 
     A count that could not be taken raises: a failed or empty `ps` is not

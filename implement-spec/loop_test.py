@@ -482,3 +482,14 @@ def test_run_turns_a_handlers_loop_error_into_a_refusal_1769(monkeypatch, capsys
     monkeypatch.setattr(loop, "cmd_seat", refuse)
     assert loop.run(["loop.py", "seat"]) == 1
     assert "loop.py: nope" in capsys.readouterr().err
+
+
+def test_box_ok_says_which_counter_won(capsys, monkeypatch):
+    monkeypatch.setattr(
+        loop.agents,
+        "agent_count",
+        lambda args: (7, "live claude/agy processes (7) over run files (2)", None, None),
+    )
+    args = argparse.Namespace(processes=None, committed_gb=0, live=0)
+    assert loop.cmd_box(args) == 0
+    assert "live claude/agy processes (7)" in capsys.readouterr().out

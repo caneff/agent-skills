@@ -380,3 +380,8 @@ def test_agent_count_refuses_on_a_run_file_it_cannot_read(tmp):
     Path(tmp, "broken.json").write_text('{"run_id": "broken"}')
     with pytest.raises(agents.AgentError):
         agents.agent_count(NoOverride, runs_root=tmp, ps=ps_of("claude"))
+
+
+def test_a_listing_with_agy_but_no_claude_still_refuses():
+    with pytest.raises(agents.AgentError, match="none named claude"):
+        agents.count_agent_processes(ps_of("agy", "bash", "node"))
