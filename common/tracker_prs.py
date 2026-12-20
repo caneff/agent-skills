@@ -2,6 +2,8 @@
 caller still asks one tracker. It reads and writes through the `_run`, `_json` and `_view` that
 `GhTracker` defines, and `repo`."""
 
+from collections.abc import Callable
+
 from tracker_core import TrackerError
 
 MERGED_LIMIT = 200  # `gh pr list --limit` for the merged PRs of one branch
@@ -9,6 +11,11 @@ MERGED_LIMIT = 200  # `gh pr list --limit` for the merged PRs of one branch
 
 class PullRequests:
     """`GhTracker`'s PR and run calls."""
+
+    repo: str | None
+    _run: Callable[..., str]
+    _json: Callable[[list], object]
+    _view: Callable[..., dict]
 
     def _merged(self, base, fields):
         """`gh pr list`'s answer for the PRs merged into `base`, which is a list, and not as long
