@@ -92,3 +92,19 @@ def test_re_review_start_step_is_routed_and_triggered():
     lines = split(ROUTER)[1].splitlines()
     router_line = next(x for x in lines if x.startswith("- `/re-review`"))
     assert "start" in router_line
+
+
+def test_re_review_status_and_rounds_are_routed_and_stated():
+    """The skill states the handover round line, the stale-round stop and the
+    status command, and the router line names `status`."""
+    frontmatter, body = split(ROOT / "re-review" / "SKILL.md")
+    assert "re-review status" in frontmatter["description"]
+    assert "Round 3 \u00b7 paste into agy" in body
+    assert "(round <k>)" in body
+    assert "paste is stale, naming" in body
+    status = body.split("## Status")[1].split("\n## ")[0]
+    assert "reviews nothing" in status
+    assert "## Ruled" in status
+    lines = split(ROUTER)[1].splitlines()
+    router_line = next(x for x in lines if x.startswith("- `/re-review`"))
+    assert "status" in router_line
