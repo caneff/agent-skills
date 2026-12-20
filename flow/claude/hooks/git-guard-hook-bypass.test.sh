@@ -104,6 +104,8 @@ cls="$tmp/class"
   git init -q -b main sub
   echo s > sub/s; git -C sub add s; git -C sub commit -qm s
   git init -q --bare -b main bare.git
+  # The remote's hooks are its own: an override on the client never reaches them.
+  git -C bare.git config core.hooksPath "$cls/none"
   git init -q -b main r
   cd r
   echo a > f; git add f; git commit -qm one
@@ -141,9 +143,9 @@ cls="$tmp/class"
   probe '' push -q origin topic:t2
   probe '' send-pack ../bare.git topic:t3
   # A push as its client would send it: one new ref at a commit already there.
-  probe 'l="0000000000000000000000000000000000000000 $(git rev-parse HEAD) refs/heads/rp"
+  probe 'git clone -q --bare . ../recv.git && l="0000000000000000000000000000000000000000 $(git rev-parse HEAD) refs/heads/rp"
     { printf "%04x%s\0 report-status" $((${#l} + 19)) "$l"; printf 0000; git pack-objects -q --stdout < /dev/null; } > "$cls/in"' \
-    receive-pack ../bare.git
+    receive-pack ../recv.git
   probe '' merge -q topic -m m
   probe '' pull -q --no-rebase --no-edit origin main
   probe '' rebase -q topic

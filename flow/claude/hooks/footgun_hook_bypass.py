@@ -48,7 +48,7 @@ HOOK_VERBS = dict.fromkeys(
     NO_VERIFY_VERBS
     | {"cherry-pick", "revert", "checkout", "switch", "restore", "bisect"}
     | {"clone", "submodule", "gc", "send-email", "p4"}
-    | {"send-pack", "receive-pack", "stash", "subtree"},
+    | {"receive-pack", "stash", "subtree"},
     (),
 ) | {"worktree": ("add",), "maintenance": ("run",), "hook": ("run",)}
 HOOKS_KEY = "core.hookspath"  # git config keys are case-insensitive
