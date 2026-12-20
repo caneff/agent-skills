@@ -52,6 +52,7 @@ Non-trivial work runs these in order (the rule is
 - `/loop-me`: grill out specs for recurring workflows.
 - `/to-questionnaire`: ask someone else what only they know.
 - `/fresh-eyes`: a second view from another model family.
+- `/re-review`: answer the other model family's latest research note.
 - `/visual-plan`: a plan as a visual document.
 
 ### Design and build
