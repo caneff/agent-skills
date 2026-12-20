@@ -32,8 +32,9 @@ twitch-rules-scroller (#1392).
 3. **Needs no go only where the repo says so.** Where the repo's
    `AGENTS.md` says a virtual-monitor run needs no go (twitch-rules-scroller,
    ruled 2026-11-09, spec #1131), it needs none. The report then ends with an
-   ask for Chris's go only when an owed check needs `--main-monitor`; run that
-   check on his go, never on a guess. A repo that declares a live layer but
+   ask for Chris's go only when an owed check needs `--main-monitor`, or
+   `--cursor-bench`, which implies it; run that check on his go, never on a
+   guess. A repo that declares a live layer but
    carries no such ruling gets no run on a guess either: the report ends with
    an ask for Chris's go, and the layer runs on it.
 4. **Red** gets a fix or revert ticket, and the report says so before it

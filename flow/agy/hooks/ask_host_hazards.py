@@ -2,7 +2,7 @@
 """PreToolUse(run_command) hook: force_ask on host desktop/OBS hazards.
 
 Mirrors the `permissions.ask` host guards in `flow/claude/settings.json`:
-- `e2e.sh` with `--main-monitor`
+- `e2e.sh` with `--main-monitor` or `--cursor-bench` (which implies it)
 - `taskkill` or `Stop-Process` targeting `obs64` / `obs` / `stream-rig`
 
 Input it cannot inspect is denied, never asked about: `hooks/guard.sh` does the
@@ -18,10 +18,12 @@ import sys
 HAZARDS: tuple[tuple[re.Pattern[str], str], ...] = (
     (
         re.compile(
-            r"\be2e\.sh\b.*--main-monitor\b|--main-monitor\b.*\be2e\.sh\b",
+            r"\be2e\.sh\b.*--(main-monitor|cursor-bench)\b"
+            r"|--(main-monitor|cursor-bench)\b.*\be2e\.sh\b",
             re.IGNORECASE | re.DOTALL,
         ),
-        "Host desktop hazard: e2e.sh --main-monitor takes over Chris's main monitor.",
+        "Host desktop hazard: e2e.sh --main-monitor or --cursor-bench takes over "
+        "Chris's main monitor.",
     ),
     (
         re.compile(
