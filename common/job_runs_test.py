@@ -1,7 +1,5 @@
 """`common/job_runs.live_agy_shell`: the one scan behind `drain` and `implement/agy_wait.py`."""
 
-import os
-
 import job_runs
 
 
@@ -12,7 +10,7 @@ def _proc(proc_dir, pid, ppid, sid, comm, cwd, start=1):
     (d / "cmdline").write_bytes(comm.encode() + b"\0")
     fields = ["S", str(ppid), str(pid), str(sid)] + ["0"] * 15 + [str(start)]
     (d / "stat").write_text(f"{pid} ({comm}) " + " ".join(fields) + "\n")
-    os.symlink(cwd, d / "cwd")
+    (d / "cwd").symlink_to(cwd)
 
 
 def test_an_age_limit_ignores_an_old_shell_and_no_limit_keeps_it(tmp_path):
