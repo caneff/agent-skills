@@ -151,10 +151,8 @@ together, so the setup is noise beside any covering suite.
 Each witness gets the setup a fresh worktree lacks (#1219), which
 `witness-setup.sh`'s header states: no Python bytecode, no `__pycache__`, and a link to the
 `node_modules` Node would find from the reviewed tree: the nearest one walking up
-from its top level, else the primary checkout's (#1969), and in each subfolder
-at or above a `package.json`, that folder's own or the primary checkout's (#3045).
-A `package.json` that declares dependencies and has no `node_modules` on its path
-makes a mutation that cannot load a module `unknown`. The
+from its top level, else the primary checkout's (#1969). Subfolders get theirs
+too, and when a missing module reads `unknown` is the header's to state (#3045). The
 covering command runs under `pipefail`, so a pipe through `tail` or `grep` still
 reports the test's own exit status. A tree whose HEAD has a `uv.lock` gets `uv sync
 --frozen` run in each witness, so every witness has its own `.venv`; one

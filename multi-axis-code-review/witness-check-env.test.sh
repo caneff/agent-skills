@@ -56,6 +56,9 @@ check "an unrelated failure in the same tree was not red" grep -q '^nx2: red' <<
 t="$(make_repo plainrepo "$py_setup")"
 out="$(run "$t" --id nl1 "${pymut[@]}" --no-ledger --test 'if [ -L node_modules ]; then echo UNEXPECTED-LINK; exit 1; fi; exit 0')" || true
 check "a reviewed tree without node_modules still got a link in its witness" grep -q '^nl1: HOLLOW' <<<"$out"
+# A Rust suite in the witness builds into the witness's own target dir (#1696).
+out="$(run "$t" --id cg1 "${pymut[@]}" --no-ledger --test 'echo "CARGO-TARGET: ${CARGO_TARGET_DIR:-unset}"; exit 1')" || true
+check "the witness did not get its own CARGO_TARGET_DIR" grep -Eq 'CARGO-TARGET: .*/worktrees/cg1/target' <<<"$out"
 # #3045: a node_modules in a subfolder is linked at the same path, from the reviewed tree or
 # else the primary checkout; so is one in a folder between the top and the package.
 sub_setup="$py_setup"'
@@ -73,22 +76,43 @@ check "removing the witness deleted a subfolder node_modules' contents" \
   [ -e "$t/own/node_modules/OWN" -a -e "$scratch/subrepo/primary/node_modules/PRIMARY" ]
 # A subfolder package with dependencies and no node_modules anywhere: a load failure is unknown.
 t="$(make_repo subnonodes "$sub_setup")"
-out="$(run "$t" --id sx1 "${pymut[@]}" --no-ledger --test 'echo "Error [ERR_MODULE_NOT_FOUND]: Cannot find package x"; exit 1')" || true
-check "a subfolder package's missing module was not unknown" grep -q '^sx1: unknown' <<<"$out"
+out="$(run "$t" --id sx1 "${pymut[@]}" --no-ledger --test 'echo "Cannot find package x imported from $PWD/own/card.mjs"; exit 1')" || true
+check "a subfolder package's missing module, named in the output, was not unknown" grep -q '^sx1: unknown' <<<"$out"
+out="$(run "$t" --id sx2 "${pymut[@]}" --no-ledger --test 'cd own && echo "Cannot find package x"; exit 1')" || true
+check "a subfolder package's missing module, named by the command, was not unknown" grep -q '^sx2: unknown' <<<"$out"
+out="$(run "$t" --id sx3 "${pymut[@]}" --no-ledger --test 'echo "Cannot find module ./gone"; exit 1')" || true
+check "an unmet package the failure does not touch made a red unknown" grep -q '^sx3: red' <<<"$out"
+# A package.json the witness will not hold is not read; a deleted one still in HEAD is.
+rm "$t/own/package.json"; mkdir -p "$t/stray" && printf '{"dependencies": {}}\n' >"$t/stray/package.json"
+out="$(run "$t" --id sx4 "${pymut[@]}" --no-ledger --test 'echo "Cannot find module $PWD/own/a $PWD/stray/b"; exit 1')" || true
+check "HEAD's package.json was not read once deleted from the working tree" grep -q '^sx4: unknown' <<<"$out"
+check "an untracked package.json was read without --with-working-tree" bash -c '! grep -q "stray/package.json" <<<"$1"' _ "$out"
+# A listing that fails is not read as "no packages".
+mkdir -p "$scratch/bin-git"
+cat >"$scratch/bin-git/git" <<STUB
+#!/usr/bin/env bash
+case " \$* " in *" ls-tree "*) exit 128 ;; esac
+exec '$real_git' "\$@"
+STUB
+chmod +x "$scratch/bin-git/git"
+rc=0; out="$(shim="$scratch/bin-git" run "$t" --id sl1 "${pymut[@]}" --no-ledger --test 'exit 0')" || rc=$?
+check "a failed package listing did not stop the run" \
+  bash -c '[ "$1" -eq 1 ] && grep -q "could not list the package.json" <<<"$2"' _ "$rc" "$out"
 # --with-working-tree: an unignored subfolder node_modules is linked, not copied through its own
 # link; a package folder only the working tree has gets its link too.
 t="$(make_repo subwt "$py_setup"'
 mkdir own && printf "{}\n" >own/package.json')"
-mkdir -p "$t/own/node_modules" "$t/new/node_modules"
-: >"$t/own/node_modules/OWN"; : >"$t/new/node_modules/NEW"; printf '{}\n' >"$t/new/package.json"; printf '# edit\n' >>"$t/test_mod.py"
+mkdir -p "$t/own/node_modules/dep" "$t/new/node_modules" "$t/node_modules"
+: >"$t/own/node_modules/OWN"; : >"$t/new/node_modules/NEW"; : >"$t/node_modules/ROOT"
+# A package inside a node_modules is not one of the tree's: linking for it would write through
+# the link into the reviewed tree.
+printf '{}\n' >"$t/own/node_modules/dep/package.json"; mkdir -p "$scratch/subwt/own/node_modules/dep/node_modules"; printf '{}\n' >"$t/new/package.json"; printf '# edit\n' >>"$t/test_mod.py"
 out="$(run "$t" --with-working-tree --id sw1 "${pymut[@]}" --no-ledger \
-  --test 'for d in own new; do [ -L $d/node_modules ] && ls $d/node_modules; done; exit 1')" || true
+  --test 'for d in . own new; do [ -L $d/node_modules ] && ls $d/node_modules; done; exit 1')" || true
 check "--with-working-tree did not link the subfolder node_modules" \
-  bash -c 'grep -q "sw1| OWN$" <<<"$1" && grep -q "sw1| NEW$" <<<"$1"' _ "$out"
+  bash -c 'grep -q "sw1| OWN$" <<<"$1" && grep -q "sw1| NEW$" <<<"$1" && grep -q "sw1| ROOT$" <<<"$1"' _ "$out"
+check "a link was written into the reviewed tree's node_modules" [ ! -L "$t/own/node_modules/dep/node_modules" ]
 
-# A Rust suite in the witness builds into the witness's own target dir (#1696).
-out="$(run "$t" --id cg1 "${pymut[@]}" --no-ledger --test 'echo "CARGO-TARGET: ${CARGO_TARGET_DIR:-unset}"; exit 1')" || true
-check "the witness did not get its own CARGO_TARGET_DIR" grep -Eq 'CARGO-TARGET: .*/worktrees/cg1/target' <<<"$out"
 
 # A Python repo with a `uv.lock` gets its own `uv sync` in each witness (#1528), never a link to
 # the reviewed tree's `.venv`. A stub `uv` records where it ran and leaves a `.venv` with that record.

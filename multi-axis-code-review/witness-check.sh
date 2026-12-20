@@ -333,7 +333,7 @@ fi
 seconds=$(( $(date +%s) - started ))
 
 . "$here/witness-report.sh" || exit 1
-{ outcome=$(witness_outcome "$id" "$out" "$reached" "$status" "$timed_out" "$limit" "$nm_missing" "$cap_end" "$memory" 3>&4); } 4>&1 || exit 1
+{ outcome=$(witness_outcome "$id" "$out" "$reached" "$status" "$timed_out" "$limit" "$(nm_missing_for "$out" "$test_cmd")" "$cap_end" "$memory" 3>&4); } 4>&1 || exit 1
 # One ledger row (#1270), before cleanup removes its files.
 append_ok=1
 if [ "$no_ledger" -eq 0 ]; then
