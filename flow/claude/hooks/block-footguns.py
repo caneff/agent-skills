@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Footgun guard (PreToolUse, Bash): refuse six command shapes that destroy,
+"""Footgun guard (PreToolUse, Bash): refuse seven command shapes that destroy,
 hang, get denied or skip permissions, and say what to run instead. Exit 2
 with the reason on stderr blocks; every other path of the guard exits 0.
 
@@ -64,6 +64,13 @@ wrap-background-jobs.sh (`starts_job_run`), and `--git-hook-bypass` exits 3 or
    guard 3. `tests/permission_flag_test.py` is its broader counterpart for
    tracked code.
 
+7. `gh run watch` or `gh pr checks --watch` with no `-i`/`--interval`, or one
+   below 30 (#3050). gh polls the shared REST budget every 3 s (10 s for
+   `pr checks`), and two long watches used all 5,000 requests an hour and
+   refused every agent. Read through the tokenizer, so a watch inside
+   `job-run ... -- bash -c '...'` counts. A non-numeric interval is refused:
+   it cannot be shown to be 30 or more. `--help` is not a watch.
+
 A failure of the guard itself is said out loud (a systemMessage, exit 0): a
 guard that crashed quietly would read as a command with nothing wrong in it.
 It does not block on its own fault, since none of these shapes is a loss that
@@ -83,6 +90,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 # A module that fails to import is held for `main` to report, not left to exit
 # 1 with a traceback, which Claude Code reads as a hook that does not block.
 try:
+    from footgun_ghwatch import fast_watch
     from footgun_hook_bypass import hook_bypass
     from footgun_open import reads_after_truncate
     from footgun_pkill import full_match_kill
@@ -208,6 +216,15 @@ def main():
                 "so the kill takes it out. List first, in its own Bash call: `ps -eo "
                 "pid,args --no-headers | grep '[p]attern'`. Then `kill <pid>` "
                 "in another.",
+                file=sys.stderr,
+            )
+            return 2
+        watch = fast_watch(command)
+        if watch:
+            print(
+                f"BLOCKED: '{command[:200]}' runs `{watch[0]}` and it {watch[1]}: "
+                "it polls the shared 5,000-an-hour GitHub REST "
+                "budget and starves every agent. Add `-i 60`.",
                 file=sys.stderr,
             )
             return 2
