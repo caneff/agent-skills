@@ -47,6 +47,7 @@ systemctl --user start "${orphans[@]}" "$mine"
 systemd-run --user --scope --quiet --slice="$busy" -- sleep 30 &
 bpid=$!
 for _ in $(seq 1 100); do slice_is active "$busy" && break; sleep 0.05; done
+slice_is active "$busy" || no "the busy slice never became active, so the sweep has nothing to leave alone"
 "$job_run" --name sweeper -- true >/dev/null 2>&1
 slice_is inactive "${orphans[0]}" && slice_is inactive "${orphans[1]}" \
   && ok "dead wrappers' empty slices are stopped though no run here recorded them" \

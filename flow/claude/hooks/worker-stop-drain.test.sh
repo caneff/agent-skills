@@ -130,6 +130,7 @@ mkdir -p "$jobs/sweep"
 (cd "$ws" && exec -a job-run-sweep sleep 60) & job_pid=$!
 echo "$job_pid" > "$jobs/sweep/pid"
 for _ in $(seq 100); do grep -q job-run "/proc/$job_pid/cmdline" 2>/dev/null && break; sleep 0.05; done
+grep -q job-run "/proc/$job_pid/cmdline" 2>/dev/null || { echo "FAIL: the job-run-sweep process never took its name"; fails=1; }
 drain_reset; drain_case "$t"
 expect_pass "a drain worker whose job-run job is alive in its workspace stops"
 drain_reset; drain_case "$t" false "$ws/.scratch"
