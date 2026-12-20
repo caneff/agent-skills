@@ -35,7 +35,7 @@
 # and the covering output, from which the row names a red's failing test (#2114). `--worker
 # --tokens` records the worker's token cost for its mutation pass; without it that reads unknown.
 #
-# The setup a fresh witness gets first (`node_modules`, `uv sync`, uncommitted edits) is
+# A fresh witness's setup (`node_modules`, `uv sync`, uncommitted edits) is
 # witness-setup.sh's, with its reasons.
 #
 # The outcome is the covering command's own exit status, `pipefail` set: a command piped
@@ -63,8 +63,7 @@
 # Each run with `--repo` first prunes the repo's cache-home `witness.*`
 # directories older than 7 days (#1547); the code below says how.
 #
-# Every call makes its own worktree and setup; witness.md *What a call costs* says why and what
-# that costs.
+# witness.md *What a call costs* says why every call makes its own worktree and setup.
 #
 # Exit: 0 the mutation was run and reported (red, HOLLOW or unknown — read the
 # output); 1 setup failed before it ran, or the mutation could not be taken back out for the
