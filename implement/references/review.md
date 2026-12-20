@@ -67,9 +67,6 @@ round follows steps 2–3 below keyed on the spec number:
      can read. A finding whose failure cannot occur here is disputed under the
      reachability bar below, whatever its rating.
 
-   A valid finding's `Class check:` line is filed too
-   (`flow/claude/WORKFLOW.md` § Before filing a ticket).
-
    Fanning the fixes out: render with `fanout-brief.py`
    (`implement/SKILL.md` § Build),
    `--finding` per id (#1620), never a hand-typed task.
