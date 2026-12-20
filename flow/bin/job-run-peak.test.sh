@@ -36,13 +36,40 @@ kill "$(cat "$tmp/leftover.pid")" 2>/dev/null; sleep 0.5
 slice_is inactive "$s" \
   && ok "a later launch stops an emptied slice" || no "a later launch stops an emptied slice" "slice=$s"
 
-# The sweep reaches only slices recorded under this HOME.
-foreign="app-jobrun999999999_$$.slice"
-systemctl --user start "$foreign"
+# A slice whose wrapper is gone is stopped whether or not a run directory here
+# recorded it (#3028): a temp HOME's records are deleted with it, so a sweep
+# that asked for one left its slices active for good. 999999998 and 999999999
+# are above any pid. Two of them, so the sweep's batched query is read per unit.
+orphans=("app-jobrun999999998_$$.slice" "app-jobrun999999999_$$.slice")
+mine="app-jobrun$$_$$.slice"
+busy="app-jobrun999999997_$$.slice"
+systemctl --user start "${orphans[@]}" "$mine"
+systemd-run --user --scope --quiet --slice="$busy" -- sleep 30 &
+bpid=$!
+for _ in $(seq 1 100); do slice_is active "$busy" && break; sleep 0.05; done
 "$job_run" --name sweeper -- true >/dev/null 2>&1
-slice_is active "$foreign" \
-  && ok "a slice this HOME never recorded is left alone" || no "a slice this HOME never recorded is left alone"
-systemctl --user stop "$foreign"
+slice_is inactive "${orphans[0]}" && slice_is inactive "${orphans[1]}" \
+  && ok "dead wrappers' empty slices are stopped though no run here recorded them" \
+  || no "dead wrappers' empty slices are stopped though no run here recorded them"
+slice_is active "$mine" \
+  && ok "a live pid's slice is left alone" || no "a live pid's slice is left alone"
+slice_is active "$busy" && kill -0 "$bpid" 2>/dev/null \
+  && ok "a slice still holding a process is left alone" || no "a slice still holding a process is left alone"
+kill "$bpid" 2>/dev/null; wait "$bpid" 2>/dev/null
+systemctl --user stop "${orphans[@]}" "$mine" "$busy" 2>/dev/null
+
+# Only a slice read as empty is stopped: an events file that cannot be read is
+# not a slice with nothing in it.
+blind="app-jobrun999999996_$$.slice"
+mkdir -p "$tmp/blind"
+printf '#!/bin/sh\ncase "$*" in *"-p ControlGroup"*%s*) echo /no-such-group; exit 0 ;; esac\nexec %s "$@"\n' \
+  "$blind" "$(type -P systemctl)" > "$tmp/blind/systemctl"
+chmod +x "$tmp/blind/systemctl"
+systemctl --user start "$blind"
+PATH="$tmp/blind:$PATH" "$job_run" --name sweeper -- true >/dev/null 2>&1
+slice_is active "$blind" \
+  && ok "a slice whose events cannot be read is left alone" || no "a slice whose events cannot be read is left alone"
+systemctl --user stop "$blind"
 
 # A wrapper that is still alive has not read its peak yet: held here between
 # the job's end and the read, another launch leaves its slice.

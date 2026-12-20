@@ -16,37 +16,48 @@ job_peak() { # job_peak <slice>
 }
 
 # Stopping a slice kills what is in it, so one still holding a process (a child
-# that outlived its job) is left for a later launch's sweep.
+# that outlived its job) is left for a later launch's sweep. Only a slice with
+# no control group, or one that reads as empty, is stopped: an events file that
+# cannot be read says nothing about what is in it.
 end_slice() { # end_slice <slice>
   local cg
   cg=$(systemctl --user show -p ControlGroup --value "$1" 2>/dev/null) || return 0
-  [ -n "$cg" ] && grep -qsx 'populated 1' "/sys/fs/cgroup$cg/cgroup.events" && return 0
+  [ -n "$cg" ] && ! grep -qsx 'populated 0' "/sys/fs/cgroup$cg/cgroup.events" && return 0
   systemctl --user stop "$1" 2>/dev/null
 }
 
-# Slices whose wrapper is gone (killed, or ended with a child still running).
-# Only ones a run directory here recorded: another HOME's are not ours to stop.
+# Slices whose wrapper is gone (killed, or ended with a child still running),
+# whichever HOME recorded them: a temp HOME's records are deleted with it, and
+# its slices stayed active for good (#3028).
 sweep_slices() {
   local s p
   while read -r s _; do
     p=${s#app-jobrun}; p=${p%%_*}
-    [[ $p =~ ^[0-9]+$ ]] && ! kill -0 "$p" 2>/dev/null \
-      && grep -qsxF -- "$s" "$jobs_dir"/*/slice && end_slice "$s"
+    [[ $p =~ ^[0-9]+$ ]] && ! kill -0 "$p" 2>/dev/null && end_slice "$s"
   done < <(systemctl --user list-units --plain --no-legend 'app-jobrun*.slice' 2>/dev/null)
 }
 
 # Retention, on every start, so nobody has to remember it: a run directory
 # nothing has touched for 14 days goes — measured on the newest file inside the
 # run, because appending to progress never updates the directory's own mtime
-# and
-# keying on that would prune the killed records first. That kills the stale-read
-# directly: an agent reading a progress file a job left under this name weeks ago.
+# and keying on that would prune the killed records first. That kills the
+# stale-read directly: an agent reading a progress file a job left under this
+# name weeks ago.
 # A live run is never pruned however old, and a prune that cannot finish must
 # not stop the job it was launched alongside.
+# One find reads the whole cache: one per directory took 32 s over 1,676 of them
+# (#3028). It only clears a directory as fresh; a stale one is asked about again
+# on its own, so a find that fails part-way removes nothing by that.
 prune() {
-  local d
+  local d n f
+  local -A fresh=()
+  while IFS= read -r f; do
+    fresh[${f%%/*}]=1
+  done < <(find "$jobs_dir" -mindepth 1 -maxdepth 2 -newermt '14 days ago' -printf '%P\n' 2>/dev/null)
   for d in "$jobs_dir"/*/; do
     [ -d "$d" ] || continue
+    n=${d%/}; n=${n##*/}
+    [ -n "${fresh[$n]:-}" ] && continue
     alive "$d" && continue
     [ -z "$(find "$d" -maxdepth 1 -newermt '14 days ago' -print -quit 2>/dev/null)" ] \
       && rm -rf "$d"
