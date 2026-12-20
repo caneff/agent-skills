@@ -5,7 +5,7 @@ the path there. A repo that does not ignore it stages the worktree as an
 embedded repo on `git add -A`.
 
 A text names that workspace when a paragraph or list item holds a
-`<placeholder>/.claude/worktrees` path, or both `git worktree add` and
+`<placeholder>`, `$variable` or `~/` path to `.claude/worktrees`, or both `git worktree add` and
 `.claude/worktrees/`. The same paragraph or item must then say what to do where
 the repo does not ignore it: add the line to `.git/info/exclude`."""
 
@@ -16,7 +16,8 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-NAMES_PLACEHOLDER = re.compile(r"<[^<>\n]+>/\.claude/worktrees")
+# `<repo>/`, `$repo/` or a path under `~/`.
+NAMES_PLACEHOLDER = re.compile(r"(<[^<>\n]+>|\$\{?\w+\}?|~/[^\s`]*)/\.claude/worktrees")
 SAYS_IGNORE = re.compile(
     r"does not ignore `\.claude/worktrees/`, first add that line to its "
     r"`\.git/info/exclude`"
@@ -59,7 +60,7 @@ def findings(text):
 
 
 def skill_texts():
-    """{path: text} of the tracked Markdown, research notes and ADRs left out."""
+    """{path: text} of the tracked Markdown, `docs/` and the EXEMPT files left out."""
     listed = subprocess.run(
         ["git", "-C", str(ROOT), "ls-files", "-z", "--", "*.md"],
         check=True,
@@ -101,6 +102,8 @@ IGNORE = (
     "text,lines",
     [
         ("Work in `<repo>/.claude/worktrees/x`.\n", [1]),
+        ("Work in `$repo/.claude/worktrees/x`.\n", [1]),
+        ("Work in `~/src/x/.claude/worktrees/y`.\n", [1]),
         ("Run `git worktree add` under `.claude/worktrees/x` there.\n", [1]),
         (f"Work in `<repo>/.claude/worktrees/x`.\n\n{IGNORE}\n", [1]),
         (f"1. Work in `<repo>/.claude/worktrees/x`.\n2. {IGNORE}\n", [1]),
@@ -109,6 +112,8 @@ IGNORE = (
     ],
     ids=[
         "placeholder path",
+        "variable path",
+        "home path",
         "git worktree add",
         "ignore in another paragraph",
         "ignore in another list item",
