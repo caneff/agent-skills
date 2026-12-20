@@ -30,7 +30,7 @@ load() { # load <part> <function>...
 }
 load status alive verdict
 load checks cmd_index locate_script refuse_script refuse_poll_loop harden
-load admit prune scope_for size_bytes capped_scope_works mem_available_kb can_cap refuse_uncapped require_cap unclaimed slice_name job_peak end_slice sweep_slices admit_measure admit_fits admit_refusal reset_record now wait_write wait_line wait_exit wait_pause wait_lock await_admit
+load admit prune scope_for size_bytes capped_scope_works mem_available_kb can_cap refuse_uncapped require_cap unclaimed slice_name job_peak end_slice slice_populated sweep_slices admit_measure admit_fits admit_refusal reset_record now wait_write wait_line wait_exit wait_pause wait_lock await_admit
 load serve ts published_state listeners withdraw unpublished publish publish_when_listening
 
 name="" status="" wait_for="" group="" group_given=0 agent="" timeout="${JOB_RUN_TIMEOUT:-$DEFAULT_TIMEOUT}" pass_stdin=0 check_only=0 port="" timeout_given=0 can_cap_only=0 mem_only=0 stop_name="" await="" waited=0 argc=$# memory="${JOB_RUN_MEMORY-$DEFAULT_MEMORY}"
@@ -229,7 +229,6 @@ mkdir -p "$dir" || die "cannot create $dir"
 # `--wait` racing this start sees `starting`, never the old run's verdict.
 # Everything a reader pairs with the pid lands before it, so a new pid never
 # sits beside the previous run's output or owner.
-sweep_slices >/dev/null 2>&1 || true
 reset_record
 if [ -n "$unit" ]; then
   printf '%s\n' "$cap" > "$dir/memory"
@@ -240,8 +239,9 @@ fi
 printf '%s\n' "$$" > "$dir/pid"
 printf '%s\n' "$*" > "$dir/cmd"
 exec 9>&-
-# Pruned only now that this run is recorded alive, so the directory a waiter is
-# looking at is complete before the sweep's time is spent.
+# Swept and pruned once this run is recorded alive and the lock is let go, so
+# neither a waiter nor another launch is held for their time.
+sweep_slices >/dev/null 2>&1 || true
 prune >/dev/null 2>&1 || true
 export JOB_PROGRESS="$dir/progress"
 export JOB_PIPESTATUS="$dir/pipestatus"

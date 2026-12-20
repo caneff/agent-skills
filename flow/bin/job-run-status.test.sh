@@ -164,6 +164,20 @@ touch -d "60 days ago" "$jobs_dir/old-but-live"
   || no "a live run is never pruned regardless of age"
 kill -TERM "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
 
+# Retention asks find once for the whole cache, not once per run directory
+# (#3028): 1,676 of them took 32 s of every launch. Only a directory that read
+# stale is asked about again.
+for i in 1 2 3 4 5; do age "fresh-$i" 1; done
+age ancient-2 15
+mkdir -p "$tmp/findlog"
+printf '#!/bin/sh\necho call >> "%s"\nexec %s "$@"\n' "$tmp/findlog/calls" "$(type -P find)" > "$tmp/findlog/find"
+chmod +x "$tmp/findlog/find"
+PATH="$tmp/findlog:$PATH" "$job_run" --name trigger-prune-4 -- true >/dev/null 2>&1
+calls=$(wc -l < "$tmp/findlog/calls")
+[ "$calls" = 2 ] && [ ! -d "$jobs_dir/ancient-2" ] && [ -d "$jobs_dir/fresh-5" ] \
+  && ok "prune runs one find for the cache and one for each stale run" \
+  || no "prune runs one find for the cache and one for each stale run" "calls=$calls"
+
 # A prune that cannot remove a directory must not stop the job it was launched
 # alongside, and must not leak its own noise into the caller's output — the job's
 # stdout is what the caller reads. A read-only run directory makes rm -rf fail.
