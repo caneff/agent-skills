@@ -73,6 +73,7 @@ def test_no_agy_status_check_admits_an_absent_status():
         for raw in tracked(ROOT, "common/agy_*.py")
         if not (p := raw.decode()).endswith("_test.py")
     ]
+    assert paths, "git tracks no common/agy_*.py program, so nothing was checked"
     bad = [f"{p}:{line}" for p in paths for line in findings((ROOT / p).read_bytes())]
     assert bad == [], "an absent status is not SUCCESS"
 

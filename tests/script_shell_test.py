@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pinned_gate
 import pytest
-from shell_tree import nodes, parse, words
+from shell_tree import nodes, parse, parse_source, words
 from tracked_scan import tracked
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -52,7 +52,8 @@ def findings(tree, text):
         scrubbed = re.search(r"-u ?BASH_ENV\b|\bBASH_ENV=", command) or re.search(
             r"^\s*(unset\b.*\bBASH_ENV\b|export\b.*\bBASH_ENV=)", earlier, re.M
         )
-        if value is None or (re.search(r"bash|BASH\b", value) and not scrubbed):
+        # An expanded value may be bash, so it needs the scrub as bash does.
+        if value is None or (re.search(r"bash|BASH\b|\$", value) and not scrubbed):
             found.append(call["Pos"]["Line"])
     return found
 
@@ -70,11 +71,7 @@ def test_every_script_command_pins_its_shell():
 
 
 def check(tmp_path, source):
-    path = tmp_path / "a.test.sh"
-    path.write_text(source)
-    return findings(
-        *parse(PREFIX, pinned_gate.pinned(PREFIX, "shfmt", str(ROOT)), path)
-    )
+    return findings(*parse_source(PREFIX, ROOT, tmp_path, source))
 
 
 @pytest.mark.parametrize(
@@ -86,6 +83,8 @@ def check(tmp_path, source):
         'SHELL=/bin/bash script -qec "$c" /dev/null\n',
         'script -qec "$c" /dev/null\nexport SHELL=/bin/sh\n',
         'BASH_SHELL=/bin/sh script -qec "$c" /dev/null\n',
+        'SHELL="$(command -v bash)" script -qec "$c" /dev/null\n',
+        'SHELL=$sh script -qec "$c" /dev/null\n',
     ],
 )
 def test_an_unpinned_shell_is_reported(tmp_path, source):

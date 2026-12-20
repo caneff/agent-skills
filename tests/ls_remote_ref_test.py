@@ -72,6 +72,20 @@ def command_words(rest):
     return [w for w in found if w]
 
 
+def chained(rest):
+    """The arguments of the `.arg(...)` and `.args([...])` calls `rest` continues."""
+    args = []
+    while call := re.match(r"\s*\.args?\(\s*\[?", rest):
+        items = elements(rest[call.end() :])
+        args += items
+        inside = 1 + call.group().count("[")
+        rest = rest[call.end() :]
+        while inside and rest:
+            inside += (rest[0] in "([{") - (rest[0] in ")]}")
+            rest = rest[1:]
+    return args
+
+
 def is_full(pattern, before):
     """Whether `pattern` is a full ref, as written or as `before` assigned it."""
     value = re.sub(r"""^&?\s*(format!\(\s*|[rf](?=["']))?["']?""", "", pattern)
@@ -90,15 +104,23 @@ def bare_lookups(path, source):
     for match in re.finditer("ls-remote", text):
         start, end = match.span()
         listed = re.match(r"""["']\s*,""", text[end:])
+        built = re.match(r"""["']\s*\)""", text[end:])
         if listed and text[start - 1] in "\"'":
             args = elements(text[end + listed.end() :])
+        elif built and re.search(r"""\.arg\(\s*["']$""", text[:start]):
+            args = chained(text[end + built.end() :])
         else:
             line_start = text.rfind("\n", 0, start) + 1
-            if not re.search(r"\bgit\b", text[line_start:start]):
+            if not re.search(r"\bgit\b", text[line_start:start], re.I):
                 continue
             args = command_words(text[end:].split("\n", 1)[0])
         positional = [a for a in args if not a.strip("\"'").startswith("-")]
-        if any(not is_full(p, text[:start]) for p in positional[1:]):
+        before = text[:start]
+        if path.endswith((".rs", ".py")):
+            # A name is assigned in the function that uses it, or is its parameter.
+            scopes = [m.start() for m in re.finditer(r"\b(fn|def) ", before)]
+            before = before[scopes[-1] if scopes else 0 :]
+        if any(not is_full(p, before) for p in positional[1:]):
             found.append(text.count("\n", 0, start) + 1)
     return found
 
@@ -140,6 +162,13 @@ def test_no_lookup_is_given_a_bare_branch_name():
         ("a.py", 'run(["git", "ls-remote", "origin",\n     branch])\n'),
         ("a.py", 'full = "fix"\nrun(["git", "ls-remote", "origin", full])\n'),
         ("s/SKILL.md", "```\ngit ls-remote origin <branch>   # pushed?\n```\n"),
+        ("a.rs", 'c.arg("ls-remote")\n    .arg("origin")\n    .arg(b);\n'),
+        ("a.rs", 'c.arg("ls-remote").args(["origin", b]);\n'),
+        ("a.sh", '"$GIT" ls-remote origin fix\n'),
+        (
+            "a.py",
+            'def a():\n    b = "refs/x"\ndef c(b):\n    git(["ls-remote", "o", b])\n',
+        ),
     ],
 )
 def test_a_bare_name_is_reported(path, source):
@@ -161,6 +190,7 @@ def test_a_bare_name_is_reported(path, source):
         ("a.rs", 'git(&["ls-remote", "origin", &format!("refs/heads/{b}")]);\n'),
         ("a.rs", 'for (sub, env) in [("ls-remote", "A_TIMEOUT")] {}\n'),
         ("s/SKILL.md", "`git ls-remote origin fix` also matches.\n"),
+        ("a.rs", 'c.arg("ls-remote").arg("origin").arg("refs/heads/x");\n'),
     ],
 )
 def test_a_full_ref_or_no_pattern_passes(path, source):

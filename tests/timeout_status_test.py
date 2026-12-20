@@ -18,26 +18,23 @@ Where the answer itself is checked and no answer is the safe case, waive it with
 `# timeout-status: <why>` on the line above the statement or one of its lines.
 """
 
-import importlib.util
 import re
-import subprocess
 from pathlib import Path
 
 import pinned_gate
 import pytest
-from shell_tree import nodes, parse, words
+from shell_tree import nodes, parse, parse_source, sets_errexit, words
+from tracked_scan import tracked
 
 ROOT = Path(__file__).resolve().parent.parent
 PREFIX = "timeout-status"
 SHELLS = {"sh", "bash", "zsh", "dash"}
 WRAPPERS = {"env", "setsid", "nice", "nohup", "command", "stdbuf", "sudo"}
 WAIVER = re.compile(r"#\s*timeout-status:\s*\S")
-
-_spec = importlib.util.spec_from_file_location(
-    "errexit_tail", ROOT / "tests" / "check-errexit-tail.py"
+# A status compared with `timeout`'s 124 or the kill's 137, or a `case` arm.
+COMPARED = re.compile(
+    r"""(-(lt|le|eq|ne|ge|gt)|[=!<>]=|\s[<>])\s*["']?(124|137)\b|\b(124|137)\s*[|)]"""
 )
-errexit_tail = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(errexit_tail)
 
 
 def timed(call):
@@ -108,9 +105,14 @@ def statement_lists(tree):
                 yield stmts, key == "Cond"
 
 
+def ignores(stmt):
+    """Whether `stmt` is `:` or `true`, which drop the status on its left."""
+    return words(stmt.get("Cmd", {})) in ([":"], ["true"])
+
+
 def holders(tree):
-    """(statement, the assignment or command that owns it, consumed, next two)
-    for every statement, `consumed` meaning its status is branched on."""
+    """(statement, consumed, next two) for every statement, `consumed` meaning
+    its status is branched on."""
     seen = {}
     for stmts, condition in statement_lists(tree):
         for i, stmt in enumerate(stmts):
@@ -122,7 +124,8 @@ def holders(tree):
     for node in nodes(tree):
         if node.get("Type") == "BinaryCmd" and node["Op"] in ("&&", "||"):
             entry = seen.get(id(node["X"]))
-            seen[id(node["X"])] = (node["X"], True, entry[2] if entry else [])
+            read = not (node["Op"] == "||" and ignores(node["Y"]))
+            seen[id(node["X"])] = (node["X"], read, entry[2] if entry else [])
             seen.setdefault(id(node["Y"]), (node["Y"], False, []))
     return seen.values()
 
@@ -148,32 +151,30 @@ def waived(lines, stmt):
 
 def findings(tree, text):
     """The line of each `$(... timeout ...)` that breaks either rule."""
-    errexit = errexit_tail.sets_errexit(tree, text)
+    errexit = sets_errexit(tree, text)
     pipefail = "pipefail" in text
     lines = text.split("\n")
     found = set()
     for stmt, branched, after in holders(tree):
         cmd = stmt.get("Cmd", {})
         assigns = cmd.get("Type") == "CallExpr" and not cmd.get("Args")
+        # The waiver covers a dropped status only, never a soft kill.
+        dropped_ok = waived(lines, stmt)
+        kept = assigns and (
+            branched or errexit or bool(after and reads_status(after[0]))
+        )
+        checked = any(COMPARED.search(lines[s["Pos"]["Line"] - 1]) for s in after)
         for subst in direct_substitutions(stmt):
             inner = subst.get("Stmts", [])
+            read_inside = reads_status(subst)
             for call in [n for n in nodes(subst) if n.get("Type") == "CallExpr"]:
                 argv = timed(call)
                 if argv is None:
                     continue
-                kept = assigns and (
-                    branched or errexit or bool(after and reads_status(after[0]))
-                )
                 borne = bool(inner) and bears_status(inner[-1], call, pipefail)
-                checked = any(
-                    re.search(r"\b(124|137)\b", lines[s["Pos"]["Line"] - 1])
-                    for s in after
-                )
-                if waived(lines, stmt):
-                    continue
-                if (not (kept and borne) and not reads_status(subst)) or (
-                    interactive(argv) and not killed(argv) and not checked
-                ):
+                dropped = not (kept and borne) and not read_inside and not dropped_ok
+                soft = interactive(argv) and not killed(argv) and not checked
+                if dropped or soft:
                     found.add(call["Pos"]["Line"])
     return sorted(found)
 
@@ -183,14 +184,10 @@ def shfmt():
 
 
 def shell_files():
-    listed = subprocess.run(
-        ["git", "ls-files", "-z"], cwd=ROOT, check=True, capture_output=True, text=True
-    ).stdout.split("\0")
     files = [
         p
-        for p in listed
-        if p
-        and "fixtures" not in p.split("/")
+        for raw in tracked(ROOT)
+        if "fixtures" not in (p := raw.decode()).split("/")
         and (ROOT / p).is_file()
         and pinned_gate.is_shell(PREFIX, str(ROOT / p))
     ]
@@ -212,9 +209,7 @@ def test_every_timed_substitution_keeps_its_status():
 
 
 def check(tmp_path, source):
-    path = tmp_path / "a.sh"
-    path.write_text(source)
-    return findings(*parse(PREFIX, shfmt(), path))
+    return findings(*parse_source(PREFIX, ROOT, tmp_path, source))
 
 
 @pytest.mark.parametrize(
@@ -228,6 +223,10 @@ def check(tmp_path, source):
         "out=$(timeout -k 1 5 bash -i -c y); rc=$?\n",
         'out=$(env -u BASH_ENV SHELL="$s" timeout 5 x)\n',
         "# timeout-status:\nout=$(timeout 5 x)\n",
+        "out=$(timeout 5 x) || :\n",
+        "out=$(timeout 5 x) || true\n",
+        "# timeout-status: checked below\nout=$(timeout 5 bash -i -c y)\n",
+        "out=$(timeout 5 bash -i -c y); rc=$?\nsleep 124\n",
         "out=$(HOME=/h setsid -w timeout 5 bash --rcfile f -i -c y) || exit 1\n",
         "set -e\nout=$(timeout 5 bash -ic y)\n",
     ],
@@ -248,6 +247,8 @@ def test_a_lost_status_or_a_soft_kill_is_reported(tmp_path, source):
         'out=$(timeout 5 x; echo "rc=$?")\n',
         "out=$(timeout -s KILL 5 bash -i -c y </dev/null); rc=$?\n",
         'out=$(timeout 5 bash -i -c y); rc=$?\n[ "$rc" -lt 124 ] || out=\n',
+        "out=$(timeout 5 bash -i -c y); rc=$?\ncase $rc in 124 | 137) out= ;; esac\n",
+        "out=$(timeout 5 x) || echo no\n",
         'p=$(command -v timeout)\necho "$(date)"\ntimeout 5 x\n',
         'x=$(row "$f" outcome timeout)\necho "$x"\n',
         "# timeout-status: no answer is checked below\nout=$(timeout 5 x)\n",
