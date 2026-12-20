@@ -21,15 +21,6 @@ import fixture_identity
 IDENT = fixture_identity.env()
 
 
-GEMINI_OUT = """Findings:
-- [high] First gemini finding (a.py:1)
-- [low] Second gemini finding (b.py:2)
-
-Next steps:
-- fix
-"""
-
-
 class World:
     """One repo, one branch (`implement-5` unless named) with commits past main, and the
     review cache keyed on `ticket`."""
@@ -240,22 +231,6 @@ class World:
             f"dispositions-{self.n}.jsonl",
             "".join(json.dumps(line) + "\n" for line in lines),
         )
-
-    def gemini(self, status=0, launch=None, completion=None, out=GEMINI_OUT):
-        sha = self.git(self.work, "rev-parse", "HEAD")
-        self.put(
-            f"gemini-adversarial-{self.n}-gate.json",
-            json.dumps(
-                {
-                    "ticket": self.n,
-                    "phase": "gate",
-                    "status": status,
-                    "launch_sha": launch or sha,
-                    "completion_sha": completion or sha,
-                }
-            ),
-        )
-        self.put(f"gemini-adversarial-{self.n}-gate.out", out)
 
     def run(self, cwd=None, *args):
         done = subprocess.run(

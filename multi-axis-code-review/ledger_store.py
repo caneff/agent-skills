@@ -1,10 +1,9 @@
-"""The ledger file: rows, lock, corrections, migrate, read and write."""
+"""The ledger file: rows, lock, corrections, read and write."""
 
 from __future__ import annotations
 
 import fcntl
 import hashlib
-import io
 import json
 import os
 import sys
@@ -14,8 +13,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ledger_fields import _unknown_field, with_mutation_fields
 from ledger_schema import (
-    ARCHIVED_NAME,
-    ARCHIVED_PREFIX,
     CORRECTION_TYPE,
     DISPOSITION_TYPE,
     MUTATION_OUTCOMES,
@@ -30,12 +27,7 @@ def check_row_type(row: dict, where: str) -> None:
     row_type = row.get("type")
     if row_type in (*REVIEW_TYPES, CORRECTION_TYPE, DISPOSITION_TYPE):
         return
-    hint = (
-        f" (a {ARCHIVED_NAME} row: `review_ledger.py migrate` archives it)"
-        if str(row_type).startswith(ARCHIVED_PREFIX)
-        else ""
-    )
-    raise ValueError(f"{where}: unknown row type {row_type!r}{hint}")
+    raise ValueError(f"{where}: unknown row type {row_type!r}")
 
 
 def read_ledger_raw(path: Path) -> list[dict]:
@@ -232,46 +224,3 @@ def update_ledger(path: Path, change) -> None:
                 json.dumps(rows[k], sort_keys=True) + "\n" for k in sorted(rows)
             ).encode(),
         )
-
-
-def archive_retired_rows(path: Path) -> tuple[int, Path]:
-    """Move every ARCHIVED_PREFIX line of the ledger at `path` into the archive beside it, as the bytes
-    it holds, under the writer's lock; (lines moved, archive). The archive is written first, so a
-    run that dies between the two writes loses nothing, and its rerun adds no line the archive
-    already holds. A line that is not a JSON object raises ValueError with nothing written."""
-    archive = path.with_name(f"{path.stem}.{ARCHIVED_PREFIX}archive{path.suffix}")
-    with _ledger_lock(path):
-        kept, moved = [], []
-        for n, line in enumerate(io.BytesIO(path.read_bytes()), 1):
-            if not line.strip():
-                kept.append(line)
-                continue
-            try:
-                row = json.loads(line)
-            except ValueError as e:
-                raise ValueError(f"{path}:{n}: not valid JSON ({e})") from e
-            if not isinstance(row, dict):
-                raise ValueError(f"{path}:{n}: not a JSON object")
-            old = str(row.get("type")).startswith(ARCHIVED_PREFIX)
-            (moved if old else kept).append(line)
-        if moved:
-            held = archive.read_bytes() if archive.exists() else b""
-            if held and not held.endswith(b"\n"):
-                held += b"\n"
-            seen = {line.rstrip(b"\n") for line in io.BytesIO(held)}
-            new = [m.rstrip(b"\n") for m in moved]
-            _replace(archive, held + b"".join(m + b"\n" for m in new if m not in seen))
-            _replace(path, b"".join(kept))
-    return len(moved), archive
-
-
-def cmd_migrate(args) -> int:
-    try:
-        if not args.ledger.exists():
-            raise ValueError(f"no ledger at {args.ledger}")
-        moved, archive = archive_retired_rows(args.ledger)
-    except (OSError, ValueError) as e:
-        print(f"review_ledger migrate: {e}", file=sys.stderr)
-        return 2
-    print(f"moved {moved} {ARCHIVED_NAME} row(s) from {args.ledger} to {archive}")
-    return 0

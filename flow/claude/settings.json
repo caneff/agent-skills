@@ -184,25 +184,9 @@
     "simplify": "off",
     "fewer-permission-prompts": "off",
     "init": "off",
-    "add-molab-badge": "off",
-    "anywidget-generator": "off",
-    "auto-paper-demo": "off",
-    "find-skills": "off",
-    "implement-paper-auto": "off",
-    "loop-me": "off",
-    "marimo-batch": "off",
-    "marimo-notebook": "off",
-    "marimo-pair": "off",
     "orchestration": "off",
-    "setup-ts-deep-modules": "off",
-    "streamlit-to-marimo": "off",
-    "to-questionnaire": "off",
     "uv": "off",
-    "wasm-compatibility": "off",
-    "wizard": "off",
-    "writing-beats": "off",
-    "writing-fragments": "off",
-    "writing-shape": "off"
+    "wizard": "off"
   },
   "hooks": {
     "PreToolUse": [

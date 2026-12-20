@@ -1,5 +1,5 @@
 """The review cache as `fix_check.py` reads it: each review round's findings sidecar and marker,
-the ledger rows behind them, and a Gemini record from before that pass was retired. `findings` is
+the ledger rows behind them. `findings` is
 the one entry point; the rules it enforces are stated in `fix_check.py`'s docstring."""
 
 import json
@@ -43,18 +43,17 @@ def json_object(line):
 
 
 def findings(reviews, n, fresh):
-    """Every finding id of ticket `n`'s review, as `(ids, problems, notes)`. An id raised twice is
+    """Every finding id of ticket `n`'s review, as `(ids, problems)`. An id raised twice is
     in `ids` twice and named in `problems`. `fresh(path)` is the caller's age rule: None for a file
     of this dispatch, else the problem with it."""
     rowed, skipped = _ledger_types(reviews, n)
-    problems, notes = [], []
+    problems = []
     ids = _axis_findings(reviews, n, fresh, rowed, skipped, problems)
-    ids += _gemini_findings(reviews, n, fresh, problems, notes)
     problems.extend(
         f"{fid} is raised twice across the findings sidecars"
         for fid in sorted({i for i in ids if ids.count(i) > 1})
     )
-    return ids, problems, notes
+    return ids, problems
 
 
 def _ledger_types(reviews, n):
@@ -192,43 +191,3 @@ def _round_findings(reviews, n, fresh, axis, rnd, stem, rowed, skipped, problems
         else:
             ids.append(obj["id"])
     return ids
-
-
-def _gemini_findings(reviews, n, fresh, problems, notes):
-    """The finding ids of a Gemini pass recorded before the pass was retired (#2582). No record is
-    no pass: the wave has none now, so its absence asks for nothing."""
-    record = str(Path(reviews) / f"gemini-adversarial-{n}-gate.json")
-    out_name = f"gemini-adversarial-{n}-gate.out"
-    if not Path(record).exists():
-        return []
-    try:
-        with Path(record).open() as fh:
-            rec = json.load(fh)
-    except (OSError, ValueError) as exc:
-        problems.append(f"{Path(record).name} is unreadable: {exc}")
-        return []
-    if not isinstance(rec, dict) or rec.get("status") != 0:
-        notes.append(
-            f"gemini pass refused (status {rec.get('status') if isinstance(rec, dict) else '?'}), "
-            "its findings are not required"
-        )
-        return []
-    if rec.get("launch_sha") != rec.get("completion_sha"):
-        notes.append(
-            "gemini pass refused (the branch moved while it read), its findings are not required"
-        )
-        return []
-    try:
-        found, why = review_ledger.parse_gemini_out(
-            (Path(reviews) / out_name).read_text()
-        )
-    except (OSError, UnicodeDecodeError) as exc:
-        problems.append(f"{out_name} is unreadable: {exc}")
-        return []
-    for stale in (fresh(record), fresh(str(Path(reviews) / out_name))):
-        if stale:
-            problems.append(stale)
-    if found is None:
-        problems.append(f"{out_name} cannot be read as findings: {why}")
-        return []
-    return [f"gemini-gate-{k}" for k in range(1, len(found) + 1)]

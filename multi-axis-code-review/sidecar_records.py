@@ -1,6 +1,6 @@
 """The review sidecars' record format: the findings-<axis>-<n>.jsonl and
 dispositions-<n>.jsonl filenames, their line parsers, and the reader that
-skips a bad line. tally_review_axes.py rolls them up."""
+skips a bad line."""
 
 from __future__ import annotations
 
@@ -9,6 +9,8 @@ import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+
+from review_cache import REVIEWS_ROOT
 
 ALL_AXES = ("standards", "spec", "correctness")
 AXIS_ALTS = "|".join(ALL_AXES)
@@ -161,4 +163,21 @@ def load_jsonl(path: Path, parse_line) -> list:
         parsed = parse_line(line)
         if parsed is not None:
             out.append(parsed)
+    return out
+
+
+def find_sidecar_files(root: Path = REVIEWS_ROOT) -> list[tuple[str, str]]:
+    """(repo_dir, filename) of every findings-*.jsonl or dispositions-*.jsonl exactly one level
+    under `root`, skipping any scratch*-prefixed dir (not real reviews). Raises
+    FileNotFoundError if `root` doesn't exist, rather than silently reporting zero files."""
+    if not root.is_dir():
+        raise FileNotFoundError(f"reviews cache not found: {root}")
+    out = []
+    for pattern in ("findings-*.jsonl", "dispositions-*.jsonl"):
+        for path in sorted(root.rglob(pattern)):
+            rel_parts = path.relative_to(root).parts
+            # the cache layout is exactly root/<repo>/<file>: a stray file in root or a deeper
+            # nesting is not a real review bucket
+            if len(rel_parts) == 2 and not rel_parts[0].startswith("scratch"):
+                out.append((rel_parts[0], path.name))
     return out

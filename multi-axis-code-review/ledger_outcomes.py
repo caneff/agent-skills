@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from ledger_schema import VALUE_OUTCOMES, is_gemini
+from ledger_schema import is_gemini
 from sidecar_records import ALL_AXES, OUTCOME_DETAIL_FIELD
 
 # Drifted label -> canonical outcome, plus whether it flags a partial fix.
@@ -229,7 +229,7 @@ class HarvestFacts:
 
 @dataclass
 class _RepoHarvest:
-    """One cache directory's harvest state, shared by its findings files and its Gemini records:
+    """One cache directory's harvest state, by its findings files:
     the dispositions read in pass 1, the (group, id) pairs a finding has joined, the finding ids
     already harvested, and the review-file facts every harvester adds to."""
 
@@ -237,41 +237,6 @@ class _RepoHarvest:
     facts: HarvestFacts
     joined: set[tuple[str, str]] = field(default_factory=set)
     seen_finding_ids: set[tuple[str, str]] = field(default_factory=set)
-
-
-def _split_outcome(fid: str, table: dict[str, dict]) -> Joined:
-    """The outcome of a Gemini finding disposed as two ids, `<id>a` and `<id>b`: one ruling that
-    divides it. Halves that agree give their outcome; one valued half (fixed, filed, moved) beside
-    another readable one gives that one as a partial; anything else, a missing or unreadable half
-    included, is unknown. An unreadable half's mapping is the one returned, so its label is listed
-    unmapped (the first one only, when both are unreadable)."""
-    halves = [(h, table.get(h)) for h in (fid + "a", fid + "b")]
-    missing = [h for h, d in halves if d is None]
-    if missing:
-        return Joined.unknown(
-            f"{missing[0]} is missing: a split disposition needs both halves"
-        )
-    (a_id, a), (b_id, b) = ((h, normalise_outcome(d)) for h, d in halves)
-    unread = [(h, j) for h, j in ((a_id, a), (b_id, b)) if j.outcome == "unknown"]
-    if unread:
-        why = "; ".join(f"{h}: {j.status['reason']}" for h, j in unread)
-        return Joined.unknown(
-            f"a split half is unreadable ({why})", unread[0][1].mapping
-        )
-    if a.outcome == b.outcome:
-        joined = Joined(a.outcome, a.partial or b.partial, {"status": "known"})
-    elif valued := [j for j in (a, b) if j.outcome in VALUE_OUTCOMES]:
-        joined = Joined(valued[0].outcome, True, {"status": "known"})
-    else:
-        return Joined.unknown(
-            f"{a_id} and {b_id} are {a.outcome} and {b.outcome}: no one outcome"
-        )
-    return joined._replace(
-        mapping=Mapping(
-            "gemini split <id>a + <id>b",
-            joined.outcome + ("+partial" if joined.partial else ""),
-        )
-    )
 
 
 def _finding_entry(fid, severity, joined: Joined, file, title) -> dict:

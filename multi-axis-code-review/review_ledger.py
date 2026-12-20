@@ -16,12 +16,11 @@
     review_ledger.py escapes --repo-dir CHECKOUT [--ledger PATH] [--days 14] [--fix-pattern RE] [--no-fetch]
                              [--format md|json]
     review_ledger.py cache-dir [--repo NAME]
-    review_ledger.py migrate [--ledger PATH]
     review_ledger.py report  [--ledger PATH] [--weights FILE] [--prices FILE] [--split 1/k|none]
                              [--format md|json]
 
 `harvest` reads the findings and dispositions sidecars under a review cache
-(the layout `tally_review_axes.py` reads) and writes one row per axis run for
+(`<cache>/<repo>/findings-*.jsonl` and `dispositions-*.jsonl`) and writes one row per axis run for
 standards, spec, correctness and verification, plus an over-engineering row
 holding the standards report's `OE` findings. It joins each finding's outcome
 from `dispositions-<n>.jsonl` and its severity from the findings sidecar by id,
@@ -54,15 +53,6 @@ in the ledger, so changing any of them needs no reharvest. `report` sums cost ov
 rows only, counts the rest, and divides value by dollars over rows whose cost and findings
 are both known.
 
-Gemini rows are harvested from `gemini-adversarial-<n>-gate.{json,out}` records in the cache and typed
-`gemini-gate` (a record of any other phase is listed, not harvested), wall clock from the
-record's `started` and `completed`, findings from the `.out`'s `- [severity] title (file:lines)` lines with
-severity as written, outcomes from the ticket's dispositions sidecar lines `gemini-gate-<label>` (label: the
-finding's number, or its severity's initial and number among that severity; a split disposition's two halves
-`<id>a` and `<id>b` join as one; no such line is `unknown`). A record with a non-zero status is a refusal
-row: no findings, counted in `report`'s `refused` column and never in `clean passes`. A `.out` whose
-findings cannot be read is `unknown`, never empty.
-
 The Gemini pass and its weekly audit were retired (#2582): no `append` writes a `gemini-gate` or
 `gemini-audit` row now, and every reader still reads the rows already written. Those rows hold what
 the record of each run held: `session_tokens` (the session's totals, `unknown` where `agy` gave
@@ -71,17 +61,15 @@ no figure), and a usage change computed from `usage_before` and `usage_after`, e
 and just after the run. The change is the percentage points between the two readings of one
 window (the reset time names the window). A reading that is missing, unreadable or failed, two
 readings of different windows, and a percentage that fell are `unknown` with the reason, never
-zero; `harvest` reads a pass record's readings the same way. A pass not launched was written with
+zero. A pass not launched was written with
 `--skip-reason` and no record: zero wall clock and a known zero change, findings status `skipped`,
 counted in `report`'s `skipped` column and never in `clean passes`. A run refused as raced or stale
-carries `refusal`: the row holds no findings and counts as refused, and a later `harvest` keeps it.
+carries `refusal`: the row holds no findings and counts as refused.
 An audit row covers the merged PRs that skipped the pass, no ticket: `prs`, `range`, findings
 whose outcomes are `unknown`; `report` gives it its own row and counts its PRs under `audited PRs`.
 
 A row type the ledger does not know stops every reader and writer with a non-zero exit naming it: a
-skipped row would read as a review that never ran. `migrate` is the one-time move of the retired pass's
-rows (every ARCHIVED_PREFIX type) into an archive beside the ledger, each line byte for byte;
-a second run moves nothing and writes nothing.
+skipped row would read as a review that never ran.
 
 Mutation rows (#1270) come only from `append`, one per mutation id: the outcome (`red`, `green`
 or `unknown`) and the mutation's wall clock, no findings and no tokens (a reviewer's tokens stay
@@ -109,19 +97,17 @@ from ledger_append import (
     cmd_disposition,
 )
 from ledger_escapes import ESCAPE_DAYS, FIX_PATTERN, cmd_escapes
-from ledger_gemini import parse_gemini_out
 from ledger_merge import cmd_harvest
 from ledger_outcomes import findings_name
 from ledger_report import cmd_report
 from ledger_schema import (
-    ARCHIVED_NAME,
     DEFAULT_LEDGER,
     DEFAULT_TRANSCRIPTS,
     DISPOSITIONS,
     MUTATION_OUTCOMES,
     sidecar_digest,
 )
-from ledger_store import cmd_migrate, read_ledger, update_ledger
+from ledger_store import read_ledger, update_ledger
 from review_cache import REVIEWS_ROOT, CacheDirError, cache_dir_for, fold_repo
 
 # Re-exported for `implement/fix_check_findings.py`, and `update_ledger` for the ledger-rewrite rule in
@@ -131,7 +117,6 @@ __all__ = [
     "findings_name",
     "main",
     "parse_append",
-    "parse_gemini_out",
     "read_ledger",
     "sidecar_digest",
     "update_ledger",
@@ -253,12 +238,6 @@ def main(argv=None) -> int:
     )
     d.add_argument("--ledger", type=Path, default=DEFAULT_LEDGER)
     d.set_defaults(func=cmd_disposition)
-    m = sub.add_parser(
-        "migrate",
-        help=f"move the retired {ARCHIVED_NAME} rows into an archive beside the ledger (#2244)",
-    )
-    m.add_argument("--ledger", type=Path, default=DEFAULT_LEDGER)
-    m.set_defaults(func=cmd_migrate)
     r = sub.add_parser("report")
     r.add_argument("--ledger", type=Path, default=DEFAULT_LEDGER)
     r.add_argument("--weights", type=Path)
