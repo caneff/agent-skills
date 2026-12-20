@@ -164,6 +164,7 @@ export function drainAllMessage(result, rows = []) {
   if (result.started.length) parts.push(`started ${result.started.map(name).join(", ")}`);
   if (result.queued.length) parts.push(`queued ${result.queued.map(name).join(", ")}`);
   for (const r of result.refused) parts.push(`${name(r.repo)} refused: ${r.text}`);
+  if (result.held) parts.push(result.held);
   const unread = rows.filter((r) => r.ready === null || r.ready === undefined).map((r) => r.name);
   if (unread.length) parts.push(`ticket counts not read yet for ${unread.join(", ")}`);
   return parts.length ? parts.join("; ") : "nothing to drain";
