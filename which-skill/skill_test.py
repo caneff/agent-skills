@@ -95,16 +95,28 @@ def test_re_review_start_step_is_routed_and_triggered():
 
 
 def test_re_review_status_and_rounds_are_routed_and_stated():
-    """The skill states the handover round line, the stale-round stop and the
-    status command, and the router line names `status`."""
+    """Each handover step points at the one handover template, the template
+    carries the round on both lines, and status and the stale stop are there."""
     frontmatter, body = split(ROOT / "re-review" / "SKILL.md")
     assert "re-review status" in frontmatter["description"]
-    assert "Round 3 \u00b7 paste into agy" in body
-    assert "(round <k>)" in body
-    assert "paste is stale, naming" in body
-    status = body.split("## Status")[1].split("\n## ")[0]
+
+    def section(name):
+        return body.split(f"## {name}")[1].split("\n## ")[0]
+
+    rounds = section("Rounds and handovers")
+    assert "Round 3 \u00b7 paste into agy" in rounds
+    assert "re-review <absolute note path> (round 3)" in rounds
+    for name in ("Start a re-review", "Finish"):
+        assert "\u00a7 Rounds and handovers" in section(name), name
+    assert "round 1" in section("Start a re-review")
+    assert "`<k>`" in section("Finish")
+    before = section("Before you start")
+    assert "(round <k>)" in before
+    assert "the paste is stale, naming both rounds" in before
+    status = section("Status")
     assert "reviews nothing" in status
-    assert "## Ruled" in status
+    assert "## Ruled [0-9]{4}" in status
+    assert "^Family: " in status
     lines = split(ROUTER)[1].splitlines()
     router_line = next(x for x in lines if x.startswith("- `/re-review`"))
     assert "status" in router_line

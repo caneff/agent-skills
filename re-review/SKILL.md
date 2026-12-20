@@ -13,24 +13,29 @@ between the two CLIs; this skill fixes what each side does. The term is in
 ## Rounds and handovers
 
 A loop is a chain of notes linked by `Answers:`. A note's **round** is its
-place in the chain: the first note is round 1, the note answering it round 2,
-and so on. A loop is finished once any note in its chain has a `## Ruled`
-section (§ Rulings); a note answering a ruled note is round 1 of a new loop,
-so count rounds from the note after the last ruled one.
+place in the loop: the first note is round 1, the note answering it round 2,
+and so on. A note with a `## Ruled <date>` section (§ Rulings) ends its loop;
+a note answering a ruled note is round 1 of a new loop, so count rounds from
+the note after the nearest ruled one.
+
+To count a note's round, walk back: read its own `Answers:` line, open that
+note, and repeat until a note has no `Answers:` line or is the note that was
+ruled. The notes visited, the first one included, are the round.
 
 Every note's first paragraph also carries a bare line `Family: claude` or
 `Family: gemini` (the model family that wrote it, no backticks), beside its
-`Answers:` line. A note with no `Family:` line reads as family unknown.
+`Answers:` line. A note with no `Family:` line has an unknown family: ask
+Chris which family wrote it before you go on, and never guess.
 
-Every handover (§ Start a re-review step 3, § Finish) opens with one line
-naming the round of the note being handed over and the CLI the other family
-runs in (`claude` for Claude Code, `agy` for Gemini):
+Every handover (§ Start a re-review step 3, § Finish) prints these, in order:
+a line naming the round of the note handed over and the CLI the other family
+runs in (`claude` for Claude Code, `agy` for Gemini), then the note's
+absolute path, then the paste line carrying the same round:
 
-`Round 3 · paste into agy ↓`
-
-and the paste line carries the same round:
-
-`Read ~/.agents/skills/re-review/SKILL.md, then re-review <absolute note path> (round <k>)`
+```
+Round 3 · paste into agy ↓
+Read ~/.agents/skills/re-review/SKILL.md, then re-review <absolute note path> (round 3)
+```
 
 ## Start a re-review
 
@@ -40,35 +45,36 @@ note written by your own model family (§ Before you start) does not apply to
 it.
 
 1. Save the findings (from chat, a `.scratch/` report or an HTML report) as
-   `docs/research/<date>-<topic>.md`, with no `Answers:` line and a
-   `Family:` line. Keep every
-   finding, its evidence and any ruling; do not summarize them away.
+   `docs/research/<date>-<topic>.md`, with no `Answers:` line and a `Family:`
+   line. Keep every finding, its evidence and any ruling; do not summarize
+   them away.
 2. Commit the note (it auto-ships: `flow/claude/rules/research-notes.md`).
-3. Print only the handover line `Round 1 · paste into <cli> ↓`, the note's
-   absolute path and one paste line for the other session (§ Rounds and
-   handovers):
-   `Read ~/.agents/skills/re-review/SKILL.md, then re-review <absolute note path> (round 1)`
-   Never print the note's body (§ Finish).
+3. Print only the handover of § Rounds and handovers, round 1. Never print
+   the note's body (§ Finish).
 
 ## Status
 
 Triggered by `/re-review status` or a bare `/re-review` with no path. It
 reviews nothing and writes nothing. List every unruled loop in
 `docs/research/`, newest first by its latest note, one line each: topic, round,
-latest note, the model family that wrote it (`Family:` line, else
-`unknown`), and whose turn it is. Find the loops from the repo root:
+latest note, the model family that wrote it (`Family:` line, else `unknown`),
+and whose turn it is. Find the loops from the repo root:
 
 ```
-rg -l '^Answers: docs/research/' docs/research    # the answering notes
-rg -l '^## Ruled' docs/research                   # the ruled notes
+rg -l '^Family: ' docs/research                       # notes written under this skill
+rg -l '^Answers: docs/research/' docs/research        # the answering notes
+rg -l '^## Ruled [0-9]{4}-[0-9]{2}-[0-9]{2}' docs/research   # the ruled notes
 ```
 
-Follow `Answers:` as in § Before you start; leave out a loop whose chain holds
-a ruled note. Turn: the other family when the latest note is round 1; Chris
-(a ruling, or another round) when it is an answer, since he decides after
-every answer. Then reprint the newest loop's handover line and paste line
-(§ Rounds and handovers) for its latest note. If either search errors
-(exit 2), fix it before you trust an empty list; with no unruled loop, say so.
+A loop starts at a note with a `Family:` line and no `Answers:` line, or at a
+note answering a ruled note. Follow `Answers:` forward as in § Before you
+start to its latest note; the loop is open unless that note is ruled (a ruled
+note in the middle ended its loop, and the note after it began another). Turn:
+the other family when the latest note is round 1; Chris (a ruling, or another
+round) when it is an answer, since he decides after every answer. Then print
+the newest loop's handover (§ Rounds and handovers) for its latest note. If a
+search errors (exit 2), fix it before you trust an empty list; with no open
+loop, say so.
 
 ## Before you start
 
@@ -85,18 +91,20 @@ repo (`cd` there; the paste line's path is absolute):
 rg -l '^Answers: docs/research/<note>\.md$' docs/research
 ```
 
-The note found is the next; repeat until none answers. Re-review that latest
-note, not the one in the paste line, and say which note you took. Then count
-its round (§ Rounds and handovers) and compare it with the paste line's
-`(round <k>)`: on a mismatch, stop and tell Chris the paste is stale, naming
-both rounds. A paste line with no round is checked by the family rule alone. Two notes
-answering the same one: take the later one and say so. If the search errors
-(exit 2), fix the command before you trust an empty result. A note with no
-`Answers:` line is the loop's first note, so an older note from before this
-skill existed may have a newer answer with no link: check `ls -t
-docs/research` for a note on the same topic, and ask Chris when unsure. If the
-latest note was written by your own model family (its `Family:` line), stop
-and tell Chris: the paste line is stale.
+The note found is the next; repeat until none answers. Two notes answering the
+same one: take the later one and say so. If the search errors (exit 2), fix
+the command before you trust an empty result. A note with no `Answers:` line
+is the loop's first note, so an older note from before this skill existed may
+have a newer answer with no link: check `ls -t docs/research` for a note on
+the same topic, and ask Chris when unsure.
+
+Then, in this order, before any review: say which latest note you took, which
+is the note to re-review and not the one in the paste line; count its round
+(§ Rounds and handovers) and compare it with the paste line's `(round <k>)`,
+stopping on a mismatch to tell Chris the paste is stale, naming both rounds;
+and check its `Family:` line, stopping with the same message when your own
+model family wrote it. A paste line with no `(round <k>)` predates this
+check: say the round you counted and go on.
 
 ## Do the re-review
 
@@ -119,13 +127,9 @@ carries an alternative, not only an objection.
 Commit the note (it auto-ships: `flow/claude/rules/research-notes.md`). Then
 print only:
 
-1. the handover line `Round <k> · paste into <cli> ↓`, `<k>` being the
-   round of the note you just wrote (§ Rounds and handovers);
-2. the note's absolute path;
-3. the AGREE and DISAGREE counts per section (A, B, C);
-4. one paste line for the other session:
-   `Read ~/.agents/skills/re-review/SKILL.md, then re-review <absolute note path> (round <k>)`
-   with an optional focus sentence after it.
+1. the handover of § Rounds and handovers, `<k>` being the round of the note
+   you just wrote, with an optional focus sentence after the paste line;
+2. after it, the AGREE and DISAGREE counts per section (A, B, C).
 
 Never print the note's body, and write no `.scratch/` prompt file: `agy` cuts a
 long message silently (`fresh-eyes/SKILL.md`). Then ask Chris whether another
