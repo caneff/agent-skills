@@ -20,6 +20,7 @@ allowed=(
   docs/research/2026-09-10-rule-contradictions.md
   docs/research/2026-10-08-test-smell-gaps.md
   docs/research/2026-10-09-impacted-test-selection.md
+  docs/research/2026-12-20-agy-simplification-review.md
 )
 files=$(git grep -l 'land\.testcmd'); rc=$?
 if [ "$rc" -gt 1 ]; then echo "FAIL: git grep errored (rc=$rc)" >&2; exit 1; fi
