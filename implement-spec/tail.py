@@ -7,6 +7,7 @@ fails stops the ones after it that depend on it, and says what is left. Run
 again over a landing already on record, it repeats only the two reads.
 """
 
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -24,6 +25,7 @@ from run_records import checked_sha
 from seat_box import git
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
+import shellcmd
 import tracker as issue_tracker
 import tracker_core
 
@@ -70,25 +72,92 @@ def merged_into(repo, sha, base):
         ) from None
 
 
+def already_cleaned(repo, entry, branch):
+    """Whether a cleanup already removed `branch` and its worktree."""
+    try:
+        said = shellcmd.git(
+            ["-C", repo, "show-ref", "--verify", "--quiet", f"refs/heads/{branch}"],
+            ok=(0, 1),
+        )
+    except shellcmd.CmdError as exc:
+        raise LoopError(str(exc)) from None
+    return said.returncode == 1 and not Path(entry["workspace"]).exists()
+
+
+def landed_base(args, entry, repo, branch):
+    """The base of a landing whose cleanup already ran, so `branch`'s
+    recorded base is gone with it: the merged PR's own, once that PR proves
+    `args.sha` is this clump's landing and origin's branch is gone too."""
+    pr = entry["pr_up"]
+    if not pr:
+        raise LoopError(
+            f"{branch} and its worktree are gone and the run file has no PR on "
+            "record for them: record the landing with `runfile.py land "
+            f"{args.run} --clump {args.clump} --sha {args.sha}`"
+        )
+    command = ["pr", "view", str(pr), "--repo", slug(repo)]
+    command += ["--json", "baseRefName,headRefName,state,mergeCommit"]
+    try:
+        view = json.loads(shellcmd.gh(command, cwd=repo).stdout)
+        base, head = view["baseRefName"], view["headRefName"]
+        state, merge = view["state"], view["mergeCommit"]
+        oid = merge["oid"] if merge else None
+    except shellcmd.CmdError as exc:
+        raise LoopError(str(exc)) from None
+    except (ValueError, KeyError, TypeError) as exc:
+        raise LoopError(
+            f"gh pr view {pr} did not answer in the expected shape: {exc!r}"
+        ) from exc
+    if head != branch:
+        raise LoopError(f"PR #{pr} is for {head}, not {branch}")
+    if state != "MERGED":
+        raise LoopError(f"PR #{pr} is not merged (state {state})")
+    if not base:
+        raise LoopError(f"gh pr view {pr} named no base branch")
+    if not oid or not oid.startswith(args.sha):
+        raise LoopError(f"PR #{pr} merged at {oid}, not {args.sha}")
+    left = git(["-C", repo, "ls-remote", "origin", f"refs/heads/{branch}"])
+    if left.strip():
+        raise LoopError(
+            f"{branch} is still on origin: run `git -C {repo} push origin "
+            f"--delete {branch}`, then this line again"
+        )
+    claim_cleared(args.clump, repo)
+    return base
+
+
+def claim_cleared(ticket, repo):
+    """Refuse while `ticket` is still claimed: `merge-cleanup` clears the claim
+    after it has removed the branch, so a gone branch does not show it did."""
+    name = slug(repo)
+    command = ["issue", "view", str(ticket), "--repo", name, "--json", "labels"]
+    try:
+        view = json.loads(shellcmd.gh(command, cwd=repo).stdout)
+        labels = [label["name"] for label in view["labels"]]
+    except shellcmd.CmdError as exc:
+        raise LoopError(str(exc)) from None
+    except (ValueError, KeyError, TypeError) as exc:
+        raise LoopError(
+            f"gh issue view {ticket} did not answer in the expected shape: {exc!r}"
+        ) from exc
+    if "in-progress" in labels:
+        raise LoopError(
+            f"#{ticket} is still claimed: run `gh issue edit {ticket} --repo "
+            f"{name} --remove-label in-progress --remove-assignee <login>`, then "
+            "this line again"
+        )
+
+
 def clean_and_record(args, entry, repo, root):
-    """`merge-cleanup`, then the landing on record."""
+    """`merge-cleanup` unless it already ran, then the landing on record."""
     # Everything that can be refused while nothing has been removed yet.
     fetch(repo)
-    merged_into(repo, args.sha, recorded_base(repo, f"implement-{args.clump}"))
-    command = ["merge-cleanup", "--repo", repo]
-    if entry["kind"] == runfile.SUBAGENT:
-        command += ["--unlock-agent", entry["agent"]]
-    command.append(f"implement-{args.clump}")
-    try:
-        cleaned = subprocess.run(command, check=False)
-    except OSError as exc:
-        raise LoopError(f"merge-cleanup did not run: {exc}") from exc
-    if cleaned.returncode != 0:
-        raise LoopError(
-            f"merge-cleanup exited {cleaned.returncode}: nothing was recorded "
-            "and no later step ran. Clear what it names, then run this line again"
-        )
-    print(f"cleanup   done implement-{args.clump}", flush=True)
+    branch = f"implement-{args.clump}"
+    if already_cleaned(repo, entry, branch):
+        merged_into(repo, args.sha, landed_base(args, entry, repo, branch))
+        print(f"cleanup   already done: {branch} and its worktree are gone")
+    else:
+        clean(args, entry, repo, branch)
     try:
         runfile.land(args.run, args.clump, args.sha, root)
     except runfile.RunFileError as exc:
@@ -98,6 +167,25 @@ def clean_and_record(args, entry, repo, root):
             f"{args.run} --clump {args.clump} --sha {args.sha}`, then this "
             "line again for the two reads"
         ) from exc
+
+
+def clean(args, entry, repo, branch):
+    """`merge-cleanup`, once `args.sha` reads as on the branch's base."""
+    merged_into(repo, args.sha, recorded_base(repo, branch))
+    command = ["merge-cleanup", "--repo", repo]
+    if entry["kind"] == runfile.SUBAGENT:
+        command += ["--unlock-agent", entry["agent"]]
+    command.append(branch)
+    try:
+        cleaned = subprocess.run(command, check=False)
+    except OSError as exc:
+        raise LoopError(f"merge-cleanup did not run: {exc}") from exc
+    if cleaned.returncode != 0:
+        raise LoopError(
+            f"merge-cleanup exited {cleaned.returncode}: nothing was recorded "
+            "and no later step ran. Clear what it names, then run this line again"
+        )
+    print(f"cleanup   done {branch}", flush=True)
 
 
 def cmd_tail(args):

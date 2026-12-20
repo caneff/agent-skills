@@ -194,3 +194,51 @@ fn a_landed_list_that_cannot_be_read_refuses_a_slice() {
     assert!(refused(&out, &f.calls(), &repo, "396", "landed"), "{}", out_text(&out));
     assert_eq!(out.status.code(), Some(75), "{}", out_text(&out));
 }
+
+#[test]
+fn a_landed_blocker_is_read_from_a_closing_line_with_text_after_the_number_3035() {
+    for body in [
+        "Closes #395. Slice of #500.\n",
+        "Fixes #395\n",
+        "resolved: #395 (see #12)\n",
+        "Closes #12, closes #395.\n",
+        "Closes #12, #13 and #395\n",
+    ] {
+        let f = Fixture::new();
+        f.reset_home(true);
+        let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+        push_integration_branch(&repo, "spec-500");
+        let scenario = with(
+            &default_scenario(),
+            &[
+                ("GH_PARENT_396", "500"),
+                ("GH_BODY_396", "## Blocked by\n\n- #395\n"),
+                ("GH_ISSUE_395", "OPEN\tenhancement\t"),
+                ("GH_MERGED_BODIES", body),
+            ],
+        );
+        let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "396"], &scenario);
+        assert!(out.status.success(), "{body:?}: {}", out_text(&out));
+    }
+}
+
+#[test]
+fn a_number_that_no_closing_keyword_names_does_not_land_a_blocker_3035() {
+    for body in ["Closes #12. Slice of #395.\n", "Closes #395abc\n", "This closes #395\n", "Closes #12, then #395\n"] {
+        let f = Fixture::new();
+        f.reset_home(true);
+        let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+        push_integration_branch(&repo, "spec-500");
+        let scenario = with(
+            &default_scenario(),
+            &[
+                ("GH_PARENT_396", "500"),
+                ("GH_BODY_396", "## Blocked by\n\n- #395\n"),
+                ("GH_ISSUE_395", "OPEN\tenhancement\t"),
+                ("GH_MERGED_BODIES", body),
+            ],
+        );
+        let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "396"], &scenario);
+        assert!(refused(&out, &f.calls(), &repo, "396", "#395"), "{body:?}: {}", out_text(&out));
+    }
+}

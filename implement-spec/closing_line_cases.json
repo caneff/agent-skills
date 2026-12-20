@@ -1,0 +1,12 @@
+[
+  {"body": "Closes #1763. Slice of #1761.", "closed": [1763]},
+  {"body": "closes #1 — part of #9\n", "closed": [1]},
+  {"body": "Fixes #2\nResolved: #3\n", "closed": [2, 3]},
+  {"body": "Closes #4, #5 and closes #6, then see #7", "closed": [4, 5, 6]},
+  {"body": "Closes #8, fixes #9.\r\n", "closed": [8, 9]},
+  {"body": "  \tCloses #10\n", "closed": [10]},
+  {"body": "Closes #11, and #12\n", "closed": [11, 12]},
+  {"body": "Closes #12abc\nCloses owner/repo#13\nThis closes #14\n", "closed": []},
+  {"body": "Disclose #15\nCloses: see #16\nCloses#17\n", "closed": []},
+  {"body": "\u00a0Closes #18\n\u000cCloses #19\n`Closes #20`\n**Closes #21**\n", "closed": []}
+]

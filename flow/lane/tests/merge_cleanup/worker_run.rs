@@ -154,3 +154,25 @@ fn a_fetch_that_fails_is_named_when_no_squash_commit_is_found() {
     let run = c.mc(Tools::NoHerdr, &["--repo", s(&r), "--unlock-agent", "a1b2", "implement-69"], &ENV);
     assert!(!run.ok && run.stderr.contains("git fetch origin failed, so its squash commit could not be looked for"), "{}", run.text());
 }
+
+#[test]
+fn a_merged_slice_workers_clump_lands_at_the_squash_commit_on_its_spec_branch() {
+    // #3034: the spec base lives in the branch's config, which goes with the
+    // branch, so settling must not read it after the delete.
+    let c = Cleanup::new();
+    let r = c.mkfixture("w9");
+    c.mk_slice_branch(&r, "69", "900");
+    let d = s(&r);
+    c.git_ok(&["-C", d, "checkout", "-q", "main"]);
+    let wt = r.join(".claude/worktrees/agent-a1b2");
+    c.worktree_add(&r, &[s(&wt), "implement-69"]);
+    runfile(&c, &["start", "plain-69", "--repo", d]);
+    runfile(&c, &["clump", "plain-69", "--tickets", "69", "--workspace", s(&wt), "--agent", "a1b2"]);
+    runfile(&c, &["pr-up", "plain-69", "--clump", "69", "--pr", "7"]);
+    c.squash_into(&r, "implement-69", "spec-900");
+    let run = c.mc(Tools::NoHerdr, &["--repo", d, "--unlock-agent", "a1b2", "implement-69"], &ENV);
+    assert!(run.ok, "{}", run.text());
+    let squash = c.git_out(&["-C", d, "log", "-1", "--format=%H", "--grep=(#7)", "origin/spec-900"]);
+    assert!(!squash.is_empty(), "{}", run.text());
+    assert_eq!(run_json(&c, "69")["clumps"][0]["landed"], squash, "{}", run.text());
+}
