@@ -79,6 +79,7 @@ def snapshot_state(cache, triage, tickets):
         # An epoch while the row still shows a saved count, else None.
         r["counts_saved_at"] = cache.saved_at(r["path"])
     state["triage_queue"] = triage.view()
+    state["drain_hold"] = board_queue.held()
     tickets.prefetch(shown_tickets(state))
     return state
 
@@ -99,6 +100,7 @@ def drain_files_signature():
                 sig.append((folder.name, name, st.st_mtime_ns, st.st_size))
             except OSError:
                 sig.append((folder.name, name, None, None))
+    sig.append(("hold", board_queue.held()))
     sig.append(("queue", tuple(board_queue.peek())))  # Drain all queued or started one
     return sig
 
@@ -302,10 +304,13 @@ def keep_queue_moving(server):
     def loop():
         seen = None
         while not stopped.wait(seconds):
-            ended = drains_ended()
-            if ended == seen:
+            looked_at = (
+                drains_ended(),
+                board_queue.held(),
+            )  # a lifted hold is a change
+            if looked_at == seen:
                 continue
-            seen = ended
+            seen = looked_at
             try:
                 board_queue.advance()
             except Exception as err:  # the queue must outlive one bad pass

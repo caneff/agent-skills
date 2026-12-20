@@ -2,8 +2,10 @@
 page: it carries the token the server put into the page at start, and its `Origin` is the
 board's own address. Either failing refuses the request before anything starts."""
 
+import contextlib
 import hmac
 import json
+import re
 import subprocess
 import tempfile
 import time
@@ -14,6 +16,10 @@ import board_sources
 
 ADMISSION_SECONDS = 3  # the first wait for job-run's refusal, before asking its status
 LAUNCH_LOCK_SECONDS = 65  # job-run waits up to 60 s on its launch lock before admitting
+FIRST_READ_SECONDS = 120  # how long a started drain may take to say its first line
+RATE_LIMIT = re.compile(
+    r"API rate limit (already )?exceeded|secondary rate limit", re.I
+)
 TOKEN_HEADER = "X-Board-Token"
 
 
@@ -80,17 +86,70 @@ def admission(proc, name):
         wait = 1
 
 
+def first_read(name, since_ns):
+    """`(http_code, text)` once the drain `name`, which job-run has alive, is past its
+    first GitHub read, else None (it has said nothing yet). Read from its job folder's
+    files written since `since_ns` (an older run's are not this one's): 200 when it has
+    said a line or ended cleanly, 429 when it ended non-zero on a GitHub rate-limit line,
+    409 when it ended non-zero otherwise. Alive is not past the first read: a drain that
+    exits at its first `gh` call was alive for a moment. drain prints nothing before that
+    read, so its first line is the proof; `exit` is read first, so a drain that ends
+    between the two reads is not taken for one still running."""
+    folder = board_sources.jobs_dir() / name
+    ended = None
+    with contextlib.suppress(OSError):
+        if (folder / "exit").stat().st_mtime_ns >= since_ns:
+            ended = board_sources.read_exit(folder)
+    lines = []
+    with contextlib.suppress(OSError):
+        if (folder / "progress").stat().st_mtime_ns >= since_ns:
+            lines = [
+                m.group(2)
+                for m in map(
+                    board_sources.LINE.match,
+                    (folder / "progress").read_text(errors="replace").splitlines(),
+                )
+                if m
+            ]
+    if ended is None:
+        return (200, f"started {name}") if lines else None
+    if ended.get("rc") == "0":
+        return 200, f"started {name}"
+    last = lines[-1] if lines else f"drain exited with rc={ended.get('rc')}"
+    # Only the line the drain died on: a ticket title in an earlier line may say anything.
+    return (429 if RATE_LIMIT.search(last) else 409), last
+
+
+def wait_past_first_read(name, since_ns):
+    """`first_read`'s answer once there is one; 504 when the drain said nothing in
+    `FIRST_READ_SECONDS`."""
+    give_up = time.monotonic() + FIRST_READ_SECONDS
+    while True:
+        seen = first_read(name, since_ns)
+        if seen:
+            return seen
+        if time.monotonic() > give_up:
+            return (
+                504,
+                f"{name} said nothing in {FIRST_READ_SECONDS} s: not past its first GitHub read",
+            )
+        time.sleep(0.2)
+
+
 def start_drain(path):
     """Start a drain on the listed repo `path`, detached from the server. Returns
-    `(http_code, text)`: 200 once job-run started it, 409 with job-run's own words when it
-    refused (already live, not enough memory), 404 for a path that is not a listed repo,
-    502 when job-run could not be run, 504 when it neither started nor refused."""
+    `(http_code, text)`: 200 once job-run started it and the drain is past its first
+    GitHub read, 409 with job-run's own words when it refused (already live, not enough
+    memory) or the drain exited at once, 429 when GitHub's rate limit refused the drain,
+    404 for a path that is not a listed repo, 502 when job-run could not be run, 504 when
+    job-run neither started nor refused, or the drain said nothing."""
     refused = unlisted(path)
     if refused:
         return refused
     name = f"drain-{Path(path).name}"
     # job-run says a refusal on stderr; the drain's own output, which job-run tees to
     # stdout for the whole run, is not kept here: its progress file is the record.
+    since_ns = time.time_ns()
     with tempfile.TemporaryFile("w+") as err:
         try:
             proc = subprocess.Popen(
@@ -106,7 +165,7 @@ def start_drain(path):
         err.seek(0)
         text = err.read().strip()
     if code in ("started", 0):
-        return 200, f"started {name}"
+        return wait_past_first_read(name, since_ns)
     if code == "silent":
         return (
             504,

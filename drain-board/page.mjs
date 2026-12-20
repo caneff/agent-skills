@@ -88,6 +88,8 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
       ageEl.textContent = note;
       ageEl.hidden = !note;
     }
+    const hold = doc.querySelector("#drain-hold");
+    if (hold) hold.textContent = state.drain_hold ?? "";
     const queue = doc.querySelector("#triage-queue");
     if (queue) queue.innerHTML = renderQueue(state.triage_queue);
     doc.querySelector("#summary").innerHTML = renderSummary(state.summary, filter);

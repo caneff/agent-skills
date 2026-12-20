@@ -18,6 +18,9 @@ if sys.argv[1] == "--status":
 d = os.environ["FAKE_STATUS_DIR"]
 open(os.path.join(d, "calls"), "a").write(" ".join(sys.argv[1:]) + "\\n")
 print("the drain's own output")
+jobs = os.environ["DRAIN_BOARD_JOBS_DIR"]
+os.makedirs(os.path.join(jobs, sys.argv[2]), exist_ok=True)
+open(os.path.join(jobs, sys.argv[2], "progress"), "w").write("2026-12-20T00:00:00Z bundle started: #1 X\\n")
 slow = os.path.join(d, "slow")
 if os.path.exists(slow):  # held on the launch lock before it answers
     time.sleep(float(open(slow).read()))
