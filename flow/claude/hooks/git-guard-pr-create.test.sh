@@ -65,8 +65,6 @@ RUN_CWD="$solo" run "leading cd to a foreign checkout, no repo named, blocked fr
   "cd $foreign && gh pr create --title t" "swaroopg92/penpa-edit"
 RUN_CWD="$tmp" run "leading cd from a session directory that is no checkout, allowed" 0 \
   "cd $solo && gh pr create --title t"
-RUN_CWD="$solo" run "a later cd before a create that names its repo stays allowed" 0 \
-  "true && cd $foreign && gh pr create --repo caneff/solo --title t"
 accepted="cd <absolute path> && gh pr create --repo <owner>/<name>"
 while IFS='|' read -r name cmd; do
   RUN_CWD="$solo" run "gh pr create refused: $name" 2 "$cmd" "$accepted"
@@ -81,6 +79,15 @@ a substitution in the cd path|cd \$(pwd) && gh pr create --title t
 a cd path that is no checkout|cd $tmp && gh pr create --title t
 a cd path that does not exist|cd $tmp/nope && gh pr create --title t
 a backgrounded cd chain|cd $solo && true & gh pr create --title t
+CASES
+# Naming the repo settles the base, not whose checkout gh runs in: a cd this
+# guard cannot read could be into a worker workspace (#3067).
+while IFS='|' read -r name cmd; do
+  RUN_CWD="$solo" run "gh pr create naming its repo refused: $name" 2 "$cmd" "cannot tell where"
+done <<CASES
+a later cd|true && cd $foreign && gh pr create --repo caneff/solo --title t
+a variable in the cd path|cd \$WT && gh pr create --repo caneff/solo --title t
+a relative cd|cd ../solo && gh pr create --repo caneff/solo --title t
 CASES
 RUN_CWD="$solo" run "leading cd, then a shell handed a second cd: refused" 2 \
   "cd $solo && bash -c 'cd $foreign; gh pr create --title t'" "$accepted"

@@ -49,11 +49,12 @@ slices on it.
    check on `spec-<n>` keyed on the spec number, so
    `fix-check.sh <spec> spec-<spec>` must exit 0 before the PR goes up.
 5. **The integration PR.** Run step 1's block once more. Write its body, then
-   open it from the `spec-<n>` worktree with
+   open it from inside the `spec-<n>` worktree (`pr_tail.py` works on its
+   current directory), whatever branch the run is seated on, with
    `python3 ~/.agents/skills/implement/pr_tail.py --title "<title>"
    --ticket <slice>... [--ticket <spec>] --body-file <path>`, one `--ticket`
-   per `Closes` line; the git guard refuses a bare `gh pr create` from a
-   worktree (#3067). The body is
+   per `Closes` line. Never a bare `gh pr create`: it skips the `Door:` check,
+   and the git guard refuses it from a worker workspace (#3067). The body is
    `implement/references/pr.md` § The PR's, keyed on the spec number, with a
    bare
    `Closes #<slice>` line for every slice and a bare `Closes #<spec>`, unless

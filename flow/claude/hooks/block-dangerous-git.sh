@@ -25,6 +25,7 @@
 #     A create from a worker workspace (a `.claude/worktrees/` or agy
 #     worktree, or an `implement-<n>` branch) is refused whatever its base:
 #     `implement/pr_tail.py` opens that one, after its `Door:` check (#3067).
+#     So is a create behind a `cd` that cannot be read, which could be one.
 #   - `gh pr merge` (and `implement/pr_settle.py ... --merge`, which runs one,
 #     #1526) is gated on the same OWNERSHIP (#790): allowed when this
 #     checkout's base (a fork's parent, except a standalone fork, #1716, per

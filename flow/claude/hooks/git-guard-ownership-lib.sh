@@ -390,11 +390,13 @@ worker_checkout() { # <dir>
   [[ "$branch" =~ ^implement-[0-9]+$ ]] || return 1
   WORKER_AT="branch $branch"
 }
-# Is the create a worker's: judged in the session's checkout and, when a leading
-# `cd` can be read, in the one gh runs in, so neither clears the other.
+# Is the create a worker's: judged in the session's checkout and in the one gh
+# runs in, so neither clears the other. 1 no, and 3, PR_WHY saying why, when the
+# second cannot be told.
 create_is_a_workers() {
   worker_checkout . && return 0
-  gh_dir && [ "$GH_DIR" != . ] && worker_checkout "$GH_DIR"
+  gh_dir || return 3
+  [ "$GH_DIR" != . ] && worker_checkout "$GH_DIR"
 }
 
 # --- PR create policy: a PR whose base is yours = allowed, else handed off. ---
@@ -415,7 +417,11 @@ if runs_gh "$create_re"; then
     echo "BLOCKED: '$COMMAND' opens a PR on $OWNERSHIP_REPO, a repo you don't own.$(unseen_note) That part is the user's, not yours. HAND OFF: re-run the command without it, then give the user the exact '! gh pr create --repo <base> --head <owner>:<branch> --title ... --body ...' line, title and body drafted, to run in their own shell. Do not attempt it yourself." >&2
     exit 2
   fi
-  if create_is_a_workers; then
+  create_is_a_workers; rc=$?
+  if [ "$rc" = 3 ]; then
+    echo "BLOCKED: '$COMMAND' opens a PR, and this guard cannot tell where gh runs ($PR_WHY), so it could be a worker's. Run it from the checkout itself, or as 'cd <absolute path> && gh pr create ...' with a literal path and no other cd." >&2
+    exit 2
+  elif [ "$rc" = 0 ]; then
     echo "BLOCKED: '$COMMAND' opens a PR from a worker workspace ($WORKER_AT) without the Door check. Write the body file (implement/references/pr.md § The PR), then run: python3 ~/.agents/skills/implement/pr_tail.py --title \"<title>\" --ticket <n> [--ticket <m>...] [--body-file <path>]" >&2
     exit 2
   fi
