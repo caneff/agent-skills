@@ -122,3 +122,7 @@ _Avoid_: host pane, drain host, wrapper session
 **Second opinion**:
 Every selected audit run a second time on `agy` by `driver.py sweep --second-opinion`, in a pool of its own, its report and status shown beside Claude's on the sweep index. It never fails the sweep: the failed list, the exit status and the sweep numbers read Claude alone. Where it runs and what it spends: `all-audits/SKILL.md` § Run.
 _Avoid_: agy sweep, shadow run, backup audit
+
+**Re-review**:
+One model family's answer to the other family's latest note on the same findings (an audit, its verification, or an earlier re-review), kept in `docs/research/` and organized by that note's claims, decisions and omissions. Chris decides each further round. Unlike a **Second opinion**, it answers a note, not an audit.
+_Avoid_: rebuttal, back-and-forth, cross-check
