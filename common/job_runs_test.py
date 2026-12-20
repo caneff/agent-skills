@@ -1,5 +1,8 @@
 """`common/job_runs.live_agy_shell`: the one scan behind `drain` and `implement/agy_wait.py`."""
 
+import os
+from pathlib import Path
+
 import job_runs
 
 
@@ -22,5 +25,16 @@ def test_an_age_limit_ignores_an_old_shell_and_no_limit_keeps_it(tmp_path):
     _proc(proc, 200, 100, 200, "cargo", ws)  # started at boot: as old as the machine
     assert job_runs.live_agy_shell(ws, proc) == 200
     assert job_runs.live_agy_shell(ws, proc, max_age_seconds=-1) is None
+    assert job_runs.live_agy_shell(ws, proc, max_age_seconds=10**9) == 200
+    uptime = float(Path("/proc/uptime").read_text().split()[0])
+    young = int(uptime * os.sysconf("SC_CLK_TCK"))
+    (proc / "200" / "stat").write_text(
+        "200 (cargo) S 100 200 200 " + " ".join(["0"] * 15) + f" {young}\n"
+    )
+    assert job_runs.live_agy_shell(ws, proc, max_age_seconds=600) == 200
+    (proc / "200" / "stat").write_text(
+        "200 (cargo) S 100 200 200 " + " ".join(["0"] * 15) + " 1\n"
+    )
+    assert job_runs.live_agy_shell(ws, proc, max_age_seconds=600) is None
     assert job_runs.live_agy_shell(ws, proc, exclude_pids=[200]) is None
     assert job_runs.live_agy_shell(tmp_path / "elsewhere", proc) is None
