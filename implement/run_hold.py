@@ -57,9 +57,7 @@ class Unknown(Exception):
 
 
 class Tracker(issue_tracker.GhTracker):
-    """`GhTracker` and the one read only this check makes. It lives here, not in
-    `common/tracker.py`, because that file is over the file-size cap and owed a split
-    (`tests/file-size-exceptions.txt`), so it may not grow."""
+    """`GhTracker` and the one read only this check makes."""
 
     def pr_files(self, pr):
         """The files PR `pr` changes, every page, as REST objects (`filename` and, on a
