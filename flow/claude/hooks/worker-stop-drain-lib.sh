@@ -24,11 +24,13 @@ import drain
 print(drain.live_job(sys.argv[2]) or "")' "$hook_dir/../../../drain" "$ws" 2>/dev/null)" \
     || { not_checked "live jobs could not be read"; return 0; }
   [ -z "$job" ] || return 0
+  # timeout-status: anything but a count is reported as not checked.
   prs="$(cd "$cwd" && timeout 3 gh pr list --head "$branch" --state open --json number --jq length 2>/dev/null)"
   [[ "$prs" =~ ^[0-9]+$ ]] || { not_checked "the PRs of $branch could not be read"; return 0; }
   [ "$prs" = 0 ] || return 0
   open=""
   for t in $tickets; do
+    # timeout-status: anything but OPEN or CLOSED is reported as not checked.
     state="$(cd "$cwd" && timeout 3 gh issue view "$t" --json state --jq .state 2>/dev/null)"
     case "$state" in
       OPEN) open="$t"; break ;;

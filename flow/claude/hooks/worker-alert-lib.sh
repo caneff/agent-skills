@@ -76,6 +76,7 @@ worker_alert_logline() { # <log> <key> <status> <message>
 # bare pane id, then to "unknown pane".
 worker_alert_worker_agent_name() { # -> name
   local n
+  # timeout-status: an empty name falls back to the pane id below.
   n="$(timeout 2 herdr agent get "${HERDR_PANE_ID:-}" 2>/dev/null | jq -r '.result.agent.name // empty' 2>/dev/null)"
   printf '%s\n' "${n:-${HERDR_PANE_ID:-unknown pane}}"
 }
@@ -94,6 +95,7 @@ worker_alert_worker_agent_name() { # -> name
 worker_alert_resolve_controller() { # <controller from the brief> -> sets herdr_sid names sockets ctl_targets
   local controller="$1" resolved="" by_name_sid widened
   local r_sid r_name r_sock r_pid r_start
+  # timeout-status: an empty id falls back to the brief's literal below.
   herdr_sid="$(timeout 2 herdr agent list 2>/dev/null \
     | jq -r --arg c "$controller" '.result.agents[]? | select((.name // "") == $c) | .agent_session.value // empty' 2>/dev/null \
     | head -n1)"

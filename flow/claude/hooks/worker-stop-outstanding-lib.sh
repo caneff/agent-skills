@@ -160,6 +160,7 @@ worker_stop_live_workers() {
     | select(test("(^|\n)(\\[[0-9]+\\] )?dispatched #"))
     | split("\n")[] | capture("^(\\[[0-9]+\\] )?agent:\\s+(?<a>\\S+)\\s*$") | .a' 2>/dev/null)"
   if [ -n "$dispatched" ]; then
+    # timeout-status: an empty list reads as no live worker, which errs toward an alert.
     live="$(timeout 2 herdr agent list 2>/dev/null | jq -r '.result.agents[]? | .name // empty' 2>/dev/null)"
     [ -n "$live" ] && grep -qxFf <(printf '%s\n' "$dispatched") <<<"$live" && return 0
   fi

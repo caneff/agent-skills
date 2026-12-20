@@ -39,28 +39,10 @@ sys.path.insert(0, str(HERE.parent / "all-audits" / "harness"))
 sys.path.insert(0, str(HERE))
 import auditlib
 import pinned_gate
-from pinned_gate import nodes, words
+from pinned_gate import nodes, sets_errexit, words
 
 PREFIX = "check-errexit-tail"
 WAIVER = re.compile(r"#\s*errexit-tail:\s*\S")
-SHEBANG_E = re.compile(r"#!.*\s-[a-zA-Z]*e")
-
-
-def sets_errexit(tree, text):
-    if SHEBANG_E.match(text.partition("\n")[0]):
-        return True
-    for node in nodes(tree):
-        if node.get("Type") != "CallExpr":
-            continue
-        argv = words(node)
-        if argv[:1] != ["set"]:
-            continue
-        for i, arg in enumerate(argv[1:], 1):
-            if not arg.startswith("-") or arg.startswith("--"):
-                continue
-            if "e" in arg or (arg.endswith("o") and argv[i + 1 : i + 2] == ["errexit"]):
-                return True
-    return False
 
 
 def is_predicate(stmt):
