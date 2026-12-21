@@ -155,7 +155,7 @@ def restart_text(ctx, anchor):
         worker = drain_claims.subagent_clump(ctx, branch)
     except runfile.RunFileError as exc:
         worker, missing = None, f"its run file cannot be read ({one_line(exc, 100)})"
-    run = drain_dispatch.run_id(anchor)
+    run = drain_dispatch.run_id(ctx, anchor)
     if first and worker:
         tree = worker[1]["workspace"]
         tickets = ",".join(map(str, worker[1]["tickets"]))

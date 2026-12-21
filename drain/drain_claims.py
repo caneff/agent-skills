@@ -47,7 +47,7 @@ def other_backend_clump(ctx, branch):
     if not found:
         return None
     n = int(found[1])
-    run_id = drain_dispatch.run_id(n)
+    run_id = drain_dispatch.run_id(ctx, n)
     if not Path(runfile.path(run_id, runfile.env_root())).exists():
         return None
     run = runfile.load(run_id, runfile.env_root())
@@ -76,10 +76,13 @@ def subagent_clump(ctx, branch):
     found = re.fullmatch(r"implement-(\d+)", branch)
     if not found:
         return None
-    run_id = drain_dispatch.run_id(int(found[1]))
+    run_id = drain_dispatch.run_id(ctx, int(found[1]))
     if not Path(runfile.path(run_id, runfile.env_root())).exists():
         return None
-    for entry in runfile.load(run_id, runfile.env_root())["clumps"]:
+    run = runfile.load(run_id, runfile.env_root())
+    if run.get("repo") != os.path.realpath(ctx.root):
+        return None  # another repo's run is never this repo's worker
+    for entry in run["clumps"]:
         if entry["kind"] == runfile.SUBAGENT and int(found[1]) in entry["tickets"]:
             return run_id, entry
     return None
