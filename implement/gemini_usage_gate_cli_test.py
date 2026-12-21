@@ -269,3 +269,16 @@ def test_the_gates_agy_runs_with_browser_stubs_first_on_path(newdir):
 def test_refresh_names_why_the_live_reading_failed(newdir):
     status, out = run(newdir, None, "--refresh")
     assert_gate((status, out), 30, "`agy -p /usage` exited 1")
+
+
+def test_an_unknown_fake_mode_fails_instead_of_running_as_ok(tmp_path):
+    # A misspelled FAKE_MODE used to run as `ok` and pass for the wrong reason (#3100).
+    import os
+
+    agy = install_agy(tmp_path)
+    env = {**os.environ, "HOME": str(tmp_path), "FAKE_MODE": "quotta"}
+    proc = subprocess.run(
+        [str(agy), "-p", "hi"], env=env, capture_output=True, text=True
+    )
+    assert proc.returncode == 2, (proc.stdout, proc.stderr)
+    assert "unknown FAKE_MODE 'quotta'" in proc.stderr

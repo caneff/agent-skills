@@ -377,3 +377,12 @@ def test_a_seam_whose_command_span_is_blank_is_refused(repo):
             spec=9,
             surfaces=[],
         )
+
+
+def test_seam_command_adds_its_import_path_once(repo):
+    # Every call used to insert the implement/ directory again (#3100).
+    T.seam_command("`bash tests/all.sh` runs it")
+    before = list(sys.path)
+    T.seam_command("`bash tests/all.sh` runs it")
+    T.seam_command("`bash tests/all.sh` runs it")
+    assert sys.path == before
