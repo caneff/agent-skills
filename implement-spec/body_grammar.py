@@ -46,6 +46,11 @@ _INLINE = re.compile(
 _REFERENCE = re.compile(r"(?<![0-9A-Za-z_/#-])#(\d+)")
 
 
+# `owner/repo#7`: another repo's blocker. This grammar cannot read its state,
+# so a section naming one is unresolved whatever else it lists.
+_FOREIGN = re.compile(r"[0-9A-Za-z_.-]+/[0-9A-Za-z_.-]+#\d+")
+
+
 # "None", however it is dressed: `None`, `- None`, `None — can start
 # immediately.` The stated way to say a ticket has no blockers.
 _NONE = re.compile(r"^[-*\s]*none\b", re.IGNORECASE)
@@ -213,9 +218,12 @@ def blocked_by_section(body):
 def section_blockers(section):
     """`(references, why)` for one section's text: the `#NNN` numbers it
     names, or `None` references plus the reason when the section says
-    nothing this grammar can read."""
+    nothing this grammar can read. `flow/lane/src/ticket_body.rs`
+    `section_blockers` ports it; a change to one is a change to both."""
     if not section:
         return None, "the ticket's `Blocked by` states nothing"
+    if _FOREIGN.search(section):
+        return None, "the ticket's `Blocked by` names a blocker in another repo"
     references = [int(n) for n in _REFERENCE.findall(section)]
     if references:
         return list(dict.fromkeys(references)), None

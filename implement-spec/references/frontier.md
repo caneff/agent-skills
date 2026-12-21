@@ -142,8 +142,8 @@ not an answer, and the reader falls through to the section. Native edges and
 the section are a **union** (#3102): a ticket is blocked while any open
 blocker appears in either, so a closed native edge never hides an open body
 blocker, and removing a blocker means clearing both the edge and the body
-line. A section that is not a list of refs (`TBD`) or names `owner/repo#N`
-reads as unresolved, never as unblocked, in this reader and in
+line. A section that is not a list of refs (`TBD`) or that names any
+`owner/repo#N`, alone or beside local refs, reads as unresolved, never as unblocked, in this reader and in
 `implement-dispatch` alike.
 
 **2. A stated `Blocked by`**, for a repo whose tickets carry the

@@ -93,6 +93,14 @@ def test_native_closed_with_cross_repo_body_ref_is_unresolved():
     assert numbers(got["unresolved"]) == [1], got
 
 
+def test_a_cross_repo_ref_beside_a_local_one_is_unresolved():
+    body = "## Blocked by\n\n- #7\n- other/repo#8\n"
+    got = read(
+        [issue(1, body=body, blocked_by=0, total_blocked_by=1)], states={7: "closed"}
+    )
+    assert numbers(got["unresolved"]) == [1], got
+
+
 def test_native_open_with_no_body_is_blocked():
     got = read([issue(1, body="", blocked_by=1, total_blocked_by=1)])
     assert numbers(got["blocked"]) == [1], got

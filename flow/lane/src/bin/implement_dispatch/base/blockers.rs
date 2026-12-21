@@ -1,6 +1,7 @@
 //! Open blockers, and the run file that can waive one.
 
 use super::*;
+use lane::ticket_body::{section_blockers, SectionBlockers};
 
 /// `implement-spec/runfile.py`'s run-id grammar, `[A-Za-z0-9][A-Za-z0-9._-]*`
 /// with no `..`: the id names the run file, and it rides in a one-line brief
@@ -145,10 +146,10 @@ pub(crate) fn open_blockers(slug: &str, n: &str, body: Option<&str>, clump: &[St
     .ok_or_else(|| Refusal::read(format!("could not read #{n}'s blockers from GitHub")))?;
     let mut open: Vec<String> = native.split_whitespace().map(str::to_string).collect();
     let refs = match body.map(declared_blockers) {
-        Some(Declared::Text(t)) => match lane::ticket_body::section_blockers(&t) {
-            lane::ticket_body::SectionBlockers::Refs(r) => r,
-            lane::ticket_body::SectionBlockers::None => Vec::new(),
-            lane::ticket_body::SectionBlockers::Unreadable(why) => {
+        Some(Declared::Text(t)) => match section_blockers(&t) {
+            SectionBlockers::Refs(r) => r,
+            SectionBlockers::None => Vec::new(),
+            SectionBlockers::Unreadable(why) => {
                 return Err(Refusal::answer(format!("#{n}: {why}, so its blockers are unresolved, not none")))
             }
         },

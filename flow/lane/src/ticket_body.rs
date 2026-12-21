@@ -122,18 +122,31 @@ pub enum SectionBlockers {
     Unreadable(&'static str),
 }
 
+/// An `owner/repo#<n>` anywhere in `text`, as `body_grammar.py`'s `_FOREIGN`.
+fn names_foreign_ref(text: &str) -> bool {
+    let name = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-');
+    text.match_indices('#').any(|(i, _)| {
+        let digits = text[i + 1..].starts_with(|c: char| c.is_ascii_digit());
+        let before = &text[..i];
+        let repo = before.len() - before.trim_end_matches(name).len();
+        let owner = before[..before.len() - repo].strip_suffix('/').map_or(0, |b| b.len() - b.trim_end_matches(name).len());
+        digits && repo > 0 && owner > 0
+    })
+}
+
 pub fn section_blockers(text: &str) -> SectionBlockers {
     if text.is_empty() {
         return SectionBlockers::Unreadable("its `Blocked by` states nothing");
+    }
+    if names_foreign_ref(text) {
+        return SectionBlockers::Unreadable("its `Blocked by` names a blocker in another repo");
     }
     let refs = bare_refs(text);
     if !refs.is_empty() {
         return SectionBlockers::Refs(refs);
     }
     let t = text.trim_start_matches(|c: char| c == '-' || c == '*' || c.is_whitespace());
-    let is_none = t.len() >= 4
-        && t.is_char_boundary(4)
-        && t[..4].eq_ignore_ascii_case("none")
+    let is_none = t.get(..4).is_some_and(|w| w.eq_ignore_ascii_case("none"))
         && !t[4..].starts_with(|c: char| c.is_alphanumeric() || c == '_');
     if is_none {
         SectionBlockers::None
@@ -152,6 +165,8 @@ mod section_tests {
         assert_eq!(section_blockers("- None \u{2014} can start immediately."), SectionBlockers::None);
         assert!(matches!(section_blockers("TBD"), SectionBlockers::Unreadable(_)));
         assert!(matches!(section_blockers("- other/repo#7"), SectionBlockers::Unreadable(_)));
+        assert!(matches!(section_blockers("- #7\n- other/repo#8"), SectionBlockers::Unreadable(_)));
+        assert!(matches!(section_blockers("- None\n- other/repo#8"), SectionBlockers::Unreadable(_)));
         assert!(matches!(section_blockers(""), SectionBlockers::Unreadable(_)));
         assert!(matches!(section_blockers("Nonexistent"), SectionBlockers::Unreadable(_)));
     }

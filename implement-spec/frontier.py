@@ -283,21 +283,14 @@ def classify(
                 return "blocked", True
             # Native edges free the ticket (or only name another spec's
             # landing): the body's `Blocked by` still counts, as a union.
-            if held is None and blocked_by_section(issue.get("body")) is None:
-                return "unblocked", True
-            if held is not None:
-                saved = dict(entry)
-                bucket, stated = body_rank(issue, entry)
-                if bucket == "unblocked":
-                    entry.clear()
-                    entry.update(saved)
-                    return held, True
+            body_entry = {"blockers": [], "why": ""}
+            bucket, stated = body_rank(issue, body_entry)
+            if bucket != "unblocked":
+                entry.update(body_entry)
                 return bucket, stated
-            native_why = entry["why"]
-            bucket, stated = body_rank(issue, entry)
-            if bucket == "unblocked":
-                entry["why"] = native_why + "; " + entry["why"]
-            return bucket, stated
+            if stated:
+                entry["why"] += "; " + body_entry["why"]
+            return held or "unblocked", True
         return body_rank(issue, entry)
 
     def body_rank(issue, entry):
