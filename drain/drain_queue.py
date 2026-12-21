@@ -138,15 +138,16 @@ def barren_specs(ctx, issues, buckets, specs):
                 + " could not be read, so its blocked slices are not named)"
             )
         else:
+            none = "spec with no dispatchable slice (it has no ready slice)"
             try:
                 left, landed = drain_spec.unlanded(ctx, spec)
             except drain_errors.DrainError as exc:
                 why[spec] = (
-                    f"spec with no dispatchable slice (its slices unread: {exc})"
+                    f"{none}; whether its finish is due could not be read: {exc}"
                 )
                 continue
             if left or not landed:
-                why[spec] = "spec with no dispatchable slice (it has no ready slice)"
+                why[spec] = none
     return why
 
 
