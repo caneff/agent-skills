@@ -13,6 +13,9 @@ nothing.
 It is started under `job-run` by its caller, never by itself: the job-wake mod
 and the background-wrap hook read `job-run` off the command line.
 
+A green run of the resolved command on a PR into the default branch leaves its
+`selector:` comment for `pr_tail.py` to post (`seam_listing.py`).
+
 The last line is the verdict: `Seam run at: <sha>` (exit 0), `Seam deferred
 at: <sha> | <last line>` (exit 75), `seam red (exit <n>)`, or what stopped it
 before the run (exit 1, a merge conflict left in the tree).
@@ -29,6 +32,7 @@ sys.path.insert(0, str(HERE.parent / "implement-spec"))
 import shellcmd
 from clump_repo import recorded_base
 from holds import LoopError
+from seam_listing import comment_body, listing_file, record_listing
 
 RUNFILE = HERE.parent / "implement-spec" / "runfile.py"
 DEFERRED = 75
@@ -99,14 +103,18 @@ def revalidate(args):
     if args.extra:
         # An extra run covers the checkout the seam run covered: no merge.
         require_committed()
-        command = args.extra
+        command, owes_listing = args.extra, False
     else:
         slice_base = merge_in_base()
         command = args.command or resolve(slice_base)
+        # A scope is not the narrowed command, and the backstop reads no slice PR.
+        owes_listing = not args.command and not slice_base
     if not command:
         print("no local suite: the PR carries no `Seam run at:` line")
         return 0
     sha = git("rev-parse", "HEAD")
+    state = listing_file("state.json")
+    listed = owes_listing and record_listing(".", state)
     print(f"seam      {command} at {sha}", flush=True)
     os.environ["TESTS_JOBS"] = str(args.cores)
     if args.run:
@@ -121,6 +129,8 @@ def revalidate(args):
             except (Stop, shellcmd.CmdError) as exc:
                 print(f"revalidate: job record still open, close it by hand: {exc}")
     if status == 0:
+        if listed:
+            listing_file(sha).write_text(comment_body(".", state), encoding="utf-8")
         said = f"Extra run green at: {sha}" if args.extra else f"Seam run at: {sha}"
     elif status == DEFERRED:
         said = f"{'Extra run' if args.extra else 'Seam'} deferred at: {sha} | {last}"

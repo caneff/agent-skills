@@ -31,11 +31,11 @@ worker's base is `spec-<n>`, which `implement-dispatch` reads off its parent.
 - Its body is the record, since GitHub lists no closing reference on a PR into another branch:
   it needs a bare `Closes #<slice>` line and one valid `Door:` value. A PR without them is a
   failed build. The door holds nothing here: the integration PR carries it (#2503).
-- The per-change command is a slice's (`selector_check.py command --slice`), run on the PR
-  merged into `origin/spec-<n>` and diffed against it. Under a declared `Slice` scope that
-  command is the whole run, with no `selector:` comment and no extra run (#2601). In a repo that
-  declares its CI runs the seam, a head with at least one check merges on its checks, with no run
-  here (#2277).
+- The seam is checked as any PR's is, with `spec-<n>` for main: the worker's green run at the
+  head stands, else the per-change command runs once on the PR merged into `spec-<n>` (#3134).
+  Under a declared `Slice` scope the PR owes no extra run (#2601). In a repo that declares its
+  CI runs the seam, a head with at least one check merges on its checks, with no run here
+  (#2277).
 - Nothing deploys: the merge is not on main.
 
 **A slice has landed** when a PR merged into `spec-<n>` closes it, or its ticket is closed. A

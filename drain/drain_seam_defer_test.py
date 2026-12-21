@@ -12,7 +12,6 @@ import pytest
 from drain_sandbox import DRAIN, HERE, read, write
 from drain_testlib import (
     AT_HEAD,
-    SKIPPED,
     defer_seam,
     deferred_notes,
     pr_comments,
@@ -176,30 +175,15 @@ def mover(sb):
     return path
 
 
-def move_main(path):
-    for args in (
-        ["commit", "-q", "--allow-empty", "-m", "moved"],
-        ["push", "-q", "origin", "HEAD:main"],
-    ):
-        subprocess.run(["git", "-C", path, *args], check=True, capture_output=True)
-
-
-def test_a_head_the_worker_ran_on_with_main_in_it_skips_the_rerun_and_says_so_on_the_pr(
-    sb,
-):
+def test_a_head_the_worker_ran_on_merges_with_no_run_and_no_comment(sb):
     sb.write_state({1: {}})
     sb.set_seam('echo run >> "$SEAM_LOG"')
     r = sb.drain("--once", env={"SEAM_AT": AT_HEAD})
-    st = sb.state()
-    assert [m[0] for m in st["merged"]] == [[1]], r.stdout
+    assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout
     assert sb.seam_runs() == []
-    head, main = (
-        st["prs"]["implement-1"]["head"],
-        sb.git(sb.repo, "rev-parse", "origin/main"),
-    )
-    assert pr_comments(sb) == [
-        f"{SKIPPED}: origin/main {main} is in the head {head}, worker's run at {head}"
-    ]
+    assert pr_comments(sb) == []
+    head = sb.state()["prs"]["implement-1"]["head"]
+    assert f"seam: the worker's green run at {head} stands" in r.stdout
 
 
 @pytest.mark.parametrize(
@@ -214,41 +198,38 @@ def test_a_head_the_worker_ran_on_with_main_in_it_skips_the_rerun_and_says_so_on
         {},  # a body with no line
     ],
 )
-def test_anything_short_of_all_three_checks_reruns(sb, env):
+def test_no_green_run_at_the_head_or_an_edited_seam_section_gets_one_run(sb, env):
     sb.write_state({1: {}})
     sb.set_seam('echo run >> "$SEAM_LOG"')
     r = sb.drain("--once", env=env)
     assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout
     assert sb.seam_runs() == ["run"]
-    assert not [b for b in pr_comments(sb) if b.startswith(SKIPPED)]
 
 
-def test_a_body_saying_the_seam_deferred_gets_no_skip_and_drains_own_run_defers_it(
-    sb,
-):
+def test_a_body_saying_the_seam_deferred_is_run_by_drain_and_defers(sb):
     # #2038: a worker whose run exited 75 writes this in place of `Seam run at:`
     sb.write_state({1: {}})
     defer_seam(sb, "streaming")
     r = sb.drain("--once", env={"SEAM_AT": "Seam deferred at: {head} | obs: streaming"})
     assert "merged" not in sb.state(), r.stdout
     assert deferred_notes(sb) == ["deferred: obs: streaming"]
-    assert not [b for b in pr_comments(sb) if b.startswith(SKIPPED)]
 
 
-def test_a_main_moved_since_drains_last_look_reruns_though_the_seam_section_is_the_same(
-    sb,
-):
-    # Another clone moves main, touching no AGENTS.md: only the ancestor
-    # check, read after drain's own fetch, sees it.
-    other = mover(sb)
+@pytest.mark.parametrize("gate", ['echo run >> "$SEAM_LOG"', "false"])
+def test_a_main_moved_since_the_workers_run_merges_on_that_run(sb, gate):
+    # "false": main's own new gate text is not the PR's edit, so it owes no run.
+    # The PR is built on the commit before main's tip.
     sb.write_state({1: {}})
     sb.set_seam('echo run >> "$SEAM_LOG"')
-    sb.git(other, "pull", "-q", "origin", "main")
-    move_main(other)
-    r = sb.drain("--once", env={"SEAM_AT": AT_HEAD})
+    sb.git(sb.repo, "commit", "-q", "--allow-empty", "-m", "the PR's base")
+    if gate == "false":
+        sb.set_seam(gate)
+    else:
+        sb.git(sb.repo, "commit", "-q", "--allow-empty", "-m", "moved")
+        sb.git(sb.repo, "push", "-q", "origin", "main")
+    r = sb.drain("--once", env={"SEAM_AT": AT_HEAD, "RESET_TO_OLD": "1"})
     assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout
-    assert sb.seam_runs() == ["run"]
-    assert not [b for b in pr_comments(sb) if b.startswith(SKIPPED)]
+    assert sb.seam_runs() == []
 
 
 def test_a_seam_section_that_declares_no_command_merges_nothing_even_with_the_line(sb):
@@ -264,36 +245,15 @@ def test_a_seam_section_that_declares_no_command_merges_nothing_even_with_the_li
     assert "declares no per-change command" in sb.handed_comment(1)[0]
 
 
-def test_main_moving_after_a_skip_is_checked_again_before_the_merge(sb):
+def test_main_moving_during_the_one_run_is_not_run_again(sb):
     other = mover(sb)
     sb.write_state({1: {}})
-    sb.set_seam('echo run >> "$SEAM_LOG"')
-    sb.git(other, "pull", "-q", "origin", "main")
-    r = sb.drain("--once", env={"SEAM_AT": AT_HEAD, "MOVE_ON_COMMENT": other})
-    assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout
-    assert sb.seam_runs() == [
-        "run"
-    ]  # main moved off the head: the second check runs it
-
-
-def test_main_moving_during_a_rerun_is_checked_again_before_the_merge(sb):
-    other = mover(sb)
-    sb.write_state({1: {}})
-    flag = str(Path(sb.tmp, "moved-once"))
     sb.set_seam(
-        f'echo run >> "$SEAM_LOG"; test -e {flag} || {{ touch {flag}; '
-        f"git -C {other} commit -q --allow-empty -m moved && git -C {other} push -q origin HEAD:main; }}"
+        'echo run >> "$SEAM_LOG"; '
+        f"git -C {other} commit -q --allow-empty -m moved && git -C {other} push -q origin HEAD:main"
     )
     sb.git(other, "pull", "-q", "origin", "main")
     r = sb.drain("--once")
-    assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout
-    assert sb.seam_runs() == ["run", "run"]
-
-
-def test_a_skip_comment_that_cannot_be_posted_reruns_rather_than_merge_unrecorded(sb):
-    sb.write_state({1: {}})
-    sb.set_seam('echo run >> "$SEAM_LOG"')
-    r = sb.drain("--once", env={"SEAM_AT": AT_HEAD, "PR_COMMENT_FAIL": "1"})
     assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout
     assert sb.seam_runs() == ["run"]
 
@@ -301,7 +261,7 @@ def test_a_skip_comment_that_cannot_be_posted_reruns_rather_than_merge_unrecorde
 @pytest.mark.parametrize(
     "asked, runs", [(None, "4"), ("32", "4"), ("2", "2"), ("x", "4")]
 )
-def test_a_rerun_gets_tests_jobs_capped_and_never_raised(sb, asked, runs):
+def test_the_run_gets_tests_jobs_capped_and_never_raised(sb, asked, runs):
     sb.write_state({1: {}})
     sb.set_seam('echo "jobs=$TESTS_JOBS" >> "$SEAM_LOG"')
     env = {k: v for k, v in sb.drain_env().items() if k != "TESTS_JOBS"}
@@ -338,7 +298,7 @@ SHA40 = "a" * 40
         ("no line", None),
     ],
 )
-def test_a_seam_run_line_that_is_not_a_bare_full_sha_keeps_the_rerun_2303(
+def test_a_seam_run_line_that_is_not_a_bare_full_sha_names_no_run_2303(
     d, body, expected
 ):
     assert drain_seam.worker_ran_on(body) == expected

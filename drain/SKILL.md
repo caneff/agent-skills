@@ -19,7 +19,8 @@ flags while one is alive run Start step 2 so `job-run` refuses.
 ## The seam's exit codes
 
 drain gates each merge on the command a repo declares in its
-`AGENTS.md` § End-to-end seam, run on the PR merged into current main.
+`AGENTS.md` § End-to-end seam: the worker's green run at the PR's head, else
+one run on the PR merged into current main.
 Exit 0 merges.
 **Exit 75** (`EX_TEMPFAIL`, "try again later") says "not now": drain defers
 the PR and tries it again later, as `drain/CONTRACT.md` states

@@ -133,10 +133,9 @@ fn a_run_file_that_cannot_be_read_refuses_the_removal_and_names_it() {
 fn a_clump_recorded_before_kind_is_read_as_the_subagent_its_workspace_names() {
     let c = Cleanup::new();
     let (r, wt) = plain_worker(&c, "w8", "68");
-    let path = c.home().join(".cache/spec-run/plain-68.json");
-    let mut run: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-    run["clumps"][0].as_object_mut().unwrap().remove("kind");
-    std::fs::write(&path, run.to_string()).unwrap();
+    edit_run(&c, "68", |cl| {
+        cl.as_object_mut().unwrap().remove("kind");
+    });
     let run = c.mc(Tools::Full, &["--repo", s(&r), "--unlock-agent", "a1b2", "implement-68"], &ENV);
     assert!(!run.ok && run.stderr.contains("a live session is in it: run plain-68 clump #68"), "{}", run.text());
     assert!(wt.is_dir(), "{}", run.text());
@@ -175,4 +174,88 @@ fn a_merged_slice_workers_clump_lands_at_the_squash_commit_on_its_spec_branch() 
     let squash = c.git_out(&["-C", d, "log", "-1", "--format=%H", "--grep=(#7)", "origin/spec-900"]);
     assert!(!squash.is_empty(), "{}", run.text());
     assert_eq!(run_json(&c, "69")["clumps"][0]["landed"], squash, "{}", run.text());
+}
+
+fn edit_run(c: &Cleanup, n: &str, f: impl FnOnce(&mut serde_json::Value)) {
+    let path = c.home().join(format!(".cache/spec-run/plain-{n}.json"));
+    let mut run: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    f(&mut run["clumps"][0]);
+    std::fs::write(&path, run.to_string()).unwrap();
+}
+
+#[test]
+fn a_misspelled_kind_refuses_the_removal_instead_of_reading_as_no_subagent() {
+    let c = Cleanup::new();
+    let (r, wt) = plain_worker(&c, "w9", "69");
+    edit_run(&c, "69", |cl| cl["kind"] = "Subagent".into());
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "--unlock-agent", "a1b2", "implement-69"], &ENV);
+    assert!(!run.ok && run.stderr.contains("plain-69.json") && run.stderr.contains("no known kind"), "{}", run.text());
+    assert!(wt.is_dir(), "{}", run.text());
+}
+
+#[test]
+fn a_malformed_run_file_is_reported_though_a_matching_one_exists() {
+    let c = Cleanup::new();
+    let (r, wt) = plain_worker(&c, "w10", "70");
+    runfile(&c, &["pr-up", "plain-70", "--clump", "70", "--pr", "7"]);
+    // `plain-70.json` sorts before `zz.json`, so only a scan that goes on past
+    // the match reports it.
+    let bad = r#"{"run_id":"zz","clumps":[{"tickets":[1],"workspace":"/w/x","agent":"x","landed":false}]}"#;
+    std::fs::write(c.home().join(".cache/spec-run/zz.json"), bad).unwrap();
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "--unlock-agent", "a1b2", "implement-70"], &ENV);
+    assert!(!run.ok && run.stderr.contains("zz.json") && run.stderr.contains("neither a non-blank string nor null"), "{}", run.text());
+    assert!(wt.is_dir(), "{}", run.text());
+}
+
+#[test]
+fn an_unsettled_match_wins_over_a_settled_one_in_another_run_file() {
+    let c = Cleanup::new();
+    let (r, wt) = plain_worker(&c, "w11", "71");
+    let live: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(c.home().join(".cache/spec-run/plain-71.json")).unwrap()).unwrap();
+    let mut old = live.clone();
+    old["run_id"] = "aa-71".into();
+    old["clumps"][0]["landed"] = "abc123".into();
+    // `aa-71.json` sorts first, so a first-match read would see the settled one.
+    std::fs::write(c.home().join(".cache/spec-run/aa-71.json"), old.to_string()).unwrap();
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "--unlock-agent", "a1b2", "implement-71"], &ENV);
+    assert!(!run.ok && run.stderr.contains("a live session is in it: run plain-71 clump #71"), "{}", run.text());
+    assert!(wt.is_dir(), "{}", run.text());
+}
+
+#[test]
+fn a_settled_match_sorted_last_does_not_replace_the_unsettled_one() {
+    let c = Cleanup::new();
+    let (r, wt) = plain_worker(&c, "w12", "72");
+    let mut old: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(c.home().join(".cache/spec-run/plain-72.json")).unwrap()).unwrap();
+    old["run_id"] = "zz-72".into();
+    old["clumps"][0]["landed"] = "abc123".into();
+    std::fs::write(c.home().join(".cache/spec-run/zz-72.json"), old.to_string()).unwrap();
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "--unlock-agent", "a1b2", "implement-72"], &ENV);
+    assert!(!run.ok && run.stderr.contains("a live session is in it: run plain-72 clump #72"), "{}", run.text());
+    assert!(wt.is_dir(), "{}", run.text());
+}
+
+#[test]
+fn a_live_match_wins_over_an_unsettled_one_that_has_reported() {
+    let c = Cleanup::new();
+    let (r, wt) = plain_worker(&c, "w13", "73");
+    let mut reported: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(c.home().join(".cache/spec-run/plain-73.json")).unwrap()).unwrap();
+    reported["run_id"] = "aa-73".into();
+    reported["clumps"][0]["pr_up"] = 7.into();
+    std::fs::write(c.home().join(".cache/spec-run/aa-73.json"), reported.to_string()).unwrap();
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "--unlock-agent", "a1b2", "implement-73"], &ENV);
+    assert!(!run.ok && run.stderr.contains("a live session is in it: run plain-73 clump #73"), "{}", run.text());
+    assert!(wt.is_dir(), "{}", run.text());
+}
+
+#[test]
+fn run_files_are_read_in_sorted_order_so_the_first_bad_one_is_named() {
+    let c = Cleanup::new();
+    let (r, _wt) = plain_worker(&c, "w14", "74");
+    let bad = r#"{"run_id":"b","clumps":[{"tickets":[1],"workspace":"/w/x","agent":"x","landed":false}]}"#;
+    for name in ["zz.json", "aa.json", "mm.json"] {
+        std::fs::write(c.home().join(".cache/spec-run").join(name), bad).unwrap();
+    }
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "--unlock-agent", "a1b2", "implement-74"], &ENV);
+    assert!(!run.ok && run.stderr.contains("aa.json") && !run.stderr.contains("mm.json"), "{}", run.text());
 }

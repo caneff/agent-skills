@@ -50,7 +50,7 @@ slice runs no local suite, the TDD loop's own runs
 running there is, and green CI on the PR's head is its gate. Its "PR up"
 carries no `Seam run at:` and no `Extra run at:` line, since no run happened,
 and a declared CI outranks a slice scope. A repo not declared keeps the local
-run above and the controller's rerun when the base moves
+run above, which the merge takes as its own
 (`merge-seam.md` § The seam at merge). Both paths:
 `implement-spec/references/merge-tail.md` § The slice gate.
 

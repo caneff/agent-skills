@@ -6,7 +6,8 @@ from pathlib import Path
 
 import pytest
 from drain_sandbox import SPEC
-from drain_testlib import handed, pr_comments
+from drain_seam_extra_test import extra_env, extra_judge_runs, set_extra
+from drain_testlib import AT_HEAD, handed
 
 READY_TO_FINISH = "spec: #1 every slice has landed: ready for its finish"
 
@@ -197,15 +198,22 @@ def test_a_slice_a_plain_ticket_blocks_starts_after_that_ticket_lands(sb):
     assert "spec: #1 spec with no dispatchable slice: #3 blocked by #5" in r.stdout
 
 
-def test_the_slices_run_is_against_the_spec_branch_with_the_slice_command(sb):
-    sb.set_seam(
-        'echo full >> "$SEAM_LOG"',
-        narrowed='echo ran --changed origin/main >> "$SEAM_LOG"',
-    )
+@pytest.mark.parametrize("moved", [{}, {"RESET_TO_OLD": "1"}])
+def test_a_slices_green_worker_run_at_its_head_is_the_merges_run(sb, moved):
+    sb.set_seam('echo full >> "$SEAM_LOG"')
+    sb.git(sb.repo, "commit", "-q", "--allow-empty", "-m", "main's tip")
+    sb.git(sb.repo, "push", "-q", "origin", "main")
     sb.spec_state()
-    sb.drain("--anchor", "1", "--once")
-    tip = sb.git(sb.repo, "rev-parse", "origin/main")  # where spec-1 was cut
-    assert sb.seam_runs() == [f"ran --changed {tip}"]
+    r = sb.drain("--anchor", "1", "--once", env={"SEAM_AT": AT_HEAD, **moved})
+    assert merged_into(sb) == [["102", "spec-1"]], r.stdout
+    assert sb.seam_runs() == []
+
+
+def test_a_slice_with_no_green_run_at_its_head_runs_once_on_the_spec_branch(sb):
+    sb.set_seam('ls | grep work- | xargs echo >> "$SEAM_LOG"')
+    sb.spec_state()
+    sb.drain("--anchor", "1")
+    assert sb.seam_runs() == ["work-2.txt", "work-2.txt work-3.txt"]
 
 
 def declare(sb, line):
@@ -216,13 +224,14 @@ def declare(sb, line):
     sb.git(sb.repo, "push", "-q", "origin", "main")
 
 
-def test_a_declared_slice_scope_is_the_slices_run_and_owes_no_extra_run(sb):
-    sb.set_seam('echo full >> "$SEAM_LOG"', narrowed='echo some >> "$SEAM_LOG"')
-    declare(sb, '- **Slice**: `echo scoped >> "$SEAM_LOG"`')
+def test_a_slice_under_a_declared_slice_scope_owes_no_extra_run(sb):
+    set_extra(sb)
+    declare(sb, "- **Slice**: `true`")
     sb.spec_state()
-    sb.drain("--anchor", "1", "--once")
-    assert sb.seam_runs() == ["scoped"]
-    assert not any("selector:" in c for c in pr_comments(sb))
+    env = extra_env(SEAM_AT=AT_HEAD)
+    r = sb.drain("--anchor", "1", "--once", env=env)
+    assert merged_into(sb) == [["102", "spec-1"]], r.stdout
+    assert sb.seam_runs() == [] and extra_judge_runs(sb) == []
 
 
 def test_a_slice_in_a_repo_whose_ci_runs_the_seam_is_not_rerun(sb):

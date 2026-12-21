@@ -12,6 +12,9 @@ from closing_ticket import SEAM_HEADING
 from frontier import HEADING, key_line, unfenced
 from seam_declaration import agents_text, command_of
 
+sys.path.insert(0, str(_HERE.parent / "common"))
+import shellcmd
+
 
 def seam_section(text):
     """The raw text of `text`'s `## End-to-end seam` section, heading to the
@@ -114,14 +117,20 @@ def never_skipped(section, command):
 
 
 def seam_section_same(root, base_rev, head_rev):
-    """`(True|False, None)`: whether the seam section's gate text reads the
-    same at both revs (`gate_text`, #1975); or `(None, why)` when either side
-    cannot be read or has no section, which the merge reads as "rerun"
-    (#1911), never as "unchanged". A section that exists, even one declaring
-    no parseable `Seam`/`Narrowed` line, and gates the same on both sides is
-    `same`, since nothing in it changed what gates the PR."""
+    """`(True|False, None)`: whether the PR at `head_rev` leaves the seam
+    section's gate text (`gate_text`, #1975) as it is where the PR left
+    `base_rev` (their merge base), so an edit that landed on the base since is
+    not the PR's (#3134); or `(None, why)` when there is no merge base or
+    either side cannot be read or has no section, which the merge reads as "run
+    it" (#1911), never as "unchanged". A section that exists, even one
+    declaring no parseable `Seam`/`Narrowed` line, and gates the same on both
+    sides is `same`, since nothing in it changed what gates the PR."""
+    try:
+        fork = shellcmd.git(["merge-base", base_rev, head_rev], cwd=root)
+    except shellcmd.CmdError as exc:
+        return None, f"no merge base of {base_rev} and {head_rev}: {exc}"
     sections = []
-    for rev in (base_rev, head_rev):
+    for rev in (fork.stdout.strip(), head_rev):
         text, why = agents_text(root, rev)
         if why:
             return None, why

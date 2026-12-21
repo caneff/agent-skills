@@ -98,12 +98,6 @@ elif args[:2] == ["issue", "comment"] and args[2] in [str(p["number"]) for p in 
         sys.stderr.write("fake gh: pr comment refused\n"); sys.exit(1)
     state.setdefault("pr_comments", []).append([args[2], opt("--body")])
     save()
-    mover = os.environ.get("MOVE_ON_COMMENT")  # main moves once, just after the first PR comment
-    if mover and not os.path.exists(mover + ".moved"):
-        open(mover + ".moved", "w").close()
-        import subprocess
-        subprocess.run(["git", "-C", mover, "commit", "-q", "--allow-empty", "-m", "moved"], check=True)
-        subprocess.run(["git", "-C", mover, "push", "-q", "origin", "HEAD:main"], check=True)
 elif args[:2] == ["issue", "comment"]:
     state.setdefault("comments", []).append([args[2], opt("--body")])
     save()
@@ -188,7 +182,11 @@ elif args[:2] == ["pr", "merge"]:
     base = pr.get("base", "main")
     if base.startswith("spec-"):  # the integration branch takes the head in, and its tickets stay open
         import subprocess
-        subprocess.run(["git", "push", "-q", "origin", pr["head"] + ":refs/heads/" + base], cwd=os.environ["HERDR_REPO"], check=True)
+        def git(*a):
+            return subprocess.check_output(["git", *a], cwd=os.environ["HERDR_REPO"], text=True).strip()
+        git("fetch", "-q", "origin")
+        tree = git("merge-tree", "--write-tree", "origin/" + base, pr["head"])
+        git("push", "-q", "origin", git("commit-tree", tree, "-p", "origin/" + base, "-m", "squash") + ":refs/heads/" + base)
         state.setdefault("merged_prs", {}).setdefault(base, []).append(pr["body"])
         state.setdefault("merged_into", []).append([args[2], base])
     else:
