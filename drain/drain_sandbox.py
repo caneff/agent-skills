@@ -308,7 +308,7 @@ class Sandbox:
         write(
             str(Path(self.bin, "npm")),
             '#!/bin/sh\necho "npm $*" >> "$SEAM_LOG"\ntest "$NPM_RED" = 1 && exit 1\n'
-            'test "$1" = ci && mkdir node_modules\n',
+            'test "$1" = ci && mkdir node_modules && echo {} >node_modules/.package-lock.json\n',
             0o755,
         )
         if lock:

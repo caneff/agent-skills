@@ -20,8 +20,8 @@ stale report.
 After the fast-forward, in the skills repo's primary checkout (the one holding
 flow/lane-install.sh), it rebuilds the lane binaries when flow/lane changed
 since the recorded build, and installs the audits' locked tools: `uv sync
---locked` when uv.lock differs from the one last installed there, `npm ci`
-when package-lock.json does, each on its own. The record is a copy of the
+--locked` when uv.lock differs from the one last installed there,
+`common/scratch_run.py install` when package-lock.json does, each on its own. The record is a copy of the
 lockfile inside the installed tree (.venv, node_modules), written only after
 that install succeeds, so a missing tree installs again. A failed install is
 reported with the tool's output, is retried by the next run and does not fail

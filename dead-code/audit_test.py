@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import scratch_run
 from audit import KnipFailed, NoPackageJson, parse_knip, parse_vulture, run_knip
 
 HERE = Path(__file__).resolve().parent
@@ -174,10 +175,7 @@ def test_cli_with_a_scope_that_does_not_exist_fails_rather_than_stating_a_gap(
 
 
 def _installed_knip():
-    subprocess.run(
-        ["bash", str(REPO / "all-audits" / "harness" / "node-bootstrap.sh")],
-        check=True,
-    )
+    scratch_run.install_node_deps(REPO, 900)
     return str(REPO / "node_modules" / ".bin" / "knip")
 
 

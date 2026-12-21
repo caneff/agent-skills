@@ -417,6 +417,26 @@ def test_a_download_in_a_local_gate_is_a_finding(tmp_path, rel, text, line):
 
 
 @pytest.mark.parametrize(
+    "command",
+    [
+        "npm ci --silent",
+        "[ -d node_modules ] || npm ci",
+        "npm --prefix web clean-install",
+        "npm isntall-clean",
+        "npm cit",
+        "npm install-ci-test",
+    ],
+)
+def test_npm_ci_in_a_local_gate_is_a_finding(tmp_path, command):
+    path = _gate(tmp_path, "tests/all.sh", command + "\n")
+    result = _run(path)
+    assert result.returncode == 1, (result.stdout, result.stderr)
+    assert len(_findings(result)) == 1, result.stdout
+    assert result.stdout.startswith(f"{path}:1: `npm "), result.stdout
+    assert "scratch_run.py install" in result.stdout, result.stdout
+
+
+@pytest.mark.parametrize(
     "rel, text",
     [
         ("justfile", "fmt:\n    uv run ruff format .\n"),

@@ -1,5 +1,6 @@
 import os
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import fixture_identity
@@ -194,3 +195,14 @@ def test_herdr_runs_a_public_call_with_an_exit_contract_and_timeout(
     fake_herdr(tmp_path, monkeypatch, "exec /bin/sleep 5")
     with pytest.raises(shellcmd.CmdError, match="timed out"):
         shellcmd.herdr(["pane", "close", "p1"], timeout=0.2)
+
+
+def test_ensure_ignored_keeps_every_line_when_worktrees_add_theirs_at_once(repo):
+    """`info/exclude` is one file for every worktree of the repo (#3155)."""
+    exclude = Path(repo, ".git/info/exclude")
+    exclude.write_text("/mine")  # no newline at its end
+    names = [f"d{n}" for n in range(12)]
+    with ThreadPoolExecutor(12) as pool:
+        list(pool.map(lambda n: shellcmd.ensure_ignored(repo, n, n), names + names))
+    first, *rest = exclude.read_text().splitlines()
+    assert (first, sorted(rest)) == ("/mine", sorted(names))

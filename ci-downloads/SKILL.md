@@ -35,11 +35,11 @@ and hook scripts (`*.sh` directly under a `hooks/` folder, and the `.githooks`
 and `.husky` scripts). Fixtures, installed packages, build output and worktrees
 are left out.
 
-A local gate has four of the findings below: `uvx <tool>` (`uv tool run`
+A local gate has five of the findings below: `npm ci`, `uvx <tool>` (`uv tool run`
 alike), the `npx` family and `pnpm dlx`/`yarn dlx`, `pip install`, and
 `curl … | sh`; a bare `# ci-download-ok` too. The rest pass there, since a
 setup recipe may install a browser or a binary once. A CI step has every
-finding but `uvx`.
+finding but `uvx` and `npm ci`.
 
 **A finding:**
 
@@ -51,6 +51,10 @@ finding but `uvx`.
 - `uvx <tool>` and `uv tool run <tool>` without `--offline` (local gates only)
 - `pip install`, `go install`, `cargo install`
 - `npm install <package>`, `-g` included
+- `npm ci` (local gates only): it empties `node_modules` and installs it again.
+  Dependencies are installed once, in the primary checkout, and every worktree
+  shares them; a gate calls the shared installer instead,
+  `python3 ~/.agents/skills/common/scratch_run.py install <dir> <seconds>`
 - `pnpm dlx` and `yarn dlx`
 - `npx <tool>` (`bunx` and `npm exec` alike) where no `package.json`
   dependency (repo root or the step's `working-directory`; for a local gate, its
@@ -68,8 +72,8 @@ finding but `uvx`.
 - a step marked `# ci-download-ok: <reason>`: on the command's own line, on the
   step's first line or its `run:` line, or alone on the line above any of those.
   In a local gate: on the command's own line or alone on the line above it
-- `npm ci`, `npm install` with no package named (it installs from the lock
-  file), `uv sync`, `apt-get`, `npx --no-install`
+- `npm ci` in a CI step, `npm install` with no package named (it installs from
+  the lock file), `uv sync`, `apt-get`, `npx --no-install`
 
 It reads no script a step calls and no `uses:` action. A command inside a
 quoted string handed to another shell (`bash -c "…"`) is not read as a command:
@@ -96,7 +100,7 @@ fix the gate or mark the line `# ci-download-ok: <reason>`.
 
 - **`unguarded`** (actionable) — every row. `category`: `playwright-install`,
   `playwright-install-deps`, `curl-pipe-shell`, `wget`, `pip-install`,
-  `go-install`, `cargo-install`, `npm-install`, `npx-fetch`, `uvx-fetch`,
+  `go-install`, `cargo-install`, `npm-install`, `npm-ci`, `npx-fetch`, `uvx-fetch`,
   `bare-allow-marker`.
 
 ## Run
