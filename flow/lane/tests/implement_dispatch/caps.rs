@@ -239,3 +239,21 @@ fn a_clump_that_is_no_subagent_does_not_count() {
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "396"], &default_scenario());
     assert!(!out.status.success() && out_text(&out).contains("2 sudokupad-scripts workers are live, at the cap of 2"), "{}", out_text(&out));
 }
+
+#[test]
+fn a_clump_with_landed_false_or_a_misspelled_kind_refuses_the_count() {
+    for (field, why) in [(r#""landed":false"#, "landed"), (r#""landed":null,"kind":"Subagent""#, "kind")] {
+        let f = Fixture::new();
+        f.reset_home(true);
+        let repo = f.mkfixture("sudokupad-scripts", "main");
+        let dir = f.home().join(".cache/spec-run");
+        std::fs::create_dir_all(&dir).unwrap();
+        let body = format!(
+            r#"{{"run_id":"bad","repo":"{}","clumps":[{{"tickets":[801],"workspace":"/w/agent-a1","agent":"a1",{field}}}]}}"#,
+            repo.display()
+        );
+        std::fs::write(dir.join("bad.json"), body).unwrap();
+        let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+        assert!(refused(&out, &f.calls(), &repo, "395", "bad.json") && out_text(&out).contains(why), "{why}: {}", out_text(&out));
+    }
+}
