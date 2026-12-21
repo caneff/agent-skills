@@ -198,6 +198,7 @@ def work(ctx, anchor, others, resumed, started, kind, tries=None):
         return None, f"a run file cannot be read: {one_line(exc, 150)}"
     attempt, last = 1, 2
     conflict = None  # the `Conflict` whose fix round is not over
+    unmoved = None  # the PR head that only a push can fix, while that push is awaited
     while attempt <= last:
         did = (
             f"prompted with try {attempt - 1}'s failure"
@@ -231,12 +232,12 @@ def work(ctx, anchor, others, resumed, started, kind, tries=None):
                     kind=kind,
                     resumed=resumed_agents,
                     restarted=restarted,
-                    unmoved=conflict and conflict.head,
+                    unmoved=unmoved,
                 )
                 == "closed"
             ):
                 return drain_finish.finish_closed(ctx, branch, tickets), None
-            conflict = None  # the worker pushed, or its grace is over
+            conflict = unmoved = None  # the worker pushed, or its grace is over
             view = drain_merge.verify_pr(ctx, branch, anchor, kind)
             # `{before}` of the deploy (#1726): main may have moved during the checks
             drain_shell.git(["fetch", "-q", "origin"], cwd=ctx.root)
@@ -306,6 +307,8 @@ def work(ctx, anchor, others, resumed, started, kind, tries=None):
                 ) else reason
             if isinstance(exc, drain_errors.Conflict):
                 conflict, last = exc, 3
+            if isinstance(exc, (drain_errors.Conflict, drain_errors.SeamRed)):
+                unmoved = exc.head
         else:
             return drain_finish.finish(ctx, anchor, branch, view), None
         attempt += 1
