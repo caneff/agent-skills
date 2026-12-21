@@ -181,7 +181,8 @@ out=$(cd "$shadow/repo" && PATH="$nocargo" bash tests/all.sh --changed "$base" 2
 check "a narrowed run that selects no Cargo suite does not need cargo" "$([ "$rc" = 0 ] && ! grep -q 'cargo is not on PATH' <<<"$out"; echo $?)"
 out=$(cd "$shadow/repo" && PATH="$noclaude" bash tests/all.sh --changed "$base" 2>&1); rc=$?
 check "a narrowed run that selects no mod does not need claude" "$([ "$rc" = 0 ] && ! grep -q 'claude is not on PATH' <<<"$out"; echo $?)"
-out=$(cd "$shadow/repo" && PATH="$noclaude" bash tests/all.sh 2>&1); rc=$?
+mkdir -p "$shadow/stub"; printf '#!/bin/sh\nexit 0\n' >"$shadow/stub/cargo"; chmod +x "$shadow/stub/cargo"
+out=$(cd "$shadow/repo" && PATH="$shadow/stub:$noclaude" bash tests/all.sh 2>&1); rc=$?
 check "a full run with a tracked mod and no claude names the preflight and exits 1" "$([ "$rc" = 1 ] && grep -q 'claude is not on PATH' <<<"$out"; echo $?)"
 
 exit $fail

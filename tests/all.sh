@@ -294,11 +294,14 @@ begin_record
 if [ -f "$root/tests/check-always-on.py" ]; then
   python3 "$root/tests/check-always-on.py" --root "$root" --summary 2>&1 || echo "always-on: not counted (the checker failed to run)"
 fi
-# A missing cargo must fail the gate, not silently skip every Cargo suite.
-if printf '%s\n' "$selection" | cut -f2 | grep -q '^bash tests/lane-cargo.sh .* -- cargo test ' && ! command -v cargo >/dev/null 2>&1; then
-  echo "tests/all.sh: cargo is not on PATH, and a tracked Cargo.toml needs it" >&2
-  exit 1
-fi
+# A missing tool must fail the gate, not silently skip the suites that need it.
+need_tool() { # <tool> <pattern of the selected suites' commands> <why>
+  if printf '%s\n' "$selection" | cut -f2 | grep -q "$2" && ! command -v "$1" >/dev/null 2>&1; then
+    echo "tests/all.sh: $1 is not on PATH, and $3 needs it" >&2
+    exit 1
+  fi
+}
+need_tool cargo '^bash tests/lane-cargo.sh .* -- cargo test ' "a tracked Cargo.toml"
 
 # Likewise a missing uv must fail the gate, not fail every pytest suite with a
 # bare "command not found".
@@ -375,11 +378,7 @@ if [ -n "$unittest_imports" ]; then
   exit 1
 fi
 
-# Likewise a missing claude must fail the gate, not silently skip every mod.
-if printf '%s\n' "$selection" | cut -f2 | grep -q '^claude plugin test ' && ! command -v claude >/dev/null 2>&1; then
-  echo "tests/all.sh: claude is not on PATH, and a tracked mod needs it" >&2
-  exit 1
-fi
+need_tool claude '^claude plugin test ' "a tracked mod"
 
 # A suite that exits 0 while its output opens a line with a failure word is
 # defect class 1 (`docs/agents/defect-classes.md`) sitting in the harness whose

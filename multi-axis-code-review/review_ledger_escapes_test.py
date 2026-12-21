@@ -294,7 +294,7 @@ class TestEscape:
         repo.publish()
         assert [e["ticket"] for e in repo.escapes()["escapes"]] == []
 
-    def test_a_fix_is_read_once_however_many_landings_list_it(self, repo):
+    def test_a_fix_is_read_once_however_many_landings_list_it(self, repo, monkeypatch):
         import ledger_escapes as E
 
         fix = repo.land({"a.py": "a1\nFIXED\na3\na4\na5\na6\n"}, "fix: a.py", 4)
@@ -305,16 +305,13 @@ class TestEscape:
             calls.append(args[1:])
             return real(*args, **kw)
 
-        E._git = counting
-        try:
-            E._old_ranges(repo.repo, fix)
-            first = len(calls)
-            E._old_ranges(repo.repo, fix)
-            E._origins(repo.repo, fix, "a.py", 2, 2)
-            after_origin = len(calls)
-            E._origins(repo.repo, fix, "a.py", 2, 2)
-        finally:
-            E._git = real
+        monkeypatch.setattr(E, "_git", counting)
+        E._old_ranges(repo.repo, fix)
+        first = len(calls)
+        E._old_ranges(repo.repo, fix)
+        E._origins(repo.repo, fix, "a.py", 2, 2)
+        after_origin = len(calls)
+        E._origins(repo.repo, fix, "a.py", 2, 2)
         assert first > 0
         assert len(calls) == after_origin == first + 1
 
