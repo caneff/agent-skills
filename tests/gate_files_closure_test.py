@@ -7,7 +7,8 @@ A repo-local import is a module that is a `.py` file in `tests/`,
 `all-audits/harness/` or `common/`, the directories the gate scripts put on
 `sys.path`. A suite is any `*_test.py` that imports `make_repo` from
 `gate_fixture`; one with no `GATE_FILES` literal fails the check rather than
-being skipped. Imports are read by `suite-edges.py`'s own reader (`edge_sources.py`), as text."""
+being skipped. Imports are read by `suite-edges.py`'s own reader
+(`edge_sources.py`), as text."""
 
 import ast
 from pathlib import Path

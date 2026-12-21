@@ -18,9 +18,9 @@ empty diff, so a caller that gets no verdict line, a word it does not know, or
 a non-zero exit has no answer and must run the full seam (`all.sh` does).
 
 The seam widens to `full` when the diff cannot be pinned to what owns it: the
-runner (`tests/all.sh`), this file or `tests/edge_sources.py` changed, a file at the repo root, a file
-type this finder does not know, or a non-Markdown file in a directory with no
-suites.
+runner (`tests/all.sh`), this file or `tests/edge_sources.py` changed, a file
+at the repo root, a file type this finder does not know, or a non-Markdown file
+in a directory with no suites.
 
 **Edges are between files, not directories.** An edge `F -> T` means tracked
 source file `F` (`.py`, `.sh`, `.rs`, `.js`, `.mjs`, `.cjs`, `.ts`, `.tsx`) has

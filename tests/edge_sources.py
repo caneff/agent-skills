@@ -94,7 +94,7 @@ def source_lines(path, text):
     return ["" if COMMIT_LINE.search(l) else l for l in lines]
 
 
-def dotted(module, names=()):
+def _dotted(module, names=()):
     """`a.b` and what is imported from it as every dotted name a file could hold:
     `a`, `a.b`, `a.b.<name>`."""
     parts = module.split(".")
@@ -111,9 +111,9 @@ def imported_modules(text):
     for n in ast.walk(tree):
         if isinstance(n, ast.Import):
             for a in n.names:
-                names |= dotted(a.name)
+                names |= _dotted(a.name)
         elif isinstance(n, ast.ImportFrom) and n.level == 0 and n.module:
-            names |= dotted(n.module, [a.name for a in n.names])
+            names |= _dotted(n.module, [a.name for a in n.names])
         elif (
             isinstance(n, ast.Call)
             and n.args
@@ -125,7 +125,7 @@ def imported_modules(text):
                 "import_module",
                 "__import__",
             ):
-                names |= dotted(n.args[0].value)
+                names |= _dotted(n.args[0].value)
     return names
 
 
@@ -135,5 +135,5 @@ def shell_imports(code):
     for package, listed in SHELL_IMPORT.findall(code):
         imported = [name.split()[0] for name in listed.split(",")]
         for module in [package] if package else imported:
-            names |= dotted(module, imported if package else ())
+            names |= _dotted(module, imported if package else ())
     return names
