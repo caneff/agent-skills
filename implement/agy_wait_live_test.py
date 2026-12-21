@@ -1,4 +1,5 @@
-"""`implement/agy_wait.py`: waiting on live work (`job-run` jobs and `agy` command shells) and `--timeout`."""
+"""`implement/agy_wait.py`: waiting on live work (`job-run` jobs and `agy` command
+shells) and `--timeout`."""
 # ruff: noqa: F811  (`wait_env` is a fixture imported from agy_wait_testlib)
 
 import contextlib

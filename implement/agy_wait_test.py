@@ -1,4 +1,5 @@
-"""`implement/agy_wait.py`: exit states, done-file, PR detection and fail-closed CLI tests."""
+"""`implement/agy_wait.py`: exit states, done-file, PR detection and fail-closed
+CLI tests."""
 # ruff: noqa: F811  (`wait_env` is a fixture imported from agy_wait_testlib)
 
 import os

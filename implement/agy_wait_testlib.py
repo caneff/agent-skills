@@ -1,4 +1,5 @@
-"""Stubbed `herdr`, `/proc`, `job-run`, `git` and `gh` the `agy_wait*_test.py` suites share."""
+"""Stubbed `herdr`, `/proc`, `job-run`, `git` and `gh` the `agy_wait*_test.py`
+suites share."""
 # test-only: the agy_wait suites'
 
 import json
