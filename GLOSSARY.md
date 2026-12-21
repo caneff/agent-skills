@@ -35,7 +35,7 @@ One controller session driving N workers, each a subagent in its own workspace p
 _Avoid_: burn (retired), batch, session
 
 **Slot**:
-One live worker a run may hold. `--slots` caps a run's slots; the dispatch caps bound the sum across every run on the machine, counted from the run files' unsettled clumps.
+One live worker a run may hold. `--slots` caps a run's slots; the dispatch caps bound the sum across every run on the machine, counted from the run files' unsettled clumps (a repo's worker cap) or the live agents that are not idle or done (the session cap, whichever count is larger).
 _Avoid_: builder, lane, parallelism
 
 **Family**:

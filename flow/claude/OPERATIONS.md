@@ -69,15 +69,14 @@ defines them.
   irreversible command.
 - Before every launch on this box, check `uptime` and `free -g`. Background
   runs share one 32-core, 39 GB WSL box with other agents; count every
-  Claude session against a 28-session cap (the process count includes idle
-  and done sessions, so it over-reads rather than under-reads).
-  `implement-spec/agents.py`'s counter, behind `loop.py box` and `loop.py dispatch`, takes the larger of the live
-  `claude` and `agy` processes (`ps -eo comm=`, exact name) and the unsettled
-  subagent clumps in the run files, and prints which won; an unreadable `ps`
+  agent that is not idle or done against a 28-agent cap (#3113: idle and
+  done sessions do not count). `implement-spec/agents.py`'s counter, behind
+  `loop.py box`, `loop.py dispatch` and the Rust `implement-dispatch` session
+  cap (`agents.py live`), takes the larger of herdr's working panes plus the
+  claude/agy processes no pane accounts for, and the unsettled subagent
+  clumps in the run files, and prints which won; an unreadable `ps` or herdr
   refuses. Pass `--processes` only for a count you took yourself
-  (`ps aux | grep -c '[c]laude'` over-counts more than 2×). The Rust
-  `implement-dispatch` cap still counts run-file clumps alone: before a drain
-  launches, run `loop.py box` first. Keep the
+  (`ps aux | grep -c '[c]laude'` over-counts more than 2×). Keep the
   sum of per-process `ulimit -v` caps under about 24 GB. A brief that asks an
   agent to run solves, builds or test gates states the worker count and a
   wall-clock ceiling. Why: three reviewers each defaulting to 8 workers is
