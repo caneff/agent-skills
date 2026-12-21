@@ -112,6 +112,16 @@ fn an_agent_count_that_cannot_be_taken_refuses() {
 }
 
 #[test]
+fn an_agent_count_that_is_no_number_refuses() {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+    std::fs::write(f.tmp.path().join("live.out"), "lots\n").unwrap();
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+    assert!(refused(&out, &f.calls(), &repo, "395", "not a count"), "{}", out_text(&out));
+}
+
+#[test]
 fn await_slot_for_a_spec_run_counts_live_agents_too() {
     let f = Fixture::new();
     f.reset_home(true);

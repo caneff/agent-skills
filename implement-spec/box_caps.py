@@ -84,7 +84,7 @@ def render_peak(count, live, room, working=None, unlisted=None):
     measured count, what each live worker may still add, and the workers
     the box can take at their peak. `working`/`unlisted` print the split
     beside it, when both are given, so a controller can see how many of the
-    count are herdr-listed working panes versus unlisted claude pids (a
+    count are herdr-listed working panes versus unlisted claude or agy processes (a
     subagent or headless run herdr does not pane-list)."""
     reserve, projected = projected_processes(count, room, live)
     split = (

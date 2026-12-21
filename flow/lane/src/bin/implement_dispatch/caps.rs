@@ -1,8 +1,10 @@
-//! The session cap (the larger of the run files' workers and the live non-idle agents), the worker cap (run files), and `--await-slot`.
+//! The session cap (the larger of the run files' workers and the live non-idle
+//! agents), the worker cap (run files), and `--await-slot`.
 
 use super::*;
 
-/// How many unsettled workers or live non-idle agents the box may hold: the session cap (#2152, `implement/references/pr.md` § The PR).
+/// How many unsettled workers or live non-idle agents the box may hold: the
+/// session cap (#2152, `implement/references/pr.md` § The PR).
 /// `IMPLEMENT_SESSION_CAP` overrides it for tests.
 pub(crate) const SESSION_CAP: usize = 28;
 
@@ -148,18 +150,18 @@ pub(crate) fn declared_worker_cap(primary: &str, default: &str) -> Result<Option
 /// an `Err`, never zero.
 pub(crate) fn live_agents() -> Result<usize, String> {
     let script = format!("{}/.agents/skills/implement-spec/agents.py", env::var("HOME").unwrap_or_default());
-    let out = stdout_bounded("python3", &[&script, "live"], git_query_timeout()).map_err(|e| format!("could not count the live agents (`agents.py live`): {e}"))?;
+    let out = stdout_bounded("python3", &[&script, "live"], std::time::Duration::from_secs(30)).map_err(|e| format!("could not count the live agents (`agents.py live`): {e}"))?;
     out.trim().parse().map_err(|_| format!("`agents.py live` printed '{}', not a count", out.trim()))
 }
 
 /// Which cap a new worker of `repo_name` would break, as the refusal to
-/// print; `None` when there is room. `procs` is the live non-idle agent
+/// print; `None` when there is room. `agents` is the live non-idle agent
 /// count: the session cap takes the larger of it and the run files' workers.
 /// `worker_cap` binds a plain dispatch.
-pub(crate) fn over_cap(live: &[String], procs: usize, mode: Mode, repo_name: &str, worker_cap: Option<usize>) -> Result<Option<String>, String> {
+pub(crate) fn over_cap(live: &[String], agents: usize, mode: Mode, repo_name: &str, worker_cap: Option<usize>) -> Result<Option<String>, String> {
     let cap = session_cap()?;
-    if procs > live.len() && procs >= cap {
-        return Ok(Some(format!("{procs} live agents, at the cap of {cap}; dispatch again when one goes idle")));
+    if agents > live.len() && agents >= cap {
+        return Ok(Some(format!("{agents} live agents, at the cap of {cap}; dispatch again when one goes idle")));
     }
     if live.len() >= cap {
         return Ok(Some(format!("{} workers are live, at the cap of {cap}; dispatch again when one lands", live.len())));

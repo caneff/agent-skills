@@ -127,13 +127,13 @@ def count_working_herdr_agents(ps=None, herdr=None, sessions=None):
     showed herdr does not list a subagent as its own agent.
 
     `ps`/`herdr` take a command and return (status, stdout), the contract
-    the counters here use; `sessions` takes nothing and returns
+    the counter reads; `sessions` takes nothing and returns
     `{sessionId: pid}` (default `_session_pids`). Raises when either `ps`
     or herdr cannot be asked or answers something unusable, or when the
     herdr listing is empty or resolves to none of the box's actual
     `claude` pids while `ps` shows some exist — herdr's registry read as
     broken, not the box read as idle, the same shape of refusal
-    the all-idle `ps` listing used to get.
+    the all-idle `ps` listing.
     """
     if ps is None:
         ps = _run_counted
@@ -147,8 +147,7 @@ def count_working_herdr_agents(ps=None, herdr=None, sessions=None):
         raise AgentError(
             "could not list claude pids on the box (`ps -eo pid,comm` "
             "failed or listed nothing), and an unmeasured box is not an "
-            "empty one: refusing to dispatch — pass --processes <n> with a "
-            "count you took"
+            "empty one: refusing to dispatch"
         )
     claude_pids = set()
     agy_pids = set()
@@ -159,14 +158,12 @@ def count_working_herdr_agents(ps=None, herdr=None, sessions=None):
                 claude_pids.add(int(parts[0]))
             elif parts[1].strip() == "agy":
                 agy_pids.add(int(parts[0]))
-    if not claude_pids:
-        # The controller running this is itself a claude session, so a
-        # healthy listing with none means the name did not match.
+    if not claude_pids and not agy_pids:
+        # Whatever runs this is a claude or an agy session, so a healthy
+        # listing with neither means the names did not match.
         raise AgentError(
-            "`ps -eo pid,comm` listed processes and none named claude, yet "
-            "this controller is one: the pid count cannot be trusted, so "
-            "refusing to dispatch — pass --processes <n> with a count you "
-            "took"
+            "`ps -eo pid,comm` listed processes and none named claude or "
+            "agy: the pid count cannot be trusted, so refusing to dispatch"
         )
 
     status, out = herdr(["herdr", "agent", "list"])
@@ -216,15 +213,16 @@ def count_working_herdr_agents(ps=None, herdr=None, sessions=None):
         if agent.get("agent_status") not in ("idle", "done"):
             working += 1
 
-    if not matched_pids:
+    if claude_pids and not matched_pids:
         raise AgentError(
             f"herdr agent list named {len(agents)} agent(s) but none "
             f"resolved to any of the {len(claude_pids)} claude pid(s) `ps` "
             "shows on the box — herdr's registry reads as broken, not the "
-            "box as idle; pass --processes <n> with a count you took"
+            "box as idle"
         )
 
-    return working, len(claude_pids - matched_pids) + max(0, len(agy_pids) - agy_panes)
+    unlisted = len(claude_pids - matched_pids) + max(0, len(agy_pids) - agy_panes)
+    return working, unlisted
 
 
 def process_count(text):
@@ -258,7 +256,7 @@ def run_file_subagents(root=None):
     except runfile.RunFileError as exc:
         raise AgentError(
             f"{exc}; an unmeasured box is not an empty one: refusing to "
-            "dispatch — pass --processes <n> with a count you took"
+            "dispatch"
         ) from exc
 
 
@@ -282,7 +280,7 @@ def agent_count(args, runs_root=None, ps=None, herdr=None, sessions=None):
     live = working + unlisted
     if clumps > live:
         label = f"{RUNFILE_COUNTER} ({clumps}) over live non-idle claude/agy agents ({live})"
-        return clumps, label, working, unlisted
+        return clumps, label, None, None
     label = f"live non-idle claude/agy agents ({live}) over {RUNFILE_COUNTER} ({clumps})"
     return live, label, working, unlisted
 

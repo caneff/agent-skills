@@ -217,8 +217,8 @@ def build_parser():
     agent_help = (
         "Override for the agent count this run's cap check reads "
         "(Claude and agy sessions, subagents included); never "
-        "`ps | wc -l`. Default: the larger of the live claude/agy "
-        "processes and the " + agents.RUNFILE_COUNTER + "."
+        "`ps | wc -l`. Default: the larger of the live agents that are "
+        "not idle or done and the " + agents.RUNFILE_COUNTER + "."
     )
     subs.add_parser(
         "seat", help="refuse unless this is a controller's seat"

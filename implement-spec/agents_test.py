@@ -304,11 +304,6 @@ def test_run_file_subagents_refuses_a_run_file_it_cannot_read(tmp, text):
         agents.run_file_subagents(tmp)
 
 
-def ps_of(*names):
-    """A `ps -eo comm=` stand-in listing `names`."""
-    return lambda cmd: (0, "\n".join(names) + "\n")
-
-
 class NoOverride:
     processes = None
 
@@ -385,3 +380,34 @@ def test_the_live_subcommand_prints_one_integer(capsys, monkeypatch):
     monkeypatch.setattr(agents, "_session_pids", sessions)
     assert agents.main(["live"]) == 0
     assert capsys.readouterr().out == "1\n"
+
+
+def test_processes_no_pane_accounts_for_reach_the_total(tmp):
+    ps, herdr, sessions = box_of(["working", "idle"])
+    ps_out = ps(None)[1] + "700 claude\n701 claude\n"
+    got = agents.agent_count(NoOverride, runs_root=tmp, ps=lambda cmd: (0, ps_out), herdr=herdr, sessions=sessions)
+    assert got[0] == 3 and (got[2], got[3]) == (1, 2), got
+
+
+def test_more_agy_panes_than_agy_processes_do_not_go_negative():
+    ps, herdr, sessions = box_of(["idle"], agy_statuses=["idle", "idle", "idle"], agy_procs=1)
+    assert agents.count_working_herdr_agents(ps, herdr, sessions) == (0, 0)
+
+
+def test_an_agy_only_box_is_counted_not_refused():
+    _, herdr, _ = box_of([], agy_statuses=["working"])
+    ps = lambda cmd: (0, "500 agy\n9 bash\n")
+    assert agents.count_working_herdr_agents(ps, herdr, sessions_map({})) == (1, 0)
+
+
+def test_the_run_files_winning_prints_no_split(tmp):
+    subagent_run(tmp, "run-a", (901, None), (902, None))
+    ps, herdr, sessions = box_of(["working"])
+    got = agents.agent_count(NoOverride, runs_root=tmp, ps=ps, herdr=herdr, sessions=sessions)
+    assert got[0] == 2 and got[2:] == (None, None), got
+
+
+def test_the_live_subcommand_exits_1_when_the_box_cannot_be_read(capsys, monkeypatch):
+    monkeypatch.setattr(agents, "_run_counted", lambda cmd, timeout=10: (1, "down"))
+    assert agents.main(["live"]) == 1
+    assert "could not list" in capsys.readouterr().err
