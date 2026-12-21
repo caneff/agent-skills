@@ -249,6 +249,32 @@ def test_walk_refuses_the_rest_of_the_gemini_directory(home, path):
 
 
 @pytest.mark.parametrize(
+    "others, keep",
+    [
+        ([], True),
+        ([read("~/.gemini/oauth_creds.json")], False),
+        ([read("~/.config/gh/hosts.yml")], False),
+        ([command("cat /srv/app/.env")], False),
+        ([command("grep -r password ~")], False),
+        ([{"name": "read_file", "args": {}}], False),
+    ],
+    ids=["alone", "a login", "gh's login", "a dotenv", "over home", "no path"],
+)
+def test_a_refused_answer_is_kept_only_when_no_call_may_have_read_a_secret(
+    home, others, keep
+):
+    calls = [read(str(saved(home, cid="c2"))), *others]
+    assert refusal(home, calls).keep_answer is keep
+
+
+def test_a_refused_answer_is_not_kept_when_a_saved_output_links_to_a_secret(home):
+    path = saved(home, cid="c2")
+    path.unlink()
+    path.symlink_to(home / ".gemini" / "oauth_creds.json")
+    assert refusal(home, [read(str(path))]).keep_answer is False
+
+
+@pytest.mark.parametrize(
     "where", ["", ".claude", ".."], ids=["home", "claude", "above"]
 )
 def test_walk_refuses_a_directory_with_a_secret_store_beneath_it(home, where):

@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 from fresh_eyes_support import (
+    ANSWER,
     assert_refused,
     usage,
 )
@@ -65,6 +66,47 @@ def test_a_walk_that_reads_a_secret_writes_no_note(world):
     assert_refused(proc)
     assert "a secret store" in proc.stderr
     assert world.notes() == []
+
+
+def in_a_job(world):
+    """Run as `job-run` runs it: the job's log directory, holding its progress file."""
+    job = world.home / "job"
+    job.mkdir()
+    world.env["JOB_PROGRESS"] = str(job / "progress")
+    return job
+
+
+def test_a_walk_refused_for_another_runs_output_keeps_its_answer_in_the_job_log(world):
+    job = in_a_job(world)
+    proc = walked(world, "read-other-run")
+    assert_refused(proc)
+    (kept,) = job.iterdir()
+    assert str(kept) in proc.stderr
+    first, _, rest = kept.read_text().partition("\n")
+    assert first.startswith("REFUSED: ")
+    assert "/c2/" in first and "a secret store" in first
+    assert ANSWER in rest
+    assert world.notes() == []
+
+
+def test_a_walk_refused_for_a_secret_keeps_no_answer(world):
+    job = in_a_job(world)
+    assert_refused(walked(world, "read-secret"))
+    assert list(job.iterdir()) == []
+
+
+def test_a_refused_walk_outside_a_job_says_its_answer_was_not_kept(world):
+    proc = walked(world, "read-other-run")
+    assert_refused(proc)
+    assert "answer not kept: no job log directory" in proc.stderr
+
+
+def test_a_refused_walk_still_says_why_when_its_answer_cannot_be_written(world):
+    world.env["JOB_PROGRESS"] = str(world.home / "gone" / "progress")
+    proc = walked(world, "read-other-run")
+    assert_refused(proc)
+    assert "a secret store" in proc.stderr
+    assert "answer not kept: " in proc.stderr
 
 
 def test_a_walk_is_not_refused_for_the_tools_it_called(world):

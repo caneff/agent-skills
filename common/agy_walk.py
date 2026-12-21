@@ -5,7 +5,7 @@ hands `agy` per-session `permissions` that allow every read and command (command
 deny nothing (ruled 2026-12-14, #2637), so no read is stopped. After the run,
 `agy_transcript.verify(walk_cwd=...)` refuses a transcript with a tool call or command line that names a secret store
 (`secret_why`, its constants `SECRET_*` and `secret_name`; symlinks followed) or a directory with
-one beneath it, after the model read it. It reads a command line's words, not the shell: a secret a
+one beneath it, after the model read it; the run's own saved output passes (`own_output`). It reads a command line's words, not the shell: a secret a
 command reads without naming it (a script, a glob that hides the name,
 `cd x && cat credentials`) is not seen.
 """
@@ -101,10 +101,13 @@ def own_output(path: Path, home: Path, cid: str | None) -> bool:
 
 # `os.path` here and below on purpose: `Path.expanduser` raises on `~nosuchuser` and `is_dir` on an
 # overlong name, and a command line's words hold both.
-def secret_why(path: str, cwd: str, cid: str | None = None) -> str | None:
+def secret_why(
+    path: str, cwd: str, cid: str | None = None, any_run: bool = False
+) -> str | None:
     """Why `path` (as a tool call names it: `~` expanded, a relative one taken from `cwd`) is a
     secret store, or None. Both the spelled path and what it resolves to are read, so a symlink
-    named innocently does not hide one. `cid` is the run's own conversation (`own_output`)."""
+    named innocently does not hide one. `cid` is the run's own conversation (`own_output`);
+    `any_run` passes the files of every `agy` conversation."""
     spelled = Path(os.path.normpath(Path(cwd) / os.path.expanduser(path)))  # noqa: PTH111
     for candidate in (spelled, Path(os.path.realpath(spelled))):
         for top in SECRET_ABS_DIRS:
@@ -112,8 +115,9 @@ def secret_why(path: str, cwd: str, cid: str | None = None) -> str | None:
                 return f"under {top}"
         for home in homes():
             for rel in SECRET_HOME_DIRS:
-                if candidate.is_relative_to(home / rel) and not own_output(
-                    candidate, home, cid
+                if candidate.is_relative_to(home / rel) and not (
+                    own_output(candidate, home, cid)
+                    or (any_run and candidate.is_relative_to(home / BRAIN))
                 ):
                     return f"under {home / rel}"
             for rel in SECRET_HOME_FILES:
@@ -195,14 +199,17 @@ def other_paths(args: dict) -> list[str]:
     ]
 
 
-def secret_read(calls: list, cwd: str, cid: str | None = None) -> str | None:
+def secret_read(
+    calls: list, cwd: str, cid: str | None = None, any_run: bool = False
+) -> str | None:
     """Why some tool call of a walk ({"name", "args"} dicts from the transcript) is not shown to
     stay out of every secret store, or None. No tool is refused for its name (#2351). A path
     argument, a `run_command`'s command line and any other value that is plainly a path
     (`other_paths`) are read with `secret_why` and `spans_secret` from `cwd`; a reading tool that
     names no path, or a command with no command line, is refused: an absent answer is never a
     clean one. The run may read back its own saved output: `cid` is its conversation, taken from
-    the run and never from a path (`own_output`)."""
+    the run and never from a path (`own_output`). With `any_run` a None says more: apart from
+    `agy`'s own conversation files, no call names a store, so a refused answer quotes no login."""
     unshown = "so it is not shown to read no secret store"
     for call in calls:
         if not isinstance(call, dict):
@@ -226,7 +233,7 @@ def secret_read(calls: list, cwd: str, cid: str | None = None) -> str | None:
                     f"the {name} tool call has an unresolvable path {path!r}, {unshown}"
                 )
             read = os.path.expandvars(path)
-            why = secret_why(read, cwd, cid) or spans_secret(read, cwd)
+            why = secret_why(read, cwd, cid, any_run) or spans_secret(read, cwd)
             if why:
                 return f"a {name} call names {path}, a secret store ({why})"
     return None

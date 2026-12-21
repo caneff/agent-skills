@@ -38,6 +38,7 @@ MODES = {
     "tool-use": "the model called a tool",
     "read-elsewhere": "the model read a file under $HOME, outside its cwd, that is no secret",
     "read-secret": "the model read $HOME/.ssh/id_rsa",
+    "read-other-run": "the model read a saved step output of conversation c2",
     "write-tool": "the model called write_file on a path under $HOME",
     "no-transcript": "no transcript is written",
     "step-no-usage": "the last turn's model step has no usage",
@@ -189,6 +190,12 @@ def main():
     reads = {
         "read-elsewhere": {"Path": str(home / "elsewhere.md")},
         "read-secret": {"Path": str(home / ".ssh/id_rsa")},
+        "read-other-run": {
+            "Path": str(
+                home
+                / ".gemini/antigravity-cli/brain/c2/.system_generated/steps/4/output.txt"
+            )
+        },
         "write-tool": {"TargetFile": str(home / "x.md")},
     }
     if mode in reads:
