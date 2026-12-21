@@ -218,7 +218,11 @@ def test_silent_seam_after_npm_ci_output_is_inconclusive(sb):
     the seam's, so a seam that exits 0 and prints nothing stays inconclusive."""
     assert sb.run("green").returncode == 0
     green = sb.last_green()
-    write(sb.bin / "npm", "#!/bin/sh\necho 'added 3 packages in 1s'\n", 0o755)
+    write(
+        sb.bin / "npm",
+        "#!/bin/sh\necho 'added 3 packages in 1s'\nmkdir node_modules\necho {} >node_modules/.package-lock.json\n",
+        0o755,
+    )
     sb.commit("lock (#9)", {"package-lock.json": "{}\n"})
     assert_inconclusive(sb, sb.run("silent"), green, "printed nothing")
 

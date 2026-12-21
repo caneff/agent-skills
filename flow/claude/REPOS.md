@@ -21,7 +21,6 @@ quiet (`docs/research/2026-11-16-home-repo-pattern.md`).
 - career-ops: `~/src/career-ops`. Job-search tooling (offer evaluation, tailored CVs).
 - mediawiki-analytics: `~/src/mediawiki-analytics`. dbt + duckdb analytics for MediaWiki data.
 - drills: `~/src/drills`. Interview practice drills (SQL, analytics engineering, recruiter screens).
-- brain: `~/src/brain`. Earlier vault (daily notes, inbox); second-brain-v2 is current.
 
 ## Archived repos
 
@@ -43,3 +42,10 @@ once planned new per-rule CP-SAT code with this repo's layers already written.
   (`caneff/gridfind#796`, `#798`). Mine it for the rule encodings; do not
   revive it. The link codec now lives in sudoku-kit and the one-off finders
   in grid-hunts.
+
+- brain: `~/src/brain`, archived 2026-12-21. First vault (June 2026), replaced
+  by second-brain-v2. Still holds six research reports in `inbox/` and three
+  tool specs in `tools/`, which research-queue links to.
+- second-brain: GitHub only, no checkout, archived 2026-12-21. The vault before
+  second-brain-v2 (July to August 2026): its memory pipeline, daily notes and
+  memory-framework research in `docs/research/`.

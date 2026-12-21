@@ -9,6 +9,7 @@ import tokenize
 from pathlib import Path
 
 import pytest
+import scratch_run
 
 HERE = Path(__file__).resolve().parent
 import audit
@@ -92,10 +93,7 @@ JS_UNTYPED = FIX / "js-untyped"
 
 def _tsc():
     repo = HERE.parent
-    subprocess.run(
-        ["bash", str(repo / "all-audits" / "harness" / "node-bootstrap.sh")],
-        check=True,
-    )
+    scratch_run.install_node_deps(repo, 900)
     return str(repo / "node_modules" / ".bin" / "tsc")
 
 

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Runs one `*.test.mjs` suite under `node --test` (#2870), after the pinned
-# node_modules (jsdom among them) are installed once from package-lock.json.
+# node_modules (jsdom among them) are in place.
 #   usage: tests/lane-node.sh <file.test.mjs>
 set -euo pipefail
 file=${1:?usage: lane-node.sh <file.test.mjs>}
 root=$(cd "$(dirname "$0")/.." && pwd)
-bash "$root/all-audits/harness/node-bootstrap.sh"
+python3 "$root/common/scratch_run.py" install "$root" 900
 cd "$root"
 exec node --test "$file"
