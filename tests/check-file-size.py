@@ -57,7 +57,7 @@ CAP = 20 * 1024
 GENERATED = "docs/agents/review-generated-paths.txt"
 LOGS = ("docs/agents/friction-log.md",)
 SKILL_LOCK = ".skill-lock.json"
-# Named by a lock file, written here since: capped like any other directory.
+# Lock-file names this check does not exempt; see the docstring.
 OURS = frozenset({"implement"})
 EXTRA_LOCK = ".extra-skills.json"
 NOTES = "docs/research/"
