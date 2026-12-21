@@ -245,7 +245,7 @@ def classify_checks(rollup):
     """`(pending, failed)`: the check objects still running and those that
     completed badly, read from a `statusCheckRollup`. A cancelled check run
     that a later passing run supersedes (`superseded`) is in neither. The one
-    place that rule lives: `classify` and `failed_run_ids` both derive from it."""
+    place that rule lives: `classify` and `failed_run_ids` derive from it."""
     pending, failed = [], []
     for check in rollup:
         if check.get("__typename") == "StatusContext" or (
