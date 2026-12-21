@@ -18,6 +18,7 @@ import drain_config
 import drain_errors
 import drain_finish
 import drain_shell
+import drain_spec
 import drain_summary
 import drain_work
 import main_red
@@ -59,8 +60,8 @@ class Progress:
 
     def __init__(self, want):
         self.merged, self.closed, self.handed = [], [], []
-        # anchor -> its `DEFERRED` result, while its PR waits. Its anchor stays in `ended` until
-        # another bundle has been worked, so the deferred PR is tried once per such bundle (#2035).
+        # anchor -> its `DEFERRED` result while its PR waits; its anchor stays in `ended` until
+        # another bundle has been worked, so it is tried once per such bundle (#2035)
         self.deferred = {}
         # the `WAITING` results: spec runs idle on blocked slices, kept resumable (#2317)
         self.waiting = []
@@ -74,6 +75,8 @@ class Progress:
         self.failures, self.done, self.want = 0, 0, want
         self.preflight = False  # the `unresolved at start:` lines are out
         self.tries = []  # the failed tries of the bundle in flight, for its hand-over
+        # spec -> where it stands; the specs with no slice to work until another bundle ends
+        self.specs, self.parked = {}, set()
         self.started = []  # the tickets of a bundle whose start line is out and whose end line is not
         self.told = set()  # stranded slices already named this drain
         # the anchors this drain has taken up: added before `work()`, so none is taken twice, bar a
@@ -98,7 +101,7 @@ def next_anchor(ctx, prog):
     while True:
         drain_claims.LAST_MIXED.clear()
         taken = drain_claims.resumable(
-            ctx, prog.ended | set(prog.skipped) | set(prog.mixed)
+            ctx, prog.ended | set(prog.skipped) | set(prog.mixed) | prog.parked
         )
         prog.mixed.update(drain_claims.LAST_MIXED)
         if taken is not None:
@@ -118,10 +121,12 @@ def next_anchor(ctx, prog):
         unread = bool(candidates) and all(c[0] in prog.skipped for c in candidates)
         candidates = [c for c in candidates if c[0] not in prog.skipped]
         if not candidates:
-            drain_work.say_waiting(waiting)
-            if not queue:
+            drain_work.say_waiting(n for n in waiting if n not in prog.specs)
+            if not queue and not set(prog.skipped) & set(prog.specs):
                 prog.cause = "queue empty"
-            elif unread:
+            elif (
+                unread or not queue
+            ):  # nothing left but a slice GitHub was not read for
                 prog.cause = READ_FAILED_CAUSE
             else:
                 prog.cause = "no startable ticket"
@@ -167,6 +172,7 @@ def record_bundle(ctx, prog, anchor, kind, results, reason):
         return None
     prog.deferred.pop(anchor, None)
     prog.ended -= set(prog.deferred)
+    prog.parked.clear()
     if results and results[0]["outcome"] == drain_finish.WAITING:
         # a bundle worked, so it counts toward `--once` and `--max`; it is no failure, so the
         # streak resets, and its workspace is kept for the next drain to resume
@@ -222,10 +228,11 @@ def drain(ctx, limit, limit_name):
     the stop reason or `None`, the cause the drain ended on, and the ready tickets it
     passed over as `[(number, why)]`. `passed` is `None` when no queue could be
     read for it, and `unread` then says why. `limit` counts tickets;
-    `limit_name` is how a reached limit is worded, e.g. `--max 3`. Each pass of
-    the loop picks an anchor, works its bundle and records the result."""
+    `limit_name` is how a reached limit is worded, e.g. `--max 3`."""
     prog, stop = Progress(ctx.want), None
     try:
+        if prog.want and drain_spec.in_progress(ctx, prog.want):
+            prog.want = None  # `resumable` finds it
         if prog.want:  # refuse before any work, and not only when the loop gets there
             queue, waiting, _, candidates, passed, behind = drain_work.survey(ctx)
             prog.seen = (queue, waiting, passed)
@@ -243,11 +250,20 @@ def drain(ctx, limit, limit_name):
             if pick is None:
                 break
             anchor, kind, resumed, others = pick
-            prog.ended.add(anchor)
             prog.tries.clear()
+            wanted, spec, bundle_ctx = anchor == prog.want, None, ctx
             try:
+                if kind == drain_config.SPEC:  # worked slice by slice, never itself
+                    spec, kind, others = anchor, drain_config.TICKET, []
+                    anchor, resumed, bundle_ctx, _ = drain_spec.take(
+                        ctx, prog, spec, resumed
+                    )
+                    if anchor is None:
+                        prog.want = None if wanted else prog.want
+                        continue
+                prog.ended.add(anchor)
                 results, reason = drain_work.work(
-                    ctx, anchor, others, resumed, prog.started, kind, prog.tries
+                    bundle_ctx, anchor, others, resumed, prog.started, kind, prog.tries
                 )
             except drain_errors.MixedBackend as exc:
                 prog.mixed[anchor] = str(exc)
@@ -255,13 +271,13 @@ def drain(ctx, limit, limit_name):
                 drain_shell.say(f"passed over: #{anchor} {exc}")
                 continue
             except drain_errors.ReadFailed as exc:
-                if (
-                    anchor == prog.want
-                ):  # the wanted ticket is not swapped for another (#2301)
+                if wanted:  # the wanted ticket is not swapped for another (#2301)
                     raise drain_errors.DrainStop(
                         f"--anchor #{anchor} could not be dispatched: {exc}"
                     ) from None
-                prog.skipped[anchor] = str(exc)
+                prog.skipped[spec or anchor] = str(exc)
+                if spec:
+                    prog.specs[spec] = f"dispatch could not read GitHub: {exc}"
                 prog.ended.discard(
                     anchor
                 )  # never worked: the exit's passed-over list names it
@@ -270,11 +286,11 @@ def drain(ctx, limit, limit_name):
                 )
                 continue
             prog.skipped.clear()
-            if anchor == prog.want:
-                prog.want = (
-                    None  # dispatched: it is the first bundle `--anchor` asked for
-                )
-            stop = record_bundle(ctx, prog, anchor, kind, results, reason)
+            if wanted:  # dispatched: it is the first bundle `--anchor` asked for
+                prog.want = None
+            stop = record_bundle(bundle_ctx, prog, anchor, kind, results, reason)
+            if spec:
+                prog.specs[spec] = drain_spec.after_slice(spec, anchor, results)
             if stop:
                 break
         else:
@@ -309,6 +325,7 @@ def drain(ctx, limit, limit_name):
         prog.cause,
         *passed_at_exit(ctx, prog),
         prog.waiting,
+        prog.specs,
     )
 
 
@@ -352,7 +369,7 @@ def passed_at_exit(ctx, prog):
         else:
             seen = (queue, waiting, passed)
     if seen is not None:  # specs the loop's own break did not already name
-        drain_work.say_waiting(seen[1])
+        drain_work.say_waiting(n for n in seen[1] if n not in prog.specs)
     if seen is None:
         return (
             None,

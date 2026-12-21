@@ -26,8 +26,7 @@ on `--backend agy`; started in a new tab of the repo's herdr workspace when none
 `herdr agent prompt`. The host makes the `Agent` call (isolation worktree, in the
 background) and registers the clump in the run file with the worker's agent id. Its brief
 also has it forward to that id any report for that bundle that reaches it from another
-agent (#3001). A spec
-parent is handed to the same session as a spec run (below). A dispatch
+agent (#3001). A dispatch
 refused at a cap (the box's session cap or the repo's declared worker cap,
 #2152, #2212) is waited out: a `waiting:` line, then the dispatch again once
 `implement-dispatch --await-slot` returns. A headless build cannot wait on its reviewers, which
@@ -40,16 +39,17 @@ the worker gone. A host session that sits idle or blocked with no PR and no live
 bundle's worktree for half an hour has stalled (the ticket's own evidence of a healthy wait on a
 reviewer is 22 minutes), unless it is idle beside live work of its own, which restarts the half
 hour: a `job-run` job (#1715), or a Bash tool background shell at most 10 minutes old (#2350). A
-worker idle with no PR past it, plain or spec run, is prompted once through herdr (a `resumed:`
-line; for a plain bundle the prompt goes to the host session, which `SendMessage`s the worker
+worker idle with no PR past it is prompted once through herdr (a `resumed:`
+line; the prompt goes to the host session, which `SendMessage`s the worker
 named by `runfile.py resume`) and gets the half hour again; idle again is a failed build with no
 second nudge (#1710,
 #2151). A resume prompt that fails counts as that one try. A blocked one is not
 resumed or nudged: it is handed over once the grace has passed. `drain` does no directory or closure
 grouping.
 
-A **spec parent** is a bundle of its own (#1477), handed to the host session as a spec run, and
-resumed after a drain that stopped mid-spec: [`SPEC.md`](SPEC.md). On `--backend agy`,
+A **spec parent** is worked slice by slice, each slice an ordinary bundle merged into the
+spec's integration branch, and resumed after a drain that stopped mid-spec:
+[`SPEC.md`](SPEC.md). On `--backend agy`,
 [`AGY.md`](AGY.md) defines the `agy` host session, headless judges, `live_shell`, spec-parent
 pass-over, and mixed-backend resume behavior. `--max` stops the loop after
 that many tickets (a bundle counts all of its tickets); `--once` stops after one bundle.
@@ -192,9 +192,8 @@ read keeps the ticket too. Readied again after a hand-over, the branch is moved 
 `attempt-<n>-<k>` and the subagent clump closed, its locked worktree left where it is. Two
 bundles in a row handed to Chris stop the loop instead: that is the environment failing (auth,
 quota, herdr), not the tickets, unless one of those bundles has a failure already red on main,
-when the stop line names those and the PRs' own. A spec run's worker brief names the controller
-`drain`, which no session bears; a plain bundle's names `subagent`, whose "PR up" is the
-worker's return to the host session, where nothing reads it: `drain` reads the PR. What a worker
+when the stop line names those and the PRs' own. A worker's brief names the controller
+`subagent`, whose "PR up" is the worker's return to the host session, where nothing reads it: `drain` reads the PR. What a worker
 does then is in `implement/references/controller-variants.md` § Controller variants: no
 messages, no job notices, "PR up" is its stop. `drain` waits for that stop.
 
@@ -251,7 +250,8 @@ step: <step> <branch>[  until <UTC> (<limit>)]
 worker: <state> <branch>[  until <UTC> (<limit>)]
 ```
 
-`<branch>` is the bundle's worker branch (`implement-<n>` or `spec-<n>`). `<UTC>` is an absolute
+`<branch>` is the bundle's worker branch (`implement-<n>`). A third form, `spec: #<n> <why>`,
+says why a spec has no slice to start, or that it is ready for its finish ([`SPEC.md`](SPEC.md)). `<UTC>` is an absolute
 time, `YYYY-MM-DDTHH:MM:SSZ`; `until` appears only where a deadline applies, after two spaces.
 
 - `step:` is written on entering a step; a step never reached writes nothing. Steps and

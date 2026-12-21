@@ -165,17 +165,20 @@ def seam(ctx, head, log, pr, body, branch):
     cannot be posted runs it anyway, so no merge lands with neither
     record. Then each extra run the diff triggers (`extra_runs_owed`) runs,
     but one the skip covers and the PR body vouches for, which the skip
-    comment names (#2211)."""
+    comment names (#2211). A slice under a declared `Slice` scope (#2601) owes
+    its extra runs to the integration PR."""
     drain_shell.git(["fetch", "-q", "origin"], cwd=ctx.root)
     main = drain_shell.git(["rev-parse", ctx.default], cwd=ctx.root)
     # the commands run in the scratch tree, not in drain's cwd
     log = str(Path(log).absolute())
     stem = str(Path(log).with_suffix(""))
-    owed, done = None, set()
+    scoped = slice_scoped(ctx, main)
+    owed, done = [] if scoped else None, set()
     judge_log = stem + "-extra-judge.log"
     skipped = skip_reason(ctx, head, body, main)
     if skipped:
-        owed = extra_runs_owed(ctx, main, head, body, judge_log)
+        if owed is None:
+            owed = extra_runs_owed(ctx, main, head, body, judge_log)
         counts = {c: n for c in owed if (n := vouched(ctx, main, head, c, body))}
         note = "".join(
             f"; extra run skipped: {c} ({n} at {head})" for c, n in counts.items()
@@ -195,16 +198,38 @@ def seam(ctx, head, log, pr, body, branch):
     return main
 
 
+def slice_scoped(ctx, main):
+    """Whether the run is a slice's under the `Slice` command `main`'s seam section declares
+    (`implement/references/slice.md`); a CI declaration outranks it."""
+    return bool(
+        drain_config.into_spec(ctx)
+        and not seam_declaration.ci_of(ctx.root, main)[0]
+        and seam_declaration.slice_scope(ctx.root, main)[0]
+    )
+
+
 def per_change_run(ctx, head, main, log, pr, branch):
-    """The per-change command on `head` merged into `main`."""
+    """The per-change command on `head` merged into `main`. A slice's diffs against its
+    integration branch, not what the repo declares (#1895); a declared `Slice` scope is run
+    whole and owes no listing. Under a CI declaration (no check on the head brought it here)
+    `--slice` would name no command, so the ordinary one runs."""
     state = shlex.quote(str(Path(log).with_suffix("")) + "-selector.json")
     tool = (
         f"{shlex.quote(sys.executable)} {shlex.quote(os.path.normpath(SELECTOR_CHECK))}"
     )
     base = f"--root . --rev {shlex.quote(main)}"
+    scope = ""
+    if drain_config.into_spec(ctx):
+        base += f" --base {shlex.quote(main)}"
+        scope = "" if seam_declaration.ci_of(ctx.root, main)[0] else " --slice"
+    listing = (
+        "listed=3"
+        if slice_scoped(ctx, main)
+        else f"{tool} list {base} --state {state}; listed=$?"
+    )
     cmd = (
-        f"export TESTS_JOBS={seam_jobs()}; cmd=$({tool} command {base}) || exit 1; "
-        f"{tool} list {base} --state {state}; listed=$?; "
+        f"export TESTS_JOBS={seam_jobs()}; cmd=$({tool} command {base}{scope}) || exit 1; "
+        f"{listing}; "
         f"printf '{RUNNING}%s\\n' \"$cmd\"; "
         'sh -c "$cmd"; ran=$?; '
         # A deferral's last line is read as the run's own (`last_line`), and

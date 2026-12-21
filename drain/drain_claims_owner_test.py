@@ -108,7 +108,7 @@ def test_anchor_on_a_spec_that_waits_on_an_upstream_spec_is_refused_2301(sb):
 def test_anchor_on_the_upstream_spec_itself_is_still_taken_2301(sb):
     _cross_spec_state(sb, SPEC)
     sb.drain("--anchor", "20", "--once")
-    assert [c["argv"][-1] for c in sb.dispatch_runs()] == ["20"]
+    assert [c["n"] for c in sb.dispatch_runs()] == ["22"], "spec 20's one ready slice"
 
 
 def test_a_wanted_anchor_whose_dispatch_exits_75_stops_the_drain_and_builds_no_other_ticket_2301(
@@ -170,52 +170,48 @@ def test_a_parent_naming_a_missing_issue_is_malformed_not_transient_2301(d):
 
 # --- #2302: a spec's slices when the spec ends ---------------------------------------------------
 
-SPEC_ENDS = {
-    "SPEC_SLICES": "2 3",
-    "FAIL_TICKETS": "1",  # the spec run opens no PR
-    "HERDR_WORKING_POLLS": "2",
-    "CLOSE_AT": "2",
-}
 
+def hand_over(ctx, monkeypatch, broken=None):
+    """Hand spec #1 to Chris with slices #2 and #3 in progress beside other claims: the
+    tracker after it."""
+    import tracker_memory
 
-def test_a_spec_closed_with_no_pr_is_recorded_with_the_slices_it_held_2302(sb):
-    sb.spec_state()
-    r = sb.drain("--once", env={**SPEC_ENDS, "CLOSE_ISSUES": "1 2 3"})
-    assert r.returncode == 0, r.stdout + r.stderr
-    ended = sb.ended_lines(r)
-    assert len(ended) == 1 and all(f"#{n}" in ended[0] for n in (1, 2, 3)), r.stdout
-
-
-def test_a_spec_closed_with_no_pr_counts_every_ticket_it_held_toward_max_2302(sb):
-    sb.spec_state(slices=(2,), extra={5: {}})
-    r = sb.drain(
-        "--max",
-        "2",
-        env={**SPEC_ENDS, "SPEC_SLICES": "2", "CLOSE_ISSUES": "1 2"},
+    claimed = ["in-progress"]
+    ctx.tracker = tracker_memory.MemoryTracker(
+        [
+            mem_issue(1, ["spec", *claimed]),
+            mem_issue(2, claimed, parent=1),
+            mem_issue(3, claimed, parent=1),
+            mem_issue(8, claimed),
+            mem_issue(9, claimed, body="Part of other/repo#12\n"),
+        ],
+        broken=broken,
     )
-    assert [c["n"] for c in sb.dispatch_runs()] == ["1"], (
-        "spec + slice reach --max 2: ticket 5 is not built\n" + r.stdout
-    )
+    drain_claims._PARENTS.clear()
+    monkeypatch.setattr(drain_claims, "kept_workspace", lambda *a: None)
+    drain_work.hand_to_chris(ctx, 1, "red", drain_config.SPEC)
+    return ctx.tracker
 
 
-def test_a_slice_still_open_when_its_spec_closes_is_handed_over_2302(
-    sb,
+def handed_numbers(tracker):
+    return [
+        n
+        for n in (1, 2, 3, 8, 9)
+        if drain_config.HUMAN in drain_shell.labels_of(tracker.issue(n))
+    ]
+
+
+def test_a_failed_spec_is_handed_over_with_its_claimed_slices(ctx, monkeypatch):
+    # 8 is another session's claim; 9's parent line names another repo
+    assert handed_numbers(hand_over(ctx, monkeypatch)) == [1, 2, 3]
+
+
+def test_an_unreadable_slice_parent_at_handoff_is_said_not_dropped_2302(
+    ctx, monkeypatch
 ):
-    sb.spec_state()
-    r = sb.drain("--once", env={**SPEC_ENDS, "CLOSE_ISSUES": "1 2"})
-    assert "ready-for-human" in sb.labels(3), r.stdout
-    assert "in-progress" not in sb.labels(3)
-    assert not [c for c in sb.herdr_calls() if c[:2] == ["pane", "close"]]
-
-
-def test_an_unreadable_slice_parent_at_handoff_is_said_not_dropped_2302(sb):
-    sb.spec_state()
-    sb.drain(
-        "--once",
-        env={"SPEC_SLICES": "2 3", "FAIL_TICKETS": "1", "FAIL_PARENT": "3"},
-    )
-    assert "ready-for-human" in sb.labels(1)
-    comment = sb.handed_comment(1)[0]
+    tracker = hand_over(ctx, monkeypatch, broken={"parent_link:3": "boom"})
+    assert handed_numbers(tracker) == [1]
+    comment = tracker.issue_view(1, "comments")["comments"][-1]["body"]
     assert "#3" in comment and "could not be read" in comment, comment
 
 
