@@ -120,7 +120,7 @@ run "push after a cd that is only an argument allowed" 0 \
   "git log --grep cd && git push origin main"
 run "create after a quoted title naming cd allowed" 0 \
   "git commit -m 'the cd fix' && gh pr create --fill"
-for real in "cd /tmp && git push origin main" "true && pushd /tmp && git push origin main" \
+for real in "true && pushd /tmp && git push origin main" \
     "builtin cd /tmp && git push origin main" "if cd /tmp; then git push origin main; fi" \
     "function f { cd /tmp; }; f && git push origin main" \
     "x=\$(cd /tmp && pwd) && git push origin main" "echo \"\$(cd /tmp)\" && git push origin main" \
@@ -128,6 +128,10 @@ for real in "cd /tmp && git push origin main" "true && pushd /tmp && git push or
     "echo \$'it\\'s' && cd /tmp && git push origin main"; do
   run "push with a second, real cd blocked: $real" 2 "cd $repo && $real" "a cd or pushd"
 done
+# A second cd that is a literal one is read in order (#3091): the push is judged
+# in the directory it names, which here is no checkout.
+run "push after a second literal cd is judged in that directory" 2 \
+  "cd $repo && cd /tmp && git push origin main" "does not resolve to a checkout"
 # A reader that cannot run must not read as a command with no cd in it.
 # `create`, so the flag reader, which blocks a push on its own, never runs.
 run_without_reader "create blocked when the cd reader cannot run" 2 \
@@ -159,6 +163,7 @@ done
 bash_heredoc() { printf 'bash <<EOS\n%s\nEOS' "$1"; }
 declare -A probe=(
   [tokenizer_unsure]="git clean -f --dry-run|protected pattern"
+  [walk_read]="cd /tmp"$'\n'"git push origin main|a cd or pushd"
   [runs_cd]="cd /tmp"$'\n'"git push origin main|a cd or pushd"
   [lead_dir]="cd /tmp"$'\n'"git push origin main|a cd or pushd"
   [discards_worktree]="git checkout -- .|discards every uncommitted change"
@@ -196,12 +201,14 @@ done
 want_scan="check_gh_default 1
 check_git_flags 1
 check_stash 1
+check_worktree_remove 1
 command_views 1
 lead_dir 2
 only_dry_cleans 1
 read_command_text 1
 read_text_for 1
-runs_gh 1"
+runs_gh 1
+walk_read 2"
 got_scan=$(awk '
   /^[a-z_]+\(\) *\{/ { name = $1; sub(/\(.*/, "", name) }
   !/^[[:space:]]*#/ && /\$SCAN/ { print (name == "" ? "top-level" : name) }

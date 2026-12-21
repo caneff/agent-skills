@@ -10,6 +10,12 @@ a crash included, as a hit.
   drycleans           how many `git clean -f...` calls are dry runs
   repo-flags          the text, with each `-R` flag of a command that takes
                       `-R` for something else blanked
+  walk                NUL-ended fields: per push, `git worktree` and `gh pr
+                      create` the shell runs, `D<dir>` (the directory it runs
+                      in after the literal top-level `cd`s before it, empty
+                      before the first) and `S<its words, a literal `NAME=`
+                      resolved in `-C`/`--repo`/`-R`>`; then `OK`. `X<why>`
+                      alone when one cannot be placed (git_guard_walk.py).
 """
 
 import sys
@@ -20,6 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from footgun_hook_bypass import git_call
 from footgun_shell import MAX_DEPTH, launched, scan_commands
 from footgun_tokenize import commands, tokenize
+from git_guard_walk import walk
 
 # Commands whose `-R` is recursion or the like, never gh's repo flag (#2939). A
 # command not listed keeps its `-R`, so an unknown one can only over-block.
@@ -160,6 +167,9 @@ def main():
         return 0
     if sys.argv[1:] == ["repo-flags"]:
         sys.stdout.write(blank_other_dash_r(text))
+        return 0
+    if sys.argv[1:] == ["walk"]:
+        sys.stdout.write("".join(f"{f}\0" for f in walk(text, changes_directory)))
         return 0
     if sys.argv[1:] == ["cd"]:
         print("cd" if any(map(changes_directory, run_commands(text))) else "none")

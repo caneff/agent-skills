@@ -163,13 +163,12 @@ judge_removal() { # <why untold> <number of -C> <-C values...> <targets...>
   exit 2
 }
 check_worktree_remove() {
-  local plain field why="" done_scan=0 dirs=() targets=() finder rc
+  local plain field why="" done_scan=0 found=0 dirs=() targets=() finder rc
   local forced_re='worktree[[:space:]]+remove([[:space:]][^;&|]*)?[[:space:]](-[a-z]*f[a-z]*|--f[a-z]*)([[:space:])`]|$)'
   plain=$(printf '%s\n' "$COMMAND" | tr -d "'\"\\\\")
   [[ "$plain" == *worktree* && "$plain" == *remove* ]] || return 0
   command_views
-  if { [ "$cmd_handed" = 1 ] && grep -qE "$forced_re" <<<"$plain"; } \
-     || grep -qE "$forced_re" <<<"$cmd_substitutions"; then
+  if grep -qE "$forced_re" <<<"$cmd_substitutions"; then
     remove_unread "it is handed to a shell or sits in a substitution"
   fi
   finder=$hooks_dir/git-guard-worktree-remove.py
@@ -178,11 +177,24 @@ check_worktree_remove() {
       C*) dirs+=("${field#C}") ;;
       T*) targets+=("${field#T}") ;;
       X*) why=${field#X} ;;
-      E) judge_removal "$why" "${#dirs[@]}" "${dirs[@]}" "${targets[@]}"
+      E) found=$((found + 1))
+         judge_removal "$why" "${#dirs[@]}" "${dirs[@]}" "${targets[@]}"
          why="" dirs=() targets=() ;;
       OK) done_scan=1 ;;
     esac
   done < <(printf '%s' "$COMMAND" | python3 "$finder" 2>/dev/null)
+  # A shell handed text may hold a removal the finder, which reads words, did
+  # not see (R4, #3091): one in a quoted body, piped in, or in a heredoc a shell
+  # runs. A removal on the command's own words, with a `python3 -c` in another
+  # pipeline, is not one.
+  if [ "$done_scan" = 1 ] && [ "$cmd_handed" = 1 ]; then
+    local seen
+    seen=$(grep -oE "$forced_re" <<<"$(unquoted "$SCAN")" | wc -l)
+    if [ "$seen" -gt "$found" ] || { grep -qE "$forced_re" <<<"$plain" \
+         && grep -qE "${shell_word}${stdin_opts}[[:space:]]*<<" <<<"$CMD_BARE"; }; then
+      remove_unread "it is handed to a shell or sits in a substitution"
+    fi
+  fi
   if [ "$done_scan" != 1 ]; then
     # Run again for what it says: its stderr must not mix into the fields above.
     why=$(printf '%s' "$COMMAND" | python3 "$finder" 2>&1 >/dev/null); rc=$?
