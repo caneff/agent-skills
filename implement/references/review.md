@@ -40,8 +40,7 @@ round follows steps 2–3 below keyed on the spec number:
    Launch all three in parallel; `flow/agy/agents/diff-reviewer.md` and
    `implement/fix-check.sh` stay strict with no bypass. Do none of those steps
    by hand. Exit 20 is a capped axis: spawn none and stop the lane as
-   `multi-axis-code-review/references/usage-limit.md`
-   § A rate-limited axis did not run. Exit 1 names what failed: fix it
+   `multi-axis-code-review/references/usage-limit.md` says. Exit 1 names what failed: fix it
    and run it again.
 
    Pass every ruled or other-ticket item as `--ruling "<text>"`
