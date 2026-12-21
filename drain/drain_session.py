@@ -19,7 +19,7 @@ from scratch_run import one_line
 
 # No drain, implement or spec path calls these; each costs a server per host (#3130).
 MCP_HOST_DENY = ("windows-mcp", "nvidia-broadcast", "google-docs")
-ONBOARDING =Path(".gemini") / "antigravity-cli" / "cache" / "onboarding.json"
+ONBOARDING = Path(".gemini") / "antigravity-cli" / "cache" / "onboarding.json"
 
 
 def pane_of(info):
@@ -71,15 +71,18 @@ def agy_preconditions():
 
 
 def host_mcp_args():
-    """`--strict-mcp-config --mcp-config <json>` for a claude host: `~/.claude.json`'s
+    """`--strict-mcp-config --mcp-config <file>` for a claude host: `~/.claude.json`'s
     user-scope servers minus `MCP_HOST_DENY`, built now so no second copy of the
-    registrations exists. An unreadable file says so and gives `[]`: the host loads all."""
+    registrations exists. The file is 0600: a server's headers and env hold keys that
+    must stay off the host's command line. An unreadable `~/.claude.json` says so and
+    gives `[]`: the host loads every server. Project-scope and `.mcp.json` servers
+    are not loaded by a strict host."""
     path = Path.home() / ".claude.json"
     try:
         servers = json.loads(path.read_text())["mcpServers"]
         if not isinstance(servers, dict):
             raise ValueError("mcpServers is not an object")
-    except (OSError, ValueError, KeyError) as e:
+    except (OSError, ValueError, KeyError, TypeError) as e:
         print(
             f"drain: cannot read MCP servers from {path} ({one_line(str(e))}); "
             "the host starts with all of them",
@@ -87,11 +90,12 @@ def host_mcp_args():
         )
         return []
     kept = {k: v for k, v in servers.items() if k not in MCP_HOST_DENY}
-    return [
-        "--strict-mcp-config",
-        "--mcp-config",
-        json.dumps({"mcpServers": kept}, separators=(",", ":")),
-    ]
+    out = Path.home() / ".cache" / "drain-host-mcp.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(out, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        json.dump({"mcpServers": kept}, f)
+    return ["--strict-mcp-config", "--mcp-config", str(out)]
 
 
 def _start_agent(name, kind, pane, resume_flag, resume, tail):
