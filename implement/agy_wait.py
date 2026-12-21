@@ -231,7 +231,7 @@ def _start_herdr_wait(agent, until, deadline):
     rem = remaining_seconds(deadline)
     cmd = ["herdr", *herdr_wait_cmd(agent, until, rem)]
     try:
-        proc = subprocess.Popen(
+        return subprocess.Popen(
             cmd,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -240,17 +240,20 @@ def _start_herdr_wait(agent, until, deadline):
         )
     except OSError as exc:
         raise WaitError(f"{' '.join(cmd)}: {exc}") from None
-    return proc, cmd[1:]
 
 
-def _finish_herdr_wait(proc, subcmd, until, deadline):
+def _reap_herdr(proc, until, deadline):
+    """Collect finished `herdr` process: returns `(status, 0.0)` or `(None, next_spawn_at)`."""
     out, err = proc.communicate()
     try:
-        return parse_herdr_wait_result(subcmd, proc.returncode, out, err, until)
+        status = parse_herdr_wait_result(
+            proc.args[1:], proc.returncode, out, err, until
+        )
+        return status, 0.0
     except TimeoutWaitError:
         if deadline is not None:
             raise
-        return None
+        return None, time.monotonic() + REARM_BACKOFF_SECONDS
 
 
 def _terminate_proc(proc):
@@ -286,15 +289,14 @@ def wait_for_shell(agent, shell_pid, proc_dir, deadline=None):
         sel.register(pidfd, selectors.EVENT_READ, data="shell")
         while True:
             if proc is None and time.monotonic() >= next_spawn_at:
-                proc, subcmd = _start_herdr_wait(agent, until, deadline)
+                proc = _start_herdr_wait(agent, until, deadline)
                 try:
                     herdr_pidfd = os.pidfd_open(proc.pid)
                 except OSError:
-                    status = _finish_herdr_wait(proc, subcmd, until, deadline)
+                    status, next_spawn_at = _reap_herdr(proc, until, deadline)
                     proc = None
                     if status is not None:
                         return status
-                    next_spawn_at = time.monotonic() + REARM_BACKOFF_SECONDS
                     continue
                 sel.register(herdr_pidfd, selectors.EVENT_READ, data="herdr")
 
@@ -317,11 +319,10 @@ def wait_for_shell(agent, shell_pid, proc_dir, deadline=None):
                     sel.unregister(herdr_pidfd)
                     _close_fd(herdr_pidfd)
                     herdr_pidfd = None
-                    status = _finish_herdr_wait(proc, subcmd, until, deadline)
+                    status, next_spawn_at = _reap_herdr(proc, until, deadline)
                     proc = None
                     if status is not None:
                         return status
-                    next_spawn_at = time.monotonic() + REARM_BACKOFF_SECONDS
     finally:
         sel.close()
         _close_fd(pidfd)
@@ -344,9 +345,13 @@ def done_file_ready(done_file, launch_ns):
 
 def parse_iso_utc(stamp):
     """Parse an ISO-8601 timestamp with timezone into a UTC datetime."""
-    if not isinstance(stamp, str) or not stamp.strip():
-        raise ValueError("missing or empty timestamp")
-    dt = datetime.fromisoformat(stamp.strip().replace("Z", "+00:00"))
+    if not isinstance(stamp, str):
+        raise ValueError(
+            f"expected timestamp string, got {type(stamp).__name__}: {stamp!r}"
+        )
+    if not stamp.strip():
+        raise ValueError(f"empty timestamp: {stamp!r}")
+    dt = datetime.fromisoformat(stamp.strip())
     if dt.tzinfo is None:
         raise ValueError(f"timestamp missing timezone: {stamp!r}")
     return dt.astimezone(UTC)
@@ -375,22 +380,20 @@ def open_pr_for_branch(worktree, branch, launch_ns):
     except tracker_core.TrackerError as exc:
         raise WaitError(str(exc)) from None
     for pr in prs:
-        if not isinstance(pr, dict) or not isinstance(pr.get("number"), int):
+        if not isinstance(pr, dict):
+            raise WaitError(f"open PR entry is not an object: {pr!r}")
+        num = pr.get("number")
+        if isinstance(num, bool) or not isinstance(num, int):
             raise WaitError(f"open PR entry missing integer number: {pr!r}")
-        created_at = pr.get("createdAt")
-        if created_at is None and "createdAt" not in pr:
-            try:
-                view = tracker.pr_view(pr["number"], "createdAt")
-            except tracker_core.TrackerError as exc:
-                raise WaitError(str(exc)) from None
-            created_at = view.get("createdAt")
+        try:
+            created_at = tracker.pr_view(num, "createdAt").get("createdAt")
+        except tracker_core.TrackerError as exc:
+            raise WaitError(str(exc)) from None
         try:
             if pr_is_fresh(created_at, launch_ns):
                 return pr
         except ValueError as exc:
-            raise WaitError(
-                f"PR #{pr['number']} has unreadable createdAt ({exc})"
-            ) from None
+            raise WaitError(f"PR #{num} has unreadable createdAt ({exc})") from None
     return None
 
 
