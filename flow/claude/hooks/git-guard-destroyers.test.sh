@@ -36,6 +36,17 @@ run "git -C push -f still blocked" 2 "git -C /r push -f origin main" "force-push
 run "force-push in a later segment still blocked" 2 \
   "git fetch && git push --force origin main" "force-push"
 
+# An escaped quote in $'...' must not hide a destroyer after it (#3094).
+run "reset --hard after an ANSI-C quoted word blocked" 2 \
+  "echo \$'it\\'s' && git reset --hard HEAD~1" "BLOCKED"
+run "clean -fd after an ANSI-C quoted word blocked" 2 \
+  "echo \$'it\\'s' && git clean -fd" "BLOCKED"
+run "force-push after an ANSI-C quoted word blocked" 2 \
+  "echo \$'it\\'s' && git push --force origin main" "BLOCKED"
+run "reset --hard after \$\$ and an escaped quote blocked" 2 \
+  "echo \$\$'a\\' ; git reset --hard HEAD~1 #'" "BLOCKED"
+run "force-push behind eval blocked" 2 "eval git push --force origin main" "BLOCKED"
+
 # Declaring a fork standalone is the user's call, so the agent cannot set the
 # marker that loosens the merge check; reading it stays allowed.
 run "agent setting the gh default blocked" 2 "gh repo set-default caneff/agent-skills" "standalone"

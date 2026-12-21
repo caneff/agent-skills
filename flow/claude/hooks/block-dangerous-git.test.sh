@@ -193,8 +193,7 @@ done
 # `$SCAN` has the heredoc bodies stripped, so each read of it is pinned here by
 # function and count: a new one must be a read that no shell-fed body reaches,
 # or one that takes `read_command_text`'s text when the command is handed.
-want_scan="check_force_push 1
-check_gh_default 1
+want_scan="check_gh_default 1
 check_git_flags 1
 check_stash 1
 command_views 1
