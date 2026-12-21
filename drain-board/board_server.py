@@ -23,6 +23,7 @@ import board_actions
 import board_dismissed
 import board_merges
 import board_queue
+import board_memory
 import board_sources
 import board_state
 import board_triage
@@ -70,7 +71,7 @@ def snapshot_state(cache, triage, tickets):
         counts,
         now,
         board_queue.peek(),
-        board_sources.memory_figure(),
+        board_memory.memory_figure(),
         board_merges.remember(jobs, now),
         board_dismissed.load_or_empty(),
     )
@@ -108,7 +109,7 @@ def drain_files_signature():
 def watched(triage):
     """What an open page is updated for at once: a drain's files, the Triage all queue, and
     the memory figure arriving after a page opened without a current one."""
-    unread = board_sources.memory_figure() is None
+    unread = board_memory.memory_figure() is None
     return drain_files_signature(), triage.version, unread, board_dismissed.version()
 
 
