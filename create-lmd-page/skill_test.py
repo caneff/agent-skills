@@ -2,8 +2,8 @@
 driver, the template's `<p>` measure, and the scripts it calls (extractor `solution`,
 board_png with Pillow and the renderer faked).
 
-Runs nothing from ~/src/sudokupad-render, ~/src/sudokupad-art or
-~/src/twitch-rules-scroller. Blind to: whether a model follows the prose, the
+Runs nothing from ~/src/sudokupad-render, ~/src/sudokupad-art,
+~/src/lmd-archive or ~/src/twitch-rules-scroller. Blind to: whether a model follows the prose, the
 `lmd_archive` command itself (lmd-archive's), the rig's stream gate and
 stream-browser launch, the driver (lmd_driver_test.py,
 lmd_driver_edit_test.py), and a real render or a real OBS.
