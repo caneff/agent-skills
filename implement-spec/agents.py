@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Agent counting: how many agents the box is running, for
 `implement-dispatch`'s session cap and `multi-axis-code-review/witness_busy.py`.
-The cap itself is `box_caps.py`'s.
 """
 
 import argparse
@@ -9,6 +8,9 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+
+# The box's agent cap, from `flow/claude/OPERATIONS.md`, its source: agents, not OS processes.
+PROCESS_CAP = 28
 
 
 class AgentError(Exception):

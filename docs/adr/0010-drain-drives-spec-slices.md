@@ -6,7 +6,7 @@ Status: accepted, built (#3074; ruled by Chris 2026-12-15, the #2356 grilling: Q
 
 A spec-run controller is a long-lived LLM session. Over four spec runs it was
 31–67% of a run's tokens, and about half of its turns were mechanical: running
-`runfile.py`, `loop.py`, `gh`, `git`, `pr_settle` and `merge-cleanup`, or
+its loop script, `runfile.py`, `gh`, `git`, `pr_settle` and `merge-cleanup`, or
 waiting on a wake. Every turn re-reads about 180k of context, so a one-line
 command costs as much as a merge ruling. Batching steps into single calls
 (#2861) removes about 15% of controller turns. The rest is waits (26%) and

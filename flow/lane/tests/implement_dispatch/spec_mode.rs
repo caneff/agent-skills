@@ -9,7 +9,7 @@ fn a_spec_run_is_not_dispatched_from_here() {
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
     let scenario = with(&default_scenario(), &[("GH_LABELS", "spec,ready-for-agent")]);
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "--spec", "395"], &scenario);
-    assert!(refused(&out, &f.calls(), &repo, "395", "--spec only goes with --branch-only or --await-slot"), "{}", out_text(&out));
+    assert!(refused(&out, &f.calls(), &repo, "395", "--spec only goes with --branch-only"), "{}", out_text(&out));
 }
 
 #[test]

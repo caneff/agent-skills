@@ -33,14 +33,14 @@ def test_checkout_top_ignores_git_environment_that_repoints_git(
 
 
 def test_the_file_lands_at_run_id_dot_json_under_the_cache_dir(cache):
-    runfile.start("run-1", slots=1, root=cache, repo=REPO)
+    runfile.start("run-1", root=cache, repo=REPO)
     assert Path(cache, "run-1.json").is_file(), names_in(cache)
 
 
 @pytest.mark.parametrize("bad", ["../escape", "a/b", "", ".", "..", ".hidden"])
 def test_a_run_id_that_would_leave_the_cache_dir_is_refused(cache, bad):
     with pytest.raises(runfile.RunFileError):
-        runfile.start(bad, slots=1, root=cache, repo=REPO)
+        runfile.start(bad, root=cache, repo=REPO)
     assert names_in(cache) == [], names_in(cache)
 
 
@@ -57,7 +57,7 @@ def test_a_write_that_dies_before_it_finishes_leaves_the_old_run_intact(
     # half-written run file is worse than a stale one — it reads as a run
     # with no clumps.
     root = cache
-    runfile.start("run-1", slots=2, root=root, repo=REPO)
+    runfile.start("run-1", root=root, repo=REPO)
     runfile.clump("run-1", [901], "/w/a", "agent-a", root=root)
     before = Path(runfile.path("run-1", root=root)).read_text()
 
@@ -89,9 +89,7 @@ def test_a_cache_dir_under_a_file_is_a_refusal_not_a_traceback(cache):
     with Path(cache, "afile").open("w") as fh:
         fh.write("not a directory")
     with pytest.raises(runfile.RunFileError) as exc:
-        runfile.start(
-            "run-1", slots=1, root=str(Path(cache, "afile", "sub")), repo=REPO
-        )
+        runfile.start("run-1", root=str(Path(cache, "afile", "sub")), repo=REPO)
     assert "run-1.json" in str(exc.value), exc.value
 
 
@@ -100,7 +98,7 @@ def test_a_cache_dir_under_a_read_only_parent_is_a_refusal(cache):
     closed = str(Path(cache, "closed"))
     Path(closed).mkdir(0o500)
     with pytest.raises(runfile.RunFileError):
-        runfile.start("run-1", slots=1, root=str(Path(closed, "sub")), repo=REPO)
+        runfile.start("run-1", root=str(Path(closed, "sub")), repo=REPO)
 
 
 def test_a_cache_dir_that_cannot_be_read_still_records_the_write(cache):
@@ -109,10 +107,10 @@ def test_a_cache_dir_that_cannot_be_read_still_records_the_write(cache):
     # told otherwise — and the retry then refuses with "already has a file".
     Path(cache).chmod(0o300)
     try:
-        runfile.start("run-1", slots=2, root=cache, repo=REPO)
+        runfile.start("run-1", root=cache, repo=REPO)
     finally:
         Path(cache).chmod(0o700)
-    assert runfile.load("run-1", root=cache)["slots"] == 2
+    assert runfile.load("run-1", root=cache)["run_id"] == "run-1"
 
 
 def test_the_cli_expands_a_tilde_in_the_cache_dir_override(tmp_path):
@@ -122,7 +120,7 @@ def test_the_cli_expands_a_tilde_in_the_cache_dir_override(tmp_path):
     home = root / "home"
     home.mkdir(parents=True)
     got = subprocess.run(
-        [sys.executable, RUNFILE, "start", "--repo", REPO, "run-1", "--slots", "1"],
+        [sys.executable, RUNFILE, "start", "--repo", REPO, "run-1"],
         capture_output=True,
         text=True,
         env={**os.environ, "HOME": str(home), "SPEC_RUN_CACHE_DIR": "~/cachedir"},
@@ -139,7 +137,7 @@ def test_two_concurrent_writers_do_not_lose_an_update(cache, cli):
     # saw the first clump. The delay is what makes this witness the lock
     # rather than pass on how two processes happen to interleave (the same
     # device flow/lane's two_concurrent_dispatches test uses).
-    cli("start", "--repo", REPO, "run-1", "--slots", "4")
+    cli("start", "--repo", REPO, "run-1")
     env = {
         **os.environ,
         "SPEC_RUN_CACHE_DIR": cache,
@@ -175,7 +173,7 @@ def test_two_concurrent_writers_do_not_lose_an_update(cache, cli):
 
 
 def test_a_lock_someone_else_holds_times_out_as_a_refusal(cache, cli):
-    cli("start", "--repo", REPO, "run-1", "--slots", "2")
+    cli("start", "--repo", REPO, "run-1")
     lock = runfile.path("run-1", root=cache) + ".lock"
     fd = os.open(lock, os.O_CREAT | os.O_RDWR, 0o600)
     fcntl.flock(fd, fcntl.LOCK_EX)
@@ -234,7 +232,7 @@ def test_a_malformed_environment_value_is_a_refusal_not_a_traceback(
     # unguarded `float()` on an inherited env value is the same contract with
     # a new surface. A bad value inherited from a parent shell must not turn
     # a restart recovery into a stack trace.
-    cli("start", "--repo", REPO, "run-1", "--slots", "2")
+    cli("start", "--repo", REPO, "run-1")
     got = subprocess.run(
         [
             sys.executable,
@@ -264,7 +262,7 @@ def test_an_empty_environment_value_reads_as_unset(cache):
     # `VAR=` is the shell's own way to clear an override, and every one of
     # these has a documented default to fall back to.
     got = subprocess.run(
-        [sys.executable, RUNFILE, "start", "--repo", REPO, "run-1", "--slots", "1"],
+        [sys.executable, RUNFILE, "start", "--repo", REPO, "run-1"],
         capture_output=True,
         text=True,
         timeout=30,
@@ -276,7 +274,7 @@ def test_an_empty_environment_value_reads_as_unset(cache):
         },
     )
     assert got.returncode == 0, got.stderr
-    assert runfile.load("run-1", root=cache)["slots"] == 1
+    assert runfile.load("run-1", root=cache)["run_id"] == "run-1"
 
 
 def test_run_files_parses_each_run_file_once_and_still_checks_its_name(
@@ -289,7 +287,7 @@ def test_run_files_parses_each_run_file_once_and_still_checks_its_name(
 
     import run_store
 
-    runfile.start("run-1", slots=1, root=cache, repo=REPO)
+    runfile.start("run-1", root=cache, repo=REPO)
     Path(cache, "bad name.json").write_text(Path(cache, "run-1.json").read_text())
     parsed = []
     real_loads, real_load = json_module.loads, json_module.load

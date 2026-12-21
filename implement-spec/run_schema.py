@@ -16,7 +16,7 @@ _SHA = re.compile(r"[0-9a-f]{7,40}\Z")
 # clump. The file outlives the code that wrote it, so a shape this module does
 # not recognise says so here rather than raising a KeyError three calls later,
 # inside the first read a resumed controller does.
-_KEYS = ("run_id", "slots", "controller", "clumps")
+_KEYS = ("run_id", "controller", "clumps")
 _CLUMP_KEYS = ("tickets", "workspace", "agent", "landed")
 
 
@@ -63,16 +63,6 @@ WAIVABLE = ("open-blocker",)
 class RunFileError(Exception):
     """The run file could not be read or written as asked. One stderr line,
     never a traceback: a resumed controller needs the reason, not a stack."""
-
-
-DEFAULT_SLOTS = 5
-
-
-def slot_budget(slots):
-    """A run's slot budget: a positive count, and not a bool."""
-    if isinstance(slots, bool) or not isinstance(slots, int) or slots < 1:
-        raise RunFileError(f"not a slot budget: {slots!r}")
-    return slots
 
 
 def positive_int(value, what):
@@ -208,14 +198,12 @@ def validate_run(run, run_id, target):
             f"{target} holds clumps as {type(run['clumps']).__name__}, not a list"
         )
     # Every field, not just the keys: a resumed controller meeting a run file
-    # the code no longer recognises needs a diagnostic, and a `slots` that is
-    # a string reaches arithmetic in `reconcile` two calls later.
+    # the code no longer recognises needs a diagnostic.
     try:
         if run["run_id"] != run_id:
             raise RunFileError(
                 f"{target} says it is run {run['run_id']!r}, not {run_id!r}"
             )
-        slot_budget(run["slots"])
         if run["controller"] is not None:
             named(run["controller"], "herdr agent name")
         for entry in run["clumps"]:

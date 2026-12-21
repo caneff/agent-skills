@@ -84,7 +84,7 @@ The one end-to-end test a spec's closing check adds in the target repo (for exam
 _Avoid_: spec test, seam test, acceptance test
 
 **Run file**:
-One JSON file per run at `~/.cache/spec-run/<run-id>.json` holding that run's workers (`drain` keeps one per bundle): run id, slot budget, controller, and per clump its tickets, workspace, subagent id and squash sha. What a resumed controller reads instead of its own context.
+One JSON file per run at `~/.cache/spec-run/<run-id>.json` holding that run's workers (`drain` keeps one per bundle): run id, controller, and per clump its tickets, workspace, subagent id and squash sha. What a resumed controller reads instead of its own context.
 _Avoid_: progress file, state file, log
 
 **Sweep**:

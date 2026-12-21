@@ -218,9 +218,9 @@ def drain(ctx, limit, limit_name):
     `limit_name` is how a reached limit is worded, e.g. `--max 3`."""
     prog, stop = Progress(ctx.want), None
     try:
-        if prog.want and drain_spec.in_progress(ctx, prog.want):
-            prog.want = None  # `resumable` finds it
-        if prog.want:  # refuse before any work, and not only when the loop gets there
+        # refuse before any work, and not only when the loop gets there; a spec already in
+        # progress is found by `resumable`
+        if prog.want and not drain_spec.in_progress(ctx, prog.want):
             queue, waiting, _, candidates, passed, behind = drain_work.survey(ctx)
             prog.seen = (queue, waiting, passed)
             drain_work.say_unresolved(ctx, prog, passed)
@@ -246,7 +246,10 @@ def drain(ctx, limit, limit_name):
                         ctx, prog, spec, resumed
                     )
                     if anchor is None:
-                        prog.want = None if wanted else prog.want
+                        if wanted:  # not swapped for another ticket (#2301)
+                            raise drain_errors.DrainStop(
+                                f"--anchor #{spec} has nothing to start: {prog.specs[spec]}"
+                            )
                         continue
                 prog.ended.add(anchor)
                 results, reason = drain_work.work(
@@ -258,13 +261,14 @@ def drain(ctx, limit, limit_name):
                 drain_shell.say(f"passed over: #{anchor} {exc}")
                 continue
             except drain_errors.ReadFailed as exc:
-                if wanted:  # the wanted ticket is not swapped for another (#2301)
-                    raise drain_errors.DrainStop(
-                        f"--anchor #{anchor} could not be dispatched: {exc}"
-                    ) from None
-                prog.skipped[spec or anchor] = str(exc)
                 if spec:
                     prog.specs[spec] = f"dispatch could not read GitHub: {exc}"
+                if wanted:  # the wanted ticket is not swapped for another (#2301)
+                    at = f"slice #{anchor}: " if anchor != prog.want else ""
+                    raise drain_errors.DrainStop(
+                        f"--anchor #{prog.want} could not be dispatched: {at}{exc}"
+                    ) from None
+                prog.skipped[spec or anchor] = str(exc)
                 prog.ended.discard(
                     anchor
                 )  # never worked: the exit's passed-over list names it
@@ -339,6 +343,7 @@ def passed_at_exit(ctx, prog):
     cause, seen = prog.cause, prog.seen
     worked = (
         set(prog.ended)
+        | set(prog.specs)
         | {n for r in prog.merged + prog.closed for n in r["tickets"]}
         | {n for b, _ in prog.handed for n in b}
     )

@@ -111,11 +111,12 @@ spec, so read it before you pass the flag.
 the generator refuses rather than assume `main`.
 
 - It names the repo's **end-to-end seam** and **what that seam is blind
-  to** — from the repo's `## End-to-end seam` declaration, which outranks
-  the exploration pass; the pass fills only what the declaration omits, and
-  where both are present and differ the generator refuses and names both. A
-  seam with no stated blind spot is refused too: a green run at a seam that
-  has drifted from the shipping surface is the failure this names.
+  to** — from the repo's `## End-to-end seam` declaration. For a half it omits,
+  pass `--seam` or `--blind-to` with what the repo's docs and CI run; when they
+  name none, that is a `Blocked:` line for Chris. A value that differs from a
+  declared one is refused, and so is a seam with no stated blind spot: a green
+  run at a seam that has drifted from the shipping surface is the failure this
+  names.
 - Where the spec has a **user-visible surface the seam cannot reach**, the
   section says so, and its acceptance carries **one open of the real thing**
   for each — checked in the shipping surface, not in the seam.

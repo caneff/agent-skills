@@ -113,12 +113,6 @@ STALLED = ("blocked",)
 # Consecutive failed looks at a worker (a `gh` or `herdr` call) before the wait
 # gives up, so one transient error is not a failed build or a stopped drain.
 LOOK_ERRORS = 5
-# The controller named in every brief. No session bears it: the worker's "PR up"
-# send to it finds nobody and the worker stops idle, which is what drain waits
-# for. A question the worker would put to a controller goes unanswered the same
-# way and shows as an idle worker with no PR.
-CONTROLLER = "drain"
-
 CLAUDE, AGY = "claude", "agy"
 BACKENDS = (CLAUDE, AGY)
 AGY_JUDGE_MODEL = "gemini-4-hydrogen-high"
@@ -153,15 +147,9 @@ def base_name(ctx):
     return ctx.default.removeprefix("origin/")
 
 
-def spec_of(ctx):
-    """The spec whose slice the bundle is, `None` for a plain one or a test double."""
-    return getattr(ctx, "spec", None)
-
-
 def into_spec(ctx):
     """Whether the bundle's PR merges into a spec's integration branch."""
-    spec = spec_of(ctx)
-    return spec is not None and ctx.default == f"origin/spec-{spec}"
+    return ctx.spec is not None and ctx.default == f"origin/spec-{ctx.spec}"
 
 
 # What an anchor is: a ticket built by a worker, or a spec parent. As a bundle's kind, `SPEC`

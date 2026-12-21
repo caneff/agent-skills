@@ -70,7 +70,7 @@ deferred the same way while another drain is alive (#2426,
    and at its own 240 seconds:
 
    ```
-   awk -v s=<start> -v f=1 '$f >= s && /bundle started:|nothing to drain|stopped:|drain\.py:/ {print; fflush(); exit}' < <(timeout 240 tail -n +1 -F ~/.cache/agent-jobs/drain-<repo-short>/progress)
+   awk -v s=<start> -v f=1 '$f >= s && /bundle started:|stopped:|Z ended:|drain\.py:/ {print; fflush(); exit}' < <(timeout 240 tail -n +1 -F ~/.cache/agent-jobs/drain-<repo-short>/progress)
    ```
 
    - A `bundle started:` line: print its tickets with their titles and the
@@ -79,9 +79,9 @@ deferred the same way while another drain is alive (#2426,
      in the progress file after `<start>` come first: print each as it stands
      (they name ready tickets with no readable `Blocked by`, which drain
      passes over).
-   - `nothing to drain` or `stopped:`: drain ended first; report that line as
-     it stands, with the `passed over:` and `ended:` lines that follow it in
-     the progress file.
+   - `ended:` or `stopped:`: drain ended first; report its summary from the
+     progress file as it stands: the `nothing to drain`, `specs:` or `stopped:`
+     lines, and the `passed over:` and `ended:` lines after them.
    - `drain.py:`: drain refused before it read the queue; report that line
      alone, since no `passed over:` or `ended:` line follows it.
    - No line before the deadline, or the background command ends first (the
@@ -138,13 +138,9 @@ then the summary:
 - **specs**: each spec this drain worked and where it stands, as printed: what
   its next slice waits on, or how its finish ended (its rules:
   `drain/CONTRACT.md` § A spec parent). The next drain takes an
-  unfinished one up again. A `moved aside:` progress line is a handed-over ticket readied again: its old workspace
-  (when there is one) and branch were renamed `attempt-<n>-<k>` and it was
-  built afresh. A `kept:` line is the same ticket with an open PR, left alone.
-- **escapes**: only while a section heading of `docs/agents/ablations.md` ends
-  `running`, the table `python3
-  ~/.agents/skills/multi-axis-code-review/review_ledger.py escapes --repo-dir
-  <repo>` prints.
+  unfinished one up again. A `moved aside:` progress line is a handed-over
+  ticket readied again: its old workspace (when there is one) and branch were
+  renamed `attempt-<n>-<k>` and it was built afresh. A `kept:` line is the same ticket with an open PR, left alone.
 - **stopped**: the reason, when drain printed one.
 - **ended**: the closing `ended: <cause>` line, as printed (its causes are
   in `drain/CONTRACT.md`), then each `passed over:` ticket with

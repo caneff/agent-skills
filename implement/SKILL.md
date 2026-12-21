@@ -121,15 +121,16 @@ the task that never reaches an opener.
 
 ## Control
 
-The controller is whoever spawned you: the brief's `--controller` is
-`subagent` (the session that typed `/implement <n>`, or an unattended drain's
-host session, which rules on nothing) or `drain`. What a controller rules on and
-what it escalates is its entry in `~/.agents/skills/GLOSSARY.md`. Neither takes a message: no name to resolve
-and no `SendMessage` to send. An ordinary call you make yourself, under an
-assumption you state, and list under Decisions made. Read
+Your controller is the session that typed `/implement <n>` and spawned you; the
+brief's `--controller` is always `subagent`. A brief whose `--run` id starts
+`drain-` has none: an unattended `drain` had its host session spawn you, and
+nobody there rules on a question. What a controller rules on and what it
+escalates is its entry in `~/.agents/skills/GLOSSARY.md`. It takes no message:
+no name to resolve and no `SendMessage` to send. An ordinary call you make
+yourself, under an assumption you state, and list under Decisions made. Read
 `references/controller-variants.md` § Controller variants, before you ask,
-declare a job or report: it says what each controller does with a question,
-a job record and "PR up".
+declare a job or report: it says where a question, a job record and "PR up"
+go, with a controller and under `drain`.
 
 **After a compaction or `claude --resume`**, the conversation no longer says
 which workers are yours: run `python3 ~/.agents/skills/implement-spec/runfile.py

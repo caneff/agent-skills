@@ -131,23 +131,21 @@ def barren_specs(ctx, issues, buckets, specs):
         )
         if named:
             why[spec] = f"spec with no dispatchable slice: {named}"
-        elif unread:
-            why[spec] = (
-                "spec with no dispatchable slice found (the parent of "
-                + drain_shell.refs(unread)
-                + " could not be read, so its blocked slices are not named)"
-            )
-        else:
-            none = "spec with no dispatchable slice (it has no ready slice)"
-            try:
-                left, landed = drain_spec.unlanded(ctx, spec)
-            except drain_errors.DrainError as exc:
-                why[spec] = (
-                    f"{none}; whether its finish is due could not be read: {exc}"
-                )
-                continue
-            if left or not landed:
-                why[spec] = none
+            continue
+        none = (
+            "spec with no dispatchable slice found (the parent of "
+            + drain_shell.refs(unread)
+            + " could not be read, so its blocked slices are not named)"
+            if unread
+            else "spec with no dispatchable slice (it has no ready slice)"
+        )
+        try:
+            left, landed = drain_spec.unlanded(ctx, spec)
+        except drain_errors.DrainError as exc:
+            why[spec] = f"{none}; whether its finish is due could not be read: {exc}"
+            continue
+        if left or not landed:
+            why[spec] = none
     return why
 
 
@@ -266,7 +264,8 @@ def order_by_upstream_specs(ctx, issues, buckets, queue):
 def human_held_specs(ctx, specs):
     """`{spec: why}` for each of `specs` (clear spec parents) with an open slice that waits on
     Chris: a `ready-for-human` slice's PR needs Chris's merge (#2006), and a `needs-info` slice
-    cannot be built yet (#2333). Slices are serial, so the spec would stop at either.
+    cannot be built yet (#2333). Slices are serial, so the spec would stop at either. One that
+    has landed on the spec's branch holds nothing, whatever label Chris left on it.
     Read from each label's listing, not the frontier: such a slice usually lacks
     `ready-for-agent`, and a blocked one waits in a frontier bucket that a landing unblocks mid-drain.
     A read that fails stops the drain, since a spec not known to be clear of such a slice must
@@ -294,13 +293,20 @@ def human_held_specs(ctx, specs):
                     raise
                 if parent and parent["number"] in specs:
                     held[parent["number"]].append(issue["number"])
+            for spec, ns in held.items():
+                branch = drain_claims.branch_of(spec, drain_config.SPEC)
+                held[spec] = sorted(
+                    set(ns) - frontier.fetch_landed(ctx.tracker, branch)
+                )
         except tracker_core.TrackerError as exc:
             raise drain_errors.DrainError(f"{label} slices: {exc}") from exc
         for spec, ns in held.items():
+            if not ns:
+                continue
             whys[spec].append(
                 f"slice #{ns[0]} is {label}"
                 if len(ns) == 1
-                else f"slices {', '.join(f'#{n}' for n in sorted(ns))} are {label}"
+                else f"slices {', '.join(f'#{n}' for n in ns)} are {label}"
             )
     return {spec: "; ".join(why) for spec, why in whys.items()}
 

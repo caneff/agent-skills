@@ -17,7 +17,7 @@ def test_a_repo_that_declares_no_seam_is_refused(repo):
     assert "End-to-end seam" in str(exc.value), exc.value
 
 
-def test_the_exploration_pass_can_supply_a_seam_the_repo_does_not_declare(repo):
+def test_a_flag_can_supply_a_seam_the_repo_does_not_declare(repo):
     got = body(
         repo(agents="# Fixture repo\n"),
         spec=366,
@@ -71,7 +71,7 @@ def test_an_emphasis_only_blind_spot_is_refused_naming_the_blind_spot(refusal):
     assert "Blind to" in got and "'__'" in got, got
 
 
-def test_an_emphasis_only_exploration_value_is_refused_too(refusal):
+def test_an_emphasis_only_flag_is_refused_too(refusal):
     got = refusal("# R\n", seam=" * _ ", blind_to="x")
     assert "Seam" in got and "'*" in got, got
 
@@ -82,9 +82,9 @@ def test_any_whitespace_between_emphasis_markers_still_counts_as_only_markers(re
 
 
 def test_a_fenced_example_is_not_a_declaration(repo):
-    # A grammar shown inside a fence is an example. `references/closing-ticket.md` shows this very grammar
-    # in a fence, so the first repo that pastes the doc would otherwise
-    # declare the sample.
+    # A grammar shown inside a fence is an example. `references/closing-ticket.md`
+    # shows this very grammar in a fence, so the first repo that pastes the doc
+    # would otherwise declare the sample.
     fenced = """# Fixture repo
 
 ## End-to-end seam
@@ -210,9 +210,9 @@ def test_an_agents_file_that_is_not_utf8_is_reported_not_raised(repo):
     assert "Blind to" in str(exc.value), exc.value
 
 
-def test_the_declaration_outranks_the_exploration_pass(repo):
+def test_the_declaration_outranks_a_flag(repo):
     # A declaration an inferred value can silently override is not a
-    # declaration: a stale exploration result would replace the repo's
+    # declaration: an inferred value would replace the repo's
     # canonical seam and nothing would say so.
     with pytest.raises(T.SeamError) as exc:
         body(
@@ -227,7 +227,7 @@ def test_the_declaration_outranks_the_exploration_pass(repo):
     assert "AGENTS.md" in str(exc.value), exc.value
 
 
-def test_the_exploration_pass_fills_only_what_the_declaration_omits(repo):
+def test_a_flag_fills_only_what_the_declaration_omits(repo):
     half = """# Fixture repo
 
 ## End-to-end seam
@@ -241,7 +241,7 @@ def test_the_exploration_pass_fills_only_what_the_declaration_omits(repo):
     assert "anything the browser draws" in got, got
 
 
-def test_an_exploration_value_equal_to_the_declaration_is_not_a_conflict(repo):
+def test_a_flag_equal_to_the_declaration_is_not_a_conflict(repo):
     got = body(
         repo(),
         spec=366,

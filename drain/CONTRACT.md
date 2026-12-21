@@ -10,7 +10,8 @@ owned-owners list (`common/owners.py`).
 
 - The **anchor** is the lowest-numbered unblocked ready ticket (`implement-spec/frontier.py`) or
   clear spec parent. `--anchor <n>` names the first one instead, and is refused unless `<n>` is
-  open, ready, unblocked and has no kept workspace. Work already in flight goes first.
+  open, ready, unblocked and has no kept workspace, or is a spec a drain left in progress. A named
+  spec with nothing to start stops the drain. Work already in flight goes first.
 - The **bundle** is the anchor plus the ready tickets a one-turn session would fix in the same PR,
   at most `--bundle-max`, none numbered below the anchor. When that session fails it is the anchor
   alone. The issue carries a `drain anchor:` and a `drain bundle:` comment.
@@ -35,8 +36,8 @@ Drain merges a PR when all of these hold:
   the PR leaves the gate text alone, else one run on the PR merged into main. A main that moved
   since owes no second run. A repo that declares no command merges nothing.
 - Each **extra run** that section names and the diff triggers is green: the worker's, when the body
-  vouches for it, else drain's own, named in an `extra run passed:` comment. When the session that reads which ones are owed fails, the PR
-  goes to Chris.
+  vouches for it, else drain's own, named in an `extra run passed:` comment. When the session that
+  reads which ones are owed fails, the PR goes to Chris.
 - The visual check passes, where the repo declares `Visual` and the PR touches a `Visual paths`
   entry. A session compares each surface on main and on the PR merged into it, and any answer but
   `pass` for every pair hands the PR to Chris at once, with the image directories in the reason.

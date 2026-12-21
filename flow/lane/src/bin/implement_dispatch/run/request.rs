@@ -57,7 +57,7 @@ pub(super) fn read(args: &Args) -> Result<Request, ExitCode> {
     // Pane mode is gone (#2912): the dispatching session starts the worker
     // itself, so --subagent is the one way to dispatch and names that.
     if args.spec {
-        return Err(die("--spec only goes with --branch-only or --await-slot: run a spec with `drain --repo <checkout> --anchor <n>`"));
+        return Err(die("--spec only goes with --branch-only: run a spec with `drain --repo <checkout> --anchor <n>`"));
     }
     if !args.subagent {
         return Err(die("pass --subagent: the pane path is gone, and the dispatching session starts the worker itself from the prompt this prints"));
@@ -76,7 +76,7 @@ pub(super) fn read(args: &Args) -> Result<Request, ExitCode> {
             return Err(die(format!("no run file for --run {id}: {} is not a file", file.display())));
         }
     }
-    let model = args.model.clone().unwrap_or_else(|| Mode::Plain.default_model(backend).to_string());
+    let model = args.model.clone().unwrap_or_else(|| backend.default_model().to_string());
     match backend {
         Backend::Claude => {
             if model != "sonnet" && model != "opus" {

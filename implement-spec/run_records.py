@@ -13,7 +13,6 @@ from run_schema import (
     AGY,
     BACKENDS,
     CLAUDE,
-    DEFAULT_SLOTS,
     NEW_CLUMP_JOB,
     PANE,
     SIDECAR_OUTCOMES,
@@ -26,7 +25,6 @@ from run_schema import (
     job_record,
     named,
     pr_number,
-    slot_budget,
     ticket_numbers,
     waiver_record,
     worker_kind,
@@ -34,12 +32,11 @@ from run_schema import (
 from run_store import checkout_top, load, locked, path, save, target_repo
 
 
-def start(run_id, slots=DEFAULT_SLOTS, controller=None, root=None, repo=None):
+def start(run_id, controller=None, root=None, repo=None):
     """Create the run file of `run_id` with no clumps and return it. `repo` is
     required and is recorded as its primary checkout (`checkout_top`). Raises
-    `RunFileError` on a bad slot budget, a `repo` that is not a checkout, or
+    `RunFileError` on a `repo` that is not a checkout, or
     a run file that already exists, which a second start would wipe."""
-    slots = slot_budget(slots)
     if repo is None:
         raise RunFileError("start needs --repo <checkout>: the run's target repo")
     repo = checkout_top(repo)
@@ -54,7 +51,6 @@ def start(run_id, slots=DEFAULT_SLOTS, controller=None, root=None, repo=None):
             )
         run = {
             "run_id": run_id,
-            "slots": slots,
             "controller": controller,
             "repo": repo,
             "clumps": [],
@@ -126,8 +122,7 @@ def job(run_id, lowest, state, cores=0, root=None):
 
     The declaration lives here and not in a dispatch's argv, because a
     controller that restarts mid-run has only this file: a hold that lived in
-    one command line is a hold a resume cannot recover, and the free slot it
-    then dispatches into is the over-dispatch contention."""
+    one command line is a hold a resume cannot recover."""
     record = job_record({"state": state, "cores": cores})
     with locked(run_id, root):
         run = load(run_id, root)

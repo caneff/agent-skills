@@ -199,7 +199,8 @@ workspaces and neither removes `spec-<n>` nor unlocks a subagent worktree.
 
 ## The run-close live step
 
-`drain` and `/implement` (§ The merge step 7) each run this once, after the last merge, before they call a run green (#2296).
+`drain` and `/implement` (§ The merge step 7) each run this once, after the
+last merge, before they call a run green (#2296).
 Say "live layer not run: nothing merged" when nothing merged. The layer is
 declared in the repo's `AGENTS.md` § End-to-end seam, above its merge seam. With
 none declared, say "no live layer declared" and list every owed live check,

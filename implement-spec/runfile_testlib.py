@@ -68,7 +68,7 @@ def git_checkout(tmp_path):
 
 @pytest.fixture
 def three_clumps(cache):
-    runfile.start("run-1", slots=3, controller="run-ctl-1a", root=cache, repo=REPO)
+    runfile.start("run-1", controller="run-ctl-1a", root=cache, repo=REPO)
     runfile.clump("run-1", [901, 902], "/w/a", "agent-a", root=cache)
     runfile.clump("run-1", [903], "/w/b", "agent-b", root=cache)
     runfile.clump("run-1", [905], "/w/c", "agent-c", root=cache)

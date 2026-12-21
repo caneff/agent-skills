@@ -43,8 +43,8 @@ def test_control_states_the_subagent_controller_rule():
     control = section(
         text("../implement/references/controller-variants.md"), "## Controller variants"
     )
-    drain = control.index("**A controller named `drain` is no session**")
-    rule = control[control.index("**A controller named `subagent`", drain) :]
+    drain = control.index("**A `--run` id that starts `drain-`")
+    rule = control[control.index("**With any other `--run` id", drain) :]
     assert "Resolve nothing and send nothing" in rule
     assert "end your turn with the question" in rule
     assert 'final message is the "PR up" block' in rule

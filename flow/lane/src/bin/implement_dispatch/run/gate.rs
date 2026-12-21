@@ -36,7 +36,7 @@ pub(super) fn check(args: &Args, request: &Request, site: &Site, tickets: &[Tick
     // The live count is what stops a burst of dispatches (#1904, #2152): a
     // worker shows in its run file, which the session writes right after this
     // run prints the prompt.
-    let (_lock, why) = check_caps(&primary, &default, Mode::Plain).map_err(die)?;
+    let (_lock, why) = check_caps(&primary, &default).map_err(die)?;
     if let Some(why) = why {
         return Err(die_at_cap(why));
     }

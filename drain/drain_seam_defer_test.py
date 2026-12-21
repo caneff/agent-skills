@@ -2,7 +2,7 @@
 `drain/drain_sandbox.py`.
 """
 
-import json
+import fcntl
 import subprocess
 import sys
 from pathlib import Path
@@ -117,41 +117,34 @@ def test_the_seam_runs_on_the_pr_merged_into_current_main(sb):
     assert [m[0] for m in sb.state().get("merged", [])] == [[1]]
 
 
-def machinery(sb, agent=None):
-    """Env that makes the sandbox the machinery repo (every fake PR touches `drain/`), with
-    herdr listing the idle agent `agent`, if any (#2426)."""
-    env = {
-        "RUN_HOLD_REPO": "me/repo",
-        "SPEC_RUN_CACHE_DIR": str(Path(sb.tmp, "runs")),
-    }
-    if agent:
-        cwd = Path(DRAIN).resolve().parent.parent / ".claude" / "worktrees" / "spec-1"
-        env["HERDR_AGENTS"] = json.dumps(
-            [{"name": agent, "agent_status": "idle", "cwd": str(cwd)}]
-        )
-    return env
+# Makes the sandbox the machinery repo: every fake PR touches `drain/` (#2426).
+MACHINERY = {"RUN_HOLD_REPO": "me/repo"}
 
 
-def test_a_machinery_pr_is_deferred_while_a_spec_run_is_alive_and_merged_once_it_ends(
+def test_a_machinery_pr_is_deferred_while_another_drain_is_alive_and_merged_once_it_ends(
     sb,
 ):
     sb.write_state({1: {}})
     sb.set_seam(f"echo ran >> {sb.seam_log}")
-    r = sb.drain(env=machinery(sb, "other-spec-9"))
+    mark = Path(sb.home, ".cache", "drain", "alive", "111.lock")
+    mark.parent.mkdir(parents=True, exist_ok=True)
+    with mark.open("w") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        r = sb.drain(env=MACHINERY)
     assert r.returncode == 0, r.stderr
     assert "merged" not in sb.state()
     assert "in-progress" in sb.labels(1) and sb.handed_comment(1) == []
     assert deferred_notes(sb) == [
-        "deferred: machinery merge (drain/drain.py) waits on spec run (agent other-spec-9)"
+        "deferred: machinery merge (drain/drain.py) waits on drain (pid 111)"
     ]
     assert not Path(sb.seam_log).exists(), "a held PR runs no seam"
-    r = sb.drain(env=machinery(sb))
+    r = sb.drain(env=MACHINERY)
     assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout + r.stderr
 
 
 def test_a_drain_alone_merges_its_own_machinery_pr(sb):
     sb.write_state({1: {}})
-    r = sb.drain(env=machinery(sb))
+    r = sb.drain(env=MACHINERY)
     assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout + r.stderr
 
 

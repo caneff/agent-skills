@@ -36,8 +36,9 @@ gh issue list --repo <owner/name> --label ready-for-agent --state open \
 **The worker is a background subagent of this session** (#2905). Run, in
 order:
 
-1. **Run file.** Start one of your own for this dispatch: `python3 ~/.agents/skills/implement-spec/runfile.py start
-   <run-id> --repo <primary checkout>`, with a run id of your choosing
+1. **Run file.** Start one of your own for this dispatch:
+   `python3 ~/.agents/skills/implement-spec/runfile.py start <run-id>
+   --repo <primary checkout>`, with a run id of your choosing
    (`plain-<n>` for the lowest ticket named). It is where the worker's
    record, job declaration and "PR up" live.
 2. **Prep.** Run the dispatch line above with `--subagent --run <run-id>`

@@ -156,8 +156,9 @@ def next_bundle(ctx, spec, resumed, ended):
     """The `Step` of `spec`: the slice a drain left in flight, else its lowest ready one, else
     its finish once every slice has landed, else none with the reason. Slices are serial, so
     an unlanded slice nobody but Chris or another session can move (`ready-for-human`,
-    `needs-info`, claimed elsewhere, deferred: it is in `ended`) starts none past it. A slice has landed when a PR merged into the integration
-    branch closes it: its ticket stays open until the integration PR."""
+    `needs-info`, claimed elsewhere, deferred: it is in `ended`) starts none past it. A slice
+    has landed when a PR merged into the integration branch closes it: its ticket stays open
+    until the integration PR."""
     plain, ctx = ctx, begin(ctx, spec, resumed)
     left, landed = unlanded(ctx, spec)
 
@@ -254,8 +255,9 @@ def finish_prompt(ctx, spec):
     return (
         f"Read {FINISH_BRIEF} and finish spec #{spec} of {ctx.repo} by it: every slice has "
         f"landed on spec-{spec}. --run {drain_dispatch.run_id(ctx, spec)} --clump {spec} -- Scratch: sibling "
-        f"workers share your session's scratchpad, so keep every scratch file under "
-        f"`<scratchpad>/{spec}/`. -- First step, before anything else: git fetch origin, then "
+        "workers share your session's scratchpad, so keep every scratch file you would put "
+        f"there under `<scratchpad>/{spec}/`, <scratchpad> being the directory your "
+        "environment names. -- First step, before anything else: git fetch origin, then "
         f"git switch spec-{spec}"
     )
 
@@ -290,8 +292,10 @@ def take(ctx, prog, spec, resumed):
         prog.parked.add(spec)
         if prog.specs.get(spec) != step.why:
             drain_shell.say(f"spec: #{spec} {step.why}")
+        prog.specs[spec] = step.why
+        return step
     what = "its finish" if step.kind == drain_config.SPEC else f"slice #{step.number}"
-    prog.specs[spec] = step.why or f"{what} started, not finished"
+    prog.specs[spec] = f"{what} started, not finished"
     return step
 
 

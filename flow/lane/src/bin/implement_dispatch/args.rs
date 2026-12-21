@@ -1,4 +1,4 @@
-//! The command line: `HELP`, `Args`, `Mode` and `parse_args`.
+//! The command line: `HELP`, `Args` and `parse_args`.
 
 pub(crate) const HELP: &str = include_str!("help.txt");
 
@@ -10,7 +10,7 @@ pub(crate) struct Args {
     /// <id>` so the worker knows a run file is under it.
     pub(crate) run: Option<String>,
     /// The clump: every ticket named on the command line, in the order
-    /// typed. Spec mode's one ticket arrives here too.
+    /// typed. `--spec`'s one issue arrives here too.
     pub(crate) ns: Vec<String>,
     pub(crate) spec: bool,
     /// `--clump`: the caller means several numbers to be one worker's work.
@@ -31,23 +31,13 @@ pub(crate) enum Backend {
     Agy,
 }
 
-/// What `--await-slot` asks the caps about: a plain `/implement` worker, or
-/// one of a spec.
-#[derive(Clone, Copy)]
-pub(crate) enum Mode {
-    Plain,
-    Spec,
-}
-
-impl Mode {
-    pub(crate) fn default_model(self, backend: Backend) -> &'static str {
-        match (backend, self) {
-            (Backend::Agy, _) => "flash",
-            (Backend::Claude, Mode::Plain) => "sonnet",
-            (Backend::Claude, Mode::Spec) => "opus",
+impl Backend {
+    pub(crate) fn default_model(self) -> &'static str {
+        match self {
+            Backend::Agy => "flash",
+            Backend::Claude => "sonnet",
         }
     }
-
 }
 
 pub(crate) enum Parsed {
@@ -105,8 +95,8 @@ pub(crate) fn parse_args(argv: Vec<String>) -> Parsed {
             "-h" | "--help" => return Parsed::Help,
             s if s.starts_with('-') => return Parsed::Err(format!("unknown flag: {s}")),
             _ => {
-                // A clump is several tickets in plain mode; a spec run is
-                // one run over one spec issue, and never a clump.
+                // A clump is several tickets; `--spec` names one spec issue,
+                // never a clump.
                 if spec {
                     return Parsed::Err("one ticket at a time".into());
                 }

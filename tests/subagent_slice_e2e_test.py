@@ -110,7 +110,7 @@ def life(tmp_path, monkeypatch):
             check=True,
         ).stdout
 
-    cli("start", RUN, "--slots", "3", "--controller", "ctl", "--repo", str(repo))
+    cli("start", RUN, "--controller", "ctl", "--repo", str(repo))
     return types.SimpleNamespace(
         repo=repo, tree=tree, cli=cli, hook=hook, sha=git("rev-parse", "HEAD")
     )

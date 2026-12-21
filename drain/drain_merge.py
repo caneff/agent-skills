@@ -66,7 +66,7 @@ def verify_pr(ctx, branch, anchor, kind):
             view = settle()  # the one re-run is spent: a second red is the PR's
     except pr_settle.SettleError as exc:
         raise unsettled(exc, (exc.view or {}).get("url")) from exc
-    base, spec = drain_config.base_name(ctx), drain_config.spec_of(ctx)
+    base, spec = drain_config.base_name(ctx), ctx.spec
     if view["baseRefName"] != base:
         raise drain_errors.DrainError(
             f"{view['url']} targets {view['baseRefName']}, not {base}: "
@@ -238,7 +238,7 @@ def check_merge(ctx, branch, view):
         drain_config.into_spec(ctx)
         and view["statusCheckRollup"]
         and seam_declaration.ci_of(ctx.root, ctx.default)[0]
-    ):  # a slice in a repo whose CI runs the seam: the settled head's checks are its gate
+    ):
         drain_shell.say(f"seam: {branch} ran in CI")
         return
     drain_shell.say_where(

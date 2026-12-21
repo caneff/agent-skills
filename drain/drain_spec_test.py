@@ -6,10 +6,12 @@ import re
 import signal
 from pathlib import Path
 
+import drain_errors
+import drain_spec
 import pytest
 from drain_sandbox import SPEC
 from drain_seam_extra_test import extra_env, extra_judge_runs, set_extra
-from drain_testlib import AT_HEAD, handed
+from drain_testlib import AT_HEAD, _barren_ctx, handed, mem_issue
 
 
 def order(result, *marks):
@@ -96,11 +98,27 @@ def test_a_finish_workers_question_goes_to_chris_and_nothing_merges_to_main(sb):
     assert "SendMessage" in resume[3] and "references/finish.md" in resume[3]
 
 
-def test_a_finish_chris_readied_again_is_started_afresh(sb):
-    landed(sb)
+@pytest.mark.parametrize(
+    "others",
+    [
+        {},
+        {"2": {"labels": ["ready-for-human"]}},  # Chris merged its PR by hand
+        {
+            "7": {
+                "body": "Part of other/repo#12\n\n## Blocked by\n\n- #9\n",
+                "labels": ["ready-for-agent"],
+            }
+        },
+    ],
+    ids=["alone", "landed-slice-left-labelled", "malformed-ticket"],
+)
+def test_a_finish_chris_readied_again_is_started_afresh(sb, others):
+    landed(sb, extra={7: {"labels": []}, 9: {"labels": []}})
     sb.drain(env={"FAIL_TICKETS": "1"})
     st = sb.raw_state()
     st["issues"]["1"]["labels"] = ["ready-for-agent", "spec"]
+    for n, change in others.items():
+        st["issues"][n].update(change)
     sb.save(st)
     sb.git(sb.repo, "worktree", "remove", "--force", str(agent_tree(sb)))
     r = sb.drain()
@@ -128,6 +146,17 @@ def test_a_drain_killed_while_the_finish_worker_is_out_resumes_it(sb, env):
     assert ("resumed: repo-host was idle" in r.stdout) is bool(env)
     assert [b for b in sb.state()["prs"] if b == "spec-1"] == ["spec-1"]
     assert [m[0] for m in sb.state()["merged"]] == [[1, 2, 3]], r.stdout
+
+
+def test_a_finish_counts_as_one_ticket_toward_max(sb):
+    landed(sb, extra={5: {}})
+    r = sb.drain("--max", "2")
+    assert [m[0] for m in sb.state()["merged"]] == [[1, 2, 3], [5]], r.stdout
+
+
+def test_a_spec_whose_sub_issues_come_back_empty_is_an_error_not_a_landed_spec(d):
+    with pytest.raises(drain_errors.DrainError, match="came back empty"):
+        drain_spec.slices_of(_barren_ctx([mem_issue(1, ["spec"])]), 1)
 
 
 def test_a_one_way_integration_pr_is_chriss_to_merge(sb):
@@ -209,15 +238,55 @@ def test_a_slice_that_is_not_ready_for_agent_starts_no_worker(sb, label):
     ), r.stdout
 
 
-def test_a_needs_info_slice_holds_a_ready_one_behind_it(sb):
+@pytest.mark.parametrize(
+    "slice_",
+    [
+        {"labels": ["needs-info"]},
+        {"labels": ["ready-for-human"], "assignees": ["me"]},
+    ],
+)
+def test_a_held_slice_holds_a_ready_one_behind_it(sb, slice_):
     sb.spec_state(slices=(2, 3, 4))
+    sb.drain("--anchor", "1", "--once")
+    st = sb.raw_state()
+    st["issues"]["3"].update(slice_)
+    sb.save(st)
+    r = sb.drain()
+    assert [c["tickets"] for c in sb.dispatch_runs()] == [["2"]]
+    assert f"spec: #1 slice #3 is {slice_['labels'][0]}" in r.stdout
+
+
+def test_an_anchored_spec_with_nothing_to_start_is_not_swapped_for_another_ticket(sb):
+    sb.spec_state(extra={5: {}})
     sb.drain("--anchor", "1", "--once")
     st = sb.raw_state()
     st["issues"]["3"]["labels"] = ["needs-info"]
     sb.save(st)
+    r = sb.drain("--anchor", "1", "--once")
+    assert [c["tickets"] for c in sb.dispatch_runs()] == [["2"]]
+    why = "--anchor #1 has nothing to start: slice #3 is needs-info"
+    assert r.returncode == 1 and f"stopped: {why}" in r.stdout
+
+
+def test_an_anchored_spec_another_session_claimed_is_not_resumed(sb):
+    sb.spec_state(extra={5: {}})
+    st = sb.raw_state()
+    st["issues"]["1"]["labels"] = ["in-progress", "spec"]
+    sb.save(st)
+    r = sb.drain("--anchor", "1", "--once")
+    assert r.returncode == 1 and sb.dispatch_runs() == []
+    assert "resuming:" not in r.stdout
+
+
+def test_a_readied_slice_whose_pr_is_still_open_is_not_dispatched_again(sb):
+    sb.spec_state()
+    sb.drain("--anchor", "1", env={"DOOR": ""})
+    st = sb.raw_state()
+    st["issues"]["2"]["labels"] = ["ready-for-agent"]
+    sb.save(st)
     r = sb.drain()
     assert [c["tickets"] for c in sb.dispatch_runs()] == [["2"]]
-    assert "spec: #1 slice #3 is needs-info" in r.stdout
+    assert "spec: #1 slice #2's workspace is kept" in r.stdout
 
 
 @pytest.mark.parametrize("argv", [(), ("--anchor", "1")])
@@ -384,6 +453,37 @@ def test_a_one_slice_spec_lands_on_main_with_its_closing_check_and_closes(sb):
     assert "ready for its finish" not in r.stdout
 
 
+def test_a_one_slice_spec_worked_again_has_its_closing_check_once(sb):
+    sb.spec_state(slices=(2,))
+    sb.drain("--anchor", "1", env={"FAIL_TICKETS": "2"})
+    st = sb.raw_state()
+    st["issues"]["2"]["labels"] = ["ready-for-agent"]
+    sb.save(st)
+    sb.git(
+        sb.repo,
+        "worktree",
+        "remove",
+        "--force",
+        str(Path(sb.repo, ".claude", "worktrees", "implement-2")),
+    )
+    r = sb.drain()
+    assert [m[0] for m in sb.state()["merged"]] == [[2, 1]], r.stdout
+    checks = [b for _, b in sb.state()["comments"] if "## Closing check" in b]
+    assert len(checks) == 1
+
+
+def test_a_one_slice_spec_in_a_repo_with_no_seam_goes_straight_to_chris(sb):
+    Path(sb.repo, "AGENTS.md").write_text("# Repo\n")
+    sb.git(sb.repo, "commit", "-qam", "no seam")
+    sb.git(sb.repo, "push", "-q", "origin", "main")
+    sb.spec_state(slices=(2,))
+    sb.drain("--anchor", "1")
+    comment = handed(sb, 2)
+    assert "the closing check could not be written" in comment
+    assert "- try 1" in comment and "- try 2" not in comment
+    assert sb.dispatch_runs() == []
+
+
 def test_a_one_slice_pr_that_does_not_close_its_spec_is_not_merged(sb):
     sb.spec_state(slices=(2,))
     sb.drain("--anchor", "1", env={"NO_SPEC_CLOSE": "1"})
@@ -410,6 +510,13 @@ def test_a_slice_whose_dispatch_could_not_read_github_does_not_loop_or_skip_ahea
     assert r.returncode == 1
     assert "stopped: every ready ticket's dispatch could not read GitHub" in r.stdout
     assert "nothing to drain" not in r.stdout
+
+
+def test_a_failed_read_of_a_slice_names_the_anchor_that_was_asked_for(sb):
+    sb.spec_state()
+    r = sb.drain("--anchor", "1", env={"READ_FAIL_TICKETS": "2"})
+    assert "stopped: --anchor #1 could not be dispatched: slice #2: " in r.stdout
+    assert "passed over: #1 " not in r.stdout
 
 
 def test_a_claimed_spec_branch_refusal_claims_nothing(sb):

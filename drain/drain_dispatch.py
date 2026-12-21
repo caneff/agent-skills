@@ -350,15 +350,16 @@ def ensure_run(ctx, anchor):
 
 def dispatch(ctx, bundle):
     """Start a plain bundle's worker through `implement-dispatch`, the one dispatch path:
-    claim, then the worker's prompt, which the repo's host session starts as its subagent
-    (a spec's slice is one too: `implement-dispatch` reads its base off its parent). A refusal claims and creates nothing, so it
-    is the environment's (herdr down, onboarding) and stops the drain rather than looping over
-    one ticket. A failure after the claim leaves the claim in place: that is this bundle's
-    failed build, not the environment's. A refusal whose cause is a failed GitHub read (exit
-    `READ_FAILED_EXIT`) is `ReadFailed`: the ticket was never judged, so it is passed over, not
-    a stop. A refusal at a cap (exit `AT_CAP_EXIT`) is neither: drain says `waiting:`, waits in
-    `implement-dispatch --await-slot` and dispatches again; a wait that fails stops the drain.
-    Several numbers are one clump only when the caller says so (#1701)."""
+    claim, then the worker's prompt, which the repo's host session starts as its subagent (a spec's slice
+    is one too: `implement-dispatch` reads its base off its parent). A refusal claims and
+    creates nothing, so it is the environment's (herdr down, onboarding) and stops the drain
+    rather than looping over one ticket. A failure after the claim leaves the claim in place:
+    that is this bundle's failed build, not the environment's. A refusal whose cause is a
+    failed GitHub read (exit `READ_FAILED_EXIT`) is `ReadFailed`: the ticket was never judged,
+    so it is passed over, not a stop. A refusal at a cap (exit `AT_CAP_EXIT`) is neither: drain
+    says `waiting:`, waits in `implement-dispatch --await-slot` and dispatches again; a wait
+    that fails stops the drain. Several numbers are one clump only when the caller says so
+    (#1701)."""
     which = (["--clump"] if len(bundle) > 1 else []) + [str(n) for n in bundle]
     host = ensure_host(ctx)  # before the claim: a host that cannot start claims nothing
     run = ensure_run(ctx, min(bundle))
@@ -429,9 +430,9 @@ def hand_over(ctx, host, anchor, hand):
 
 
 def await_slot(ctx):
-    """Block until `implement-dispatch` has room for a worker, or until its wait reaches its own bound: the exit, 0 or
-    `AT_CAP_EXIT`. The caller dispatches or waits again, and a box still full is said
-    again."""
+    """Block until `implement-dispatch` has room for a worker, or until its wait reaches its
+    own bound: the exit, 0 or `AT_CAP_EXIT`. The caller dispatches or waits again, and a box
+    still full is said again."""
     out = subprocess.run(
         ["implement-dispatch", "--repo", ctx.root, "--await-slot"],
         capture_output=True,

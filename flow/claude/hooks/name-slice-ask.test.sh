@@ -28,7 +28,7 @@ fresh_home() {
 runfile() {
   local run="$1" agent="$2"; shift 2
   jq -n --arg run "$run" --arg agent "$agent" --args \
-    '{run_id:$run, slots:5, controller:"ctl", repo:"/r",
+    '{run_id:$run, controller:"ctl", repo:"/r",
       clumps:[{tickets:($ARGS.positional|map(tonumber)), workspace:"/w", agent:$agent, landed:null}]}' "$@" \
     > "$home/.cache/spec-run/$run.json"
 }

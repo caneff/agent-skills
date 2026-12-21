@@ -158,7 +158,7 @@ def _start_bundle(ctx, anchor, branch, others, kind, bundle):
                     f"{drain_config.BUNDLE_NOTE} {' '.join(str(n) for n in bundle)} {drain_config.count_note(len(others))}"
                 ),
             )
-        if drain_config.spec_of(ctx) and not drain_config.into_spec(ctx):
+        if ctx.spec and not drain_config.into_spec(ctx):
             drain_spec.post_closing_check(ctx, anchor)
         if kind == drain_config.SPEC:
             drain_spec.dispatch_finish(ctx, anchor)
