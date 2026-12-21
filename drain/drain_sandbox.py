@@ -258,9 +258,7 @@ class Sandbox:
         return [
             c
             for c in self.herdr_calls()
-            if c[:2] == ["agent", "prompt"]
-            and not c[3].startswith(HAND)
-            and not c[3].startswith("/implement-spec ")
+            if c[:2] == ["agent", "prompt"] and not c[3].startswith(HAND)
         ]
 
     def hands(self):
@@ -285,10 +283,7 @@ class Sandbox:
         ]
 
     def spec_state(self, slices=(2, 3), extra=None):
-        """A spec parent in the `spec` bucket is a bundle in its own right:
-        drain starts it with `implement-dispatch --spec <n> --branch-only` and merges the
-        integration PR its run reports. The stub dispatch claims `SPEC_SLICES`
-        as the spec run would and its PR closes them with the spec."""
+        """Spec #1 with `slices`, all ready, and the `extra` tickets."""
         self.write_state(
             {1: SPEC, **{n: {"parent": 1} for n in slices}, **(extra or {})}
         )

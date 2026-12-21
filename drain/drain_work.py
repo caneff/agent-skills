@@ -21,6 +21,7 @@ import drain_queue
 import drain_seam
 import drain_session
 import drain_shell
+import drain_spec
 import drain_tries
 import drain_worker
 import pr_settle
@@ -166,10 +167,9 @@ def _start_bundle(ctx, anchor, branch, others, kind, bundle):
                     f"{drain_config.BUNDLE_NOTE} {' '.join(str(n) for n in bundle)} {drain_config.count_note(len(others))}"
                 ),
             )
-        if kind == drain_config.SPEC:
-            drain_host.hand_spec(ctx, anchor)
-        else:
-            drain_dispatch.dispatch(ctx, bundle)
+        if drain_config.spec_of(ctx) and not drain_config.into_spec(ctx):
+            drain_spec.post_closing_check(ctx, anchor)
+        drain_dispatch.dispatch(ctx, bundle)
     except (drain_errors.ReadFailed, drain_errors.DrainStop, drain_errors.DrainError):
         drain_claims.withdraw_anchor(ctx, anchor)
         raise
@@ -232,7 +232,7 @@ def work(ctx, anchor, others, resumed, started, kind, tries=None):
                 drain_shell.say(
                     f"resuming: #{anchor} spec run restarted in its kept workspace"
                 )
-                drain_host.hand_spec(ctx, anchor, resume=True)
+                drain_host.hand_spec(ctx, anchor)
             tickets = [anchor] + (
                 sorted(drain_claims.noted(ctx, anchor))
                 if kind == drain_config.TICKET
@@ -399,7 +399,9 @@ def hand_to_chris(ctx, anchor, reason, kind, tries=()):
 
 
 Result = collections.namedtuple(
-    "Result", "merged closed handed deferred stop ended passed unread waiting"
+    "Result",
+    "merged closed handed deferred stop ended passed unread waiting specs",
+    defaults=({},),
 )
 
 

@@ -7,7 +7,6 @@ import time
 import drain_config
 import drain_dispatch
 import drain_errors
-import drain_host
 import drain_shell
 import drain_tries
 import drain_work
@@ -164,7 +163,7 @@ def test_work_hands_a_spec_over_after_the_resume_without_a_second_try(d, monkeyp
         },
     )()
     monkeypatch.setattr(drain_worker, "wait_for_worker", wait)
-    monkeypatch.setattr(drain_host, "hand_spec", lambda ctx, n: None)
+    monkeypatch.setattr(drain_work, "_start_bundle", lambda *a: None)
     monkeypatch.setattr(drain_work, "announce", lambda *a: None)
     monkeypatch.setattr(drain_work, "nudge", lambda *a: calls.append("nudge"))
     started = []

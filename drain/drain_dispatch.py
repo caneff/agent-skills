@@ -325,7 +325,7 @@ AT_CAP_EXIT = 69
 def dispatch(ctx, bundle):
     """Start a plain bundle's worker through `implement-dispatch`, the one dispatch path:
     claim, then the worker's prompt, which the repo's host session starts as its subagent
-    (a spec parent is `drain_host.hand_spec`'s). A refusal claims and creates nothing, so it
+    (a spec's slice is one too: `implement-dispatch` reads its base off its parent). A refusal claims and creates nothing, so it
     is the environment's (herdr down, onboarding) and stops the drain rather than looping over
     one ticket. A failure after the claim leaves the claim in place: that is this bundle's
     failed build, not the environment's. A refusal whose cause is a failed GitHub read (exit
@@ -415,14 +415,12 @@ def dispatch(ctx, bundle):
         ) from None
 
 
-def await_slot(ctx, spec=None):
-    """Block until `implement-dispatch` has room for a worker (a spec run's slot too when
-    `spec` is its number), or until its wait reaches its own bound: the exit, 0 or
+def await_slot(ctx):
+    """Block until `implement-dispatch` has room for a worker, or until its wait reaches its own bound: the exit, 0 or
     `AT_CAP_EXIT`. The caller dispatches or waits again, and a box still full is said
     again."""
     out = subprocess.run(
-        ["implement-dispatch", "--repo", ctx.root, "--await-slot"]
-        + (["--spec", str(spec)] if spec else []),
+        ["implement-dispatch", "--repo", ctx.root, "--await-slot"],
         capture_output=True,
         text=True,
     )

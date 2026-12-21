@@ -15,8 +15,7 @@ and, for a worker that died with the old session, the prompt that worker first h
 `agy`, preserving `--backend agy --subagent-branch`) in the dead worker's kept worktree, which
 holds `implement-<n>` and its commits (a new isolation worktree cannot check out a branch
 another worktree holds). A first prompt that was not kept, or a run file that cannot be
-read, is said in that prompt and the host starts nothing. A spec parent's host (on `claude`) is
-handed the spec run's brief again as a resumed run. It says `restarted:`, lists the restart under
+read, is said in that prompt and the host starts nothing. It says `restarted:`, lists the restart under
 `What was tried:`, restarts the grace, and waits on. A host still there is never replaced: it is prompted
 as above. Gone again after that is a failed build. A herdr that cannot start the host (or a
 missing `agy` precondition) stops the drain.

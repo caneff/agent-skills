@@ -14,12 +14,9 @@ import drain_shell
 import drain_worker
 import frontier
 import pytest
-from drain_sandbox import SPEC
 from drain_testlib import mem_issue
 
 import drain
-
-BLOCKED_BY_4 = "## Blocked by\n\n- #4\n"
 
 
 def add_worktree(sb, n=1):
@@ -40,66 +37,6 @@ HANDED = [
     ["1", "drain anchor: implement-1"],
     ["1", "drain could not land this ticket (x)"],
 ]
-
-
-def spec_waiting_state(sb, slice3=None):
-    """Spec #1 whose slice #2 its run builds and closes, and whose slice #3 stays blocked by #4."""
-    sb.write_state(
-        {
-            1: SPEC,
-            2: {"parent": 1},
-            3: slice3 or {"parent": 1, "body": BLOCKED_BY_4},
-            4: {"labels": []},
-        }
-    )
-
-
-WAIT_ENV = {
-    "SPEC_SLICES": "2",
-    "FAIL_TICKETS": "1",
-    "CLOSE_AT": "0",
-    "CLOSE_ISSUES": "2",
-}
-
-
-def test_a_spec_run_idle_with_no_pr_whose_open_slices_are_all_blocked_is_waiting_not_handed_over_2317(
-    sb,
-):
-    spec_waiting_state(sb)
-    r = sb.drain("--once", env=WAIT_ENV)
-    assert r.returncode == 0, r.stdout + r.stderr
-    assert "handed to Chris" not in r.stdout
-    assert "stopped:" not in r.stdout
-    assert "nothing to drain" not in r.stdout
-    assert "bundle ended: #1  waiting on #4" in r.stdout
-    assert "spec runs waiting on blockers:\n  #1  waiting on #4" in r.stdout
-    assert "in-progress" in sb.labels(1) and "ready-for-human" not in sb.labels(1)
-    assert sb.handed_comment(1) == []
-    assert Path(sb.repo, ".claude", "worktrees", "spec-1").is_dir()
-    assert not sb.prompts(), "a spec run waiting on a blocker is not prompted to finish"
-
-
-def test_a_spec_run_with_a_ready_slice_left_is_still_a_failed_build_2317(sb):
-    sb.write_state(
-        {
-            1: SPEC,
-            2: {"parent": 1},
-            3: {"parent": 1},
-            4: {"parent": 1, "body": "## Blocked by\n\n- #5\n"},
-            5: {"labels": []},
-        }
-    )
-    r = sb.drain("--once", env={"SPEC_SLICES": "2", "FAIL_TICKETS": "1"})
-    assert "waiting on" not in r.stdout
-    assert "handed to Chris" in r.stdout
-
-
-def test_a_spec_run_with_an_unresolved_slice_is_not_waiting_2317(sb):
-    ambiguous = BLOCKED_BY_4 + "\n" + BLOCKED_BY_4
-    spec_waiting_state(sb, {"parent": 1, "body": ambiguous})
-    r = sb.drain("--once", env=WAIT_ENV)
-    assert "waiting on" not in r.stdout
-    assert "handed to Chris" in r.stdout
 
 
 @pytest.mark.parametrize(

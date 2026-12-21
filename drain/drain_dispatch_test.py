@@ -9,7 +9,7 @@ import drain_dispatch
 import drain_shell
 import drain_work
 import pytest
-from drain_sandbox import SPEC, read
+from drain_sandbox import read
 from drain_testlib import mem_issue
 
 
@@ -57,28 +57,6 @@ def test_a_plain_bundle_is_prepared_as_a_subagent_and_handed_to_the_host_session
     assert 'isolation "worktree"' in hand[3]
     assert "runfile.py clump drain-me__repo-1 --tickets 1 " in hand[3]
     assert (Path(sb.env["SPEC_RUN_CACHE_DIR"]) / "drain-me__repo-1.json").exists()
-
-
-def test_a_spec_parent_is_handed_to_the_host_session_as_a_spec_run(sb):
-    sb.write_state({1: SPEC, 2: {"parent": 1}})
-    r = sb.drain("--once", env={"SPEC_SLICES": "2"})
-    assert r.returncode == 0, r.stdout + r.stderr
-    (brief,) = [
-        c
-        for c in sb.herdr_calls()
-        if c[:2] == ["agent", "prompt"] and "/implement-spec" in c[3]
-    ]
-    assert brief[2] == "repo-host"
-    assert brief[3] == '/implement-spec 1 --slots 5 --controller "drain"'
-    assert sb.hands() == []
-    assert "--controller" not in sb.dispatch_runs()[0]["argv"], "no pane of its own"
-    assert not [
-        c
-        for c in sb.herdr_calls()
-        if c[:2] == ["agent", "start"] and c[2] != "repo-host"
-    ]
-    assert Path(sb.repo, ".claude", "worktrees", "spec-1").is_dir()
-    assert "host session repo-host" in r.stdout
 
 
 def test_a_missing_host_session_is_started_in_the_repos_workspace(sb):

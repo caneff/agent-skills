@@ -142,10 +142,31 @@ def default_backend():
 
 
 # `tracker` is the repo's issue tracker (`tracker.GhTracker`; a test gives `MemoryTracker`).
+# `default` is the ref a bundle's PR merges into, `origin/<branch>`. `spec` is the spec whose
+# slice the bundle is, `None` for a plain one; `default` is then its integration branch, or the
+# default branch for a one-slice spec, which has none (`drain_spec.begin`).
 Ctx = collections.namedtuple(
     "Ctx",
-    "root repo default log_dir bundle_max want tracker backend",
-    defaults=(CLAUDE,),
+    "root repo default log_dir bundle_max want tracker backend spec",
+    defaults=(CLAUDE, None),
 )
-# What an anchor is: a ticket built by a worker, or a spec parent built by a spec run.
+
+
+def base_name(ctx):
+    """The branch a bundle's PR merges into, with no `origin/`."""
+    return ctx.default.removeprefix("origin/")
+
+
+def spec_of(ctx):
+    """The spec whose slice the bundle is, `None` for a plain one or a test double."""
+    return getattr(ctx, "spec", None)
+
+
+def into_spec(ctx):
+    """Whether the bundle's PR merges into a spec's integration branch."""
+    spec = spec_of(ctx)
+    return spec is not None and ctx.default == f"origin/spec-{spec}"
+
+
+# What an anchor is: a ticket built by a worker, or a spec parent built slice by slice.
 TICKET, SPEC = "ticket", "spec"

@@ -17,6 +17,7 @@ import drain_config
 import drain_dispatch
 import drain_errors
 import drain_shell
+import drain_spec
 import drain_worker
 import frontier
 import runfile
@@ -114,21 +115,23 @@ def anchors(ctx, queue):
     return [t for t in queue if kept_workspace(ctx, t[0], t[2]) is None]
 
 
+def last_mark(view):
+    """Drain's latest note among the comments of issue view `view`: an anchor, its withdrawal
+    or a hand-over, `""` when there is none."""
+    notes = (
+        drain_config.ANCHOR_NOTE,
+        drain_config.WITHDRAWN_NOTE,
+        drain_config.HANDED_NOTE,
+    )
+    marks = [c["body"] for c in view["comments"] if c["body"].startswith(notes)]
+    return marks[-1] if marks else ""
+
+
 def handed_over(ctx, n):
-    """Whether drain's latest note on ticket `n` is its hand-over note (`resumable` reads the
-    same notes): the ticket was relabelled after it."""
-    marks = [
-        c["body"]
-        for c in drain_shell.issue_view(ctx, n, "comments")["comments"]
-        if c["body"].startswith(
-            (
-                drain_config.ANCHOR_NOTE,
-                drain_config.WITHDRAWN_NOTE,
-                drain_config.HANDED_NOTE,
-            )
-        )
-    ]
-    return bool(marks) and marks[-1].startswith(drain_config.HANDED_NOTE)
+    """Whether drain's latest note on ticket `n` is its hand-over note: the ticket was
+    relabelled after it."""
+    view = drain_shell.issue_view(ctx, n, "comments")
+    return last_mark(view).startswith(drain_config.HANDED_NOTE)
 
 
 def free_attempt(ctx, n):
@@ -368,7 +371,8 @@ def resumable(ctx, ended):
     When a ticket's `drain-<repo>-<anchor>` clump belongs to another backend, it is
     resumed only when its PR is already open; otherwise (or when its run file
     cannot be read) it is passed over (`LAST_MIXED` records it so it is
-    announced once).
+    announced once). A slice is never returned: its spec is, and
+    `drain_spec.next_slice` resumes the slice (a landed one is still in progress).
     The open list can still carry a ticket just closed, so each candidate's
     state and labels are read again, and an anchor in `ended` (taken up by
     this drain and not since released as deferred) is never taken twice."""
@@ -381,22 +385,7 @@ def resumable(ctx, ended):
             "state"
         ].lower() != "open" or drain_config.CLAIMED not in drain_shell.labels_of(view):
             continue
-        marks = [
-            c["body"]
-            for c in view["comments"]
-            if c["body"].startswith(
-                (
-                    drain_config.ANCHOR_NOTE,
-                    drain_config.WITHDRAWN_NOTE,
-                    drain_config.HANDED_NOTE,
-                )
-            )
-        ]
-        kind = (
-            anchor_kind(marks[-1], issue["number"])
-            if marks and marks[-1].startswith(drain_config.ANCHOR_NOTE)
-            else None
-        )
+        kind = anchor_kind(last_mark(view), issue["number"])
         if not kind:
             continue
         if (
@@ -405,6 +394,8 @@ def resumable(ctx, ended):
         ):
             continue
         if kind == drain_config.TICKET:
+            if drain_spec.is_slice(ctx, issue):
+                continue
             branch = branch_of(issue["number"], kind)
             try:
                 mixed = other_backend_clump(ctx, branch)

@@ -189,7 +189,10 @@ def deploy_after_merge(ctx, before, branch=""):
     wall clock all have a `why`, never "no deploy" (class 1). The declaration
     is read from main after the merge, as the seam's command is read from
     current main; a failed fetch is a `why` whether or not the last fetched main
-    declares a deploy, since the merged PR may be the one adding the first."""
+    declares a deploy, since the merged PR may be the one adding the first. A slice merged
+    into its spec's branch is not on main: nothing deploys until the integration PR."""
+    if drain_config.into_spec(ctx):
+        return None
 
     def failed(why, command="", status=None):
         return {

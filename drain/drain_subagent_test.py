@@ -13,7 +13,6 @@ import drain_host
 import drain_worker
 import pytest
 import runfile
-from drain_dispatch_cap_test import await_calls
 from drain_sandbox import SPEC
 
 
@@ -123,20 +122,9 @@ def test_a_restarted_host_without_a_clump_still_scopes_forwarding_to_its_run_300
     ), text
 
 
-def test_a_spec_parent_waits_for_a_spec_runs_slot_before_it_is_claimed_2152(sb):
-    sb.write_state({1: SPEC, 2: {"parent": 1}})
-    r = sb.drain("--once", env={"SPEC_SLICES": "2", "AWAIT_BOUND_TIMES": "1"})
-    assert r.returncode == 0, r.stdout + r.stderr
-    assert [a[2:] for a in await_calls(sb)] == [["--await-slot", "--spec", "1"]] * 2
-    assert "waiting: #1 no spec-run slot yet" in r.stdout
-    assert "me" in sb.raw_state()["issues"]["1"].get("assignees", []), (
-        "claimed as implement-dispatch claims: assigned too"
-    )
-
-
 def test_a_spec_claimed_while_drain_was_starting_it_stops_the_drain(sb):
     sb.write_state({1: SPEC, 2: {"parent": 1}})
-    r = sb.drain("--once", env={"SPEC_SLICES": "2", "CLAIM_ON_BRANCH": "1"})
+    r = sb.drain("--once", env={"CLAIM_ON_BRANCH": "1"})
     assert r.returncode == 1
     assert "stopped: #1 was claimed while drain was starting it" in r.stdout
     assert not Path(sb.repo, ".claude", "worktrees", "spec-1").exists()
