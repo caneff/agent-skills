@@ -71,7 +71,7 @@ named_gate() {
   case "$x" in
     # `job-run`'s own reads print state and exit 0; `--status` and `--wait`
     # exit with the job's code, so they stay gates.
-    job-run) [[ "$w1" =~ ^(--help|-h|--can-cap|--memory-status|--stop)$ ]] || printf '%s' "$x" ;;
+    job-run) [[ "$w1" =~ ^(--help|-h|--can-cap|--memory-status|--stop|--list)$ ]] || printf '%s' "$x" ;;
     all.sh|run-narrowed.mjs|pr_settle.py|pre-report-gate.sh|fix-check.sh|pytest|vitest|jest|*.test.sh) printf '%s' "$x" ;;
     npm|pnpm|yarn) { [ "$w1" = test ] || { [ "$w1" = run ] && [[ "${CW[CI+2]-}" == test* ]]; }; } && printf '%s test' "$x" ;;
     cargo|go|pants) [ "$w1" = test ] && printf '%s test' "$x" ;;

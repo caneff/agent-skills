@@ -8,6 +8,7 @@ job-run — run a job so that its death leaves a record.
   job-run --check -- <command> [args...]
   job-run --status <name>
   job-run --wait <name>
+  job-run --list [--session]
 
 A background job that is SIGKILLed cannot report anything on the way down, so
 the only survivable account of it is what reached disk before it died. job-run
@@ -38,8 +39,10 @@ repo — holding:
            Start every member in the same step: the mod counts the members it
            has seen, so one that ends before the next is launched is a group
            of its own. A name is the group; use another for another run.
-  exit     written only when the wrapper observes the job end: rc, cause, ended,
-           peak (below), and a note when there is something to say
+  exit     written only when the wrapper observes the job end, whole and in one
+           rename (exit.new, then exit): rc, cause, ended, peak (below),
+           `unattributed=1` when a run failed and systemd would not say whether
+           the memory cap killed it, and a note when there is something to say
   serve    a serve job's port; `url` its tailnet URL, `published` while
            `tailscale serve` holds an entry for it, `stop` once --stop asked
   memory   the job's memory cap in bytes, absent for an uncapped run
@@ -64,6 +67,12 @@ Past the cap one
 notice line is written and further output is dropped; the job keeps running and
 its output keeps flowing to the caller. Readers use `--status` or a tail, not
 the whole file.
+
+`--list` prints one line per run, newest start first, and always exits 0:
+`<name> <alive|rc=<n>|killed|starting> <start time> launcher=<id or ->`.
+`--session` keeps the runs whose `session` file is $CLAUDE_CODE_SESSION_ID. It
+is the read to use where `--status <name> | grep` would mask the gate's exit
+code.
 
 `--wait <name>` blocks until the run is no longer alive, then prints the line
 `--status` would print and exits with the same code — never 10. Launch it as a

@@ -91,3 +91,41 @@ publish_when_listening() {
     sleep 0.2
   done
 }
+
+# --- --stop ---------------------------------------------------------------
+# Withdraws the serve job's tailnet entry, then asks its wrapper to end it. The
+# `stop` file is what tells the wrapper's TERM trap to end the whole tree and
+# to record the run as stopped. A run whose wrapper is gone has only its entry
+# left.
+stop_serve() {
+  local pid up argv failed held
+  check_name "$stop_name" --stop
+  [ "$argc" = 2 ] || die "--stop takes a name and nothing else"
+  dir="$jobs_dir/$stop_name"
+  [ -d "$dir" ] || die "no run '$stop_name' at $dir"
+  port=$(cat "$dir/serve" 2>/dev/null)
+  [ -n "$port" ] || die "'$stop_name' is not a serve job; --stop ends only those"
+  pid=$(cat "$dir/pid" 2>/dev/null)
+  up=0
+  if [ ! -e "$dir/exit" ] && alive "$dir"; then
+    argv=$(tr '\0' '\n' < "/proc/$pid/cmdline" 2>/dev/null)
+    grep -qxF -- --serve <<< "$argv" && grep -qxF -- "$stop_name" <<< "$argv" && up=1
+  fi
+  [ "$up" = 1 ] && : > "$dir/stop"
+  failed=0
+  if [ -e "$dir/published" ]; then withdraw || failed=1; fi
+  if [ "$up" = 1 ]; then
+    kill -TERM "$pid" 2>/dev/null
+    # The wrapper writes `exit` last. Before that it may wait out its grace, a
+    # publish in flight and its own withdraw.
+    timeout $((KILL_GRACE + 3 * TS_TIMEOUT + 10)) tail --pid="$pid" -f /dev/null
+    [ -e "$dir/exit" ] || die "'$stop_name' (pid $pid) has not ended"
+  fi
+  verdict "$stop_name"
+  if ! held=$(listeners); then
+    echo "job-run: cannot ask ss whether port $port is still listening" >&2
+  elif [ -n "$held" ]; then
+    echo "job-run: port $port is still listening" >&2
+  fi
+  exit "$failed"
+}
