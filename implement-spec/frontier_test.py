@@ -51,13 +51,51 @@ def test_native_dependencies_all_closed_read_as_unblocked():
     assert numbers(got["unblocked"]) == [1], got
 
 
-def test_native_dependencies_beat_a_stale_blocked_by_section():
-    # The section is prose someone typed; the tracker's edges are live.
+def test_native_closed_with_open_body_blocker_reads_as_blocked():
+    # Native edges and the body's `Blocked by` are a union: a closed native
+    # edge does not hide an open body blocker.
     body = "## Blocked by\n\n- #7\n"
     got = read(
         [issue(1, body=body, blocked_by=0, total_blocked_by=1)], states={7: "open"}
     )
+    assert numbers(got["blocked"]) == [1], got
+
+
+def test_open_native_count_with_no_blocker_list_reader_is_blocked():
+    # `classify` called with no `native_blockers_of`: the summary's open count
+    # alone is the answer, and it blocks.
+    got = F.classify(
+        [issue(1, blocked_by=1, total_blocked_by=1)],
+        state_of=lambda n: "open",
+        parent_of=lambda t: None,
+    )
+    assert numbers(got["blocked"]) == [1], got
+
+
+def test_native_closed_with_closed_body_blocker_reads_as_unblocked():
+    body = "## Blocked by\n\n- #7\n"
+    got = read(
+        [issue(1, body=body, blocked_by=0, total_blocked_by=1)], states={7: "closed"}
+    )
     assert numbers(got["unblocked"]) == [1], got
+
+
+def test_native_closed_with_tbd_body_is_unresolved():
+    got = read(
+        [issue(1, body="## Blocked by\n\nTBD\n", blocked_by=0, total_blocked_by=1)]
+    )
+    assert numbers(got["unresolved"]) == [1], got
+
+
+def test_native_closed_with_cross_repo_body_ref_is_unresolved():
+    body = "## Blocked by\n\n- other/repo#7\n"
+    got = read([issue(1, body=body, blocked_by=0, total_blocked_by=1)])
+    assert numbers(got["unresolved"]) == [1], got
+
+
+def test_native_open_with_no_body_is_blocked():
+    got = read([issue(1, body="", blocked_by=1, total_blocked_by=1)])
+    assert numbers(got["blocked"]) == [1], got
 
 
 def test_no_native_edges_declared_falls_through_to_the_section():
