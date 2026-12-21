@@ -82,6 +82,15 @@ elif kill -0 "$gp" 2>/dev/null; then echo "FAIL: the hanging mutant's grandchild
 out="$(run "$repo" --id h3 "${break_m1[@]}" --test 'echo "MUTANT-h3: own 124"; exit 124' --timeout 30 --repo skills --ticket 4 --ledger "$tl")" || true
 check "a mutant exiting 124 under the limit was labelled a timeout" bash -c '! grep -q "red (timeout)" <<<"$1" && grep -q "^h3: red" <<<"$1"' _ "$out"
 check "h3's ledger row is not a plain red" [ "$(row_field "$tl" h3 outcome)" = red ]
+# A wait for memory before the suite starts is not the suite's time: 4 s of waiting then the
+# suite's own exit 124 at once, under a 3 s limit, is the suite's own red, not a timeout (#3098).
+printf 'MemAvailable: 1000 kB\n' >"$scratch/meminfo-wait"
+( sleep 4; printf 'MemAvailable: %s kB\n' $((64 * 1024 * 1024)) >"$scratch/meminfo-wait.new"; mv "$scratch/meminfo-wait.new" "$scratch/meminfo-wait" ) &
+flip=$!
+out="$(JOB_RUN_MEMINFO="$scratch/meminfo-wait" JOB_RUN_AWAIT_INTERVAL=1 run "$repo" --id wt1 "${break_m1[@]}" --test 'echo "MUTANT-wt1: own 124"; exit 124' --timeout 3 --await-memory 30 --memory 64M --no-ledger)" || true
+wait "$flip"
+check "a 4 s memory wait made the suite's own 124 read as a timeout: $out" \
+  bash -c '! grep -q "red (timeout)" <<<"$1" && grep -q "^wt1: red" <<<"$1"' _ "$out"
 # A baseline sets the limit at 3x with a 60 s floor; with neither flag it is 240 s, and says so.
 limit_of() { run "$repo" --id lim1 "${break_m1[@]}" --test 'exit 1' --no-ledger "$@" | sed -n 's/^witness check: per-mutant limit \([0-9]*\) s.*/\1/p'; }
 check "no flags did not give the 240 s default: '$(limit_of)'" [ "$(limit_of)" = 240 ]

@@ -137,9 +137,11 @@ refuse_uncapped() {
 # cannot be read holds nothing, so the whole cap stays reserved.
 unclaimed() { # unclaimed <run dir>
   local c cg used=0 left
-  c=$(cat "$1/memory")
+  # A run another launch has just removed (witness-cap deletes its own) has no
+  # files left: return 2, and the caller skips it, rather than die on a read.
+  c=$(cat "$1/memory" 2>/dev/null) || return 2
   case "$c" in ''|*[!0-9]*) die "cannot read the cap of a live run from $1/memory: '$c'" ;; esac
-  cg=$(systemctl --user show -p ControlGroup --value "$(cat "$1/unit")" 2>/dev/null)
+  cg=$(systemctl --user show -p ControlGroup --value "$(cat "$1/unit" 2>/dev/null)" 2>/dev/null)
   [ -n "$cg" ] && used=$(awk '$1 == "anon" { print $2 }' "/sys/fs/cgroup$cg/memory.stat" 2>/dev/null)
   left=$((c - ${used:-0}))
   echo $((left > 0 ? left : 0))
@@ -165,14 +167,16 @@ live_capped() { [ -s "$1/memory" ] && [ ! -e "$1/exit" ] && alive "$1"; }
 # job this launch is made from, and every job with an admitted live child; a
 # child still waiting has no `memory` file, so its parent keeps its claim.
 admit_measure() {
-  local d left u
+  local d left u rc
   local -A waived=() # units of the jobs that have a nested job-run under them
   u=$(outer_unit)
   [ -n "$u" ] && waived[$u]=1
   for d in "$jobs_dir"/*/; do
     d=${d%/}
     [ -s "$d/parent" ] && live_capped "$d" || continue
-    waived[$(cat "$d/parent")]=1
+    # A run that vanished between the checks reads empty, and an empty
+    # subscript is an error.
+    u=$(cat "$d/parent" 2>/dev/null) && [ -n "$u" ] && waived[$u]=1
   done
   reserved=0 held=""
   free=$(mem_available_kb) || die "cannot read MemAvailable from ${JOB_RUN_MEMINFO:-/proc/meminfo}, so free memory is unknown. To run anyway, pass --memory 0"
@@ -180,9 +184,11 @@ admit_measure() {
   for d in "$jobs_dir"/*/; do
     d=${d%/}
     [ -e "$d/awaits" ] && live_capped "$d" || continue
-    u=$(cat "$d/unit")
+    u=$(cat "$d/unit" 2>/dev/null)
     [ -n "$u" ] && [ -n "${waived[$u]:-}" ] && continue
-    left=$(unclaimed "$d") || exit 1
+    left=$(unclaimed "$d"); rc=$?
+    [ "$rc" = 2 ] && continue
+    [ "$rc" = 0 ] || exit 1
     reserved=$((reserved + left))
     held="$held ${d##*/}($((left >> 20))M)"
   done
@@ -220,7 +226,7 @@ admit_refusal() {
 # hold a directory before it launches: the previous run's files go, then what a
 # reader pairs with the pid lands. A wait's progress lines stay (`waited`).
 reset_record() {
-  rm -f "$dir/exit" "$dir/pid" "$dir/group" "$dir/launcher" "$dir/timed_out" "$dir/memory" "$dir/unit" "$dir/slice" "$dir/serve" "$dir/url" "$dir/published" "$dir/stop" "$dir/waiting" "$dir/awaits"
+  rm -f "$dir/exit" "$dir/pid" "$dir/group" "$dir/launcher" "$dir/timed_out" "$dir/memory" "$dir/unit" "$dir/slice" "$dir/serve" "$dir/url" "$dir/published" "$dir/stop" "$dir/waiting" "$dir/awaits" "$dir/exit.new"
   outer_unit > "$dir/parent"
   [ -n "$await" ] && : > "$dir/awaits"
   [ "$waited" = 1 ] || : > "$dir/progress"
@@ -254,7 +260,7 @@ wait_exit() {
   [ -e "$dir/waiting" ] || return 0
   rm -f "$dir/waiting"
   wait_line "memory wait ended: $wait_text"
-  printf 'rc=%s\ncause=%s\nended=%s\n' "$rc" "$wait_cause" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$dir/exit"
+  printf 'rc=%s\ncause=%s\nended=%s\n' "$rc" "$wait_cause" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" | write_exit "$dir"
 }
 # A pause or a lock wait that a TERM can cut short: bash runs a trap only when
 # the foreground command returns, so both run in the background and are waited on.

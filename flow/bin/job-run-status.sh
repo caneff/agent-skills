@@ -9,6 +9,42 @@ alive() { # alive <run dir>
   [ -n "$p" ] && kill -0 "$p" 2>/dev/null
 }
 
+# The one place an exit record is written: the whole record from stdin, to a
+# sibling and renamed into place, so `-e exit` never sees a half-written one.
+write_exit() { # write_exit <run dir>
+  cat > "$1/exit.new" && mv "$1/exit.new" "$1/exit"
+}
+
+# --- --list -----------------------------------------------------------------
+# One line per run directory, newest start first: name, state (alive, rc=<n>
+# from the exit record, killed when there is neither, starting before a pid),
+# start time and launcher. Read-only, and the caller always exits 0. With
+# $1 = 1 only the runs of this session, matched on the `session` file.
+list_runs() { # list_runs <session only: 0|1>
+  local d n t state sess launcher rows=""
+  if [ "$1" = 1 ] && [ -z "${CLAUDE_CODE_SESSION_ID:-}" ]; then
+    echo "job-run: --session needs CLAUDE_CODE_SESSION_ID, which is not set" >&2
+    return 0
+  fi
+  for d in "$jobs_dir"/*/; do
+    d=${d%/}; n=${d##*/}
+    [ -d "$d" ] || continue
+    if [ "$1" = 1 ]; then
+      sess=$(cat "$d/session" 2>/dev/null)
+      [ "$sess" = "$CLAUDE_CODE_SESSION_ID" ] || continue
+    fi
+    if [ -e "$d/exit" ]; then state="rc=$(sed -n 's/^rc=//p' "$d/exit" 2>/dev/null)"
+    elif [ ! -e "$d/pid" ]; then state=starting
+    elif alive "$d"; then state=alive
+    else state=killed; fi
+    t=$(stat -c %Y "$d/pid" 2>/dev/null || stat -c %Y "$d" 2>/dev/null) || continue
+    launcher=$(cat "$d/launcher" 2>/dev/null)
+    rows+="$t $n $state $(date -u -d "@$t" +%FT%TZ) launcher=${launcher:--}"$'\n'
+  done
+  [ -n "$rows" ] && printf '%s' "$rows" | sort -k1,1nr -k2,2 | cut -d' ' -f2-
+  return 0
+}
+
 # --- --status and --wait ----------------------------------------------------
 # One line, and an exit status a caller can branch on without parsing it:
 #   0 finished or stopped (an exit record exists)

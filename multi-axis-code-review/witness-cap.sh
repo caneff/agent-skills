@@ -27,8 +27,10 @@
 # lot is not slowed by job-run's line-by-line copy, which would count against the time limit.
 run_suite() {
   local name="$1" to="$2" started_at record
-  printf 'exec >>%q 2>&1\n%s\n' "$to" "$test_cmd" >"$root/covering" || exit 1
-  started_at=$(date +%s)
+  # The suite's first line records its own start, so a wait for memory before it began, or the
+  # sweep after job-run's launch, is not counted as the suite's time.
+  rm -f "$root/started"
+  printf 'date +%%s >%q\nexec >>%q 2>&1\n%s\n' "$root/started" "$to" "$test_cmd" >"$root/covering" || exit 1
   ( cd "$witness" && exec env -u CLAUDE_CODE_SESSION_ID "$job_run" --name "$name" --memory "$memory" \
       --await-memory "$await" --timeout "$(( limit + 30 ))" -- env DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent \
       CARGO_TARGET_DIR="$witness/target" timeout -k 5 "$limit" bash -o pipefail "$root/covering" \
@@ -37,11 +39,13 @@ run_suite() {
   wait "$tp"; status=$?
   while kill -0 "$tp" 2>/dev/null; do wait "$tp"; status=$?; done
   # 124 (TERM) or 137 (KILL after 5 s) counts as the timeout only when the suite itself ran for
-  # the whole limit: the same status earlier is the suite's own.
+  # the whole limit: the same status earlier is the suite's own. A suite that never wrote its
+  # start did not run, so its status is not a timeout.
   timed_out=0
-  case "$status" in 124|137) [ "$(( $(date +%s) - started_at ))" -ge "$limit" ] && timed_out=1 ;; esac
+  started_at=$(cat "$root/started" 2>/dev/null) || started_at=""
+  case "$status" in 124|137) [[ "$started_at" =~ ^[0-9]+$ ]] && [ "$(( $(date +%s) - started_at ))" -ge "$limit" ] && timed_out=1 ;; esac
   # job-run's exit record: `cause=memory` when the cap killed the run, `cause=refused` when the
-  # memory wait ran out, a note when it could not ask systemd what killed it, and no record at all
+  # memory wait ran out, `unattributed=1` when it could not ask systemd what killed it, and no record at all
   # when it refused before starting (its message is then the output). A kill it could not
   # attribute is unknown, never a red: the cap may have been what killed it (defect class 1).
   record="$job_dir/$name/exit"
@@ -49,7 +53,7 @@ run_suite() {
   if [ ! -f "$record" ]; then cap_end=not-started
   elif grep -qx 'cause=refused' "$record"; then cap_end=no-memory
   elif grep -qx 'cause=memory' "$record"; then cap_end=oom
-  elif grep -q '^note=.*could not ask systemd whether the memory cap killed it' "$record"; then cap_end=unattributed
+  elif grep -qx 'unattributed=1' "$record"; then cap_end=unattributed
   fi
   rm -rf "${job_dir:?}/$name"
 }

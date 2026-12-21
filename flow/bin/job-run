@@ -28,12 +28,12 @@ load() { # load <part> <function>...
   # shellcheck source=/dev/null
   source "$file" && declare -F "$@" >/dev/null || die "cannot load $file; nothing was run"
 }
-load status alive verdict
+load status alive verdict write_exit list_runs
 load checks cmd_index locate_script refuse_script refuse_poll_loop harden
 load admit prune scope_for size_bytes capped_scope_works mem_available_kb can_cap refuse_uncapped require_cap unclaimed slice_name job_peak end_slice sweep_slices admit_measure admit_fits admit_refusal reset_record now wait_write wait_line wait_exit wait_pause wait_lock await_admit
-load serve ts published_state listeners withdraw unpublished publish publish_when_listening
+load serve ts published_state listeners withdraw unpublished publish publish_when_listening stop_serve
 
-name="" status="" wait_for="" group="" group_given=0 agent="" timeout="${JOB_RUN_TIMEOUT:-$DEFAULT_TIMEOUT}" pass_stdin=0 check_only=0 port="" timeout_given=0 can_cap_only=0 mem_only=0 stop_name="" await="" waited=0 argc=$# memory="${JOB_RUN_MEMORY-$DEFAULT_MEMORY}"
+name="" status="" wait_for="" group="" group_given=0 agent="" timeout="${JOB_RUN_TIMEOUT:-$DEFAULT_TIMEOUT}" pass_stdin=0 check_only=0 port="" timeout_given=0 can_cap_only=0 mem_only=0 list=0 session_only=0 stop_name="" await="" waited=0 argc=$# memory="${JOB_RUN_MEMORY-$DEFAULT_MEMORY}"
 while [ $# -gt 0 ]; do
   case "$1" in
     --name)    [ $# -ge 2 ] || die "--name needs a value"; name="$2"; shift 2 ;;
@@ -49,6 +49,8 @@ while [ $# -gt 0 ]; do
     --check)   check_only=1; shift ;;
     --can-cap) can_cap_only=1; shift ;;
     --memory-status) mem_only=1; shift ;;
+    --list)    list=1; shift ;;
+    --session) session_only=1; shift ;;
     --status)  [ $# -ge 2 ] || die "--status needs a value"; status="$2"; shift 2 ;;
     --wait)    [ $# -ge 2 ] || die "--wait needs a value"; wait_for="$2"; shift 2 ;;
     -h|--help) exec cat "$libdir/job-run-help.txt" ;;
@@ -86,42 +88,7 @@ if [ -n "$wait_for" ]; then
   [ $# -eq 0 ] || die "--wait cannot be combined with a command"
 fi
 
-# --- --stop ------------------------------------------------------------------
-# Withdraws the serve job's tailnet entry, then asks its wrapper to end it. The
-# `stop` file is what tells the wrapper's TERM trap to end the whole tree and
-# to record the run as stopped. A run whose wrapper is gone has only its entry
-# left.
-if [ -n "$stop_name" ]; then
-  check_name "$stop_name" --stop
-  [ "$argc" = 2 ] || die "--stop takes a name and nothing else"
-  dir="$jobs_dir/$stop_name"
-  [ -d "$dir" ] || die "no run '$stop_name' at $dir"
-  port=$(cat "$dir/serve" 2>/dev/null)
-  [ -n "$port" ] || die "'$stop_name' is not a serve job; --stop ends only those"
-  pid=$(cat "$dir/pid" 2>/dev/null)
-  up=0
-  if [ ! -e "$dir/exit" ] && alive "$dir"; then
-    argv=$(tr '\0' '\n' < "/proc/$pid/cmdline" 2>/dev/null)
-    grep -qxF -- --serve <<< "$argv" && grep -qxF -- "$stop_name" <<< "$argv" && up=1
-  fi
-  [ "$up" = 1 ] && : > "$dir/stop"
-  failed=0
-  if [ -e "$dir/published" ]; then withdraw || failed=1; fi
-  if [ "$up" = 1 ]; then
-    kill -TERM "$pid" 2>/dev/null
-    # The wrapper writes `exit` last. Before that it may wait out its grace, a
-    # publish in flight and its own withdraw.
-    timeout $((KILL_GRACE + 3 * TS_TIMEOUT + 10)) tail --pid="$pid" -f /dev/null
-    [ -e "$dir/exit" ] || die "'$stop_name' (pid $pid) has not ended"
-  fi
-  verdict "$stop_name"
-  if ! held=$(listeners); then
-    echo "job-run: cannot ask ss whether port $port is still listening" >&2
-  elif [ -n "$held" ]; then
-    echo "job-run: port $port is still listening" >&2
-  fi
-  exit "$failed"
-fi
+[ -n "$stop_name" ] && stop_serve
 
 if [ -n "$status" ]; then
   check_name "$status"
@@ -140,6 +107,12 @@ if [ -n "$wait_for" ]; then
     sleep "$WAIT_INTERVAL" & nap=$!
     wait "$nap" 2>/dev/null
   done
+fi
+
+if [ "$session_only" = 1 ] && [ "$list" = 0 ]; then die "--session applies to --list only"; fi
+if [ "$list" = 1 ]; then
+  [ "$argc" = $((1 + session_only)) ] || die "--list takes only --session"
+  list_runs "$session_only"; exit 0
 fi
 
 # systemd-run reaches the user manager through this directory; cron and a
@@ -330,8 +303,15 @@ record() {
     end_slice "$slice"
   fi
   [ -n "$note" ] && printf '%s [job-run] %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$note" >> "$JOB_PROGRESS"
-  printf 'rc=%s\ncause=%s\nended=%s\n%s' "$rc" "$cause" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${peak:+peak=${peak}M$'\n'}" > "$dir/exit"
-  [ -n "$note" ] && printf 'note=%s\n' "$note" >> "$dir/exit"
+  # One write, renamed into place, so a reader never sees the record half made.
+  # unattributed=1 is the field a caller reads when systemd could not say whether
+  # the cap killed a failed run; the note's prose is for people.
+  {
+    printf 'rc=%s\ncause=%s\nended=%s\n' "$rc" "$cause" "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    [ -n "$peak" ] && printf 'peak=%sM\n' "$peak"
+    [ "$unasked" = 1 ] && [ "$rc" != 0 ] && [ "$over_memory" != 1 ] && printf 'unattributed=1\n'
+    [ -n "$note" ] && printf 'note=%s\n' "$note"
+  } | write_exit "$dir"
 }
 
 # Forward the signal to the job and go on waiting. A job that ignores it keeps

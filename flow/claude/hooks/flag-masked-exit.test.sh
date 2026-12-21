@@ -60,6 +60,7 @@ uptime")" "${trail[@]}"
 expect_has "job-run then ; echo" "$(denial "$hook" s3 "job-run --name x -- bash tests/all.sh; echo done")" "${trail[@]}"
 expect_none "job-run --help piped to grep is a read, not a gate" "$(rawout "$hook" s3 "job-run --help | grep -- --stop")"
 expect_none "job-run --stop then ; echo is a read, not a gate" "$(rawout "$hook" s3 "job-run --stop board; echo done")"
+expect_none "job-run --list always exits 0, so a pipe into grep is a read" "$(rawout "$hook" s3 "job-run --list --session | grep seam")"
 expect_has "job-run --status exits with the job's code, so a pipe masks it" "$(denial "$hook" s3 "job-run --status seam | head -3")" "${pipe[@]}"
 
 # Shapes the first cut missed (review round 1): grouping, `|&`, chains, wrappers.
