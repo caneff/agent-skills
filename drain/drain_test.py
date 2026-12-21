@@ -125,6 +125,19 @@ def test_next_anchor_says_why_an_empty_queue_has_no_anchor(monkeypatch):
     assert prog.cause == "queue empty"
 
 
+def test_next_anchor_keeps_the_tickets_a_resume_passed_over(monkeypatch):
+    monkeypatch.setattr(drain_shell, "say", lambda text: None)
+    monkeypatch.setattr(
+        drain_claims, "resumable", lambda ctx, ended: (None, {7: "passed over"})
+    )
+    monkeypatch.setattr(
+        drain_work, "survey", lambda ctx, retry=True: ([], [], [], [], [], {})
+    )
+    prog = drain.Progress(None)
+    drain.next_anchor(None, prog)
+    assert prog.mixed == {7: "passed over"}
+
+
 def test_the_bundle_is_announced_while_its_worker_is_still_building(sb):
     sb.write_state({1: {"title": "first"}, 2: {"title": "second"}})
     hold = str(Path(sb.tmp, "hold"))
