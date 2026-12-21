@@ -6,17 +6,11 @@ from pathlib import Path
 for _dir in ("drain", "implement-spec", "implement", "common"):
     sys.path.insert(0, str(Path(__file__).absolute().parent / ".." / _dir))
 
-import drain_shell
 import frontier
 
 
 class DrainError(Exception):
     """A step failed; the message is the reason handed to Chris."""
-
-
-class MalformedParentError(DrainError):
-    """A ticket's own parent declaration is malformed (`is_malformed_parent`): it is no
-    slice of any spec. Any other `DrainError` from a parent read is a call that did not answer."""
 
 
 def is_malformed_parent(exc):
@@ -82,15 +76,6 @@ class DoorReason(str):
 class VisualHold(Hold):
     """The visual check (#2087) would not let the PR merge: handed to Chris with its reason,
     never sent back to the worker, which cannot judge a screenshot either."""
-
-
-class Waiting(Exception):
-    """A spec run idle with no PR whose open slices are all blocked: `blockers` are the tickets
-    they wait on (#2317)."""
-
-    def __init__(self, blockers):
-        super().__init__(f"waiting on {drain_shell.refs(blockers)}")
-        self.blockers = blockers
 
 
 class DrainStop(Exception):

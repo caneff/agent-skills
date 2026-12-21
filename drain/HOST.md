@@ -13,7 +13,7 @@ resume` — using `SendMessage` on `claude`, or `send_message` with `conversatio
 and, for a worker that died with the old session, the prompt that worker first had (kept as
 `<repo>-drain-<repo>-<anchor>.prompt`), to start again with no isolation (`Workspace: "inherit"` on
 `agy`, preserving `--backend agy --subagent-branch`) in the dead worker's kept worktree, which
-holds `implement-<n>` and its commits (a new isolation worktree cannot check out a branch
+holds `implement-<n>` (`spec-<n>` for a spec's finish) and its commits (a new isolation worktree cannot check out a branch
 another worktree holds). A first prompt that was not kept, or a run file that cannot be
 read, is said in that prompt and the host starts nothing. It says `restarted:`, lists the restart under
 `What was tried:`, restarts the grace, and waits on. A host still there is never replaced: it is prompted

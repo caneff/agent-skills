@@ -36,7 +36,7 @@ base of any open PR from `implement-<n>` off GitHub and refuses one that does
 not target `spec-<p>`. The pre-report gate's clean-tree, ancestor and
 `.scratch/` checks still run.
 
-**Under `drain`** (`drain/SPEC.md`) nobody reads the "PR up": `drain` checks the PR
+**Under `drain`** (`drain/CONTRACT.md` § A spec parent) nobody reads the "PR up": `drain` checks the PR
 itself and merges it into `spec-<p>`. A PR into any other base, or whose body lacks a
 bare `Closes #<n>` line or a valid `Door:` line, is sent back once and then handed to
 Chris. A question goes to Chris the same way, and no later slice starts until it is

@@ -80,17 +80,11 @@ def reason(
     return run_hold.reason(7, repo, t, **kw)
 
 
-def run_file(box, controller, landed=None, run="r1", repo="/src/skills", pr=None):
+def run_file(box, controller, landed=None):
     box.runs.mkdir(exist_ok=True)
-    (box.runs / f"{run}.json.lock").touch()
-    (box.runs / f"{run}.json").write_text(
-        json.dumps(
-            {
-                "controller": controller,
-                "repo": repo,
-                "clumps": [{"landed": landed, "pr_up": pr}],
-            }
-        )
+    (box.runs / "r1.json.lock").touch()
+    (box.runs / "r1.json").write_text(
+        json.dumps({"controller": controller, "clumps": [{"landed": landed}]})
     )
 
 
@@ -210,81 +204,6 @@ def test_a_drain_does_not_hold_its_own_merge(box):
         assert reason() is None
 
 
-def test_a_spec_run_does_not_wait_on_the_drain_that_started_it(box, monkeypatch):
-    """drain hands a spec run to its host session (`<repo>-host`), which may land a
-    one-slice spec's slice itself while that drain is alive."""
-    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s-me")
-    box.agents = [agent("skills-host", "idle", session="s-me")]
-    run_file(box, "drain", pr=7)
-    with run_hold.drain_mark(pid=111):
-        run_hold.own("skills-host")
-        assert reason() is None
-
-
-def test_a_drain_run_whose_host_outlives_the_drain_still_holds(box):
-    """A spec run drain handed its host (run-file controller `drain`) is alive while that
-    host is, whether or not a drain is (#2426 F1)."""
-    box.agents = [agent("skills-host", "idle")]
-    run_file(box, "drain")
-    assert "spec run (run r1, host skills-host)" in (reason() or "")
-
-
-@pytest.mark.parametrize("host", [None, "done", "other-host"])
-def test_a_drain_run_with_no_live_host_holds_nothing(box, host):
-    box.agents = (
-        []
-        if host is None
-        else [
-            agent(
-                host if host != "done" else "skills-host",
-                "done" if host == "done" else "idle",
-            )
-        ]
-    )
-    run_file(box, "drain")
-    assert reason() is None
-
-
-def test_a_drain_run_with_every_clump_settled_holds_nothing(box):
-    box.agents = [agent("skills-host", "idle")]
-    run_file(box, "drain", landed="a" * 40)
-    assert reason() is None
-
-
-def test_the_host_merging_its_own_runs_pr_still_waits_on_its_other_run(
-    box, monkeypatch
-):
-    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s-me")
-    box.agents = [agent("skills-host", "idle", session="s-me")]
-    run_file(box, "drain", pr=7)
-    assert reason() is None
-    run_file(box, "drain", run="r2", pr=8)
-    said = reason() or ""
-    assert "run r2" in said and "run r1" not in said
-
-
-def test_another_session_merging_a_drain_runs_pr_waits_on_that_run(box):
-    box.agents = [agent("skills-host", "idle")]
-    run_file(box, "drain", pr=7)
-    assert "run r1" in (reason() or "")
-
-
-@pytest.mark.parametrize("backend", ["claude", "agy"])
-def test_the_host_names_are_the_ones_drain_gives_its_host(backend):
-    sys.path.insert(0, str(HERE.parent / "drain"))
-    import drain_dispatch
-
-    root = "/src/a-checkout-name-long-enough-to-be-cut"
-    ctx = SimpleNamespace(root=root, backend=backend)
-    assert drain_dispatch.host_name(ctx) in run_hold.hosts_of(root)
-
-
-def test_a_drain_run_on_the_agy_host_holds(box):
-    box.agents = [agent("skills-host-agy", "idle")]
-    run_file(box, "drain")
-    assert "host skills-host-agy" in (reason() or "")
-
-
 @pytest.mark.parametrize("broken", ["herdr", "files", "run file"])
 def test_an_unreadable_answer_holds_the_merge(box, broken):
     if broken == "herdr":
@@ -300,14 +219,6 @@ def test_an_unreadable_answer_holds_the_merge(box, broken):
         broken={"pr_files": "gh: rate limited"} if broken == "files" else None,
     )
     assert "cannot tell" in run_hold.reason(7, REPO, t)
-
-
-def test_a_drain_does_not_wait_on_the_runs_of_the_host_it_handed_a_spec_run(box):
-    box.agents = [agent("skills-host", "idle")]
-    run_file(box, "drain")
-    with run_hold.drain_mark():
-        run_hold.own("skills-host")
-        assert reason() is None
 
 
 def slice_issue(n, blockers, state="open", parent=9):

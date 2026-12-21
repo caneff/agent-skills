@@ -47,9 +47,8 @@ second nudge (#1710,
 resumed or nudged: it is handed over once the grace has passed. `drain` does no directory or closure
 grouping.
 
-A **spec parent** is worked slice by slice, each slice an ordinary bundle merged into the
-spec's integration branch, and resumed after a drain that stopped mid-spec:
-[`SPEC.md`](SPEC.md). On `--backend agy`,
+A **spec parent** is worked slice by slice, then finished by one last worker:
+§ A spec parent. On `--backend agy`,
 [`AGY.md`](AGY.md) defines the `agy` host session, headless judges, `live_shell`, spec-parent
 pass-over, and mixed-backend resume behavior. `--max` stops the loop after
 that many tickets (a bundle counts all of its tickets); `--once` stops after one bundle.
@@ -137,29 +136,8 @@ A merge that would change the lane's own scripts under a live run is deferred th
 (#2426): `implement/run_hold.py` answers for a PR of this skills repo that touches
 the machinery paths (`run_hold.MACHINERY`), while another drain or a spec run is alive. drain
 holds a lock for as long as it runs, so it counts for everyone else's merges, never its own.
-A repo that declares a `Visual` command and `Visual paths` in that section (#2087; grammar in
-`implement-spec/references/closing-ticket.md`, read from current main, never the PR's tree)
-gets a visual check after the seam is green and before the merge, on a PR whose diff touches
-one of those paths. `drain` runs the command on current main and on the PR merged into it, each
-in a scratch worktree, and pairs the images by file name: a repo's command renders each
-surface in every theme it declares, so a pair is one surface in one theme. One headless
-`claude -p` call (the chooser's mechanism and mode; `visual.py` has the prompt and the
-reading) gets each pair's two paths, the closed tickets' text and the PR's "What changed",
-and answers a verdict per pair. Every pair `pass` merges. Anything else hands the PR to Chris
-at once, with no retry and nothing sent to the worker: the `handed to Chris:` reason carries
-the judge's lines and the directories holding the base and head images
-(`<log dir>/visual/<branch>/{base,head}`, the same file names in each). A pair the judge left
-unanswered or answered unreadably, a surface only one side rendered, a command that failed or
-wrote no image, a judge that failed or timed out, a declaration that cannot be read, a ticket
-that cannot be read and verdicts that cannot be posted are all handed over the same way, never
-merged. The verdicts go on the PR as one `visual check:` comment and into the progress file as
-`visual #<n>: <name>: <verdict>; ...`. A repo with no `Visual` line, or a PR touching no visual
-path, merges as before and says `visual #<n>: no visual check declared` or `no visual path
-touched`. Main is not re-read after the check, so a merge onto a main that moved since was
-judged against the older one.
-`implement/references/visual-prs.md` § The merge-time screenshot, is
-the interactive
-lanes' version, which a controller judges by eye.
+A repo that declares a `Visual` command gets a visual check after the seam and before the merge:
+[`VISUAL.md`](VISUAL.md).
 After each merge, before the next bundle starts, a repo that declares a
 `- **Deploy**: `<command>`` line in that section (#1726; `{before}` is
 current main's sha just before the merge) has the primary checkout
@@ -244,6 +222,36 @@ claim. Only
 repos whose origin owner is the `gh` login or on the owned-owners list
 (`common/owners.py`, #2005).
 
+## A spec parent
+
+**What anchors.** A spec that is `ready-for-agent`, unclaimed and unblocked, with an unblocked
+slice on the frontier, or with every slice landed and its finish left (#1974). A slice is never
+picked as a lone ticket. Any open slice labelled `ready-for-human` or `needs-info` passes the
+whole spec over, `--anchor` on it included (#2006, #2333). A spec whose slice waits on a slice
+landed only on another spec's `spec-<m>` anchors after spec #<m> (#2166). A wanted anchor that cannot start stops the drain (#2301).
+
+**Slices** (`drain_spec.py`, ADR 0010). Drain claims the spec and has `implement-dispatch
+--branch-only` make or reuse `spec-<n>`, the base of every slice. Slices are bundles of one,
+lowest number first, one at a time. A slice has landed when a PR merged into `spec-<n>`
+closes it; its ticket stays open and `in-progress` until the integration PR. While an unlanded
+slice waits on Chris, on another session or on its deferred PR, no other one starts, and the
+spec stays drain's.
+
+**A slice's PR** differs from a ticket's: its base must be `spec-<n>`, its body must carry a bare
+`Closes #<slice>` and one valid `Door:` value, since GitHub lists no closing reference there, but
+the door holds nothing (#2503). The seam reads `spec-<n>` for main; a declared `Slice` scope owes
+no extra run (#2601); where the repo declares that CI runs the seam, a head with a check merges
+on its checks (#2277). Nothing deploys.
+
+**After the last slice** drain starts one finish worker: [`FINISH.md`](FINISH.md).
+
+**A drain that stops mid-spec** leaves the spec `in-progress` with its anchor note. The next one
+takes it up first: a slice or finish in flight is resumed, else the next starts.
+
+**A one-slice spec** has no integration branch and no finish: its slice is a plain ticket whose PR
+closes the spec too, and drain first posts the closing check on it. A repo with no declared seam
+hands the slice to Chris.
+
 ## Progress lines
 
 Drain writes where it is and what it waits for, so a reader (the drain board, `/drain status`,
@@ -255,8 +263,8 @@ step: <step> <branch>[  until <UTC> (<limit>)]
 worker: <state> <branch>[  until <UTC> (<limit>)]
 ```
 
-`<branch>` is the bundle's worker branch (`implement-<n>`). A third form, `spec: #<n> <why>`,
-says why a spec has no slice to start, or that it is ready for its finish ([`SPEC.md`](SPEC.md)). `<UTC>` is an absolute
+`<branch>` is the bundle's worker branch (`implement-<n>`, or `spec-<n>` for a spec's finish). A third form, `spec: #<n> <why>`,
+says why a spec has nothing to start. `<UTC>` is an absolute
 time, `YYYY-MM-DDTHH:MM:SSZ`; `until` appears only where a deadline applies, after two spaces.
 
 - `step:` is written on entering a step; a step never reached writes nothing. Steps and

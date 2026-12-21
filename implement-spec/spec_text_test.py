@@ -74,10 +74,10 @@ def test_closure_reads_a_fast_forwarded_workspace():
     assert "as `<repo-root>`" in loop
 
 
-def test_integration_steps_run_in_the_spec_worktree():
-    branch = section(text("references/finish.md"), "## The integration branch")
-    assert "git -C <that worktree>" in branch
-    assert "never on the default branch" in branch
+def test_the_finish_brief_addresses_its_worker_and_no_controller_skill():
+    brief = text("references/finish.md")
+    assert "You are the finish worker of spec" in brief
+    assert "implement-spec/SKILL.md" not in brief
 
 
 def test_closing_check_is_a_step_and_its_run_is_the_full_run():

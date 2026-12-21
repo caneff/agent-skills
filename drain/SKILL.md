@@ -136,11 +136,15 @@ then the summary:
   printed: an open PR whose seam said "not now" (§ The seam's exit
   codes), which the next drain tries again.
 - **specs**: each spec this drain worked and where it stands, as printed: what
-  its next slice waits on, or `ready for its finish` (`drain/SPEC.md`). The
-  next drain takes an unfinished one up again. A `moved aside:`
-  progress line is a handed-over ticket readied again: its old workspace
+  its next slice waits on, or how its finish ended (its rules:
+  `drain/CONTRACT.md` § A spec parent). The next drain takes an
+  unfinished one up again. A `moved aside:` progress line is a handed-over ticket readied again: its old workspace
   (when there is one) and branch were renamed `attempt-<n>-<k>` and it was
   built afresh. A `kept:` line is the same ticket with an open PR, left alone.
+- **escapes**: only while a section heading of `docs/agents/ablations.md` ends
+  `running`, the table `python3
+  ~/.agents/skills/multi-axis-code-review/review_ledger.py escapes --repo-dir
+  <repo>` prints.
 - **stopped**: the reason, when drain printed one.
 - **ended**: the closing `ended: <cause>` line, as printed (its causes are
   in `drain/CONTRACT.md`), then each `passed over:` ticket with

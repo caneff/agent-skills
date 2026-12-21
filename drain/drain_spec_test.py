@@ -1,15 +1,15 @@
-"""Tests for `drain` driving a spec: its slices one at a time into `spec-<n>`. The seam and
-the sandbox: `drain/drain_sandbox.py`.
+"""Tests for `drain` driving a spec: its slices one at a time into `spec-<n>`, then its finish.
+The seam and the sandbox: `drain/drain_sandbox.py`.
 """
 
+import re
+import signal
 from pathlib import Path
 
 import pytest
 from drain_sandbox import SPEC
 from drain_seam_extra_test import extra_env, extra_judge_runs, set_extra
 from drain_testlib import AT_HEAD, handed
-
-READY_TO_FINISH = "spec: #1 every slice has landed: ready for its finish"
 
 
 def order(result, *marks):
@@ -25,6 +25,15 @@ def on_origin(sb, ref):
     """The files of `ref` as origin has them."""
     sb.git(sb.repo, "fetch", "-q", "origin")
     return sb.git(sb.repo, "ls-tree", "--name-only", f"origin/{ref}").splitlines()
+
+
+def finishes(sb):
+    """The host prompts that hand over a finish worker."""
+    return [c[3] for c in sb.hands() if "references/finish.md" in c[3]]
+
+
+def agent_tree(sb, n=1):
+    return Path(sb.repo, ".claude", "worktrees", f"agent-a{n}")
 
 
 def spec_prompts(sb):
@@ -43,17 +52,125 @@ def test_a_two_slice_spec_is_built_and_merged_into_its_branch_one_slice_after_th
         "bundle ended: #2  merged",
         "bundle started: #3",
         "bundle ended: #3  merged",
-        READY_TO_FINISH,
+        "bundle started: #1",
+        "bundle ended: #1 #2 #3  merged",
     )
     assert order(r, *marks) == list(marks), r.stdout
     assert "work-2.txt" in on_origin(sb, "implement-3"), "built on the first slice"
-    assert "work-2.txt" not in on_origin(sb, "main")
-    issues = sb.state()["issues"]
-    assert [i["state"] for i in issues.values()] == ["open"] * 3
-    assert "in-progress" in issues["1"]["labels"]
-    assert f"specs:\n  #1  {READY_TO_FINISH.removeprefix('spec: #1 ')}" in r.stdout
+    assert [i["state"] for i in sb.state()["issues"].values()] == ["closed"] * 3
+    assert [m[0] for m in sb.state()["merged"]] == [[1, 2, 3]], "one PR into main"
+    assert "specs:\n  #1  its finish merged" in r.stdout
     assert spec_prompts(sb) == []
     assert [c["tickets"] for c in sb.dispatch_runs()] == [["2"], ["3"]]
+    (brief,) = finishes(sb)
+    assert "implement-spec/references/finish.md and finish spec #1 of me/repo" in brief
+    assert "git switch spec-1" in brief
+    assert "--unlock-agent a1 spec-1" in Path(sb.cleanup_log).read_text()
+
+
+def test_until_its_finish_merges_a_specs_landed_slices_stay_open(sb):
+    sb.spec_state()
+    r = sb.drain("--anchor", "1", "--max", "2")
+    assert "work-2.txt" not in on_origin(sb, "main")
+    assert [i["state"] for i in sb.state()["issues"].values()] == ["open"] * 3
+    assert "in-progress" in sb.labels(1)
+    assert finishes(sb) == [] and "ended: --max 2 reached" in r.stdout
+
+
+def landed(sb, **kw):
+    """Spec #1 with both slices landed on `spec-1` and its finish not started."""
+    sb.spec_state(**kw)
+    sb.drain("--anchor", "1", "--max", "2")
+    assert merged_into(sb) == [["102", "spec-1"], ["103", "spec-1"]]
+
+
+def test_a_finish_workers_question_goes_to_chris_and_nothing_merges_to_main(sb):
+    landed(sb)
+    r = sb.drain(env={"FAIL_TICKETS": "1"})
+    assert "idle with no PR" in handed(sb, 1)
+    assert "ready-for-human" in sb.labels(1)
+    assert sb.labels(2) == sb.labels(3) == ["in-progress"], "the landed slices stay"
+    assert "merged" not in sb.state()
+    assert "specs:\n  #1  its finish handed to Chris" in r.stdout
+    (resume,) = sb.prompts()
+    assert "SendMessage" in resume[3] and "references/finish.md" in resume[3]
+
+
+def test_a_finish_chris_readied_again_is_started_afresh(sb):
+    landed(sb)
+    sb.drain(env={"FAIL_TICKETS": "1"})
+    st = sb.raw_state()
+    st["issues"]["1"]["labels"] = ["ready-for-agent", "spec"]
+    sb.save(st)
+    sb.git(sb.repo, "worktree", "remove", "--force", str(agent_tree(sb)))
+    r = sb.drain()
+    assert "moved aside: #1 branch spec-1 -> attempt-1-1" in r.stdout
+    assert len(finishes(sb)) == 2
+    assert [m[0] for m in sb.state()["merged"]] == [[1, 2, 3]], r.stdout
+
+
+@pytest.mark.parametrize("env", [{}, {"PR_ON_PROMPT": "1"}])
+def test_a_drain_killed_while_the_finish_worker_is_out_resumes_it(sb, env):
+    landed(sb)
+    hold = sb.tmp / "hold"
+    hold.touch()
+    proc = sb.drain_live(env={"HERDR_HOLD_FILE": str(hold), **env})
+    for line in proc.stdout:
+        if line.startswith("worker: working spec-1"):
+            break
+    proc.send_signal(signal.SIGKILL)
+    proc.communicate()
+    hold.unlink()
+    assert "merged" not in sb.state()
+    r = sb.drain(env=env)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert len(finishes(sb)) == 1, "never started twice"
+    assert ("resumed: repo-host was idle" in r.stdout) is bool(env)
+    assert [b for b in sb.state()["prs"] if b == "spec-1"] == ["spec-1"]
+    assert [m[0] for m in sb.state()["merged"]] == [[1, 2, 3]], r.stdout
+
+
+def test_a_one_way_integration_pr_is_chriss_to_merge(sb):
+    landed(sb)
+    sb.drain(env={"DOOR": "Door: one-way: a live check is owed after merge (#2)"})
+    assert "merged" not in sb.state()
+    comment = handed(sb, 1)
+    assert "gh pr merge 101" in comment
+    assert re.search(r"merge-cleanup --repo \S+ --unlock-agent a1 spec-1", comment)
+
+
+def test_an_integration_pr_that_leaves_a_slice_open_is_not_merged(sb):
+    landed(sb)
+    sb.drain(env={"LEAVE_OUT": "3"})
+    assert "merged" not in sb.state()
+    assert "does not close #3 of spec #1" in handed(sb, 1)
+
+
+def test_a_red_seam_on_the_integration_pr_goes_to_chris(sb):
+    landed(sb)
+    sb.set_seam("test ! -e work-3.txt")
+    sb.drain()
+    assert "merged" not in sb.state()
+    assert "seam `test ! -e work-3.txt` failed" in handed(sb, 1)
+
+
+def test_a_finish_waits_for_room_like_any_worker(sb):
+    landed(sb)
+    r = sb.drain(env={"AWAIT_BOUND_TIMES": "1"})
+    assert "waiting: #1's finish, no room for a worker" in r.stdout
+    assert [m[0] for m in sb.state()["merged"]] == [[1, 2, 3]]
+
+
+def test_a_spec_whose_slices_were_all_closed_by_hand_has_no_finish(sb):
+    sb.spec_state()
+    sb.drain("--anchor", "1", "--once", env={"FAIL_TICKETS": "2"})
+    st = sb.raw_state()
+    for n in "23":
+        st["issues"][n]["state"] = "closed"
+    sb.save(st)
+    r = sb.drain()
+    assert finishes(sb) == []
+    assert "none landed on its branch: close by hand" in r.stdout
 
 
 def test_a_slices_question_is_a_stuck_ticket_and_starts_no_later_slice(sb):
@@ -213,7 +330,7 @@ def test_a_slice_with_no_green_run_at_its_head_runs_once_on_the_spec_branch(sb):
     sb.set_seam('ls | grep work- | xargs echo >> "$SEAM_LOG"')
     sb.spec_state()
     # each slice is built one commit behind, so #3's head lacks #2's work
-    sb.drain("--anchor", "1", env={"RESET_TO_OLD": "1"})
+    sb.drain("--anchor", "1", "--max", "2", env={"RESET_TO_OLD": "1"})
     assert sb.seam_runs() == ["work-2.txt", "work-2.txt work-3.txt"]
 
 

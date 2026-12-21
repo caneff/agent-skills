@@ -1,5 +1,4 @@
-"""The repo's host session when it is lost, and a spec parent handed to it as a spec run
-(spec #2583). The contract: `drain/CONTRACT.md`."""
+"""The repo's host session when it is lost (spec #2583). The contract: `drain/CONTRACT.md`."""
 
 import sys
 from pathlib import Path
@@ -15,46 +14,17 @@ import drain_shell
 import runfile
 from scratch_run import one_line
 
-# A spec run's slots: `/implement-spec`'s own default.
-SPEC_SLOTS = 5
-# What a resumed spec run's brief ends with.
-RESUME_NOTE = (
-    " -- Resumed run: its workspace and run file are kept; "
-    "implement-spec/SKILL.md § Open the run says how to reopen it."
-)
 
-
-def spec_brief(n):
-    """The line a spec run starts from, as the host session is typed it."""
-    return (
-        f'/implement-spec {n} --slots {SPEC_SLOTS} --controller "{drain_config.CONTROLLER}"'
-        + RESUME_NOTE
-    )
-
-
-def hand_spec(ctx, n):
-    """Hand spec parent `n` to the repo's host session as a resumed spec run: the host is
-    started (or resumed) first, then typed the run's brief, which tells it to reopen its run
-    file. The claim is the stopped drain's, so a failure is the environment's."""
-    host = drain_dispatch.ensure_host(ctx)
-    try:
-        drain_dispatch.prompt(ctx, host, spec_brief(n))
-    except drain_errors.DrainError as exc:
-        raise drain_errors.DrainStop(
-            f"the host session {host} took no prompt: {exc}"
-        ) from None
-
-
-def restart_text(ctx, anchor):
-    """What a host session started again is told about a plain bundle: its run file, where its
+def restart_text(ctx, anchor, kind=drain_config.TICKET):
+    """What a host session started again is told about a bundle: its run file, where its
     worker is listed, and how to start a worker that died with the old session again: in the
-    dead worker's kept worktree, which holds the branch `implement-<anchor>` and its commits,
+    dead worker's kept worktree, which holds the bundle's branch and its commits,
     since a new isolation worktree could not check that branch out (git refuses a branch
     another worktree holds). A first prompt that was not kept, or a clump that cannot be read,
     is said in the text, never left out."""
     backend = drain_config.backend_of(ctx)
     is_agy = backend == drain_config.AGY
-    branch = drain_claims.branch_of(anchor, drain_config.TICKET)
+    branch = drain_claims.branch_of(anchor, kind)
     missing = "its run file has no clump for it"
     run = drain_dispatch.scoped_run_id(ctx, anchor)
     try:
@@ -123,20 +93,16 @@ def restart_text(ctx, anchor):
     )
 
 
-def restart(ctx, anchor, spec):
+def restart(ctx, anchor, kind):
     """Start the lost host session again, resuming its claude session when one is recorded
-    (`ensure_host`), and hand it the bundle's run file to continue from. For a spec parent
-    the run file is the spec run's own: it is briefed as a resumed run. Said, never silent."""
-    if spec:
-        hand_spec(ctx, anchor)
-    else:
-        host = drain_dispatch.ensure_host(ctx)
-        try:
-            drain_dispatch.prompt(ctx, host, restart_text(ctx, anchor))
-        except drain_errors.DrainError as exc:
-            raise drain_errors.DrainError(
-                f"the host session {host} took no prompt after it was restarted: {exc}"
-            ) from None
+    (`ensure_host`), and hand it the bundle's run file to continue from. Said, never silent."""
+    host = drain_dispatch.ensure_host(ctx)
+    try:
+        drain_dispatch.prompt(ctx, host, restart_text(ctx, anchor, kind))
+    except drain_errors.DrainError as exc:
+        raise drain_errors.DrainError(
+            f"the host session {host} took no prompt after it was restarted: {exc}"
+        ) from None
     drain_shell.say(
         f"restarted: the host session {drain_dispatch.host_name(ctx)} was gone with #{anchor} "
         "unfinished; started it again and sent it the run file to resume from"

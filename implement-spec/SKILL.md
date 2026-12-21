@@ -239,10 +239,8 @@ slices) and take the resume path, never `runfile.py start`.
    `references/liveness-rules.md` § Liveness. A clump that cannot go on
    parks, and a run that parks twice with no landing between stops:
    `references/rulings.md` § Parking and escalation.
-10. **When the last slice has landed**, finish the spec
-    (`references/finish.md` § The integration branch), and
-    **at run close send the closing report**
-    (`references/finish.md` § The closing report).
+10. **When the last slice has landed**, stop, and do what
+    "Finishing the run" below says.
 
 ## The frontier
 
@@ -317,10 +315,10 @@ stop alert or a worker's parallel job, read
 
 ## Finishing the run
 
-When the last slice has landed, when a run stops, and before a one-slice spec's
-slice is dispatched, read [`references/finish.md`](references/finish.md): the
-integration branch, the closing check, the spec-level review and the closing
-report.
+No controller finishes a spec (ADR 0010). When the last slice has landed, tell
+Chris to ready the spec again and run `drain --repo <checkout> --anchor <n>`:
+its finish worker, briefed by [`references/finish.md`](references/finish.md),
+does the closing check, the spec-level review and the integration PR.
 
 ## The friction log
 

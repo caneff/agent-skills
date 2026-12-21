@@ -228,7 +228,7 @@ def test_a_pr_the_wait_refuses_never_reaches_the_seam(sb, env):
     ("closes", "why"),
     [
         ([1, 2, 3, 4], None),
-        ([1, 2, 9], "closes #9 which is not a slice of spec #1"),
+        ([1, 2, 3, 4, 9], "closes #9 which is not a slice of spec #1"),
         ([2, 3], "does not close the anchor #1"),
     ],
 )

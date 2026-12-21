@@ -21,7 +21,6 @@ import drain_spec
 import drain_worker
 import frontier
 import runfile
-import tracker_core
 from scratch_run import one_line
 
 LAST_MIXED = {}
@@ -70,11 +69,12 @@ def subagent_clump(ctx, branch):
     """`(run id, clump)` of the plain bundle whose branch is `branch`
     (`implement-<anchor>`): its worker's clump in run `drain-<repo>-<anchor>`, which
     names the subagent's agent id and its isolation worktree
-    (`.claude/worktrees/agent-<id>`, not `implement-<anchor>`; spec #2583).
-    None when the branch is no plain bundle's or its run file has no clump. A
+    (`.claude/worktrees/agent-<id>`, not `implement-<anchor>`; spec #2583). A spec's finish
+    worker is one too, on `spec-<n>`.
+    None when the branch is no bundle's or its run file has no clump. A
     run file that exists and cannot be read raises `RunFileError`: it is never
     read as no worker."""
-    found = re.fullmatch(r"implement-(\d+)", branch)
+    found = re.fullmatch(r"(?:implement|spec)-(\d+)", branch)
     if not found:
         return None
     run_id = drain_dispatch.run_id(ctx, int(found[1]))
@@ -349,7 +349,7 @@ def withdraw_anchor(ctx, anchor):
 
 def claimed_issues(ctx):
     """The open in-progress tickets, lowest first, with pull requests and human-held tickets
-    dropped: the one claimed-queue read `resumable` and `claimed_slices` share."""
+    dropped."""
     claimed = drain_shell.asked(ctx.tracker.claimed)
     return sorted(
         (
@@ -372,7 +372,7 @@ def resumable(ctx, ended):
     resumed only when its PR is already open; otherwise (or when its run file
     cannot be read) it is passed over (`LAST_MIXED` records it so it is
     announced once). A slice is never returned: its spec is, and
-    `drain_spec.next_slice` resumes the slice (a landed one is still in progress).
+    `drain_spec.next_bundle` resumes the slice (a landed one is still in progress).
     The open list can still carry a ticket just closed, so each candidate's
     state and labels are read again, and an anchor in `ended` (taken up by
     this drain and not since released as deferred) is never taken twice."""
@@ -413,11 +413,10 @@ def resumable(ctx, ended):
     return None
 
 
-def noted(ctx, anchor):
-    """The numbers in `drain bundle:` comments posted after the anchor's latest
-    claim: what the agent says it took. Digits are read with `findall`, so a
-    note that wraps lines or ends in punctuation still parses; the
-    `(of <k> candidates)` count is cut first, since it is not a ticket."""
+def bundle_notes(ctx, anchor):
+    """The `drain bundle:` comments posted after the anchor's latest `drain anchor:` one. A
+    spec has one from the moment its finish worker is handed over, so an empty list is a
+    finish not started."""
     comments = drain_shell.issue_view(ctx, anchor, "comments")["comments"]
     start = max(
         (
@@ -427,69 +426,30 @@ def noted(ctx, anchor):
         ),
         default=-1,
     )
-    return {
-        int(x)
+    return [
+        c["body"]
         for c in comments[start + 1 :]
         if c["body"].strip().startswith(drain_config.BUNDLE_NOTE)
-        for x in re.findall(r"\d+", drain_config.CANDIDATES.sub("", c["body"]))
+    ]
+
+
+def noted(ctx, anchor):
+    """The numbers in `drain bundle:` comments posted after the anchor's latest
+    claim: what the agent says it took. Digits are read with `findall`, so a
+    note that wraps lines or ends in punctuation still parses; the
+    `(of <k> candidates)` count is cut first, since it is not a ticket."""
+    return {
+        int(x)
+        for note in bundle_notes(ctx, anchor)
+        for x in re.findall(r"\d+", drain_config.CANDIDATES.sub("", note))
     } - {anchor}
 
 
-_PARENTS = {}  # (repo, number) -> parent number or None; a ticket's parent does not change mid-drain
-
-
-def parent_number(ctx, issue):
-    """The number of the parent `issue` (a dict with `number` and `body`) names
-    by the sub-issue link or a `Part of` line, or `None`. Read once per ticket:
-    the idle wait asks every poll."""
-    key = (ctx.repo, issue["number"])
-    if key not in _PARENTS:
-        try:
-            parent = frontier.fetch_parent(ctx.tracker, issue)
-        except tracker_core.TrackerError as exc:
-            cls = (
-                drain_errors.MalformedParentError
-                if drain_errors.is_malformed_parent(exc)
-                else drain_errors.DrainError
-            )
-            raise cls(f"parent of #{issue['number']}: {exc}") from exc
-        _PARENTS[key] = parent and parent["number"]
-    return _PARENTS[key]
-
-
-def is_slice_of(ctx, n, spec):
-    """Whether ticket `n` (read live) has `spec` as its parent."""
-    body = drain_shell.issue_view(ctx, n, "body")["body"]
-    return parent_number(ctx, {"number": n, "body": body}) == spec
-
-
-def claimed_slices(ctx, spec):
-    """The in-progress tickets whose parent is `spec`: the slices its run holds.
-    Read live, since the spec run claims them, not drain. A ticket whose parent declaration is
-    malformed is no spec's slice and is skipped; a parent read that did not answer raises
-    `DrainError`, so a caller that stops panes or relabels never drops a slice it could not
-    place (#2302)."""
-    held = []
-    for i in claimed_issues(ctx):
-        if i["number"] == spec:
-            continue
-        try:
-            if parent_number(ctx, i) == spec:
-                held.append(i["number"])
-        except (
-            drain_errors.MalformedParentError
-        ):  # a malformed parent is not this spec's, and not a reason to fail it
-            continue
-    return sorted(held)
-
-
-def bundle_of(ctx, anchor, kind):
+def bundle_of(ctx, anchor):
     """The anchor plus the tickets it is still holding: those the agent named, each read
     live, so a closed, human-held or unclaimed one is not the bundle's. A ticket the PR closes
-    and no `drain bundle:` note names is never drain's to relabel (#2301). A spec's are the
-    slices its run holds."""
-    if kind == drain_config.SPEC:
-        return [anchor, *claimed_slices(ctx, anchor)]
+    and no `drain bundle:` note names is never drain's to relabel (#2301): a spec whose finish
+    failed is handed over alone, its landed slices left as they are."""
     held = []
     for n in sorted(noted(ctx, anchor)):
         view = drain_shell.issue_view(ctx, n, "state,labels")
