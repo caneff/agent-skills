@@ -230,16 +230,18 @@ def test_an_installer_that_is_killed_takes_npm_with_it(primary, monkeypatch, tmp
     monkeypatch.setenv("NPM_SLOW", "20")
     command = [sys.executable, scratch_run.__file__, "install", str(primary), "30"]
     with subprocess.Popen(command) as caller:
-        wait_for(lambda: pid.exists() and pid.read_text())
+        assert wait_for(lambda: pid.exists() and pid.read_text()), "npm never started"
         caller.kill()
-    wait_for(lambda: not Path("/proc", pid.read_text()).exists())
+    npm = Path("/proc", pid.read_text())
+    assert wait_for(lambda: not npm.exists()), "npm outlived its installer"
 
 
 def wait_for(answer):
+    """The first true `answer()` within 10 s, else its last."""
     deadline = time.monotonic() + 10
-    while not answer():
-        assert time.monotonic() < deadline, "waited 10 s"
+    while not (got := answer()) and time.monotonic() < deadline:
         time.sleep(0.05)
+    return got
 
 
 def test_prepare_runs_in_the_worktree_and_a_red_one_is_run_again(primary, monkeypatch):
