@@ -57,11 +57,14 @@ def own_spec(n):
     return str(run_hold.ROOT / ".claude" / "worktrees" / f"spec-{n}")
 
 
-def reason(files=("drain/drain.py",), base="main", repo=REPO, prs=(), **kw):
+def reason(
+    files=("drain/drain.py",), base="main", repo=REPO, prs=(), issues=(), view=None, **kw
+):
     t = tracker_memory.MemoryTracker(
         repo=repo,
         prs=prs,
-        pr_views={7: {"baseRefName": base}},
+        issues=issues,
+        pr_views={7: {"baseRefName": base, **(view or {})}},
         pr_files={7: [{"filename": f} for f in files]},
     )
     return run_hold.reason(7, repo, t, **kw)
@@ -295,3 +298,52 @@ def test_a_drain_does_not_wait_on_the_runs_of_the_host_it_handed_a_spec_run(box)
     with run_hold.drain_mark():
         run_hold.own("skills-host")
         assert reason() is None
+
+
+def slice_issue(n, blockers, state="open", parent=9):
+    return {"number": n, "state": state, "parent": parent, "blockers": blockers}
+
+
+CLOSING = {"closingIssuesReferences": [{"number": 3}, {"number": 4}]}
+
+
+@pytest.mark.parametrize(
+    "view",
+    [CLOSING, {"body": "Closes #3\nCloses #4"}, {"body": "Fixes #3, #4"}],
+)
+def test_an_idle_spec_run_blocked_only_on_what_the_pr_closes_holds_nothing(box, view):
+    box.agents = [agent("repo-spec-9", "idle")]
+    issues = [slice_issue(10, [3, 4]), slice_issue(11, [3]), slice_issue(12, [], "closed")]
+    assert reason(issues=issues, view=view) is None
+
+
+@pytest.mark.parametrize(
+    "name,issues,status",
+    [
+        ("blocked on another open issue", [slice_issue(10, [3, 5])], "idle"),
+        ("a slice with no blocker", [slice_issue(10, [3]), slice_issue(11, [])], "idle"),
+        ("a foreign blocker", [slice_issue(10, ["o/r#3"])], "idle"),
+        ("no open slice", [slice_issue(10, [3], "closed")], "idle"),
+        ("another spec's slice", [slice_issue(10, [3], parent=8)], "idle"),
+        ("still working", [slice_issue(10, [3])], "working"),
+    ],
+)
+def test_a_spec_run_not_waiting_only_on_this_merge_still_holds(box, name, issues, status):
+    box.agents = [agent("repo-spec-9", status)]
+    assert "repo-spec-9" in reason(issues=issues, view=CLOSING), name
+
+
+def test_a_pr_that_closes_nothing_exempts_no_run(box):
+    box.agents = [agent("repo-spec-9", "idle")]
+    assert "repo-spec-9" in reason(issues=[slice_issue(10, [3])])
+
+
+def test_an_unreadable_slice_list_holds_the_merge(box):
+    box.agents = [agent("repo-spec-9", "idle")]
+    t = tracker_memory.MemoryTracker(
+        repo=REPO,
+        pr_views={7: {"baseRefName": "main", **CLOSING}},
+        pr_files={7: [{"filename": "drain/x.py"}]},
+        broken={"sub_issues": "gh: rate limited"},
+    )
+    assert "cannot tell" in run_hold.reason(7, REPO, t)

@@ -221,7 +221,7 @@ def _awaits_closing(agent, tracker, closed):
     name = SPEC_NAME.fullmatch(agent["name"])
     if not name or agent["agent_status"] != "idle" or not closed:
         return False
-    slices = [s for s in tracker.sub_issues(name[1]) if s.get("state") == "open"]
+    slices = [s for s in tracker.sub_issues(int(name[1])) if s.get("state") == "open"]
     return bool(slices) and all(
         (blockers := set(tracker.native_blockers(s))) and blockers <= closed
         for s in slices
