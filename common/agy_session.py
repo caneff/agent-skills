@@ -83,7 +83,10 @@ QUOTA = re.compile(
 
 
 class Refused(Exception):
-    """The session gave no reading the caller may use."""
+    """The session gave no reading the caller may use. `keep_answer`: there is a whole answer,
+    and the run named no secret store but `agy`'s records of itself (`agy_transcript.verify`)."""
+
+    keep_answer = False
 
     def __init__(self, why: str, status: int = 1):
         super().__init__(why)
