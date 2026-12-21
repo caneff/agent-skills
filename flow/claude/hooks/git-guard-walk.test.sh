@@ -63,7 +63,8 @@ for shape in \
   "echo \$(cd $repo; git push origin main)" \
   "cd '~/r'; git push origin main" \
   "cd $solo; GIT_DIR=$fork/.git git push upstream master" \
-  "cd $solo; git --git-dir=$fork/.git push upstream master"; do
+  "cd $solo; git --git-dir=$fork/.git push upstream master" \
+  "export GIT_DIR=$fork/.git; cd $solo; git push upstream master"; do
   RUN_CWD="$tmp" run "refused: $shape" 2 "$shape" "cannot tell where to"
 done
 
