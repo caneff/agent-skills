@@ -163,6 +163,7 @@ done
 bash_heredoc() { printf 'bash <<EOS\n%s\nEOS' "$1"; }
 declare -A probe=(
   [tokenizer_unsure]="git clean -f --dry-run|protected pattern"
+  [branch_deletes_are_safe]="git branch -D x|protected pattern"
   [walk_read]="cd /tmp"$'\n'"git push origin main|a cd or pushd"
   [runs_cd]="cd /tmp"$'\n'"git push origin main|a cd or pushd"
   [lead_dir]="cd /tmp"$'\n'"git push origin main|a cd or pushd"
@@ -198,7 +199,8 @@ done
 # `$SCAN` has the heredoc bodies stripped, so each read of it is pinned here by
 # function and count: a new one must be a read that no shell-fed body reaches,
 # or one that takes `read_command_text`'s text when the command is handed.
-want_scan="check_gh_default 1
+want_scan="branch_deletes_are_safe 1
+check_gh_default 1
 check_git_flags 1
 check_stash 1
 check_worktree_remove 1

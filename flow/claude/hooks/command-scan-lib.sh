@@ -104,3 +104,9 @@ BEGIN { q = ""; word_start = 1 }
   if (q == "") { put("\n", "\n"); word_start = 1 }
   else if (q == "\"") put("", "\n")
 }'
+
+# A `git push`, global options before the verb included (`-C <dir>`,
+# `-c <key=value>`, `--no-pager`). Read with the unquoted words of a command:
+# `git stash push`, `pushd` and the word in a message are no push. The git
+# guard's push check and refresh-landed.sh share it.
+push_re='(^|[;&|(`[:space:]])git([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+push([[:space:]]|$)'

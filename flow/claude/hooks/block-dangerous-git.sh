@@ -60,7 +60,8 @@
 # git-guard-ownership-lib.sh (owner lookup and cache, merge, PR create),
 # git-guard-worker-lib.sh (a worker's PR route),
 # git-guard-push-lib.sh (push target and push policy) and
-# git-guard-walk-lib.sh (a command with several cds judged by position, #3091).
+# git-guard-walk-lib.sh (a command with several cds judged by position, #3091)
+# and git-guard-branch-lib.sh (a forced branch delete that loses nothing).
 
 # Input that cannot be read is refused, never read as an empty command
 # (#2858). `jq -e` fails on empty input too.
@@ -80,7 +81,7 @@ COMMAND=$(printf '%s' "$INPUT" | jq -er '.tool_input.command | strings' 2>/dev/n
 hooks_dir="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
 for lib in command-scan-lib.sh git-guard-destroyers-lib.sh \
     git-guard-ownership-lib.sh git-guard-worker-lib.sh git-guard-push-lib.sh \
-    git-guard-walk-lib.sh; do
+    git-guard-walk-lib.sh git-guard-branch-lib.sh; do
   # shellcheck source=/dev/null
   . "$hooks_dir/$lib" 2>/dev/null || { echo "BLOCKED: $hooks_dir/$lib is missing, so this guard cannot scan the command." >&2; exit 2; }
 done
@@ -162,9 +163,6 @@ runs_cd() { # <text>
 # An unquoted path may start `~/` (or be `~`), which `git_target` expands to
 # $HOME as bash does (#1978); a quoted `~` is text to bash, so it stays refused.
 lead_cd_re='^[[:space:]]*cd[[:space:]]+("(/[^"$`\\]*)"|'"'"'(/[^'"'"'$`\\]*)'"'"'|(~?/[^[:space:]"'"'"'$`\\;&|()]*|~))[[:space:]]*&&(.*)$'
-# A `git push`, global options before the verb included (`-C <dir>`,
-# `-c <key=value>`, `--no-pager`).
-push_re='(^|[;&|(`[:space:]])git([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+push([[:space:]]|$)'
 
 # `push_re` for text handed to a shell, read with its quotes dropped, where a
 # separator can sit against `push`.

@@ -68,10 +68,30 @@ named_gate() {
   command_words "$1"
   [ "$CI" -lt "${#CW[@]}" ] || return 0
   x=${CW[CI]##*/}; w1=${CW[CI+1]-}
+  if [ "$x" = job-run ]; then
+    # The job-wake mod inserts `--agent '<id>'` after `job-run` in a subagent's
+    # call (#3091): its quoted id is gone from this view, and an unquoted one
+    # is skipped, so `w1` is the subcommand either way.
+    k=$((CI + 1))
+    while :; do
+      case "${CW[k]-}" in
+        --agent=*) k=$((k + 1)) ;;
+        --agent) k=$((k + 1)); [[ "${CW[k]-}" == -* ]] || k=$((k + 1)) ;;
+        *) break ;;
+      esac
+    done
+    w1=${CW[k]-}
+  fi
   case "$x" in
-    # `job-run`'s own reads print state and exit 0; `--status` and `--wait`
-    # exit with the job's code, so they stay gates.
-    job-run) [[ "$w1" =~ ^(--help|-h|--can-cap|--memory-status|--stop|--list)$ ]] || printf '%s' "$x" ;;
+    # `job-run`'s own reads print state and exit 0. `--status` prints its state
+    # on line 1 (`finished <name> rc=<n> ...`, `alive <name> pid=...`) and exits
+    # 0 or 10, never with the job's code (probe, 2026-12-20): a trailing command
+    # or a `head`/`tail` after it hides nothing, so it is a gate only for the
+    # other maskers (`grep`, `cut` can drop that line). `--wait` exits with the
+    # job's code and stays a gate.
+    job-run)
+      if [ "$w1" = --status ]; then printf '%s' "$x --status"
+      elif ! [[ "$w1" =~ ^(--help|-h|--can-cap|--memory-status|--stop|--list)$ ]]; then printf '%s' "$x"; fi ;;
     all.sh|run-narrowed.mjs|pr_settle.py|pre-report-gate.sh|fix-check.sh|pytest|vitest|jest|*.test.sh) printf '%s' "$x" ;;
     npm|pnpm|yarn) { [ "$w1" = test ] || { [ "$w1" = run ] && [[ "${CW[CI+2]-}" == test* ]]; }; } && printf '%s test' "$x" ;;
     cargo|go|pants) [ "$w1" = test ] && printf '%s test' "$x" ;;
@@ -94,6 +114,19 @@ DENY_REASON=""
 FIX_FORM="Keep the output short without touching the status: redirect the gate's output to a file (\`<gate> > out.log 2>&1; rc=\$?\`), read the status, then \`tail out.log\` in a later step or before \`exit \$rc\`."
 deny_add() { DENY_REASON+="${DENY_REASON:+$'\n\n'}Masked exit status (#2628, #2135): $1"; }
 
+# C1 pilot (#3091): flow/bin/wsl-interop-repoint.sh, the harness's `BASH_ENV`
+# script, sets `pipefail`, so a pipe in the call itself keeps its gate's status
+# and the pipe check could pass it, the way footgun_rg.function_defined reads the
+# script for `rg`. A producer killed by SIGPIPE (`big-output | head`) now exits
+# 141 and reads as a failed call, so the relaxation stays off until three days of
+# exit-141 tool-result counts are in: set FLAG_MASKED_EXIT_TRUST_BASH_ENV=1 to
+# turn it on. A `-c` script is not relaxed (`sh` reads no BASH_ENV). Trailing
+# commands stay denied either way.
+bash_env_pipefail() {
+  [ "${FLAG_MASKED_EXIT_TRUST_BASH_ENV:-}" = 1 ] && [ -n "${BASH_ENV:-}" ] \
+    && grep -v '^[[:space:]]*#' "$BASH_ENV" 2>/dev/null | grep -q 'set -o pipefail'
+}
+
 # analyse <command> <shell> <shell flags>: flag a masked gate in one shell text.
 # <shell> is set for a `-c` script: reading `$?` into a log there saves nothing,
 # only `exit` hands the status on. <shell flags> holds `p` and
@@ -105,6 +138,7 @@ analyse() {
   local i j last stages gate gate_before g pipe_msg="" trail_msg="" chain_gate="" in_c=""
   SAW_GATE=0
   [[ "$3" == *p* ]] && pipefail=1
+  [ -n "$shell" ] || ! bash_env_pipefail || pipefail=1
   [[ "$3" == *e* ]] && errexit=1
   quote_views "$(printf '%s\n' "$text" | strip_heredocs)"
   view=${BARE//$'\\\n'/ }
@@ -164,9 +198,11 @@ analyse() {
       gate=$g
       [ "$j" -lt "$last" ] && gate_before=$g
     done
-    [ -n "$gate" ] && chain_gate=$gate SAW_GATE=1
+    [ -n "$gate" ] && SAW_GATE=1
+    [ -z "$gate" ] || [ "$gate" = "job-run --status" ] || chain_gate=$gate
     if [ -n "$gate_before" ] && [ "$pipefail" = 0 ] \
-       && [[ "$MASKERS" == *" $(first_word "${stages[last]}") "* ]]; then
+       && [[ "$MASKERS" == *" $(first_word "${stages[last]}") "* ]] \
+       && ! { [ "$gate_before" = "job-run --status" ] && [[ " head tail " == *" $(first_word "${stages[last]}") "* ]]; }; then
       pipe_msg="\`$gate_before\` is piped into \`$(first_word "${stages[last]}")\`$in_c, which replaces the command's exit status with its own: the call reads success when the gate failed. Run it under \`set -o pipefail\` or read \`\${PIPESTATUS[0]}\`; the rest is in $TEACH_DOCS/SHELL-SAFETY.md § Reading a gate exit status."
     fi
     # A `;` ends the chain a gate sat in: what follows it decides the call's status.

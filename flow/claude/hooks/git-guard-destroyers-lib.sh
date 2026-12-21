@@ -87,7 +87,7 @@ done < <(split_segments "$COMMAND_TEXT" | grep -e checkout -e restore)
 
 destroyer_blocked() { # <pattern>
   local hint=""
-  [ "$1" = "git branch -D" ] && hint=" FIRST try 'git branch -d' (lowercase), which is allowed: git itself refuses it on an unmerged branch, so it deletes the safe ones and needs no hand-off. Hand off only what -d refuses."
+  [ "$1" = "git branch -D" ] && hint=" FIRST try 'git branch -d' (lowercase), which is allowed: git itself refuses it on an unmerged branch, so it deletes the safe ones and needs no hand-off. 'git branch -D <name>' with each name literal is allowed too once its tip is on a remote-tracking ref (push it first). Hand off only what both refuse."
   echo "BLOCKED: '$COMMAND' matches protected pattern '$1'. That part is the user's, not yours.${hint} HAND OFF: re-run the command without it, then give the user the exact '! $1 ...' line to run themselves. Do not attempt it yourself." >&2
   exit 2
 }
@@ -111,6 +111,7 @@ for pattern in "${DANGEROUS_PATTERNS[@]}"; do
   if printf '%s\n' "$CMD_BARE" | grep -qE "$pattern" || [ "$cmd_handed" = 1 ] \
      || printf '%s\n' "$cmd_substitutions" | grep -qE "$pattern"; then
     [[ "$pattern" != "git clean"* ]] || ! only_dry_cleans || continue
+    [ "$pattern" != "git branch -D" ] || ! branch_deletes_are_safe || continue
     destroyer_blocked "$pattern"
   fi
 done
@@ -327,6 +328,11 @@ check_git_flags() {
   command_views
   [ "$cmd_handed" != 1 ] || { text=$COMMAND mode=--handed; }
   found=$(guard_read "$text" flags $mode)
+  # A forced branch delete that loses nothing is read past, and the rest of the
+  # command is read again for what else it does.
+  if [ "$found" = branch ] && branch_deletes_are_safe; then
+    found=$(guard_read "$text" flags $mode --no-branch)
+  fi
   case "$found" in
     none) return 0 ;;
     clean) flags_blocked "a forced 'git clean'" ;;

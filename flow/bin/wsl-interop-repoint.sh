@@ -133,3 +133,17 @@ if type -P rg >/dev/null; then
     fi
   }
 fi
+
+# `pipefail` for a Claude Code Bash call and any `bash -c` it starts (#3091, a
+# pilot): a gate piped into `tail` then keeps the gate's exit status, which is
+# what claude/hooks/flag-masked-exit.sh denies the call for. Only a shell that
+# is no script and no terminal gets it (`$0` is `bash`, as in the tool's
+# `/bin/bash -c`): a hook or a script run by path has a script's name in `$0`,
+# and its `cmd | grep -q x` on text over a pipe's 64 KB must not read a SIGPIPE
+# as "no match". A producer killed by SIGPIPE (`big-output | head`) in a call
+# now exits 141. The hook's relaxation reads this file for a non-comment
+# line holding `set -o pipefail`: keep that spelling.
+case $- in
+  *i*) ;;
+  *) [ "${0##*/}" != bash ] || set -o pipefail ;;
+esac
