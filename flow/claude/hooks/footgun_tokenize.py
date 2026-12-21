@@ -32,7 +32,9 @@ REDIRECTS = STDIN_OPS | {">", ">>", ">&", "&>"}
 
 
 ANSI_ESCAPES = {"n": "\n", "t": "\t", "r": "\r", "a": "\a", "b": "\b", "e": "\x1b"}
-ANSI_NUMBER = re.compile(r"x[0-9a-fA-F]{1,2}|[0-7]{1,3}|u[0-9a-fA-F]{1,4}|U[0-9a-fA-F]{1,8}")
+ANSI_NUMBER = re.compile(
+    r"x[0-9a-fA-F]{1,2}|[0-7]{1,3}|u[0-9a-fA-F]{1,4}|U[0-9a-fA-F]{1,8}"
+)
 
 
 def ansi_read(s, start):
