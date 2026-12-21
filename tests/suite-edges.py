@@ -47,8 +47,8 @@ tracks is a target like any other: what still names it is what its removal break
 A changed file is run for by every suite of its own top-level directory, and in
 other directories by the suites in its reverse closure: those that (transitively)
 reach it (#3135). A crate's or a mod's suite is in the closure when any file under
-it is. A file in the closure that no suite is seen to reach stands for a suite
-this finder cannot link to it, so it keeps every suite of its directory. The
+it is. A file in the closure that no suite of its own directory is seen to reach
+stands for one this finder cannot link to it, so it keeps every suite there. The
 closure does not pass *through* a suite reached only as part of a whole directory
 (`"..", "X"`): what reads that directory sees the suite's text, which another
 file's change leaves alone, and the suite itself is in the closure. The rules
@@ -77,7 +77,7 @@ BUILT_PATH = r"(?:(?:[\"']\.\.[\"']|pardir)\s*,\s*[\"']%s[\"']|/\s*[\"']%s[\"']|
 # Further quoted components of a built path: `/ "sub" / "f.py"`, `, "sub", "f.py"`.
 BUILT_MORE = re.compile(r"\s*[,/]\s*[\"']([^\"']*)[\"']")
 HINT = re.compile(
-    r"sys\.path|pardir|\.\.|\bparent\b|__file__|include_str|importlib|\bsource\b|^\s*\.\s|ROOT|root\b"
+    r"sys\.path|pardir|\.\.|\bparents?\b(?!=)|__file__|include_str|importlib|\bsource\b|^\s*\.\s|ROOT|root\b"
 )
 SCANNED = (".py", ".sh", ".rs", ".js", ".mjs", ".cjs", ".ts", ".tsx")
 # Types this finder knows: the scanned sources, prose and data. Anything else
@@ -105,8 +105,10 @@ RUNNER = ("tests/all.sh", "tests/suite-edges.py")
 CREATES = re.compile(
     r"\bmkdir|makedirs|mktemp"
 )  # a line that makes the directory it names is building a fixture
-SHELL_IMPORT = re.compile(r"^\s*(?:import|from)\s+(\w+)", re.M)
-FROM_PACKAGE = re.compile(r"^\s*from\s+(\w+)\s+import\s+(.+)", re.M)
+NAME = r"[\w.]+(?:[ ]+as[ ]+\w+)?"
+SHELL_IMPORT = re.compile(
+    rf"\b(?:from[ ]+([\w.]+)[ ]+)?import[ ]+({NAME}(?:[ ]*,[ ]*{NAME})*)"
+)
 COMMIT_LINE = re.compile(
     r"\bcommit\b.*\s[\"']?-\w*m\b"
 )  # a `git commit -m` line: its message is prose
@@ -251,6 +253,14 @@ def resolve(top, tail, by_top):
     return [f for f in files if f.startswith(want)]
 
 
+def dotted(module, names=()):
+    """`a.b` and what is imported from it as every dotted name a file could hold:
+    `a`, `a.b`, `a.b.<name>`."""
+    parts = module.split(".")
+    found = {".".join(parts[: i + 1]) for i in range(len(parts))}
+    return found | {f"{module}.{name}" for name in names}
+
+
 def imported_modules(text):
     names = set()
     try:
@@ -259,9 +269,10 @@ def imported_modules(text):
         return None
     for n in ast.walk(tree):
         if isinstance(n, ast.Import):
-            names.update(a.name.split(".")[0] for a in n.names)
+            for a in n.names:
+                names |= dotted(a.name)
         elif isinstance(n, ast.ImportFrom) and n.level == 0 and n.module:
-            names.add(n.module.split(".")[0])
+            names |= dotted(n.module, [a.name for a in n.names])
         elif (
             isinstance(n, ast.Call)
             and n.args
@@ -273,7 +284,17 @@ def imported_modules(text):
                 "import_module",
                 "__import__",
             ):
-                names.add(n.args[0].value.split(".")[0])
+                names |= dotted(n.args[0].value)
+    return names
+
+
+def shell_imports(code):
+    """What the Python written inside a shell file imports."""
+    names = set()
+    for package, listed in SHELL_IMPORT.findall(code):
+        imported = [name.split()[0] for name in listed.split(",")]
+        for module in [package] if package else imported:
+            names |= dotted(module, imported if package else ())
     return names
 
 
@@ -342,48 +363,33 @@ def scan(files, gone=()):
         except OSError as exc:
             raise ScanError(f"cannot read {path}: {exc}") from exc
         lines = source_lines(path, text)
-        # A shell file imports from Python written inside it.
-        imports = (
-            imported_modules(text)
-            if path.endswith(".py")
-            else set(SHELL_IMPORT.findall(text))
-            if path.endswith(".sh")
-            else set()
-        )
-        for package, names in FROM_PACKAGE.findall(text):
-            for name in re.findall(r"\w+", names):
-                if f"{package}/{name}.py" in known_set:
-                    add(
-                        path,
-                        f"{package}/{name}.py",
-                        f"{path}: from {package} import {name}",
-                    )
-        if imports:
-            here = path.rsplit("/", 1)[0] + "/" if "/" in path else ""
-            bases = [here, *(on_pytest_path if is_test_file(path) else ())]
-            for mod in imports:
-                near = [
-                    cand
-                    for base in bases
-                    for cand in (f"{base}{mod}.py", f"{base}{mod}/__init__.py")
-                    if cand in known_set
-                ]
-                # Another file's `sys.path` line may be what finds it, so a module
-                # that is not beside its importer is every tracked one of the name.
-                packages = (
-                    f
-                    for f in by_name.get("__init__.py", ())
-                    if f.endswith(f"/{mod}/__init__.py")
-                )
-                for cand in near or (*by_name.get(f"{mod}.py", ()), *packages):
-                    add(path, cand, f"{path}: import {mod}")
+        here = path.rsplit("/", 1)[0] + "/" if home else ""
+        bases = [here, *(on_pytest_path if is_test_file(path) else ())]
+        imports = set()
+        if path.endswith(".py"):
+            imports = imported_modules(text) or set()
+        elif path.endswith(".sh"):
+            imports = shell_imports("\n".join(lines))
+        for mod in imports:
+            stem = mod.replace(".", "/")
+            forms = (f"{stem}.py", f"{stem}/__init__.py")
+            near = [b + form for b in bases for form in forms if b + form in known_set]
+            # Another file's `sys.path` line may be what finds it, so a module
+            # that is not beside its importer is every tracked one of the name.
+            far = (
+                f
+                for form in forms
+                for f in by_name.get(form.rsplit("/", 1)[-1], ())
+                if f"/{f}".endswith(f"/{form}")
+            )
+            for cand in near or far:
+                add(path, cand, f"{path}: import {mod}")
         if is_test_file(path):
             for folder in Path(path).parents:
                 conftest = (folder / "conftest.py").as_posix()
                 if conftest in known_set:
                     add(path, conftest, f"{path}: pytest loads {conftest}")
-        here = path.rsplit("/", 1)[0] + "/" if "/" in path else ""
-        if here:
+        if home:
             # A file named in source is read or run by it: any of that name under
             # the same top-level directory, wherever a variable puts the folder.
             words = set(WORD.findall("\n".join(lines)))
@@ -407,26 +413,14 @@ def scan(files, gone=()):
                     ):  # `root / "tests").mkdir(...)` builds a fixture, it loads nothing
                         continue
                     targets = resolve(top, tail, by_top)
-                    named = {f"{top}/{tail}"}
                     if imports and "sys.path" in span:
                         # A directory put on sys.path is reached through what the
                         # file imports from it, not through every file in it.
-                        mods = [
-                            f
-                            for f in targets
-                            if f.endswith(".py") and f.rsplit("/", 1)[1][:-3] in imports
-                        ]
-                        mods += [
-                            f
-                            for f in targets
-                            if f.endswith("/__init__.py")
-                            and f.split("/")[-2] in imports
-                        ]
-                        targets = mods or targets
-                        named.update(mods)
+                        reached = edges.get(path, {})
+                        targets = [f for f in targets if f in reached] or targets
                     for t in targets:
                         why = f"{path}:{i + 1}: {line.strip()[:100]}"
-                        add(path, t, why, named=t in named)
+                        add(path, t, why, named=t == f"{top}/{tail}")
     return edges, unnamed
 
 
@@ -497,10 +491,11 @@ def select(paths, suites, edges, unnamed):
     beyond = suites_in(kept, suites)
     for f in kept:
         top = f.split("/", 1)[0]
-        if top in suite_dirs - direct and not suites_in(
-            closure([f], back, unnamed, suites), suites
-        ):
-            beyond.update(s for s in suites if s.startswith(f"{top}/"))
+        if top not in suite_dirs - direct:
+            continue
+        own = {s for s in suites if s.startswith(f"{top}/")}
+        if not suites_in(closure([f], back, unnamed, suites), own):
+            beyond |= own
     if prose_only:
         return "prose", sorted(beyond), notes
     # A `dirs` run keeps every suite under tests/ anyway.

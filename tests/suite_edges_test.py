@@ -231,6 +231,15 @@ def test_a_reached_file_no_suite_is_seen_to_load_keeps_its_whole_directory(
     assert words == ["a", "b/lib_test.py", "d/apart_test.py", "d/lib_test.py"]
 
 
+def test_a_suite_of_another_directory_does_not_stand_for_the_unseen_one(
+    tmp_path, monkeypatch
+):
+    reads_all = 'P = os.path.join(HERE, "..", "d")\n'
+    files = {**CHAIN, "d/lib_test.py": "", "e/e_test.py": reads_all}
+    _, words, _ = select(tmp_path, monkeypatch, files, ["a/x.txt"])
+    assert words == ["a", "b/lib_test.py", "d/lib_test.py", "e/e_test.py"]
+
+
 THROUGH = {
     "z/used.txt": "u",
     "z/z_test.py": "",
@@ -253,6 +262,33 @@ def test_the_closure_does_not_pass_through_a_suite_read_as_part_of_a_directory(
 def test_the_closure_passes_through_a_suite_another_file_names(tmp_path, monkeypatch):
     names = 'run(os.path.join(HERE, "..", "a", "a_test.py"))\n'
     files = {**THROUGH, "b/b_test.py": names}
+    _, words, _ = select(tmp_path, monkeypatch, files, ["z/used.txt"])
+    assert words == ["a/a_test.py", "b/b_test.py", "z"]
+
+
+def test_the_closure_passes_through_a_file_that_is_no_suite(tmp_path, monkeypatch):
+    """A tool read as part of a directory may be run from it."""
+    files = {
+        "z/used.txt": "u",
+        "z/z_test.py": "",
+        "a/tool.py": 'P = os.path.join(HERE, "..", "z", "used.txt")\n',
+        "a/a_test.py": "import tool\n",
+        "b/b_test.py": 'P = os.path.join(HERE, "..", "a")\n',
+    }
+    _, words, _ = select(tmp_path, monkeypatch, files, ["z/used.txt"])
+    assert words == ["a/a_test.py", "b/b_test.py", "z"]
+
+
+@pytest.mark.parametrize("order", [("whole", "name"), ("name", "whole")])
+def test_naming_a_suite_wins_over_reading_its_directory_in_either_order(
+    tmp_path, monkeypatch, order
+):
+    line = {
+        "whole": 'D = os.path.join(HERE, "..", "a")\n',
+        "name": 'run(os.path.join(HERE, "..", "a", "a_test.py"))\n',
+    }
+    gap = "x = 1\n" * 3
+    files = {**THROUGH, "b/b_test.py": gap.join(line[o] for o in order)}
     _, words, _ = select(tmp_path, monkeypatch, files, ["z/used.txt"])
     assert words == ["a/a_test.py", "b/b_test.py", "z"]
 
@@ -304,10 +340,49 @@ def test_an_import_not_beside_its_importer_reaches_the_module_of_that_name(
     assert targets(edges, "c/three.py") == ["c/both.py"], "the one beside it wins"
 
 
-def test_a_shell_suite_reaches_what_its_inline_python_imports(tmp_path, monkeypatch):
-    files = {"a/lib.py": "", "a/a.test.sh": 'python3 -c "\nimport lib\n"\n'}
+@pytest.mark.parametrize(
+    "line",
+    [
+        "from common import (\n    other,\n    tool,\n)\n",
+        "import common.tool\n",
+        "from common.tool import f\n",
+    ],
+)
+def test_every_spelling_of_a_package_import_is_an_edge(tmp_path, monkeypatch, line):
+    files = {"common/tool.py": "", "b/one.py": line}
+    edges, _ = scan_tree(tmp_path, monkeypatch, files)
+    assert targets(edges, "b/one.py") == ["common/tool.py"]
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        'python3 -c "\nimport lib\n"\n',
+        "python3 -c 'import lib; lib.f()'\n",
+        "python3 <<'E'\nimport json as j, lib\nE\n",
+        "python3 <<'E'\nfrom lib import f\nE\n",
+        "python3 -c 'from a import lib'\n",
+    ],
+)
+def test_a_shell_suite_reaches_what_its_inline_python_imports(
+    tmp_path, monkeypatch, code
+):
+    files = {"a/lib.py": "", "a/a.test.sh": code}
     edges, _ = scan_tree(tmp_path, monkeypatch, files)
     assert targets(edges, "a/a.test.sh") == ["a/lib.py"]
+
+
+def test_an_indexed_parents_path_is_an_edge_and_a_parents_argument_is_not(
+    tmp_path, monkeypatch
+):
+    files = {
+        "a/x.py": "",
+        "b/up.py": 'G = Path(__name__).parents[2] / "a" / "x.py"\n',
+        "b/made.py": 'made(tmp / "a" / "x.py", parents=True)\n',
+    }
+    edges, _ = scan_tree(tmp_path, monkeypatch, files)
+    assert targets(edges, "b/up.py") == ["a/x.py"]
+    assert targets(edges, "b/made.py") == []
 
 
 def test_a_quoted_root_variable_reaches_the_path_after_it(tmp_path, monkeypatch):

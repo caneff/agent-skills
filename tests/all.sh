@@ -20,20 +20,19 @@
 # signature set and its reason are below).
 # `--list` prints the labels the rules select, without running anything.
 # `--changed <base>` narrows the run to the suites under every top-level
-# directory the diff `<base>...HEAD` touches plus everything under `tests/`
-# (the repo-wide checks), plus the single suites elsewhere
-# that reach a changed file by the file-to-file edges
-# `tests/suite-edges.py` finds (a suite that loads or reads a file runs when
-# that file changes); see `scope_changed` for when it widens to the full suite.
-# A Markdown-only diff in directories with no suites runs only the suites marked
-# `# all.sh: prose-check`, the repo-wide ones and the suites that reach the
-# changed Markdown: it does not keep everything under
-# `tests/` (#1955). `--list --files <listfile>` prints what a
-# change to those paths would run, for replaying history. A suite with a
-# line `# all.sh: repo-wide (<why>)` in its first twenty lines reads the whole tree and is always kept. A
-# narrowed run's last line says so:
-# `N of M suites passed (narrowed: ...)`. Suites run concurrently, `TESTS_JOBS`
-# at a time (default `nproc`, capped in a linked worktree, #1808), and are
+# directory the diff `<base>...HEAD` touches plus everything under `tests/` (the
+# repo-wide checks), plus the single suites elsewhere that reach a changed file
+# by the file-to-file edges `tests/suite-edges.py` finds (a suite that loads or
+# reads a file runs when that file changes); see `scope_changed` for when it
+# widens to the full suite. A Markdown-only diff in directories with no suites
+# runs only the suites marked `# all.sh: prose-check`, the repo-wide ones and
+# the suites that reach the changed Markdown: it does not keep everything under
+# `tests/` (#1955). `--list --files <listfile>` prints what a change to those
+# paths would run, for replaying history. A suite with a line `# all.sh:
+# repo-wide (<why>)` in its first twenty lines reads the whole tree and is
+# always kept. A narrowed run's last line says so: `N of M suites passed
+# (narrowed: ...)`. Suites run concurrently, `TESTS_JOBS` at a time (default
+# `nproc`, capped in a linked worktree, #1808), and are
 # reported in discovery order. A suite with a comment line
 # `# all.sh: serial (<why>)` in its first twenty lines cannot share the box (a
 # fixed port, a shared global path): it runs alone after the concurrent ones.
@@ -101,14 +100,13 @@ suites() { # prints "<label>\t<command>" per discovered suite
 # function only fails closed around it: a diff git cannot produce is exit 2, and
 # an edge finder that fails, prints no verdict line or an unknown verdict word
 # has given no answer, so the full suite runs and the reason says so (#1495,
-# #1955). An empty list is a verdict (an empty diff keeps only the
-# repo-wide checks), never the absence of one. Prints `*` for the full suite,
+# #1955). An empty list is a verdict (an empty diff keeps only the repo-wide
+# checks), never the absence of one. Prints `*` for the full suite,
 # `*prose <list>` for the prose checks (a `*` prefix no directory name can
 # have), else the kept directories and suite labels as a space-separated word
-# list on stdout;
-# the reason goes to stderr.
+# list on stdout; the reason goes to stderr.
 scope_changed() {
-  local list err answer labels verdict dirs
+  local list err answer labels verdict keep
   list=$(mktemp) && err=$(mktemp) || { echo "tests/all.sh: mktemp failed" >&2; exit 2; }
   if [ -n "$changed_files" ]; then
     tr '\n' '\0' <"$changed_files" >"$list" || { echo "tests/all.sh: cannot read $changed_files" >&2; rm -f "$list" "$err"; exit 2; }
@@ -124,25 +122,25 @@ scope_changed() {
   cat "$err" >&2
   rm -f "$list" "$err"
   case "$answer" in
-    *$'\n'*) verdict=none dirs="" ;;  # more than one line: not a verdict line
-    *$'\t'*) verdict=${answer%%$'\t'*}; dirs=${answer#*$'\t'} ;;
-    *) verdict=none dirs="" ;;  # no tab: not a verdict line
+    *$'\n'*) verdict=none keep="" ;;  # more than one line: not a verdict line
+    *$'\t'*) verdict=${answer%%$'\t'*}; keep=${answer#*$'\t'} ;;
+    *) verdict=none keep="" ;;  # no tab: not a verdict line
   esac
   case "$verdict" in
     full) echo '*' ;;
-    dirs) echo "changed suites: $(shown "$dirs") + tests" >&2; echo "$dirs" ;;
-    prose) echo "changed suites: Markdown only, in directories with no suites: the prose checks${dirs:+ + $(shown "$dirs")}" >&2; echo "*prose $dirs" ;;
+    dirs) echo "changed suites: $(shown "$keep") + tests" >&2; echo "$keep" ;;
+    prose) echo "changed suites: Markdown only, in directories with no suites: the prose checks${keep:+ + $(shown "$keep")}" >&2; echo "*prose $keep" ;;
     *) echo "full suite: the edge finder gave no verdict (got: $(head -c 200 <<<"$answer" | tr '\n' ' '))" >&2; echo '*' ;;
   esac
 }
 
-shown() { # <dirs and labels word list>: the directories, then how many single suites
+shown() { # <dirs and labels>: the directories, then how many single suites
   awk '{ for (i = 1; i <= NF; i++) if ($i ~ "/") n++; else d = d (d ? " " : "") $i
          if (n) d = d (d ? " + " : "") n " suite" (n > 1 ? "s" : "") " elsewhere"
          print d ? d : "none" }' <<<"$1"
 }
 
-filter_dirs() { # <dirs and labels word list> <repo-wide labels>: keeps suites under those dirs, of those labels, under tests/, at the root, or marked repo-wide
+filter_kept() { # <dirs and labels> <repo-wide labels>: keeps suites under those dirs, of those labels, under tests/, at the root, or marked repo-wide
   awk -F'\t' -v dirs=" $1 tests " -v wide=" $2 " '{ n = split($1, p, "/"); if (n == 1 || index(dirs, " " p[1] " ") || index(dirs wide, " " $1 " ")) print }'
 }
 
@@ -161,8 +159,8 @@ marked_labels() { # <marker word>: the labels whose first twenty lines carry `# 
 # A Markdown-only diff in directories with no suites runs only the prose
 # checks (#1955): the suites marked `prose-check`, the repo-wide ones, and the
 # suites that reach the changed file.
-filter_prose() { # <dirs and labels word list> <prose labels> <repo-wide labels>
-  awk -F'\t' -v dirs=" $1 " -v wide=" $2 $3 " '{ n = split($1, p, "/"); if ((n > 1 && index(dirs, " " p[1] " ")) || index(dirs wide, " " $1 " ")) print }'
+filter_prose() { # <labels> <prose labels> <repo-wide labels>
+  awk -F'\t' -v kept=" $1 $2 $3 " 'index(kept, " " $1 " ")'
 }
 
 list_only=0 changed_base="" changed_files=""
@@ -180,9 +178,9 @@ done
 
 selected() { # prints the "<label>\t<command>" lines this run covers
   if [ -z "$changed_base" ]; then suites; return; fi
-  local dirs
-  dirs=$(scope_changed) || exit $?
-  case "$dirs" in
+  local keep
+  keep=$(scope_changed) || exit $?
+  case "$keep" in
     '*') suites ;;
     "*prose"|"*prose "*)
       local prose_labels
@@ -190,8 +188,8 @@ selected() { # prints the "<label>\t<command>" lines this run covers
       # No suite marked prose-check is no prose checks, never "nothing to run":
       # the repo-wide suites alone would be a green that checked no Markdown.
       if [ -z "$prose_labels" ]; then echo "full suite: no suite is marked '# all.sh: prose-check'" >&2; suites
-      else suites | filter_prose "${dirs#\*prose}" "$prose_labels" "$(marked_labels repo-wide)"; fi ;;
-    *) suites | filter_dirs "$dirs" "$(marked_labels repo-wide)" ;;
+      else suites | filter_prose "${keep#\*prose}" "$prose_labels" "$(marked_labels repo-wide)"; fi ;;
+    *) suites | filter_kept "$keep" "$(marked_labels repo-wide)" ;;
   esac
 }
 
