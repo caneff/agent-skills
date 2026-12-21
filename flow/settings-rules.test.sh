@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Run: bash flow/settings-rules.test.sh
+# all.sh: repo-wide (reads every SKILL.md for its radon pin)
 set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 settings="${SETTINGS_RULES_SETTINGS:-$here/claude/settings.json}"

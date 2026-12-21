@@ -110,6 +110,12 @@ edge b/lib.py 'sys.path.insert(0, os.path.join(HERE, "..", "a"))'; edge d/lib.py
 check "edges chain: a/ -> b/ -> d/" "$(has d/d.test.sh; echo $?)"
 check "...and the widening is reported" "$(grep -q 'cross-directory edges widen a to:' <<<"$(cd "$shadow/repo" && bash tests/all.sh --changed "$base" 2>&1)"; echo $?)"
 
+fresh; printf '#!/usr/bin/env bash\nexit 0\n' >"$shadow/repo/b/apart.test.sh"
+edge b/b.test.sh 'cat "$here/../a/x.txt" >/dev/null || exit 1'; change a/x.txt; list
+check "an edge keeps the suite that reaches the file and not another suite beside it" "$(has b/b.test.sh && ! has b/apart.test.sh; echo $?)"
+out=$(cd "$shadow/repo" && here=b bash tests/all.sh --changed "$base" 2>&1)
+check "...and the last line counts it, not its directory" "$(grep -qxF '3 of 4 suites passed (narrowed: a + 1 suite elsewhere + tests)' <<<"$out"; echo $?)"
+
 fresh; mkdir -p "$shadow/repo/b"; printf 'sys.path.insert(0, os.path.join(HERE,\n                                os.pardir, "a"))\n' >"$shadow/repo/b/split.py"
 git -C "$shadow/repo" add -A; git -C "$shadow/repo" commit -qm split; base=$(git -C "$shadow/repo" rev-parse HEAD); change a/x.txt; list
 check "a sys.path call split over two lines (os.pardir) is still an edge" "$(has b/b.test.sh; echo $?)"

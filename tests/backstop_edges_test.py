@@ -13,22 +13,15 @@ import pytest
 ROOT = str(Path(__file__).resolve().parent.parent)
 
 
-def suite_dirs():
+def suites():
     out = subprocess.run(
-        [
-            "git",
-            "ls-files",
-            "*.test.sh",
-            "*_test.py",
-            "*Cargo.toml",
-            "*/.claude-plugin/plugin.json",
-        ],
+        ["bash", "tests/all.sh", "--list"],
         cwd=ROOT,
         capture_output=True,
         text=True,
         check=True,
-    ).stdout.split()
-    return " ".join(sorted({p.split("/")[0] for p in out if "/" in p}))
+    ).stdout
+    return " ".join(out.split())
 
 
 @pytest.mark.parametrize(
@@ -45,8 +38,8 @@ def test_a_change_to_a_file_the_backstop_imports_selects_the_backstop(touched):
             "python3",
             str(Path(ROOT, "tests", "suite-edges.py")),
             "--select",
-            "--suite-dirs",
-            suite_dirs(),
+            "--suites",
+            suites(),
         ],
         cwd=ROOT,
         input=touched,
@@ -55,9 +48,9 @@ def test_a_change_to_a_file_the_backstop_imports_selects_the_backstop(touched):
         timeout=120,
     )
     assert out.returncode == 0, out.stderr
-    verdict, _, dirs = out.stdout.rstrip("\n").partition("\t")
+    verdict, _, words = out.stdout.rstrip("\n").partition("\t")
     assert verdict == "dirs", out.stdout
-    assert "backstop" in dirs.split(), out.stdout
+    assert "backstop/" in words, out.stdout
 
 
 @pytest.mark.parametrize(
