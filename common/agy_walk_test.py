@@ -179,6 +179,75 @@ def test_walk_refuses_a_windows_home_secret(home, tmp_path, monkeypatch):
         walk_verify(home, [read(path)])
 
 
+# --- a walk reads back its own saved step output (#3157); the transcript here is of `c1` ---
+
+
+def saved(home, cid="c1", step="4"):
+    """The file under `home` where `agy` saves a long tool result of conversation `cid`."""
+    brain = home / ".gemini" / "antigravity-cli" / "brain"
+    path = brain / cid / ".system_generated" / "steps" / step / "output.txt"
+    path.parent.mkdir(parents=True)
+    path.write_text("a.py\n")
+    return path
+
+
+def test_walk_may_read_back_its_own_saved_output(home):
+    path = saved(home)
+    calls = [read(str(path)), command(f"rg -n def {path} | head -5")]
+    assert walk_verify(home, calls) is None
+
+
+def test_walk_may_read_back_its_own_saved_output_in_a_windows_home(
+    home, tmp_path, monkeypatch
+):
+    monkeypatch.setattr(agy_walk, "WINDOWS_USERS", tmp_path / "Users")
+    path = saved(tmp_path / "Users" / "chris")
+    assert walk_verify(home, [read(str(path))]) is None
+
+
+def refusal(home, calls):
+    with pytest.raises(agy_session.Refused, match="a secret store") as e:
+        walk_verify(home, calls)
+    return e.value
+
+
+def test_walk_refuses_another_conversations_saved_output(home):
+    refusal(home, [read(str(saved(home, cid="c2")))])
+
+
+@pytest.mark.parametrize(
+    "target",
+    [
+        ".gemini/oauth_creds.json",
+        ".ssh/id_rsa",
+        "notes.txt",
+        ".gemini/antigravity-cli/brain/c2/.system_generated/steps/4/output.txt",
+    ],
+)
+def test_walk_refuses_a_symlink_where_its_saved_output_goes(home, target):
+    path = saved(home)
+    path.unlink()
+    path.symlink_to(home / target)
+    refusal(home, [read(str(path))])
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "~/.gemini",
+        "~/.gemini/oauth_creds.json",
+        "~/.gemini/antigravity-cli/brain/c1",
+        "~/.gemini/antigravity-cli/brain/c1/.system_generated/logs/transcript_full.jsonl",
+        "~/.gemini/antigravity-cli/brain/c1/.system_generated/steps/4",
+        "~/.gemini/antigravity-cli/brain/c1/.system_generated/steps/4/other.txt",
+        "~/.gemini/antigravity-cli/brain/c1/.system_generated/steps/x/output.txt",
+    ],
+)
+def test_walk_refuses_the_rest_of_the_gemini_directory(home, path):
+    saved(home)
+    refusal(home, [read(path)])
+
+
 @pytest.mark.parametrize(
     "where", ["", ".claude", ".."], ids=["home", "claude", "above"]
 )
