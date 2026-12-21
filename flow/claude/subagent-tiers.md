@@ -93,4 +93,4 @@ The move is ready once every task is judged and the row is in § Trials.
 
 | Date | Call site | Tiers compared | Wins / losses / ties of the new tier | Moved |
 |---|---|---|---|---|
-| 2026-12-21 | `diff-reviewer` on `agy` (`review_launch.py --review-model`) | `pro` (Hydrogen XHigh) to `inherit` under a Neon XHigh parent | 5 / 0 / 0 (`docs/research/2026-12-21-agy-reviewer-trial.md`) | Not yet: a `flash` worker cannot reach Neon through `inherit`; Chris rules |
+| 2026-12-21 | `diff-reviewer` on `agy` (`review_launch.py --review-model`) | `pro` (Hydrogen XHigh) to `inherit` under a Neon XHigh parent | 5 / 0 / 0 (`docs/research/2026-12-21-agy-reviewer-trial.md`) | Ruled yes by Chris 2026-12-21; built by #3186 |
