@@ -394,7 +394,7 @@ def dispatch(ctx, bundle):
         )
     hand = host_prompt(ctx, bundle, model.group(1), text)
     try:  # a restarted host is handed it again
-        prompt_file(ctx, bundle[0]).write_text(hand)
+        prompt_file(ctx, min(bundle)).write_text(hand)
     except OSError as exc:
         drain_shell.say(
             f"not kept: #{bundle[0]}'s host prompt ({one_line(exc, 150)}): a restarted host "

@@ -58,3 +58,24 @@ def test_dispatch_refuses_a_run_file_of_another_repo(two_repos, monkeypatch):
     monkeypatch.setattr(drain_dispatch, "ensure_host", lambda c: "host")
     with pytest.raises(drain_errors.DrainStop, match="belongs to repo"):
         drain_dispatch.dispatch(ctx, [7])
+
+
+def test_two_repos_draining_one_ticket_each_keep_their_own_clump(two_repos):
+    ctx, cache, other = two_repos
+    theirs = (
+        ctx._replace(root=other, repo="x/other") if hasattr(ctx, "_replace") else None
+    )
+    if theirs is None:
+        import copy
+
+        theirs = copy.copy(ctx)
+        theirs.root, theirs.repo = other, "x/other"
+    for c, agent in ((ctx, "a1"), (theirs, "a2")):
+        name = drain_dispatch.run_id(c, 7)
+        runfile.start(name, root=str(cache), repo=c.root)
+        runfile.clump(
+            name, [7], f"/ws/.claude/worktrees/agent-{agent}", agent, root=str(cache)
+        )
+    assert drain_dispatch.run_id(ctx, 7) != drain_dispatch.run_id(theirs, 7)
+    assert drain_claims.subagent_clump(ctx, "implement-7")[1]["agent"] == "a1"
+    assert drain_claims.subagent_clump(theirs, "implement-7")[1]["agent"] == "a2"
