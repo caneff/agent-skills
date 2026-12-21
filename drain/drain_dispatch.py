@@ -322,25 +322,16 @@ READ_FAILED_EXIT = 75
 AT_CAP_EXIT = 69
 
 
-def dispatch(ctx, bundle):
-    """Start a plain bundle's worker through `implement-dispatch`, the one dispatch path:
-    claim, then the worker's prompt, which the repo's host session starts as its subagent
-    (a spec's slice is one too: `implement-dispatch` reads its base off its parent). A refusal claims and creates nothing, so it
-    is the environment's (herdr down, onboarding) and stops the drain rather than looping over
-    one ticket. A failure after the claim leaves the claim in place: that is this bundle's
-    failed build, not the environment's. A refusal whose cause is a failed GitHub read (exit
-    `READ_FAILED_EXIT`) is `ReadFailed`: the ticket was never judged, so it is passed over, not
-    a stop. A refusal at a cap (exit `AT_CAP_EXIT`) is neither: drain says `waiting:`, waits in
-    `implement-dispatch --await-slot` and dispatches again; a wait that fails stops the drain.
-    Several numbers are one clump only when the caller says so (#1701)."""
-    which = (["--clump"] if len(bundle) > 1 else []) + [str(n) for n in bundle]
-    host = ensure_host(ctx)  # before the claim: a host that cannot start claims nothing
+def ensure_run(ctx, anchor):
+    """The id of the run file the bundle's worker is recorded in, started when there is none
+    (a retried bundle reuses its run). One that cannot be read or is another repo's stops the
+    drain."""
     root = runfile.env_root()
     try:
-        run = run_id(ctx, min(bundle))
+        run = run_id(ctx, anchor)
     except runfile.RunFileError as exc:
         raise drain_errors.DrainStop(f"run file: {one_line(exc, 200)}") from None
-    if not Path(runfile.path(run, root)).exists():  # a retried bundle reuses its run
+    if not Path(runfile.path(run, root)).exists():
         try:
             runfile.start(run, repo=ctx.root, root=root)
         except runfile.RunFileError as exc:
@@ -354,6 +345,23 @@ def dispatch(ctx, bundle):
             raise drain_errors.DrainStop(
                 f"run file {run} belongs to repo {owner}, not {os.path.realpath(ctx.root)}"
             )
+    return run
+
+
+def dispatch(ctx, bundle):
+    """Start a plain bundle's worker through `implement-dispatch`, the one dispatch path:
+    claim, then the worker's prompt, which the repo's host session starts as its subagent
+    (a spec's slice is one too: `implement-dispatch` reads its base off its parent). A refusal claims and creates nothing, so it
+    is the environment's (herdr down, onboarding) and stops the drain rather than looping over
+    one ticket. A failure after the claim leaves the claim in place: that is this bundle's
+    failed build, not the environment's. A refusal whose cause is a failed GitHub read (exit
+    `READ_FAILED_EXIT`) is `ReadFailed`: the ticket was never judged, so it is passed over, not
+    a stop. A refusal at a cap (exit `AT_CAP_EXIT`) is neither: drain says `waiting:`, waits in
+    `implement-dispatch --await-slot` and dispatches again; a wait that fails stops the drain.
+    Several numbers are one clump only when the caller says so (#1701)."""
+    which = (["--clump"] if len(bundle) > 1 else []) + [str(n) for n in bundle]
+    host = ensure_host(ctx)  # before the claim: a host that cannot start claims nothing
+    run = ensure_run(ctx, min(bundle))
     is_agy = drain_config.backend_of(ctx) == drain_config.AGY
     backend_flag = ["--backend", drain_config.AGY] if is_agy else []
     dispatch_env = (
@@ -398,11 +406,16 @@ def dispatch(ctx, bundle):
             f"implement-dispatch --subagent printed no worker prompt: {one_line(out.stdout, 200)}"
         )
     hand = host_prompt(ctx, bundle, model.group(1), text)
+    hand_over(ctx, host, min(bundle), hand)
+
+
+def hand_over(ctx, host, anchor, hand):
+    """Keep the bundle's host prompt `hand` and submit it to `host`."""
     try:  # a restarted host is handed it again
-        prompt_file(ctx, min(bundle)).write_text(hand)
+        prompt_file(ctx, anchor).write_text(hand)
     except OSError as exc:
         drain_shell.say(
-            f"not kept: #{bundle[0]}'s host prompt ({one_line(exc, 150)}): a restarted host "
+            f"not kept: #{anchor}'s host prompt ({one_line(exc, 150)}): a restarted host "
             "cannot start its worker again"
         )
     try:
@@ -413,6 +426,42 @@ def dispatch(ctx, bundle):
         raise drain_errors.DrainError(
             f"the host session {host} took no prompt: {exc}"
         ) from None
+
+
+# What the finish worker is briefed by, as a worker in any repo reads it.
+FINISH_BRIEF = "~/.agents/skills/implement-spec/references/finish.md"
+# The implementation tier, as a ticket's worker is (`flow/claude/subagent-tiers.md`).
+FINISH_MODEL = "sonnet"
+
+
+def finish_prompt(ctx, spec):
+    """The finish worker's brief: its spec, its branch and the file that says the rest."""
+    return (
+        f"Read {FINISH_BRIEF} and finish spec #{spec} of {ctx.repo} by it: every slice has "
+        f"landed on spec-{spec}. --run {run_id(ctx, spec)} --clump {spec} -- Scratch: sibling "
+        f"workers share your session's scratchpad, so keep every scratch file under "
+        f"`<scratchpad>/{spec}/`. -- First step, before anything else: git fetch origin, then "
+        f"git switch spec-{spec}"
+    )
+
+
+def dispatch_finish(ctx, spec):
+    """Start the finish worker of `spec`, whose slices have all landed on `spec-<n>`, as a
+    subagent of the host session. `implement-dispatch` prepares tickets only, so drain waits
+    for a slot itself and writes the brief; the spec is drain's claim already. The `drain
+    bundle:` note goes up just before the prompt: it is what tells the next drain that the
+    finish was started, so one is never started twice."""
+    while await_slot(ctx):
+        drain_shell.say(f"waiting: #{spec}'s finish, no room for a worker")
+    host = ensure_host(ctx)
+    ensure_run(ctx, spec)
+    hand = host_prompt(ctx, [spec], FINISH_MODEL, finish_prompt(ctx, spec))
+    drain_shell.asked(
+        ctx.tracker.comment,
+        spec,
+        drain_config.status(f"{drain_config.BUNDLE_NOTE} {spec}"),
+    )
+    hand_over(ctx, host, spec, hand)
 
 
 def await_slot(ctx):

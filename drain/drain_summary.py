@@ -39,11 +39,6 @@ def summary(result):
             f"  {drain_shell.refs(d['tickets'])}  {d['via']}  {d['line']}"
             for d in result.deferred
         ]
-    if result.waiting:
-        lines += ["spec runs waiting on blockers:"] + [
-            f"  {drain_shell.refs(w['tickets'])}  waiting on {drain_shell.refs(w['blockers'])}"
-            for w in result.waiting
-        ]
     if result.specs:
         lines += ["specs:"] + [f"  #{n}  {why}" for n, why in result.specs.items()]
     if result.stop:
@@ -53,7 +48,6 @@ def summary(result):
         or result.closed
         or result.handed
         or result.deferred
-        or result.waiting
         or result.specs
         or result.stop
     ):

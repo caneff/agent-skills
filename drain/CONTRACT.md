@@ -48,8 +48,7 @@ resumed or nudged: it is handed over once the grace has passed. `drain` does no 
 grouping.
 
 A **spec parent** is worked slice by slice, each slice an ordinary bundle merged into the
-spec's integration branch, and resumed after a drain that stopped mid-spec:
-[`SPEC.md`](SPEC.md). On `--backend agy`,
+spec's integration branch, then finished by one last worker: § A spec parent. On `--backend agy`,
 [`AGY.md`](AGY.md) defines the `agy` host session, headless judges, `live_shell`, spec-parent
 pass-over, and mixed-backend resume behavior. `--max` stops the loop after
 that many tickets (a bundle counts all of its tickets); `--once` stops after one bundle.
@@ -244,6 +243,81 @@ claim. Only
 repos whose origin owner is the `gh` login or on the owned-owners list
 (`common/owners.py`, #2005).
 
+## A spec parent
+
+**What anchors.** The frontier's `spec` bucket holds the parents `implement-dispatch --spec <n>
+--branch-only` accepts (`ready-for-agent`, not claimed, not blocked), so only they anchor: a
+spec without the ready label, or one a session already runs, leaves its slices unbuilt, as a
+slice is never picked as a lone ticket. A spec with no unblocked slice on the frontier is
+a `passed over:` line naming its blocked slices and their blockers (#1974), unless every slice
+has landed and only its finish is left. So is a spec with any open slice labelled `ready-for-human` or `needs-info`, blocked or not and
+with or without `ready-for-agent` (`--anchor` on it included): `passed over: #<spec> slice #<n>
+is <label>` (#2006, #2333). A spec with a blocked slice that waits on a slice of another spec,
+merged into that spec's `spec-<m>` branch and not yet on main, anchors only after spec #<m>:
+#<m> is anchored first when it is startable, else the spec is a `passed over:` line naming #<m>
+and its branch (#2166). `--anchor` on a spec that waits on an upstream spec is refused, and a
+wanted anchor whose dispatch exits 75 or is lost stops the drain rather than building another
+ticket (#2301). When nothing else is startable, a `waiting:` line names each spec whose slices
+are ready but which `drain` cannot start.
+
+**The slices** (`drain_spec.py`, ADR 0010). Drain leaves its `drain anchor:` note, has
+`implement-dispatch --spec <n> --branch-only` make or reuse the integration branch `spec-<n>`,
+and claims the spec under the claim lock. No session is started for the spec
+itself. Each slice is an ordinary bundle of one ticket with no chooser, worked one at a
+time, lowest ready number first, and counted toward `--once` and `--max` like any ticket. Its
+worker's base is `spec-<n>`, which `implement-dispatch` reads off its parent.
+
+**What differs for a slice's PR.**
+
+- Its base must be `spec-<n>`. One opened into any other branch is a failed build, never merged.
+- Its body is the record, since GitHub lists no closing reference on a PR into another branch:
+  it needs a bare `Closes #<slice>` line and one valid `Door:` value. A PR without them is a
+  failed build. The door holds nothing here: the integration PR carries it (#2503).
+- The seam is checked as any PR's is, with `spec-<n>` for main: the worker's green run at the
+  head stands, else the per-change command runs once on the PR merged into `spec-<n>` (#3134).
+  Under a declared `Slice` scope the PR owes no extra run (#2601). In a repo that declares its
+  CI runs the seam, a head with at least one check merges on its checks, with no run here
+  (#2277).
+- Nothing deploys: the merge is not on main.
+
+**A slice has landed** when a PR merged into `spec-<n>` closes it, or its ticket is closed. A
+landed slice's ticket stays open and `in-progress` until the integration PR closes it.
+
+**What stops a spec.** After each slice, drain reads the spec again. While an unlanded slice is
+`ready-for-human` or `needs-info`, claimed by another session, or worked by this drain and not
+landed (its PR deferred), no other slice is started. A slice that is `ready-for-agent` and
+unblocked starts; any other does not. A slice that fails, or whose worker ends on a question, is
+handed to Chris as any ticket is, and so holds its spec; the spec stays drain's. A spec with
+nothing to start is a `spec: #<n> <why>` line, and is looked at again after each later bundle.
+The summary's `specs:` list gives where each spec stands.
+
+**The finish.** When every slice has landed, drain starts one last worker, whose brief is
+`implement-spec/references/finish.md`: closing check, spec-level review, fix round and the
+integration PR, from `spec-<n>` into the default branch. It is an ordinary bundle of the spec
+alone, worked on the branch `spec-<n>`, with three differences.
+
+- `implement-dispatch` prepares tickets only, so drain waits for a slot itself
+  (`--await-slot`), writes the brief, and hands it to the host session on `sonnet`. The spec is
+  its claim already. The `drain bundle: <spec>` note goes up just before the prompt.
+- Its PR must close the spec and every open slice of it, and nothing else, past `--bundle-max`.
+  Everything after that is a ticket PR's: seam, visual check, `Door:`, deploy, cleanup.
+- It counts as one ticket toward `--max`, since each slice counted when it landed.
+
+A finish that fails, or whose worker ends on a question, hands the spec alone to Chris: its landed
+slices stay `in-progress`. Readied again, the spec anchors once more and its finish starts afresh
+from `origin/spec-<n>`.
+
+**A drain that stops mid-spec** leaves the spec `in-progress` with its anchor note. The next
+drain takes it up first (`--anchor <n>` on it says `resuming:`): a slice left in flight is
+resumed, else the next unlanded one starts. A slice in progress is never resumed on its own. A
+finish is resumed when a `drain bundle:` note follows the spec's anchor note, and waited on or
+prompted, never started twice; so its one branch has one integration PR.
+
+**A one-slice spec** has no integration branch. Its slice is built as a plain ticket into the
+default branch, with its own review wave, and drain first posts the closing check
+(`closing_ticket.py --one-slice`) as a comment on it. Its PR must close the spec too. A repo that
+declares no seam hands the slice to Chris.
+
 ## Progress lines
 
 Drain writes where it is and what it waits for, so a reader (the drain board, `/drain status`,
@@ -255,8 +329,8 @@ step: <step> <branch>[  until <UTC> (<limit>)]
 worker: <state> <branch>[  until <UTC> (<limit>)]
 ```
 
-`<branch>` is the bundle's worker branch (`implement-<n>`). A third form, `spec: #<n> <why>`,
-says why a spec has no slice to start, or that it is ready for its finish ([`SPEC.md`](SPEC.md)). `<UTC>` is an absolute
+`<branch>` is the bundle's worker branch (`implement-<n>`, or `spec-<n>` for a spec's finish). A third form, `spec: #<n> <why>`,
+says why a spec has nothing to start (§ A spec parent). `<UTC>` is an absolute
 time, `YYYY-MM-DDTHH:MM:SSZ`; `until` appears only where a deadline applies, after two spaces.
 
 - `step:` is written on entering a step; a step never reached writes nothing. Steps and

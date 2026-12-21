@@ -76,9 +76,7 @@ into the same files, which is the collision
 `implement-spec/SKILL.md` § The loop step 5 exists to
 prevent. **Two consecutive parks with no landing between them stop the run** —
 a run that has stopped landing has stopped working, and the next thing it
-does is send the closing report
-(`implement-spec/references/finish.md` § The closing report) rather than
-dispatch again.
+does is report to Chris rather than dispatch again.
 
 **Escalation.** The controller's escalation list lives in
 [`GLOSSARY.md`](../../GLOSSARY.md)'s Controller entry. Two of its shapes are

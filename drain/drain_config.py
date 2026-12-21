@@ -70,10 +70,6 @@ MAX_CONSECUTIVE_FAILURES = 2
 # session of its own: drain waits for it and never kills it.
 MEMORY_CAP_BYTES = 32 << 30
 WALL_CLOCK_SECONDS = 3 * 60 * 60
-# A spec run builds every slice and reviews the whole, so its clock is longer.
-SPEC_WALL_CLOCK_SECONDS = float(
-    os.environ.get("DRAIN_SPEC_WALL_CLOCK_SECONDS", 12 * 60 * 60)
-)
 # Never a permission-skipping flag: the bundle chooser runs in the mode the
 # harness already trusts for unattended work. (A worker's own mode is
 # `implement-dispatch`'s.)
@@ -168,5 +164,6 @@ def into_spec(ctx):
     return spec is not None and ctx.default == f"origin/spec-{spec}"
 
 
-# What an anchor is: a ticket built by a worker, or a spec parent built slice by slice.
+# What an anchor is: a ticket built by a worker, or a spec parent. As a bundle's kind, `SPEC`
+# is the spec's finish, on its integration branch: its slices are `TICKET` bundles.
 TICKET, SPEC = "ticket", "spec"

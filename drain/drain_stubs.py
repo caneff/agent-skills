@@ -217,6 +217,10 @@ for t in env.get("TAKE_AFTER_BUILD", "").split():  # another worker claims it wh
 # FIX_AFTER_POLLS (a prompt naming a DIRTY PR has the worker push a commit to ticket 1's PR once
 # that many `agent get` polls have been answered, the PR then reading FIX_STATUS, default CLEAN), FIX_PROMPT_FAILS
 # (the first such prompt is delivered, and herdr still reports a failure).
+# The hand of a spec's finish also acts as its worker: it makes the worktree on `spec-<n>`,
+# merges main in and opens the integration PR, closing the spec and its slices, by the same
+# FAIL_TICKETS (the spec's number), DOOR, SEAM_AT and PR_ON_PROMPT knobs as a ticket's, and
+# LEAVE_OUT (the tickets its PR does not close).
 # Every call is logged.
 STUB_HERDR = r"""#!/usr/bin/env python3
 import json, os, sys
@@ -239,6 +243,28 @@ if args[:2] == ["agent", "prompt"] and args[3].startswith("Unattended drain, no 
         tree = os.path.join(env["HERDR_REPO"], ".claude", "worktrees", "agent-a%d" % lowest)
         subprocess.run([sys.executable, env["RUNFILE"], "clump", run_id, "--tickets", tickets,
                         "--agent", "a%d" % lowest, "--workspace", tree], check=True, stdout=subprocess.DEVNULL)
+    if "references/finish.md" in args[3]:
+        def git(*a, cwd=tree):
+            return subprocess.check_output(["git", *a], cwd=cwd, text=True).strip()
+        repo, branch = env["HERDR_REPO"], "spec-%d" % lowest
+        git("fetch", "-q", "origin", cwd=repo)
+        git("worktree", "add", "-q", "--detach", tree, "origin/main", cwd=repo)
+        git("switch", "-q", branch)
+        if tickets not in env.get("FAIL_TICKETS", "").split():
+            git("merge", "-q", "--no-edit", "origin/main")
+            git("commit", "-q", "--allow-empty", "-m", "fix round")
+            git("push", "-q", "origin", branch)
+            st = json.load(open(env["FAKE_STATE"]))
+            closes = [lowest] + [int(n) for n, i in st["issues"].items() if i.get("parent") == lowest]
+            closes = [n for n in closes if str(n) not in env.get("LEAVE_OUT", "").split()]
+            head = git("rev-parse", "HEAD")
+            body = "\n".join(["Closes #%d" % n for n in closes] + [env.get("DOOR", "Door: two-way: nothing"),
+                              env.get("SEAM_AT", "").replace("{head}", head)])
+            where = "held_prs" if env.get("PR_ON_PROMPT") else "prs"
+            st.setdefault(where, {})[branch] = {
+                "number": 100 + lowest, "url": "https://example.test/pull/%d" % (100 + lowest), "head": head,
+                "closes": closes, "draft": False, "status": "CLEAN", "branch": branch, "base": "main", "body": body}
+            json.dump(st, open(env["FAKE_STATE"], "w"))
 elif args[:2] == ["agent", "prompt"] and env.get("PR_ON_PROMPT"):  # not the hand of the bundle
     st = json.load(open(env["FAKE_STATE"]))
     st["prs"].update(st.pop("held_prs", {}))

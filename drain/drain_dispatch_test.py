@@ -153,7 +153,7 @@ def test_the_nudge_and_the_resume_prompt_say_a_step_the_ticket_asks_for_means_no
     monkeypatch.setattr(drain_shell, "say", lambda *a, **k: None)
     for kind in (drain_config.TICKET, drain_config.SPEC):
         sent.clear()
-        drain_work.resume(None, "agent", 1 if kind == drain_config.SPEC else None)
+        drain_work.resume(None, "agent", kind)
         texts = [drain_work.nudge_text("why.", False, kind), *sent]
         assert len(texts) == 2, kind
         for text in texts:

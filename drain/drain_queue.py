@@ -14,6 +14,7 @@ import drain_claims
 import drain_config
 import drain_errors
 import drain_shell
+import drain_spec
 import frontier
 import tracker_core
 
@@ -33,11 +34,11 @@ def read_queue(ctx):
     """`(queue, waiting, stranded, passed, behind)`. `queue` is
     `[(number, title, kind)]`: the unblocked
     ready tickets and the clear spec parents, oldest first; the anchor is the
-    first. A slice is neither: it is built inside its spec's run. `waiting` is
+    first. A slice is neither: it is built when its spec anchors. `waiting` is
     the numbers of specs that have a ready slice and are not in the queue
     (not ready-for-agent, claimed, blocked), which drain cannot start.
     `stranded` is `[(number, why)]`: slices whose spec is closed or in another
-    repo, which no spec run can build (#1485). `passed` is `[(number, why)]`:
+    repo, which no spec can anchor (#1485). `passed` is `[(number, why)]`:
     the other open ready tickets, which a drain passes over (human-held,
     claimed, blocked, unresolved, or carrying a non-dispatchable label). `behind` is
     `{spec: [upstream spec]}` for each queued spec that waits on another (#2166). The one read
@@ -96,8 +97,9 @@ def read_queue(ctx):
 
 def barren_specs(ctx, issues, buckets, specs):
     """`{spec: why}` for each of `specs` (clear spec parents) with no unblocked slice on the
-    frontier, so a spec run would open with nothing to build and end idle with no PR (#1974).
-    The decision rests on the `slice` bucket alone. The `why` names the spec's blocked slices
+    frontier, so drain would claim it with nothing to build (#1974). A spec whose slices have
+    all landed on its branch is not one: its finish is left, which Chris readied again after it
+    was handed over. The `why` names the spec's blocked slices
     and their blockers when their parents can be read; a read that fails only shortens it, and
     never keeps a barren spec in the queue."""
     ready = {t["spec"] for t in buckets["slice"]}
@@ -136,7 +138,15 @@ def barren_specs(ctx, issues, buckets, specs):
                 + " could not be read, so its blocked slices are not named)"
             )
         else:
-            why[spec] = "spec with no dispatchable slice (it has no ready slice)"
+            try:
+                left, landed = drain_spec.unlanded(ctx, spec)
+            except drain_errors.DrainError as exc:
+                why[spec] = (
+                    f"spec with no dispatchable slice (its slices unread: {exc})"
+                )
+                continue
+            if left or not landed:
+                why[spec] = "spec with no dispatchable slice (it has no ready slice)"
     return why
 
 
@@ -254,12 +264,10 @@ def order_by_upstream_specs(ctx, issues, buckets, queue):
 
 def human_held_specs(ctx, specs):
     """`{spec: why}` for each of `specs` (clear spec parents) with an open slice that waits on
-    Chris. A `ready-for-human` slice's PR needs Chris's merge, and `drain` has no controller
-    session to hand that to, so the spec run would idle past its one resume and be handed to
-    Chris as a failed build (#2006). A `needs-info` slice is not on the run's frontier at all,
-    so the run would end without it and its integration PR would close it unbuilt (#2333).
+    Chris: a `ready-for-human` slice's PR needs Chris's merge (#2006), and a `needs-info` slice
+    cannot be built yet (#2333). Slices are serial, so the spec would stop at either.
     Read from each label's listing, not the frontier: such a slice usually lacks
-    `ready-for-agent`, and a blocked one waits in a frontier bucket the run unblocks mid-run.
+    `ready-for-agent`, and a blocked one waits in a frontier bucket that a landing unblocks mid-drain.
     A read that fails stops the drain, since a spec not known to be clear of such a slice must
     not anchor. A `needs-info` issue whose own parent line is malformed is skipped, as
     `upstream_specs` skips one: with no sub-issue link it is no queued spec's slice, and one
@@ -337,7 +345,7 @@ def held_reason(bucket, entry, native=()):
 
 def passed_over(ctx, issues, buckets):
     """`[(number, why)]` for each open ready ticket that is not in the queue and
-    not a slice (its spec run builds it, or `waiting:` / `stranded:` name it)."""
+    not a slice (its spec anchors it, or `waiting:` / `stranded:` name it)."""
     why = {}
     for name in ("blocked", "upstream", "unresolved"):
         for t in buckets[name]:

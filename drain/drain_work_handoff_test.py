@@ -3,18 +3,13 @@ and the sandbox: `drain/drain_sandbox.py`.
 """
 
 import subprocess
-import types
 from pathlib import Path
 
 import drain_claims
 import drain_config
-import drain_finish
-import drain_queue
 import drain_shell
 import drain_worker
-import frontier
 import pytest
-from drain_testlib import mem_issue
 
 import drain
 
@@ -37,138 +32,6 @@ HANDED = [
     ["1", "drain anchor: implement-1"],
     ["1", "drain could not land this ticket (x)"],
 ]
-
-
-@pytest.mark.parametrize(
-    "buckets, human, expect",
-    [
-        (
-            {"slice": [{"spec": 1}], "blocked": [], "upstream": [], "unresolved": []},
-            [],
-            [],
-        ),
-        (
-            {
-                "slice": [],
-                "blocked": [{"number": 3, "blockers": [4]}],
-                "upstream": [],
-                "unresolved": [],
-            },
-            [3],
-            [],
-        ),
-        (
-            {
-                "slice": [],
-                "blocked": [{"number": 3, "blockers": []}],
-                "upstream": [],
-                "unresolved": [],
-            },
-            [],
-            [],
-        ),
-        (
-            {
-                "slice": [],
-                "blocked": [
-                    {"number": 3, "blockers": [4]},
-                    {"number": 5, "blockers": []},
-                ],
-                "upstream": [],
-                "unresolved": [],
-            },
-            [],
-            [],
-        ),
-        (
-            {"slice": [], "blocked": [], "upstream": [], "unresolved": [{"number": 3}]},
-            [],
-            [],
-        ),
-        (
-            {
-                "slice": [],
-                "blocked": [
-                    {"number": 3, "blockers": [4]},
-                    {"number": 5, "blockers": [6, 4]},
-                ],
-                "upstream": [],
-                "unresolved": [],
-            },
-            [],
-            [4, 6],
-        ),
-        (
-            {
-                "slice": [],
-                "blocked": [],
-                "upstream": [{"number": 3, "blockers": [8]}],
-                "unresolved": [],
-            },
-            [],
-            [8],
-        ),
-    ],
-)
-def test_a_spec_is_waiting_only_when_every_open_slice_names_a_blocker_2317(
-    d, monkeypatch, buckets, human, expect
-):
-
-    issues = [mem_issue(n, ["ready-for-agent"]) for n in (3, 5)]
-    ctx = types.SimpleNamespace(
-        repo="o/r", tracker=types.SimpleNamespace(issues=lambda label: issues)
-    )
-    monkeypatch.setattr(frontier, "frontier", lambda *a, **k: buckets)
-    monkeypatch.setattr(drain_claims, "parent_number", lambda ctx, issue: 1)
-    monkeypatch.setattr(drain_queue, "native_blockers", lambda ctx, issue: ())
-    monkeypatch.setattr(
-        drain_queue, "human_held_specs", lambda ctx, specs: {1: "x"} if human else {}
-    )
-    assert drain_worker.spec_waiting_on(ctx, 1) == expect
-
-
-def test_a_foreign_native_blocker_is_no_ticket_to_wait_on_and_does_not_break_the_sort(
-    d, monkeypatch
-):
-    issues = [mem_issue(n, ["ready-for-agent"]) for n in (3, 5)]
-    ctx = types.SimpleNamespace(
-        repo="o/r", tracker=types.SimpleNamespace(issues=lambda label: issues)
-    )
-    buckets = {
-        "slice": [],
-        "blocked": [
-            {"number": 3, "blockers": [], "why": "native dependencies"},
-            {"number": 5, "blockers": [7], "why": ""},
-        ],
-        "upstream": [],
-        "unresolved": [],
-    }
-    monkeypatch.setattr(frontier, "frontier", lambda *a, **k: buckets)
-    monkeypatch.setattr(drain_claims, "parent_number", lambda ctx, issue: 1)
-    monkeypatch.setattr(
-        drain_queue, "native_blockers", lambda ctx, issue: ["o/other#9", 2]
-    )
-    monkeypatch.setattr(drain_queue, "human_held_specs", lambda ctx, specs: {})
-    assert drain_worker.spec_waiting_on(ctx, 1) == [2, 7]
-
-
-def test_waiting_specs_count_as_bundles_and_no_failure_2317(monkeypatch):
-    monkeypatch.setattr(drain_shell, "say", lambda text: None)
-    ctx = type("Ctx", (), {"log_dir": "/logs"})()
-    prog = drain.Progress(None)
-    prog.failures = 1
-    prog.deferred[9] = {"outcome": drain_finish.DEFERRED}
-    for spec in (1, 5, 9):
-        waiting = {"outcome": drain_finish.WAITING, "tickets": [spec], "blockers": [4]}
-        assert (
-            drain.record_bundle(ctx, prog, spec, drain_config.SPEC, [waiting], None)
-            is None
-        )
-    assert (prog.failures, prog.done, prog.handed) == (0, 3, [])
-    assert len(prog.waiting) == 3
-    assert 9 not in prog.deferred, (
-        "a waiting outcome releases deferred PRs like any other"
-    )
 
 
 def test_a_ticket_handed_over_and_readied_again_gets_a_fresh_build_2317(sb):

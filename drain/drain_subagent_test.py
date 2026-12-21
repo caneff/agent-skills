@@ -169,20 +169,11 @@ def test_an_unreadable_run_file_is_a_failed_look_not_a_quiet_worker(ctx, monkeyp
     monkeypatch.setattr(
         drain_worker,
         "subagent_trees",
-        lambda ctx: ({}, set(), "drain-o__r-1.json: bad"),
+        lambda ctx: ({}, "drain-o__r-1.json: bad"),
     )
     monkeypatch.setattr(drain_worker.drain_dispatch, "agent_status", lambda a: "idle")
     with pytest.raises(drain_errors.DrainError, match=r"drain-o__r-1\.json: bad"):
         drain_worker.host_status(ctx, "repo-host", [1])
-
-
-def test_a_spec_workspace_is_unhosted_only_while_no_slice_works(ctx, monkeypatch):
-    monkeypatch.setattr(drain_worker.drain_dispatch, "agent_status", lambda a: None)
-    monkeypatch.setattr(drain_worker, "open_pr", lambda ctx, b: None)
-    monkeypatch.setattr(drain_worker, "slices_working", lambda ctx, s: True)
-    assert not drain_worker.unhosted_spec(ctx, 1, "repo-host", "spec-1")
-    monkeypatch.setattr(drain_worker, "slices_working", lambda ctx, s: False)
-    assert drain_worker.unhosted_spec(ctx, 1, "repo-host", "spec-1")
 
 
 def test_agy_dispatch_runs_flash_and_prompts_host_agy_and_skips_unlock_agent(sb):

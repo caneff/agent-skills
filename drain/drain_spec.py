@@ -1,5 +1,6 @@
-"""A spec parent, driven slice by slice: its integration branch, its claim, and which of its
-slices is next. Each slice is then an ordinary bundle. The contract: `drain/CONTRACT.md`."""
+"""A spec parent, driven slice by slice and then finished: its integration branch, its claim,
+and which bundle is next. Each slice, and the finish, is then an ordinary bundle. The contract:
+`drain/CONTRACT.md`."""
 
 import collections
 import subprocess
@@ -21,10 +22,11 @@ import frontier_fetch
 import tracker_core
 from scratch_run import one_line
 
-# What `next_slice` answers. `number` is the slice to work, `None` when there is none to work
-# now and `why` says so; `resumed` is whether a drain already started it; `ctx` is the drain's
-# with the base its PR goes to.
-Step = collections.namedtuple("Step", "number resumed ctx why")
+# What `next_bundle` answers. `number` is the ticket to work, a slice (`kind` `TICKET`) or the
+# spec itself for its finish (`SPEC`), `None` when there is none to work now and `why` says so;
+# `resumed` is whether a drain already started it; `ctx` is the drain's with the base its PR
+# goes to.
+Step = collections.namedtuple("Step", "number kind resumed ctx why")
 
 # The surface a one-slice spec's closing check names: the generator must be told of one or told
 # there is none, and drain cannot judge either, so the worker answers it.
@@ -56,7 +58,7 @@ def in_progress(ctx, n):
 
 def is_slice(ctx, issue):
     """Whether `issue`'s parent is a spec, which then says when the slice is worked
-    (`next_slice`)."""
+    (`next_bundle`)."""
     try:
         parent = frontier.fetch_parent(ctx.tracker, issue)
     except tracker_core.TrackerError as exc:
@@ -127,32 +129,46 @@ def begin(ctx, spec, resumed):
     )
 
 
-def next_slice(ctx, spec, resumed, ended):
-    """The `Step` of `spec`: the slice a drain left in flight, else its lowest ready one, else
-    none with the reason. Slices are serial, so an unlanded slice nobody but Chris or another
-    session can move (`ready-for-human`, `needs-info`, claimed elsewhere, deferred: it is in
-    `ended`) starts none past it. A slice has landed when a PR merged into the integration
-    branch closes it: its ticket stays open until the integration PR."""
-    ctx = begin(ctx, spec, resumed)
+def slices_of(ctx, spec):
+    """The sub-issues of `spec`, open and closed, lowest first."""
     slices = drain_shell.asked(ctx.tracker.sub_issues, spec)
     if not slices:  # `--branch-only` counted at least one: an empty list is no answer
         raise drain_errors.DrainError(f"spec #{spec}: its sub-issues came back empty")
-    landed = set()
-    if drain_config.into_spec(ctx):
-        landed = drain_shell.asked(
-            frontier_fetch.fetch_landed, ctx.tracker, drain_config.base_name(ctx)
-        )
-    left = {
+    return sorted(slices, key=lambda i: i["number"])
+
+
+def unlanded(ctx, spec):
+    """`({number: slice}, landed)`: the open slices of `spec` that no PR merged into its
+    integration branch closes, and the numbers those PRs do close."""
+    landed = drain_shell.asked(
+        frontier_fetch.fetch_landed,
+        ctx.tracker,
+        drain_claims.branch_of(spec, drain_config.SPEC),
+    )
+    return {
         i["number"]: i
-        for i in sorted(slices, key=lambda i: i["number"])
+        for i in slices_of(ctx, spec)
         if i["state"] == "open" and i["number"] not in landed
-    }
+    }, landed
+
+
+def next_bundle(ctx, spec, resumed, ended):
+    """The `Step` of `spec`: the slice a drain left in flight, else its lowest ready one, else
+    its finish once every slice has landed, else none with the reason. Slices are serial, so
+    an unlanded slice nobody but Chris or another session can move (`ready-for-human`,
+    `needs-info`, claimed elsewhere, deferred: it is in `ended`) starts none past it. A slice has landed when a PR merged into the integration
+    branch closes it: its ticket stays open until the integration PR."""
+    plain, ctx = ctx, begin(ctx, spec, resumed)
+    left, landed = unlanded(ctx, spec)
 
     def no(why):
-        return Step(None, False, ctx, why)
+        return Step(None, None, False, ctx, why)
 
-    if not left:
-        return no("every slice has landed: ready for its finish")
+    if not left and not landed:  # nothing to put in an integration PR
+        return no("every slice is closed and none landed on its branch: close by hand")
+    if not left:  # the finish's PR goes to the default branch: the drain's own ctx
+        started = bool(drain_claims.bundle_notes(ctx, spec))
+        return Step(spec, drain_config.SPEC, started, plain, "")
     labels = {n: drain_shell.labels_of(i) for n, i in left.items()}
     claimed = [
         n
@@ -165,7 +181,7 @@ def next_slice(ctx, spec, resumed, ended):
             return no(f"slice #{n} was worked by this drain and has not landed")
         if own_anchor(ctx, n) != drain_config.TICKET:
             return no(f"slice #{n} is claimed by another session")
-        return Step(n, True, ctx, "")
+        return Step(n, drain_config.TICKET, True, ctx, "")
     held = [
         f"slice #{n} is {label}"
         for n in left
@@ -198,7 +214,7 @@ def ready_slice(ctx, spec, left, no):
             return no(f"slice #{n}'s workspace is kept")
         if not drain_claims.note_anchor(ctx, n, drain_config.TICKET):
             return no(f"slice #{n} was taken, closed or unreadied before it started")
-        return Step(n, False, ctx, "")
+        return Step(n, drain_config.TICKET, False, ctx, "")
     issues = {i["number"]: i for i in listing}
     why = list(drain_queue.barren_specs(ctx, issues, buckets, {spec}).values())
     why += [f"#{n} is not {drain_config.READY}" for n in left if n not in issues]
@@ -228,22 +244,25 @@ def post_closing_check(ctx, n):
 
 
 def take(ctx, prog, spec, resumed):
-    """The `Step` of `spec`. With no slice to work now, the spec is parked until
+    """The `Step` of `spec`. With nothing to work now, the spec is parked until
     another bundle has ended, since one may free a slice, and its line is said when it
     changed. `prog` is the drain's `Progress`."""
-    step = next_slice(ctx, spec, resumed, prog.ended)
+    step = next_bundle(ctx, spec, resumed, prog.ended)
     if step.number is None:
         prog.parked.add(spec)
         if prog.specs.get(spec) != step.why:
             drain_shell.say(f"spec: #{spec} {step.why}")
-    prog.specs[spec] = step.why or f"slice #{step.number} started, not finished"
+    what = "its finish" if step.kind == drain_config.SPEC else f"slice #{step.number}"
+    prog.specs[spec] = step.why or f"{what} started, not finished"
     return step
 
 
-def after_slice(spec, n, results):
-    """Where `spec` stands once its slice `n` has ended, until `next_slice` reads it again:
-    the summary's line of a drain that stops here."""
+def after_bundle(spec, n, results):
+    """Where `spec` stands once its slice `n`, or its finish (`n` the spec), has ended, until
+    `next_bundle` reads it again: the summary's line of a drain that stops here."""
     how = results[0]["outcome"] if results else "handed to Chris"
+    if n == spec:
+        return f"its finish {how}"
     if any(spec in r["tickets"] for r in results or ()):
         return f"closed with its only slice #{n}"
     return f"slice #{n} {how}; the next drain takes the spec up from there"

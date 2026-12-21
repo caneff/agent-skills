@@ -19,6 +19,7 @@ import drain_dispatch
 import drain_errors
 import drain_seam
 import drain_shell
+import drain_spec
 import frontier_fetch
 import pr_settle
 import pr_tail
@@ -88,11 +89,17 @@ def verify_pr(ctx, branch, anchor, kind):
     if (
         kind == drain_config.SPEC
     ):  # the spec and its slices are one bundle, whatever their number
-        foreign = [
+        slices = {i["number"]: i for i in drain_spec.slices_of(ctx, anchor)}
+        unclosed = [
             n
-            for n in sorted(closed - {anchor})
-            if not drain_claims.is_slice_of(ctx, n, anchor)
+            for n, i in sorted(slices.items())
+            if i["state"] == "open" and n not in closed
         ]
+        if unclosed:
+            raise drain_errors.DrainError(
+                f"{view['url']} does not close {drain_shell.refs(unclosed)} of spec #{anchor}"
+            )
+        foreign = sorted(closed - {anchor} - set(slices))
         if foreign:
             raise drain_errors.DrainError(
                 f"{view['url']} closes "

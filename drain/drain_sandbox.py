@@ -197,7 +197,6 @@ class Sandbox:
             "DRAIN_FRONTIER_RETRY_SECONDS": "0.05",
             "FRONTIER_SETTLE_SECONDS": "0.05",
             "DRAIN_IDLE_GRACE_SECONDS": "0.3",
-            "DRAIN_SPEC_WALL_CLOCK_SECONDS": "20",
             "DRAIN_LOG_DIR": str(Path(self.tmp, "logs")),
             **(env or {}),
         }

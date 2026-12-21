@@ -19,12 +19,7 @@ from drain_testlib import mem_issue
 import drain
 
 
-def test_resumable_and_claimed_slices_each_read_the_claimed_queue_once(
-    d, ctx, monkeypatch
-):
-    """`resumable` and `claimed_slices` share `claimed_issues`, one tracker read per call. They
-    run at different moments of a pass (the pick, then every look at a spec run whose slices are
-    claimed after dispatch), so each must read live: one read shared across them would be stale."""
+def test_resumable_reads_the_claimed_queue_once(d, ctx, monkeypatch):
     import tracker_memory
 
     mem = tracker_memory.MemoryTracker(
@@ -40,10 +35,8 @@ def test_resumable_and_claimed_slices_each_read_the_claimed_queue_once(
         mem, "claimed", lambda real=mem.claimed: reads.append(1) or real()
     )
     ctx.tracker = mem
-    assert drain_claims.claimed_slices(ctx, 1) == [2]
-    assert len(reads) == 1
     drain_claims.resumable(ctx, set())
-    assert len(reads) == 2
+    assert len(reads) == 1
     assert [i["number"] for i in drain_claims.claimed_issues(ctx)] == [1, 2]
 
 
@@ -235,7 +228,7 @@ def test_a_handed_ticket_ends_ready_for_human_and_not_ready_for_agent(
             ),
         ]
     )
-    monkeypatch.setattr(drain_claims, "bundle_of", lambda ctx, anchor, kind: [5, 6])
+    monkeypatch.setattr(drain_claims, "bundle_of", lambda ctx, anchor: [5, 6])
     assert drain_work.hand_to_chris(ctx, 5, "boom.", drain_config.TICKET) == [5, 6]
     for n in (5, 6):
         assert tracker_core.labels(ctx.tracker.issue(n)) == {"ready-for-human"}

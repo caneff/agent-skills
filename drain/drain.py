@@ -63,8 +63,6 @@ class Progress:
         # anchor -> its `DEFERRED` result while its PR waits; its anchor stays in `ended` until
         # another bundle has been worked, so it is tried once per such bundle (#2035)
         self.deferred = {}
-        # the `WAITING` results: spec runs idle on blocked slices, kept resumable (#2317)
-        self.waiting = []
         # anchor -> why `implement-dispatch` could not read GitHub for it: left out of the pick
         # until another bundle has ended, so a ticket the read failed on is tried again later
         # in the run, never in a loop (#2133)
@@ -75,7 +73,7 @@ class Progress:
         self.failures, self.done, self.want = 0, 0, want
         self.preflight = False  # the `unresolved at start:` lines are out
         self.tries = []  # the failed tries of the bundle in flight, for its hand-over
-        # spec -> where it stands; the specs with no slice to work until another bundle ends
+        # spec -> where it stands; the specs with nothing to work until another bundle ends
         self.specs, self.parked = {}, set()
         self.started = []  # the tickets of a bundle whose start line is out and whose end line is not
         self.told = set()  # stranded slices already named this drain
@@ -173,18 +171,6 @@ def record_bundle(ctx, prog, anchor, kind, results, reason):
     prog.deferred.pop(anchor, None)
     prog.ended -= set(prog.deferred)
     prog.parked.clear()
-    if results and results[0]["outcome"] == drain_finish.WAITING:
-        # a bundle worked, so it counts toward `--once` and `--max`; it is no failure, so the
-        # streak resets, and its workspace is kept for the next drain to resume
-        result = results[0]
-        drain_shell.say(
-            f"bundle ended: {drain_shell.refs(result['tickets'])}  waiting on {drain_shell.refs(result['blockers'])} "
-            "(its spec run is idle and every slice left is blocked; workspace kept, resumable)"
-        )
-        prog.started.clear()
-        prog.waiting.append(result)
-        prog.done, prog.failures = prog.done + len(result["tickets"]), 0
-        return None
     if results:
         for result in results:
             if result["outcome"] == drain_finish.MERGED:
@@ -203,10 +189,11 @@ def record_bundle(ctx, prog, anchor, kind, results, reason):
                 prog.merged if result["outcome"] == drain_finish.MERGED else prog.closed
             ).append(result)
         prog.started.clear()
-        prog.done, prog.failures = (
-            prog.done + sum(len(r["tickets"]) for r in results),
-            0,
+        # a finish closes its slices too, each counted when it landed on the spec's branch
+        worked = (
+            1 if kind == drain_config.SPEC else sum(len(r["tickets"]) for r in results)
         )
+        prog.done, prog.failures = prog.done + worked, 0
         # A failed deploy stops the run after the merges already made (#1726).
         stops = [drain_finish.say_deploy(result) for result in results]
         return next((stop for stop in stops if stop), None)
@@ -253,9 +240,9 @@ def drain(ctx, limit, limit_name):
             prog.tries.clear()
             wanted, spec, bundle_ctx = anchor == prog.want, None, ctx
             try:
-                if kind == drain_config.SPEC:  # worked slice by slice, never itself
-                    spec, kind, others = anchor, drain_config.TICKET, []
-                    anchor, resumed, bundle_ctx, _ = drain_spec.take(
+                if kind == drain_config.SPEC:  # its next slice, or its finish
+                    spec, others = anchor, []
+                    anchor, kind, resumed, bundle_ctx, _ = drain_spec.take(
                         ctx, prog, spec, resumed
                     )
                     if anchor is None:
@@ -290,13 +277,13 @@ def drain(ctx, limit, limit_name):
                 prog.want = None
             stop = record_bundle(bundle_ctx, prog, anchor, kind, results, reason)
             if spec:
-                prog.specs[spec] = drain_spec.after_slice(spec, anchor, results)
+                prog.specs[spec] = drain_spec.after_bundle(spec, anchor, results)
             if stop:
                 break
         else:
             prog.cause = f"{limit_name} reached"
         if prog.cause == READ_FAILED_CAUSE and not (
-            prog.merged or prog.closed or prog.handed or prog.deferred or prog.waiting
+            prog.merged or prog.closed or prog.handed or prog.deferred
         ):  # nothing was judged or built: not an empty queue
             stop = (
                 "every ready ticket's dispatch could not read GitHub for it: "
@@ -324,7 +311,6 @@ def drain(ctx, limit, limit_name):
         stop,
         prog.cause,
         *passed_at_exit(ctx, prog),
-        prog.waiting,
         prog.specs,
     )
 
