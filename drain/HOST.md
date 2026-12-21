@@ -8,10 +8,10 @@ again, resuming the session id recorded for it (`claude --resume <id>` for `<rep
 kept under the log directory as `host-<owner>__<repo>.session`; `agy --conversation <id>` for
 `<repo-short>-host-agy`, kept as `host-<owner>__<repo>-agy.session`, written whenever drain
 finds or starts the host) and starting a fresh one in the same pane only when that session cannot
-be resumed, then prompts it with the run file `drain-<anchor>` to resume from (`runfile.py
+be resumed, then prompts it with the run file `drain-<repo>-<anchor>` to resume from (`runfile.py
 resume` — using `SendMessage` on `claude`, or `send_message` with `conversationId` on `agy`)
 and, for a worker that died with the old session, the prompt that worker first had (kept as
-`<repo>-drain-<anchor>.prompt`), to start again with no isolation (`Workspace: "inherit"` on
+`<repo>-drain-<repo>-<anchor>.prompt`), to start again with no isolation (`Workspace: "inherit"` on
 `agy`, preserving `--backend agy --subagent-branch`) in the dead worker's kept worktree, which
 holds `implement-<n>` and its commits (a new isolation worktree cannot check out a branch
 another worktree holds). A first prompt that was not kept, or a run file that cannot be

@@ -147,15 +147,17 @@ def restart_text(ctx, anchor):
     is_agy = backend == drain_config.AGY
     branch = drain_claims.branch_of(anchor, drain_config.TICKET)
     missing = "its run file has no clump for it"
+    run = drain_dispatch.scoped_run_id(ctx, anchor)
     try:
+        run = drain_dispatch.run_id(ctx, anchor)
         first = drain_dispatch.prompt_file(ctx, anchor).read_text()
-    except OSError as exc:
-        first, missing = "", f"its first prompt was not kept ({one_line(exc, 100)})"
-    try:
         worker = drain_claims.subagent_clump(ctx, branch)
+    except OSError as exc:
+        first, worker = "", None
+        missing = f"its first prompt was not kept ({one_line(exc, 100)})"
     except runfile.RunFileError as exc:
-        worker, missing = None, f"its run file cannot be read ({one_line(exc, 100)})"
-    run = drain_dispatch.run_id(anchor)
+        first, worker = "", None
+        missing = f"its run file cannot be read ({one_line(exc, 100)})"
     if first and worker:
         tree = worker[1]["workspace"]
         tickets = ",".join(map(str, worker[1]["tickets"]))

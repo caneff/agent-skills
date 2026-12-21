@@ -47,7 +47,7 @@ def other_backend_clump(ctx, branch):
     if not found:
         return None
     n = int(found[1])
-    run_id = drain_dispatch.run_id(n)
+    run_id = drain_dispatch.run_id(ctx, n)
     if not Path(runfile.path(run_id, runfile.env_root())).exists():
         return None
     run = runfile.load(run_id, runfile.env_root())
@@ -67,7 +67,7 @@ def other_backend_clump(ctx, branch):
 
 def subagent_clump(ctx, branch):
     """`(run id, clump)` of the plain bundle whose branch is `branch`
-    (`implement-<anchor>`): its worker's clump in run `drain-<anchor>`, which
+    (`implement-<anchor>`): its worker's clump in run `drain-<repo>-<anchor>`, which
     names the subagent's agent id and its isolation worktree
     (`.claude/worktrees/agent-<id>`, not `implement-<anchor>`; spec #2583).
     None when the branch is no plain bundle's or its run file has no clump. A
@@ -76,10 +76,13 @@ def subagent_clump(ctx, branch):
     found = re.fullmatch(r"implement-(\d+)", branch)
     if not found:
         return None
-    run_id = drain_dispatch.run_id(int(found[1]))
+    run_id = drain_dispatch.run_id(ctx, int(found[1]))
     if not Path(runfile.path(run_id, runfile.env_root())).exists():
         return None
-    for entry in runfile.load(run_id, runfile.env_root())["clumps"]:
+    run = runfile.load(run_id, runfile.env_root())
+    if run.get("repo") != os.path.realpath(ctx.root):
+        return None  # another repo's run is never this repo's worker
+    for entry in run["clumps"]:
         if entry["kind"] == runfile.SUBAGENT and int(found[1]) in entry["tickets"]:
             return run_id, entry
     return None
@@ -362,7 +365,7 @@ def resumable(ctx, ended):
     `implement-dispatch` started has none, a ticket drain handed to Chris
     ends in `HANDED_NOTE`, and an anchor whose dispatch claimed nothing ends in
     `WITHDRAWN_NOTE`, so none of them is taken.
-    When a ticket's `drain-<anchor>` clump belongs to another backend, it is
+    When a ticket's `drain-<repo>-<anchor>` clump belongs to another backend, it is
     resumed only when its PR is already open; otherwise (or when its run file
     cannot be read) it is passed over (`LAST_MIXED` records it so it is
     announced once).

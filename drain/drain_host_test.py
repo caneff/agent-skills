@@ -33,9 +33,10 @@ def test_a_lost_host_is_started_again_and_handed_the_run_file_and_the_bundle_con
     (prompt,) = restart_prompts(sb)
     assert prompt[2] == "repo-host"
     assert "runfile.py resume --repo " + sb.repo in prompt[3]
-    assert "`drain-1`" in prompt[3]
+    assert "`drain-me__repo-1`" in prompt[3]
     assert (
-        "/implement 1 --tier heavy --controller subagent --run drain-1" in prompt[3]
+        "/implement 1 --tier heavy --controller subagent --run drain-me__repo-1"
+        in prompt[3]
     ), "a worker that died with the old session is started again from its first prompt"
     assert "agent-a1, already on implement-1" in prompt[3], "in its kept worktree"
     assert len(starts(sb)) == 2, "the host was started, lost, and started again"
@@ -201,9 +202,9 @@ def test_agy_restart_text_refuses_missing_subagent_branch_without_fabricating(
     ctx.backend = drain_config.AGY
     ctx.log_dir = str(tmp_path / "logs")
     Path(ctx.log_dir).mkdir()
-    Path(ctx.log_dir, "o__r-drain-1.prompt").write_text("/implement 1")
-    runfile.start("drain-1", root=str(cache), repo=ctx.root)
-    raw = json.loads((cache / "drain-1.json").read_text())
+    Path(ctx.log_dir, "o__r-drain-o__r-1.prompt").write_text("/implement 1")
+    runfile.start("drain-o__r-1", root=str(cache), repo=ctx.root)
+    raw = json.loads((cache / "drain-o__r-1.json").read_text())
     raw["clumps"] = [
         {
             "tickets": [1],
@@ -213,7 +214,7 @@ def test_agy_restart_text_refuses_missing_subagent_branch_without_fabricating(
             "landed": None,
         }
     ]
-    (cache / "drain-1.json").write_text(json.dumps(raw))
+    (cache / "drain-o__r-1.json").write_text(json.dumps(raw))
     text = drain_host.restart_text(ctx, 1)
     assert "subagent-restarted" not in text
     assert "runfile.py clump" not in text
