@@ -126,7 +126,8 @@ question an entry only with new evidence. Opt-in per repo — see
 
 ## Pinned tools
 
-An audit runs ruff, bandit, mutmut, ESLint, knip, tsc and Stryker from this
+An audit runs ruff, bandit, mutmut, radon, import-linter, vulture, interrogate,
+ty, ESLint, knip, tsc, Stryker and jscpd from this
 repo's own installs (`~/.agents/skills/.venv/bin`,
 `~/.agents/skills/node_modules/.bin`), pinned by `uv.lock` and
 `package-lock.json`, and never fetches them. A missing one is a failed audit:

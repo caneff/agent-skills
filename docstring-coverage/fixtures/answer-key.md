@@ -5,10 +5,10 @@ Both tools run over `docstring-coverage/fixtures/sample.py`:
 ```sh
 scope="$(realpath docstring-coverage/fixtures/sample.py)"
 ~/.agents/skills/.venv/bin/ruff check --select D100,D101,D102,D103,D104,D105,D106,D107 --output-format json "$scope"
-uvx interrogate -v "$scope"
+interrogate -v "$scope"
 ```
 
-Captured raw output (this repo, both tools via `uvx`; path shortened to
+Captured raw output (this repo, both tools, the pinned copies; path shortened to
 `sample.py` for readability):
 
 ```json

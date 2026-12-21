@@ -65,7 +65,8 @@ still `dynamic`, not `unsure`, once the entrypoint evidence is concrete.
    ```sh
    mkdir -p .scratch/dead-code
    python3 ~/.agents/skills/all-audits/harness/pagelib.py report-dir dead-code <scope folder>
-   uvx vulture <scope> \
+   test -x ~/.agents/skills/.venv/bin/vulture || { echo "vulture missing: run uv sync in ~/.agents/skills" >&2; exit 1; }
+   ~/.agents/skills/.venv/bin/vulture <scope> \
      --exclude "*/node_modules/*,*/.venv/*,*/dist/*,*/vendor/*,*/.git/*,*/build/*,*/worktrees/*,*/.scratch/*" \
      > .scratch/dead-code/vulture-out.txt
    python3 ~/.agents/skills/dead-code/audit.py .scratch/dead-code/vulture-out.txt
