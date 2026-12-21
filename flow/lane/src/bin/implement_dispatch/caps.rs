@@ -63,30 +63,10 @@ pub(crate) fn run_file_workers() -> Result<Vec<String>, String> {
         }
         let bad = |why: String| format!("could not read the run file {}, so the workers in it cannot be counted: {why}", path.display());
         let text = std::fs::read_to_string(&path).map_err(|e| bad(e.to_string()))?;
-        let run: Value = serde_json::from_str(&text).map_err(|e| bad(e.to_string()))?;
-        if run.get("run_id").is_none() {
-            continue;
-        }
-        let repo = run["repo"].as_str().and_then(|r| Path::new(r).file_name()).and_then(|f| f.to_str()).unwrap_or("");
-        let clumps = run["clumps"].as_array().ok_or_else(|| bad("`clumps` is not a list".to_string()))?;
-        for c in clumps {
-            let lowest = c["tickets"]
-                .as_array()
-                .and_then(|t| t.iter().map(Value::as_u64).collect::<Option<Vec<u64>>>())
-                .and_then(|v| v.into_iter().min());
-            let (Some(agent), Some(lowest)) = (c["agent"].as_str(), lowest) else {
-                return Err(bad(format!("not a clump: {c}")));
-            };
-            if !c["landed"].is_null() || !c["closed"].is_null() {
-                continue;
-            }
-            let subagent = match c["kind"].as_str() {
-                Some(k) => k == "subagent",
-                None => c["workspace"].as_str().and_then(|w| Path::new(w).file_name()).and_then(|f| f.to_str()) == Some(&format!("agent-{agent}")),
-            };
-            if subagent {
-                names.push(agent_name(repo, &format!("-{lowest}")));
-            }
+        let Some(run) = lane::run_file::parse(&text).map_err(bad)? else { continue };
+        let repo = Path::new(&run.repo).file_name().and_then(|f| f.to_str()).unwrap_or("");
+        for c in run.clumps.iter().filter(|c| c.subagent && !c.settled) {
+            names.push(agent_name(repo, &format!("-{}", c.lowest)));
         }
     }
     Ok(names)
