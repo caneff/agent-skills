@@ -82,3 +82,15 @@ def test_an_unreadable_legacy_run_file_is_an_error_not_an_absent_one(two_repos):
     (cache / "drain-7.json").write_text("not json")
     with pytest.raises(runfile.RunFileError):
         drain_dispatch.run_id(ctx, 7)
+
+
+def test_a_restart_text_says_an_unreadable_legacy_run_file_instead_of_raising(
+    two_repos,
+):
+    import drain_host
+
+    ctx, cache, _ = two_repos
+    cache.mkdir()
+    (cache / "drain-7.json").write_text("not json")
+    text = drain_host.restart_text(ctx, 7)
+    assert "run file cannot be read" in text

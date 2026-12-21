@@ -35,13 +35,18 @@ def host_name(ctx):
     return suffixed(ctx, suffix)
 
 
+def scoped_run_id(ctx, anchor):
+    """The repo-scoped run file name, whether or not it exists."""
+    return f"drain-{ctx.repo.replace('/', '__')}-{anchor}"
+
+
 def run_id(ctx, anchor):
     """The run file a plain bundle's worker is recorded in: one per repo and anchor,
     `drain-<repo slug>-<anchor>`, so two repos draining one ticket number never share a
     file. A legacy `drain-<anchor>` file is used only while the new one is absent and its
     `repo` is this checkout (an unsettled legacy run is not stranded); another repo's is
     never read."""
-    fresh = f"drain-{ctx.repo.replace('/', '__')}-{anchor}"
+    fresh = scoped_run_id(ctx, anchor)
     root = runfile.env_root()
     if Path(runfile.path(fresh, root)).exists():
         return fresh
