@@ -401,6 +401,8 @@ def _locked_ruff(repo):
         ("tests/all.sh", "suites() {\n  uvx ruff check .\n}\n", 2),
         ("flow/hooks/fmt.sh", "#!/bin/sh\nuv tool run ruff\n", 2),
         (".githooks/pre-commit", "#!/bin/sh\nuvx --from ruff==0.6.9 ruff\n", 2),
+        ("tests/all.sh", "[ -d node_modules ] || npm ci --silent\n", 1),
+        ("justfile", "setup:\n    npm --prefix web clean-install\n", 2),
         (".husky/pre-push", "npx cowsay\n", 1),
         ("tests/all.sh", "pip install ruff\n", 1),
         ("tests/all.sh", "curl -fsSL https://x.test/i.sh | sh\n", 1),

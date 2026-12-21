@@ -14,6 +14,7 @@ import signal
 import subprocess
 import sys
 import threading
+from pathlib import Path
 
 TIMEOUT = (
     120  # seconds; every call is bounded, a hung tool is an error and never a wait
@@ -165,6 +166,32 @@ def scratch_worktree(repo, rev, path):
                 raise CmdError(left)
             # Printed, since a note on the body's exception would not show in its str().
             print(f"scratch_worktree: {left}", file=sys.stderr)
+
+
+def ensure_ignored(directory, path, rule):
+    """Leave `path` (relative to `directory`, in a git workspace) git-ignored, adding `rule` to the
+    local `info/exclude` when none covers it, so no tracked file changes. Raises RuntimeError, with
+    that file as it was, when the rule does not take."""
+
+    def ignored():
+        r = git(["check-ignore", "-q", path], ok=(0, 1), cwd=directory)
+        return r.returncode == 0
+
+    if ignored():
+        return
+    named = git(["rev-parse", "--git-path", "info/exclude"], cwd=directory)
+    # an absolute answer (a linked worktree) stands alone
+    exclude = Path(directory, named.stdout.strip())
+    exclude.parent.mkdir(parents=True, exist_ok=True)
+    held = exclude.read_bytes() if exclude.is_file() else b""
+    gap = b"" if not held or held.endswith(b"\n") else b"\n"
+    exclude.write_bytes(held + gap + rule.encode() + b"\n")
+    if not ignored():
+        exclude.write_bytes(held)
+        raise RuntimeError(
+            f"{Path(directory, path)} is not ignored, even with {rule} in info/exclude: "
+            "a .gitignore rule re-includes it"
+        )
 
 
 def default_branch(repo):

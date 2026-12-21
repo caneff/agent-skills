@@ -142,6 +142,15 @@ impl Cleanup {
                 eprintln!("merge-cleanup: not installing {lockfile}, could not drop {record}: {e}");
                 continue;
             }
+            // `common/scratch_run.py` installs here too, for a worktree that
+            // shares this tree, under a lock on the directory itself.
+            let _shared = match std::fs::File::open(primary).and_then(|dir| dir.lock().map(|()| dir)) {
+                Ok(dir) => dir,
+                Err(e) => {
+                    eprintln!("merge-cleanup: not installing {lockfile}, could not lock {primary}: {e}");
+                    continue;
+                }
+            };
             let command = format!("{program} {}", args.join(" "));
             safe_println!("{why}: running {command} in {primary}");
             let bound = env_ms_or("LANE_INSTALL_TIMEOUT_MS", 600_000);

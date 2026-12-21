@@ -97,6 +97,29 @@ fn a_missing_tree_is_installed_whatever_was_recorded() {
     assert_eq!(asked, ["uv sync --locked"], "{}", run.text());
 }
 
+/// `common/scratch_run.py` fills the same tree for a worktree that shares it,
+/// holding a lock on the checkout's directory.
+#[test]
+fn an_install_waits_for_the_lock_a_worktrees_install_holds() {
+    let c = Cleanup::new();
+    let r = mk_tools_repo(&c, "t9");
+    let log = c.home().join("tools.log");
+    let held = std::fs::File::open(&r).unwrap();
+    held.lock().unwrap();
+    c.git_ok(&["-C", s(&r), "branch", "-f", "caneff/again", "main"]);
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            let early = std::fs::read_to_string(&log).unwrap_or_default();
+            std::fs::write(&log, format!("{early}released\n")).unwrap();
+            drop(held);
+        });
+        let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/again", "--force"], &[]);
+        assert!(run.ok, "{}", run.text());
+    });
+    assert_eq!(std::fs::read_to_string(&log).unwrap(), "released\nuv sync --locked\nnpm ci\n");
+}
+
 #[test]
 fn a_failing_install_is_reported_leaves_no_record_and_is_retried() {
     let c = Cleanup::new();

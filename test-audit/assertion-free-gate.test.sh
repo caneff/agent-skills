@@ -12,7 +12,7 @@ root=$(git rev-parse --show-toplevel)
 
 python3 audit.py --gate "$root"
 
-# audit.mjs needs @babel/parser, installed by bootstrap.sh from the tracked
+# audit.mjs needs @babel/parser, installed by scratch_run.py from the tracked
 # lockfile; audit.mjs exits 2 with a `npm ci` message if it is still missing.
-bash ./bootstrap.sh
+python3 ../common/scratch_run.py install . 900
 node audit.mjs --gate "$root"

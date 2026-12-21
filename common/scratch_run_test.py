@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 import scratch_run
 
-NPM = '#!/bin/sh\necho "npm $* in $(pwd)" >> "$NPM_LOG"\ntest -n "$NPM_RED" && exit 1\nmkdir node_modules\n'
+NPM = '#!/bin/sh\necho "npm $* in $(pwd)" >> "$NPM_LOG"\ntest -n "$NPM_RED" && exit 1\nmkdir node_modules\necho {} >node_modules/.package-lock.json\n'
 
 
 def write(path, text, mode=0o644):
@@ -270,7 +270,7 @@ def test_the_install_cli_names_the_rerun_command_and_npms_tail_on_failure(
     )
     assert r.returncode == 1, r.stdout + r.stderr
     assert "Traceback" not in r.stderr, r.stderr
-    assert f"cd {tmp_path / 'wt'} && npm ci" in r.stderr
+    assert f"scratch_run.py install {tmp_path / 'wt'} 30\n" in r.stderr
     assert (
         "boom" in r.stderr and "line 25" in r.stderr and "line 1\n" not in r.stderr
     ), r.stderr
@@ -309,7 +309,8 @@ def test_the_rerun_line_quotes_a_path_with_a_space(npm_stub, tmp_path, monkeypat
         text=True,
     )
     assert (
-        r.returncode == 1 and f"re-run: cd '{tmp_path / 'a b'}' && npm ci" in r.stderr
+        r.returncode == 1
+        and f"scratch_run.py install '{tmp_path / 'a b'}' 30\n" in r.stderr
     ), r.stderr
     assert "Traceback" not in r.stderr, r.stderr
 

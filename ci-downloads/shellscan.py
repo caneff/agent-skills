@@ -25,9 +25,10 @@ NPM_VALUE_FLAGS = {
 }  # fmt: skip
 # Which findings apply where. A local gate keeps these: its `setup` recipe may
 # well install a browser or a binary once, which a CI step must not do on every
-# run. A CI step has every finding but `uvx`.
-LOCAL_FINDINGS = {"uvx-fetch", "npx-fetch", "pip-install", "curl-pipe-shell"}
-LOCAL_ONLY_FINDINGS = {"uvx-fetch"}
+# run. A CI step has every finding but `uvx` and `npm ci`, which starts from nothing there.
+LOCAL_ONLY_FINDINGS = {"uvx-fetch", "npm-ci"}
+LOCAL_FINDINGS = LOCAL_ONLY_FINDINGS | {"npx-fetch", "pip-install", "curl-pipe-shell"}
+NPM_CI = {"ci", "clean-install", "ic", "install-clean"}  # npm's own aliases
 UVX_VALUE_FLAGS = {
     "--with", "--with-editable", "--with-requirements", "-p", "--python",
     "--index", "--index-url", "--default-index", "--extra-index-url",
@@ -364,9 +365,17 @@ def _uvx(args):
 
 
 def _npm_install(args):
-    """The finding for `npm install` of a named package, or None: with no
-    package it installs what the lock file pins."""
+    """The finding for `npm ci`, or for `npm install` of a named package, or
+    None: with no package it installs what the lock file pins, and nothing when
+    that is there. `npm ci` empties node_modules and starts again."""
     operands = _operands(args, NPM_VALUE_FLAGS)
+    if operands[:1] and operands[0] in NPM_CI:
+        return (
+            "npm-ci",
+            f"`npm {operands[0]}` reinstalls node_modules on every run; call"
+            " `~/.agents/skills/common/scratch_run.py install <dir> <seconds>`,"
+            " which shares the primary checkout's",
+        )
     if operands[:1] not in (["install"], ["i"], ["add"]):
         return None
     remote = [p for p in operands[1:] if not p.startswith((".", "/", "~", "file:"))]

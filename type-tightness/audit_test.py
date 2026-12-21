@@ -93,7 +93,13 @@ JS_UNTYPED = FIX / "js-untyped"
 def _tsc():
     repo = HERE.parent
     subprocess.run(
-        ["bash", str(repo / "all-audits" / "harness" / "node-bootstrap.sh")],
+        [
+            sys.executable,
+            str(repo / "common" / "scratch_run.py"),
+            "install",
+            str(repo),
+            "900",
+        ],
         check=True,
     )
     return str(repo / "node_modules" / ".bin" / "tsc")

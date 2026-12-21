@@ -175,7 +175,13 @@ def test_cli_with_a_scope_that_does_not_exist_fails_rather_than_stating_a_gap(
 
 def _installed_knip():
     subprocess.run(
-        ["bash", str(REPO / "all-audits" / "harness" / "node-bootstrap.sh")],
+        [
+            sys.executable,
+            str(REPO / "common" / "scratch_run.py"),
+            "install",
+            str(REPO),
+            "900",
+        ],
         check=True,
     )
     return str(REPO / "node_modules" / ".bin" / "knip")

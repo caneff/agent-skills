@@ -23,7 +23,13 @@ def node_tools():
     """The pinned ESLint, installed once from the lockfile; never fetched by
     the audit itself."""
     subprocess.run(
-        ["bash", str(REPO / "all-audits" / "harness" / "node-bootstrap.sh")],
+        [
+            sys.executable,
+            str(REPO / "common" / "scratch_run.py"),
+            "install",
+            str(REPO),
+            "900",
+        ],
         check=True,
     )
 

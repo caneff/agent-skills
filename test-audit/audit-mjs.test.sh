@@ -4,5 +4,5 @@
 # tracked lockfile the first time.
 set -euo pipefail
 cd "$(cd "$(dirname "$0")" && pwd)"
-bash ./bootstrap.sh
+python3 ../common/scratch_run.py install . 900
 exec node --test audit.test.mjs audit-gate.test.mjs
