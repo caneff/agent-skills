@@ -11,8 +11,8 @@ mechanically, what the removed verification pass used to grade:
 
 - `dispositions-<n>.jsonl` exists (empty when every reviewer found nothing: a
   missing file is not a clean review), every finding id in
-  `findings-{standards,spec,correctness}-<n>.jsonl` has exactly one line in it, and every line names a finding. The file
-  is read by `runfile.read_dispositions`, the one reader of the format;
+  `findings-{standards,spec,correctness}-<n>.jsonl` has exactly one line
+  in it, and every line names a finding. The file is read by `runfile.read_dispositions`, the one reader of the format;
 - a `fixed` line's sha is a hex commit on the branch, past `origin`'s default
   branch;
 - a `moved` line's ticket is open, and is not the ticket under review (the

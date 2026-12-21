@@ -229,9 +229,9 @@ class HarvestFacts:
 
 @dataclass
 class _RepoHarvest:
-    """One cache directory's harvest state, by its findings files:
-    the dispositions read in pass 1, the (group, id) pairs a finding has joined, the finding ids
-    already harvested, and the review-file facts every harvester adds to."""
+    """One cache directory's harvest state, shared by its findings files: the dispositions
+    read in pass 1, the (group, id) pairs a finding has joined, the finding ids already
+    harvested, and the review-file facts they add to."""
 
     dispositions: dict[str, dict[str, dict]]
     facts: HarvestFacts

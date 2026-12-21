@@ -20,8 +20,8 @@
                              [--format md|json]
 
 `harvest` reads the findings and dispositions sidecars under a review cache
-(`<cache>/<repo>/findings-*.jsonl` and `dispositions-*.jsonl`) and writes one row per axis run for
-standards, spec, correctness and verification, plus an over-engineering row
+(`<cache>/<repo>/findings-*.jsonl` and `dispositions-*.jsonl`) and writes one
+row per axis run for standards, spec, correctness and verification, plus an over-engineering row
 holding the standards report's `OE` findings. It joins each finding's outcome
 from `dispositions-<n>.jsonl` and its severity from the findings sidecar by id,
 normalises drifted outcome labels, and marks each finding unique or shared
@@ -61,9 +61,8 @@ no figure), and a usage change computed from `usage_before` and `usage_after`, e
 and just after the run. The change is the percentage points between the two readings of one
 window (the reset time names the window). A reading that is missing, unreadable or failed, two
 readings of different windows, and a percentage that fell are `unknown` with the reason, never
-zero. A pass not launched was written with
-`--skip-reason` and no record: zero wall clock and a known zero change, findings status `skipped`,
-counted in `report`'s `skipped` column and never in `clean passes`. A run refused as raced or stale
+zero. A pass not launched was written with `--skip-reason` and no record: zero
+wall clock and a known zero change, findings status `skipped`, counted in `report`'s `skipped` column and never in `clean passes`. A run refused as raced or stale
 carries `refusal`: the row holds no findings and counts as refused.
 An audit row covers the merged PRs that skipped the pass, no ticket: `prs`, `range`, findings
 whose outcomes are `unknown`; `report` gives it its own row and counts its PRs under `audited PRs`.

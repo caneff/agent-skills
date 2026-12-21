@@ -1,14 +1,10 @@
-"""The poll-fallthrough gate (#3029), tested through its seam: `bash
-tests/all.sh` in a scratch repo that holds the gate's files and the suite under
-test.
+"""The poll-fallthrough gate (#3029): its suite run in a scratch repo that holds
+the gate's files and the suite under test, and once through `bash tests/all.sh`.
 
 Every red asserts the checker's own `file:line` message (defect class 3)."""
 
-import os
-import subprocess
-
 import pytest
-from gate_fixture import ROOT, commit, make_repo
+from gate_fixture import commit, make_repo, suite
 from gate_fixture import seam as gate_seam
 
 GATE_FILES = (
@@ -26,24 +22,14 @@ def repo(tmp_path):
     return make_repo(tmp_path, GATE_FILES, {"clean.test.sh": HEAD})
 
 
-def suite(repo):
-    """The gate's suite run directly, without `all.sh` around it: (exit code, output)."""
-    r = subprocess.run(
-        ["bash", "tests/poll-fallthrough.test.sh"],
-        cwd=repo,
-        env={**os.environ, "CHECK_POLL_FALLTHROUGH_PROJECT": str(ROOT)},
-        capture_output=True,
-        text=True,
-    )
-    return r.returncode, r.stdout + r.stderr
-
-
 def run_with(repo, body, through_seam=False):
     (repo / "s.test.sh").write_text(HEAD + body)
     commit(repo, "plant")
     if through_seam:
         return gate_seam(repo, "CHECK_POLL_FALLTHROUGH_PROJECT")
-    return suite(repo)
+    return suite(
+        repo, "tests/poll-fallthrough.test.sh", "CHECK_POLL_FALLTHROUGH_PROJECT"
+    )
 
 
 FLAGGED = {
@@ -131,7 +117,7 @@ PASSED = {
 
 
 @pytest.mark.parametrize("body,line", FLAGGED.values(), ids=FLAGGED.keys())
-def test_a_silent_fallthrough_fails_the_seam(repo, body, line):
+def test_a_silent_fallthrough_fails_the_gate(repo, body, line):
     code, out = run_with(repo, body)
     assert code != 0, out
     assert f"s.test.sh:{line}: " in out, out

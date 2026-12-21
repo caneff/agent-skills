@@ -10,8 +10,6 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from review_cache import REVIEWS_ROOT
-
 ALL_AXES = ("standards", "spec", "correctness")
 AXIS_ALTS = "|".join(ALL_AXES)
 
@@ -166,7 +164,7 @@ def load_jsonl(path: Path, parse_line) -> list:
     return out
 
 
-def find_sidecar_files(root: Path = REVIEWS_ROOT) -> list[tuple[str, str]]:
+def find_sidecar_files(root: Path) -> list[tuple[str, str]]:
     """(repo_dir, filename) of every findings-*.jsonl or dispositions-*.jsonl exactly one level
     under `root`, skipping any scratch*-prefixed dir (not real reviews). Raises
     FileNotFoundError if `root` doesn't exist, rather than silently reporting zero files."""

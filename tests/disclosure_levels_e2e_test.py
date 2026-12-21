@@ -15,8 +15,8 @@ What a green run does NOT cover (the seam is blind to it):
 - a fresh interactive session: that the hooks fire through the live
   ~/.claude/settings.json, that the live ~/.claude/output-styles/quill.md
   matches the repo copy, that the text /memory or an InstructionsLoaded log
-  shows is what the budget gate counted. Those are checked by opening the real thing
-  (#1413's closing check), not here;
+  shows is what the budget gate counted. Those are checked by opening the
+  real thing (#1413's closing check), not here;
 - the live ~/.claude/rules/ links (`ls -l ~/.claude/rules`, three links into
   flow/claude/rules/), which install.test.sh checks under a scratch HOME
   only: a fourth open of the real thing.

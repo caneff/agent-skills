@@ -1,6 +1,6 @@
 """The review cache as `fix_check.py` reads it: each review round's findings sidecar and marker,
-the ledger rows behind them. `findings` is
-the one entry point; the rules it enforces are stated in `fix_check.py`'s docstring."""
+and the ledger rows behind them. `findings` is the one entry point; the rules it
+enforces are stated in `fix_check.py`'s docstring."""
 
 import json
 import sys

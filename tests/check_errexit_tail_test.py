@@ -1,5 +1,5 @@
-"""The errexit-tail gate (#2559), tested through its seam: `bash tests/all.sh`
-in a scratch repo that holds the gate's files and the shell under test.
+"""The errexit-tail gate (#2559): its suite run in a scratch repo that holds the
+gate's files and the shell under test, and once through `bash tests/all.sh`.
 
 Every red asserts the checker's own `file:line` message (defect class 3)."""
 
@@ -7,7 +7,7 @@ import os
 import subprocess
 
 import pytest
-from gate_fixture import ROOT, bare_project, commit, make_repo, path_without_uv
+from gate_fixture import ROOT, bare_project, commit, make_repo, path_without_uv, suite
 from gate_fixture import seam as gate_seam
 
 GATE_FILES = (
@@ -26,22 +26,14 @@ def seam(repo, *args, env=None):
     return gate_seam(repo, "CHECK_ERREXIT_TAIL_PROJECT", *args, env=env)
 
 
-def suite(repo, env=None):
-    """The gate's suite run directly, without `all.sh` around it: (exit code, output)."""
-    r = subprocess.run(
-        ["bash", "tests/errexit-tail.test.sh"],
-        cwd=repo,
-        env={**os.environ, "CHECK_ERREXIT_TAIL_PROJECT": str(ROOT), **(env or {})},
-        capture_output=True,
-        text=True,
-    )
-    return r.returncode, r.stdout + r.stderr
-
-
 def run_with(repo, body, head=HEAD, name="s.sh", through_seam=False):
     (repo / name).write_text(head + body)
     commit(repo, "plant")
-    return seam(repo) if through_seam else suite(repo)
+    return (
+        seam(repo)
+        if through_seam
+        else suite(repo, "tests/errexit-tail.test.sh", "CHECK_ERREXIT_TAIL_PROJECT")
+    )
 
 
 # Each body is planted under HEAD, so its first line is line 3.
@@ -87,7 +79,7 @@ PASSED = {
 
 
 @pytest.mark.parametrize("body,line", FLAGGED.values(), ids=FLAGGED.keys())
-def test_a_false_test_in_tail_position_fails_the_seam(repo, body, line):
+def test_a_false_test_in_tail_position_fails_the_gate(repo, body, line):
     code, out = run_with(repo, body)
     assert code != 0, out
     assert f"s.sh:{line}: a false test here" in out, out
