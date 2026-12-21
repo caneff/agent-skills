@@ -115,6 +115,27 @@ def test_a_conflict_that_appears_during_the_seam_gets_its_fix_round_3072(
     assert len(sb.prompts()) == prompts
 
 
+def test_a_red_seam_waits_for_the_workers_push_before_the_recheck_3143(sb):
+    sb.write_state({1: {}})
+    sb.set_seam("git log --format=%s | grep -qx 'fix round'")
+    r = sb.drain("--once", env=dict(CONFLICT, STATUS="CLEAN"))
+    assert "merged" in sb.state(), r.stdout
+    assert [m[0] for m in sb.state()["merged"]] == [[1]]
+    assert sb.handed_comment(1) == []
+    assert len(sb.prompts()) == 1
+
+
+def test_a_worker_that_pushes_nothing_for_a_red_seam_is_handed_over_past_the_grace_3143(
+    sb,
+):
+    sb.write_state({1: {}})
+    sb.set_seam("false")
+    r = sb.drain("--once")
+    assert "(idle grace, then check again)" in r.stdout
+    assert "seam `false` failed" in sb.handed_comment(1)[0]
+    assert len(sb.prompts()) == 1
+
+
 RED = {
     "STATUS": "UNSTABLE",
     "CHECK_CONCLUSION": "FAILURE",

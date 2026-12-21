@@ -19,7 +19,8 @@ def test_a_failed_check_prompts_the_worker_with_the_reason_and_waits_for_it_to_s
     sb,
 ):
     sb.write_state({1: {}})
-    sb.drain("--once", env={"DRAFT_TICKETS": "1"})
+    r = sb.drain("--once", env={"DRAFT_TICKETS": "1"})
+    assert "then check again" not in r.stdout, "a draft is fixed without a push"
     prompts = sb.prompts()
     assert len(prompts) == 1
     assert "the PR is up but drain's check of it failed" in prompts[0][3]

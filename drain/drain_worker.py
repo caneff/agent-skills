@@ -120,8 +120,8 @@ def wait_for_worker(
     worker idle past the grace with no PR is prompted once (`resume`) and its grace restarts; idle again past it, or blocked, is an `IdleAfterResume`
     (#1710, #2151). `resumed` is the set of agents already resumed, which a
     bundle's waits share so a worker is resumed once, not once per wait. `unmoved` is the
-    PR head a conflict's fix round started from: while the PR still has it, the idle host is
-    no sign that its worker is done, so the wait goes on until a push or the grace (#3072)."""
+    PR head a conflict's or a red seam's fix started from: while the PR still has it, the idle host is
+    no sign that its worker is done, so the wait goes on until a push or the grace (#3072, #3143)."""
     limit = drain_config.WALL_CLOCK_SECONDS
     deadline, stalled_since, errors = time.monotonic() + limit, None, 0
     drain_shell.say_where("step", "build", branch, "wall clock", limit)

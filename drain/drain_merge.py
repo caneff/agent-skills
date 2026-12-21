@@ -256,6 +256,9 @@ def check_merge(ctx, branch, view):
     except drain_errors.Deferred as exc:
         exc.view = view
         raise
+    except drain_errors.SeamRed as exc:
+        exc.head = view["headRefOid"]
+        raise
 
 
 def run_shots(ctx, command, rev, head, out, log):
