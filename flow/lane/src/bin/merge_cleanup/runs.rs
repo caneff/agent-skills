@@ -63,8 +63,11 @@ pub(super) fn clump_holding(home: &str, wt: &str) -> Result<Option<RunClump>, St
     };
     let want = lane::worktree::canonical_workspace_path(wt);
     let mut found: Option<RunClump> = None;
-    for entry in entries {
-        let path = entry.map_err(cannot)?.path();
+    // Sorted, so which file is reported first does not depend on the
+    // directory's listing order.
+    let mut paths = entries.map(|e| e.map(|e| e.path())).collect::<Result<Vec<_>, _>>().map_err(cannot)?;
+    paths.sort();
+    for path in paths {
         if path.extension().is_none_or(|e| e != "json") {
             continue;
         }
