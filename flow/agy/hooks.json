@@ -69,42 +69,14 @@
       }
     ]
   },
-  "teach-merge": {
+  "teach": {
     "PreToolUse": [
       {
         "matcher": "run_command",
         "hooks": [
           {
             "type": "command",
-            "command": "python3 ./hooks/claude_hook_adapter.py pre --timeout 5 teach-merge.sh",
-            "timeout": 10
-          }
-        ]
-      }
-    ]
-  },
-  "teach-process-kill": {
-    "PreToolUse": [
-      {
-        "matcher": "run_command",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 ./hooks/claude_hook_adapter.py pre --timeout 5 teach-process-kill.sh",
-            "timeout": 10
-          }
-        ]
-      }
-    ]
-  },
-  "teach-visual": {
-    "PreToolUse": [
-      {
-        "matcher": "run_command",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python3 ./hooks/claude_hook_adapter.py pre --timeout 5 teach-visual.sh",
+            "command": "python3 ./hooks/claude_hook_adapter.py pre --timeout 5 teach.sh",
             "timeout": 10
           }
         ]
@@ -164,15 +136,6 @@
             "timeout": 15
           }
         ]
-      }
-    ]
-  },
-  "worker-dirty-stop": {
-    "Stop": [
-      {
-        "type": "command",
-        "command": "python3 ./hooks/worker_dirty_stop.py",
-        "timeout": 15
       }
     ]
   },

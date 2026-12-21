@@ -14,6 +14,7 @@ from pathlib import Path
 import drain_config
 import drain_dispatch
 import drain_errors
+import drain_proc
 import drain_shell
 import drain_worker
 from drain_sandbox import HERE, SPEC, write
@@ -158,19 +159,17 @@ SHELL = f"bash -c 'touch READY; sleep 30; :' {SNAPSHOT} &"
 
 
 class ResumeRig:
-    """An idle worker or spec run with no PR on a stepped clock, `herdr agent prompt`
+    """An idle worker with no PR on a stepped clock, `herdr agent prompt`
     recorded, not run."""
 
     def __init__(self, d, ctx, monkeypatch, grace=3, pr_at=None):
         self.clock, self.prompts, self.said = SteppedClock(), [], []
         monkeypatch.setattr(drain_worker, "time", self.clock)
         monkeypatch.setattr(drain_config, "IDLE_GRACE_SECONDS", grace)
-        monkeypatch.setattr(drain_config, "SPEC_WALL_CLOCK_SECONDS", 100)
         monkeypatch.setattr(drain_config, "WALL_CLOCK_SECONDS", 100)
         monkeypatch.setattr(drain_dispatch, "agent_status", lambda name: "idle")
-        monkeypatch.setattr(drain_worker, "slices_working", lambda ctx, spec: False)
         monkeypatch.setattr(drain_worker, "live_job", lambda ws: None)
-        monkeypatch.setattr(drain_worker, "live_shell", lambda ws, own_cwd=False: False)
+        monkeypatch.setattr(drain_proc, "live_shell", lambda ws, own_cwd=False: False)
         monkeypatch.setattr(drain_shell, "say", self.said.append)
         monkeypatch.setattr(
             drain_shell,
@@ -190,11 +189,11 @@ class ResumeRig:
         )
 
 
-def wait_outcome(ctx, branch, agent, bundle, spec=None):
+def wait_outcome(ctx, branch, agent, bundle):
     """`wait_for_worker`'s outcome, a failed build returned as its error text, so a
     test's own `== "pr"` is what goes red (#2573)."""
     try:
-        return drain_worker.wait_for_worker(ctx, branch, agent, bundle, spec=spec)
+        return drain_worker.wait_for_worker(ctx, branch, agent, bundle)
     except drain_errors.DrainError as exc:
         return f"{type(exc).__name__}: {exc}"
 
@@ -228,6 +227,3 @@ def mem_issue(n, labels, body="", parent=None, **extra):
 
 
 AT_HEAD = "Seam run at: {head}"
-
-
-SKIPPED = "seam rerun skipped"

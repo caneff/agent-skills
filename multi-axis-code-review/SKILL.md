@@ -191,8 +191,8 @@ no sidecar and no `.done` marker, and `implement/fix-check.sh` refuses that as a
 reviewer that never ran. When every axis fails that way, no round happened:
 report the reset time to the controller and stop the lane there, with the work
 committed and pushed to its branch — never go idle with an unpushed commit and
-no word. A controller named `drain` is no session, so the report goes into the
-pane and the worker's final line names the reset time. A usage check runs
+no word. Under `drain` nobody reads the report, so the worker's
+final line names the reset time. A usage check runs
 before the axes spawn (#1436):
 `python3 ~/.agents/skills/multi-axis-code-review/claude-usage-gate.py` reads
 the `rate_limits` cache the status line writes on each render

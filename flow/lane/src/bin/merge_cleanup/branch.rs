@@ -169,22 +169,26 @@ impl Cleanup {
                     return false;
                 }
             }
-            if self.step(&format!("removing the linked worktree at {wt}"), "git", &["-C", path, "worktree", "remove", "--force", &wt]) {
-                // After the removal, never before it: these went with the
-                // worktree, so the line accounts for what was actually taken.
-                let verb = if self.dry { "would remove" } else { "removing" };
-                for dir in &approved.empty_dirs {
-                    safe_println!("{verb} the empty ignored directory at {wt}/{}", dir);
-                }
-                if !approved.scratch.is_empty() {
-                    // Every file, one per line, none capped: the loss is
-                    // irreversible. Collapsed before the removal, which took
-                    // the `.git` entries the collapse reads.
-                    let verb = if self.dry { "would discard" } else { "discarded" };
-                    safe_println!("{verb} {} scratch file(s) in {wt}:", approved.scratch.len());
-                    for f in &scratch_names {
-                        safe_println!("  {f}");
-                    }
+            if !self.step(&format!("removing the linked worktree at {wt}"), "git", &["-C", path, "worktree", "remove", "--force", &wt]) {
+                // Stop here: pruning a half-removed worktree and deleting the
+                // branch would go on as if the removal had worked.
+                eprintln!("merge-cleanup: could not remove the worktree at {wt}; nothing more cleaned up");
+                return false;
+            }
+            // After the removal, never before it: these went with the
+            // worktree, so the line accounts for what was actually taken.
+            let verb = if self.dry { "would remove" } else { "removing" };
+            for dir in &approved.empty_dirs {
+                safe_println!("{verb} the empty ignored directory at {wt}/{}", dir);
+            }
+            if !approved.scratch.is_empty() {
+                // Every file, one per line, none capped: the loss is
+                // irreversible. Collapsed before the removal, which took
+                // the `.git` entries the collapse reads.
+                let verb = if self.dry { "would discard" } else { "discarded" };
+                safe_println!("{verb} {} scratch file(s) in {wt}:", approved.scratch.len());
+                for f in &scratch_names {
+                    safe_println!("  {f}");
                 }
             }
         }

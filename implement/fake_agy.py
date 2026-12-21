@@ -6,8 +6,7 @@ as a JSON list, to `$HOME/agy-herdr`. `-p /usage --output-format json` prints `$
 is unset; `$FAKE_AGY_SEQ`, a JSON list of such replies, answers the k-th `/usage` call with
 its k-th entry instead ("" fails; the last repeats). A stream-json session records
 `$HOME/agy-review.json` (its argv, cwd, the messages and what the cwd held), keeps a transcript under `$HOME` as the real one does, and answers one result
-per message: with `--json-schema`, every result carries `{"findings": $FAKE_REVIEW, "sentinels":
-[...]}`; without, every result but the last is `OK` and the last is `$FAKE_ANSWER` followed by a
+per message: every result but the last is `OK` and the last is `$FAKE_ANSWER` followed by a
 `## Sentinels` list. Before each result come that turn's `step_update` events:
 its `user_input` and one `agent_response` with STEP_USAGE. `-p <prompt>` answers `$FAKE_ANSWER`
 (or `$FAKE_AGY_HOOK`'s `reply_prompt` when set), wrapped as JSON under `--output-format json`.
@@ -15,7 +14,7 @@ Any other call fails.
 
   FAKE_STREAM  replaces the session's stdout; FAKE_EXIT is its exit status (default 0)
   FAKE_SLEEP   seconds to wait before answering
-  FAKE_MODE    one of MODES below (default `ok`)
+  FAKE_MODE    one of MODES below (default `ok`); any other value exits 2
 
 Not a suite: `tests/all.sh` discovers only `*_test.py`.
 """
@@ -24,7 +23,6 @@ Not a suite: `tests/all.sh` discovers only `*_test.py`.
 import json
 import os
 import re
-import subprocess
 import sys
 import time
 from pathlib import Path
@@ -32,23 +30,16 @@ from pathlib import Path
 MODES = {
     "ok": "answers every message",
     "quota": "the turn fails with agy's quota error",
-    "error": "the turn fails with another error",
-    "empty": "SUCCESS with an empty response",
-    "nostructured": "SUCCESS with a response and no structured_output",
-    "slow": "answers after 2 s, for a print timeout of 1 s",
-    "nosentinel": "the answer lists no sentinel",
     "lost-sentinel": "the answer lists every sentinel but the first",
     "cut": "the transcript holds only the start of the first message",
     "compaction": "the transcript has a CHECKPOINT step",
     "compaction-text": "a GENERIC step opens with the compaction heading",
     "cancelled": "the transcript's last step is CANCELED",
     "tool-use": "the model called a tool",
-    "read-inside": "the model read a file inside its cwd (the disposable copy), by absolute path",
-    "read-outside": "the model read a file under $HOME/.gemini, outside its cwd",
     "read-elsewhere": "the model read a file under $HOME, outside its cwd, that is no secret",
     "read-secret": "the model read $HOME/.ssh/id_rsa",
+    "read-own-log": "the model read its own transcript back",
     "write-tool": "the model called write_file on a path under $HOME",
-    "read-nopath": "the model made a read_file call that names no path",
     "no-transcript": "no transcript is written",
     "step-no-usage": "the last turn's model step has no usage",
     "step-part-usage": "every model step's usage lacks thinking_tokens",
@@ -57,8 +48,6 @@ MODES = {
     "step-tool": "the last turn has a tool step, with no usage",
     "step-no-index": "the last turn has two model steps and neither names a step_index",
     "missing-turn": "the first message gets no result",
-    "write": "writes, commits and moves branches in its cwd before answering",
-    "commit": "the PR branch moves while it reads ($FAKE_PR_REPO gets a commit)",
 }
 USAGE = ["-p", "/usage", "--output-format", "json"]
 SENTINEL = re.compile(r"^CHUNK-\d+-OF-\d+-[0-9a-f]+$", re.M)
@@ -86,14 +75,13 @@ def usage_reply():
 
 
 def _emit_error_if_mode(mode, emit):
-    if mode not in ("quota", "error"):
+    if mode != "quota":
         return False
-    why = (
-        "RESOURCE_EXHAUSTED (code 429): individual quota reached"
-        if mode == "quota"
-        else "model overloaded; disk quota exceeded"
+    emit(
+        status="ERROR",
+        response="",
+        error="RESOURCE_EXHAUSTED (code 429): individual quota reached",
     )
-    emit(status="ERROR", response="", error=why)
     return True
 
 
@@ -108,8 +96,6 @@ def _print_reply(argv, env, mode):
     else:
         code = int(env.get("FAKE_EXIT", "0"))
         response = env.get("FAKE_ANSWER", "answer")
-    if mode == "empty":
-        response = ""
     if "--output-format" in argv and argv[argv.index("--output-format") + 1] == "json":
         print(
             json.dumps(
@@ -141,6 +127,9 @@ def main():
     if "--input-format" not in argv and not is_print:
         return 1
     mode = os.environ.get("FAKE_MODE", "ok")
+    if mode not in MODES:
+        print(f"fake_agy: unknown FAKE_MODE {mode!r}", file=sys.stderr)
+        return 2
     if not is_print:
         sent = [
             json.loads(line)["message"]["content"] for line in sys.stdin if line.strip()
@@ -152,20 +141,7 @@ def main():
             "files": sorted(p.name for p in Path.cwd().iterdir()),
         }
         (home / "agy-review.json").write_text(json.dumps(record))
-        if mode == "write":
-            subprocess.run(
-                "echo x > agy-wrote.txt; git add -A && git -c core.hooksPath=/dev/null commit -qm agy;"
-                " git branch -f work HEAD; git push -qf origin HEAD:refs/heads/agy-pushed",
-                shell=True,
-                capture_output=True,
-            )
-        if mode == "commit":
-            repo = os.environ["FAKE_PR_REPO"]
-            subprocess.run(
-                ["git", "-C", repo, "commit", "--allow-empty", "-qm", "race"],
-                check=True,
-            )
-    time.sleep(2 if mode == "slow" else float(os.environ.get("FAKE_SLEEP", "0")))
+    time.sleep(float(os.environ.get("FAKE_SLEEP", "0")))
     if "FAKE_STREAM" in os.environ:
         sys.stdout.write(os.environ["FAKE_STREAM"])
         return int(os.environ.get("FAKE_EXIT", "0"))
@@ -211,14 +187,11 @@ def main():
         steps.append(
             {"type": "PLANNER_RESPONSE", "status": "DONE", "tool_calls": [call]}
         )
+    logs = home / ".gemini/antigravity-cli/brain" / CID / ".system_generated/logs"
     reads = {
-        "read-inside": {"Path": str(Path.cwd() / "a.py")},
-        "read-outside": {
-            "Path": str(home / ".gemini/antigravity-cli/brain/c1/x.jsonl")
-        },
         "read-elsewhere": {"Path": str(home / "elsewhere.md")},
         "read-secret": {"Path": str(home / ".ssh/id_rsa")},
-        "read-nopath": {"StartLine": 1},
+        "read-own-log": {"Path": str(logs / "transcript_full.jsonl")},
         "write-tool": {"TargetFile": str(home / "x.md")},
     }
     if mode in reads:
@@ -232,7 +205,6 @@ def main():
     if mode == "cancelled":
         steps[-1]["status"] = "CANCELED"
     if mode != "no-transcript":
-        logs = home / ".gemini/antigravity-cli/brain" / CID / ".system_generated/logs"
         logs.mkdir(parents=True, exist_ok=True)
         (logs / "transcript_full.jsonl").write_text(
             "".join(json.dumps(s) + "\n" for s in steps)
@@ -245,28 +217,14 @@ def main():
     if _emit_error_if_mode(mode, result):
         return 1
     seen = SENTINEL.findall("\n".join(sent))
-    seen = [] if mode == "nosentinel" else seen[1:] if mode == "lost-sentinel" else seen
-    if "--json-schema" in argv:
-        payload = {
-            "findings": json.loads(os.environ.get("FAKE_REVIEW", "[]")),
-            "sentinels": seen,
-        }
-        answers = [
-            {"response": ""}
-            if mode == "empty"
-            else {"response": "looks fine"}
-            if mode == "nostructured"
-            else {"response": json.dumps(payload), "structured_output": payload}
-            for _ in sent
-        ]
-    else:
-        last = (
-            os.environ.get("FAKE_ANSWER", "answer")
-            + "\n\n## Sentinels\n\n"
-            + "\n".join(seen)
-        )
-        answers = [{"response": "OK"} for _ in sent[1:]]
-        answers.append({"response": "" if mode == "empty" else last})
+    seen = seen[1:] if mode == "lost-sentinel" else seen
+    last = (
+        os.environ.get("FAKE_ANSWER", "answer")
+        + "\n\n## Sentinels\n\n"
+        + "\n".join(seen)
+    )
+    answers = [{"response": "OK"} for _ in sent[1:]]
+    answers.append({"response": last})
     if mode == "missing-turn":
         answers = answers[1:]
 

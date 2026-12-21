@@ -3,7 +3,11 @@
 Seam: `settle` and `classify` in-process with a fake clock (no real-time witness
 for the 60 s and 15 min limits). Most `merge` tests are in `pr_settle_merge_test.py`, the
 command line in `pr_settle_cli_test.py`.
+
+(Also: `pr_settle.py --merge` refusing on the gh login.)
 """
+
+# ruff: noqa: F811 (a test takes the imported `cli` fixture by name)
 
 import pr_settle
 import pytest
@@ -15,6 +19,7 @@ from pr_settle_testlib import (
     WF_PR,
     WF_PUSH,
     Clock,
+    cli,  # noqa: F401
     run_check,
     timed_run,
     view,
@@ -48,10 +53,36 @@ def test_clean_with_no_check_yet_waits_in_a_repo_with_a_pull_request_workflow():
 
 
 def test_clean_with_no_check_ever_registering_fails_naming_it():
-    exc, clock, _ = settle_seq([view("CLEAN")], ci=lambda: True)
+    exc, clock, _ = settle_seq([view("CLEAN")], ci=lambda: True, checks_seconds=600)
     assert isinstance(exc, pr_settle.SettleError)
+    assert not isinstance(exc, pr_settle.PendingError)  # no check to wait on again
     assert "no check registered" in str(exc) and SHA in str(exc)
-    assert 60 <= clock.t < 75
+    assert "after 600 s" in str(exc)
+    assert 600 <= clock.t < 615
+
+
+def test_a_check_that_registers_after_more_than_60_s_settles_3072():
+    late = [view("CLEAN")] * 30 + [view("CLEAN", checks=[run_check()])]
+    out, clock, _ = settle_seq(late, ci=lambda: True)
+    assert not isinstance(out, pr_settle.SettleError), out
+    assert out["statusCheckRollup"] and clock.t == 150
+
+
+def test_the_wait_for_a_first_check_is_no_part_of_an_unknowns_60_s_3072():
+    late = [view("CLEAN")] * 20 + [
+        view("UNKNOWN"),
+        view("CLEAN", checks=[run_check()]),
+    ]
+    out, _, _ = settle_seq(late, ci=lambda: True)
+    assert not isinstance(out, pr_settle.SettleError), out
+
+
+def test_a_failed_workflow_lookup_is_asked_again_while_no_check_registers_3072():
+    # `runs_on_pull_request` answers True for a lookup that failed
+    answers = iter([True, False])
+    out, clock, _ = settle_seq([view("CLEAN")], ci=lambda: next(answers))
+    assert not isinstance(out, pr_settle.SettleError), out
+    assert clock.t == 60
 
 
 def test_clean_with_no_check_is_accepted_at_once_when_no_workflow_runs_on_pull_request():
@@ -403,3 +434,56 @@ def test_a_missing_field_never_supersedes(entries, field, value):
 def test_a_failure_with_a_later_passing_twin_is_still_failed():
     rollup = [timed_run("FAILURE", EARLY), timed_run("SUCCESS", LATE)]
     assert pr_settle.classify(rollup) == ([], ["gate"])
+
+
+# --- one predicate for the names and the run ids (#3095)
+
+
+def _with_run(check, run):
+    return dict(check, detailsUrl=f"https://github.com/o/r/actions/runs/{run}/job/1")
+
+
+def test_a_superseded_cancelled_check_does_not_hide_another_failed_runs_id():
+    rollup = [
+        _with_run(timed_run("CANCELLED", EARLY), 100),
+        _with_run(timed_run("SUCCESS", LATE), 101),
+        _with_run(timed_run("FAILURE", LATE, name="lint"), 102),
+    ]
+    assert pr_settle.classify(rollup) == ([], ["lint"])
+    assert pr_settle.failed_run_ids(rollup) == [102]
+
+
+def test_a_superseded_cancelled_check_is_not_rerun_beside_a_failed_status():
+    status = {"__typename": "StatusContext", "context": "ext-ci", "state": "FAILURE"}
+    rollup = [
+        _with_run(timed_run("CANCELLED", EARLY), 100),
+        _with_run(timed_run("SUCCESS", LATE), 101),
+        status,
+    ]
+    assert pr_settle.classify(rollup) == ([], ["ext-ci"])
+    assert pr_settle.failed_run_ids(rollup) == []
+
+
+def test_classify_checks_returns_the_check_objects():
+    failed = timed_run("FAILURE", LATE, name="lint")
+    running = timed_run(None, LATE, status="IN_PROGRESS", name="slow")
+    pending, bad = pr_settle.classify_checks(
+        [timed_run("SUCCESS", LATE), failed, running]
+    )
+    assert (pending, bad) == ([running], [failed])
+
+
+def test_cli_merge_refuses_a_repo_the_login_does_not_own(cli):
+    r, st = cli(
+        [view("CLEAN")], ((0, ""),), "--head", SHA, "--merge", login="someone-else"
+    )
+    assert r.returncode == 1 and "merge_calls" not in st
+    assert "Traceback" not in r.stderr, r.stderr
+    assert "not the gh login" in r.stderr
+
+
+def test_cli_merge_refuses_when_the_login_cannot_be_read(cli):
+    r, st = cli([view("CLEAN")], ((0, ""),), "--head", SHA, "--merge", login=None)
+    assert r.returncode == 1 and "merge_calls" not in st
+    assert "Traceback" not in r.stderr, r.stderr
+    assert "could not read the gh login" in r.stderr

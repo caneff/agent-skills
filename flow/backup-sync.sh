@@ -68,7 +68,6 @@ declare -A SUITES=(
     backup-sync-gates.test.sh
     claude/hooks/name-slice-ask.test.sh claude/hooks/subagent-stop-hold.test.sh
     claude/hooks/warn-ci-download.test.sh
-    claude/hooks/warn-cwd-drift.test.sh
     ../tests/disclosure_levels_e2e_test.py
     ../tests/retired_name_test.py ../tests/retired_engine_test.py
     ../tests/permission_flag_test.py"

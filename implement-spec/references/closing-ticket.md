@@ -7,8 +7,7 @@ declaration grammar and the evidence.
 
 ## The declaration
 
-A repo states its end-to-end seam in `AGENTS.md`, beside its include-closure
-declaration:
+A repo states its end-to-end seam in `AGENTS.md`:
 
 ```
 ## End-to-end seam
@@ -38,10 +37,10 @@ command every `/implement` run of one change uses, in place of the full seam
 the wrapping and fence rules above apply. A repo with no `Narrowed` line runs
 its `Seam` per change and gets no selector comment on its merges.
 A fourth key, `- **Listing**: `node changed-tests.mjs origin/main --list``,
-is the command the merge runs to list what the narrowed command selects
+is the command the gating run uses to list what the narrowed command selects
 (first backtick span, same reader), run as declared but for a `--changed <ref>`,
 which `--base` rewrites as in `Narrowed`. It must run no test. Without it the
-merge appends `--list` to the narrowed command, and only to one plain command:
+run appends `--list` to the narrowed command, and only to one plain command:
 one holding none of `;`, `&`, `|`, `<`, `>`, `(`, `)` and `#`, quoted or not,
 so a redirection counts too. Any other `Narrowed` line runs nothing to list and
 is recorded `not checked` (#2240).
@@ -54,17 +53,18 @@ command --slice` prints it, `--base` rewriting a `--changed <ref>` in it as in
 that names no command is a refusal (exit 1), never "no scope".
 `selector_check.py slice --rev <rev>` exits 0 printing `declared` for a usable
 line, and 1 otherwise. A declared `CI` outranks the key. Adding or
-rewording the line makes the merge's seam-rerun skip read `differs`.
+rewording the line in a PR makes the merge's `seam-section` check read
+`differs`.
 A further optional key, `- **CI**: runs the seam on PRs into spec-<p>` (#2277),
 declares that the repo's CI runs its seam on every PR into a spec's integration
 branch, so a slice's gate is green CI and not a local run
-(`merge-tail.md` § The slice gate). The value is exactly
+(`implement/references/slice.md` § A slice). The value is exactly
 that sentence, `<p>` literal, compared with whitespace, case and a trailing
 period ignored; `implement/selector_check.py ci` reads it with this same
 reader. A line that says anything else, an empty one, one in a fence, no seam
 section or none at all is "not declared", never "declared": the repo keeps the
-local suite run and the merge's rerun. Adding,
-removing or rewording the line makes the merge's seam-rerun skip read `differs`.
+local suite run. Adding, removing or rewording the line in a PR makes the
+merge's `seam-section` check read `differs`.
 A further optional key, `- **Advisory checks**: `fuzz`` (#2888), names the
 PR checks that never gate a merge: the leading backticked spans, each a check
 run's name (the job name) or a commit status's context, matched exactly.
@@ -97,7 +97,7 @@ each pair. A `Visual` line with no `Visual paths` line, or the reverse, or one
 that names no command or no `{out}`, is a refusal that hands the PR to Chris,
 never "no visual check". A repo with no `Visual` line has none, and drain's
 report says so.
-Which keys the seam-rerun skip compares (`implement/seam_gate.py` `gate_text`)
+Which keys the merge's `seam-section` check compares (`implement/seam_gate.py` `gate_text`)
 is stated by the two paragraphs below and nowhere else.
 `implement/seam_keys_test.py` reads them and fails on a key any module reads
 from the section that is in neither, so a new key is added to one.
@@ -116,17 +116,15 @@ a block, and runs only a command such a block holds, whether the judge names it
 or the PR body's `Extra run at:` line does, so an extra run worded otherwise is
 one `drain` never runs.
 
-A repo that declares nothing is not a repo with no seam: the exploration pass supplies both halves instead (`--seam`,
-`--blind-to`), and a spec run that can supply neither has found something
-worth telling the controller before it writes the closing check at all.
+A repo that declares nothing is not a repo with no seam: the finish worker
+passes what it finds as `--seam` and `--blind-to` (`finish.md` § The closing
+check). For a one-slice spec `drain` passes neither, and hands the slice to
+Chris.
 
-**The declaration outranks the exploration pass.** The pass fills only what
-the declaration omits, and where both are present and differ the generator
-refuses, naming both. A declaration an inferred value may silently override
-is not a declaration: a stale exploration result would replace the repo's
-canonical seam with nothing said about it. Where the two disagree, either the
-pass is stale or the declaration is wrong, and the repo's own file is where
-the second gets fixed.
+**The declaration outranks a flag.** A flag fills only what the declaration
+omits, and where both are present and differ the generator refuses, naming
+both, so an inferred value never silently replaces the repo's own. A wrong
+declaration is fixed in the repo's file.
 
 Where the declaration belongs is the repo's own `AGENTS.md`, so the answer
 sits where every later reader of that repo — not only this run — will find

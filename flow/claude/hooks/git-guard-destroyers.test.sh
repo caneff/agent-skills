@@ -36,6 +36,17 @@ run "git -C push -f still blocked" 2 "git -C /r push -f origin main" "force-push
 run "force-push in a later segment still blocked" 2 \
   "git fetch && git push --force origin main" "force-push"
 
+# An escaped quote in $'...' must not hide a destroyer after it (#3094).
+run "reset --hard after an ANSI-C quoted word blocked" 2 \
+  "echo \$'it\\'s' && git reset --hard HEAD~1" "BLOCKED"
+run "clean -fd after an ANSI-C quoted word blocked" 2 \
+  "echo \$'it\\'s' && git clean -fd" "BLOCKED"
+run "force-push after an ANSI-C quoted word blocked" 2 \
+  "echo \$'it\\'s' && git push --force origin main" "BLOCKED"
+run "reset --hard after \$\$ and an escaped quote blocked" 2 \
+  "echo \$\$'a\\' ; git reset --hard HEAD~1 #'" "BLOCKED"
+run "force-push behind eval blocked" 2 "eval git push --force origin main" "BLOCKED"
+
 # Declaring a fork standalone is the user's call, so the agent cannot set the
 # marker that loosens the merge check; reading it stays allowed.
 run "agent setting the gh default blocked" 2 "gh repo set-default caneff/agent-skills" "standalone"
@@ -274,5 +285,36 @@ done
 run "a \$'...' word keeps a dry clean refused" 2 "git clean -f -n \$'x'" "protected pattern"
 run_without_reader "a dry clean stays blocked when the reader cannot run" 2 \
   "git clean -f -n" "protected pattern"
+
+# A forced branch delete loses nothing when the branch's tip is reachable from a
+# remote-tracking ref (C6, #3091); every other shape stays refused.
+git -C "$repo" branch pushed
+git -C "$repo" branch behind
+git -C "$repo" update-ref refs/remotes/origin/pushed "$(git -C "$repo" rev-parse pushed)"
+git -C "$repo" commit -q --allow-empty -m ahead
+git -C "$repo" branch local-only
+git -C "$repo" branch ahead-of-remote pushed
+git -C "$repo" worktree add -q --detach "$tmp/aor" ahead-of-remote
+git -C "$tmp/aor" commit -q --allow-empty -m "only here"
+git -C "$repo" branch -f ahead-of-remote "$(git -C "$tmp/aor" rev-parse HEAD)"
+for ok in "git branch -D pushed" "git branch --delete --force behind" "git branch -df pushed" \
+    "git -C $repo branch -D pushed" "git branch -D -- pushed"; do
+  RUN_CWD="$repo" run "branch -D allowed, tip on a remote-tracking ref: $ok" 0 "$ok"
+done
+RUN_CWD="$tmp" run "branch -D allowed after a leading cd" 0 "cd $repo && git branch -D pushed"
+RUN_CWD="$tmp" run "branch -D, relative -C after a leading cd, allowed" 0 "cd $tmp && git -C repo branch -D pushed"
+for bad in "git branch -D local-only" "git branch -D ahead-of-remote" "git branch -D pushed local-only" \
+    "git branch -D nosuch" "git branch -D" "git branch -D -r origin/pushed" "git branch -D \$b" \
+    "git branch -D 'pu*'" "bash -c 'git branch -D pushed'" "echo 'git branch -D pushed' | bash" \
+    "eval \"git branch -D pushed\"" "x=\$(git branch -D pushed)" \
+    "git branch -D pushed; git clean -df" "git branch -D pushed && git push --force origin main" \
+    "git branch -D pushed; git reset --hard" "git branch -D pushed; git -C /tmp branch -D foo" \
+    "git branch -D \$'pushed'"; do
+  RUN_CWD="$repo" run "branch -D refused: $bad" 2 "$bad" "BLOCKED"
+done
+RUN_CWD="$tmp" run "branch -D after a cd that is not leading stays refused" 2 \
+  "echo x; cd $repo && git branch -D pushed" "protected pattern"
+RUN_CWD="$tmp" run "branch -D outside any checkout stays refused" 2 "git branch -D pushed" "BLOCKED"
+run_without_reader "branch -D stays refused when the reader cannot run" 2 "git branch -D pushed" "BLOCKED"
 
 finish

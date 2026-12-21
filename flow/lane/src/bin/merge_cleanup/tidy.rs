@@ -4,9 +4,12 @@
 use super::*;
 
 /// The skills repo's locked toolsets: lockfile, the tree its install fills,
-/// and the command that installs it.
-const LOCKED_TOOLS: [(&str, &str, &str, &[&str]); 2] =
-    [("uv.lock", ".venv", "uv", &["sync", "--locked"]), ("package-lock.json", "node_modules", "npm", &["ci"])];
+/// and the command that installs it. Worktrees link to `node_modules`, so the
+/// installer they share fills it: it locks, and updates a tree in place.
+const LOCKED_TOOLS: [(&str, &str, &str, &[&str]); 2] = [
+    ("uv.lock", ".venv", "uv", &["sync", "--locked"]),
+    ("package-lock.json", "node_modules", "python3", &["common/scratch_run.py", "install", ".", "600"]),
+];
 
 impl Cleanup {
     /// Other workspaces under `<repo>/.claude/worktrees` (and `agy` worktrees

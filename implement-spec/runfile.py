@@ -1,39 +1,33 @@
 #!/usr/bin/env python3
 """One run's state, machine-readable, at `~/.cache/spec-run/<run-id>.json`:
 
-    python3 implement-spec/runfile.py start    <run-id> --repo <checkout> [--slots <k>] [--controller <agent>]
+    python3 implement-spec/runfile.py start    <run-id> --repo <checkout> [--controller <agent>]
     python3 implement-spec/runfile.py clump    <run-id> --tickets 901,902 --workspace <path> --agent <name> [--backend claude|agy] [--subagent-branch <name>]
     python3 implement-spec/runfile.py job      <run-id> --clump 901 --cores 8 | --none | --done
     python3 implement-spec/runfile.py land     <run-id> --clump 901 --sha <sha>
     python3 implement-spec/runfile.py close    <run-id> --clump 901 --reason <text>
     python3 implement-spec/runfile.py pr-up    <run-id> --clump 901 --pr 950 | --clear
     python3 implement-spec/runfile.py waive    <run-id> --ticket 902 --hold open-blocker --reason <text>
-    python3 implement-spec/runfile.py hold     <run-id> --ticket 902 --reason <text>
     python3 implement-spec/runfile.py show     <run-id>
     python3 implement-spec/runfile.py resume   <run-id> --live a,b [--controller <agent>]
     python3 implement-spec/runfile.py resume   [--repo <checkout>]
 
-It holds the run id, the slot budget, the controller's herdr agent name, the
-**target repo** (the absolute path of the primary checkout of the repo the
-run works on, which `loop.py dispatch` prints into every `implement-dispatch`
-command and `counts.py --repo` is checked against), and one entry per
-clump — its ticket list, its workspace, its worker's kind (a `herdr`
-**pane** or a background **subagent**) and name (the herdr agent name, or the
-subagent's agent id), and its squash sha once it lands — or, for a clump that
-closed with no landing of its own, the reason it closed. It also holds the
+It holds the run id, the controller's herdr agent name, the **target repo**
+(the absolute path of the primary checkout of the repo the run works on), and
+one entry per clump — its ticket list, its workspace, its worker's kind (a
+`herdr` **pane** or a background **subagent**) and name (the herdr agent name,
+or the subagent's agent id), and its squash sha once it lands — or, for a clump
+that closed with no landing of its own, the reason it closed. It also holds the
 **waivers**: per ticket, a ruling that dispatch goes past that ticket's
-open-blocker hold (`implement-dispatch --run` reads it). The **holds** are the
-reverse: per ticket, a ruling
-that its clump is held off a slot while it overlaps a live workspace or an
-earlier pick (`loop.py dispatch` reads it). `resume` reads it back and splits the
-clumps against the agents that are alive: the live workers to re-announce the
-controller to, the subagents to resume by message, the vanished ones to
-reconcile by hand, the landings already banked, and the clumps closed with no
-landing. `resume` with no run id is the session's own question after a
-compaction or `claude --resume`, "which workers are mine": it reads every run
-file of the repo, plain and spec run, and lists each unsettled subagent worker
-with its agent id and state, which are the ones to resume by `SendMessage`.
-Only the controller writes.
+open-blocker hold (`implement-dispatch --run` reads it). `resume` reads the
+file back and splits the clumps against the agents that are alive: the live
+workers to re-announce the controller to, the subagents to resume by message,
+the vanished ones to reconcile by hand, the landings already banked, and the
+clumps closed with no landing. `resume` with no run id is the session's own
+question after a compaction or `claude --resume`, "which workers are mine": it
+reads every run file of the repo, plain and spec run, and lists each unsettled
+subagent worker with its agent id and state, which are the ones to resume by
+`SendMessage`. Only the controller writes.
 
 Why one file per run, why `~/.cache`, why the herdr agent name and why each
 write replaces the file in one step: `references/run-file.md`, which is where
@@ -48,7 +42,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from run_records import (
     close,
     clump,
-    hold,
     job,
     land,
     pr_up,
@@ -61,7 +54,6 @@ from run_schema import (
     AGY,
     BACKENDS,
     CLAUDE,
-    DEFAULT_SLOTS,
     SUBAGENT,
     WAIVABLE,
     RunFileError,
@@ -82,7 +74,6 @@ from run_store import (
 )
 
 __all__ = [
-    "DEFAULT_SLOTS",
     "SUBAGENT",
     "WAIVABLE",
     "RunFileError",
@@ -92,7 +83,6 @@ __all__ = [
     "close",
     "clump",
     "env_root",
-    "hold",
     "job",
     "land",
     "load",
@@ -134,7 +124,7 @@ def agent_tree(run_id, agent, root=None):
 
 def settled(entry):
     """A clump that has finished in this run, landed or closed: no worker
-    to reach, no workspace holding files, no slot held."""
+    to reach, no workspace holding files."""
     return bool(entry.get("landed") or entry.get("closed"))
 
 
@@ -145,7 +135,7 @@ def reconcile(run, live_agents):
     ones a controller has to reconcile by hand, the landings, and the clumps
     closed with no landing. A
     landed or closed clump is in neither working bucket however its worker
-    looks — its slot is free and its outcome is final.
+    looks: its outcome is final.
     """
     live = set(live_agents)
     announce, message, vanished, landed, closed = [], [], [], [], []
@@ -160,17 +150,9 @@ def reconcile(run, live_agents):
             announce.append(entry)
         else:
             vanished.append(entry)
-    # A vanished clump counts against the budget with the live ones: its
-    # worker may still be holding its tickets, so refilling its slot before
-    # anyone has reconciled it puts a second worker in the same files. Only a
-    # landing or a close frees a slot for certain.
-    held = len(announce) + len(message) + len(vanished)
     return {
         "run_id": run["run_id"],
-        "slots": run["slots"],
         "controller": run["controller"],
-        "free": max(0, run["slots"] - held),
-        "held": held,
         "announce": announce,
         "message": message,
         "vanished": vanished,
@@ -235,7 +217,7 @@ def render(run):
     """The run as the controller reads it back: one header line, one line per
     clump, landings marked with their sha and closes with their reason."""
     lines = [
-        f"run {run['run_id']}  slots {run['slots']}  "
+        f"run {run['run_id']}  "
         f"controller {run['controller'] or '-'}  "
         f"repo {run.get('repo') or 'none recorded'}"
     ]
@@ -255,9 +237,6 @@ def render(run):
         )
     lines.extend(
         f"waived #{w['ticket']}  {w['hold']}  {w['reason']}" for w in run["waivers"]
-    )
-    lines.extend(
-        f"hold #{h['ticket']}  shared-file  {h['reason']}" for h in run["holds"]
     )
     return "\n".join(lines)
 
@@ -281,15 +260,11 @@ def tickets_of(entry):
 
 
 def render_resume(state):
-    """What resume owes the controller: the slot budget it recovered, the live
+    """What resume owes the controller: the live
     workers to re-announce itself to, the subagents to resume by message, the
     vanished ones to reconcile by hand, the landings already banked, and the
     clumps closed with no landing."""
-    lines = [
-        f"run {state['run_id']}  slots {state['slots']}  "
-        f"held {state['held']}  free {state['free']}  "
-        f"controller {state['controller'] or '-'}"
-    ]
+    lines = [f"run {state['run_id']}  controller {state['controller'] or '-'}"]
     lines.extend(
         f"re-announce  {entry['agent']}  {tickets_of(entry)}  {entry['workspace']}"
         for entry in state["announce"]
@@ -336,12 +311,6 @@ def main(argv):
 
     new = subs.add_parser("start", help="create the run file")
     new.add_argument("run_id")
-    new.add_argument(
-        "--slots",
-        type=int,
-        default=DEFAULT_SLOTS,
-        help=f"slot budget, a positive integer (default {DEFAULT_SLOTS})",
-    )
     new.add_argument("--controller", help="the controller's herdr agent name")
     new.add_argument(
         "--repo",
@@ -426,13 +395,6 @@ def main(argv):
     past.add_argument("--hold", choices=WAIVABLE, required=True)
     past.add_argument("--reason", required=True, help="the ruling, on one line")
 
-    ask = subs.add_parser(
-        "hold", help="record a ruling that one ticket's clump waits on a shared file"
-    )
-    ask.add_argument("run_id")
-    ask.add_argument("--ticket", type=int, required=True)
-    ask.add_argument("--reason", required=True, help="the ruling, on one line")
-
     out = subs.add_parser("show", help="print the run file")
     out.add_argument("run_id")
 
@@ -456,9 +418,7 @@ def main(argv):
     root = env_root()
     try:
         if args.command == "start":
-            print(
-                render(start(args.run_id, args.slots, args.controller, root, args.repo))
-            )
+            print(render(start(args.run_id, args.controller, root, args.repo)))
         elif args.command == "clump":
             if args.backend == AGY and not args.workspace:
                 raise RunFileError("--backend agy requires --workspace <path>")
@@ -489,8 +449,6 @@ def main(argv):
             print(render(pr_up(args.run_id, args.clump, args.pr, root)))
         elif args.command == "waive":
             print(render(waive(args.run_id, args.ticket, args.hold, args.reason, root)))
-        elif args.command == "hold":
-            print(render(hold(args.run_id, args.ticket, args.reason, root)))
         elif args.command == "show":
             print(render(load(args.run_id, root)))
         elif args.command == "resume" and args.run_id is None:

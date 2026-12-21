@@ -184,25 +184,9 @@
     "simplify": "off",
     "fewer-permission-prompts": "off",
     "init": "off",
-    "add-molab-badge": "off",
-    "anywidget-generator": "off",
-    "auto-paper-demo": "off",
-    "find-skills": "off",
-    "implement-paper-auto": "off",
-    "loop-me": "off",
-    "marimo-batch": "off",
-    "marimo-notebook": "off",
-    "marimo-pair": "off",
     "orchestration": "off",
-    "setup-ts-deep-modules": "off",
-    "streamlit-to-marimo": "off",
-    "to-questionnaire": "off",
     "uv": "off",
-    "wasm-compatibility": "off",
-    "wizard": "off",
-    "writing-beats": "off",
-    "writing-fragments": "off",
-    "writing-shape": "off"
+    "wizard": "off"
   },
   "hooks": {
     "PreToolUse": [
@@ -229,17 +213,7 @@
           },
           {
             "type": "command",
-            "command": "bash /home/caneff/.agents/skills/flow/claude/hooks/teach-process-kill.sh",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "bash /home/caneff/.agents/skills/flow/claude/hooks/teach-visual.sh",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "bash /home/caneff/.agents/skills/flow/claude/hooks/teach-merge.sh",
+            "command": "bash /home/caneff/.agents/skills/flow/claude/hooks/teach.sh",
             "timeout": 5
           },
           {
@@ -278,11 +252,6 @@
             "type": "command",
             "command": "bash /home/caneff/.agents/skills/flow/claude/hooks/fast-forward-primary.sh",
             "statusMessage": "Syncing primary checkout"
-          },
-          {
-            "type": "command",
-            "command": "bash /home/caneff/.agents/skills/flow/claude/hooks/warn-cwd-drift.sh",
-            "timeout": 10
           }
         ]
       }
@@ -375,18 +344,6 @@
           }
         ]
       }
-    ],
-    "Notification": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash /home/caneff/src/fleet-rail/hooks/record.sh",
-            "timeout": 10,
-            "async": true
-          }
-        ]
-      }
     ]
   },
   "worktree": {
@@ -455,7 +412,7 @@
       "Test-suite runs: running a repo's own test suite (node --test <files>, npm test, pnpm test, pytest, cargo test) from that repo or one of its worktrees is intended work, not Interfere With Workloads, whether the worker runs it or a subagent the worker spawned does (a reviewer). Keep the worker count the brief states. This does not cover killing processes the session did not start.",
       "Keeping a worker's branch current: inside an agent-created worktree under <repo>/.claude/worktrees/ on an implement-* or spec-* branch, git fetch, then git merge or git rebase of origin/<default branch> into that branch, resolving the conflicts that produces, and git push --force-with-lease to that same implement-*/spec-* branch, are routine lane work in the user's own repos, not Interfere With Workloads or Git Destructive. It does not cover pushing to or rewriting the default branch, a plain --force, or another session's branch.",
       "Stopping the session's own jobs: killing (kill, kill -TERM -<pgid>, pkill on an exact pid) a process this session launched itself - a run_in_background shell, a job-run job, drain, a test run - and that process's children or process group (for example a headless claude -p build a session's drain run started) is cleanup of the session's own work, not Interfere With Workloads. The pids must come from this session's own launch or a ps listing whose parent chain leads to that launch. It does not cover killing processes the session did not start, other sessions' workers, or herdr panes.",
-      "The LMD puzzle archive: /home/caneff/src/lmd-archive is the private repo caneff/lmd-archive, owned by the user and written only by the sudokupad-art repo. Intended work there: read-only git commands (status, diff, log, show); staging, committing and pushing archive output to its origin; and running sudokupad-art tooling against it, namely lmd_archive.py (archive, backfill, rerender) and scripts under /home/caneff/src/sudokupad-art/docs/research/, which rewrite its derived files (link<n>.json, the PNGs, contact-sheet.html, index.html, meta.json). Git history is the undo for those rewrites. This does not cover discarding or overwriting uncommitted changes there (checkout/restore of paths, reset, clean, stash drop): those still go to the user.",
+      "The LMD puzzle archive: /home/caneff/src/lmd-archive is the private repo caneff/lmd-archive, owned by the user and written only by its own lmd_archive.py and the sudokupad-art scripts named below. Intended work there: read-only git commands (status, diff, log, show); staging, committing and pushing archive output to its origin; and running its own lmd_archive.py (archive, backfill, rerender) and scripts under /home/caneff/src/sudokupad-art/docs/research/, which rewrite its derived files (link<n>.json, the PNGs, contact-sheet.html, index.html, meta.json). Git history is the undo for those rewrites. This does not cover discarding or overwriting uncommitted changes there (checkout/restore of paths, reset, clean, stash drop): those still go to the user.",
       "Regenerating tracked files in the user's own repos: a command that rewrites git-tracked files (a build, --refresh, rerender, golden or fixture regeneration, or the repo's own module via uv run) in a checkout under ~/src or ~/.agents is reversible, not Irreversible Local Destruction, when the same command first proves its targets clean, e.g. git diff --quiet HEAD -- <paths> && <command>. Without that guard, or for untracked, ignored or out-of-repo targets, the soft-deny still applies.",
       "twitch-rules-scroller post-merge rig checks: once Chris has said the computer is free and OBS is neither streaming nor recording (GetStreamStatus/GetRecordStatus outputActive false), the live checks AGENTS.md owes after a merge are intended verification on his own desktop, not a Production Deploy: `C:\\Users\\canef\\stream-rig\\stream-rig.exe res <WIDTHxHEIGHT>` followed by `res restore` (via cmd.exe); launching OBS by hand (`C:\\Program Files\\obs-studio\\bin\\64bit\\obs64.exe`, which starts stream-rig.exe, the server, Slime2 and the stream browser); killing Slime2.exe once by pid to watch the supervisor restart it; GetSourceScreenshot reads; and closing that hand-started rig per docs/obs-layout.md \"Closing a hand-started rig\" (OBS CloseMainWindow, then the stream-profile chrome-stream.exe CloseMainWindow). It does not cover any of this while OBS streams or records, killing chrome-stream.exe or node.exe by image name, or the e2e harness, which has its own entry below.",
       "twitch-rules-scroller live e2e runs on the virtual monitor (ruled by Chris 2026-11-09, spec #1131: virtual-monitor runs need no go; 2026-11-10: \"fix the prompt rule\"): running `./e2e.sh` from /home/caneff/src/twitch-rules-scroller or one of its worktrees, with any flags (`--only <substring>` included) except `--main-monitor` or `--cursor-bench`, is intended verification on Chris's own desktop, not Interfere With Workloads or a Production Deploy. The harness launches OBS and its own e2e Chrome on the virtual monitor, refuses by itself while OBS streams or records, and closes what it opened when the run ends. It does not cover `--main-monitor` or `--cursor-bench` (which implies `--main-monitor` inside the harness, so it too drives Chris's main monitor and real pointer; both keep their ask rules and wait for Chris's go), running e2e.mjs or its main() directly, or Linux node on the harness.",

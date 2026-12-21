@@ -236,7 +236,7 @@ def report_dir(skill, where="."):
             raise RuntimeError(f"git cannot read {where}: {r.stderr.strip()}")
         root = pathlib.Path(r.stdout.strip()) if in_git else where
         if in_git:
-            _ensure_scratch_ignored(root, skill)
+            shellcmd.ensure_ignored(root, f".scratch/{skill}/report.html", "/.scratch/")
         made = _fresh_dir(root / ".scratch", skill)
     except (shellcmd.CmdError, OSError) as e:
         raise RuntimeError(f"cannot make a report folder under {where}: {e}") from e
@@ -256,34 +256,6 @@ def _fresh_dir(scratch, skill):
         except FileExistsError:
             n += 1
             made = scratch / f"{stem}-{n}"
-
-
-def _ensure_scratch_ignored(root, skill):
-    """Leave `<root>/.scratch/` git-ignored, adding the entry to the local
-    `info/exclude` when no rule covers it. Raises RuntimeError, with that file
-    as it was, when the entry does not take."""
-    probe = str(root / ".scratch" / skill / "report.html")
-
-    def ignored():
-        r = shellcmd.git(["-C", str(root), "check-ignore", "-q", probe], ok=(0, 1))
-        return r.returncode == 0
-
-    if ignored():
-        return
-    named = shellcmd.git(
-        ["-C", str(root), "rev-parse", "--git-path", "info/exclude"]
-    ).stdout.strip()
-    exclude = root / named  # an absolute answer (a linked worktree) stands alone
-    exclude.parent.mkdir(parents=True, exist_ok=True)
-    held = exclude.read_bytes() if exclude.is_file() else b""
-    gap = b"" if not held or held.endswith(b"\n") else b"\n"
-    exclude.write_bytes(held + gap + b"/.scratch/\n")
-    if not ignored():
-        exclude.write_bytes(held)
-        raise RuntimeError(
-            f"{root / '.scratch'} is not ignored, even with /.scratch/ in "
-            "info/exclude: a .gitignore rule re-includes it"
-        )
 
 
 _USAGE = (

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 import runfile
-from run_fixtures import SHA_A, SHA_B, drop_repo_field
+from run_fixtures import SHA_A, drop_repo_field
 from runfile_testlib import (  # noqa: F401  (fixtures are requested by name)
     AGENT_ID,
     AGENT_TREE,
@@ -20,7 +20,7 @@ from runfile_testlib import (  # noqa: F401  (fixtures are requested by name)
 
 
 def test_show_prints_the_recorded_target_repo_and_says_when_there_is_none(cache, cli):
-    runfile.start("run-1", slots=1, root=cache, repo=REPO)
+    runfile.start("run-1", root=cache, repo=REPO)
     assert f"repo {REPO}" in cli("show", "run-1").stdout
     drop_repo_field("run-1", cache)
     assert "repo none recorded" in cli("show", "run-1").stdout
@@ -34,34 +34,13 @@ def test_resume_splits_live_from_vanished_workers_and_from_landings(three_clumps
     assert [c["tickets"] for c in got["landed"]] == [[905]], got
 
 
-def test_a_vanished_clumps_slot_is_not_free_until_it_is_reconciled(three_clumps):
-    # Three slots: one live worker, one vanished and unlanded, one landed. The
-    # vanished worker may still be holding its tickets, so refilling its slot
-    # puts a second worker in the same files.
-    root = three_clumps
-    got = runfile.resume("run-1", ["agent-a"], root=root)
-    assert got["slots"] == 3, got
-    assert [c["agent"] for c in got["vanished"]] == ["agent-b"], got
-    assert got["free"] == 1, got
-
-
 def test_a_landed_clump_is_never_re_announced_even_if_its_agent_is_alive(three_clumps):
     root = three_clumps
     got = runfile.resume("run-1", ["agent-a", "agent-c"], root=root)
     assert [c["agent"] for c in got["announce"]] == ["agent-a"], got
-    # agent-c landed, so its slot is genuinely free; agent-b's is not.
-    assert got["free"] == 1, got
 
 
-def test_a_landing_frees_the_slot_a_vanished_clump_was_holding(three_clumps):
-    root = three_clumps
-    before = runfile.resume("run-1", ["agent-a"], root=root)["free"]
-    runfile.land("run-1", 903, SHA_B, root=root)
-    after = runfile.resume("run-1", ["agent-a"], root=root)["free"]
-    assert (before, after) == (1, 2), (before, after)
-
-
-def test_a_closed_clump_is_reported_closed_and_frees_its_slot(three_clumps):
+def test_a_closed_clump_is_reported_closed(three_clumps):
     # A closed clump (found already fixed on main, or a nested spec run)
     # landed no PR here and has no worker to re-announce to.
     root = three_clumps
@@ -71,7 +50,6 @@ def test_a_closed_clump_is_reported_closed_and_frees_its_slot(three_clumps):
     assert got["vanished"] == [], got
     assert [c["tickets"] for c in got["closed"]] == [[903]], got
     assert [c["tickets"] for c in got["landed"]] == [[905]], got
-    assert got["free"] == 2, got
     shown = runfile.render_resume(got)
     assert "closed       #903  duplicate of #1202, already fixed on main" in shown, (
         shown
@@ -123,8 +101,6 @@ def test_a_run_killed_mid_flight_is_recovered_by_a_second_process(cli):
             "--repo",
             REPO,
             "run-1",
-            "--slots",
-            "3",
             "--controller",
             "run-ctl-1a",
         ).returncode
@@ -161,7 +137,6 @@ def test_a_run_killed_mid_flight_is_recovered_by_a_second_process(cli):
     got = cli("resume", "run-1", "--live", "agent-a", "--controller", "run-ctl-f3")
     assert got.returncode == 0, got.stderr
     out = got.stdout
-    assert "slots 3" in out and "free 2" in out, out
     assert "run-ctl-f3" in out, out
     assert "re-announce  agent-a" in out, out
     assert "#901,#902" in out and "/w/a" in out, out
@@ -169,7 +144,7 @@ def test_a_run_killed_mid_flight_is_recovered_by_a_second_process(cli):
 
 
 def test_the_cli_reports_a_vanished_worker_by_its_herdr_agent_name(cli):
-    cli("start", "--repo", REPO, "run-1", "--slots", "2")
+    cli("start", "--repo", REPO, "run-1")
     cli(
         "clump",
         "run-1",
@@ -186,7 +161,7 @@ def test_the_cli_reports_a_vanished_worker_by_its_herdr_agent_name(cli):
 
 
 def test_show_prints_the_run_without_touching_it(cache, cli):
-    cli("start", "--repo", REPO, "run-1", "--slots", "2", "--controller", "ctl")
+    cli("start", "--repo", REPO, "run-1", "--controller", "ctl")
     cli(
         "clump",
         "run-1",
@@ -223,7 +198,7 @@ def test_a_refusal_is_one_stderr_line_and_a_nonzero_exit(cli):
 def test_the_cli_refuses_a_ticket_list_python_would_read_creatively(cache, cli, bad):
     # A run file that says #901 when the brief said `9_01` is a wrong answer,
     # not a lenient one.
-    cli("start", "--repo", REPO, "run-1", "--slots", "2")
+    cli("start", "--repo", REPO, "run-1")
     got = cli(
         "clump", "run-1", "--tickets", bad, "--workspace", "/w/a", "--agent", "agent-a"
     )
@@ -265,12 +240,10 @@ def test_resume_lists_subagents_apart_from_pane_workers(three_clumps, cli):
     assert out[head + 1] == f"  subagent   {AGENT_ID}  #907  {AGENT_TREE}", out
     others = [line for line in out if line.startswith(("re-announce", "vanished"))]
     assert not any(AGENT_ID in line for line in others), out
-    # It still holds its slot until it lands or closes.
-    assert "held 3  free 0" in out[0], out
 
 
 def test_show_names_each_clumps_kind(cache, cli):
-    runfile.start("run-1", slots=3, root=cache, repo=REPO)
+    runfile.start("run-1", root=cache, repo=REPO)
     runfile.clump("run-1", [901], AGENT_TREE, AGENT_ID, root=cache)
     runfile.clump("run-1", [902], "/w/implement-902", "repo-902", root=cache)
     out = cli("show", "run-1").stdout
@@ -282,7 +255,7 @@ def test_resume_without_a_run_id_lists_every_unsettled_subagent_of_the_repo(cach
     runfile.start("plain-1", repo=REPO, root=cache)
     runfile.clump("plain-1", [1], AGENT_TREE, AGENT_ID, root=cache)
     runfile.pr_up("plain-1", 1, 50, root=cache)
-    runfile.start("spec-2", slots=3, repo=REPO, root=cache)
+    runfile.start("spec-2", repo=REPO, root=cache)
     runfile.clump("spec-2", [2], "/w/.claude/worktrees/agent-b2", "b2", root=cache)
     runfile.clump("spec-2", [3], "/w/.claude/worktrees/agent-c3", "c3", root=cache)
     runfile.land("spec-2", 3, SHA_A, root=cache)

@@ -8,9 +8,9 @@ mechanical.
 
 **A slice merges into its spec's integration branch** (#1460). A slice
 (`slice.md` § A slice) is known by its recorded base, read in the primary
-checkout. The
-spec run is its controller and merges it by these steps with three
-substitutions:
+checkout. `drain`
+merges it by its own gate (`drain/CONTRACT.md` § A spec parent). Merged by hand,
+it takes these steps with three substitutions:
 
 - **The base is `spec-<p>`.** Read it for `<default>` throughout, the merge
   sha of step 6 included. Step 2 adds `baseRefName` to its `gh pr view`
@@ -19,23 +19,16 @@ substitutions:
   unreviewed. Fix-check reads the same base off GitHub and refuses such a
   PR too. It goes back to the worker for
   `gh pr edit <pr> --repo <owner/name> --base spec-<p>`.
-- **The seam rerun starts from `origin/spec-<p>`**: `merge-seam.md`'s worktree
-  start
-  point and its merge of the head name it, and the run is step 3's own: the
-  scope the repo's `AGENTS.md` names, else the resolver's command. Step 3's skip
-  rule (`merge-seam.md`) applies to it. In a repo that declares its CI runs
-  the seam there is no
-  rerun: `merge-seam.md`'s paragraph on it replaces this.
+- **The seam check reads `origin/spec-<p>`** wherever `merge-seam.md` names
+  `origin/<default>`. In a repo that declares its CI runs the seam,
+  `merge-seam.md`'s paragraph on it replaces the check.
 - **`closingIssuesReferences` is not required.** GitHub fills it only for a
   PR into the default branch, so a slice PR's reads empty and blocks nothing.
   The slice ticket stays open until the spec's integration PR closes it, so
   step 5 has no closed issue to confirm.
 
 Not-draft, CLEAN, fix-check and `--match-head-commit` still apply, and step
-4's `merge-cleanup` reads the same recorded base. A spec run runs step 2's
-checks as `loop.py pr-check` (`implement-spec/SKILL.md` § The loop step 8)
-and steps 4 to 6 as `loop.py tail`
-(`implement-spec/references/merge-tail.md` § A slice's tail in one call).
+4's `merge-cleanup` reads the same recorded base.
 
 **The integration PR** (base `<default>`, head `spec-<p>`) merges by these
 steps unchanged, its merge check keyed on the spec number:
@@ -78,17 +71,16 @@ closed.
    `scratch` line (`pr.md` § Before the PR step 7) — kept
    evidence moved out, or Chris asked whether `--discard` may take it — never
    discovered from `merge-cleanup`'s refusal after the merge.
-3. Merge. First read `merge-seam.md` § The seam at merge. It holds the
-   seam rerun on the merged PR, its extra runs, and when each is skipped. A PR
+3. Merge. First read `merge-seam.md` § The seam at merge. It says
+   when the worker's green run is enough, the one run owed when it is not, and
+   the extra runs. A PR
    that changes what a user script shows also reads
-   `merge-visual.md` § The merge-time screenshot gate. The merge waits on
+   `visual-prs.md` § The merge-time screenshot. The merge waits on
    both.
 
-   Immediately before the merge, `git fetch origin` again: when
-   `origin/<default>` is no longer the sha the seam's worktree was created
-   from, re-run this step. Then read `git rev-parse origin/<default>` as
-   `<before>`, the default branch just before this merge, for step 7's
-   deploy.
+   Immediately before the merge, `git fetch origin` again and read
+   `git rev-parse origin/<default>` as `<before>`, the default branch just
+   before this merge, for step 7's deploy. A base that moved owes no run.
 
    ```
    python3 ~/.agents/skills/implement/pr_settle.py <pr> --repo <owner/name> --head <headRefOid> --merge
@@ -118,24 +110,19 @@ closed.
 
    **Exit 75 from the merge line is a live run** (#2426): the PR changes
    scripts that runs read in place (`run_hold.MACHINERY`, into the default
-   branch of the skills repo), and a drain or spec run is alive
+   branch of the skills repo), and a drain is alive
    (`implement/run_hold.py`'s docstring says what counts). Nothing merged. Leave
    the PR open and tell Chris `deferred: <the printed reason>`. Nothing wakes
-   you when that run ends: step 3 is rerun when Chris asks. Under a controller
-   named `drain` (a one-slice spec run landing its slice) there is no one to
-   tell: it is a step that cannot run now (`controller-variants.md`), so say
-   `deferred: <the printed reason>` in one line in your pane and go idle.
+   you when that run ends: step 3 is rerun when Chris asks.
 
    No `--delete-branch`: git refuses to delete a branch a worktree has
    checked out, and the merge fails on it; `merge-cleanup` removes the
    workspace and deletes the branch after.
 4. **Answer every outstanding question from this worker**, then **wait for
    it to go idle** (`SendMessage` with `notify_when_idle: true`), then clean
-   up from the primary checkout. The answer goes **before cleanup**; the merge
-   may come before or after it, so answering here, after step 3, satisfies
-   the rule. Why, what counts as outstanding, and the procedure for two
-   branches in the same files:
-   [`implement-spec/references/merge-tail.md`](~/.agents/skills/implement-spec/references/merge-tail.md) § Answer before cleanup.
+   up from the primary checkout. The answer goes **before cleanup**, which ends
+   the worker and with it the only channel the answer had. Outstanding means
+   asked and not yet answered, a question you mean to refuse included.
 
    ```
    cd <absolute primary checkout> && merge-cleanup --repo <absolute primary checkout> implement-<n>
@@ -156,8 +143,7 @@ closed.
    --remove-assignee <login>`).
 6. Record "merged, sha X" for the closing report, X being step 3's
    `merged=<sha>`, the squash commit on the base branch.
-   Chris is sent nothing per merge (`implement-spec/SKILL.md` § What
-   the controller says to Chris): he reads `/landed` after.
+   Chris is sent nothing per merge: he reads `/landed` after.
 
 7. **Deploy** (#2296). A slice deploys nothing: it merges into `spec-<p>`,
    and the integration PR's merge deploys the spec. After any other merge, in
@@ -175,14 +161,11 @@ closed.
    a commit and a checkout off the default branch, and exit 2 an unreadable
    declaration: report either as a failed deploy, never as no deploy.
 
-   When the run merged anything, then run the shared run-close live step
-   (`implement-spec/references/run-close-live.md`): it opens `scenes.html` and
-   looks at every board box before the run is called green.
+   Then run § The run-close live step.
 
 **The one exception: a `ready-for-human` ticket** ("Chris merges"), or a
 one-way PR (step 3's exit 4). Nothing merges automatically. After step 3's
-re-run of the seam (skipped only as it says; a red one goes to the worker, not
-to Chris), hand Chris the merge line and (for a merge into `<default>`, not a
+seam check (a red run goes to the worker, not to Chris), hand Chris the merge line and (for a merge into `<default>`, not a
 slice) the deploy line, each with the `! ` prefix and paths expanded, and no
 cleanup line: ask him to reply `merged` once they have run, and stop merging.
 The deploy line follows the merge line (#2296), as the `--chris-merges` block
@@ -205,13 +188,36 @@ gh pr view <pr> --repo <owner/name> --json state,mergeCommit
 
 When `state` is `MERGED` and `mergeCommit.oid` is non-empty, run steps 4 to 6
 with `mergeCommit.oid` as the merge sha (passing `--unlock-agent <agent id>`
-from the run file for a plain subagent worker; a slice's steps 4 and 5 are
-`loop.py tail`,
-`implement-spec/references/merge-tail.md` § A slice's tail in one call), then,
-for a merge into the default branch, step 7's run-close live step. Its deploy
+from the run file for a subagent worker), then,
+for a merge into the default branch, § The run-close live step. Its deploy
 line stays Chris's. Any other state, a null `mergeCommit`, or a read that
 fails leaves the workspace as it is. A session that ends before Chris merges
 leaves cleanup to the single-branch command (`merge-cleanup --repo <primary
 checkout> <branch>`, with `--unlock-agent <agent id>` from the run file for a
 subagent): `merge-cleanup --reap` covers only unlocked `implement-*`
 workspaces and neither removes `spec-<n>` nor unlocks a subagent worktree.
+
+## The run-close live step
+
+`drain` and `/implement` (§ The merge step 7) each run this once, after the
+last merge, before they call a run green (#2296).
+Say "live layer not run: nothing merged" when nothing merged. The layer is
+declared in the repo's `AGENTS.md` § End-to-end seam, above its merge seam. With
+none declared, say "no live layer declared" and list every owed live check,
+ticket by ticket (#2331).
+
+1. **Run the layer** on merged `main`, in the primary checkout after `git pull
+   --ff-only`, with the owed live checks: the "Live check after merge" items of
+   the merged tickets and every `deploy:` line of § The merge step 7.
+2. **Open `scenes.html`**, where the repo delivers one, **and look at every
+   board box**, per `~/.agents/skills/flow/claude/VISUAL-INSPECTION.md` § Judging
+   visual work. A green log is not that look: a box that is blank, solid,
+   misplaced or unlike its siblings is red.
+3. **It needs Chris's go** unless the repo's `AGENTS.md` says a virtual-monitor
+   run needs none. Even there, a check that needs `--main-monitor` or
+   `--cursor-bench` waits for it. End the report with the ask, never run on a
+   guess.
+4. **Red** gets a fix or revert ticket, named in the report.
+5. **Exit 75 is not red** (`drain/SKILL.md` § The seam's exit codes): say "live
+   layer not run: <its last line>", list the owed checks as still owed, file
+   nothing and do not retry.

@@ -60,9 +60,9 @@ def _injected(tmp_path: Path, conversation: str = "conv-1") -> list[str]:
 @pytest.mark.parametrize(
     ("script", "command", "expected"),
     [
-        ("teach-process-kill.sh", "ps aux", "Killing a process"),
-        ("teach-merge.sh", "gh pr view 1", "Merge preconditions"),
-        ("teach-visual.sh", "shot-scraper x.html", "Reading a rendered page"),
+        ("teach.sh", "ps aux", "Killing a process"),
+        ("teach.sh", "gh pr view 1", "Merge preconditions"),
+        ("teach.sh", "shot-scraper x.html", "Reading a rendered page"),
     ],
 )
 def test_a_claude_hooks_context_reaches_the_next_model_call(
@@ -83,14 +83,14 @@ def test_a_gate_whose_exit_status_is_masked_is_denied(tmp_path: Path) -> None:
 
 
 def test_queued_context_stays_with_its_conversation(tmp_path: Path) -> None:
-    _pre(tmp_path, "teach-process-kill.sh", "ps aux")
+    _pre(tmp_path, "teach.sh", "ps aux")
     assert _injected(tmp_path, "conv-2") == []
     assert len(_injected(tmp_path)) == 1
 
 
 def test_a_teaching_section_is_shown_once_per_conversation(tmp_path: Path) -> None:
     for _ in range(2):
-        _pre(tmp_path, "teach-process-kill.sh", "ps aux")
+        _pre(tmp_path, "teach.sh", "ps aux")
     assert len(_injected(tmp_path)) == 1
 
 

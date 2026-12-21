@@ -7,7 +7,7 @@ from pathlib import Path
 
 import drain_claims
 import pytest
-from drain_sandbox import HERE, STATUS_TAIL, read, write
+from drain_sandbox import HERE, SPEC, STATUS_TAIL, read, write
 from drain_testlib import rendered
 
 
@@ -215,3 +215,39 @@ def test_refuses_a_repo_the_user_does_not_own(sb):
     assert "Traceback" not in r.stderr, r.stderr
     assert sb.dispatch_runs() == []
     assert "someone-else" in r.stderr
+
+
+def test_an_anchor_note_that_names_another_ticket_or_is_malformed_is_not_resumed(sb):
+    for note in (
+        "drain anchor: spec-2",
+        "drain anchor: implement-1 extra",
+        "drain anchor: whatever",
+    ):
+        sb.write_state({1: {"labels": ["in-progress"]}}, comments=[["1", note]])
+        sb.drain("--once", env={"HERDR_GONE": "1"})
+        assert sb.dispatch_runs() == [], note
+        assert sb.handed_comment(1) == [], note
+
+
+def test_a_spec_whose_workspace_is_kept_is_not_picked_again(sb):
+    sb.spec_state()
+    Path(sb.repo, ".claude", "worktrees", "spec-1").mkdir(parents=True)
+    r = sb.drain()
+    assert "nothing to drain" in r.stdout
+
+
+def test_a_spec_the_run_did_not_start_is_never_taken(sb):
+    # A session's spec run: in-progress, no `drain anchor:` comment, and its
+    # slices still read `slice` on the frontier.
+    sb.write_state({1: {**SPEC, "labels": ["spec", "in-progress"]}, 2: {"parent": 1}})
+    r = sb.drain()
+    assert "nothing to drain" in r.stdout
+    assert sb.dispatch_runs() == []
+
+
+def test_anchor_may_name_a_spec(sb):
+    sb.write_state({1: {}, 2: SPEC, 3: {"parent": 2}})
+    r = sb.drain("--anchor", "2", "--once")
+    assert r.returncode == 0, r.stderr
+    assert [c["n"] for c in sb.dispatch_runs()] == ["3"], "the spec's slice"
+    assert sb.labels(1) == ["ready-for-agent"]

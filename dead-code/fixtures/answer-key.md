@@ -1,12 +1,12 @@
 # Answer key
 
-`uvx vulture dead-code/fixtures/sample.py` reports six hits. This table is
+`vulture dead-code/fixtures/sample.py` reports six hits. This table is
 the expected triage verdict for each — the bucket the LLM-triage pass in
 `dead-code/SKILL.md` must land it in. Running the skill over `fixtures/`
 must reproduce this table: every `dead` stays `dead`, and the two
 dynamically-reached symbols land `dynamic`, never `dead`.
 
-Captured raw vulture output (this repo, vulture via `uvx`):
+Captured raw vulture output (this repo, vulture, the pinned copy):
 
 ```
 dead-code/fixtures/sample.py:6: unused import 'os' (90% confidence)

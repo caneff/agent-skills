@@ -4,5 +4,4 @@
 # A `#` with no reason after it is an error. Checked by
 # tests/check-file-size.py.
 tests/all.sh # kept whole: a split must move a large share of the file, but the seam tried (run-record writer, failure reporting, cpu budget, dispatch) would cross $tmp, $idx, $root, $changed_base, $jobs, $selection and $run_dir, which every part reads, and the gate fixtures cp this file alone, so each would need the pieces copied too: more than the two permitted reshapes; design ticket #2841
-drain-board/board_api_test.py
-drain-board/board_sources.py
+tests/suite-edges.py

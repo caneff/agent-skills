@@ -179,3 +179,14 @@ fn without_gh_an_ancestor_branch_is_cleaned_and_a_squash_is_refused() {
     let run = c.mc(Tools::NoGh, &["--repo", s(&r), "caneff/merged-one"], &[]);
     assert!(!run.ok && c.has_branch(&r, "caneff/merged-one"), "{}", run.text());
 }
+
+#[test]
+fn a_callers_git_dir_does_not_redirect_the_run() {
+    let c = Cleanup::new();
+    let r = c.mkfixture("r1");
+    let decoy = c.root().join("decoy.git");
+    c.git_ok(&["init", "-q", "--bare", s(&decoy)]);
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/merged-one", "--dry-run"], &[("GIT_DIR", s(&decoy))]);
+    assert!(run.ok, "{}", run.text());
+    assert!(run.has("would delete local branch caneff/merged-one"), "{}", run.text());
+}

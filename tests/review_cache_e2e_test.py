@@ -6,9 +6,8 @@ byte-identical. This drives the shipped scripts as subprocesses, from a linked w
 (`implement-9`) of a throwaway repo named `agent-skills`, with HOME in a temp dir:
 
   1. Every importer of the key names one directory for that checkout,
-     `<HOME>/.cache/agent-reviews/skills`: `review_ledger.py cache-dir`, counts'
-     `default_reviews_dir`, fix-check's `reviews_dir`, and the directory render-brief writes
-     its brief into (#1774).
+     `<HOME>/.cache/agent-reviews/skills`: `review_ledger.py cache-dir`,
+     fix-check's `reviews_dir`, and the directory render-brief writes its brief into (#1774).
   2. fanout-brief and render-brief load without the ledger (#1774).
   3. render-brief's three axis briefs are byte-identical to what the renderer wrote before
      the split (#1777): `review_cache_e2e_golden/` was written by render-brief at 84c70295,
@@ -126,11 +125,6 @@ def test_every_importer_of_the_key_names_one_directory(box):
     want = str(tmp / "home" / ".cache" / "agent-reviews" / "skills")
     got = {
         "cache-dir": run(wt, env, MACR / "review_ledger.py", "cache-dir"),
-        "counts": python(
-            wt,
-            env,
-            "import counts, runfile; print(counts.default_reviews_dir(runfile.checkout_top('.')))",
-        ),
         "fix-check": python(
             wt, env, "import fix_check; print(fix_check.reviews_dir())"
         ),

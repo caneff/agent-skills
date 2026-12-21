@@ -17,12 +17,18 @@ repo_root="$(cd "$(dirname "$hook_path")/../../.." && pwd)"
 # The command that just ran (empty string if absent / jq missing).
 cmd="$(jq -r '.tool_input.command // ""' 2>/dev/null)"
 
-# Cheap pre-filter: bail unless this was a push. A stray match only costs a
-# ~1s regen.
-case "$cmd" in
-  *push*) ;;
-  *) exit 0 ;;
-esac
+# Bail unless this ran a `git push`: the git guard's own `push_re` (#3091), so
+# `git stash push` and `pushd` start no regeneration (R6).
+# command-scan-lib.sh is the one definition; without it, any `push` counts.
+# shellcheck source=command-scan-lib.sh
+if . "$(dirname "$hook_path")/command-scan-lib.sh" 2>/dev/null; then
+  [[ "$cmd" =~ $push_re ]] || exit 0
+else
+  case "$cmd" in
+    *push*) ;;
+    *) exit 0 ;;
+  esac
+fi
 
 # Any push: refresh the landed review page in the background (~1s, 0 tokens).
 python3 "$repo_root/landed/generate.py" >/dev/null 2>&1 &

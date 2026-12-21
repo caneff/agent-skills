@@ -172,46 +172,6 @@ if [ "$kill_check" = "rc=0" ]
 then echo "PASS: every taskkill and Stop-Process ask rule has a sample, each launcher form asks for obs64 and stream-rig, and chrome does not"
 else echo "FAIL: OBS/stream-rig kill ask rules:"; echo "$kill_check"; fails=1; fi
 
-# crap-audit's radon is exact-pinned (#1983): the auto-mode classifier denied
-# the unpinned `uvx radon` as running external code. Every `uvx radon` in the
-# skill carries one version, the one uv.lock holds, and permissions.allow and an
-# autoMode.allow entry name that same pinned command, so a bump of one without
-# the others goes red.
-read -r -d '' radon_py <<'PY'
-import glob, json, os, re, sys
-settings = json.load(open(sys.argv[1], encoding="utf-8"))
-root = sys.argv[2]
-bad = []
-runs = []
-for f in sorted(glob.glob(os.path.join(root, "*", "SKILL.md"))):
-    for r in re.findall(r"uvx radon(@[^\s]*)?", open(f, encoding="utf-8").read()):
-        runs.append(r)
-        if not re.fullmatch(r"@\d+(\.\d+)+", r):
-            bad.append("unpinned or inexact `uvx radon` in %s: %r" % (os.path.relpath(f, root), r))
-if not runs:
-    bad.append("no SKILL.md runs `uvx radon`; nothing to check")
-versions = {r[1:] for r in runs if r}
-if len(versions) > 1:
-    bad.append("SKILL.md files pin more than one radon version: %s" % sorted(versions))
-lock = re.search(r'name = "radon"\nversion = "([^"]+)"', open(os.path.join(root, "uv.lock"), encoding="utf-8").read())
-if not lock:
-    bad.append("uv.lock has no radon entry")
-for v in versions:
-    if lock and lock.group(1) != v:
-        bad.append("uvx radon@%s but uv.lock holds radon %s" % (v, lock.group(1)))
-for v in versions:
-    rule = "Bash(uvx radon@%s cc *)" % v
-    if rule not in settings["permissions"]["allow"]:
-        bad.append("permissions.allow has no %s" % rule)
-    if not any("uvx radon@%s" % v in e for e in settings["autoMode"]["allow"]):
-        bad.append("autoMode.allow has no entry naming `uvx radon@%s`" % v)
-if bad: print("\n".join(bad)); sys.exit(1)
-PY
-radon_check=$(python3 -c "$radon_py" "$settings" "$here/.." 2>&1; echo "rc=$?")
-if [ "$radon_check" = "rc=0" ]
-then echo "PASS: crap-audit pins radon exactly and settings.json allows that pinned command"
-else echo "FAIL: radon pin:"; echo "$radon_check"; fails=1; fi
-
 # Witnesses, on copies. A nested run of this file (SETTINGS_RULES_NESTED set,
 # so it skips these) on a doctored settings.json proves the check above is
 # called and goes red on its own message.

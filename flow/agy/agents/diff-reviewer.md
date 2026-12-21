@@ -1,6 +1,6 @@
 ---
 name: diff-reviewer
-description: Review one diff along one named axis — standards, spec, or correctness — for a caller that already pinned the fixed point. Spawned by multi-axis-code-review and implement-spec; not for general use.
+description: Review one diff along one named axis — standards, spec, or correctness — for a caller that already pinned the fixed point. Spawned by multi-axis-code-review; not for general use.
 subagent: true
 mainAgent: false
 tools: [read_file, write_file, run_command, manage_task]

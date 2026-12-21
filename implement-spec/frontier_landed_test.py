@@ -202,6 +202,18 @@ def test_a_blocker_landed_on_another_specs_branch_is_its_own_state_2485():
     assert "#1 landed on spec-999" in F.render(got), got
 
 
+def test_an_upstream_ticket_keeps_its_reason_when_its_body_blocks_nothing():
+    got = read(
+        [issue(2, body="## Blocked by\n\n- None\n", blocked_by=1, total_blocked_by=1)],
+        states={},
+        landed={"spec-999": {1}},
+        parents=TWO_SPECS,
+        native={2: [1]},
+    )
+    assert numbers(got["upstream"]) == [2], got
+    assert "landed on spec-999" in got["upstream"][0]["why"], got
+
+
 def test_a_ticket_with_no_spec_parent_waiting_on_a_landed_slice_is_upstream_2485():
     got = read(
         [issue(2, blocked_by=1, total_blocked_by=1)],

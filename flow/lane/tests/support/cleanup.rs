@@ -115,7 +115,7 @@ impl Cleanup {
             wt.display()
         );
         let run = format!(
-            r#"{{"run_id":"live-{ticket}","slots":1,"controller":"x","repo":"{}","clumps":[{clump}],"waivers":[],"holds":[]}}"#,
+            r#"{{"run_id":"live-{ticket}","controller":"x","repo":"{}","clumps":[{clump}],"waivers":[],"holds":[]}}"#,
             repo.display()
         );
         std::fs::write(dir.join(format!("live-{ticket}.json")), run).unwrap();
@@ -166,6 +166,13 @@ impl Cleanup {
         self.git_ok(&["init", "-q", "-b", "main", "--bare", &origin]);
         self.git_ok(&["clone", "-q", &origin, d]);
         self.git_ok(&["-C", d, "checkout", "-q", "-b", "main"]);
+        // The lane reads only GitHub origins, so origin's URL goes through a
+        // symlink named like one; fetch and push still reach the bare repo.
+        let slug = rel.replace('/', "-");
+        let link = self.root().join(format!("github.com/caneff/{slug}.git"));
+        std::fs::create_dir_all(link.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(&origin, &link).unwrap();
+        self.git_ok(&["-C", d, "remote", "set-url", "origin", link.to_str().unwrap()]);
         super::identity::fixture_identity_via(&output, &dir, self.tmp.path());
         dir
     }

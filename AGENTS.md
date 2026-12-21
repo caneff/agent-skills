@@ -8,14 +8,6 @@ Issues tracked in GitHub Issues via the `gh` CLI; external PRs are not a triage 
 
 Six canonical roles, all mapped to their default label strings (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `backlog`, `wontfix`). See `docs/agents/triage-labels.md`.
 
-### Include closure
-
-- **Directive**: `python imports`
-- **Paths**: relative to the including file
-- **Generator**: none — nothing here is generated; the closure is the importers a change reaches.
-
-Grammar, and the `sys.path` inserts it reads: `implement-spec/references/closure.md`.
-
 ### Skill frontmatter
 
 `disable-model-invocation: true` means **not auto-invocable**: the skill runs
@@ -65,7 +57,7 @@ Single-context: one `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agen
 ## End-to-end seam
 
 - **Seam**: `bash tests/all.sh`
-- **Narrowed**: `bash tests/all.sh --changed origin/main` — the suites under every top-level directory the diff touches, everything under `tests/` (but a Markdown-only diff in directories with no suites keeps only the `# all.sh: prose-check` suites), the file-to-file edges `tests/suite-edges.py` finds, and every suite marked `# all.sh: repo-wide`; `tests/all.sh`'s header states when it widens to the full seam
+- **Narrowed**: `bash tests/all.sh --changed origin/main` — the suites under every top-level directory the diff touches, everything under `tests/` (but a Markdown-only diff in directories with no suites keeps only the `# all.sh: prose-check` suites), the single suites elsewhere that reach a changed file by the edges `tests/suite-edges.py` finds, and every suite marked `# all.sh: repo-wide`; `tests/all.sh`'s header states when it widens to the full seam
 - **Blind to**: anything a human reads rather than a test asserts: whether a model follows a skill's prose, whether a present `SKILL.md` instruction is also unambiguous, and the harness behaviours around them (a hook denying a step, a worker spinning on no-op tool calls, a pane closing before a question is answered, #925)
 - **Deploy**: `python3 tests/ratchet_ticket.py`, which keeps the standing ratchet ticket open (`docs/agents/ratchet.md`)
 

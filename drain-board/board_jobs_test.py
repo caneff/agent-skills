@@ -9,11 +9,11 @@ import threading
 import time
 import urllib.request
 
+import board_memory
 import board_server
 import board_sources
 import pytest
-from board_api_test import blocked_by, row, stamp
-from board_testlib import EventStream
+from board_testlib import EventStream, blocked_by, row, stamp
 
 SLOW_JOB_RUN = """#!/usr/bin/env python3
 import os, sys, time
@@ -150,9 +150,9 @@ def test_the_memory_figure_reaches_an_open_page_as_soon_as_it_is_read(
 ):
     gate = threading.Event()
     figure = {"used": 1, "total": 2}
-    monkeypatch.setattr(board_sources, "read_memory", lambda: gate.wait(9) and figure)
+    monkeypatch.setattr(board_memory, "read_memory", lambda: gate.wait(9) and figure)
     empty = {"at": 0.0, "value": None, "inflight": False}
-    monkeypatch.setattr(board_sources, "MEMORY", empty)
+    monkeypatch.setattr(board_memory, "MEMORY", empty)
     server = board_server.make_server(port=0, counts_every=1000)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     events = EventStream(server.server_address[1])

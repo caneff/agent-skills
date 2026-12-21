@@ -117,12 +117,10 @@ def declaration(text):
 def seam_of(root, seam=None, blind_to=None):
     """The repo's declared seam and blind spot.
 
-    **The declaration wins.** The exploration pass fills only what the
-    declaration omits — a repo that declares nothing still has a seam once
-    the pass has found one — and where both are present and differ, this
-    refuses and names them both. A declaration an inferred value may silently
-    override is not a declaration, and a stale exploration result would
-    replace the repo's canonical answer with nothing said. Refuses when
+    **The declaration wins.** `seam` and `blind_to` (`--seam`, `--blind-to`)
+    fill only what the declaration omits, and where both are present and
+    differ, this refuses and names them both, so an inferred value never
+    silently replaces the repo's own. Refuses when
     either half is missing from both sources, and when either settled value
     is only emphasis markers (`- **Seam**:**` reads as the value `**`),
     which names nothing.
@@ -144,9 +142,8 @@ def seam_of(root, seam=None, blind_to=None):
     blind_to = _settled("**Blind to**", root, found.get("blind to"), blind_to)
     if not seam:
         raise SeamError(
-            f"{root} declares no `## End-to-end seam` section and the "
-            "exploration pass supplied no seam: the closing check has "
-            "nothing to name"
+            f"{root} declares no `## End-to-end seam` section and no "
+            "`--seam` was given: the closing check has nothing to name"
         )
     if not blind_to:
         raise SeamError(
@@ -158,21 +155,18 @@ def seam_of(root, seam=None, blind_to=None):
     return seam, blind_to
 
 
-def _settled(key, root, declared, explored):
+def _settled(key, root, declared, given):
     """One half of the seam: the declaration where there is one, and the
-    exploration pass's answer only where there is not. An emphasis-only
-    value is refused."""
+    flag's value only where there is not. An emphasis-only value is refused."""
     declared = (declared or "").strip()
-    explored = (explored or "").strip()
-    if declared and explored and declared != explored:
+    given = (given or "").strip()
+    if declared and given and declared != given:
         raise SeamError(
             f"{key}: {Path(root) / 'AGENTS.md'} declares "
-            f"{declared!r} and the exploration pass supplied {explored!r}. "
-            "The declaration is authoritative, so this is not a value to "
-            "pick between: either the pass is stale, or the declaration is "
-            "wrong and the repo's own file is where that gets fixed"
+            f"{declared!r} and the flag says {given!r}. The declaration is "
+            "authoritative: a wrong one is fixed in the repo's own file"
         )
-    value = declared or explored
+    value = declared or given
     # `key_line` reads `- **Seam**:**` as the value `**`; a value of
     # nothing but emphasis markers names nothing.
     if value and not re.sub(r"[\s*_]", "", value):
@@ -192,10 +186,9 @@ def seam_command(seam):
     Imported inside the function: `selector_check` imports this module at its
     top, so a module-level import here would be circular.
     """
-    sys.path.insert(
-        0,
-        str(Path(__file__).resolve().parent.parent / "implement"),
-    )
+    implement_dir = str(Path(__file__).resolve().parent.parent / "implement")
+    if implement_dir not in sys.path:
+        sys.path.insert(0, implement_dir)
     from seam_declaration import command_of
 
     command = command_of(seam)
@@ -287,9 +280,8 @@ def body(
     """
     if surfaces is None:
         # Not defaulted to none: the failure this check exists to stop
-        # was a user-visible surface nobody asked about. The exploration
-        # pass answers the question, with an empty list where the seam
-        # reaches everything.
+        # was a user-visible surface nobody asked about. An empty list says
+        # the seam reaches everything.
         raise SeamError(
             "the closing check must answer whether the spec has a "
             "user-visible surface the seam cannot reach — pass the surfaces, "

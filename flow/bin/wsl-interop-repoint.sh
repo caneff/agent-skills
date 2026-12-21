@@ -133,3 +133,12 @@ if type -P rg >/dev/null; then
     fi
   }
 fi
+
+# `pipefail` for a Claude Code Bash call (#3091, a pilot; policy and the reason
+# for the `$0` test: flow/claude/SHELL-SAFETY.md § Reading a gate exit status).
+# claude/hooks/flag-masked-exit.sh reads this file for a non-comment line
+# holding `set -o pipefail`: keep that spelling.
+case $- in
+  *i*) ;;
+  *) [ "${0##*/}" != bash ] || set -o pipefail ;;
+esac

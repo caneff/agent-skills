@@ -73,6 +73,66 @@ fn a_session_cap_that_is_not_a_number_refuses() {
     assert!(refused(&out, &f.calls(), &repo, "395", "IMPLEMENT_SESSION_CAP"), "{}", out_text(&out));
 }
 
+/// What the fake agent counter (`agents.py live`) answers.
+fn set_live(f: &Fixture, n: usize) {
+    std::fs::write(f.tmp.path().join("live.out"), format!("{n}\n")).unwrap();
+}
+
+// #3113: live non-idle agents outside any run file count against the session cap.
+
+#[test]
+fn live_agents_outside_any_run_file_hold_the_session_cap() {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+    set_live(&f, 28);
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+    assert!(refused(&out, &f.calls(), &repo, "395", "28 live agents, at the cap of 28"), "{}", out_text(&out));
+    assert_eq!(out.status.code(), Some(69), "{}", out_text(&out));
+}
+
+#[test]
+fn a_box_with_most_sessions_idle_has_room() {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+    set_live(&f, 1);
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+    assert!(out.status.success(), "{}", out_text(&out));
+}
+
+#[test]
+fn an_agent_count_that_cannot_be_taken_refuses() {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+    std::fs::write(f.tmp.path().join("live.fail"), "").unwrap();
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+    assert!(refused(&out, &f.calls(), &repo, "395", "could not count the live agents"), "{}", out_text(&out));
+}
+
+#[test]
+fn an_agent_count_that_is_no_number_refuses() {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+    std::fs::write(f.tmp.path().join("live.out"), "lots\n").unwrap();
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+    assert!(refused(&out, &f.calls(), &repo, "395", "not a count"), "{}", out_text(&out));
+}
+
+#[test]
+fn await_slot_counts_live_agents_too() {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokupad-scripts", "main");
+    set_live(&f, 28);
+    let scenario = with(&default_scenario(), &[("LANE_SLOT_POLL_MS", "20"), ("LANE_SLOT_WAIT_MS", "300")]);
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "--await-slot"], &scenario);
+    assert_eq!(out.status.code(), Some(69), "{}", out_text(&out));
+    assert!(out_text(&out).contains("28 live agents"), "{}", out_text(&out));
+}
+
 // #2212: a repo's declared worker cap.
 
 #[test]
@@ -148,17 +208,13 @@ fn await_slot_returns_once_a_slot_is_free() {
 }
 
 #[test]
-fn await_slot_for_a_spec_run_ignores_the_worker_cap_and_gives_up_at_the_session_cap() {
+fn await_slot_gives_up_at_the_session_cap() {
     let f = Fixture::new();
     f.reset_home(true);
     let repo = f.mkfixture("sudokupad-scripts", "main");
-    declare_cap(&repo, DECLARED);
-    set_workers(&f, "sudokupad-scripts", 2);
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "--await-slot", "--spec", "395"], &default_scenario());
-    assert!(out.status.success(), "{}", out_text(&out));
     set_workers(&f, "sudokupad-scripts", 28);
     let scenario = with(&default_scenario(), &[("LANE_SLOT_POLL_MS", "20"), ("LANE_SLOT_WAIT_MS", "300")]);
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "--await-slot", "--spec", "395"], &scenario);
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "--await-slot"], &scenario);
     assert_eq!(out.status.code(), Some(69), "{}", out_text(&out));
     assert!(out_text(&out).contains("still no room after"), "{}", out_text(&out));
     assert!(out_text(&out).contains("28 workers are live"), "{}", out_text(&out));
@@ -170,7 +226,7 @@ fn await_slot_refuses_arguments_it_would_ignore() {
     f.reset_home(true);
     let repo = f.mkfixture("sudokupad-scripts", "main");
     let r = repo.to_str().unwrap();
-    for extra in [&["395"][..], &["--model", "opus"], &["--run", "x"], &["--clump"], &["--spec", "x"]] {
+    for extra in [&["395"][..], &["--model", "opus"], &["--run", "x"], &["--clump"], &["--spec", "395"]] {
         let args: Vec<&str> = ["--repo", r, "--await-slot"].iter().chain(extra).copied().collect();
         let out = f.dispatch(&args, &default_scenario());
         assert_eq!(out.status.code(), Some(1), "{extra:?}: {}", out_text(&out));
@@ -238,4 +294,22 @@ fn a_clump_that_is_no_subagent_does_not_count() {
     write_run_file(&f, "old", &repo, &[(801, false), (802, false)]);
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "396"], &default_scenario());
     assert!(!out.status.success() && out_text(&out).contains("2 sudokupad-scripts workers are live, at the cap of 2"), "{}", out_text(&out));
+}
+
+#[test]
+fn a_clump_with_landed_false_or_a_misspelled_kind_refuses_the_count() {
+    for (field, why) in [(r#""landed":false"#, "landed"), (r#""landed":null,"kind":"Subagent""#, "kind")] {
+        let f = Fixture::new();
+        f.reset_home(true);
+        let repo = f.mkfixture("sudokupad-scripts", "main");
+        let dir = f.home().join(".cache/spec-run");
+        std::fs::create_dir_all(&dir).unwrap();
+        let body = format!(
+            r#"{{"run_id":"bad","repo":"{}","clumps":[{{"tickets":[801],"workspace":"/w/agent-a1","agent":"a1",{field}}}]}}"#,
+            repo.display()
+        );
+        std::fs::write(dir.join("bad.json"), body).unwrap();
+        let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+        assert!(refused(&out, &f.calls(), &repo, "395", "bad.json") && out_text(&out).contains(why), "{why}: {}", out_text(&out));
+    }
 }

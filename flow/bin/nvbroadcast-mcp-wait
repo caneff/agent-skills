@@ -16,8 +16,10 @@
 # The cap stays under MCP_TIMEOUT (claude/settings.json, 180 s). The NVB_*
 # overrides are the test's seams.
 #
-# ~/.claude.json is not in the repo. This points its entry here:
-#   claude mcp add-json -s user nvidia-broadcast '{"type":"stdio","command":"/home/caneff/.agents/skills/flow/bin/nvbroadcast-mcp-wait","args":[],"env":{}}'
+# ~/.claude.json is not in the repo. This points its entry here, local scope,
+# run from /home/caneff/src/twitch-rules-scroller, the only repo whose sessions
+# call its tools:
+#   claude mcp add-json -s local nvidia-broadcast '{"type":"stdio","command":"/home/caneff/.agents/skills/flow/bin/nvbroadcast-mcp-wait","args":[],"env":{}}'
 set -u
 curl="${NVB_CURL:-/mnt/c/Windows/System32/curl.exe}"
 exe="${NVB_EXE:-/mnt/c/Program Files/NVIDIA Corporation/NVIDIA Broadcast/NvBroadcastMCP.exe}"

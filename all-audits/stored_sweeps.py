@@ -20,6 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).absolute().parent / ".." / "common"))
 
+import records
 import tracker
 import tracker_core
 
@@ -93,8 +94,6 @@ def label_refusal(slug, label):
 
 
 RECORD_FILE = "audit-record.json"
-# What every audit record's issue title starts with: the writer's and the
-# scheduled run's open-record count both read it here.
 RECORD_TITLE_PREFIX = "Audit record: "
 
 
@@ -313,8 +312,8 @@ def prune_closed_sweeps(ttl_days):
 
 
 def write_json(path, data):
-    with Path(path).open("w", encoding="utf-8") as f:
-        json.dump(data, f, indent=2)
+    """Write-then-rename (`records.save_record`), so a torn write never leaves a half file."""
+    records.save_record(str(path), data)
 
 
 def file_audit_record(stored, title, label, chunks, meta):

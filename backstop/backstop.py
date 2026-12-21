@@ -53,8 +53,8 @@ failing suites, the merges since the last green sha (the first-parent commits
 on `<default>` since it that carry a PR number, as a squash merge does) and,
 under their own heading, the direct commits since it (those that name no PR),
 and notifies. Each failing suite carries its selector verdict, read from the
-last `selector:` comment that `implement/selector_check.py comment` left on
-each merge's PR:
+last `selector:` comment on each merge's PR, which the worker's green run left
+there (`implement/pr_tail.py`), or the merge's own run when it made one:
 
     hit       the suite is in at least one merge's listing
     miss      every merge has a listing and the suite is in none of them
@@ -62,6 +62,13 @@ each merge's PR:
               `not checked` one, the old verdict format, comments that could
               not be read), there is no green sha to list merges from, or no
               PR merge landed since it
+
+A failing suite that a merge's `cache:` listing names (#3079), by its command
+or its Pants address, is also tagged `cache miss` beside that verdict: the
+ticket names the address to drop from the repo's cache allowlist
+(`tests/cacheable.txt`) and the verdict row carries `cache_miss`. A merge whose
+reuse is not known (no `selector:` comment, unreadable comments, a `cache: not
+checked`) is named on the ticket with the reason.
 
 A direct commit is the non-code lane (only non-code ships directly on the
 default branch), which runs no narrowed command, so it owes no listing and

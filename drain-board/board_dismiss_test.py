@@ -7,8 +7,7 @@ import board_sources
 import board_state
 import pytest
 from board_actions_test import post
-from board_api_test import stamp
-from board_testlib import EventStream
+from board_testlib import EventStream, stamp
 
 NOW = 1_800_000_000
 HANDED = "2026-12-19T10:00:00Z"

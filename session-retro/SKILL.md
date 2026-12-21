@@ -63,7 +63,3 @@ default branch, leave the lines uncommitted and say so. On it, commit that
 file alone after each `log` call, with the subject `friction: <what happened>`.
 Push only when `origin`'s owner is listed in `common/owned-owners.txt`;
 otherwise leave the commits and say so. Report the lines written.
-
-A run controller's own friction goes to the same log
-(`implement-spec/SKILL.md` § The friction log), so this retro's lines sit
-beside it (#2541).

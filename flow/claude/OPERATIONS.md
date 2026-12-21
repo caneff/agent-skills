@@ -1,7 +1,7 @@
 # Operations detail (read when dispatching agents, running long jobs, or merging)
 
 Pointer target for `flow/RULES.md` § Work, for a session doing this with no
-`implement` or `implement-spec` skill loaded; those skills carry the dispatch,
+`implement` skill loaded; that skill carries the dispatch,
 review and merge procedure themselves. One lane: dispatch, control, wait,
 status, merge preconditions, end. § Adding a loop, unlike the lane,
 applies with any skill loaded. Terms as `~/.agents/skills/GLOSSARY.md`
@@ -69,13 +69,12 @@ defines them.
   irreversible command.
 - Before every launch on this box, check `uptime` and `free -g`. Background
   runs share one 32-core, 39 GB WSL box with other agents; count every
-  working Claude session against a 28-session cap (idle and done do not
-  count — the cap protects cores). `implement-spec/agents.py`'s counter,
-  behind `loop.py box` and `implement-dispatch`, counts the unsettled
-  subagent clumps in the run files; it cannot see a session no run file
-  names, so count those by hand (`ps -eo comm= | grep -cx claude`;
-  `ps aux | grep -c '[c]laude'` over-counts more than 2×) and pass the
-  total as `--processes`. Keep the
+  agent that is not idle or done against a 28-agent cap (#3113: idle and
+  done sessions do not count). `python3 implement-spec/agents.py live` prints
+  that count (herdr's working panes plus the claude/agy processes no pane
+  accounts for) and refuses on an unreadable `ps` or herdr;
+  `implement-dispatch` holds the larger of it and the run files' unsettled
+  clumps to the cap. Keep the
   sum of per-process `ulimit -v` caps under about 24 GB. A brief that asks an
   agent to run solves, builds or test gates states the worker count and a
   wall-clock ceiling. Why: three reviewers each defaulting to 8 workers is
@@ -107,7 +106,9 @@ integration, the host terminal, toast clicks): read `herdr-config.md`.
   background or hook-rewritten launch, four sessions, digest 2026-12-06).
 - The dispatching session is the worker's **controller**: what passes
   between them is `implement/SKILL.md` § Control, and what the controller
-  escalates to me is its entry in `~/.agents/skills/GLOSSARY.md`.
+  escalates to me is
+  `~/.agents/skills/implement-spec/references/rulings.md` § Before a controller
+  rules.
 - A subagent or teammate sends its final report with `SendMessage` to the
   agent that sent the brief, by that agent's name, as the last act of its
   turn — never to team-lead or main by default. If that agent has exited,
@@ -120,7 +121,13 @@ integration, the host terminal, toast clicks): read `herdr-config.md`.
   its spawner, and the work is lost.
 - Spawning a teammate I can enter, entering one, and handing it an image
   (save a file, message the path): `docs/research/2026-09-28-teammate-attach.md`.
-- After a restart cut a session off mid-turn: read `controller-recovery.md`.
+- **A session a restart cut off is re-prompted** (#2901). herdr restores
+  each pane with `claude --resume`, which leaves a session that was
+  mid-turn idle. The `resume` `SessionStart` hook
+  `flow/claude/hooks/restart_reprompt.py` sends that session one
+  `herdr agent prompt` naming the restart time and the last tool call.
+  Its header states the conditions. `~/.local/state/restart-reprompt/log`
+  lists what it prompted and what it found cut off but could not prompt.
 
 ## Wait
 
@@ -240,7 +247,7 @@ against whatever repo the current directory belongs to, and a draft or
 non-CLEAN PR either fails the merge or lands on a conflict. The full merge
 procedure is `implement/SKILL.md`'s, as the end section below says; these
 two preconditions sit here as well so the teaching hook
-`hooks/teach-merge.sh` can show them, on the first `gh pr view` or
+`hooks/teach.sh` can show them, on the first `gh pr view` or
 `gh pr checks` of a session, to a session with no implement skill loaded.
 
 ## End

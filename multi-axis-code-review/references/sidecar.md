@@ -17,12 +17,10 @@ under `axis: "standards"`. A wave's ids are bare; a second round continues them
 Cite the same id in the prose report next to each finding, so a reader can join the
 two. A partial write costs a re-run of the reviewer, not a silent loss:
 `implement/fix-check.sh` refuses the PR on a line that is not a finding line with
-an id, naming the file and line. Two readers may skip such a line.
-`review_ledger.py` (`append`, `harvest`) skips one that is not a JSON object, or
-that lacks `id`, `severity`, `file` or `title`, records it as skipped, and marks
-that file's findings `unknown`. The review-axis tally
-`multi-axis-code-review/tally_review_axes.py` skips one without a record. No cost
-tracking: never add tokens or wall-clock to this line,
+an id, naming the file and line. `review_ledger.py` (`append`, `harvest`)
+skips one that is not a JSON object, or that lacks `id`, `severity`,
+`file` or `title`, records it as skipped, and marks that file's findings
+`unknown`. No cost tracking: never add tokens or wall-clock to this line,
 in the sidecar or the prose. Write the sidecar on every run, an empty file
 when it found nothing, and then create the empty file
 `<dir>/findings-<axis>-<n>.done`, the completion marker."
@@ -57,20 +55,20 @@ the ticket, `<axis>` `standards`, `spec` or `correctness` (a `standards` append
 also writes the `OE` findings' row). It writes the ledger row for that run,
 cost read from the reviewer's subagent transcript up to that call. Its
 findings' outcomes are `unknown` then, since no dispositions exist yet;
-`review_ledger.py harvest` joins them from the dispositions sidecar, and the
-controller runs it in the closing report
-(`implement-spec/references/finish.md` § The closing report). It exits non-zero,
+`review_ledger.py harvest` joins them from the dispositions sidecar, and a
+spec's finish worker runs it after its fix round
+(`implement-spec/references/finish.md` § The integration branch step 4). `append` exits non-zero,
 naming what is missing, when the findings sidecar is absent, and then writes
 nothing. An axis whose subagent transcript cannot be attributed or has no usage
 is still appended, its cost marked `unknown` with the reason (#1374); `report`
 counts it beside the known costs, never as zero. A refusal is reported, never
 skipped: the reviewer puts the command's stderr on the first line of its
 summary, and the caller repeats it in its own report. An `append` that never
-ran leaves a row only if a spec run's closing report runs `harvest` while the
+ran leaves a row only if a later `harvest` runs while the
 sidecar still exists: that `harvest` writes one per axis sidecar, costed from
 the reviewer's transcript (`unknown` when none can be attributed, never
 zero), and rebuilds it on every later `harvest`. A sidecar is pruned after 13
-days, and a review outside a spec run has no closing report, so that row is gone.
+days, and a review outside a spec runs no `harvest`, so that row can be lost.
 
 **The Standards reviewer also writes the rules it wanted** (#2422):
 `<dir>/rules-wanted-<n>.jsonl`, one line per rule it looked for and did not

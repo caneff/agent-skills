@@ -306,19 +306,17 @@ def test_a_ledger_row_with_a_malformed_round_vouches_for_nothing(world):
     assert_fix_check(world, 1, "no ledger row for the correctness review of #5")
 
 
-def test_findings_returns_the_ids_problems_and_notes_of_the_whole_sequence(
+def test_findings_returns_the_ids_and_problems_of_the_whole_sequence(
     world, monkeypatch
 ):
     world.findings(standards=["S1"], spec=["S1"], correctness=["C1"], ledger=False)
     world.ledger_ran("standards")
     world.ledger_ran("spec")
-    world.gemini(status=1)
     monkeypatch.setattr(review_ledger, "DEFAULT_LEDGER", world.ledger_path)
-    ids, problems, notes = fix_check_findings.findings(
+    ids, problems = fix_check_findings.findings(
         world.reviews, world.n, lambda path: None
     )
     assert ids == ["S1", "S1", "C1"]
     assert len(problems) == 2, problems
     assert "no ledger row for the correctness review of #5" in problems[0]
     assert problems[1] == "S1 is raised twice across the findings sidecars"
-    assert notes == ["gemini pass refused (status 1), its findings are not required"]

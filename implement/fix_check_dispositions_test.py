@@ -1,6 +1,6 @@
 """The merge check over the sidecars: one disposition per finding, `fixed` and
-`moved` judged, ratings and completion markers, and the retired Gemini record
-(#2582). Seam: `fix_check_test.py`;
+`moved` judged, ratings and completion markers.
+Seam: `fix_check_test.py`;
 world: `fix_check_testlib.py`."""
 # ruff: noqa: F811 (a test takes an imported fixture by name)
 
@@ -273,45 +273,5 @@ def test_a_malformed_sidecar_line_is_not_skipped(clean):
     assert_fix_check(clean, 1, "findings-spec-5.jsonl:1")
 
 
-# Gemini: its findings are `gemini-gate-<k>`, the id `review_ledger.py` harvests under.
-def test_a_gemini_finding_with_no_disposition(clean):
-    clean.gemini()
-    clean.dispositions(fixed("gemini-gate-1", clean.fix_sha))
-    assert_fix_check(clean, 1, "no disposition for gemini-gate-2")
-
-
-def test_both_gemini_findings_disposed(clean):
-    clean.gemini()
-    clean.dispositions(fixed("gemini-gate-1", clean.fix_sha), disputed("gemini-gate-2"))
-    assert_fix_check(clean, 0, "2 findings")
-
-
-def test_a_gemini_run_that_errored_is_a_skipped_pass_named(clean):
-    clean.gemini(status=1)
-    assert_fix_check(clean, 0, "gemini pass refused")
-
-
-def test_a_gemini_run_the_branch_moved_under_is_refused_the_same_way(clean):
-    clean.gemini(launch="a" * 40)
-    assert_fix_check(clean, 0, "gemini pass refused")
-
-
-def test_a_gemini_output_the_parser_cannot_read_is_not_a_clean_pass(clean):
-    clean.gemini(out="garbage\n")
-    assert_fix_check(clean, 1, "gemini-adversarial-5-gate.out")
-
-
-def test_an_unreadable_gemini_record_is_refused_not_read_as_no_pass(clean):
-    clean.gemini(out="garbage\n")
-    clean.put("gemini-adversarial-5-gate.json", "{not json")
-    assert_fix_check(clean, 1, "gemini-adversarial-5-gate.json is unreadable")
-
-
-def test_a_gemini_run_with_no_findings_needs_no_dispositions(clean):
-    clean.gemini(out="No material findings\n")
-    assert_fix_check(clean, 0, "0 findings")
-
-
-def test_no_gemini_record_and_no_gemini_gate_row_passes(clean):  # retired, #2582
-    assert not list(Path(clean.reviews).glob("gemini-*"))
+def test_a_clean_review_has_no_findings_to_dispose(clean):
     assert_fix_check(clean, 0, "0 findings")

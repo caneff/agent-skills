@@ -139,8 +139,8 @@ def visible(lines):
 # consumed whatever follows it, since the key's own emphasis is balanced and
 # `**Directive:**`#include <path>`` is a valid line. A colon after the
 # emphasis (`**Directive**:`) keeps a bold value's markers, `**Directive**:**x**`
-# reading as the value `**x**`. One grammar for `closure.py` and
-# `implement-spec/closing_ticket.py`: two copies drifted once.
+# reading as the value `**x**`. `implement-spec/closing_ticket.py`
+# reads it too: two copies drifted once.
 _KEY = re.compile(
     r"^[ \t]*[-*+][ \t]*(?:"
     r"[*_]{1,2}(?P<inside>[A-Za-z][A-Za-z -]*?)[ \t]*:[*_]{1,2}"
@@ -213,7 +213,8 @@ def blocked_by_section(body):
 def section_blockers(section):
     """`(references, why)` for one section's text: the `#NNN` numbers it
     names, or `None` references plus the reason when the section says
-    nothing this grammar can read."""
+    nothing this grammar can read. `flow/lane/src/ticket_body.rs`
+    `section_blockers` ports it; a change to one is a change to both."""
     if not section:
         return None, "the ticket's `Blocked by` states nothing"
     references = [int(n) for n in _REFERENCE.findall(section)]

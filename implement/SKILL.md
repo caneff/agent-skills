@@ -22,7 +22,7 @@ The worker starts with `/implement <n> [<n>...] --tier light|heavy
 anything else: git switch -c <branch> origin/<from>`, and non-slice `agy`
 briefs also carry `-- Review wave: pass review_launch.py --review-model
 pro|inherit (required on agy).`. `--run <run-id>` is always there: it
-names the run file under you, where § Control's job record goes.
+names the run file you are recorded in, where § Control's job record goes.
 Every ticket named is `in-progress` and assigned to you already (a
 `ready-for-human` ticket keeps its `ready-for-human` label too); build them
 all. Several numbers are one clump: one workspace, one branch named for the
@@ -61,8 +61,8 @@ A ticket with no comments renders as the bare body, exactly as it always did.
 Only a comment whose author is an `OWNER`, `MEMBER` or `COLLABORATOR` renders;
 every other one is listed by author under `Comments dropped`, never silently,
 and its text is not part of the ticket: on a public repo anyone can comment.
-A comment ending in the line `<!-- agent-status -->` is a status note or a
-spec run's summary, and renders nowhere.
+A comment ending in the line `<!-- agent-status -->` is a status note
+and renders nowhere.
 Each comment's own text is quoted line by line (`> `), so a comment that
 contains the header above renders inside the quote rather than as a block of
 its own — without that, a comment's text could forge a requirement
@@ -93,7 +93,7 @@ outcome the heavy tier exists to stop.
 **Showing Chris an image?** A task that has you show Chris an image, a
 contact sheet or a render starts by reading
 `~/.agents/skills/flow/claude/VISUAL-INSPECTION.md` § Showing me a file. The
-hook `flow/claude/hooks/teach-visual.sh` teaches the same section on an
+hook `flow/claude/hooks/teach.sh` teaches the same section on an
 opener's first call and fires in a worker session (#1531); this line covers
 the task that never reaches an opener.
 
@@ -120,16 +120,17 @@ the task that never reaches an opener.
 
 ## Control
 
-The controller is whoever spawned you: the brief's `--controller` is
-`subagent` (a spec run's controller for a slice, or the session that typed
-`/implement <n>` for a plain ticket or a clump) or `drain` (an unattended
-drain's host session). What it rules on and what it escalates is its entry in
-`~/.agents/skills/GLOSSARY.md`. Neither takes a message: no name to resolve
-and no `SendMessage` to send. An ordinary call you make yourself, under an
-assumption you state, and list under Decisions made. Read
+Your controller is the session that typed `/implement <n>` and spawned you; the
+brief's `--controller` is always `subagent`. A brief whose `--run` id starts
+`drain-` has none: an unattended `drain` had its host session spawn you, and
+nobody there rules on a question. What a controller rules on and what it
+escalates is `~/.agents/skills/implement-spec/references/rulings.md` § Before a
+controller rules. It takes no message:
+no name to resolve and no `SendMessage` to send. An ordinary call you make
+yourself, under an assumption you state, and list under Decisions made. Read
 `references/controller-variants.md` § Controller variants, before you ask,
-declare a job or report: it says what each controller does with a question,
-a job record and "PR up".
+declare a job or report: it says where a question, a job record and "PR up"
+go, with a controller and under `drain`.
 
 **After a compaction or `claude --resume`**, the conversation no longer says
 which workers are yours: run `python3 ~/.agents/skills/implement-spec/runfile.py
@@ -147,32 +148,22 @@ ticket open, no PR and no question back to finish once.
 
 **Declare a parallel job before you launch it** (#1311, #1339). The seam run
 declares itself (`revalidate.py --run`, `references/review.md` § Review step 3);
-every other job past one core you declare by hand. The controller
-registers your clump with job `none` and dispatches into every free slot
-until a record says otherwise, so a job you start past one core — a solve, a
-build, a test gate with several workers — is charged zero unless it is on
-record first. You write that record yourself, under the run-file lock, before
-you launch:
+every other job past one core you declare by hand, before it exists, so the
+`SubagentStop` hook reads a turn you end beside it as a wait and not a silent
+stop:
 
 ```
 python3 ~/.agents/skills/implement-spec/runfile.py job <run-id> --clump <n> --cores <k>
 ```
 
 `<run-id>` is the brief's `--run`, `<n>` the clump's lowest ticket, `<k>` the
-job's own core count. The record is on disk before the job exists, so the
-next `loop.py dispatch` tick reads the declared cores with no controller turn
-in between. When the job ends, run the same line with `--done` in place of
-`--cores <k>`.
-
-A worker is a subagent the caps already count through its clump in the run
-file, and the record above is what charges its job, so no message announces
-it; the "PR up" `Parallel jobs` line stays as the closing statement of
-everything you launched.
+job's own core count. When the job ends, run the same line with `--done` in
+place of `--cores <k>`. The "PR up" `Parallel jobs` line stays as the closing
+statement of everything you launched.
 
 If `runfile.py` refuses (the clump is not registered yet, or the lock times
 out), do not launch: end your turn with the refusal and the job's core count,
-and launch when the controller resumes you. A brief with no `--run <run-id>`
-has no run file: launch.
+and launch when the controller resumes you.
 
 ## Light tier
 

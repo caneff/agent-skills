@@ -6,17 +6,11 @@ from pathlib import Path
 for _dir in ("drain", "implement-spec", "implement", "common"):
     sys.path.insert(0, str(Path(__file__).absolute().parent / ".." / _dir))
 
-import drain_shell
 import frontier
 
 
 class DrainError(Exception):
     """A step failed; the message is the reason handed to Chris."""
-
-
-class MalformedParentError(DrainError):
-    """A ticket's own parent declaration is malformed (`is_malformed_parent`): it is no
-    slice of any spec. Any other `DrainError` from a parent read is a call that did not answer."""
 
 
 def is_malformed_parent(exc):
@@ -27,10 +21,20 @@ def is_malformed_parent(exc):
     return isinstance(exc, frontier.MalformedParent) or "(HTTP 404)" in str(exc)
 
 
+class Conflict(DrainError):
+    """The PR reads DIRTY at `head`: its worker gets one fix round, whatever try it is (#3072)."""
+
+    def __init__(self, message, head):
+        super().__init__(message)
+        self.head = head
+
+
 class SeamRed(DrainError):
     """The merge's command ran and exited non-zero. `on_main` names the failures already red on
     main, `only_pr` those red only on the PR; `main_failed` says main's run of the same command
-    was red at all (#2622)."""
+    was red at all (#2622). `head` is the PR head that ran, set by `check_merge` (#3143)."""
+
+    head = None
 
     def __init__(self, message, on_main=(), only_pr=(), main_failed=False):
         super().__init__(message)
@@ -76,15 +80,6 @@ class VisualHold(Hold):
     never sent back to the worker, which cannot judge a screenshot either."""
 
 
-class Waiting(Exception):
-    """A spec run idle with no PR whose open slices are all blocked: `blockers` are the tickets
-    they wait on (#2317)."""
-
-    def __init__(self, blockers):
-        super().__init__(f"waiting on {drain_shell.refs(blockers)}")
-        self.blockers = blockers
-
-
 class DrainStop(Exception):
     """The loop cannot go on, and no ticket is at fault."""
 
@@ -106,7 +101,7 @@ class IdleAfterResume(DrainError):
 
 
 class MixedBackend(Exception):
-    """An in-flight ticket's `drain-<anchor>` clump belongs to the other backend and
+    """An in-flight ticket's `drain-<repo>-<anchor>` clump belongs to the other backend and
     has no open PR: pass over leaving its claim intact, never hand to Chris."""
 
     def __init__(self, owner):

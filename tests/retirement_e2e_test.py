@@ -1,24 +1,17 @@
-"""End-to-end test: `implement-spec` owns the dispatch loop.
+"""End-to-end test: the run file and `drain` after the retired skill.
 
 The moved tools driven through their own command lines, under a temp HOME and
-in a throwaway repo, as a spec run's controller reaches them:
+in a throwaway repo:
 
 - the run file lands under `~/.cache/spec-run`, and `$SPEC_RUN_CACHE_DIR` moves it;
-- `closure.py --json` makes each candidate its own clump, identical closures
-  included, in every declaration mode, and refuses `--one-each`;
-- `loop.py dispatch` reads those clumps and holds one that shares a file with a
-  live workspace, while dispatching the one that does not;
 - `drain` runs off `frontier.py` at its new path;
 - the retired skill's directory and command are gone from the tree.
 
 What a green run does NOT cover (the seam is blind to it):
-- whether a model follows the merged `implement-spec/SKILL.md`: the first real
-  spec run after landing is that check;
 - the slash-command menu in a fresh Claude Code session, and the skill symlink
   and cache on this machine, which the retirement's landing changed.
 """
 
-import json
 import os
 import subprocess
 import sys
@@ -52,15 +45,9 @@ def tool(name, *args, home=None, env=None):
 
 @pytest.fixture
 def repo(tmp_path):
-    """A git repo with two candidates' files, declaring no include graph."""
     root = tmp_path / "repo"
-    (root / "a").mkdir(parents=True)
-    (root / "b").mkdir()
-    (root / "a/one.py").write_text("x\n")
-    (root / "b/two.py").write_text("x\n")
-    (root / "AGENTS.md").write_text("### Include closure\n\nNone.\n")
+    root.mkdir()
     subprocess.run(["git", "init", "-q"], cwd=root, env=GIT_ENV, check=True)
-    subprocess.run(["git", "add", "-A"], cwd=root, env=GIT_ENV, check=True)
     return root
 
 
@@ -89,84 +76,6 @@ def test_the_renamed_variable_moves_the_cache(tmp_path, repo):
     assert got.returncode == 0, got.stdout + got.stderr
     assert (runs / "spec-9-t.json").is_file()
     assert not (home / ".cache/spec-run").exists()
-
-
-@pytest.mark.parametrize(
-    "agents", ["### Include closure\n\nNone.\n", "# Nothing declared\n"]
-)
-def test_identical_closures_stay_two_clumps_in_every_mode(repo, agents):
-    (repo / "AGENTS.md").write_text(agents)
-    got = tool("closure.py", "--json", str(repo), "1=a/one.py", "2=a/one.py")
-    assert got.returncode == 0, got.stderr
-    assert [c["tickets"] for c in json.loads(got.stdout)] == [[1], [2]]
-
-
-def test_the_grouping_flag_is_gone(repo):
-    got = tool("closure.py", "--json", "--one-each", str(repo), "1=a/one.py")
-    assert got.returncode == 2
-    assert "--one-each" in got.stderr
-
-
-def test_dispatch_goes_past_the_clump_a_live_workspace_overlaps(tmp_path, repo):
-    home = tmp_path / "home"
-    home.mkdir()
-    assert (
-        tool(
-            "runfile.py",
-            "start",
-            "spec-9-t",
-            "--slots",
-            "2",
-            "--repo",
-            str(repo),
-            home=home,
-        ).returncode
-        == 0
-    )
-    live = tool("closure.py", "--json", str(repo), "1=a/one.py")
-    clear = tool("closure.py", "--json", str(repo), "2=a/one.py", "3=b/two.py")
-    in_flight = [{**json.loads(live.stdout)[0], "workspace": str(repo), "agent": "w-1"}]
-    assert (
-        tool(
-            "runfile.py",
-            "clump",
-            "spec-9-t",
-            "--tickets",
-            "1",
-            "--workspace",
-            str(repo),
-            "--agent",
-            "w-1",
-            home=home,
-        ).returncode
-        == 0
-    )
-    candidates, inflight = tmp_path / "c.json", tmp_path / "i.json"
-    candidates.write_text(clear.stdout)
-    inflight.write_text(json.dumps(in_flight))
-    got = tool(
-        "loop.py",
-        "dispatch",
-        "--candidates",
-        str(candidates),
-        "--in-flight",
-        str(inflight),
-        "--run",
-        "spec-9-t",
-        "--free",
-        "1",
-        "--processes",
-        "1",
-        "--committed-gb",
-        "0",
-        "--no-workspace-diff",
-        home=home,
-    )
-    assert got.returncode == 0, got.stdout + got.stderr
-    # A shared file holds nothing by default (#2357): #2 goes out, and the
-    # overlap is said.
-    assert "dispatch  #2" in got.stdout, got.stdout
-    assert "overlap   #2  dispatched past #1" in got.stdout, got.stdout
 
 
 def test_drain_runs_off_the_moved_frontier():

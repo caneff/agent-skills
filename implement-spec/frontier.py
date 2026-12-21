@@ -58,8 +58,8 @@ CLAIMED_LABEL = tracker_core.CLAIMED_LABEL
 NON_DISPATCHABLE_LABELS = frozenset({"needs-info"})
 
 # A spec parent is neither of those things. `implement-dispatch` refuses it
-# in plain mode while naming the route that does take it — a spec run,
-# `/implement-spec <n> --slots <k>` — so it is dispatchable work in a different mode.
+# in plain mode while naming the route that does take it,
+# `drain --anchor <n>`, so it is dispatchable work in a different mode.
 # Dropping it hides real work from the only reader that surfaces it, and
 # calling it `unresolved` says a human must determine its blocking state
 # when what it needs is a different verb. Both would be a lie about what the
@@ -91,9 +91,9 @@ def _native(issue):
 
 
 def _handoff(number):
-    """The one verb a spec run is dispatched by, for a spec parent's own
+    """The one command a spec is run by, for a spec parent's own
     entry and for each of its slices'."""
-    return f"`/implement-spec {number} --slots <k>`"
+    return f"`drain --repo <checkout> --anchor {number}`"
 
 
 def _stranded_reason(parent, repo):
@@ -258,6 +258,7 @@ def classify(
         declaration are both `unresolved`, and the spec override below is
         the one caller that has to tell them apart."""
         native = _native(issue)
+        held = None  # the native answer when it frees the ticket but names a landing
         if native is not None:
             entry["why"] = "native dependencies"
             if native and native_blockers_of is not None:
@@ -275,8 +276,25 @@ def classify(
                     local = [n for n in open_native or [] if n not in foreign]
                     bucket = still_blocked(issue, entry, local, failed, foreign)
                     entry["why"] += unread
-                    return bucket, True
-            return ("blocked" if native else "unblocked"), True
+                    if bucket == "blocked":
+                        return bucket, True
+                    held = bucket  # `upstream`: the body may still block it
+            elif native:
+                return "blocked", True
+            # Native edges free the ticket (or only name another spec's
+            # landing): the body's `Blocked by` still counts, as a union.
+            body_entry = {"blockers": [], "why": ""}
+            bucket, stated = body_rank(issue, body_entry)
+            if bucket != "unblocked":
+                entry.update(body_entry)
+                return bucket, stated
+            if stated:
+                entry["why"] += "; " + body_entry["why"]
+            return held or "unblocked", True
+        return body_rank(issue, entry)
+
+    def body_rank(issue, entry):
+        """`(bucket, stated)` from the body's `Blocked by` alone."""
         stated = blocked_by_section(issue.get("body"))
         if stated is None:
             entry["why"] = (

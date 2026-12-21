@@ -45,3 +45,14 @@ Gemini Neon (agy) audited the repo at `130c45e1` and claimed `net: -29738 lines,
 14. **Skip:** cut 11 beyond #3075 item 1, the 20 KB cap exemption for tests, cut 16, cut 17 (polish-audit lens fold at most), Lens 5 (lexers ruled out in `.out-of-scope/unified-policy-engine.md`).
 
 Ruled 2026-12-20 on PR #3081 (#2912): rulings 1-7 accepted (Settled comment on #2912); needs-info gate added to #3074; box-count follow-up #3083.
+
+## Ruled 2026-12-20 on the re-review
+
+Chris accepted every recommendation:
+
+- **Take, as #3085:** the 18 vendored skills and `which-skill`; cut 5; the 160 section-reference fixtures, inlined; `pointer_reads.py`; `orca-gone`; `replay_selection.py`; fix `is_shell_prose_test` and delete the six prose-pinning `.test.sh` files; delete `ledger_append_types_test.py` and `runfile_names_test.py` and make the errexit and poll suites cheaper; delete the scheduled audit (reverses #2429); delete `tests/statusline_sweep_e2e_test.py` once its behaviour tests are covered beside the code, then the same check on the other spec-numbered `_e2e_test.py` files; fold `controller-recovery.md` into `OPERATIONS.md`.
+- **Take, on #3074:** the `holds.py`, `seat_box.py` and `repo_scan.py` shrinks, `drain/SPEC.md`, the `drain_host.py` spec functions; then `worker_dirty_stop.py` after #3074 and #3003.
+- **Take, as #3086:** `ponytail-audit/SKILL.md` per-cut caller, forced-edit and ruling checks, replacing "(excluding tests)". #3084 moved to backlog.
+- **Keep:** the nine zero-citation research notes; hooks #2053, #2397, #2715; `retired_engine_test.py` and `no-testcmd-gate.test.sh`.
+- **Skip:** the tmp-redirect fold (#1234), the 46-file test refold beyond #3075 item 1, the 10 Markdown folds.
+- **Prune sweep:** `brain` is skipped.

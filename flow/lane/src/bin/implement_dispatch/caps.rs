@@ -1,8 +1,10 @@
-//! The session and worker caps, counted from the run files, and `--await-slot`.
+//! The session cap (the larger of the run files' workers and the live non-idle
+//! agents), the worker cap (run files), and `--await-slot`.
 
 use super::*;
 
-/// How many unsettled workers of any mode alike the box may hold: the session cap (#2152, `implement/references/pr.md` § The PR).
+/// How many unsettled workers or live non-idle agents the box may hold: the
+/// session cap (#2152, `implement/references/pr.md` § The PR).
 /// `IMPLEMENT_SESSION_CAP` overrides it for tests.
 pub(crate) const SESSION_CAP: usize = 28;
 
@@ -41,13 +43,8 @@ pub(crate) fn cap_lock() -> Result<ClaimLock, String> {
 /// under: the name this command gives the clump's lowest ticket in the run's
 /// repo. A subagent is no process of its own, so its run file is the only
 /// place it shows; a clump of another kind (an old pane clump) counts nothing.
-/// A clump with no `kind` (a run file older than the field) is a subagent
-/// when its workspace is `agent-<its agent>`, as `run_schema.py` reads it. A
-/// clump is settled once it has landed or closed.
-/// A file that claims to be a run (a JSON object with a `run_id`) and cannot be
-/// read as one is an `Err`, never zero; other JSON in the directory (a
-/// candidates list) is no run file and is passed over. Only `*.json` files are
-/// read, so lock and temporary files are not.
+/// `lane::run_file` reads each file, and a file it refuses is an `Err`, never
+/// zero. Only `*.json` files are read, so lock and temporary files are not.
 pub(crate) fn run_file_workers() -> Result<Vec<String>, String> {
     let dir = run_file_path("x").parent().map(Path::to_path_buf).unwrap_or_default();
     let entries = match std::fs::read_dir(&dir) {
@@ -63,30 +60,10 @@ pub(crate) fn run_file_workers() -> Result<Vec<String>, String> {
         }
         let bad = |why: String| format!("could not read the run file {}, so the workers in it cannot be counted: {why}", path.display());
         let text = std::fs::read_to_string(&path).map_err(|e| bad(e.to_string()))?;
-        let run: Value = serde_json::from_str(&text).map_err(|e| bad(e.to_string()))?;
-        if run.get("run_id").is_none() {
-            continue;
-        }
-        let repo = run["repo"].as_str().and_then(|r| Path::new(r).file_name()).and_then(|f| f.to_str()).unwrap_or("");
-        let clumps = run["clumps"].as_array().ok_or_else(|| bad("`clumps` is not a list".to_string()))?;
-        for c in clumps {
-            let lowest = c["tickets"]
-                .as_array()
-                .and_then(|t| t.iter().map(Value::as_u64).collect::<Option<Vec<u64>>>())
-                .and_then(|v| v.into_iter().min());
-            let (Some(agent), Some(lowest)) = (c["agent"].as_str(), lowest) else {
-                return Err(bad(format!("not a clump: {c}")));
-            };
-            if !c["landed"].is_null() || !c["closed"].is_null() {
-                continue;
-            }
-            let subagent = match c["kind"].as_str() {
-                Some(k) => k == "subagent",
-                None => c["workspace"].as_str().and_then(|w| Path::new(w).file_name()).and_then(|f| f.to_str()) == Some(&format!("agent-{agent}")),
-            };
-            if subagent {
-                names.push(agent_name(repo, &format!("-{lowest}")));
-            }
+        let Some(run) = lane::run_file::parse(&text).map_err(bad)? else { continue };
+        let repo = Path::new(&run.repo).file_name().and_then(|f| f.to_str()).unwrap_or("");
+        for c in run.clumps.iter().filter(|c| c.subagent && !c.settled) {
+            names.push(agent_name(repo, &format!("-{}", c.lowest)));
         }
     }
     Ok(names)
@@ -141,14 +118,29 @@ pub(crate) fn declared_worker_cap(primary: &str, default: &str) -> Result<Option
     parse_worker_cap(&text)
 }
 
+/// The live agents on the box that are not idle: the one counter,
+/// `implement-spec/agents.py live` (herdr's working panes plus the claude/agy
+/// processes no pane accounts for; idle and done sessions do not count, #3113),
+/// not a second copy of the rule. A counter that fails or prints no number is
+/// an `Err`, never zero.
+pub(crate) fn live_agents() -> Result<usize, String> {
+    let script = format!("{}/.agents/skills/implement-spec/agents.py", env::var("HOME").unwrap_or_default());
+    let out = stdout_bounded("python3", &[&script, "live"], std::time::Duration::from_secs(30)).map_err(|e| format!("could not count the live agents (`agents.py live`): {e}"))?;
+    out.trim().parse().map_err(|_| format!("`agents.py live` printed '{}', not a count", out.trim()))
+}
+
 /// Which cap a new worker of `repo_name` would break, as the refusal to
-/// print; `None` when there is room. `worker_cap` binds a plain dispatch.
-pub(crate) fn over_cap(live: &[String], mode: Mode, repo_name: &str, worker_cap: Option<usize>) -> Result<Option<String>, String> {
+/// print; `None` when there is room. `agents` is the live non-idle agent
+/// count: the session cap takes the larger of it and the run files' workers.
+pub(crate) fn over_cap(live: &[String], agents: usize, repo_name: &str, worker_cap: Option<usize>) -> Result<Option<String>, String> {
     let cap = session_cap()?;
+    if agents > live.len() && agents >= cap {
+        return Ok(Some(format!("{agents} live agents, at the cap of {cap}; dispatch again when one goes idle")));
+    }
     if live.len() >= cap {
         return Ok(Some(format!("{} workers are live, at the cap of {cap}; dispatch again when one lands", live.len())));
     }
-    if let (Mode::Plain, Some(cap)) = (mode, worker_cap) {
+    if let Some(cap) = worker_cap {
         let workers = live.iter().filter(|n| is_worker_of(n, repo_name)).count();
         if workers >= cap {
             return Ok(Some(format!(
@@ -161,14 +153,11 @@ pub(crate) fn over_cap(live: &[String], mode: Mode, repo_name: &str, worker_cap:
 
 /// Counts the live workers under the cap lock and says which cap a new one
 /// of the checkout at `primary` would break.
-pub(crate) fn check_caps(primary: &str, default: &str, mode: Mode) -> Result<(ClaimLock, Option<String>), String> {
+pub(crate) fn check_caps(primary: &str, default: &str) -> Result<(ClaimLock, Option<String>), String> {
     let repo_name = Path::new(primary).file_name().and_then(|f| f.to_str()).unwrap_or("");
-    let worker_cap = match mode {
-        Mode::Plain => declared_worker_cap(primary, default)?,
-        Mode::Spec => None,
-    };
+    let worker_cap = declared_worker_cap(primary, default)?;
     let lock = cap_lock()?;
-    let why = over_cap(&run_file_workers()?, mode, repo_name, worker_cap)?;
+    let why = over_cap(&run_file_workers()?, live_agents()?, repo_name, worker_cap)?;
     Ok((lock, why))
 }
 
@@ -189,12 +178,12 @@ pub(crate) fn slot_wait() -> Duration {
 /// takes no slot, so the dispatch that follows counts again. A count that
 /// cannot be taken fails at once; caps still reached after `slot_wait` exit
 /// `AT_CAP_EXIT`, naming the one reached.
-pub(crate) fn await_slot(repo: &str, mode: Mode) -> Result<(), ExitCode> {
+pub(crate) fn await_slot(repo: &str) -> Result<(), ExitCode> {
     let primary = worktree::list_timeout(repo, git_query_timeout()).map_err(die)?.primary().to_string();
     let default = git_origin::default_branch_timeout(Path::new(&primary), git_query_timeout()).map_err(die)?;
     let (wait, started) = (slot_wait(), std::time::Instant::now());
     loop {
-        let (lock, why) = check_caps(&primary, &default, mode).map_err(die)?;
+        let (lock, why) = check_caps(&primary, &default).map_err(die)?;
         drop(lock);
         let Some(why) = why else { return Ok(()) };
         if started.elapsed() >= wait {

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import drain_queue
 import pytest
-from drain_sandbox import SPEC, read
+from drain_sandbox import SPEC
 from drain_testlib import (
     _UPSTREAM_BUCKETS,
     _barren_ctx,
@@ -16,30 +16,11 @@ from drain_testlib import (
 )
 
 
-def test_a_queue_of_one_spec_and_its_slices_is_dispatched_as_a_spec_run_and_merged(sb):
-    sb.spec_state()
-    r = sb.drain("--once", env={"SPEC_SLICES": "2 3"})
-    assert r.returncode == 0, r.stderr
-    assert [c["argv"] for c in sb.dispatch_runs()] == [
-        ["--repo", sb.repo, "--spec", "1"]
-    ]
-    assert sb.chooser_runs() == [], "a spec's slices are its own bundle: no chooser"
-    st = sb.state()
-    assert [i["state"] for i in st["issues"].values()] == ["closed"] * 3
-    assert ["1", "drain anchor: spec-1"] in st["comments"]
-    assert "spec-1" in read(sb.cleanup_log)
-    assert ["agent", "get", "repo-host"] in sb.herdr_calls()
-    assert "bundle started: #1 ticket 1  host session repo-host" in r.stdout
-    assert "merged:\n  #1 #2 #3  https://example.test/pull/101" in r.stdout
-
-
 def test_the_lowest_numbered_unit_goes_first_whether_a_ticket_or_a_spec(sb):
     sb.write_state({1: {}, 2: SPEC, 3: {"parent": 2}, 4: {"parent": 2}, 5: {}})
-    r = sb.drain(env={"SPEC_SLICES": "3 4"})
+    r = sb.drain()
     assert r.returncode == 0, r.stderr
-    runs = sb.dispatch_runs()
-    assert [c["n"] for c in runs] == ["1", "2", "5"]
-    assert ["--spec" in c["argv"] for c in runs] == [False, True, False]
+    assert [c["n"] for c in sb.dispatch_runs()] == ["1", "3", "4", "5"]
     prompt = sb.chooser_runs()[0]["prompt"]
     assert "#2 " not in prompt
     assert "#3 " not in prompt
@@ -105,7 +86,7 @@ def test_a_spec_waiting_on_another_specs_unlanded_branch_anchors_the_blocking_sp
 ):
     _cross_spec_state(sb, SPEC)
     sb.drain("--once")
-    assert [c["argv"][-1] for c in sb.dispatch_runs()] == ["20"]
+    assert [c["n"] for c in sb.dispatch_runs()] == ["22"], "a slice of spec 20"
 
 
 def test_a_spec_blocked_by_an_open_slice_that_is_not_landed_anywhere_still_anchors_2166(
@@ -113,7 +94,7 @@ def test_a_spec_blocked_by_an_open_slice_that_is_not_landed_anywhere_still_ancho
 ):
     _cross_spec_state(sb, SPEC, landed=False)
     sb.drain("--once")
-    assert [c["argv"][-1] for c in sb.dispatch_runs()] == ["10"]
+    assert [c["n"] for c in sb.dispatch_runs()] == ["11"], "a slice of spec 10"
 
 
 def test_a_spec_whose_blocking_spec_cannot_start_is_passed_over_naming_it_2166(sb):
@@ -218,9 +199,7 @@ def test_a_spec_with_one_unblocked_slice_beside_a_blocked_one_is_anchored(sb):
         }
     )
     sb.drain("--once")
-    assert [c["argv"] for c in sb.dispatch_runs()] == [
-        ["--repo", sb.repo, "--spec", "1"]
-    ]
+    assert [c["n"] for c in sb.dispatch_runs()] == ["2"]
 
 
 def test_backend_agy_passes_over_spec_parents_and_drains_plain_tickets(sb):

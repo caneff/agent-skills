@@ -9,7 +9,7 @@ import drain_dispatch
 import drain_shell
 import drain_work
 import pytest
-from drain_sandbox import SPEC, read
+from drain_sandbox import read
 from drain_testlib import mem_issue
 
 
@@ -41,7 +41,7 @@ def test_a_plain_bundle_is_prepared_as_a_subagent_and_handed_to_the_host_session
         sb.repo,
         "--subagent",
         "--run",
-        "drain-1",
+        "drain-me__repo-1",
         "1",
     ]
     assert ["agent", "get", "repo-host"] in sb.herdr_calls()
@@ -50,32 +50,13 @@ def test_a_plain_bundle_is_prepared_as_a_subagent_and_handed_to_the_host_session
     )
     (hand,) = sb.hands()
     assert hand[2] == "repo-host"
-    assert "/implement 1 --tier heavy --controller subagent --run drain-1" in hand[3]
+    assert (
+        "/implement 1 --tier heavy --controller subagent --run drain-me__repo-1"
+        in hand[3]
+    )
     assert 'isolation "worktree"' in hand[3]
-    assert "runfile.py clump drain-1 --tickets 1 " in hand[3]
-    assert (Path(sb.env["SPEC_RUN_CACHE_DIR"]) / "drain-1.json").exists()
-
-
-def test_a_spec_parent_is_handed_to_the_host_session_as_a_spec_run(sb):
-    sb.write_state({1: SPEC, 2: {"parent": 1}})
-    r = sb.drain("--once", env={"SPEC_SLICES": "2"})
-    assert r.returncode == 0, r.stdout + r.stderr
-    (brief,) = [
-        c
-        for c in sb.herdr_calls()
-        if c[:2] == ["agent", "prompt"] and "/implement-spec" in c[3]
-    ]
-    assert brief[2] == "repo-host"
-    assert brief[3] == '/implement-spec 1 --slots 5 --controller "drain"'
-    assert sb.hands() == []
-    assert "--controller" not in sb.dispatch_runs()[0]["argv"], "no pane of its own"
-    assert not [
-        c
-        for c in sb.herdr_calls()
-        if c[:2] == ["agent", "start"] and c[2] != "repo-host"
-    ]
-    assert Path(sb.repo, ".claude", "worktrees", "spec-1").is_dir()
-    assert "host session repo-host" in r.stdout
+    assert "runfile.py clump drain-me__repo-1 --tickets 1 " in hand[3]
+    assert (Path(sb.env["SPEC_RUN_CACHE_DIR"]) / "drain-me__repo-1.json").exists()
 
 
 def test_a_missing_host_session_is_started_in_the_repos_workspace(sb):
@@ -172,7 +153,7 @@ def test_the_nudge_and_the_resume_prompt_say_a_step_the_ticket_asks_for_means_no
     monkeypatch.setattr(drain_shell, "say", lambda *a, **k: None)
     for kind in (drain_config.TICKET, drain_config.SPEC):
         sent.clear()
-        drain_work.resume(None, "agent", 1 if kind == drain_config.SPEC else None)
+        drain_work.resume(None, "agent", kind)
         texts = [drain_work.nudge_text("why.", False, kind), *sent]
         assert len(texts) == 2, kind
         for text in texts:

@@ -79,7 +79,7 @@ def clean_backend_env(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def no_spec_runs(tmp_path_factory, monkeypatch):
-    """An empty spec-run cache for every test: `slices_working` reads the run files, and
+    """An empty spec-run cache for every test: `subagent_trees` reads the run files, and
     the real `~/.cache/spec-run` holds hundreds, one parse each per poll. A test that
     needs a run file sets its own."""
     monkeypatch.setenv("SPEC_RUN_CACHE_DIR", str(tmp_path_factory.mktemp("spec-run")))

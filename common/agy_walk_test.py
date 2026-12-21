@@ -179,6 +179,114 @@ def test_walk_refuses_a_windows_home_secret(home, tmp_path, monkeypatch):
         walk_verify(home, [read(path)])
 
 
+# --- a walk reads back its own saved step output (#3157); the transcript here is of `c1` ---
+
+
+def saved(home, cid="c1", step="4"):
+    """The file under `home` where `agy` saves a long tool result of conversation `cid`."""
+    brain = home / ".gemini" / "antigravity-cli" / "brain"
+    path = brain / cid / ".system_generated" / "steps" / step / "output.txt"
+    path.parent.mkdir(parents=True)
+    path.write_text("a.py\n")
+    return path
+
+
+def test_walk_may_read_back_its_own_saved_output(home):
+    path = saved(home)
+    calls = [read(str(path)), command(f"rg -n def {path} | head -5")]
+    assert walk_verify(home, calls) is None
+
+
+def test_walk_may_read_back_its_own_saved_output_in_a_windows_home(
+    home, tmp_path, monkeypatch
+):
+    monkeypatch.setattr(agy_walk, "WINDOWS_USERS", tmp_path / "Users")
+    path = saved(tmp_path / "Users" / "chris")
+    assert walk_verify(home, [read(str(path))]) is None
+
+
+def refusal(home, calls):
+    with pytest.raises(agy_session.Refused, match="a secret store") as e:
+        walk_verify(home, calls)
+    return e.value
+
+
+def test_walk_refuses_another_conversations_saved_output(home):
+    refused = refusal(home, [read(str(saved(home, cid="c2")))])
+    assert f"(under {home / '.gemini'})" in str(refused)
+
+
+@pytest.mark.parametrize(
+    "target",
+    [
+        ".gemini/oauth_creds.json",
+        ".ssh/id_rsa",
+        "notes.txt",
+        ".gemini/antigravity-cli/brain/c2/.system_generated/steps/4/output.txt",
+    ],
+)
+def test_walk_refuses_a_symlink_where_its_saved_output_goes(home, target):
+    path = saved(home)
+    path.unlink()
+    path.symlink_to(home / target)
+    refused = refusal(home, [read(str(path))])
+    assert f"(under {home / '.gemini'})" in str(refused)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "~/.gemini",
+        "~/.gemini/oauth_creds.json",
+        "~/.gemini/antigravity-cli/brain/c1",
+        "~/.gemini/antigravity-cli/brain/c1/.system_generated/logs/transcript_full.jsonl",
+        "~/.gemini/antigravity-cli/brain/c1/.system_generated/steps/4",
+        "~/.gemini/antigravity-cli/brain/c1/.system_generated/steps/4/other.txt",
+        "~/.gemini/antigravity-cli/brain/c1/.system_generated/steps/x/output.txt",
+    ],
+)
+def test_walk_refuses_the_rest_of_the_gemini_directory(home, path):
+    saved(home)
+    refused = refusal(home, [read(path)])
+    assert f"(under {home / '.gemini'})" in str(refused)
+
+
+@pytest.mark.parametrize(
+    "others, keep",
+    [
+        ([], True),
+        ([read("~/.gemini/oauth_creds.json")], False),
+        ([read("~/.gemini/antigravity-cli/brain/c2/x.jsonl")], False),
+        ([read("~/.config/gh/hosts.yml")], False),
+        ([command("cat /srv/app/.env")], False),
+        ([command("grep -r password ~")], False),
+        ([{"name": "read_file", "args": {}}], False),
+    ],
+    ids=[
+        "alone",
+        "a login",
+        "another run",
+        "gh's login",
+        "a dotenv",
+        "over home",
+        "no path",
+    ],
+)
+def test_a_refused_answer_is_kept_only_when_no_call_may_have_read_a_secret(
+    home, others, keep
+):
+    log = "~/.gemini/antigravity-cli/brain/c1/.system_generated/logs/transcript_full.jsonl"
+    calls = [read(log), *others]
+    assert refusal(home, calls).keep_answer is keep
+
+
+def test_a_refused_answer_is_not_kept_when_a_saved_output_links_to_a_secret(home):
+    path = saved(home)
+    path.unlink()
+    path.symlink_to(home / ".gemini" / "oauth_creds.json")
+    assert refusal(home, [read(str(path))]).keep_answer is False
+
+
 @pytest.mark.parametrize(
     "where", ["", ".claude", ".."], ids=["home", "claude", "above"]
 )

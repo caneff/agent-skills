@@ -66,12 +66,13 @@ RUN_CWD="$solo" run "leading cd to a foreign checkout, no repo named, blocked fr
   "cd $foreign && gh pr create --title t" "swaroopg92/penpa-edit"
 RUN_CWD="$tmp" run "leading cd from a session directory that is no checkout, allowed" 0 \
   "cd $solo && gh pr create --title t"
+RUN_CWD="$solo" run "a second literal cd is read in order, allowed" 0 \
+  "cd $solo && cd $solo && gh pr create --title t"
 accepted="cd <absolute path> && gh pr create --repo <owner>/<name>"
 while IFS='|' read -r name cmd; do
   RUN_CWD="$solo" run "gh pr create refused: $name" 2 "$cmd" "$accepted"
 done <<CASES
 a cd after the first segment|true && cd $solo && gh pr create --title t
-a second cd after the leading one|cd $solo && cd $solo && gh pr create --title t
 a relative cd|cd ../solo && gh pr create --title t
 a pushd|pushd $solo && gh pr create --title t
 a '..' in the cd path|cd $solo/../solo && gh pr create --title t

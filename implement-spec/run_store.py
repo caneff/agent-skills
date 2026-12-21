@@ -243,6 +243,8 @@ def run_files(root=None):
         if not (isinstance(data, dict) and "run_id" in data):
             continue
         try:
-            yield file, load(file.stem, root), None
+            checked_run_id(file.stem)
+            validate_run(data, file.stem, file)
+            yield file, data, None
         except RunFileError as exc:
             yield file, None, exc

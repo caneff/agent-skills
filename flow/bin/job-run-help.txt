@@ -8,6 +8,7 @@ job-run — run a job so that its death leaves a record.
   job-run --check -- <command> [args...]
   job-run --status <name>
   job-run --wait <name>
+  job-run --list [--session]
 
 A background job that is SIGKILLed cannot report anything on the way down, so
 the only survivable account of it is what reached disk before it died. job-run
@@ -38,8 +39,10 @@ repo — holding:
            Start every member in the same step: the mod counts the members it
            has seen, so one that ends before the next is launched is a group
            of its own. A name is the group; use another for another run.
-  exit     written only when the wrapper observes the job end: rc, cause, ended,
-           peak (below), and a note when there is something to say
+  exit     written only when the wrapper observes the job end, whole and in one
+           rename (exit.new, then exit): rc, cause, ended, peak (below),
+           `unattributed=1` when a run failed and systemd would not say whether
+           the memory cap killed it, and a note when there is something to say
   serve    a serve job's port; `url` its tailnet URL, `published` while
            `tailscale serve` holds an entry for it, `stop` once --stop asked
   memory   the job's memory cap in bytes, absent for an uncapped run
@@ -64,6 +67,12 @@ Past the cap one
 notice line is written and further output is dropped; the job keeps running and
 its output keeps flowing to the caller. Readers use `--status` or a tail, not
 the whole file.
+
+`--list` prints one line per run, newest start first, and always exits 0:
+`<name> <alive|rc=<n>|killed|starting> <start time> launcher=<id or ->`.
+`--session` keeps the runs whose `session` file is $CLAUDE_CODE_SESSION_ID. It
+is the read to use where `--status <name> | grep` would mask the gate's exit
+code.
 
 `--wait <name>` blocks until the run is no longer alive, then prints the line
 `--status` would print and exits with the same code — never 10. Launch it as a
@@ -141,10 +150,12 @@ drain, `board`, a serve job) is checked the same way but reserves nothing
 
 A job-run launched inside a job is not charged twice (#3000). Its admission
 leaves out the reservation of the job it is launched from and of every job
-further up, and while it is admitted and alive the job above it reserves nothing
-against anyone else: the child's own reservation stands for the work, so a child
-launched without --await-memory reserves nothing for either. A child still
-waiting for memory changes nothing, and neither does a `--memory 0` child,
+further up. Against anyone else, a job with admitted live children reserves
+what they do not cover (#3136): its cap less the memory it holds, less the sum
+of its live descendants' caps, never below nothing. A child as large as its
+parent leaves the parent reserving nothing; a small one frees only its own cap.
+A child launched without --await-memory reserves nothing itself, but its cap
+still comes off its parent's reservation. A child still waiting for memory changes nothing, and neither does a `--memory 0` child,
 which stays in its parent's scope. Caps are unchanged; only what admission
 counts is.
 

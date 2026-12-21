@@ -78,6 +78,8 @@ def removals(command):
             # `env -C` and `sudo -D` move git where this scan does not follow.
             if any(w.startswith(("-C", "-D", "--chdir")) for w in prefix):
                 why = why or "a prefix that changes directory"
+            if any(Path(w).name == "xargs" for w in prefix):
+                why = why or "xargs adds targets this guard cannot read"
             yield dirs, targets, why or expanded
 
 

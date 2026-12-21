@@ -10,10 +10,12 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from board_api_test import label, stamp
-from board_testlib import blocked_by
+import pytest
+import scratch_run
+from board_testlib import blocked_by, label, stamp
 
 NODE = shutil.which("node")  # before the fixture world narrows PATH
+REPO = Path(__file__).resolve().parents[1]
 DRAW = """
 import { JSDOM } from "jsdom";
 import { mount } from "./page.mjs";
@@ -39,6 +41,14 @@ out.detail = { step: text(detail.querySelector(".step.lit")), why: text(detail.q
 out.asked = asked;
 console.log(JSON.stringify(out));
 """
+
+
+@pytest.fixture(scope="module", autouse=True)
+def jsdom_installed():
+    """jsdom is in node_modules only once the installer ran. It holds a lock, so a suite
+    installing at the same time is waited for, not read half-finished (#3149). Module
+    scope runs it before `world` narrows PATH, so npm is still found."""
+    scratch_run.install_node_deps(REPO, 900)
 
 
 def test_the_page_draws_the_servers_own_state_with_no_request(world, get):

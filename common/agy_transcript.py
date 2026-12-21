@@ -102,6 +102,10 @@ def verify(
     if used and not tools:
         names = ", ".join(sorted(set(used)))
         raise agy_session.Refused(f"the model used a tool ({names}): {path}")
-    problem = None if walk_cwd is None else agy_walk.secret_read(calls, walk_cwd)
+    problem = None if walk_cwd is None else agy_walk.secret_read(calls, walk_cwd, cid)
     if problem:
-        raise agy_session.Refused(f"{problem}: {path}")
+        refused = agy_session.Refused(f"{problem}: {path}")
+        # All the calls again: the first refusal says nothing of what a later call read.
+        again = agy_walk.secret_read(calls, walk_cwd, cid, own_records=True)
+        refused.keep_answer = again is None
+        raise refused

@@ -4,8 +4,6 @@ already red there, and which only the PR's tree shows. The contract: `drain/CONT
 By hand, from the primary checkout, after the merge-step run went red (`merge-seam.md`):
 `main_red.py --root . --main origin/<default> --head <sha> --command "<cmd>" --log <red run's
 output>`, which prints the same split.
-
-How main's run is built, and what each label means, is that file's.
 """
 
 import argparse
@@ -51,7 +49,9 @@ def changed_paths(root, main, head):
 
 
 def marked_main(root, main, paths):
-    """The sha of main plus one commit that marks `paths` as changed."""
+    """The sha of main plus one commit that marks `paths` as changed, so a command
+    narrowed by the diff selects there what it selected on the PR. A check that reads
+    file modes or trailing blank lines can go red from the mark itself."""
     scratch = tempfile.mkdtemp(prefix="main-red-")
     with shellcmd.scratch_worktree(root, main, scratch):
         for path in paths:

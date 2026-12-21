@@ -6,7 +6,7 @@
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=teach-testlib.sh
 . "$here/teach-testlib.sh"
-kill_hook="$here/teach-process-kill.sh"
+kill_hook="$here/teach.sh"
 section=(" § Killing a process" "A kill gets its own Bash call and nothing else.")
 
 reset() { # <session id> <source>

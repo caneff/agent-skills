@@ -1,10 +1,6 @@
 #!/usr/bin/env python3
-"""Agent counting and the worker probes: how many agents the box is running,
-and what one worker's pane and jobs are doing. They live here so a reader of
-the box (`loop.py`, `drain`) imports them without the dispatch
-loop. Whether the box has room for that count is `box_caps.py`'s.
-
-Why each rule reads the way it does: `references/loop.md`.
+"""Agent counting: how many agents the box is running, for
+`implement-dispatch`'s session cap and `multi-axis-code-review/witness_busy.py`.
 """
 
 import argparse
@@ -13,9 +9,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import run_workers
-import runfile
+# The box's agent cap, from `flow/claude/OPERATIONS.md`, its source: agents, not OS processes.
+PROCESS_CAP = 28
 
 
 class AgentError(Exception):
@@ -23,12 +18,9 @@ class AgentError(Exception):
     zero or as a dead agent."""
 
 
-RUNFILE_COUNTER = "unsettled subagent clumps in the run files"
-
-
 def _run_counted(cmd, timeout=10):
     """(status, stdout) for a counting command — `ps` or `herdr` — run with
-    a 10s timeout; the default `ps`/`run` both counters take when the
+    a 10s timeout; the default `ps` and `herdr` the counter takes when the
     caller passes none. An `OSError` (the binary is missing) or a
     subprocess failure reads as a failed run, not a crash: the caller
     decides whether that is refusable."""
@@ -37,41 +29,6 @@ def _run_counted(cmd, timeout=10):
     except (OSError, subprocess.SubprocessError) as exc:
         return 1, f"{exc}"
     return done.returncode, done.stdout
-
-
-def count_agent_processes(ps=None):
-    """The agent processes on the box, counted by command name: one per
-    `claude` session (subagents run inside it). Counting by name and not by
-    argument (`pgrep -f claude`) keeps plugin scripts and hook shims, whose
-    arguments merely mention a claude path, out of the count.
-
-    A count that could not be taken raises: a failed or empty `ps` is not
-    "0 agents, the box is wide open". `ps` takes the command and returns
-    (exit status, stdout).
-    """
-    if ps is None:
-        ps = _run_counted
-    status, out = ps(["ps", "-eo", "comm="])
-    names = [line.strip() for line in out.splitlines() if line.strip()]
-    if status != 0 or not names:
-        raise AgentError(
-            "could not count the agent processes on the box (`ps -eo comm=` "
-            "failed or listed nothing), and an unmeasured box is not an "
-            "empty one: refusing to dispatch — pass --processes <n> with a "
-            "count you took"
-        )
-    agents = sum(1 for name in names if name == "claude")
-    if agents == 0:
-        # The controller running this is itself a claude session, so a
-        # healthy listing with none means the name did not match (a wrapper,
-        # a renamed launcher) and the cap would never fire.
-        raise AgentError(
-            f"`ps -eo comm=` listed {len(names)} processes and none named "
-            "claude, yet this controller is one: the count cannot be "
-            "trusted, so refusing to dispatch — pass --processes <n> with a "
-            "count you took"
-        )
-    return agents
 
 
 def _proc_start(pid, proc_root="/proc"):
@@ -154,19 +111,21 @@ def count_working_herdr_agents(ps=None, herdr=None, sessions=None):
     working rather than vanishing from the count — plus every listed pane
     whose session cannot be resolved to a pid (a resolution failure fails
     closed the same way, counted as working rather than dropped).
+    An `agy` pane counts by its status alone (idle and done do not count);
+    `unlisted` adds the `agy` processes beyond the `agy` panes listed.
     `unlisted` is every `claude` pid `ps` shows that no listed pane
     resolved to — a subagent or headless run herdr does not pane-list,
     which still burns a core and fails closed the same way; measurement
     showed herdr does not list a subagent as its own agent.
 
     `ps`/`herdr` take a command and return (status, stdout), the contract
-    `count_agent_processes` uses; `sessions` takes nothing and returns
+    the counter reads; `sessions` takes nothing and returns
     `{sessionId: pid}` (default `_session_pids`). Raises when either `ps`
     or herdr cannot be asked or answers something unusable, or when the
     herdr listing is empty or resolves to none of the box's actual
     `claude` pids while `ps` shows some exist — herdr's registry read as
     broken, not the box read as idle, the same shape of refusal
-    `count_agent_processes` gives an all-idle `ps` listing.
+    the all-idle `ps` listing.
     """
     if ps is None:
         ps = _run_counted
@@ -180,22 +139,23 @@ def count_working_herdr_agents(ps=None, herdr=None, sessions=None):
         raise AgentError(
             "could not list claude pids on the box (`ps -eo pid,comm` "
             "failed or listed nothing), and an unmeasured box is not an "
-            "empty one: refusing to dispatch — pass --processes <n> with a "
-            "count you took"
+            "empty one: refusing to dispatch"
         )
     claude_pids = set()
+    agy_pids = set()
     for line in pid_out.splitlines():
         parts = line.split(None, 1)
-        if len(parts) == 2 and parts[0].isdigit() and parts[1].strip() == "claude":
-            claude_pids.add(int(parts[0]))
-    if not claude_pids:
-        # The controller running this is itself a claude session, so a
-        # healthy listing with none means the name did not match.
+        if len(parts) == 2 and parts[0].isdigit():
+            if parts[1].strip() == "claude":
+                claude_pids.add(int(parts[0]))
+            elif parts[1].strip() == "agy":
+                agy_pids.add(int(parts[0]))
+    if not claude_pids and not agy_pids:
+        # Whatever runs this is a claude or an agy session, so a healthy
+        # listing with neither means the names did not match.
         raise AgentError(
-            "`ps -eo pid,comm` listed processes and none named claude, yet "
-            "this controller is one: the pid count cannot be trusted, so "
-            "refusing to dispatch — pass --processes <n> with a count you "
-            "took"
+            "`ps -eo pid,comm` listed processes and none named claude or "
+            "agy: the pid count cannot be trusted, so refusing to dispatch"
         )
 
     status, out = herdr(["herdr", "agent", "list"])
@@ -217,8 +177,17 @@ def count_working_herdr_agents(ps=None, herdr=None, sessions=None):
     sid_to_pid = sessions()
     working = 0
     matched_pids = set()
+    agy_panes = 0
     for agent in agents:
         if not isinstance(agent, dict):
+            continue
+        if agent.get("agent") == "agy":
+            # An agy session is in no Claude registry, so its pane cannot be
+            # tied to a pid: it counts by its own status, and each such pane
+            # accounts for one `agy` process below (#3113).
+            agy_panes += 1
+            if agent.get("agent_status") not in ("idle", "done"):
+                working += 1
             continue
         session = agent.get("agent_session")
         sid = session.get("value") if isinstance(session, dict) else None
@@ -236,69 +205,33 @@ def count_working_herdr_agents(ps=None, herdr=None, sessions=None):
         if agent.get("agent_status") not in ("idle", "done"):
             working += 1
 
-    if not matched_pids:
+    if claude_pids and not matched_pids:
         raise AgentError(
             f"herdr agent list named {len(agents)} agent(s) but none "
             f"resolved to any of the {len(claude_pids)} claude pid(s) `ps` "
             "shows on the box — herdr's registry reads as broken, not the "
-            "box as idle; pass --processes <n> with a count you took"
+            "box as idle"
         )
 
-    return working, len(claude_pids - matched_pids)
+    unlisted = len(claude_pids - matched_pids) + max(0, len(agy_pids) - agy_panes)
+    return working, unlisted
 
 
-def process_count(text):
-    """A `--processes` override: 0 is a deliberate count, a negative one would
-    sit under the cap and disarm the gate."""
-    count = int(text)
-    if count < 0:
-        raise argparse.ArgumentTypeError(
-            f"--processes {count} is negative; give the agent processes you "
-            "counted, 0 or more"
-        )
-    return count
-
-
-def live_count(text):
-    """A `--live` count: negative would subtract reserve and disarm the gate,
-    the same typo `process_count` refuses."""
-    count = int(text)
-    if count < 0:
-        raise argparse.ArgumentTypeError(
-            f"--live {count} is negative; give the live workers you counted, 0 or more"
-        )
-    return count
-
-
-def run_file_subagents(root=None):
-    """`run_workers.unsettled_subagents`, its refusal an `AgentError`: an
-    unreadable run file is never read as no workers."""
+def main(argv=None):
+    """`agents.py live`: the live non-idle agent count alone, one integer on
+    stdout, for `implement-dispatch`'s session cap (which counts the run files
+    itself). A count that cannot be taken exits 1 with the reason on stderr."""
+    parser = argparse.ArgumentParser(description=main.__doc__)
+    parser.add_argument("command", choices=["live"])
+    parser.parse_args(argv)
     try:
-        return run_workers.unsettled_subagents(root)
-    except runfile.RunFileError as exc:
-        raise AgentError(
-            f"{exc}; an unmeasured box is not an empty one: refusing to "
-            "dispatch — pass --processes <n> with a count you took"
-        ) from exc
+        working, unlisted = count_working_herdr_agents()
+    except AgentError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    print(working + unlisted)
+    return 0
 
 
-def agent_count(args, runs_root=None):
-    """(count, counter label, working, unlisted): the override when one was
-    passed, else the unsettled subagent clumps in the run files, which are
-    every live worker there is (spec #2583: a worker is a background subagent
-    of its controller's session, so no herdr pane stands for one). `working` and
-    `unlisted` are `None`: there is no split, so the peak line prints a flat
-    number. `count_working_herdr_agents` stays for the callers that measure the
-    box's own load (`multi-axis-code-review/witness_busy.py`).
-
-    An unreadable run file raises `AgentError` and is never read as no
-    workers.
-    """
-    if args.processes is not None:
-        return args.processes, "passed by --processes", None, None
-    return (
-        run_file_subagents(runs_root or runfile.env_root()),
-        RUNFILE_COUNTER,
-        None,
-        None,
-    )
+if __name__ == "__main__":
+    sys.exit(main())

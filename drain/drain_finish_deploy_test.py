@@ -5,6 +5,7 @@
 import os
 from pathlib import Path
 
+import drain_config
 import drain_errors
 import drain_finish
 import drain_shell
@@ -35,6 +36,24 @@ def merging_main(sb):
     other = str(Path(sb.tmp, "other"))
     sb.git(sb.tmp, "clone", "-q", sb.origin, other)
     return {"MOVE_MAIN_ON_MERGE": other}
+
+
+def test_before_is_main_just_before_the_merge_though_it_moved_during_the_seam_run(sb):
+    other = str(Path(sb.tmp, "other"))
+    log = str(Path(sb.tmp, "deploy.log"))
+    sb.write_state({1: {}})
+    sb.git(sb.tmp, "clone", "-q", "-b", "main", sb.origin, other)
+    sb.set_seam(
+        f"git -C {other} pull -q origin main && "
+        f"git -C {other} commit -q --allow-empty -m moved && "
+        f"git -C {other} push -q origin HEAD:main"
+    )
+    agents = Path(sb.repo, "AGENTS.md")
+    write(agents, read(agents) + '- **Deploy**: `echo {before} >> "$DEPLOY_LOG"`\n')
+    sb.git(sb.repo, "commit", "-qam", "deploy")
+    sb.git(sb.repo, "push", "-q", "origin", "main")
+    r = sb.drain("--once", env={"DEPLOY_LOG": log})
+    assert read(log).split() == [sb.git(other, "rev-parse", "HEAD")], r.stdout
 
 
 def test_a_declared_deploy_runs_once_per_merge_from_the_primary_checkout_with_before_filled_in(
@@ -139,9 +158,9 @@ def test_a_deploy_line_that_names_no_command_stops_the_run_never_reads_as_no_dep
 
 
 def test_a_failed_fetch_is_a_deploy_failure_even_when_the_stale_main_declares_none_2303(
-    d, ctx, monkeypatch
+    monkeypatch,
 ):
-    ctx.default = "origin/main"
+    ctx = drain_config.Ctx("/x", "o/r", "origin/main", "/logs", 8, None, None)
 
     def git(args, cwd=None, **kw):
         if args[0] == "fetch":

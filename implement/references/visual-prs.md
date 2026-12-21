@@ -94,8 +94,8 @@ from its siblings) blocks the merge and goes to the worker with the image's
 path. A page the controller cannot load even so, because it needs a login, is
 said in the status line as `screenshot not taken: <why>` and handed to Chris
 before the merge, never skipped silently. A PR that changes nothing a user sees
-says `no visual change` in the same line. The seam-rerun skip
-(`merge-seam.md` § The seam at merge) never skips the screenshot.
+says `no visual change` in the same line. A merge that owes no
+seam run (`merge-seam.md` § The seam at merge) still owes the screenshot.
 
 **A bug fix** drives the interaction before this shot too, as
 § The worker's shots describes.

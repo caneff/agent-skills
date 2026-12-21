@@ -34,20 +34,14 @@ pub(crate) fn run() -> Result<(), ExitCode> {
         return branch_step(&repo, &args.ns[0]);
     }
     if args.await_slot {
-        // `--spec <n>` asks about a spec run's room. Anything that only means
-        // something to a dispatch is refused, never silently dropped.
-        let numbered = if args.spec {
-            args.ns.len() == 1 && is_number(&args.ns[0])
-        } else {
-            args.ns.is_empty()
-        };
-        let extra = args.backend.is_some() || args.model.is_some() || args.run.is_some() || args.clump || args.subagent;
-        if !numbered || extra {
-            return Err(die("--await-slot takes only --repo <path> and --spec <issue number>"));
+        // Anything that only means something to a dispatch is refused, never
+        // silently dropped.
+        let extra = !args.ns.is_empty() || args.backend.is_some() || args.model.is_some() || args.run.is_some() || args.clump || args.subagent;
+        if extra {
+            return Err(die("--await-slot takes only --repo <path>"));
         }
-        let mode = if args.spec { Mode::Spec } else { Mode::Plain };
         let repo = args.repo.clone().unwrap_or_else(|| env::current_dir().map(|p| p.display().to_string()).unwrap_or_default());
-        return await_slot(&repo, mode);
+        return await_slot(&repo);
     }
     let request = request::read(&args)?;
     if request.backend == Backend::Agy {

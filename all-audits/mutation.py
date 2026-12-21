@@ -223,6 +223,7 @@ def mutation_mode(repo, modules, out, whole_repo=False, backend=CLAUDE):
 
 
 _RECORD_LOCK = threading.Lock()
+SCRATCH_RUN = str(Path(__file__).resolve().parents[1] / "common" / "scratch_run.py")
 
 
 def _guarded_mutation_module(repo, module, run, agy=None):
@@ -249,17 +250,19 @@ def _resolve_env(wt, module, log):
         elif Path(wt, "node_modules").exists():
             skip = "node_modules is already there"
         if skip:
-            Path(log).write_text(f"no npm ci: {skip}\n", encoding="utf-8")
+            Path(log).write_text(f"no npm install: {skip}\n", encoding="utf-8")
             return None
-        cmd = ["npm", "ci"]
+        # the primary checkout's node_modules, linked, wherever it can serve
+        cmd = [sys.executable, SCRATCH_RUN, "install", wt, "900"]
+        name = "npm install"
     elif Path(wt, "uv.lock").is_file() or Path(wt, "pyproject.toml").is_file():
         cmd = ["uv", "sync"]
+        name = "uv sync"
     else:
         reason = "no recognized env manifest (uv.lock/pyproject.toml); env resolution heuristic ceiling"
         # report_failure points at the log
         Path(log).write_text(f"{reason}\n", encoding="utf-8")
         return reason
-    name = " ".join(cmd)
     print(f"[mutation:{module}] resolving env ({name})")
     with Path(log).open("w", encoding="utf-8") as f:
         r = subprocess.run(

@@ -7,6 +7,7 @@ call at another repo. The directory belongs to no skill; callers wrap `CmdError`
 exception type at their edge."""
 
 import contextlib
+import fcntl
 import json
 import os
 import re
@@ -14,12 +15,14 @@ import signal
 import subprocess
 import sys
 import threading
+from pathlib import Path
 
 TIMEOUT = (
     120  # seconds; every call is bounded, a hung tool is an error and never a wait
 )
 
 # Git reads these ahead of any `-C` or path argument (#625).
+# Mirrored in flow/lane/src/runner.rs GIT_REDIRECT_VARS; change both together.
 GIT_REDIRECT_VARS = (
     "GIT_DIR",
     "GIT_WORK_TREE",
@@ -164,6 +167,39 @@ def scratch_worktree(repo, rev, path):
                 raise CmdError(left)
             # Printed, since a note on the body's exception would not show in its str().
             print(f"scratch_worktree: {left}", file=sys.stderr)
+
+
+def ensure_ignored(directory, path, rule):
+    """Leave `path` (relative to `directory`, in a git workspace) git-ignored, adding `rule` to the
+    local `info/exclude` when none covers it, so no tracked file changes. Raises RuntimeError, with
+    that file as it was, when the rule does not take."""
+
+    def ignored():
+        r = git(["check-ignore", "-q", path], ok=(0, 1), cwd=directory)
+        return r.returncode == 0
+
+    if ignored():
+        return
+    named = git(["rev-parse", "--git-path", "info/exclude"], cwd=directory)
+    # an absolute answer (a linked worktree) stands alone
+    exclude = Path(directory, named.stdout.strip())
+    exclude.parent.mkdir(parents=True, exist_ok=True)
+    # Every worktree of the repo shares the file, so callers take turns and only ever append.
+    with exclude.open("ab+") as shared:
+        fcntl.flock(shared, fcntl.LOCK_EX)
+        if ignored():
+            return
+        size = shared.seek(0, os.SEEK_END)
+        shared.seek(max(size - 1, 0))
+        gap = b"" if shared.read() in (b"", b"\n") else b"\n"
+        shared.write(gap + rule.encode() + b"\n")
+        shared.flush()
+        if not ignored():
+            shared.truncate(size)
+            raise RuntimeError(
+                f"{Path(directory, path)} is not ignored, even with {rule} in info/exclude: "
+                "a .gitignore rule re-includes it"
+            )
 
 
 def default_branch(repo):

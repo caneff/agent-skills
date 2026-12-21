@@ -21,9 +21,6 @@ from scratch_run import one_line
 # What a result is: a PR drain merged (or a commit that landed on main), or a
 # close with no PR that no sha stands behind.
 MERGED, CLOSED, UNVERIFIED, DEFERRED = "merged", "closed", "unverified", "deferred"
-# A spec run that built what it could and idles with no PR because every slice left is
-# blocked (#2317): no failed build, no hand-over.
-WAITING = "waiting"
 LANDED_LABEL, MOOT_LABEL = "(landed on main, no PR)", "moot (closed, no PR)"
 
 
@@ -103,7 +100,7 @@ def close_outcome(ctx, n, fetch_failed=""):
 
 def finish_closed(ctx, branch, tickets):
     """The worker closed every ticket and opened no PR: `merge-cleanup` is all
-    that is left, the controller's step in a spec run. Each ticket is recorded as
+    that is left. Each ticket is recorded as
     what closed it (`close_outcome`), never as main's current tip: a ticket
     closed as moot has no landing, and the tip is another ticket's commit.
     One result per distinct outcome; the cleanup note rides on the first."""
@@ -134,7 +131,7 @@ def finish_closed(ctx, branch, tickets):
     return results
 
 
-def finish(ctx, anchor, branch, view, kind):
+def finish(ctx, anchor, branch, view):
     """After the merge: the squash sha, `merge-cleanup`, and the tickets the
     agent claimed that the PR did not close back to the queue. A step that
     fails is a note on a merged PR, never a reason to build again."""
@@ -147,7 +144,7 @@ def finish(ctx, anchor, branch, view, kind):
         notes.append(f"squash sha unread, head shown: {one_line(exc, 100)}")
     notes += drain_merge.cleanup_notes(ctx, branch, view["number"])
     try:
-        for n in set(drain_claims.bundle_of(ctx, anchor, kind)) - set(view["closes"]):
+        for n in set(drain_claims.bundle_of(ctx, anchor)) - set(view["closes"]):
             drain_shell.relabel(ctx, n, drain_config.READY)
     except drain_errors.DrainError as exc:
         notes.append("releasing unclosed tickets failed: " + one_line(exc, 150))
@@ -189,7 +186,10 @@ def deploy_after_merge(ctx, before, branch=""):
     wall clock all have a `why`, never "no deploy" (class 1). The declaration
     is read from main after the merge, as the seam's command is read from
     current main; a failed fetch is a `why` whether or not the last fetched main
-    declares a deploy, since the merged PR may be the one adding the first."""
+    declares a deploy, since the merged PR may be the one adding the first. A slice merged
+    into its spec's branch is not on main: nothing deploys until the integration PR."""
+    if drain_config.into_spec(ctx):
+        return None
 
     def failed(why, command="", status=None):
         return {

@@ -19,7 +19,10 @@ import drain_dispatch
 import drain_errors
 import drain_seam
 import drain_shell
+import drain_spec
+import frontier_fetch
 import pr_settle
+import pr_tail
 import run_hold
 import runfile
 import scratch_run
@@ -62,9 +65,23 @@ def verify_pr(ctx, branch, anchor, kind):
                 raise
             view = settle()  # the one re-run is spent: a second red is the PR's
     except pr_settle.SettleError as exc:
-        url = (exc.view or {}).get("url")
-        raise drain_errors.DrainError(f"{url} {exc}" if url else str(exc)) from exc
-    closed = {r["number"] for r in view["closingIssuesReferences"]}
+        raise unsettled(exc, (exc.view or {}).get("url")) from exc
+    base, spec = drain_config.base_name(ctx), ctx.spec
+    if view["baseRefName"] != base:
+        raise drain_errors.DrainError(
+            f"{view['url']} targets {view['baseRefName']}, not {base}: "
+            f"`gh pr edit {view['number']} --base {base}`"
+        )
+    if drain_config.into_spec(ctx):
+        # GitHub lists no closing reference on a PR into another branch: the body is the
+        # record the integration PR's door and the landed read are taken from
+        closed = frontier_fetch.closed_numbers(view["body"])
+        try:
+            pr_tail.check_door(view["body"], "the PR body")
+        except pr_tail.StepError as exc:
+            raise drain_errors.DrainError(f"{view['url']} {exc}") from exc
+    else:
+        closed = {r["number"] for r in view["closingIssuesReferences"]}
     if anchor not in closed:
         raise drain_errors.DrainError(
             f"{view['url']} does not close the anchor #{anchor}"
@@ -72,11 +89,17 @@ def verify_pr(ctx, branch, anchor, kind):
     if (
         kind == drain_config.SPEC
     ):  # the spec and its slices are one bundle, whatever their number
-        foreign = [
+        slices = {i["number"]: i for i in drain_spec.slices_of(ctx, anchor)}
+        unclosed = [
             n
-            for n in sorted(closed - {anchor})
-            if not drain_claims.is_slice_of(ctx, n, anchor)
+            for n, i in sorted(slices.items())
+            if i["state"] == "open" and n not in closed
         ]
+        if unclosed:
+            raise drain_errors.DrainError(
+                f"{view['url']} does not close {drain_shell.refs(unclosed)} of spec #{anchor}"
+            )
+        foreign = sorted(closed - {anchor} - set(slices))
         if foreign:
             raise drain_errors.DrainError(
                 f"{view['url']} closes "
@@ -84,14 +107,19 @@ def verify_pr(ctx, branch, anchor, kind):
                 + f" which is not a slice of spec #{anchor}"
             )
     else:
-        unrecorded = closed - {anchor} - drain_claims.noted(ctx, anchor)
+        spec_line = set() if spec is None or drain_config.into_spec(ctx) else {spec}
+        if spec_line - closed:  # a one-slice spec: the slice's PR is the spec's
+            raise drain_errors.DrainError(
+                f"{view['url']} does not close spec #{spec}, whose only slice is #{anchor}"
+            )
+        unrecorded = closed - {anchor} - drain_claims.noted(ctx, anchor) - spec_line
         if unrecorded:
             raise drain_errors.DrainError(
                 f"{view['url']} closes "
                 + ", ".join(f"#{n}" for n in sorted(unrecorded))
                 + f" which no {drain_config.BUNDLE_NOTE} comment on #{anchor} names"
             )
-        if len(closed) > ctx.bundle_max:
+        if len(closed - spec_line) > ctx.bundle_max:
             raise drain_errors.DrainError(
                 f"{view['url']} closes {len(closed)} tickets, over --bundle-max {ctx.bundle_max}"
             )
@@ -102,6 +130,14 @@ def verify_pr(ctx, branch, anchor, kind):
     check_merge(ctx, branch, view)
     visual_check(ctx, branch, view)
     return view
+
+
+def unsettled(exc, url):
+    """The `DrainError` of a `SettleError`: a `Conflict` when the PR reads DIRTY."""
+    view, said = exc.view or {}, f"{url} {exc}" if url else str(exc)
+    if view.get("mergeStateStatus") == "DIRTY" and view.get("headRefOid"):
+        return drain_errors.Conflict(said, view["headRefOid"])
+    return drain_errors.DrainError(said)
 
 
 # `(repo, head sha)` whose failed checks were re-run: one re-run per head
@@ -194,34 +230,35 @@ def merge(ctx, view):
 
 
 def check_merge(ctx, branch, view):
-    """`seam` on the PR, then again each time main has moved by the last
-    fetch before the merge, as the lane's merge step re-runs on a moved
-    base: a check of an older main is no check of the tree the merge
-    lands. Main moving under `BASE_CHECKS` checks in a row is a
-    `DrainError`."""
+    """`drain_seam.seam` on the PR, once: a main that moves under it owes no
+    second run (#3134). A slice whose repo declares that its CI runs the seam (#2277)
+    merges on the checks its head has, with no run here."""
     log = str(Path(ctx.log_dir, f"{branch}-seam.log"))
+    if (
+        drain_config.into_spec(ctx)
+        and view["statusCheckRollup"]
+        and seam_declaration.ci_of(ctx.root, ctx.default)[0]
+    ):
+        drain_shell.say(f"seam: {branch} ran in CI")
+        return
     drain_shell.say_where(
         "step", "seam", branch, "wall clock", drain_config.WALL_CLOCK_SECONDS
     )
-    for _ in range(drain_seam.BASE_CHECKS):
-        try:
-            checked = drain_seam.seam(
-                ctx,
-                view["headRefOid"],
-                log,
-                view["number"],
-                view.get("body"),
-                branch=branch,
-            )
-        except drain_errors.Deferred as exc:
-            exc.view = view
-            raise
-        drain_shell.git(["fetch", "-q", "origin"], cwd=ctx.root)
-        if drain_shell.git(["rev-parse", ctx.default], cwd=ctx.root) == checked:
-            return
-    raise drain_errors.DrainError(
-        f"{ctx.default} moved under each of {drain_seam.BASE_CHECKS} merge checks of {view['url']}"
-    )
+    try:
+        drain_seam.seam(
+            ctx,
+            view["headRefOid"],
+            log,
+            view["number"],
+            view.get("body"),
+            branch=branch,
+        )
+    except drain_errors.Deferred as exc:
+        exc.view = view
+        raise
+    except drain_errors.SeamRed as exc:
+        exc.head = view["headRefOid"]
+        raise
 
 
 def run_shots(ctx, command, rev, head, out, log):
@@ -266,7 +303,7 @@ def visual_check(ctx, branch, view):
     `OSError` included, is a `VisualHold`, never a retry of the worker."""
     try:
         tickets, head = drain_shell.refs(view["closes"]), view["headRefOid"]
-        # No fetch: `check_merge` just confirmed this main is the one the seam ran on.
+        # No fetch: `check_merge` just made one.
         main = drain_shell.git(["rev-parse", ctx.default], cwd=ctx.root)
         declared, why = seam_declaration.visual_of(ctx.root, main)
         if why:

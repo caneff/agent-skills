@@ -15,89 +15,25 @@ import drain_dispatch
 import drain_errors
 import drain_host
 import drain_proc
-import drain_queue
 import drain_shell
 import drain_work
-import frontier
 import job_runs
 import runfile
-import tracker_core
 from scratch_run import one_line
 
 
-def spec_waiting_on(ctx, spec):
-    """The open tickets that block `spec`'s remaining slices, `[]` when the spec is not waiting
-    on any (#2317). Waiting needs every open slice of the spec to be a blocked one whose
-    blockers can be named, so these are no wait: a ready slice, an unresolved one, a blocked one
-    with no nameable blocker, a `ready-for-human` or `needs-info` slice (it needs Chris, not a
-    blocker), or a read that fails. A spec is never held back on a guess. The frontier is the
-    reader, as at pick time (`barren_specs`)."""
-    try:
-        listing = drain_shell.asked(ctx.tracker.issues, drain_config.READY)
-        issues = {i["number"]: i for i in listing}
-        buckets = frontier.frontier(
-            ctx.repo,
-            drain_config.READY,
-            tracker=drain_queue.Listed(ctx.tracker, listing),
-        )
-        if any(
-            t["spec"] == spec for t in buckets["slice"]
-        ) or drain_queue.human_held_specs(ctx, {spec}):
-            return []
-        blockers = set()
-        for name in ("blocked", "upstream", "unresolved"):
-            for t in buckets[name]:
-                try:
-                    if drain_claims.parent_number(ctx, issues[t["number"]]) != spec:
-                        continue
-                except drain_errors.MalformedParentError:
-                    continue
-                named = (
-                    t["blockers"]
-                    or drain_queue.native_blockers(ctx, issues[t["number"]])
-                    if name != "unresolved"
-                    else ()
-                )
-                if not named:
-                    return []
-                # a blocker in another repo is no ticket here to wait on (nor an int to sort)
-                blockers.update(
-                    b for b in named if not tracker_core.is_foreign_blocker(b)
-                )
-        return sorted(blockers)
-    except (drain_errors.DrainError, tracker_core.TrackerError):
-        return []
-
-
-def slices_working(ctx, spec):
-    """Whether any slice worker of `spec` is `working`, or idle beside live work in its
-    workspace (`live_work`, #2227, #2350): the spec run's host session sits idle while it
-    waits on them, which is no failed build. A slice is a subagent: it is working when
-    there is live work in its worktree, which the run file names."""
-    trees, settled, unread = subagent_trees(ctx)
-    for n in drain_claims.claimed_slices(ctx, spec):
-        if any(live_work(tree, subagent=True) for tree in trees.get(n, ())):
-            return True
-        # A slice with no subagent worktree may be the subagent of a run file that could
-        # not be read: a failed look, never "not working".
-        if n not in trees and n not in settled and unread:
-            raise drain_errors.DrainError(f"a run file cannot be read: {unread}")
-    return False
-
-
 def subagent_trees(ctx):
-    """`({ticket: [worktree]}, settled, unread)`: the worktrees of the unsettled subagent
-    clumps in every run file whose target is this checkout, the tickets of the ones that
-    landed or closed (a landed slice stays claimed until the integration PR), and why the first run file that could not be read could not, else `None`. A run
-    file is a `.json` with its `.lock` beside it, which leaves out the candidates and
-    in-flight files a controller keeps there."""
+    """`({ticket: [worktree]}, unread)`: the worktrees of the unsettled subagent clumps in
+    every run file whose target is this checkout, and why the first run file that could not be
+    read could not, else `None`. A run file is a `.json` with its `.lock` beside it, which
+    leaves out the candidates and in-flight files a controller keeps there."""
     cache = Path(runfile.cache_root(runfile.env_root()))
     here = os.path.realpath(ctx.root)
-    trees, settled, unread = {}, set(), None
+    trees, unread = {}, None
     try:
         names = sorted(p.name for p in cache.iterdir())
     except FileNotFoundError:  # no run has started
-        return trees, settled, unread
+        return trees, unread
     except OSError as exc:
         raise drain_errors.DrainError(
             f"the run files in {cache} cannot be listed: {exc}"
@@ -116,24 +52,19 @@ def subagent_trees(ctx):
             unread = unread or f"{name}: {one_line(exc, 150)}"
             continue
         for entry in clumps:
-            if entry["kind"] != runfile.SUBAGENT:
-                continue
-            if runfile.settled(entry):
-                settled.update(entry["tickets"])
+            if entry["kind"] != runfile.SUBAGENT or runfile.settled(entry):
                 continue
             for n in entry["tickets"]:
                 trees.setdefault(n, []).append(entry["workspace"])
-    return trees, settled, unread
+    return trees, unread
 
 
 def live_work(workspace, subagent=False):
     """Whether a `job-run` job or a young background shell is alive in `workspace`, a
     subagent's worktree when `subagent`."""
-    return live_job(workspace) is not None or live_shell(workspace, own_cwd=subagent)
-
-
-def inside(path, root):
-    return job_runs.inside(path, root)
+    return live_job(workspace) is not None or drain_proc.live_shell(
+        workspace, own_cwd=subagent
+    )
 
 
 def live_job(workspace):
@@ -151,20 +82,14 @@ def live_job(workspace):
         ) from None
 
 
-def live_shell(workspace, own_cwd=False):
-    """Whether a Bash tool shell or `agy` command shell, at most `BACKGROUND_SHELL_SECONDS`
-    old, has a session running in `workspace` (or below it) (#2350, #3019 P2)."""
-    return drain_proc.live_shell(workspace, own_cwd=own_cwd)
-
-
 def host_status(ctx, agent, bundle):
-    """A plain bundle's worker is a subagent of the repo's host session: its state is the run
+    """A bundle's worker is a subagent of the repo's host session: its state is the run
     file's and its worktree's, never a pane's. `working` while a subagent clump of the bundle
     has live work in its worktree (`live_work`), so a quiet host tab is no failed build; else
     the host session's own herdr status, `None` when it is gone. A run file of this checkout
     that cannot be read is a look that errors (`DrainError`), never no live work: the wait
     tries it again and ends after `LOOK_ERRORS` in a row."""
-    trees, _, unread = subagent_trees(ctx)
+    trees, unread = subagent_trees(ctx)
     if any(live_work(t, subagent=True) for n in bundle for t in trees.get(n, ())):
         return "working"
     if unread:
@@ -172,46 +97,33 @@ def host_status(ctx, agent, bundle):
     return drain_dispatch.agent_status(agent)
 
 
-def unhosted_spec(ctx, anchor, agent, branch):
-    """Whether a spec parent's kept workspace has no run: its host session is gone or idle, no
-    slice of it is working and it has no open PR. A look that fails (herdr, `gh`) stops the
-    drain: it is the environment's, and a bundle that cannot be looked at is neither started
-    again nor handed to Chris (#2131)."""
-    try:
-        status = drain_dispatch.agent_status(agent)
-        return (
-            (status is None or status in drain_config.IDLE)
-            and not open_pr(ctx, branch)
-            and not slices_working(ctx, anchor)
-        )
-    except drain_errors.DrainError as exc:
-        raise drain_errors.DrainStop(str(exc)) from exc
-
-
 def wait_for_worker(
-    ctx, branch, agent, bundle, spec=None, resumed=None, restarted=None
+    ctx,
+    branch,
+    agent,
+    bundle,
+    kind=drain_config.TICKET,
+    resumed=None,
+    restarted=None,
+    unmoved=None,
 ):
     """`"pr"` once the branch has an open PR and its worker has gone idle (or is
     gone), `"closed"` when it went idle with every ticket closed and no PR
     (the light tier lands on main itself, or a ticket was closed as moot). A
     worker blocked with no PR past the grace, a vanished one with
     neither, and the wall clock are failed builds. A look that errors (`gh`,
-    herdr) is tried again; `LOOK_ERRORS` in a row end the wait. `spec` is the spec number when the worker is a spec run:
-    its wall clock is `SPEC_WALL_CLOCK_SECONDS`, and a slice worker at work
-    restarts its idle grace, as does live work in the workspace of an
-    idle worker (`live_work`): the wall clock still ends the wait. A
+    herdr) is tried again; `LOOK_ERRORS` in a row end the wait. `kind` is `SPEC` for a spec's
+    finish worker. Live work in the workspace of an idle worker (`live_work`) restarts its idle
+    grace: the wall clock still ends the wait. A
     host session that is gone with no PR is started again once (`drain_host.restart`,
     `restarted`, shared like `resumed`) and the wait goes on, gone again is a failed build. A
     worker idle past the grace with no PR is prompted once (`resume`) and its grace restarts; idle again past it, or blocked, is an `IdleAfterResume`
     (#1710, #2151). `resumed` is the set of agents already resumed, which a
-    bundle's waits share so a worker is resumed once, not once per wait. A spec run's
-    `bundle` grows in place with the slices it claims (#2302), which `work` reads after the
-    wait; `"closed"` means the spec is closed and no slice is still claimed."""
-    limit = (
-        drain_config.SPEC_WALL_CLOCK_SECONDS
-        if spec
-        else drain_config.WALL_CLOCK_SECONDS
-    )
+    bundle's waits share so a worker is resumed once, not once per wait. `unmoved` is the
+    PR head a conflict's or a red seam's fix started from: while the PR still has it, the
+    idle host is no sign that its worker is done, so the wait goes on until a push or the
+    grace (#3072, #3143)."""
+    limit = drain_config.WALL_CLOCK_SECONDS
     deadline, stalled_since, errors = time.monotonic() + limit, None, 0
     drain_shell.say_where("step", "build", branch, "wall clock", limit)
     told = None  # the last (state, limit) said: an unchanged look writes nothing
@@ -220,14 +132,9 @@ def wait_for_worker(
     )  # the agents resumed so far, shared by a bundle's waits
     restarted = set() if restarted is None else restarted
     while True:
+        unpushed = False
         try:
-            mixed = None if spec else drain_claims.other_backend_clump(ctx, branch)
-            held = []
-            if (
-                spec
-            ):  # the slices its run claims join the bundle (recorded when it closes)
-                held = drain_claims.claimed_slices(ctx, spec)
-                bundle += [n for n in held if n not in bundle]
+            mixed = drain_claims.other_backend_clump(ctx, branch)
             if mixed:
                 owner, clump = mixed
                 outcome, busy, lost = None, False, False
@@ -238,45 +145,31 @@ def wait_for_worker(
                 else:
                     raise drain_errors.MixedBackend(owner)
             else:
-                status = (
-                    drain_dispatch.agent_status(agent)
-                    if spec
-                    else host_status(ctx, agent, bundle)
-                )
+                status = host_status(ctx, agent, bundle)
                 outcome, busy, lost = None, False, False
                 if status is None or status in drain_config.IDLE:
                     if open_pr(ctx, branch):
-                        outcome = "pr"
-                    elif (
-                        all(
-                            drain_shell.issue_view(ctx, n, "state")["state"].lower()
-                            == "closed"
-                            for n in (bundle[:1] if spec else bundle)
+                        # a worker that is gone pushes nothing
+                        unpushed = (
+                            bool(unmoved)
+                            and status is not None
+                            and pr_head(ctx, branch) == unmoved
                         )
-                        and not held
+                        outcome = None if unpushed else "pr"
+                    elif all(
+                        drain_shell.issue_view(ctx, n, "state")["state"].lower()
+                        == "closed"
+                        for n in bundle
                     ):
                         outcome = "closed"
                     elif status is None:
-                        # a spec run with no kept workspace has nothing to reopen
-                        if agent in restarted or (
-                            spec
-                            and not Path(
-                                drain_claims.workspace_of(ctx, branch)
-                            ).is_dir()
-                        ):
+                        if agent in restarted:
                             raise drain_errors.WorkerGone(
                                 f"the worker {agent} is gone and the build has no PR"
                             )
                         lost = True
-                if (
-                    not outcome
-                    and status is not None
-                    and (status in drain_config.IDLE or status in drain_config.STALLED)
-                ):
-                    if spec:
-                        busy = slices_working(ctx, spec)
-                    if status in drain_config.IDLE and not busy:
-                        busy = live_work(drain_claims.workspace_of(ctx, branch))
+                if not outcome and status in drain_config.IDLE:
+                    busy = live_work(drain_claims.workspace_of(ctx, branch))
             errors = 0
         except (drain_errors.WorkerGone, drain_errors.MixedBackend):
             raise
@@ -303,7 +196,7 @@ def wait_for_worker(
                 lost
             ):  # its session may be resumed: start it again and wait on the new one
                 restarted.add(agent)
-                drain_host.restart(ctx, bundle[0], spec)
+                drain_host.restart(ctx, min(bundle), kind)
                 stalled_since = None
             if status is not None:
                 if not stalled:
@@ -313,7 +206,9 @@ def wait_for_worker(
                     left = stalled_since + drain_config.IDLE_GRACE_SECONDS
                     left -= time.monotonic()
                     then = (
-                        "hand over"
+                        "check again"
+                        if unpushed
+                        else "hand over"
                         if status in drain_config.STALLED or agent in resumed
                         else "nudge"
                     )
@@ -324,17 +219,15 @@ def wait_for_worker(
             if stalled and (
                 time.monotonic() - stalled_since >= drain_config.IDLE_GRACE_SECONDS
             ):
-                if spec and status in drain_config.IDLE and not held:
-                    blockers = spec_waiting_on(ctx, spec)
-                    if blockers:
-                        raise drain_errors.Waiting(blockers)
+                if unpushed:
+                    return "pr"
                 if status in drain_config.IDLE and agent not in resumed:
                     resumed.add(
                         agent
                     )  # before the prompt: one that failed was still the one
                     stalled_since = None
                     try:
-                        drain_work.resume(ctx, agent, spec)
+                        drain_work.resume(ctx, agent, kind)
                     except drain_errors.WorkerGone:
                         raise
                     except (
@@ -372,6 +265,10 @@ def say_worker(branch, state, told, seconds=None, limit=None):
             "worker", state, branch, limit if seconds is not None else None, seconds
         )
     return said
+
+
+def pr_head(ctx, branch):
+    return drain_shell.asked(ctx.tracker.pr_view, branch, "headRefOid")["headRefOid"]
 
 
 def open_pr(ctx, branch):

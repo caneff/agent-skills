@@ -1,6 +1,6 @@
 # Shell safety (read before a search you will assert from, or a process kill)
 
-The teaching hook `hooks/teach-process-kill.sh` shows the kill section on a
+The teaching hook `hooks/teach.sh` shows the kill section on a
 session's first process search; `CLAUDE.md` no longer points here (#1413).
 `hooks/flag-masked-exit.sh` denies the slip that this file's § Reading a gate
 exit status describes, on every call it sees (#2135, #2628).
@@ -70,3 +70,19 @@ It reads the call's text only: a `for` loop over suites, or a gate behind a
 read the same way, except that reading `$?` there saves nothing unless the
 script ends by exiting a saved variable, or `exit $?` straight after the gate; a pipe under
 `job-run -- bash -c` is not denied, since `job-run` runs that shell with `pipefail`.
+
+`job-run`'s own reads (`--help`, `--list`, `--stop`, ...) are not gates, and
+neither is `--status` against a trailing command, `head` or `tail`: it prints
+its state on line 1 (`finished <name> rc=<n> ...`, `alive <name> ...`) and exits
+0 or 10, never with the job's code. A `grep` or `cut` after it can drop that
+line, and `--wait`, which exits with the job's code, stays a gate (#3091).
+
+`flow/bin/wsl-interop-repoint.sh` (the `BASH_ENV` script) sets `pipefail` in a
+Claude Code Bash call, so a gate piped into `tail` keeps its status there. The
+hook passes such a pipe only once `FLAG_MASKED_EXIT_TRUST_BASH_ENV=1` is set,
+which waits on three days of exit-141 tool-result counts (a producer killed by
+SIGPIPE, `big-output | head`, now exits 141). A trailing command is denied
+either way. Only a shell that is no script and no terminal gets the option
+(`$0` is `bash`, as in the tool's `/bin/bash -c`): a hook or a script run by
+path has its own name there, and its `cmd | grep -q x` on text over a pipe's
+64 KB must not read a SIGPIPE as "no match".

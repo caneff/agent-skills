@@ -40,6 +40,17 @@ impl Fixture {
         std::fs::create_dir_all(tmp.path().join("bin")).unwrap();
         let fake = fake_path();
         std::os::unix::fs::symlink(&fake, tmp.path().join("bin/gh")).unwrap();
+        // The one agent counter (`agents.py live`): `live.out` holds its
+        // count (default 1); `live.fail` makes it fail, as an unreadable
+        // `ps` or herdr does.
+        let counter = tmp.path().join("home/.agents/skills/implement-spec/agents.py");
+        std::fs::create_dir_all(counter.parent().unwrap()).unwrap();
+        let root = tmp.path().display();
+        std::fs::write(
+            &counter,
+            format!("import os, sys\nif os.path.exists('{root}/live.fail'):\n    print('herdr agent list failed', file=sys.stderr)\n    sys.exit(1)\nprint(open('{root}/live.out').read().strip() if os.path.exists('{root}/live.out') else 1)\n"),
+        )
+        .unwrap();
         // `git` itself is NOT faked here: every other test file that builds
         // its own Command from `path_env()` never sets REAL_GIT, and a shadowed
         // "git" with nothing to delegate to recurses into itself. Only

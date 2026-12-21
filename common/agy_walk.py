@@ -3,11 +3,11 @@
 A walk (`fresh-eyes --walk`, #2304) reads with tools anywhere on the box. `walk_settings`
 hands `agy` per-session `permissions` that allow every read and command (commands: #2800) and
 deny nothing (ruled 2026-12-14, #2637), so no read is stopped. After the run,
-`agy_transcript.verify(walk_cwd=...)` refuses a transcript with a tool call or command line that names a secret store
-(`secret_why`, its constants `SECRET_*` and `secret_name`; symlinks followed) or a directory with
-one beneath it, after the model read it. It reads a command line's words, not the shell: a secret a
-command reads without naming it (a script, a glob that hides the name,
-`cd x && cat credentials`) is not seen.
+`agy_transcript.verify(walk_cwd=...)` refuses a transcript with a tool call or command line that
+names a secret store (`secret_why`, its constants `SECRET_*` and `secret_name`; symlinks followed)
+or a directory with one beneath it, after the model read it. The run's own saved output passes
+(`own_output`). It reads a command line's words, not the shell: a secret a command reads without
+naming it (a script, a glob that hides the name, `cd x && cat credentials`) is not seen.
 """
 
 from __future__ import annotations
@@ -16,6 +16,8 @@ import os
 import re
 import shlex
 from pathlib import Path
+
+from agy_session import BRAIN
 
 # Under each home (HOME, and each Windows user's under WINDOWS_USERS): directories and files
 # holding a login, a key or a token. `~/.gemini` also holds the conversation transcripts,
@@ -84,12 +86,26 @@ def homes() -> list[Path]:
     return [Path.home(), *windows]
 
 
+def own_output(path: Path, home: Path, cid: str | None) -> bool:
+    """Whether `path` is where `agy` saved a long tool result of conversation `cid` under `home`
+    (`agy` reads such a result back from there), with no symlink leading it elsewhere. The call
+    that produced the result is in the same transcript, so it is checked itself."""
+    return (
+        cid is not None
+        and path.name == "output.txt"
+        and path.parent.name.isdigit()
+        and path.parent.parent == home / BRAIN / cid / ".system_generated" / "steps"
+        and os.path.realpath(path) == str(path)
+    )
+
+
 # `os.path` here and below on purpose: `Path.expanduser` raises on `~nosuchuser` and `is_dir` on an
 # overlong name, and a command line's words hold both.
-def secret_why(path: str, cwd: str) -> str | None:
+def secret_why(path: str, cwd: str, cid: str | None, own_records: bool) -> str | None:
     """Why `path` (as a tool call names it: `~` expanded, a relative one taken from `cwd`) is a
     secret store, or None. Both the spelled path and what it resolves to are read, so a symlink
-    named innocently does not hide one."""
+    named innocently does not hide one. `cid` is the run's own conversation (`own_output`);
+    `own_records` passes every file `agy` keeps of that conversation."""
     spelled = Path(os.path.normpath(Path(cwd) / os.path.expanduser(path)))  # noqa: PTH111
     for candidate in (spelled, Path(os.path.realpath(spelled))):
         for top in SECRET_ABS_DIRS:
@@ -97,7 +113,14 @@ def secret_why(path: str, cwd: str) -> str | None:
                 return f"under {top}"
         for home in homes():
             for rel in SECRET_HOME_DIRS:
-                if candidate.is_relative_to(home / rel):
+                if candidate.is_relative_to(home / rel) and not (
+                    own_output(candidate, home, cid)
+                    or (
+                        own_records
+                        and cid is not None
+                        and candidate.is_relative_to(home / BRAIN / cid)
+                    )
+                ):
                     return f"under {home / rel}"
             for rel in SECRET_HOME_FILES:
                 if candidate == home / rel:
@@ -178,13 +201,18 @@ def other_paths(args: dict) -> list[str]:
     ]
 
 
-def secret_read(calls: list, cwd: str) -> str | None:
+def secret_read(
+    calls: list, cwd: str, cid: str | None = None, own_records: bool = False
+) -> str | None:
     """Why some tool call of a walk ({"name", "args"} dicts from the transcript) is not shown to
     stay out of every secret store, or None. No tool is refused for its name (#2351). A path
     argument, a `run_command`'s command line and any other value that is plainly a path
     (`other_paths`) are read with `secret_why` and `spans_secret` from `cwd`; a reading tool that
     names no path, or a command with no command line, is refused: an absent answer is never a
-    clean one."""
+    clean one. The run may read back its own saved output: `cid` is its conversation, taken from
+    the run and never from a path (`own_output`). With `own_records` a None says that no
+    call names a store but in `agy`'s records of this same run, which hold only what its calls,
+    all read here, brought in."""
     unshown = "so it is not shown to read no secret store"
     for call in calls:
         if not isinstance(call, dict):
@@ -208,7 +236,7 @@ def secret_read(calls: list, cwd: str) -> str | None:
                     f"the {name} tool call has an unresolvable path {path!r}, {unshown}"
                 )
             read = os.path.expandvars(path)
-            why = secret_why(read, cwd) or spans_secret(read, cwd)
+            why = secret_why(read, cwd, cid, own_records) or spans_secret(read, cwd)
             if why:
                 return f"a {name} call names {path}, a secret store ({why})"
     return None

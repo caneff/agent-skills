@@ -35,11 +35,11 @@ declared, since `command --slice` prints a command either way.
 merge `drain` did not make (`run_deploy`).
 
 `seam-section --root <dir> --base-rev <a> --head-rev <b>` (#1911) compares the
-`## End-to-end seam` section's gate text (`gate_text`, #1975) at the two
-revs: exit 0 printing `same`, 1 printing `differs`, 2 with the reason on
-stderr when either rev cannot be read or has no section. The merge's seam-rerun skip reads it, so an edit
-elsewhere in `AGENTS.md` no longer forces a rerun, and an unreadable side
-keeps the rerun (class 1).
+`## End-to-end seam` section's gate text (`gate_text`, #1975) at `<b>` with
+its text at the merge base of the two, so it answers whether the PR edited it
+(#3134): exit 0 printing `same`, 1 printing `differs`, 2 with the reason on
+stderr when either cannot be read or has no section. A merge takes the
+worker's green run only on a 0 (class 1).
 
 `extra-ran --head <sha> --command <cmd> [--root <dir> --rev <rev>]` (#2066) reads a "PR up" report or PR
 body on stdin and answers whether it vouches for one extra run (#1898) at that
@@ -53,14 +53,16 @@ command at that sha says otherwise. Exit 1 with the reason on stderr for
 anything else: no line, a sha that is not a full one, another sha, no pass
 count, a failure. Given `--root` and `--rev`, it also exits 1 when the seam
 section of `AGENTS.md` at `<rev>` has a block naming `<cmd>` that says the run
-is never skipped (`never_skipped`): a repo that wants an unconditional rerun
-says so there, and the skip honours it. Only a vouched run may be skipped at
-the merge; every other answer keeps the rerun (class 1).
+is never skipped (`never_skipped`): a repo that wants the run at every merge
+says so there. Only a vouched run may be skipped at the merge; on every other
+answer it runs (class 1).
 
 `list --root <dir> --state <file>` runs the listing command in `<dir>` and
 records its exit status and output in `<file>`, after removing whatever an
 earlier run left there. `comment --root <dir> --state <file> [--pr <n>
---repo <owner/name>]` prints the record and, given a PR, posts it.
+--repo <owner/name>]` prints the record and, given a PR, posts it; it is run
+after the gating run, in the tree that run used, so it can name the suites the
+run reused (`cache:`).
 
 The declaration is read by `seam_declaration.py`, the listing and its comment are
 `seam_listing.py` (which says what `list` and `comment` record), the gate text and
@@ -73,7 +75,7 @@ import sys
 from seam_declaration import agents_text, ci_of, per_change, slice_scope, unnarrowable
 from seam_deploy import run_deploy
 from seam_gate import extra_run_vouched, never_skipped, seam_section, seam_section_same
-from seam_listing import post, read_listing, record, record_listing
+from seam_listing import comment_body, post, read_listing, record_listing
 
 # How `command` starts its refusal on stderr; `drain` reads the reason
 # after it.
@@ -199,7 +201,7 @@ def main(argv=None):
         return 0 if record_listing(args.root, args.state, args.rev, args.base) else 3
     if read_listing(args.root, args.rev, args.base) is None:
         return 0  # no narrowed line: no comment is owed, and none is the answer
-    line = record(args.state)
+    line = comment_body(args.root, args.state)
     print(line)
     if args.pr:
         if not args.repo:

@@ -58,7 +58,8 @@ this repo), nor is `mutation-audit` (opt-in, one module); invoke it by name, or 
 form. The whole repo is a separate explicit ask, never part of this sweep:
 `driver.py mutation <repo> --all` (`mutation-audit/SKILL.md` § Whole-repo mode).
 Mutation mode runs up to `MUTATION_JOBS` modules at once (default 4), each in
-its own worktree: a `.mjs`/`.js` one runs `npm ci` there only when it has a
+its own worktree: a `.mjs`/`.js` one gets the primary checkout's
+`node_modules` (`common/scratch_run.py install`) only when it has a
 `package-lock.json` and no `node_modules`; any other needs `uv.lock` or
 `pyproject.toml` there and runs `uv sync`. No module's run opens its report;
 the driver opens the mutation index (`collection/mutation/index.html`, printed
@@ -125,7 +126,8 @@ question an entry only with new evidence. Opt-in per repo — see
 
 ## Pinned tools
 
-An audit runs ruff, bandit, mutmut, ESLint, knip, tsc and Stryker from this
+An audit runs ruff, bandit, mutmut, radon, import-linter, vulture, interrogate,
+ty, ESLint, knip, tsc, Stryker and jscpd from this
 repo's own installs (`~/.agents/skills/.venv/bin`,
 `~/.agents/skills/node_modules/.bin`), pinned by `uv.lock` and
 `package-lock.json`, and never fetches them. A missing one is a failed audit:
@@ -288,16 +290,6 @@ each repo finishes): <path>`, and last, as `index: <path>`.
    and the new record links the open one. A pass with no page (started before
    the page existed, or deleted) gets one from `driver.py multi-index
    <sweep-id>`, which runs no `claude` and prints `index: <path>`.
-
-## Scheduled — `scheduled.py`
-
-`flow/systemd/scheduled-audit.timer` runs `scheduled.py` hourly (installed by
-`flow/install.sh`). A run does nothing unless the research-queue drainer's
-leftover-quota rule says quota is left on its published usage snapshot; then it
-sweeps one repo with one audit, and files an audit record when that sweep found
-something or failed. A repo with 3 open audit records is skipped; a typed `/all-audits` is not capped. The repos and audits are
-`scheduled.json`; `scheduled.py`'s docstring holds the rotation, exit codes and
-design answers. Its output: `journalctl --user -u scheduled-audit`.
 
 ## Triage — `/all-audits triage <issue>`
 

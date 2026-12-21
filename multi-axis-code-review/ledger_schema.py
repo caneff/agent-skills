@@ -44,13 +44,6 @@ GATE_TYPE = "gemini-gate"
 AUDIT_TYPE = "gemini-audit"
 
 
-# What `migrate` moves out: the family of the pass this one replaced.
-ARCHIVED_PREFIX = "codex-"
-
-
-ARCHIVED_NAME = ARCHIVED_PREFIX.rstrip("-").title()
-
-
 def is_gemini(row_type) -> bool:
     """Whether a row type is a Gemini run: the pass or the audit. The one test of the family, so a
     Gemini type is never a Claude reviewer in one place and Gemini in another."""

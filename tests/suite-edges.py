@@ -1,26 +1,26 @@
 #!/usr/bin/env python3
 """Which suites `tests/all.sh --changed` keeps, from the files a diff changed.
 
-    suite-edges.py --select --suite-dirs "<dir> ..."   changed paths on stdin
-    suite-edges.py --edges                             every file edge, with its source line
+    suite-edges.py --select --suites "<label> ..."   changed paths on stdin
+    suite-edges.py --edges                           every file edge, with its source line
 
 `--select` reads the changed paths from stdin (NUL- or newline-separated) and
-prints exactly one line, a verdict word and a tab-separated directory list:
+prints exactly one line, a verdict word, a tab and a list whose words are a
+top-level directory (every suite under it) or one suite's label:
 
-    full<TAB>          run the whole seam; the reason is on stderr
-    dirs<TAB>a b c     run the suites under those directories (+ tests/ + repo-wide)
-    prose<TAB>a b      a Markdown-only diff in directories with no suites: run the
-                       prose checks and the suites under those directories
+    full<TAB>               run the whole seam; the reason is on stderr
+    dirs<TAB>a b/x_test.py  run those (+ tests/ + repo-wide)
+    prose<TAB>b/x_test.py   a Markdown-only diff in directories with no suites:
+                            run the prose checks and those
 
-The verdict word is the answer. An empty directory list after `dirs` means an
+The verdict word is the answer. An empty list after `dirs` means an
 empty diff, so a caller that gets no verdict line, a word it does not know, or
 a non-zero exit has no answer and must run the full seam (`all.sh` does).
 
 The seam widens to `full` when the diff cannot be pinned to what owns it: the
 runner (`tests/all.sh`) or this file changed, a file at the repo root, a file
-type this finder does not know, a non-Markdown file in a directory with no
-suites, or a changed path git no longer tracks and that nothing can be said
-about but by directory (it then widens to every directory that reaches it).
+type this finder does not know, or a non-Markdown file in a directory with no
+suites.
 
 **Edges are between files, not directories.** An edge `F -> T` means tracked
 source file `F` (`.py`, `.sh`, `.rs`, `.js`, `.mjs`, `.cjs`, `.ts`, `.tsx`) has
@@ -33,15 +33,27 @@ on that line or the two after it (a call split over lines). What follows the
 directory (`X/sub/file.py`, `"X" / "file.py"`) names the target file or the
 files under it; a directory named with nothing after it is every file under it,
 except for a `.py` source that puts the directory on `sys.path`, which reaches
-only the modules it imports from there. A same-directory `import` is an edge
-too, so a change reaches a module's importers by chaining. In a test file
+only the modules it imports from there. An `import` is an edge
+too, so a change reaches a module's importers by chaining: to the module beside
+the importer, else to every tracked module of that name, since the `sys.path`
+line that finds it may be another file's. Python written inside a shell file
+imports the same way, and a file name written in source names every file so
+called under its own top-level directory. In a test file
 (`*_test.py`, `conftest.py`) an `import` whose module sits in a folder of
-`pyproject.toml`'s pytest `pythonpath` is an edge as well (#2848).
+`pyproject.toml`'s pytest `pythonpath` is an edge as well (#2848), and so is each
+`conftest.py` above it, which pytest loads unasked. A changed path git no longer
+tracks is a target like any other: what still names it is what its removal breaks.
 
-A changed file is run for by the suites of every directory that holds a file in
-its reverse closure: its own directory and the directories of the files that
-(transitively) reach it. The rule over-matches by design: an extra edge only
-widens the run, a missing one is the miss this exists to close.
+A changed file is run for by every suite of its own top-level directory, and in
+other directories by the suites in its reverse closure: those that (transitively)
+reach it (#3135). A crate's or a mod's suite is in the closure when any file under
+it is. A file in the closure that no suite of its own directory is seen to reach
+stands for one this finder cannot link to it, so it keeps every suite there. The
+closure does not pass *through* a suite reached only as part of a whole directory
+(`"..", "X"`): what reads that directory sees the suite's text, which another
+file's change leaves alone, and the suite itself is in the closure. The rules
+over-match by design: an extra edge only widens the run, a missing one is the
+miss this exists to close.
 """
 
 import ast
@@ -52,6 +64,7 @@ import subprocess
 import sys
 import tokenize
 import tomllib
+from collections import Counter
 from pathlib import Path
 
 # A directory is reached as a path segment (`X/`, or `../X"` ending a path) or as
@@ -59,12 +72,12 @@ from pathlib import Path
 # `ROOT / "X"`). A bare quoted word alone (`"landed"`) names nothing: dictionary
 # keys and prose are full of directory-like words. `docs/research/` names `docs`,
 # not `research`, hence the delimiters before the name.
-PATH_SEGMENT = r"(?:(?:^|[\s\"'(=,:])|\.\./|(?:root|ROOT|here|HERE|[})])/)%s(?:/|(?<=\.\./%s)[\"'\s])"
+PATH_SEGMENT = r"(?:(?:^|[\s\"'(=,:])|\.\./|(?:root|ROOT|here|HERE|[})\"'])/)%s(?:/|(?<=\.\./%s)[\"'\s])"
 BUILT_PATH = r"(?:(?:[\"']\.\.[\"']|pardir)\s*,\s*[\"']%s[\"']|/\s*[\"']%s[\"']|[\"']%s[\"']\s*/)"
 # Further quoted components of a built path: `/ "sub" / "f.py"`, `, "sub", "f.py"`.
 BUILT_MORE = re.compile(r"\s*[,/]\s*[\"']([^\"']*)[\"']")
 HINT = re.compile(
-    r"sys\.path|pardir|\.\.|\bparent\b|__file__|include_str|importlib|\bsource\b|^\s*\.\s|ROOT|\broot\b"
+    r"sys\.path|pardir|\.\.|\bparents?\b(?!=)|__file__|include_str|importlib|\bsource\b|^\s*\.\s|ROOT|root\b"
 )
 SCANNED = (".py", ".sh", ".rs", ".js", ".mjs", ".cjs", ".ts", ".tsx")
 # Types this finder knows: the scanned sources, prose and data. Anything else
@@ -85,11 +98,17 @@ KNOWN = (
     ".svg",
     ".csv",
 )
+# The script `tests/all.sh` runs a suite of this name through.
+LANES = {".test.mjs": "tests/lane-node.sh", "/Cargo.toml": "tests/lane-cargo.sh"}
 SPAN = 3  # a hint line and the two after it (a call split over lines)
 RUNNER = ("tests/all.sh", "tests/suite-edges.py")
 CREATES = re.compile(
     r"\bmkdir|makedirs|mktemp"
 )  # a line that makes the directory it names is building a fixture
+NAME = r"[\w.]+(?:[ ]+as[ ]+\w+)?"
+SHELL_IMPORT = re.compile(
+    rf"\b(?:from[ ]+([\w.]+)[ ]+)?import[ ]+({NAME}(?:[ ]*,[ ]*{NAME})*)"
+)
 COMMIT_LINE = re.compile(
     r"\bcommit\b.*\s[\"']?-\w*m\b"
 )  # a `git commit -m` line: its message is prose
@@ -234,6 +253,14 @@ def resolve(top, tail, by_top):
     return [f for f in files if f.startswith(want)]
 
 
+def dotted(module, names=()):
+    """`a.b` and what is imported from it as every dotted name a file could hold:
+    `a`, `a.b`, `a.b.<name>`."""
+    parts = module.split(".")
+    found = {".".join(parts[: i + 1]) for i in range(len(parts))}
+    return found | {f"{module}.{name}" for name in names}
+
+
 def imported_modules(text):
     names = set()
     try:
@@ -242,9 +269,10 @@ def imported_modules(text):
         return None
     for n in ast.walk(tree):
         if isinstance(n, ast.Import):
-            names.update(a.name.split(".")[0] for a in n.names)
+            for a in n.names:
+                names |= dotted(a.name)
         elif isinstance(n, ast.ImportFrom) and n.level == 0 and n.module:
-            names.add(n.module.split(".")[0])
+            names |= dotted(n.module, [a.name for a in n.names])
         elif (
             isinstance(n, ast.Call)
             and n.args
@@ -256,7 +284,17 @@ def imported_modules(text):
                 "import_module",
                 "__import__",
             ):
-                names.add(n.args[0].value.split(".")[0])
+                names |= dotted(n.args[0].value)
+    return names
+
+
+def shell_imports(code):
+    """What the Python written inside a shell file imports."""
+    names = set()
+    for package, listed in SHELL_IMPORT.findall(code):
+        imported = [name.split()[0] for name in listed.split(",")]
+        for module in [package] if package else imported:
+            names |= dotted(module, imported if package else ())
     return names
 
 
@@ -268,9 +306,7 @@ def is_test_file(path):
 def pytest_pythonpath():
     """The folders pytest puts on `sys.path` for every test, `/`-terminated
     (the repo root is ``). No `pyproject.toml` is none; one that does not
-    read is no answer. `implement-spec/repo_scan.py` has its own copy: this
-    file is copied alone into the runner suites' scratch repos, so it imports
-    nothing of the repo's."""
+    read is no answer."""
     try:
         with Path("pyproject.toml").open("rb") as f:
             data = tomllib.load(f)
@@ -285,27 +321,37 @@ def pytest_pythonpath():
     return ["" if d == "." else f"{d}/" for d in folders]
 
 
-def scan(files):
-    """`(edges, reach_dirs)`: `edges[src] = {(target file, source line)}` and
-    `reach_dirs[src] = {top directories src reaches}` (for a path git no longer
-    tracks, which can only be matched by directory). Raises ScanError."""
-    tracked_set = set(files)
+def scan(files, gone=()):
+    """`(edges, unnamed)`: `edges[src] = {target file: source line}`, and the
+    `(src, target)` pairs where src reaches target only as part of a directory.
+    `gone` are changed paths git no longer tracks: targets, never sources.
+    Raises ScanError."""
+    known = [*files, *gone]
+    known_set = set(known)
     by_top = {}
-    for p in files:
+    for p in known:
         if "/" in p:
             by_top.setdefault(p.split("/", 1)[0], []).append(p)
     tops = set(by_top)
     by_name = {}
-    for p in files:
+    for p in known:
         by_name.setdefault(p.rsplit("/", 1)[-1], []).append(p)
-    edges, reach_dirs = {}, {}
+    edges, unnamed = {}, set()
     on_pytest_path = pytest_pythonpath()
 
-    def add(src, target, why):
-        if target != src:
-            edges.setdefault(src, {})[target] = why
+    def add(src, target, why, named=True):
+        if target == src:
+            return
+        if named:
+            unnamed.discard((src, target))
+        elif target not in edges.get(src, {}):
+            unnamed.add((src, target))
+        edges.setdefault(src, {})[target] = why
 
     for path in files:
+        for suffix, lane in LANES.items():
+            if path.endswith(suffix) and lane in known_set:
+                add(path, lane, f"{path}: tests/all.sh runs it through {lane}")
         if not path.endswith(SCANNED):
             continue
         home = path.split("/", 1)[0] if "/" in path else ""
@@ -315,22 +361,39 @@ def scan(files):
         except OSError as exc:
             raise ScanError(f"cannot read {path}: {exc}") from exc
         lines = source_lines(path, text)
-        imports = imported_modules(text) if path.endswith(".py") else set()
-        if path.endswith(".py") and imports:
-            here = path.rsplit("/", 1)[0] + "/" if "/" in path else ""
-            bases = [here, *(on_pytest_path if is_test_file(path) else ())]
-            for mod in imports:
-                for base in bases:
-                    for cand in (f"{base}{mod}.py", f"{base}{mod}/__init__.py"):
-                        if cand in tracked_set:
-                            add(path, cand, f"{path}: import {mod}")
-        here = path.rsplit("/", 1)[0] + "/" if "/" in path else ""
-        if here:
-            # A file named in source is read or run by it: this directory's, or one below.
+        here = path.rsplit("/", 1)[0] + "/" if home else ""
+        bases = [here, *(on_pytest_path if is_test_file(path) else ())]
+        imports = set()
+        if path.endswith(".py"):
+            imports = imported_modules(text) or set()
+        elif path.endswith(".sh"):
+            imports = shell_imports("\n".join(lines))
+        for mod in imports:
+            stem = mod.replace(".", "/")
+            forms = (f"{stem}.py", f"{stem}/__init__.py")
+            near = [b + form for b in bases for form in forms if b + form in known_set]
+            # Another file's `sys.path` line may be what finds it, so a module
+            # that is not beside its importer is every tracked one of the name.
+            far = (
+                f
+                for form in forms
+                for f in by_name.get(form.rsplit("/", 1)[-1], ())
+                if f"/{f}".endswith(f"/{form}")
+            )
+            for cand in near or far:
+                add(path, cand, f"{path}: import {mod}")
+        if is_test_file(path):
+            for folder in Path(path).parents:
+                conftest = (folder / "conftest.py").as_posix()
+                if conftest in known_set:
+                    add(path, conftest, f"{path}: pytest loads {conftest}")
+        if home:
+            # A file named in source is read or run by it: any of that name under
+            # the same top-level directory, wherever a variable puts the folder.
             words = set(WORD.findall("\n".join(lines)))
             for word in words:
                 for cand in by_name.get(word, ()):
-                    if cand.startswith(here) and cand != path:
+                    if cand.startswith(f"{home}/") and cand != path:
                         add(path, cand, f"{path}: names {word}")
         for i, line in enumerate(lines):
             if not HINT.search(line):
@@ -342,7 +405,6 @@ def scan(files):
                     span, top
                 ):  # the substring test is the cheap half
                     continue
-                reach_dirs.setdefault(path, set()).add(top)
                 for tail in tails(span, top):
                     if (
                         builds and not tail
@@ -352,54 +414,47 @@ def scan(files):
                     if imports and "sys.path" in span:
                         # A directory put on sys.path is reached through what the
                         # file imports from it, not through every file in it.
-                        mods = [
-                            f
-                            for f in targets
-                            if f.endswith(".py") and f.rsplit("/", 1)[1][:-3] in imports
-                        ]
-                        mods += [
-                            f
-                            for f in targets
-                            if f.endswith("/__init__.py")
-                            and f.split("/")[-2] in imports
-                        ]
-                        targets = mods or targets
+                        reached = edges.get(path, {})
+                        targets = [f for f in targets if f in reached] or targets
                     for t in targets:
-                        add(path, t, f"{path}:{i + 1}: {line.strip()[:100]}")
-    return edges, reach_dirs
+                        why = f"{path}:{i + 1}: {line.strip()[:100]}"
+                        add(path, t, why, named=t == f"{top}/{tail}")
+    return edges, unnamed
 
 
 # ---- selection --------------------------------------------------------------
 
 
-def closure(changed, edges, reach_dirs, deleted):
-    """The changed files plus every file that transitively reaches one. A
-    deleted path matches no edge target, so the files that reach its top
-    directory at all stand in for it."""
-    back = {}
-    for src, targets in edges.items():
-        for t in targets:
-            back.setdefault(t, set()).add(src)
+def closure(changed, back, unnamed, suites):
+    """The changed files plus every file that transitively reaches one, not
+    passing through a suite reached only as part of a directory. `back` is the
+    edges reversed."""
     kept = set(changed)
-    dead_tops = {p.split("/", 1)[0] for p in deleted if "/" in p}
     work = list(kept)
-    for src, tops_reached in reach_dirs.items():
-        if tops_reached & dead_tops and src not in kept:
-            kept.add(src)
-            work.append(src)
     while work:
         f = work.pop()
         for src in back.get(f, ()):
-            if src not in kept:
-                kept.add(src)
-                work.append(src)
+            if src in kept or (
+                f in suites and f not in changed and (src, f) in unnamed
+            ):
+                continue
+            kept.add(src)
+            work.append(src)
     return kept
 
 
-def select(paths, suite_dirs, files, edges, reach_dirs):
-    """`(verdict, dirs, notes)` for the changed `paths`."""
-    tracked_set = set(files)
-    notes, direct, prose_only, deleted, live = [], set(), True, [], []
+def suites_in(kept, suites):
+    """The suites whose own file is in `kept`, or whose folder holds a kept file
+    when the suite is a crate (labelled by its `Cargo.toml`) or a mod (by its folder)."""
+    folders = {str(d) for f in kept for d in Path(f).parents}
+    return {s for s in suites if s in kept or s.removesuffix("/Cargo.toml") in folders}
+
+
+def select(paths, suites, edges, unnamed):
+    """`(verdict, words, notes)` for the changed `paths`; a word is a directory
+    or a suite's label."""
+    suite_dirs = {s.split("/", 1)[0] for s in suites if "/" in s}
+    notes, direct, prose_only = [], set(), True
     for p in paths:
         top = p.split("/", 1)[0]
         if p in RUNNER:
@@ -424,24 +479,32 @@ def select(paths, suite_dirs, files, edges, reach_dirs):
         else:
             prose_only = False
             direct.add(top)
-        if p in tracked_set:
-            live.append(p)
-        else:
-            deleted.append(p)
     if not paths:
         return "dirs", [], notes
-    kept = closure(live, edges, reach_dirs, deleted)
-    dirs = sorted(
-        {f.split("/", 1)[0] for f in kept if "/" in f} & set(suite_dirs) | direct
-    )
+    back = {}
+    for src, targets in edges.items():
+        for t in targets:
+            back.setdefault(t, set()).add(src)
+    kept = closure(paths, back, unnamed, suites)
+    beyond = suites_in(kept, suites)
+    for f in kept:
+        top = f.split("/", 1)[0]
+        if top not in suite_dirs - direct:
+            continue
+        own = {s for s in suites if s.startswith(f"{top}/")}
+        if not suites_in(closure([f], back, unnamed, suites), own):
+            beyond |= own
     if prose_only:
-        return "prose", dirs, notes
-    widened = sorted(set(dirs) - direct)
-    if widened:
+        return "prose", sorted(beyond), notes
+    # A `dirs` run keeps every suite under tests/ anyway.
+    beyond = {s for s in beyond if s.split("/", 1)[0] not in direct | {"tests"}}
+    if beyond:
+        per_dir = Counter(s.split("/", 1)[0] for s in beyond)
         notes.append(
-            f"cross-directory edges widen {' '.join(sorted(direct)) or 'nothing'} to: {' '.join(dirs)}"
+            f"cross-directory edges widen {' '.join(sorted(direct)) or 'nothing'} to: "
+            + ", ".join(f"{d} ({n})" for d, n in sorted(per_dir.items()))
         )
-    return "dirs", dirs, notes
+    return "dirs", sorted(direct | beyond), notes
 
 
 def read_paths(data):
@@ -457,19 +520,16 @@ def main(argv):
                 for t, why in sorted(edges[src].items()):
                     print(f"{src} -> {t}\t{why}")
             return 0
-        if argv[:1] == ["--select"] and len(argv) == 3 and argv[1] == "--suite-dirs":
-            suite_dirs = set(argv[2].split())
-            files = tracked()
-            edges, reach_dirs = scan(files)
-            verdict, dirs, notes = select(
-                read_paths(sys.stdin.read()), suite_dirs, files, edges, reach_dirs
-            )
+        if argv[:1] == ["--select"] and len(argv) == 3 and argv[1] == "--suites":
+            paths, files = read_paths(sys.stdin.read()), tracked()
+            edges, unnamed = scan(files, sorted(set(paths) - set(files)))
+            verdict, words, notes = select(paths, set(argv[2].split()), edges, unnamed)
             for note in notes:
                 print(
                     ("full suite: " if verdict == "full" else "") + note,
                     file=sys.stderr,
                 )
-            print(f"{verdict}\t{' '.join(dirs)}")
+            print(f"{verdict}\t{' '.join(words)}")
             return 0
     except (ScanError, subprocess.CalledProcessError, OSError) as exc:
         print(f"suite-edges.py: {exc}", file=sys.stderr)

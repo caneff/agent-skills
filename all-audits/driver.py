@@ -34,16 +34,8 @@ from multi import load_mode, multi_mode
 from multi_index import multi_index_mode
 from mutation import mutation_mode
 from procs import AGY, BACKENDS, caller_backend
-
-# `scheduled.py` reads these as `driver.<name>`.
-from records import cache_base, repo_key  # noqa: F401
 from suggest import DEFAULT_ROOTS, suggest_mode
-from sweep import (
-    RUN_TTL_DAYS,  # noqa: F401
-    rebuild_index,
-    sweep,
-)
-from sweep_record import Outcome, _sweep_origin_default  # noqa: F401
+from sweep import rebuild_index, sweep
 
 
 def _split(value):

@@ -147,7 +147,7 @@ pub(crate) fn branch_step(repo: &str, n: &str) -> Result<(), ExitCode> {
 /// The parent issue of `#<n>` by the sub-issue link, `None` for gh's own 404
 /// (no parent). Any other failure refuses: a call that did not answer is not
 /// an answer of "no parent".
-pub(crate) fn parent_of(slug: &str, n: &str) -> Result<Option<String>, String> {
+fn parent_of(slug: &str, n: &str) -> Result<Option<String>, String> {
     let out = run_timeout("gh", &["api", &format!("repos/{slug}/issues/{n}/parent"), "--jq", ".number"], gh_query_timeout())
         .map_err(|e| format!("cannot read the parent of #{n}: {e}"))?;
     let text = out.combined.trim();

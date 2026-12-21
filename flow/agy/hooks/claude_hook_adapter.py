@@ -92,7 +92,10 @@ def _native_rule(command: str) -> str | None:
         permissions = json.loads(path.read_text(encoding="utf-8")).get(
             "permissions", {}
         )
-        rules = [*permissions.get("ask", []), *permissions.get("deny", [])]
+        ask, deny = permissions.get("ask", []), permissions.get("deny", [])
+        if not (isinstance(ask, list) and isinstance(deny, list)):
+            return "agy's permission rules cannot be read (ask or deny is not a list)"
+        rules = [*ask, *deny]
         for rule in rules:
             found = re.fullmatch(r"command\((.*)\)", rule, re.DOTALL)
             if found and " ".join(found[1].split("*")[0].split()) in flat:
@@ -121,6 +124,13 @@ def _claude_answer(stdout: str) -> dict:
     except json.JSONDecodeError:
         return {}
     return data if isinstance(data, dict) else {}
+
+
+def _is_object(stdout: str) -> bool:
+    try:
+        return isinstance(json.loads(stdout), dict)
+    except json.JSONDecodeError:
+        return False
 
 
 def _context(answer: dict) -> list[str]:
@@ -233,6 +243,12 @@ def _run_pre(
 
     out: dict = {"decision": "allow"}
     answer = _claude_answer(res.stdout)
+    if fail_closed and res.stdout.strip() and not _is_object(res.stdout):
+        return {
+            "decision": "deny",
+            "reason": f"claude_hook_adapter: {script.name} printed a non-JSON answer: "
+            f"{res.stdout.strip()[:200]}",
+        }
     reason = _block_reason(answer)
     if reason is not None:
         return {"decision": "deny", "reason": reason}

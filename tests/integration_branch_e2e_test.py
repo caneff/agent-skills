@@ -27,7 +27,7 @@ What a green run does NOT cover (the seam is blind to it):
   PR into `main` closing every slice and the spec. The fake `gh` stands in
   for both, so they are checked by opening the real thing;
 - whether a spec run, a slice worker or the fix worker follows the prose in
-  `implement-spec/SKILL.md` and `implement/SKILL.md`.
+  `implement-spec/references/finish.md` and `implement/SKILL.md`.
 """
 
 import json

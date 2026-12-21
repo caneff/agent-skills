@@ -88,7 +88,7 @@ pub(super) fn tickets(request: &Request, site: &Site) -> Result<(Vec<Ticket>, Bo
             return Err(die(format!("#{n} is labelled needs-info")));
         }
         if issue.has_label("spec") {
-            return Err(die(format!("#{n} is labelled spec; a spec run is started by typing /implement-spec {n}")));
+            return Err(die(format!("#{n} is labelled spec; run it with `drain --repo <checkout> --anchor {n}`")));
         }
         // A `documentation` label is a filer's claim; the body's targets are
         // the evidence. An unreadable body cannot show the ticket is prose, so
