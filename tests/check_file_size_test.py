@@ -136,6 +136,19 @@ def test_a_file_under_a_vendored_skill_directory_is_not_capped(repo, path):
     assert code == 0, out
 
 
+def test_implement_is_capped_even_though_the_lock_file_names_it(repo):
+    (repo / ".skill-lock.json").write_text(
+        '{"skills": {"implement": {}, "lockedskill": {}}}'
+    )
+    write(repo, "implement/own.py", CAP + 1)
+    write(repo, "lockedskill/theirs.py", CAP + 1)
+    commit(repo)
+    code, out = check(repo)
+    assert code == 1
+    assert "implement/own.py: 20481 bytes, a new file over" in out
+    assert "lockedskill/theirs.py" not in out
+
+
 def test_a_file_under_a_directory_no_lock_file_names_is_still_capped(repo):
     write(repo, "ownskill/SKILL.md", CAP + 1)
     commit(repo)

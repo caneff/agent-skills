@@ -22,7 +22,9 @@ first line.
 Exempt: generated and vendored files
 (`docs/agents/review-generated-paths.txt`), every file under a directory
 named in `.skill-lock.json` (its `skills` keys) or `.extra-skills.json` (its
-keys), the skills copied in from other people's repos, anything under a
+keys), the skills copied in from other people's repos (`OURS` excepted: the
+lock still names `implement`, but that code is this repo's own now, and
+`skills-safe-update` reads the lock, so it keeps the key), anything under a
 `fixtures` or `*_golden` directory, `docs/research/` notes (its code is not
 exempt) and the append-only logs in `LOGS`.
 
@@ -55,6 +57,8 @@ CAP = 20 * 1024
 GENERATED = "docs/agents/review-generated-paths.txt"
 LOGS = ("docs/agents/friction-log.md",)
 SKILL_LOCK = ".skill-lock.json"
+# Lock-file names this check does not exempt; see the docstring.
+OURS = frozenset({"implement"})
 EXTRA_LOCK = ".extra-skills.json"
 NOTES = "docs/research/"
 CAPPED = frozenset(
@@ -163,7 +167,7 @@ def vendored_dirs():
                 f"{lock} cannot be read as a lock file: {exc}"
             ) from exc
         names.update(data)
-    return names
+    return names - OURS
 
 
 def is_exempt(path, vendored):
