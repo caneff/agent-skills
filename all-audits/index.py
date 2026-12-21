@@ -213,6 +213,16 @@ def drop_ignored(matches, collection, names):
             print(f"[{name}] dropped {count} finding(s) by match line: {log}")
 
 
+
+def claude_synthesis(prompt):
+    """(synthesis, no_synthesis note) from one `claude` call. A failed run's stdout is its
+    error, never a synthesis: a non-zero exit gives no text and the note."""
+    result = _run(["claude", *CLAUDE_FLAGS, prompt], env=claude_env())
+    if result.returncode != 0:
+        return "", f"No synthesis: claude exited {result.returncode}"
+    return result.stdout.strip(), ""
+
+
 def collect(
     run,
     repo,
@@ -342,8 +352,9 @@ def collect(
                 no_synthesis = f"No synthesis: {why}"
                 Path(synthesis_path).unlink(missing_ok=True)
         else:
-            result = _run(["claude", *CLAUDE_FLAGS, prompt], env=claude_env())
-            synthesis = result.stdout.strip()
+            synthesis, no_synthesis = claude_synthesis(prompt)
+            if no_synthesis:
+                Path(synthesis_path).unlink(missing_ok=True)
         if synthesis:  # the audit record carries it as-is
             with Path(synthesis_path).open("w", encoding="utf-8") as f:
                 f.write(synthesis)

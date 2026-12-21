@@ -27,6 +27,7 @@ KILL_GRACE = 30
 MAX_SETTINGS_BYTES = 100_000  # one argv string is capped at 128 KiB
 USER_SETTINGS = ".gemini/antigravity-cli/settings.json"
 LISTS = ("allow", "deny", "ask")
+QUOTA_REASON = "agy quota reached"
 
 
 def user_permissions() -> dict:
@@ -133,12 +134,20 @@ def audit(
         return f"cannot run `agy`: {e}"
     if hung:
         return f"`agy` did not finish in {timeout + KILL_GRACE}s"
+    result = _result(said)
+    if result is not None and result.get("status") != "SUCCESS":
+        if agy_session.QUOTA.search(str(result.get("error") or "")):
+            return QUOTA_REASON  # a quota stop that outlasted the timeout is still a quota stop
+    if proc.returncode != 0 and agy_session.QUOTA.search(said):
+        return QUOTA_REASON
     if elapsed >= timeout:
         return "reached the print timeout"
     if proc.returncode != 0:
-        if agy_session.QUOTA.search(said):
-            return "agy quota reached"
         return f"`agy` exited {proc.returncode}"
+    if result is not None and result.get("status", "SUCCESS") != "SUCCESS":
+        detail = " ".join(str(result.get("error") or "").split())[:150]
+        status = f"`agy` returned {result.get('status')}"
+        return f"{status}: {detail}" if detail else status
     return None
 
 
@@ -217,6 +226,16 @@ def _json_objects(text: str) -> list[dict]:
     return objs
 
 
+def _result(text: str) -> dict | None:
+    """The last JSON answer object in `agy`'s output, or None when it printed none."""
+    results = [
+        o
+        for o in _json_objects(text)
+        if any(k in o for k in ("status", "response", "error", "denied_actions"))
+    ]
+    return results[-1] if results else None
+
+
 def ask(
     prompt: str,
     repo: str,
@@ -244,21 +263,16 @@ def ask(
         out.write(raw_text or (f"{why}\n" if why else ""))
     if why == agy_session.NOT_LOGGED_IN:
         raise agy_session.Refused(why, 127)
-    if why == "agy quota reached":
+    if why == QUOTA_REASON:
         raise agy_session.QuotaReached(why)
     if why:
         exited = re.fullmatch(r"`agy` exited (\d+)", why)
         if exited:
             return int(exited.group(1)), raw_text
         raise agy_session.Refused(why)
-    results = [
-        o
-        for o in _json_objects(raw_text)
-        if any(k in o for k in ("status", "response", "error", "denied_actions"))
-    ]
-    if not results:
+    res = _result(raw_text)
+    if res is None:
         raise agy_session.Refused(f"`agy` returned no JSON answer (log {log})")
-    res = results[-1]
     if res.get("status") != "SUCCESS":
         err = str(res.get("error") or "")
         detail = " ".join(err.split())[:150]
