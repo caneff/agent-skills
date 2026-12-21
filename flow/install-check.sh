@@ -110,6 +110,23 @@ if [ -e "$claude_json" ]; then
   done <<< "$servers"
 fi
 
+# A server started through windows-session-exec carries the OpenBLAS thread cap
+# in its env, forwarded to Windows through WSLENV (#3129): without it each
+# server commits about 0.9 GB there.
+if [ -e "$claude_json" ]; then
+  nocap=$(jq -r --arg wrap "$want_launcher" '
+    [.mcpServers // {}, (.projects // {} | .[] | .mcpServers // {})] | .[] | to_entries[]
+    | select(.value.command == $wrap)
+    | select((.value.env.OPENBLAS_NUM_THREADS // "") != "1"
+        or (((.value.env.WSLENV // "") | split(":")) | map(split("/")[0]) | index("OPENBLAS_NUM_THREADS")) == null)
+    | .key' "$claude_json") ||
+    { echo "cannot read MCP servers from $claude_json" >&2; exit 2; }
+  while IFS= read -r name; do
+    [ -n "$name" ] || continue
+    problem "MCP server $name is registered without -e OPENBLAS_NUM_THREADS=1 -e WSLENV=OPENBLAS_NUM_THREADS, so it commits about 0.9 GB of Windows memory (computer-use/SKILL.md § Backends)"
+  done <<< "$nocap"
+fi
+
 # A hook the working settings.json lost since HEAD (#2004); see
 # settings-hook-drops.sh for why this check carries the notice.
 drops=$(bash "$(dirname "${BASH_SOURCE[0]}")/settings-hook-drops.sh" "$flow" 2>&1); rc=$?

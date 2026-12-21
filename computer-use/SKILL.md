@@ -30,12 +30,13 @@ launching and resizing. Install it on the Windows side with
 `<user>` with `powershell.exe -NoProfile -Command '$env:USERNAME'`):
 
 ```
-claude mcp add windows-mcp --transport stdio -s user -- "$HOME/.agents/skills/flow/bin/windows-session-exec" "$HOME/.agents/skills/flow/bin/mcp-exit-log" windows-mcp /mnt/c/Users/<user>/.local/bin/windows-mcp.exe serve
+claude mcp add windows-mcp --transport stdio -s user -e OPENBLAS_NUM_THREADS=1 -e WSLENV=OPENBLAS_NUM_THREADS -- "$HOME/.agents/skills/flow/bin/windows-session-exec" "$HOME/.agents/skills/flow/bin/mcp-exit-log" windows-mcp /mnt/c/Users/<user>/.local/bin/windows-mcp.exe serve
 ```
 
 `windows-session-exec` puts the server on a socket reaching the signed-in
 session; without it a session-0 server finds no desktop (#2201).
-`flow/install-check.sh` names a Windows MCP server registered without it.
+The two `-e` values stop numpy's OpenBLAS (imported by the server's `dxcam`) from committing about 0.9 GB of Windows memory per server, 171 MB with them (#3129).
+`flow/install-check.sh` names a Windows MCP server registered without the launcher, or without those two values.
 
 **When a call fails with `Connection closed`**, the server has ended. Read
 `~/.cache/mcp-exit/windows-mcp.log` before reconnecting. Every session appends
