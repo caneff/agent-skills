@@ -7,29 +7,17 @@ A repo-local import is a module that is a `.py` file in `tests/`,
 `all-audits/harness/` or `common/`, the directories the gate scripts put on
 `sys.path`. A suite is any `*_test.py` that imports `make_repo` from
 `gate_fixture`; one with no `GATE_FILES` literal fails the check rather than
-being skipped. Imports are read by `suite-edges.py`'s own reader, as text."""
+being skipped. Imports are read by `suite-edges.py`'s own reader (`edge_sources.py`), as text."""
 
 import ast
-import importlib.util
 from pathlib import Path
 
+from edge_sources import imported_modules
 from gate_fixture import SHARED_FILES
 
 TESTS = Path(__file__).resolve().parent
 ROOT = TESTS.parent
 SEARCH = ("tests", "all-audits/harness", "common")
-
-
-def _suite_edges():
-    spec = importlib.util.spec_from_file_location(
-        "suite_edges", TESTS / "suite-edges.py"
-    )
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
-imported_modules = _suite_edges().imported_modules
 
 
 def uses_make_repo(suite):

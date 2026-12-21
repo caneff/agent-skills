@@ -396,6 +396,7 @@ def test_a_quoted_root_variable_reaches_the_path_after_it(tmp_path, monkeypatch)
     [
         (["tests/all.sh"], "tests/all.sh itself changed"),
         (["tests/suite-edges.py"], "tests/suite-edges.py itself changed"),
+        (["tests/edge_sources.py"], "tests/edge_sources.py itself changed"),
         (["README.md"], "repo root"),
         (["a/pic.png"], "does not know"),
         (["a/Makefile"], "does not know"),
