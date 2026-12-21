@@ -146,7 +146,7 @@ def test_the_wall_clock_still_bounds_a_resumed_spec_run(d, ctx, monkeypatch):
 def test_work_hands_a_spec_over_after_the_resume_without_a_second_try(d, monkeypatch):
     calls = []
 
-    def wait(ctx, branch, agent, tickets, spec=None, resumed=None, restarted=None):
+    def wait(ctx, branch, agent, tickets, spec=None, **_):
         calls.append(spec)
         raise drain_errors.IdleAfterResume(
             "the worker repo-spec-1 is idle with no PR, and drain's one resume prompt did not help"

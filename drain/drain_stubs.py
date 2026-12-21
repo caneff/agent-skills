@@ -206,6 +206,8 @@ for t in env.get("TAKE_AFTER_BUILD", "").split():  # another worker claims it wh
 # failures first), HERDR_HANG (`agent get` sleeps past the timeout),
 # HERDR_HOLD_FILE (`working` for as long as that file exists), CLOSE_AT / CLOSE_ISSUES (the
 # issues named close when that many polls have been answered, as a spec run closing them does).
+# FIX_AFTER_POLLS (a prompt naming a DIRTY PR has the worker push a commit to ticket 1's PR once
+# that many `agent get` polls have been answered, the PR then reading FIX_STATUS, default CLEAN).
 # Every call is logged.
 STUB_HERDR = r"""#!/usr/bin/env python3
 import json, os, sys
@@ -235,6 +237,23 @@ elif args[:2] == ["agent", "prompt"] and env.get("PR_ON_PROMPT"):  # not the han
     st = json.load(open(env["FAKE_STATE"]))
     st["prs"].update(st.pop("held_prs", {}))
     json.dump(st, open(env["FAKE_STATE"], "w"))
+fix = env["HERDR_LOG"] + ".fix"  # the polls left before the prompted worker pushes
+if args[:2] == ["agent", "prompt"] and env.get("FIX_AFTER_POLLS") and "is DIRTY" in args[3]:
+    open(fix, "w").write(env["FIX_AFTER_POLLS"])
+if args[:2] == ["agent", "get"] and os.path.exists(fix):
+    left = int(open(fix).read())
+    if left:
+        open(fix, "w").write(str(left - 1))
+    else:
+        import subprocess
+        os.remove(fix)
+        wt = os.path.join(env["HERDR_REPO"], ".claude", "worktrees", "implement-1")
+        subprocess.run(["git", "commit", "-q", "--allow-empty", "-m", "fix round"], cwd=wt, check=True)
+        subprocess.run(["git", "push", "-q", "origin", "HEAD:implement-1"], cwd=wt, check=True)
+        st = json.load(open(env["FAKE_STATE"]))
+        st["prs"]["implement-1"].update(status=env.get("FIX_STATUS", "CLEAN"), head=subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=wt, text=True).strip())
+        json.dump(st, open(env["FAKE_STATE"], "w"))
 if args[:2] == ["agent", "list"]:  # HERDR_AGENTS: the agents `run_hold` sees
     print(json.dumps({"result": {"agents": json.loads(env.get("HERDR_AGENTS", "[]"))}}))
 if args[:2] == ["workspace", "list"]:  # the repo's workspace, which the host's tab is made in

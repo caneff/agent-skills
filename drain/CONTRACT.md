@@ -62,7 +62,7 @@ with that reason and the merge, deploy and cleanup lines, with no retry. Nothing
 so it ends a run of failures, as a merge does.
 
 Then it checks (the PR is not draft, CLEAN once `implement/pr_settle.py` has
-waited out UNKNOWN and running checks (#1526), bar those the base declares
+waited out UNKNOWN and checks running or not yet registered (#1526, #3072), bar those the base declares
 advisory (#2888), closes the anchor within the
 bundle cap, and the repo's per-change command passes on the PR merged into
 current main), squash-merges, runs `merge-cleanup` (for a plain bundle's subagent it first records the merged PR on the
@@ -177,7 +177,12 @@ A host session gone mid-bundle is started again once and handed the run file:
 Actions runs re-run once (`gh run rerun <run> --failed`, #2403), since a runner fault (a failed
 apt fetch) is a red check with no code failure: drain logs `re-ran failed checks on <pr>: run
 <id>` and settles again, and only a check still red is a failed bundle. One re-run per head sha;
-a failed check with no Actions run behind it is a failed bundle at once. A bundle that fails,
+a failed check with no Actions run behind it is a failed bundle at once. A PR that reads `DIRTY`
+gets one fix round, beside the one more try below (#3072): the worker is told to merge
+`origin/<default>` into the branch, rerun the covering tests and push, and `drain` waits for the
+PR's head to move (or the idle grace to pass, a worker that needs a ruling pushing nothing) before
+it settles again, since the host session is idle while its subagent works. A second `DIRTY` is
+handed to Chris. A bundle that fails,
 other than idle or blocked with no PR (the resume was its try), is given one more try by
 prompting the same worker with the reason (waiting for it to start working before it looks
 again); a second failure closes no pane (every worker is a subagent of the host
@@ -262,5 +267,6 @@ time, `YYYY-MM-DDTHH:MM:SSZ`; `until` appears only where a deadline applies, aft
 - `worker:` is written when the worker's state or limit changes, never for a look at an
   unchanged one. States: `working` (`wall clock`; also an idle worker with live work in its
   workspace), `idle` and `blocked` (`idle grace, then nudge` for an idle worker not yet
-  prompted, `idle grace, then hand over` for a blocked or already-prompted one) and `PR up`
+  prompted, `idle grace, then hand over` for a blocked or already-prompted one, `idle grace, then
+  check again` for one that has not pushed its conflict's fix) and `PR up`
   (no deadline). Each wait on a worker starts from no state said.

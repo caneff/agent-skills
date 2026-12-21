@@ -42,6 +42,61 @@ def test_a_failed_check_is_a_failed_build_without_a_wait(sb):
     assert "has a failed check: gate" in sb.handed_comment(1)[0]
 
 
+# The host session reads idle while its subagent resolves the conflict, as in the drain of
+# PR #3055, which was handed over before the worker's push.
+CONFLICT = {
+    "STATUS": "DIRTY",
+    "FIX_AFTER_POLLS": "3",
+    "DRAIN_IDLE_GRACE_SECONDS": "60",
+}
+
+
+def test_a_conflict_the_worker_resolves_merges_with_no_hand_off_3072(sb):
+    sb.write_state({1: {}})
+    r = sb.drain("--once", env=CONFLICT)
+    assert "merged" in sb.state(), r.stdout
+    assert [m[0] for m in sb.state()["merged"]] == [[1]]
+    assert "ready-for-human" not in sb.labels(1) and sb.handed_comment(1) == []
+    (prompt,) = sb.prompts()
+    assert "is DIRTY, not CLEAN" in prompt[3]
+    assert "Merge `origin/main` into the PR branch" in prompt[3]
+
+
+def test_a_second_conflict_is_handed_over_after_one_fix_round_3072(sb):
+    sb.write_state({1: {}})
+    sb.drain("--once", env=dict(CONFLICT, FIX_STATUS="DIRTY"))
+    assert "merged" not in sb.state()
+    assert "ready-for-human" in sb.labels(1)
+    (comment,) = sb.handed_comment(1)
+    assert "is DIRTY, not CLEAN" in comment
+    assert "fix round" in comment, "the worker's push was not waited for"
+    assert len(sb.prompts()) == 1
+
+
+def test_a_worker_that_pushes_nothing_for_a_conflict_is_handed_over_past_the_grace_3072(
+    sb,
+):
+    sb.write_state({1: {}})
+    r = sb.drain("--once", env={"STATUS": "DIRTY"})
+    assert "(idle grace, then check again)" in r.stdout
+    assert "is DIRTY, not CLEAN" in sb.handed_comment(1)[0]
+    assert len(sb.prompts()) == 1
+
+
+def test_a_conflict_after_another_failure_still_gets_its_fix_round_3072(sb):
+    sb.write_state({1: {}})
+    left = str(Path(sb.tmp, "seam-reds"))
+    Path(left).write_text("red\n")
+    dirty = r's/"status": "CLEAN"/"status": "DIRTY"/'
+    # try 1 is red on the seam; the PR then reads DIRTY for try 2
+    sb.set_seam(
+        f"if test -s {left}; then : > {left}; sed -i '{dirty}' {sb.state_path}; exit 1; fi"
+    )
+    r = sb.drain("--once", env=dict(CONFLICT, STATUS="CLEAN"))
+    assert "merged" in sb.state(), r.stdout
+    assert len(sb.prompts()) == 2
+
+
 RED = {
     "STATUS": "UNSTABLE",
     "CHECK_CONCLUSION": "FAILURE",

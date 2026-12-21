@@ -53,10 +53,27 @@ def test_clean_with_no_check_yet_waits_in_a_repo_with_a_pull_request_workflow():
 
 
 def test_clean_with_no_check_ever_registering_fails_naming_it():
-    exc, clock, _ = settle_seq([view("CLEAN")], ci=lambda: True)
+    exc, clock, _ = settle_seq([view("CLEAN")], ci=lambda: True, checks_seconds=600)
     assert isinstance(exc, pr_settle.SettleError)
+    assert not isinstance(exc, pr_settle.PendingError)  # no check to wait on again
     assert "no check registered" in str(exc) and SHA in str(exc)
-    assert 60 <= clock.t < 75
+    assert "after 600 s" in str(exc)
+    assert 600 <= clock.t < 615
+
+
+def test_a_check_that_registers_after_more_than_60_s_settles_3072():
+    late = [view("CLEAN")] * 30 + [view("CLEAN", checks=[run_check()])]
+    out, clock, _ = settle_seq(late, ci=lambda: True)
+    assert not isinstance(out, pr_settle.SettleError), out
+    assert out["statusCheckRollup"] and clock.t == 150
+
+
+def test_a_failed_workflow_lookup_is_asked_again_while_no_check_registers_3072():
+    # `runs_on_pull_request` answers True for a lookup that failed
+    answers = iter([True, False])
+    out, clock, _ = settle_seq([view("CLEAN")], ci=lambda: next(answers))
+    assert not isinstance(out, pr_settle.SettleError), out
+    assert clock.t == 60
 
 
 def test_clean_with_no_check_is_accepted_at_once_when_no_workflow_runs_on_pull_request():
