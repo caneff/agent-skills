@@ -178,13 +178,11 @@ Actions runs re-run once (`gh run rerun <run> --failed`, #2403), since a runner 
 apt fetch) is a red check with no code failure: drain logs `re-ran failed checks on <pr>: run
 <id>` and settles again, and only a check still red is a failed bundle. One re-run per head sha;
 a failed check with no Actions run behind it is a failed bundle at once. A PR that reads `DIRTY`
-gets one fix round, beside the one more try below (#3072), unless its worker is on the other
-backend ([`AGY.md`](AGY.md)): the worker is told to merge
-`origin/<default>` into the branch, rerun the covering tests and push, and `drain` waits for the
-PR's head to move (or the idle grace to pass, a worker that needs a ruling pushing nothing) before
-it settles again, since the host session is idle while its subagent works. A second `DIRTY` is
-handed to Chris. A bundle that fails,
-other than idle or blocked with no PR (the resume was its try), is given one more try by
+gets one fix round besides the one more try below (#3072), unless its worker is on the other
+backend ([`AGY.md`](AGY.md)): the worker is told to merge `origin/<default>`, rerun the covering
+tests and push, and `drain` settles again once the PR's head moves or the idle grace passes, since
+the host session is idle while its subagent works. A second `DIRTY` goes to Chris. A bundle
+that fails, other than idle or blocked with no PR (the resume was its try), is given one more try by
 prompting the same worker with the reason (waiting for it to start working before it looks
 again); the last try's failure closes no pane (every worker is a subagent of the host
 session, which stays up), labels the anchor and every claimed ticket
