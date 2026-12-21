@@ -3,7 +3,6 @@
 //! is gone.
 
 use super::*;
-use serde_json::Value;
 use std::path::PathBuf;
 
 /// The clump of a run file whose workspace is a given worktree.
@@ -21,6 +20,10 @@ impl RunClump {
     /// recorded. A returned worker has reported, so its worktree may go.
     pub(super) fn is_live(&self) -> bool {
         self.subagent && !self.settled && !self.pr_up
+    }
+
+    fn rank(&self) -> (bool, bool) {
+        (self.is_live(), !self.settled)
     }
 
     pub(super) fn is_settled(&self) -> bool {
@@ -63,56 +66,35 @@ pub(super) fn clump_holding(home: &str, wt: &str) -> Result<Option<RunClump>, St
         Err(e) => return Err(cannot(e)),
     };
     let want = lane::worktree::canonical_workspace_path(wt);
-    for entry in entries {
-        let path = entry.map_err(cannot)?.path();
+    let mut found: Option<RunClump> = None;
+    // Sorted, so which file is reported first does not depend on the
+    // directory's listing order.
+    let mut paths = entries.map(|e| e.map(|e| e.path())).collect::<Result<Vec<_>, _>>().map_err(cannot)?;
+    paths.sort();
+    for path in paths {
         if path.extension().is_none_or(|e| e != "json") {
             continue;
         }
         let bad = |why: String| format!("the run file {} cannot be read, so whether a subagent still works in it is unknown: {why}", path.display());
         let text = std::fs::read_to_string(&path).map_err(|e| bad(e.to_string()))?;
-        let run: Value = serde_json::from_str(&text).map_err(|e| bad(e.to_string()))?;
-        let Some(id) = run.get("run_id") else { continue };
-        let id = id.as_str().ok_or_else(|| bad(format!("`run_id` is not a string: {id}")))?;
-        let clumps = run["clumps"].as_array().ok_or_else(|| bad("`clumps` is not a list".to_string()))?;
-        for c in clumps {
-            let lowest = c["tickets"]
-                .as_array()
-                .and_then(|t| t.iter().map(Value::as_u64).collect::<Option<Vec<u64>>>())
-                .and_then(|v| v.into_iter().min());
-            let (Some(ws), Some(agent), Some(lowest)) = (c["workspace"].as_str(), c["agent"].as_str(), lowest) else {
-                return Err(bad(format!("not a clump: {c}")));
+        let Some(run) = lane::run_file::parse(&text).map_err(bad)? else { continue };
+        for c in run.clumps.iter().filter(|c| lane::worktree::canonical_workspace_path(&c.workspace) == want) {
+            let clump = RunClump {
+                run_id: run.run_id.clone(),
+                lowest: c.lowest.to_string(),
+                subagent: c.subagent,
+                settled: c.settled,
+                pr_up: c.pr_up,
+                subagent_branch: c.subagent_branch.clone(),
             };
-            if lane::worktree::canonical_workspace_path(ws) != want {
-                continue;
+            // Every file is scanned, so a later malformed one is reported; of
+            // several matches the live one wins, then an unsettled one.
+            if found.as_ref().is_none_or(|f| clump.rank() > f.rank()) {
+                found = Some(clump);
             }
-            // A clump from before `kind` was recorded is a subagent when its
-            // workspace is the agent's isolation worktree, as run_schema.py
-            // and implement-dispatch's cap count read it.
-            let subagent = match c["kind"].as_str() {
-                Some(k) => k == "subagent",
-                None => Path::new(ws).file_name().and_then(|f| f.to_str()) == Some(&format!("agent-{agent}")),
-            };
-            let subagent_branch = match c.get("subagent_branch") {
-                None | Some(Value::Null) => None,
-                Some(Value::String(s)) if valid_subagent_branch(s) => Some(s.clone()),
-                Some(other) => return Err(bad(format!("invalid `subagent_branch` in clump: {other}"))),
-            };
-            return Ok(Some(RunClump {
-                run_id: id.to_string(),
-                lowest: lowest.to_string(),
-                subagent,
-                settled: !c["landed"].is_null() || !c["closed"].is_null(),
-                pr_up: c["pr_up"].as_u64().is_some_and(|n| n > 0),
-                subagent_branch,
-            }));
         }
     }
-    Ok(None)
-}
-
-fn valid_subagent_branch(s: &str) -> bool {
-    let Some(rest) = s.strip_prefix("subagent-") else { return false };
-    !rest.is_empty() && !rest.chars().any(|c| c.is_whitespace() || c.is_control())
+    Ok(found)
 }
 
 impl Cleanup {
