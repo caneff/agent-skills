@@ -129,7 +129,7 @@ pub fn quiet_code_bounded(program: &str, args: &[&str], timeout: Duration) -> Re
 /// it timed out, or it could not be spawned.
 pub fn status_bounded(program: &str, args: &[&str], drop_stdout: bool, timeout: Duration) -> Result<bool, String> {
     let command = format!("{program} {}", args.join(" "));
-    let mut cmd = Command::new(program);
+    let mut cmd = super::command(program);
     cmd.args(args).process_group(0);
     if drop_stdout {
         cmd.stdout(Stdio::null());

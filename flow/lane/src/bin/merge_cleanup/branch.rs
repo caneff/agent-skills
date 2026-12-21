@@ -169,7 +169,13 @@ impl Cleanup {
                     return false;
                 }
             }
-            if self.step(&format!("removing the linked worktree at {wt}"), "git", &["-C", path, "worktree", "remove", "--force", &wt]) {
+            if !self.step(&format!("removing the linked worktree at {wt}"), "git", &["-C", path, "worktree", "remove", "--force", &wt]) {
+                // Stop here: pruning a half-removed worktree and deleting the
+                // branch would go on as if the removal had worked.
+                eprintln!("merge-cleanup: could not remove the worktree at {wt}; nothing more cleaned up");
+                return false;
+            }
+            {
                 // After the removal, never before it: these went with the
                 // worktree, so the line accounts for what was actually taken.
                 let verb = if self.dry { "would remove" } else { "removing" };

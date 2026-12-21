@@ -32,10 +32,26 @@ pub fn run_in(dir: Option<&Path>, program: &str, args: &[&str]) -> std::io::Resu
     Ok(CommandOutput { success: out.status.success(), combined: combine(&out.stdout, &out.stderr) })
 }
 
+/// The variables git reads ahead of any `-C` or path argument; the same list
+/// as `common/shellcmd.py` `GIT_REDIRECT_VARS`.
+pub const GIT_REDIRECT_VARS: [&str; 6] =
+    ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES"];
+
+/// A `Command` for `program` with the git-redirecting variables removed, so a
+/// caller's `GIT_DIR` cannot point the child at another repo. Every child this
+/// crate spawns starts here.
+pub fn command(program: &str) -> Command {
+    let mut cmd = Command::new(program);
+    for v in GIT_REDIRECT_VARS {
+        cmd.env_remove(v);
+    }
+    cmd
+}
+
 /// The one command [`run_in`] and [`run_in_timeout`] both run: `program`
 /// with `args`, stdin closed, in `dir` when one is given.
 fn command_in(dir: Option<&Path>, program: &str, args: &[&str]) -> Command {
-    let mut cmd = Command::new(program);
+    let mut cmd = command(program);
     cmd.args(args).stdin(Stdio::null());
     if let Some(d) = dir {
         cmd.current_dir(d);
@@ -63,7 +79,7 @@ fn trim_trailing_newlines(s: &mut String) {
 /// stdout only, discarded on failure, trailing newlines stripped. For calls
 /// that ignore stderr and treat the result as absent on a nonzero exit.
 pub fn quiet_stdout(program: &str, args: &[&str]) -> Option<String> {
-    let out = Command::new(program).args(args).stdin(Stdio::null()).stderr(Stdio::null()).output().ok()?;
+    let out = command(program).args(args).stdin(Stdio::null()).stderr(Stdio::null()).output().ok()?;
     if !out.status.success() {
         return None;
     }
@@ -75,7 +91,7 @@ pub fn quiet_stdout(program: &str, args: &[&str]) -> Option<String> {
 /// Only whether it succeeded, with stdout and stderr discarded: for
 /// existence-style checks such as `git show-ref -q --verify ...`.
 pub fn quiet_ok(program: &str, args: &[&str]) -> bool {
-    Command::new(program)
+    command(program)
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -98,17 +114,26 @@ pub fn on_path(name: &str) -> bool {
 /// whose git output the operator should see. A command that cannot be
 /// spawned counts as failed.
 pub fn status(program: &str, args: &[&str]) -> bool {
-    Command::new(program).args(args).status().map(|s| s.success()).unwrap_or(false)
+    command(program).args(args).status().map(|s| s.success()).unwrap_or(false)
 }
 
 /// Only whether it succeeded: stdout passed through, stderr discarded.
 pub fn quiet_stderr_ok(program: &str, args: &[&str]) -> bool {
-    Command::new(program).args(args).stderr(Stdio::null()).status().map(|s| s.success()).unwrap_or(false)
+    command(program).args(args).stderr(Stdio::null()).status().map(|s| s.success()).unwrap_or(false)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn command_scrubs_every_git_redirect_variable() {
+        let cmd = command("git");
+        for v in GIT_REDIRECT_VARS {
+            let entry = cmd.get_envs().find(|(k, _)| *k == v);
+            assert_eq!(entry, Some((std::ffi::OsStr::new(v), None)), "{v} is not removed");
+        }
+    }
 
     #[test]
     fn captures_stdout_on_success() {

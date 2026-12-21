@@ -157,7 +157,9 @@ fn a_sweep_keeps_a_non_agent_branch_when_origin_cannot_be_asked() {
     let (root, r) = dev_default_repo(&c);
     land_on_dev(&c, &r, "caneff/unknown");
     // The slug still reads; the lookup cannot answer.
-    c.git_ok(&["-C", s(&r), "config", "url./nonexistent/.insteadOf", &format!("{}.origin.git", s(&r))]);
+    let url = c.git(&["-C", s(&r), "remote", "get-url", "origin"]);
+    let url = String::from_utf8_lossy(&url.stdout).trim().to_string();
+    c.git_ok(&["-C", s(&r), "config", "url./nonexistent/github.com/caneff/.insteadOf", &url]);
     let run = c.mc(Tools::Full, &["--sweep", "--root", s(&root), "--dry-run"], &[]);
     assert!(run.has("  kept pods caneff/unknown: not an agent's branch name, and origin could not be asked for it"), "{}", run.text());
 }

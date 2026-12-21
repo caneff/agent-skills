@@ -14,7 +14,7 @@ fn head_branch(out: &str) -> Option<String> {
 }
 
 /// `owner/name` out of an origin URL (ssh or https, `.git` or not); `None`
-/// for an empty URL. A URL that is not on github.com is returned as given.
+/// for an empty URL or one that is not on github.com.
 fn slug_of_url(url: &str) -> Option<String> {
     let url = url.trim();
     if url.is_empty() {
@@ -23,10 +23,7 @@ fn slug_of_url(url: &str) -> Option<String> {
     let url = url.strip_suffix(".git").unwrap_or(url);
     let url = match url.find("github.com/") {
         Some(i) => &url[i + "github.com/".len()..],
-        None => match url.find("github.com:") {
-            Some(i) => &url[i + "github.com:".len()..],
-            None => url,
-        },
+        None => &url[url.find("github.com:")? + "github.com:".len()..],
     };
     Some(url.to_string())
 }
@@ -116,7 +113,8 @@ mod tests {
     fn slug_of_url_reads_ssh_https_and_bare_forms() {
         assert_eq!(slug_of_url("git@github.com:caneff/skills.git\n").as_deref(), Some("caneff/skills"));
         assert_eq!(slug_of_url("https://github.com/caneff/skills").as_deref(), Some("caneff/skills"));
-        assert_eq!(slug_of_url("/some/where/x.git").as_deref(), Some("/some/where/x"));
+        assert_eq!(slug_of_url("/some/where/x.git"), None);
+        assert_eq!(slug_of_url("https://gitlab.com/o/r.git"), None);
         assert_eq!(slug_of_url("  \n"), None);
     }
 
@@ -163,7 +161,7 @@ mod tests {
         std::fs::create_dir(&repo).unwrap();
         git(&repo, &["init", "-q"]);
         git(&repo, &["remote", "add", "origin", "/some/where/notgithub.git"]);
-        assert_eq!(origin_slug(&repo).as_deref(), Some("/some/where/notgithub"));
+        assert_eq!(origin_slug(&repo), None);
     }
 
     // The bounded variants match the unbounded ones on every case that
