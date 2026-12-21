@@ -3,7 +3,7 @@
 //! passed-through [`status_bounded`].
 
 use std::os::unix::process::CommandExt;
-use std::process::{Command, ExitStatus, Stdio};
+use std::process::{ExitStatus, Stdio};
 use std::time::Duration;
 
 use super::bounded::{READ_GRACE, run_bounded, wait_bounded};

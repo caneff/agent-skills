@@ -180,3 +180,16 @@ fn a_branch_still_at_its_fork_point_is_not_merged_by_a_prs_head_that_contains_it
     assert!(!run.ok && run.has("not merged"), "{}", run.text());
     assert!(c.has_branch(&r, "caneff/fresh"));
 }
+
+#[test]
+fn a_failed_worktree_removal_stops_before_any_branch_record_or_delete() {
+    let c = Cleanup::new();
+    let (r, wt, _) = evidence_workspace(&c, "r41g");
+    // Locked after the guards passed, so `worktree remove --force` refuses.
+    let late = format!("git -C '{}' worktree lock '{}'", s(&r), s(&wt));
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/merged-one", KEEP], &[("MERGE_CLEANUP_AFTER_GUARDS", &late)]);
+    assert!(!run.ok && run.stderr.contains("could not remove the worktree"), "{}", run.text());
+    assert!(wt.is_dir() && c.has_branch(&r, "caneff/merged-one"), "{}", run.text());
+    let refs = c.git(&["-C", s(&r), "for-each-ref", "refs/deleted"]);
+    assert!(String::from_utf8_lossy(&refs.stdout).trim().is_empty(), "a deleted-ref record was written: {}", run.text());
+}
