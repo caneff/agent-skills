@@ -3,9 +3,8 @@
 A **clump** — one worker, one workspace, one PR — is one candidate; nothing
 groups candidates (§ Every candidate is its own clump). The hold in
 `loop.py dispatch` is built on each candidate's **include closure**: the files
-a change to the candidate's target files actually regenerates. Reading it is
-`implement-spec/closure.py` — `python3 implement-spec/closure.py [--json]
-<repo-root> <n>=<path>[,<path>]...`, or `clumps(root, candidates)` in process.
+a change to the candidate's target files actually regenerates. The
+code that read it is deleted (#3139).
 
 Not on declared seams. A ticket's `## Seams under test` is prose typed by
 whoever filed it, and the shared snippet nobody mentioned is exactly what two
