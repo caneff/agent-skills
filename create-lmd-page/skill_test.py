@@ -2,9 +2,9 @@
 driver, the template's `<p>` measure, and the scripts it calls (extractor `solution`,
 board_png with Pillow and the renderer faked).
 
-Runs nothing from ~/src/sudokupad-render, ~/src/sudokupad-art or
-~/src/twitch-rules-scroller. Blind to: whether a model follows the prose, the
-`lmd_archive` command itself (sudokupad-art's), the rig's stream gate and
+Runs nothing from ~/src/sudokupad-render, ~/src/sudokupad-art,
+~/src/lmd-archive or ~/src/twitch-rules-scroller. Blind to: whether a model follows the prose, the
+`lmd_archive` command itself (lmd-archive's), the rig's stream gate and
 stream-browser launch, the driver (lmd_driver_test.py,
 lmd_driver_edit_test.py), and a real render or a real OBS.
 """
@@ -366,6 +366,13 @@ def test_edit_section_never_activates_and_reuses_the_one_archive_call():
     assert not [
         l for l in EDIT.splitlines() if "lmd_archive.py" in l
     ]  # the one archive call stays in § Archive
+
+
+def test_archive_section_runs_lmd_archive_from_the_lmd_archive_repo():
+    lines = [l for l in section("Archive").splitlines() if "lmd_archive.py" in l]
+    assert len(lines) == 1
+    assert "--project ~/src/lmd-archive ~/src/lmd-archive/lmd_archive.py" in lines[0]
+    assert "src/sudokupad-art" not in lines[0]
 
 
 # ---- § Output step 9: open the posted page for Chris (#2167) ----

@@ -249,7 +249,7 @@ file's name without `.html`; `<sudokupad-link>` is the link exactly as the page 
 any `?setting-...` query included; `<id>` is `puzzle_id` from `driver.json`.
 
 ```
-uv run --project ~/src/sudokupad-art ~/src/sudokupad-art/lmd_archive.py archive "<sudokupad-link>" --archive ~/src/lmd-archive --slug <slug> --lmd <id>
+uv run --project ~/src/lmd-archive ~/src/lmd-archive/lmd_archive.py archive "<sudokupad-link>" --archive ~/src/lmd-archive --slug <slug> --lmd <id>
 ```
 
 That archives the puzzle and its LMD page and names the folder by the id. A non-zero exit,
