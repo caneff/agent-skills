@@ -50,10 +50,14 @@ anywhere: fall through `ty` → `mypy` → `pyright` and run the first that's
 installed.
 
 ```sh
-uvx ty check <scope>            # ty
-uvx mypy <scope>                # mypy
-uvx pyright <scope>             # pyright
+~/.agents/skills/.venv/bin/ty check <scope>   # ty, the pinned copy
+<repo>/.venv/bin/mypy <scope>   # mypy, the audited repo's own install
+<repo>/.venv/bin/pyright <scope> # pyright, the audited repo's own install
 ```
+
+`ty` is the copy this repo pins; mypy and pyright run only from the audited
+repo's own install, never fetched. A missing `ty` stops the audit: report it,
+naming `uv sync` in `~/.agents/skills`; never fall back to `uvx`.
 
 Parse each tool's file:line hits into a set and drop any grep candidate that
 lands on one of those lines before triage starts. A repo with no type-checker

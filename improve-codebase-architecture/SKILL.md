@@ -40,10 +40,10 @@ Apply the **deletion test** to anything you suspect is shallow: would deleting i
 the scoped area and let confirmed hits pull attention the same way a hot spot
 does — leads, not verdicts:
 
-- **Complexity** — `uvx radon@6.0.1 cc --json --min C <scope>`. A block radon ranks
+- **Complexity** — `~/.agents/skills/.venv/bin/radon cc --json --min C <scope>`. A block radon ranks
   C or worse is a shallowness signal: the interface hides branching the caller
   can't see, which is exactly what the deletion test should be run against.
-- **Coupling / import cycles** — `uvx import-linter`. If the target repo
+- **Coupling / import cycles** — `~/.agents/skills/.venv/bin/lint-imports`. If the target repo
   already declares a config (`.importlinter`, or `[tool.importlinter]` in
   `pyproject.toml`), run it as-is. If it doesn't, make `<report-dir>` now
   (`~/.agents/skills/all-audits/harness/AUDIT-RUN.md`'s write-and-deliver
