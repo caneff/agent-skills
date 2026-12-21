@@ -68,6 +68,15 @@ def test_a_check_that_registers_after_more_than_60_s_settles_3072():
     assert out["statusCheckRollup"] and clock.t == 150
 
 
+def test_the_wait_for_a_first_check_is_no_part_of_an_unknowns_60_s_3072():
+    late = [view("CLEAN")] * 20 + [
+        view("UNKNOWN"),
+        view("CLEAN", checks=[run_check()]),
+    ]
+    out, _, _ = settle_seq(late, ci=lambda: True)
+    assert not isinstance(out, pr_settle.SettleError), out
+
+
 def test_a_failed_workflow_lookup_is_asked_again_while_no_check_registers_3072():
     # `runs_on_pull_request` answers True for a lookup that failed
     answers = iter([True, False])

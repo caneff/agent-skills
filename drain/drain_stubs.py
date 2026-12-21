@@ -207,7 +207,8 @@ for t in env.get("TAKE_AFTER_BUILD", "").split():  # another worker claims it wh
 # HERDR_HOLD_FILE (`working` for as long as that file exists), CLOSE_AT / CLOSE_ISSUES (the
 # issues named close when that many polls have been answered, as a spec run closing them does).
 # FIX_AFTER_POLLS (a prompt naming a DIRTY PR has the worker push a commit to ticket 1's PR once
-# that many `agent get` polls have been answered, the PR then reading FIX_STATUS, default CLEAN).
+# that many `agent get` polls have been answered, the PR then reading FIX_STATUS, default CLEAN), FIX_PROMPT_FAILS
+# (the first such prompt is delivered, and herdr still reports a failure).
 # Every call is logged.
 STUB_HERDR = r"""#!/usr/bin/env python3
 import json, os, sys
@@ -240,6 +241,9 @@ elif args[:2] == ["agent", "prompt"] and env.get("PR_ON_PROMPT"):  # not the han
 fix = env["HERDR_LOG"] + ".fix"  # the polls left before the prompted worker pushes
 if args[:2] == ["agent", "prompt"] and env.get("FIX_AFTER_POLLS") and "is DIRTY" in args[3]:
     open(fix, "w").write(env["FIX_AFTER_POLLS"])
+    if env.get("FIX_PROMPT_FAILS") and not os.path.exists(fix + ".failed"):
+        open(fix + ".failed", "w").close()
+        sys.stderr.write("herdr: timed out\n"); sys.exit(1)
 if args[:2] == ["agent", "get"] and os.path.exists(fix):
     left = int(open(fix).read())
     if left:

@@ -69,8 +69,18 @@ def test_a_second_conflict_is_handed_over_after_one_fix_round_3072(sb):
     assert "ready-for-human" in sb.labels(1)
     (comment,) = sb.handed_comment(1)
     assert "is DIRTY, not CLEAN" in comment
-    assert "fix round" in comment, "the worker's push was not waited for"
+    assert "fix round`)" in comment, "the worker's push was not waited for"
+    assert "its comment on the PR says which" in comment
     assert len(sb.prompts()) == 1
+
+
+def test_a_failed_prompt_does_not_end_the_conflicts_fix_round_3072(sb):
+    sb.write_state({1: {}})
+    r = sb.drain("--once", env=dict(CONFLICT, FIX_PROMPT_FAILS="1"))
+    assert "merged" in sb.state(), r.stdout
+    prompts = sb.prompts()
+    assert len(prompts) == 2
+    assert all("Merge `origin/main` into the PR branch" in p[3] for p in prompts)
 
 
 def test_a_worker_that_pushes_nothing_for_a_conflict_is_handed_over_past_the_grace_3072(

@@ -448,20 +448,20 @@ def settle(
                     view,
                 )
         elif state == "UNKNOWN" or not gating:
-            limit = checks_seconds if passable else UNKNOWN_SECONDS
-            if t - quiet_since >= limit:
-                # passable here: the repo has, or may have, a pull_request workflow
-                if passable:
+            if passable:  # the repo has, or may have, a pull_request workflow
+                quiet_since = t  # this wait is no part of a later UNKNOWN's 60 s
+                if t - start >= checks_seconds:
                     ignored = ", ".join(sorted({check_name(c) for c in rollup}))
                     which = "gating check" if ignored else "check"
                     said = f" (advisory, not counted: {ignored})" if ignored else ""
                     raise SettleError(
                         f"is {state} but no {which} registered on head "
                         f"{view['headRefOid']}{said} after "
-                        f"{limit:g} s; the repo's workflows run on pull_request, "
+                        f"{checks_seconds:g} s; the repo's workflows run on pull_request, "
                         "or could not be read",
                         view,
                     )
+            elif t - quiet_since >= UNKNOWN_SECONDS:
                 raise SettleError(
                     f"is {state} after {UNKNOWN_SECONDS} s, not CLEAN", view
                 )

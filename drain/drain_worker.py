@@ -241,10 +241,10 @@ def wait_for_worker(
                 outcome, busy, lost = None, False, False
                 if status is None or status in drain_config.IDLE:
                     if open_pr(ctx, branch):
+                        # a worker that is gone pushes nothing
                         unpushed = (
                             bool(unmoved)
-                            and status
-                            is not None  # a worker that is gone pushes nothing
+                            and status is not None
                             and pr_head(ctx, branch) == unmoved
                         )
                         outcome = None if unpushed else "pr"

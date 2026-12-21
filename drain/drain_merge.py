@@ -106,8 +106,8 @@ def verify_pr(ctx, branch, anchor, kind):
 def unsettled(exc, url):
     """The `DrainError` of a `SettleError`: a `Conflict` when the PR reads DIRTY."""
     view, said = exc.view or {}, f"{url} {exc}" if url else str(exc)
-    if view.get("mergeStateStatus") == "DIRTY":
-        return drain_errors.Conflict(said, view.get("headRefOid"))
+    if view.get("mergeStateStatus") == "DIRTY" and view.get("headRefOid"):
+        return drain_errors.Conflict(said, view["headRefOid"])
     return drain_errors.DrainError(said)
 
 
