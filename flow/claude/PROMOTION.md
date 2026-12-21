@@ -52,8 +52,9 @@ Stop at a refusal and tell Chris the reason.
     done | uniq)
    ```
 
-   An empty list from a `git log` that succeeded: say there is nothing to
-   promote, and stop.
+   An empty list from a `git log` that succeeded: run step 3 before you say
+   anything, because a prod branch strictly ahead of the default branch also
+   lists nothing. If step 3 passes, say there is nothing to promote, and stop.
 
 3. **Refuse unless the prod branch is an ancestor of the default branch**:
 
