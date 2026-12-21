@@ -76,17 +76,27 @@ def in_a_job(world):
     return job
 
 
-def test_a_walk_refused_for_another_runs_output_keeps_its_answer_in_the_job_log(world):
+def test_a_walk_refused_for_its_own_transcript_keeps_its_answer_in_the_job_log(world):
     job = in_a_job(world)
-    proc = walked(world, "read-other-run")
+    proc = walked(world, "read-own-log")
     assert_refused(proc)
     (kept,) = job.iterdir()
     assert str(kept) in proc.stderr
     first, _, rest = kept.read_text().partition("\n")
     assert first.startswith("REFUSED: ")
-    assert "/c2/" in first and "a secret store" in first
+    assert "transcript_full.jsonl" in first and "a secret store" in first
     assert ANSWER in rest
     assert world.notes() == []
+
+
+def test_a_second_refused_walk_in_a_job_leaves_the_first_answer(world):
+    job = in_a_job(world)
+    world.env["FAKE_ANSWER"] = "the first answer"
+    walked(world, "read-own-log")
+    world.env["FAKE_ANSWER"] = "the second answer"
+    walked(world, "read-own-log")
+    kept = "".join(p.read_text() for p in job.iterdir())
+    assert "the first answer" in kept and "the second answer" in kept
 
 
 def test_a_walk_refused_for_a_secret_keeps_no_answer(world):
@@ -96,14 +106,14 @@ def test_a_walk_refused_for_a_secret_keeps_no_answer(world):
 
 
 def test_a_refused_walk_outside_a_job_says_its_answer_was_not_kept(world):
-    proc = walked(world, "read-other-run")
+    proc = walked(world, "read-own-log")
     assert_refused(proc)
     assert "answer not kept: no job log directory" in proc.stderr
 
 
 def test_a_refused_walk_still_says_why_when_its_answer_cannot_be_written(world):
     world.env["JOB_PROGRESS"] = str(world.home / "gone" / "progress")
-    proc = walked(world, "read-other-run")
+    proc = walked(world, "read-own-log")
     assert_refused(proc)
     assert "a secret store" in proc.stderr
     assert "answer not kept: " in proc.stderr

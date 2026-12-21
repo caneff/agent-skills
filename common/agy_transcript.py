@@ -106,6 +106,6 @@ def verify(
     if problem:
         refused = agy_session.Refused(f"{problem}: {path}")
         # All the calls again: the first refusal says nothing of what a later call read.
-        again = agy_walk.secret_read(calls, walk_cwd, cid, any_run=True)
+        again = agy_walk.secret_read(calls, walk_cwd, cid, own_records=True)
         refused.keep_answer = again is None
         raise refused

@@ -35,14 +35,16 @@ scenario: the credential directories of each home (`~/.ssh`, `~/.config/gh`,
 `~/.gemini` and the rest of `agy_walk.SECRET_HOME_DIRS`), `/proc`, and any
 file or directory named `.env*`, `credentials*`, `token*`, a `.pem`, a `.key`
 or `id_rsa*`. The list is `common/agy_walk.py`'s `secret_why`. The one file
-under `~/.gemini` a walk may read is its own saved tool output.
+under `~/.gemini` a walk may read is its own saved tool output
+(`steps/<n>/output.txt`).
 
 One check runs, after the run: the transcript is read, and a tool call or
 command line that names a secret refuses the run and writes no note. By then
 the secret has gone to Google, and the run is only discarded. A command that
-reads a secret without naming it is not seen. When the only files refused are
-`agy`'s own records of other conversations, the refusal prints the path of the
-answer, kept in the job's log directory under a first line starting `REFUSED:`.
+reads a secret without naming it is not seen. When every file
+it was refused for is `agy`'s record of that same run, the answer is kept in the
+`job-run` log directory, its first line starting `REFUSED:`, and the refusal
+prints the path.
 
 Nothing stops a write or a command; only the prompt asks for audit work
 (`common/agy_session.py`).
