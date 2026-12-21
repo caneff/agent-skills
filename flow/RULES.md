@@ -77,6 +77,8 @@ doc-vs-code contradiction is mine to rule on: report both sides.
 - Before you build a solver, tool or check, say none exists, or answer a
   factual question about a game, mod or other third-party product: read
   `~/.agents/skills/flow/claude/RESEARCH-FIRST.md`.
+- Before you promote, or undo a promotion: read
+  `~/.agents/skills/flow/claude/PROMOTION.md`.
 - When I say "always" about a recurring output's shape, change the skill that
   makes it.
 - `~/.claude/settings.json` is a symlink: edit it in place. `block-footguns.py`
