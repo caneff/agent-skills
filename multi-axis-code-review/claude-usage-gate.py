@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
 """Claude usage gate: may the review axes spawn?
 
-Run before `SKILL.md` § 4 spawns the axes (`references/usage-limit.md`). Reads the cache the status line writes
-(`flow/ccstatusline-table/helpers/claude-usage.py`); it never reads credentials or the
-OAuth usage endpoint. One line on stdout, and an exit status the caller branches on:
+Run before `SKILL.md` § 4 spawns the axes (`references/usage-limit.md`). Reads the
+cache the status line writes (`flow/ccstatusline-table/helpers/claude-usage.py`); it
+never reads credentials or the OAuth usage endpoint. One line on stdout, and an exit status the caller branches on:
 
   0   proceed — the worst window is under BLOCK_PERCENT
   20  capped — the worst window is at or above BLOCK_PERCENT; spawn no axis. The line
       carries the reset time of the last blocking window, which goes into the report
   30  unknown — the line names why (no cache, older than the helper's CACHE_TTL, a
       malformed window); this is not headroom. A reset window is not unknown: it
-      reads as 0%. The caller still spawns (the 429 path in `SKILL.md` covers a
-      limit hit mid-round) and says the usage was unread
+      reads as 0%. The caller still spawns (the 429 path in
+      `references/usage-limit.md` covers a limit hit mid-round) and says the usage
+      was unread
 
 BLOCK_PERCENT leaves a few points because a three-axis round spends several percent of a
 window; at 100 it would start axes that die on their first turn.

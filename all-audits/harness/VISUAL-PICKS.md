@@ -4,12 +4,13 @@ Read from `GRILLING.md` when a pick changes what a person sees.
 
 ## Picture the visual picks
 
-Run this once the findings are grilled and before `GRILLING.md` § Land one spec per area,
-on every pick that changes what a person sees, whichever audit raised it. A
-pick is a finding decided ACT, carried-forward ones included, or in the batch
-mode a contested one recommended as ACT. A pick with nothing to see skips it,
-and a run with no visual pick skips the step. Why: an idea approved in words
-can turn out confusing once seen (Chris, 2026-12-03).
+Run this once the findings are grilled and before `GRILLING.md` § Land one
+spec per area, on every pick that changes what a person sees, whichever
+audit raised it. A pick is a finding decided ACT, carried-forward ones
+included, or in the batch mode a contested one recommended as ACT. A pick
+with nothing to see skips it, and a run with no visual pick skips the step.
+Why: an idea approved in words can turn out confusing once seen (Chris,
+2026-12-03).
 
 1. **Mock each pick in a throwaway worktree** of the audited repo:
    `git worktree add --detach` at `<repo>/.claude/worktrees/mock-<name>`

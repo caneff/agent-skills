@@ -179,10 +179,10 @@ their own.
 
 ## Visual picks
 
-A finding decided ACT that changes what a person sees is pictured once the
-findings are grilled and before § Land one spec per area: read
-[`VISUAL-PICKS.md`](VISUAL-PICKS.md) § Picture the visual picks. No such pick:
-skip that file.
+A pick that changes what a person sees is pictured once the findings are
+grilled and before § Land one spec per area: read
+[`VISUAL-PICKS.md`](VISUAL-PICKS.md) § Picture the visual picks, which says what
+counts as a pick. A run with no visual pick skips it.
 
 ## Land one spec per area
 

@@ -8,8 +8,10 @@
 
 # The bound and its reason are witness.md's *The bound*. What the code adds is the
 # refusal to guess: a count that cannot be taken means a full box, not an idle one.
-count_slots() { # <here> <root> <max_slots>: sets `slots` from the box as it is now
-  local here="$1" root="$2" max_slots="$3" room
+# take_slot's own step: it reads that function's `here`, `root`, `max_slots` and
+# `count_failure_said` and sets its `slots`, from the box as it is now.
+count_slots() {
+  local room
   if ! { room=$(python3 "$here/witness_busy.py" 2>"$root/busy.err") && [[ "$room" =~ ^[0-9]+$ ]]; }; then
     [ "$count_failure_said" -eq 1 ] ||
       echo "witness check: cannot count the working agents, so the box is read as full: $(cat "$root/busy.err")${room:+ the counter answered '$room'}" >&2
@@ -22,7 +24,7 @@ count_slots() { # <here> <root> <max_slots>: sets `slots` from the box as it is 
 }
 take_slot() { # <here> <root> <max_slots>
   local here="$1" root="$2" max_slots="$3" slots counted slot_dir n rc count_failure_said=0
-  count_slots "$here" "$root" "$max_slots"
+  count_slots
   counted=$SECONDS
   # A slot is a flock on one of `slots` files, held until this run exits, so calls started side by
   # side by one reviewer (or by the three axes) never exceed the bound, and a call over the bound
@@ -43,6 +45,6 @@ take_slot() { # <here> <root> <max_slots>
     done
     sleep 0.2
     # Count again while waiting (#2233): a queue formed on a busy box speeds up when it frees.
-    if [ "$(( SECONDS - counted ))" -ge 5 ]; then count_slots "$here" "$root" "$max_slots"; counted=$SECONDS; fi
+    if [ "$(( SECONDS - counted ))" -ge 5 ]; then count_slots; counted=$SECONDS; fi
   done
 }
