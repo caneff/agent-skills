@@ -258,6 +258,7 @@ def classify(
         declaration are both `unresolved`, and the spec override below is
         the one caller that has to tell them apart."""
         native = _native(issue)
+        held = None  # the native answer when it frees the ticket but names a landing
         if native is not None:
             entry["why"] = "native dependencies"
             if native and native_blockers_of is not None:
@@ -275,8 +276,32 @@ def classify(
                     local = [n for n in open_native or [] if n not in foreign]
                     bucket = still_blocked(issue, entry, local, failed, foreign)
                     entry["why"] += unread
-                    return bucket, True
-            return ("blocked" if native else "unblocked"), True
+                    if bucket == "blocked":
+                        return bucket, True
+                    held = bucket  # `upstream`: the body may still block it
+            elif native:
+                return "blocked", True
+            # Native edges free the ticket (or only name another spec's
+            # landing): the body's `Blocked by` still counts, as a union.
+            if held is None and blocked_by_section(issue.get("body")) is None:
+                return "unblocked", True
+            if held is not None:
+                saved = dict(entry)
+                bucket, stated = body_rank(issue, entry)
+                if bucket == "unblocked":
+                    entry.clear()
+                    entry.update(saved)
+                    return held, True
+                return bucket, stated
+            native_why = entry["why"]
+            bucket, stated = body_rank(issue, entry)
+            if bucket == "unblocked":
+                entry["why"] = native_why + "; " + entry["why"]
+            return bucket, stated
+        return body_rank(issue, entry)
+
+    def body_rank(issue, entry):
+        """`(bucket, stated)` from the body's `Blocked by` alone."""
         stated = blocked_by_section(issue.get("body"))
         if stated is None:
             entry["why"] = (

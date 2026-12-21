@@ -138,9 +138,13 @@ closing a blocker moves the count without anyone editing prose. Set them with
 
 `total_blocked_by` counts every blocker, open or closed. A ticket whose
 `total_blocked_by` is zero has **no native edges at all** — that is silence,
-not an answer, and the reader falls through to the section. Where native
-edges exist they win: they are live, and the section is prose someone typed
-once.
+not an answer, and the reader falls through to the section. Native edges and
+the section are a **union** (#3102): a ticket is blocked while any open
+blocker appears in either, so a closed native edge never hides an open body
+blocker, and removing a blocker means clearing both the edge and the body
+line. A section that is not a list of refs (`TBD`) or names `owner/repo#N`
+reads as unresolved, never as unblocked, in this reader and in
+`implement-dispatch` alike.
 
 **2. A stated `Blocked by`**, for a repo whose tickets carry the
 relationship as prose. The reader parses the grammar below and nothing else.

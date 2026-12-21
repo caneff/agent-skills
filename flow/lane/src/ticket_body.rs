@@ -110,3 +110,49 @@ pub fn bare_refs(text: &str) -> Vec<String> {
     }
     refs
 }
+
+/// What a `Blocked by` declaration's text says, as `body_grammar.py`'s
+/// `section_blockers` answers it: the references it names, none, or nothing
+/// this grammar can read (empty, prose such as `TBD`, or only another repo's
+/// `owner/repo#<n>`). A change to one is a change to both.
+#[derive(Debug, PartialEq)]
+pub enum SectionBlockers {
+    Refs(Vec<String>),
+    None,
+    Unreadable(&'static str),
+}
+
+pub fn section_blockers(text: &str) -> SectionBlockers {
+    if text.is_empty() {
+        return SectionBlockers::Unreadable("its `Blocked by` states nothing");
+    }
+    let refs = bare_refs(text);
+    if !refs.is_empty() {
+        return SectionBlockers::Refs(refs);
+    }
+    let t = text.trim_start_matches(|c: char| c == '-' || c == '*' || c.is_whitespace());
+    let is_none = t.len() >= 4
+        && t.is_char_boundary(4)
+        && t[..4].eq_ignore_ascii_case("none")
+        && !t[4..].starts_with(|c: char| c.is_alphanumeric() || c == '_');
+    if is_none {
+        SectionBlockers::None
+    } else {
+        SectionBlockers::Unreadable("its `Blocked by` names no `#<n>` and does not say None")
+    }
+}
+
+#[cfg(test)]
+mod section_tests {
+    use super::*;
+
+    #[test]
+    fn section_answers_match_body_grammar() {
+        assert_eq!(section_blockers("- #7\n- #8"), SectionBlockers::Refs(vec!["7".into(), "8".into()]));
+        assert_eq!(section_blockers("- None \u{2014} can start immediately."), SectionBlockers::None);
+        assert!(matches!(section_blockers("TBD"), SectionBlockers::Unreadable(_)));
+        assert!(matches!(section_blockers("- other/repo#7"), SectionBlockers::Unreadable(_)));
+        assert!(matches!(section_blockers(""), SectionBlockers::Unreadable(_)));
+        assert!(matches!(section_blockers("Nonexistent"), SectionBlockers::Unreadable(_)));
+    }
+}

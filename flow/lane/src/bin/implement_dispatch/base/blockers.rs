@@ -145,7 +145,13 @@ pub(crate) fn open_blockers(slug: &str, n: &str, body: Option<&str>, clump: &[St
     .ok_or_else(|| Refusal::read(format!("could not read #{n}'s blockers from GitHub")))?;
     let mut open: Vec<String> = native.split_whitespace().map(str::to_string).collect();
     let refs = match body.map(declared_blockers) {
-        Some(Declared::Text(t)) => bare_refs(&t),
+        Some(Declared::Text(t)) => match lane::ticket_body::section_blockers(&t) {
+            lane::ticket_body::SectionBlockers::Refs(r) => r,
+            lane::ticket_body::SectionBlockers::None => Vec::new(),
+            lane::ticket_body::SectionBlockers::Unreadable(why) => {
+                return Err(Refusal::answer(format!("#{n}: {why}, so its blockers are unresolved, not none")))
+            }
+        },
         Some(Declared::Ambiguous) => return Err(Refusal::answer(format!("#{n} declares its blockers more than once, so which is its own cannot be told; leave one `Blocked by`"))),
         Some(Declared::Silent) | None => Vec::new(),
     };
