@@ -28,38 +28,6 @@ import runfile
 import tracker_core
 from scratch_run import one_line
 
-# What a worker with no PR yet is told to finish, by anchor kind.
-# Said once, after FINISH, in the words of
-# `implement/references/controller-variants.md` (#2227): drain merges
-# a PR unattended, so a step the ticket asks for and the worker cannot do must mean no PR.
-NO_PR_STEP = (
-    "When a step the ticket asks for was denied, needs Chris's go-ahead or cannot run now, "
-    "put no PR up: commit what you have, say in one line what blocks it, and go idle."
-)
-FINISH = {
-    drain_config.TICKET: "Finish /implement for your tickets now: the build, § Review and the PR "
-    "(light tier: land the change)",
-    drain_config.SPEC: f"Finish this spec now, by `{drain_spec.FINISH_BRIEF}`: the closing "
-    "check, the spec-level review, the fix round and the integration PR",
-}
-
-
-def resume(ctx, agent, kind=drain_config.TICKET):
-    """Prompt an idle worker once to continue or say what blocks it, and say so
-    (#1710, #2151)."""
-    missing = "integration PR" if kind == drain_config.SPEC else "PR"
-    text = (
-        f"Unattended drain, no controller: you are idle with no {missing}. "
-        f"{FINISH[kind]}. {NO_PR_STEP} Send no messages."
-    )
-    prompt_agent(
-        ctx, agent, drain_dispatch.via_host(text, drain_config.backend_of(ctx))
-    )
-    drain_shell.say(
-        f"resumed: {agent} was idle with no {missing}; sent it one prompt and "
-        "restarted the idle grace"
-    )
-
 
 def nudge_text(reason, pr_up, kind, conflict_with=None):
     """`conflict_with` is the base branch when the failure is a merge conflict with it."""
@@ -76,25 +44,19 @@ def nudge_text(reason, pr_up, kind, conflict_with=None):
         return head + f"the PR is up but drain's check of it failed: {reason} {fix}"
     return (
         head
-        + f"the PR is not up yet ({reason}). {FINISH[kind]}. {NO_PR_STEP} Send no messages."
+        + f"the PR is not up yet ({reason}). {drain_worker.FINISH[kind]}. "
+        + f"{drain_worker.NO_PR_STEP} Send no messages."
     )
 
 
 def nudge(ctx, agent, branch, reason, kind, conflict_with=None):
     """Prompt the worker with why the last try failed and wait for it to start
     working, so the next look at it is not the idle it was in before the prompt."""
-    pr_up = bool(drain_worker.open_pr(ctx, branch))
+    pr_up = bool(drain_shell.open_pr(ctx, branch))
     text = nudge_text(reason, pr_up, kind, conflict_with)
-    prompt_agent(
+    drain_worker.prompt_agent(
         ctx, agent, drain_dispatch.via_host(text, drain_config.backend_of(ctx))
     )
-
-
-def prompt_agent(ctx, agent, text):
-    """Send `text` to `agent` through herdr and wait for it to start working or block."""
-    if drain_dispatch.agent_status(agent) is None:
-        raise drain_errors.WorkerGone(f"the worker {agent} is gone; nothing to prompt")
-    drain_dispatch.prompt(ctx, agent, text)
 
 
 def title_of(ctx, n):
@@ -169,14 +131,15 @@ def _start_bundle(ctx, anchor, branch, others, kind, bundle):
         raise
 
 
-def work(ctx, anchor, others, resumed, started, kind, tries=None):
+def work(ctx, anchor, others, resumed, started, kind, tries=None, reran=None):
     """`([result, ...], None)` or `(None, the last failure's one-line reason)`;
     appends the bundle's tickets to `started` once its worker exists.
     Attempt 1 starts the worker (a resumed bundle finds it or its PR already
     there); a later one prompts the same worker with the last failure's reason,
     since its workspace exists and a second dispatch would refuse it. The first
     `Conflict` adds a try, its fix round, and a second one ends the tries. Each
-    failed try appends its line to `tries`, for the hand-over comment."""
+    failed try appends its line to `tries`, for the hand-over comment. `reran` is
+    the drain's set of heads whose failed checks were re-run."""
     branch, agent, reason, bundle = (
         drain_claims.branch_of(anchor, kind),
         drain_dispatch.host_name(ctx),
@@ -188,6 +151,7 @@ def work(ctx, anchor, others, resumed, started, kind, tries=None):
     # bundle, so every ticket bundled with the anchor is a higher number.
     others = [t for t in others if t[0] > anchor]
     tries = [] if tries is None else tries
+    reran = set() if reran is None else reran
     try:
         mixed = bool(
             resumed
@@ -208,9 +172,9 @@ def work(ctx, anchor, others, resumed, started, kind, tries=None):
             else "started the worker"
         )
         since = drain_tries.head(ctx, branch)
-        prompted, reran, started_again = (
+        prompted, reruns, started_again = (
             len(resumed_agents),
-            len(drain_merge.RERAN_HEADS),
+            len(reran),
             len(restarted),
         )
         try:
@@ -238,7 +202,7 @@ def work(ctx, anchor, others, resumed, started, kind, tries=None):
             ):
                 return drain_finish.finish_closed(ctx, branch, tickets), None
             conflict = unmoved = None  # the worker pushed, or its grace is over
-            view = drain_merge.verify_pr(ctx, branch, anchor, kind)
+            view = drain_merge.verify_pr(ctx, branch, anchor, kind, reran)
             # `{before}` of the deploy (#1726): main may have moved during the checks
             drain_shell.git(["fetch", "-q", "origin"], cwd=ctx.root)
             view["before"] = drain_finish.main_sha(ctx)
@@ -274,7 +238,7 @@ def work(ctx, anchor, others, resumed, started, kind, tries=None):
                 also.append("prompted it to continue while idle with no PR")
             if len(restarted) > started_again:
                 also.append("restarted its host session")
-            if len(drain_merge.RERAN_HEADS) > reran:
+            if len(reran) > reruns:
                 also.append("re-ran its failed checks")
             tries.append(
                 drain_tries.line(

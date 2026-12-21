@@ -300,13 +300,13 @@ def test_mixed_backend_open_pr_that_disappears_mid_wait_passes_over_without_hand
     _seed_mixed_clump(sb, 1, "claude")
     _push_open_pr(sb, 1)
     calls = {"n": 0}
-    real_open_pr = drain_worker.open_pr
+    real_open_pr = drain_shell.open_pr
 
     def disappearing_pr(ctx, branch):
         calls["n"] += 1
         return real_open_pr(ctx, branch) if calls["n"] == 1 else None
 
-    monkeypatch.setattr(drain_worker, "open_pr", disappearing_pr)
+    monkeypatch.setattr(drain_shell, "open_pr", disappearing_pr)
     monkeypatch.setattr(
         drain_claims,
         "claimed_issues",
@@ -358,7 +358,7 @@ def test_mixed_backend_open_pr_waits_for_live_work_in_owner_workspace_3018(
             ticks.__setitem__("n", ticks["n"] + 1) or ticks["n"] < 3
         ),
     )
-    monkeypatch.setattr(drain_worker, "open_pr", lambda c, b: {"number": 101})
+    monkeypatch.setattr(drain_shell, "open_pr", lambda c, b: {"number": 101})
     monkeypatch.setattr(drain_shell, "say_where", lambda *a, **k: None)
     assert (
         drain_worker.wait_for_worker(ctx, "implement-1", "repo-host-agy", [1]) == "pr"

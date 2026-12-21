@@ -99,7 +99,7 @@ def test_a_failed_hand_off_still_prints_the_bundle_ended_line_for_the_stopped_bu
     monkeypatch.setattr(
         drain_claims,
         "resumable",
-        lambda ctx, ended: (1, drain_config.TICKET) if not ended else None,
+        lambda ctx, ended: ((1, drain_config.TICKET) if not ended else None, {}),
     )
     monkeypatch.setattr(
         drain_work,
@@ -116,7 +116,7 @@ def test_a_failed_hand_off_still_prints_the_bundle_ended_line_for_the_stopped_bu
 
 def test_next_anchor_says_why_an_empty_queue_has_no_anchor(monkeypatch):
     monkeypatch.setattr(drain_shell, "say", lambda text: None)
-    monkeypatch.setattr(drain_claims, "resumable", lambda ctx, ended: None)
+    monkeypatch.setattr(drain_claims, "resumable", lambda ctx, ended: (None, {}))
     monkeypatch.setattr(
         drain_work, "survey", lambda ctx, retry=True: ([], [], [], [], [], {})
     )

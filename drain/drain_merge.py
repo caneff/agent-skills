@@ -37,7 +37,7 @@ def repo_slug(ctx):
     return ctx.repo.replace("/", "__")
 
 
-def verify_pr(ctx, branch, anchor, kind):
+def verify_pr(ctx, branch, anchor, kind, reran):
     """The PR's settled view: not draft and CLEAN, waited for rather than
     refused on UNKNOWN or a check still running (`pr_settle.py` has the
     limits), then its closures and the seam."""
@@ -61,7 +61,7 @@ def verify_pr(ctx, branch, anchor, kind):
         try:
             view = settle()
         except pr_settle.FailedCheckError as exc:
-            if not rerun_failed_checks(ctx, branch, exc):
+            if not rerun_failed_checks(ctx, branch, exc, reran):
                 raise
             view = settle()  # the one re-run is spent: a second red is the PR's
     except pr_settle.SettleError as exc:
@@ -140,24 +140,21 @@ def unsettled(exc, url):
     return drain_errors.DrainError(said)
 
 
-# `(repo, head sha)` whose failed checks were re-run: one re-run per head
-RERAN_HEADS = set()
-
-
 RERUN_SETTLE_STATES = {"UNSTABLE", "BLOCKED", "CLEAN"}  # a red check is the only fault
 RERUN_WAIT_SECONDS = float(
     os.environ.get("DRAIN_RERUN_WAIT", 120)
 )  # how long GitHub may keep showing the failed run; a test sets it low
 
 
-def rerun_failed_checks(ctx, branch, exc):
+def rerun_failed_checks(ctx, branch, exc, reran):
     """Re-run the Actions runs behind a failed check, once per head sha (#2403): a
     runner fault (a failed apt fetch) is a red check with no code failure, and
     handing the PR to Chris for it costs a human turn. Then wait until the PR no
     longer reads the old failure, so the caller's settle sees the re-run, not the
     red it replaced. True when a re-run was started; False when the PR has a
     fault besides the red check (a conflict), a failed check has no run to
-    re-run, the head was re-run already, or a re-run call failed."""
+    re-run, the head was re-run already, or a re-run call failed. `reran` is the
+    drain's set of `(repo, head sha)` already re-run, added to here."""
     runs = exc.failed_runs
     view = exc.view or {}
     key = (ctx.repo, view.get("headRefOid"))
@@ -165,7 +162,7 @@ def rerun_failed_checks(ctx, branch, exc):
         not runs
         or not key[1]
         or view.get("mergeStateStatus") not in RERUN_SETTLE_STATES
-        or key in RERAN_HEADS  # the worker's retry reads the same red head
+        or key in reran  # the worker's retry reads the same red head
     ):
         return False
     read = pr_settle.gh_reader(branch, ctx.repo, tracker=ctx.tracker)
@@ -196,7 +193,7 @@ def rerun_failed_checks(ctx, branch, exc):
             f"re-run of failed checks refused on {view.get('url') or branch}: {err}"
         )
         return False
-    RERAN_HEADS.add(key)  # only a re-run that started is the head's one
+    reran.add(key)  # only a re-run that started is the head's one
     drain_shell.say(
         f"re-ran failed checks on {view.get('url') or branch}: "
         f"run {', '.join(map(str, runs))} ({exc})"
@@ -283,20 +280,6 @@ def run_shots(ctx, command, rev, head, out, log):
         ) from exc
 
 
-def run_judge(ctx, prompt, log, hold=drain_errors.VisualHold, what=""):
-    """A headless judge's answer, its prompt and output kept in `log`. A judge
-    that fails or times out raises `hold`, its reason opened with `what`."""
-    with Path(log).open("w") as out:
-        out.write(prompt + "\n\n--- judge output ---\n")
-    try:
-        code, text = drain_dispatch.ask_backend(ctx, prompt, log)
-    except drain_errors.DrainError as exc:
-        raise hold(f"{what}the judge did not answer: {one_line(exc, 150)}") from exc
-    if code:
-        raise hold(f"{what}the judge exited {code} (log {log})")
-    return text
-
-
 def visual_check(ctx, branch, view):
     """The merge's visual step (#2087), after the seam and before the merge:
     `drain/CONTRACT.md` says what it does. Anything that goes wrong in it, an
@@ -339,7 +322,7 @@ def visual_check(ctx, branch, view):
             prompt = visual.judge_prompt(
                 both, tickets_text, visual.what_changed(view.get("body"))
             )
-            judged = run_judge(ctx, prompt, log + "-judge.log")
+            judged = drain_dispatch.run_judge(ctx, prompt, log + "-judge.log")
             said.update(visual.verdicts(both, judged))
         lines = [visual.line(p.name, said[p.name]) for p in pairs]
         drain_shell.say(f"visual {tickets}: " + "; ".join(lines))

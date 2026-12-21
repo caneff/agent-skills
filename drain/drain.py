@@ -73,6 +73,9 @@ class Progress:
         self.failures, self.done, self.want = 0, 0, want
         self.preflight = False  # the `unresolved at start:` lines are out
         self.tries = []  # the failed tries of the bundle in flight, for its hand-over
+        self.reran = (
+            set()
+        )  # `(repo, head sha)` whose failed checks were re-run, once each
         # spec -> where it stands; the specs with nothing to work until another bundle ends
         self.specs, self.parked = {}, set()
         self.started = []  # the tickets of a bundle whose start line is out and whose end line is not
@@ -97,11 +100,10 @@ def next_anchor(ctx, prog):
     anchor comes first; otherwise the queue is read, `--anchor` is put first and
     the head is noted."""
     while True:
-        drain_claims.LAST_MIXED.clear()
-        taken = drain_claims.resumable(
+        taken, mixed = drain_claims.resumable(
             ctx, prog.ended | set(prog.skipped) | set(prog.mixed) | prog.parked
         )
-        prog.mixed.update(drain_claims.LAST_MIXED)
+        prog.mixed.update(mixed)
         if taken is not None:
             drain_work.preflight_for_resume(ctx, prog)
             anchor, kind = taken
@@ -253,7 +255,14 @@ def drain(ctx, limit, limit_name):
                         continue
                 prog.ended.add(anchor)
                 results, reason = drain_work.work(
-                    bundle_ctx, anchor, others, resumed, prog.started, kind, prog.tries
+                    bundle_ctx,
+                    anchor,
+                    others,
+                    resumed,
+                    prog.started,
+                    kind,
+                    prog.tries,
+                    prog.reran,
                 )
             except drain_errors.MixedBackend as exc:
                 prog.mixed[anchor] = str(exc)

@@ -1,0 +1,33 @@
+"""The six modules the drain's loop is made of are layered: no two of them import each
+other, directly or through another `drain/` module (#3166)."""
+
+import ast
+from pathlib import Path
+
+LAYERED = tuple(
+    f"drain_{m}" for m in ("claims", "worker", "work", "host", "merge", "seam")
+)
+
+
+def reached(start):
+    """Every `drain/` module `start` imports, directly or through another."""
+    here, seen, todo = Path(__file__).parent, set(), [start]
+    while todo:
+        for node in ast.walk(ast.parse((here / f"{todo.pop()}.py").read_text())):
+            if not isinstance(node, ast.Import):
+                continue
+            for alias in node.names:
+                if alias.name not in seen and (here / f"{alias.name}.py").exists():
+                    seen.add(alias.name)
+                    todo.append(alias.name)
+    return seen
+
+
+def test_no_two_of_the_loop_modules_import_each_other():
+    reach = {m: reached(m) for m in LAYERED}
+    assert [
+        (a, b)
+        for a in LAYERED
+        for b in LAYERED
+        if a < b and b in reach[a] and a in reach[b]
+    ] == []

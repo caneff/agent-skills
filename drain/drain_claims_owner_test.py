@@ -123,7 +123,7 @@ def test_a_wanted_anchor_whose_dispatch_exits_75_stops_the_drain_and_builds_no_o
 
 def test_a_wanted_anchor_claimed_since_the_pick_stops_the_drain_2301(monkeypatch):
     monkeypatch.setattr(drain_shell, "say", lambda text: None)
-    monkeypatch.setattr(drain_claims, "resumable", lambda ctx, ended: None)
+    monkeypatch.setattr(drain_claims, "resumable", lambda ctx, ended: (None, {}))
     monkeypatch.setattr(
         drain_work,
         "survey",

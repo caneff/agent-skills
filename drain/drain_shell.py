@@ -55,6 +55,15 @@ def issue_view(ctx, n, fields):
     return asked(ctx.tracker.issue_view, n, fields)
 
 
+def pr_head(ctx, branch):
+    return asked(ctx.tracker.pr_view, branch, "headRefOid")["headRefOid"]
+
+
+def open_pr(ctx, branch):
+    prs = asked(ctx.tracker.open_prs, branch)
+    return prs[0] if prs else None
+
+
 def relabel(ctx, n, add, also_remove=()):
     """Move ticket `n` from in-progress to `add` and drop drain's assignment;
     `also_remove` names labels to drop beside in-progress."""

@@ -181,9 +181,9 @@ def test_resumable_finds_an_anchor_posted_to_the_in_memory_tracker(d, ctx):
     import tracker_memory
 
     ctx.tracker = tracker_memory.MemoryTracker([mem_issue(5, ["in-progress"])])
-    assert drain_claims.resumable(ctx, set()) is None
+    assert drain_claims.resumable(ctx, set()) == (None, {})
     ctx.tracker.comment(5, f"{drain_config.ANCHOR_NOTE} implement-5")
-    assert drain_claims.resumable(ctx, set()) == (5, "ticket")
+    assert drain_claims.resumable(ctx, set()) == ((5, "ticket"), {})
 
 
 def test_relabel_and_closing_commit_run_on_the_in_memory_tracker(d, ctx):
