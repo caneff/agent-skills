@@ -19,8 +19,8 @@ alone, with a `drain chooser:` comment saying why, when the session fails),
 records the choice in a `drain bundle: <tickets> (of <k> candidates)` comment,
 singles included, and starts the bundle through `implement-dispatch`, the one
 dispatch path. A plain bundle's worker is a background subagent of the repo's
-**host session**, spec #2583: `drain` starts a run file `drain-<anchor>` and runs
-`implement-dispatch --subagent --run drain-<anchor>`, which claims and prints the worker's prompt;
+**host session**, spec #2583: `drain` starts a run file `drain-<repo>-<anchor>` and runs
+`implement-dispatch --subagent --run drain-<repo>-<anchor>`, which claims and prints the worker's prompt;
 it ensures the host session, the herdr agent `<repo-short>-host` (or `<repo-short>-host-agy`
 on `--backend agy`; started in a new tab of the repo's herdr workspace when none is there), and hands it that prompt as one
 `herdr agent prompt`. The host makes the `Agent` call (isolation worktree, in the

@@ -1,5 +1,6 @@
 """Run IDs are scoped by repo (#3093): two repos draining one ticket number never share a run file."""
 
+import copy
 import subprocess
 
 import drain_claims
@@ -62,14 +63,8 @@ def test_dispatch_refuses_a_run_file_of_another_repo(two_repos, monkeypatch):
 
 def test_two_repos_draining_one_ticket_each_keep_their_own_clump(two_repos):
     ctx, cache, other = two_repos
-    theirs = (
-        ctx._replace(root=other, repo="x/other") if hasattr(ctx, "_replace") else None
-    )
-    if theirs is None:
-        import copy
-
-        theirs = copy.copy(ctx)
-        theirs.root, theirs.repo = other, "x/other"
+    theirs = copy.copy(ctx)
+    theirs.root, theirs.repo = other, "x/other"
     for c, agent in ((ctx, "a1"), (theirs, "a2")):
         name = drain_dispatch.run_id(c, 7)
         runfile.start(name, root=str(cache), repo=c.root)
@@ -79,3 +74,11 @@ def test_two_repos_draining_one_ticket_each_keep_their_own_clump(two_repos):
     assert drain_dispatch.run_id(ctx, 7) != drain_dispatch.run_id(theirs, 7)
     assert drain_claims.subagent_clump(ctx, "implement-7")[1]["agent"] == "a1"
     assert drain_claims.subagent_clump(theirs, "implement-7")[1]["agent"] == "a2"
+
+
+def test_an_unreadable_legacy_run_file_is_an_error_not_an_absent_one(two_repos):
+    ctx, cache, _ = two_repos
+    cache.mkdir()
+    (cache / "drain-7.json").write_text("not json")
+    with pytest.raises(runfile.RunFileError):
+        drain_dispatch.run_id(ctx, 7)

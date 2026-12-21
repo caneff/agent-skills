@@ -47,10 +47,7 @@ def run_id(ctx, anchor):
         return fresh
     legacy = f"drain-{anchor}"
     if Path(runfile.path(legacy, root)).exists():
-        try:
-            mine = runfile.load(legacy, root).get("repo") == os.path.realpath(ctx.root)
-        except runfile.RunFileError:
-            mine = False
+        mine = runfile.load(legacy, root).get("repo") == os.path.realpath(ctx.root)
         if mine:
             return legacy
     return fresh
@@ -334,7 +331,10 @@ def dispatch(ctx, bundle):
     which = (["--clump"] if len(bundle) > 1 else []) + [str(n) for n in bundle]
     host = ensure_host(ctx)  # before the claim: a host that cannot start claims nothing
     root = runfile.env_root()
-    run = run_id(ctx, min(bundle))
+    try:
+        run = run_id(ctx, min(bundle))
+    except runfile.RunFileError as exc:
+        raise drain_errors.DrainStop(f"run file: {one_line(exc, 200)}") from None
     if not Path(runfile.path(run, root)).exists():  # a retried bundle reuses its run
         try:
             runfile.start(run, repo=ctx.root, root=root)
@@ -347,7 +347,7 @@ def dispatch(ctx, bundle):
             raise drain_errors.DrainStop(f"run file: {one_line(exc, 200)}") from None
         if owner != os.path.realpath(ctx.root):
             raise drain_errors.DrainStop(
-                f"run file {run} belongs to repo {owner}, not {ctx.root}"
+                f"run file {run} belongs to repo {owner}, not {os.path.realpath(ctx.root)}"
             )
     is_agy = drain_config.backend_of(ctx) == drain_config.AGY
     backend_flag = ["--backend", drain_config.AGY] if is_agy else []
