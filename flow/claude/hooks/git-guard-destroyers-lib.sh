@@ -87,7 +87,7 @@ done < <(split_segments "$COMMAND_TEXT" | grep -e checkout -e restore)
 
 destroyer_blocked() { # <pattern>
   local hint=""
-  [ "$1" = "git branch -D" ] && hint=" FIRST try 'git branch -d' (lowercase), which is allowed: git itself refuses it on an unmerged branch, so it deletes the safe ones and needs no hand-off. Hand off only what -d refuses."
+  [ "$1" = "git branch -D" ] && hint=" FIRST try 'git branch -d' (lowercase), which is allowed: git itself refuses it on an unmerged branch, so it deletes the safe ones and needs no hand-off. 'git branch -D <name>' with each name literal is allowed too once its tip is on a remote-tracking ref (push it first). Hand off only what both refuse."
   echo "BLOCKED: '$COMMAND' matches protected pattern '$1'. That part is the user's, not yours.${hint} HAND OFF: re-run the command without it, then give the user the exact '! $1 ...' line to run themselves. Do not attempt it yourself." >&2
   exit 2
 }
@@ -111,6 +111,7 @@ for pattern in "${DANGEROUS_PATTERNS[@]}"; do
   if printf '%s\n' "$CMD_BARE" | grep -qE "$pattern" || [ "$cmd_handed" = 1 ] \
      || printf '%s\n' "$cmd_substitutions" | grep -qE "$pattern"; then
     [[ "$pattern" != "git clean"* ]] || ! only_dry_cleans || continue
+    [ "$pattern" != "git branch -D" ] || ! branch_deletes_are_safe || continue
     destroyer_blocked "$pattern"
   fi
 done
@@ -163,14 +164,13 @@ judge_removal() { # <why untold> <number of -C> <-C values...> <targets...>
   exit 2
 }
 check_worktree_remove() {
-  local plain field why="" done_scan=0 dirs=() targets=() finder rc
+  local plain field why="" done_scan=0 found=0 dirs=() targets=() finder rc
   local forced_re='worktree[[:space:]]+remove([[:space:]][^;&|]*)?[[:space:]](-[a-z]*f[a-z]*|--f[a-z]*)([[:space:])`]|$)'
   plain=$(printf '%s\n' "$COMMAND" | tr -d "'\"\\\\")
   [[ "$plain" == *worktree* && "$plain" == *remove* ]] || return 0
   command_views
-  if { [ "$cmd_handed" = 1 ] && grep -qE "$forced_re" <<<"$plain"; } \
-     || grep -qE "$forced_re" <<<"$cmd_substitutions"; then
-    remove_unread "it is handed to a shell or sits in a substitution"
+  if grep -qE "$forced_re" <<<"$cmd_substitutions"; then
+    remove_unread "it sits in a substitution"
   fi
   finder=$hooks_dir/git-guard-worktree-remove.py
   while IFS= read -r -d '' field; do
@@ -178,11 +178,24 @@ check_worktree_remove() {
       C*) dirs+=("${field#C}") ;;
       T*) targets+=("${field#T}") ;;
       X*) why=${field#X} ;;
-      E) judge_removal "$why" "${#dirs[@]}" "${dirs[@]}" "${targets[@]}"
+      E) found=$((found + 1))
+         judge_removal "$why" "${#dirs[@]}" "${dirs[@]}" "${targets[@]}"
          why="" dirs=() targets=() ;;
       OK) done_scan=1 ;;
     esac
   done < <(printf '%s' "$COMMAND" | python3 "$finder" 2>/dev/null)
+  # A shell handed text may hold a removal the finder, which reads words, did
+  # not see (R4, #3091): one in a quoted body, piped in, or in a heredoc body
+  # some shell may run. A removal on the command's own words, with a `python3
+  # -c` in another pipeline, is not one.
+  if [ "$done_scan" = 1 ] && [ "$cmd_handed" = 1 ]; then
+    local in_words in_all
+    in_words=$(grep -oE "$forced_re" <<<"$(unquoted "$SCAN")" | wc -l)
+    in_all=$(grep -oE "$forced_re" <<<"$plain" | wc -l)
+    if [ "$in_words" -gt "$found" ] || [ "$in_all" -gt "$in_words" ]; then
+      remove_unread "it is handed to a shell"
+    fi
+  fi
   if [ "$done_scan" != 1 ]; then
     # Run again for what it says: its stderr must not mix into the fields above.
     why=$(printf '%s' "$COMMAND" | python3 "$finder" 2>&1 >/dev/null); rc=$?
@@ -315,6 +328,11 @@ check_git_flags() {
   command_views
   [ "$cmd_handed" != 1 ] || { text=$COMMAND mode=--handed; }
   found=$(guard_read "$text" flags $mode)
+  # A forced branch delete that loses nothing is read past, and the rest of the
+  # command is read again for what else it does.
+  if [ "$found" = branch ] && branch_deletes_are_safe; then
+    found=$(guard_read "$text" flags $mode --no-branch)
+  fi
   case "$found" in
     none) return 0 ;;
     clean) flags_blocked "a forced 'git clean'" ;;

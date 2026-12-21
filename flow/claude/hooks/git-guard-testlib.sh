@@ -80,7 +80,7 @@ run() {
 # copy of the guard from another tree.
 copy_hooks() {
   cp "$hook" "$here/command-scan-lib.sh" "$here"/git-guard-*-lib.sh \
-    "$here/git-guard-read.py" "$here"/footgun_*.py "$1/"
+    "$here/git-guard-read.py" "$here/git_guard_walk.py" "$here"/footgun_*.py "$1/"
 }
 
 # run_without_reader <run args...>: `run` against a copy of the guard that has

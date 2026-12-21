@@ -61,7 +61,54 @@ expect_has "job-run then ; echo" "$(denial "$hook" s3 "job-run --name x -- bash 
 expect_none "job-run --help piped to grep is a read, not a gate" "$(rawout "$hook" s3 "job-run --help | grep -- --stop")"
 expect_none "job-run --stop then ; echo is a read, not a gate" "$(rawout "$hook" s3 "job-run --stop board; echo done")"
 expect_none "job-run --list always exits 0, so a pipe into grep is a read" "$(rawout "$hook" s3 "job-run --list --session | grep seam")"
-expect_has "job-run --status exits with the job's code, so a pipe masks it" "$(denial "$hook" s3 "job-run --status seam | head -3")" "${pipe[@]}"
+# `--status` prints its state on line 1 and exits 0 or 10, never with the job's
+# code, so a trailing command or a head/tail hides nothing (#3091, C2); a grep
+# or a cut can drop that line, and `--wait` exits with the job's code.
+expect_none "job-run --status piped to head is a read" "$(rawout "$hook" s3 "job-run --status seam 2>&1 | head -3")"
+expect_none "job-run --status piped to tail is a read" "$(rawout "$hook" s3 "job-run --status seam | tail -1")"
+expect_none "job-run --status then a trailing command is a read" \
+  "$(rawout "$hook" s3 "job-run --status seam-2988; tail -3 ~/.cache/agent-jobs/seam-2988/progress")"
+expect_none "job-run --status, a trailing command and git status are a read" \
+  "$(rawout "$hook" s3 "cd /repo; job-run --status seam; git rev-parse HEAD; git status --porcelain")"
+expect_has "job-run --status piped to grep can drop the rc line, so it masks" \
+  "$(denial "$hook" s3 "job-run --status seam | grep -E 'FAIL|passed'")" "${pipe[@]}"
+expect_has "job-run --status piped to cut masks" "$(denial "$hook" s3 "job-run --status seam | cut -c1-40")" "${pipe[@]}"
+expect_has "job-run --wait piped to tail stays a gate" "$(denial "$hook" s3 "job-run --wait seam | tail -3")" "${pipe[@]}"
+expect_has "job-run --wait then a trailing command stays a gate" "$(denial "$hook" s3 "job-run --wait seam; echo done")" "${trail[@]}"
+expect_has "a --status in a chain with a seam: the seam is still the gate" \
+  "$(denial "$hook" s3 "job-run --status seam; bash tests/all.sh; uptime")" "${trail[@]}"
+
+# The job-wake mod inserts `--agent '<id>'` after `job-run` in a subagent's call
+# (#3091, R3): the subcommand is read past it, and `--list` is a read.
+expect_none "--agent '<id>' --help piped to head is a read" "$(rawout "$hook" s3 "job-run --agent 'a1' --help 2>&1 | head -3")"
+expect_none "--agent '<id>' --stop then a trailing command is a read" "$(rawout "$hook" s3 "job-run --agent 'a1' --stop x; echo done")"
+expect_none "--agent=<id> --list piped to head is a read" "$(rawout "$hook" s3 "job-run --agent=a1 --list 2>/dev/null | head -20")"
+expect_none "--agent <id> (unquoted) --help is a read" "$(rawout "$hook" s3 "job-run --agent a1 --help | grep -i stop")"
+expect_none "--list is a read" "$(rawout "$hook" s3 "job-run --list 2>/dev/null | head -20")"
+expect_has "--agent '<id>' then a run is still a gate" \
+  "$(denial "$hook" s3 "job-run --agent 'a1' --name x -- bash tests/all.sh | tail -3")" "${pipe[@]}"
+expect_has "--agent '<id>' --wait stays a gate" "$(denial "$hook" s3 "job-run --agent 'a1' --wait seam | head -3")" "${pipe[@]}"
+
+# C1 pilot (#3091): the BASH_ENV script sets pipefail, and behind its switch the
+# hook passes a gate pipe in the call itself. Off, the pipe is denied as before.
+printf 'case $- in\n  *i*) ;;\n  *) [ "${0##*/}" != bash ] || set -o pipefail ;;\nesac\n' > "$tmp/be-pipefail.sh"
+printf '# set -o pipefail\ntrue\n' > "$tmp/be-commented.sh"
+printf 'true\n' > "$tmp/be-none.sh"
+expect_has "BASH_ENV sets pipefail, switch off: the pipe is denied" \
+  "$(BASH_ENV="$tmp/be-pipefail.sh" denial "$hook" c1 "uv run pytest -q 2>&1 | tail -5")" "${pipe[@]}"
+expect_none "BASH_ENV sets pipefail, switch on: the pipe passes" \
+  "$(FLAG_MASKED_EXIT_TRUST_BASH_ENV=1 BASH_ENV="$tmp/be-pipefail.sh" rawout "$hook" c1 "uv run pytest -q 2>&1 | tail -5")"
+expect_has "switch on, BASH_ENV without pipefail: denied" \
+  "$(FLAG_MASKED_EXIT_TRUST_BASH_ENV=1 BASH_ENV="$tmp/be-none.sh" denial "$hook" c1 "uv run pytest -q 2>&1 | tail -5")" "${pipe[@]}"
+expect_has "switch on, a commented-out pipefail: denied" \
+  "$(FLAG_MASKED_EXIT_TRUST_BASH_ENV=1 BASH_ENV="$tmp/be-commented.sh" denial "$hook" c1 "uv run pytest -q 2>&1 | tail -5")" "${pipe[@]}"
+expect_has "switch on, BASH_ENV unreadable: denied" \
+  "$(FLAG_MASKED_EXIT_TRUST_BASH_ENV=1 BASH_ENV="$tmp/nosuch.sh" denial "$hook" c1 "uv run pytest -q 2>&1 | tail -5")" "${pipe[@]}"
+got=$(FLAG_MASKED_EXIT_TRUST_BASH_ENV=1 BASH_ENV="$tmp/be-pipefail.sh" denial "$hook" c1 "uv run pytest -q 2>&1 | tail -5; uptime")
+expect_has "switch on: a trailing command is still denied" "$got" "${trail[@]}"
+expect_lacks "switch on: the pipe is not what it is denied for" "$got" "set -o pipefail"
+expect_has "switch on: a sh -c script gets no relaxation (sh reads no BASH_ENV)" \
+  "$(FLAG_MASKED_EXIT_TRUST_BASH_ENV=1 BASH_ENV="$tmp/be-pipefail.sh" denial "$hook" c1 "sh -c 'pytest | tail -5'")" "${pipe[@]}"
 
 # Shapes the first cut missed (review round 1): grouping, `|&`, chains, wrappers.
 expect_has "subshell around the gate, piped" "$(denial "$hook" g1 "(cd repo && bash tests/all.sh) 2>&1 | tail -20")" "${pipe[@]}"

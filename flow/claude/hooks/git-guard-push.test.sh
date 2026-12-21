@@ -110,12 +110,14 @@ RUN_FORBID="-C path" RUN_CWD="$solo" run "push: a leading cd to a path that is n
   "cd $tmp/nonexistent && git push origin main" "the leading cd path that does not resolve"
 RUN_CWD="$solo" run "push: a relative leading cd is refused" 2 \
   "cd ../repo && git push origin main" "cannot tell where to"
-RUN_CWD="$solo" run "push: a second cd after the leading one is refused" 2 \
-  "cd $solo && cd $fork && git push origin master" "a cd or pushd"
+RUN_CWD="$solo" run "push: a second literal cd is judged in its directory, allowed" 0 \
+  "cd $solo && cd $fork && git push origin master"
+RUN_CWD="$solo" run "push: a second literal cd is judged in its directory, blocked as foreign" 2 \
+  "cd $solo && cd $fork && git push upstream master" "swaroopg92/penpa-edit"
 RUN_CWD="$solo" run "push: a cd that is not leading is refused" 2 \
   "git status && cd $solo && git push origin main" "a cd or pushd"
-RUN_CWD="$solo" run "push: a leading cd joined by ; is refused" 2 \
-  "cd $repo ; git push origin main" "cannot tell where to"
+RUN_CWD="$fork" run "push: a leading cd joined by ; is judged there, allowed" 0 \
+  "cd $solo ; git push origin main"
 RUN_CWD="$solo" run "push: a leading cd with a variable path is refused" 2 \
   'cd $D && git push origin main' "cannot tell where to"
 RUN_CWD="$solo" run "push: a leading cd path holding a \$ after a slash is refused" 2 \

@@ -259,4 +259,15 @@ mkdir -p "$DIR/no-rg"
 want "with no rg on PATH there is no rg name to find" "none" \
   "$(PATH="$DIR/no-rg" with_fixture "$BASH" -c 'command -v rg || echo none' </dev/null)"
 
+# The pilot's pipefail (#3091): on in a `bash -c` (the Claude Code tool's shell),
+# off in a script run by path, which has its own name in $0, and in a terminal.
+fixture pipefail 10='1\r\n'
+want "a bash -c reading the script gets pipefail" "on" \
+  "$(start "$DIR/gone" -c '[[ $SHELLOPTS == *pipefail* ]] && printf on || printf off')"
+printf '[[ $SHELLOPTS == *pipefail* ]] && printf on || printf off\n' > "$tmp/probe.sh"
+want "a script run by path gets none, so a hook's cmd | grep -q is untouched" "off" \
+  "$(start "$DIR/gone" "$tmp/probe.sh")"
+want "an interactive shell gets none" "off" \
+  "$(WSL_INTEROP="$DIR/gone" with_fixture bash --norc -i -c '[[ $SHELLOPTS == *pipefail* ]] && printf on || printf off' </dev/null 2>/dev/null)"
+
 exit "$fails"
