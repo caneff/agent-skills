@@ -4,9 +4,9 @@
 # the only run of the pattern through the engine the mod uses.
 set -uo pipefail
 cd "$(dirname "$0")" || exit 1
-src=hooks/register.ts
-# The single-quoted literal on the line after `const SIGNATURE =`, unescaped.
-signature=$(sed -n "/^const SIGNATURE =\$/{n;s/^ *'\(.*\)'\$/\1/;s/\\\\\\\\/\\\\/g;p;}" "$src")
+src=hooks/signature.ts
+# The single-quoted literal on the line after `export const SIGNATURE =`, unescaped.
+signature=$(sed -n "/^export const SIGNATURE =\$/{n;s/^ *'\(.*\)'\$/\1/;s/\\\\\\\\/\\\\/g;p;}" "$src")
 [ -n "$signature" ] || { echo "FAIL: no SIGNATURE read from $src"; exit 1; }
 ts=2026-12-12T00:00:00Z
 fail=0

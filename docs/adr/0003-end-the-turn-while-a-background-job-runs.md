@@ -28,7 +28,7 @@ Amended 2026-12-02 (ruled by Chris, #2148): the signature only wakes a
 still-running job early. A job that ended is judged by its exit record alone,
 so one that ended `rc=0` is never reported failed, whatever it printed. The
 signature's exact lines are the mod's (`SIGNATURE` in
-`flow/mods/job-wake/hooks/register.ts`).
+`flow/mods/job-wake/hooks/signature.ts`).
 
 ## Consequences
 
