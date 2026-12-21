@@ -47,8 +47,8 @@ second nudge (#1710,
 resumed or nudged: it is handed over once the grace has passed. `drain` does no directory or closure
 grouping.
 
-A **spec parent** is worked slice by slice, each slice an ordinary bundle merged into the
-spec's integration branch, then finished by one last worker: § A spec parent. On `--backend agy`,
+A **spec parent** is worked slice by slice, then finished by one last worker:
+§ A spec parent. On `--backend agy`,
 [`AGY.md`](AGY.md) defines the `agy` host session, headless judges, `live_shell`, spec-parent
 pass-over, and mixed-backend resume behavior. `--max` stops the loop after
 that many tickets (a bundle counts all of its tickets); `--once` stops after one bundle.
@@ -264,7 +264,7 @@ worker: <state> <branch>[  until <UTC> (<limit>)]
 ```
 
 `<branch>` is the bundle's worker branch (`implement-<n>`, or `spec-<n>` for a spec's finish). A third form, `spec: #<n> <why>`,
-says why a spec has nothing to start (§ A spec parent). `<UTC>` is an absolute
+says why a spec has nothing to start. `<UTC>` is an absolute
 time, `YYYY-MM-DDTHH:MM:SSZ`; `until` appears only where a deadline applies, after two spaces.
 
 - `step:` is written on entering a step; a step never reached writes nothing. Steps and
