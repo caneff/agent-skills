@@ -275,7 +275,7 @@ def test_an_anchored_spec_another_session_claimed_is_not_resumed(sb):
     sb.save(st)
     r = sb.drain("--anchor", "1", "--once")
     assert r.returncode == 1 and sb.dispatch_runs() == []
-    assert "resuming:" not in r.stdout
+    assert "stopped: --anchor #1 " in r.stdout and "resuming:" not in r.stdout
 
 
 def test_a_readied_slice_whose_pr_is_still_open_is_not_dispatched_again(sb):

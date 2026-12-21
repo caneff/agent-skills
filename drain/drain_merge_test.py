@@ -233,15 +233,15 @@ def test_a_pr_the_wait_refuses_never_reaches_the_seam(sb, env):
     ],
 )
 def test_an_integration_pr_closes_its_spec_and_only_its_slices_past_bundle_max(
-    ctx, monkeypatch, closes, why
+    monkeypatch, closes, why
 ):
     import tracker_memory
 
-    ctx.default, ctx.bundle_max = "origin/main", 2
-    ctx.tracker = tracker_memory.MemoryTracker(
+    tracker = tracker_memory.MemoryTracker(
         [mem_issue(1, ["spec"]), mem_issue(9, [])]
         + [mem_issue(n, [], parent=1) for n in (2, 3, 4)]
     )
+    ctx = drain_config.Ctx("/x", "o/r", "origin/main", "/logs", 2, None, tracker)
     view = {"url": "u", "number": 101, "baseRefName": "main", "body": ""}
     view["closingIssuesReferences"] = [{"number": n} for n in closes]
     monkeypatch.setattr(pr_settle, "settle", lambda *a, **k: view)
