@@ -32,7 +32,9 @@ class Conflict(DrainError):
 class SeamRed(DrainError):
     """The merge's command ran and exited non-zero. `on_main` names the failures already red on
     main, `only_pr` those red only on the PR; `main_failed` says main's run of the same command
-    was red at all (#2622)."""
+    was red at all (#2622). `head` is the PR head that ran, set by `check_merge` (#3143)."""
+
+    head = None
 
     def __init__(self, message, on_main=(), only_pr=(), main_failed=False):
         super().__init__(message)

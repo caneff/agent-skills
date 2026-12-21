@@ -215,7 +215,8 @@ for t in env.get("TAKE_AFTER_BUILD", "").split():  # another worker claims it wh
 # failures first), HERDR_HANG (`agent get` sleeps past the timeout),
 # HERDR_HOLD_FILE (`working` for as long as that file exists),
 # FIX_AFTER_POLLS (a prompt naming a DIRTY PR has the worker push a commit to ticket 1's PR once
-# that many `agent get` polls have been answered, the PR then reading FIX_STATUS, default CLEAN), FIX_PROMPT_FAILS
+# that many `agent get` polls have been answered, the PR then reading FIX_STATUS, default CLEAN; a
+# prompt naming a red run has it push the same way, the PR's status left as it is), FIX_PROMPT_FAILS
 # (the first such prompt is delivered, and herdr still reports a failure).
 # The hand of a spec's finish also acts as its worker: it makes the worktree on `spec-<n>`,
 # merges main in and opens the integration PR, closing the spec and its slices, by the same
@@ -270,8 +271,9 @@ elif args[:2] == ["agent", "prompt"] and env.get("PR_ON_PROMPT"):  # not the han
     st["prs"].update(st.pop("held_prs", {}))
     json.dump(st, open(env["FAKE_STATE"], "w"))
 fix = env["HERDR_LOG"] + ".fix"  # the polls left before the prompted worker pushes
-if args[:2] == ["agent", "prompt"] and env.get("FIX_AFTER_POLLS") and "is DIRTY" in args[3]:
+if args[:2] == ["agent", "prompt"] and env.get("FIX_AFTER_POLLS") and ("is DIRTY" in args[3] or "on the PR merged into main" in args[3]):
     open(fix, "w").write(env["FIX_AFTER_POLLS"])
+    open(fix + ".status", "w").write(env.get("FIX_STATUS", "CLEAN") if "is DIRTY" in args[3] else "")
     if env.get("FIX_PROMPT_FAILS") and not os.path.exists(fix + ".failed"):
         open(fix + ".failed", "w").close()
         sys.stderr.write("herdr: timed out\n"); sys.exit(1)
@@ -286,7 +288,8 @@ if args[:2] == ["agent", "get"] and os.path.exists(fix):
         subprocess.run(["git", "commit", "-q", "--allow-empty", "-m", "fix round"], cwd=wt, check=True)
         subprocess.run(["git", "push", "-q", "origin", "HEAD:implement-1"], cwd=wt, check=True)
         st = json.load(open(env["FAKE_STATE"]))
-        st["prs"]["implement-1"].update(status=env.get("FIX_STATUS", "CLEAN"), head=subprocess.check_output(
+        pr = st["prs"]["implement-1"]
+        pr.update(status=open(fix + ".status").read() or pr["status"], head=subprocess.check_output(
             ["git", "rev-parse", "HEAD"], cwd=wt, text=True).strip())
         json.dump(st, open(env["FAKE_STATE"], "w"))
 if args[:2] == ["workspace", "list"]:  # the repo's workspace, which the host's tab is made in

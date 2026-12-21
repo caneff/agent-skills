@@ -65,7 +65,8 @@ neither `--max` nor `--once`.
 
 - A failed bundle gets one more try: the same worker is prompted with the reason. A failed check is
   re-run once per head first, and a PR that conflicts gets one fix round besides. An idle worker's
-  prompt was its try.
+  prompt was its try. After a conflict or a red run, drain checks again once the worker has pushed,
+  or after half an hour idle.
 - Then the anchor and every claimed ticket are labelled `ready-for-human`, with a comment giving the
   failure and, under `What was tried:`, one line per try. The worktree is kept, and the ticket is
   not picked again until that is removed. Readied again after a hand-over, its branch is moved aside
