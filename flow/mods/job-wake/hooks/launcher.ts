@@ -21,4 +21,6 @@ const PLAIN_ID = /^[A-Za-z0-9@._-]+$/
 
 // The command as the tool should run it.
 export const nameLauncher = (command: string, agentId: string | undefined): string =>
-  agentId !== undefined && PLAIN_ID.test(agentId) && !command.includes('<<') ? command.replace(LAUNCH, `$1$2 --agent '${agentId}'`) : command
+  agentId !== undefined && PLAIN_ID.test(agentId) && !command.includes('<<')
+    ? command.replace(LAUNCH, `$1$2 --agent '${agentId}'`)
+    : command
