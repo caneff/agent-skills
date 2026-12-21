@@ -2,7 +2,7 @@
 # A push, a forced worktree removal and a `gh pr create` judged where each one
 # runs, with a literal `NAME=...` resolved in `-C` and `--repo` (#3091,
 # git-guard-walk-lib.sh, git_guard_walk.py). The allowed shapes are the ones in
-# docs/research/2026-12-20-hook-friction-review.md § R1, § R2 and § R4; the
+# docs/research/2026-12-20-hook-friction-review.md items R1, R2 and R4; the
 # refused ones are what the rulings keep refused.
 # Run: bash flow/claude/hooks/git-guard-walk.test.sh
 set -uo pipefail

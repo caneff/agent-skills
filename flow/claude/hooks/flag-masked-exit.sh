@@ -117,7 +117,7 @@ deny_add() { DENY_REASON+="${DENY_REASON:+$'\n\n'}Masked exit status (#2628, #21
 
 # C1 pilot (#3091), off unless FLAG_MASKED_EXIT_TRUST_BASH_ENV=1: when the
 # `BASH_ENV` script sets `pipefail`, the call's own pipes pass. A `-c` script is
-# not relaxed (`sh` reads no BASH_ENV). The policy is in SHELL-SAFETY.md § Reading
+# not relaxed (`sh` reads no BASH_ENV). The policy is in flow/claude/SHELL-SAFETY.md § Reading
 # a gate exit status.
 bash_env_pipefail() {
   [ "${FLAG_MASKED_EXIT_TRUST_BASH_ENV:-}" = 1 ] && [ -n "${BASH_ENV:-}" ] \

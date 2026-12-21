@@ -68,7 +68,7 @@ done
 for name in "git -C /tmp push origin main" "cd /tmp && git push -u origin main" "git -c a=b push" \
     $'echo hi\ngit push'; do
   run "regeneration: $name" 0 "$name"
-  for _ in $(seq 100); do
+  for _ in $(seq 100); do  # poll-fallthrough: the if below fails the case when the call never arrived
     grep -qxF "regeneration: $name" "$tmp/python3.calls" 2>/dev/null && break
     sleep 0.1
   done

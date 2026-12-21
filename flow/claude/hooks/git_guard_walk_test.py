@@ -1,7 +1,7 @@
 """git_guard_walk.py: where each push, worktree call and PR create runs (#3091).
 
 Each case is a command shape from docs/research/2026-12-20-hook-friction-review.md
-§ R1 and § R2, or a shape the review's rulings keep refused."""
+items R1 and R2, or a shape the review's rulings keep refused."""
 
 import importlib.util
 import sys
@@ -11,7 +11,9 @@ import pytest
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-spec = importlib.util.spec_from_file_location("git_guard_read", HERE / "git-guard-read.py")
+spec = importlib.util.spec_from_file_location(
+    "git_guard_read", HERE / "git-guard-read.py"
+)
 reader = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(reader)
 
@@ -97,7 +99,9 @@ def test_a_cd_after_a_cd_or_an_assignment_that_cannot_fail_is_unconditional(dirs
     assert got == [(f"{dirs}/b", "git push")]
 
 
-@pytest.mark.parametrize("wrapper", ["setsid", "flock /tmp/x", "sudo -E", "time -p", "taskset 1", "doas"])
+@pytest.mark.parametrize(
+    "wrapper", ["setsid", "flock /tmp/x", "sudo -E", "time -p", "taskset 1", "doas"]
+)
 def test_a_wrapper_the_walk_does_not_unwrap_still_places_the_command(dirs, wrapper):
     got = walked(f"cd {dirs}/a; {wrapper} git push origin main")
     assert got == [(f"{dirs}/a", f"{wrapper} git push origin main")]

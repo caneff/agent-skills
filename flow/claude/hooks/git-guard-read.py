@@ -20,6 +20,7 @@ a crash included, as a hit.
 """
 
 import sys
+from itertools import pairwise
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -146,7 +147,7 @@ def branch_deletes(words):
         return None
     run = launched(words)
     options = run[1 : len(run) - len(call[2]) - 1]
-    return [b for a, b in zip(options, options[1:]) if a == "-C"], operands
+    return [b for a, b in pairwise(options) if a == "-C"], operands
 
 
 def destroys(words, skip_branch=False):
@@ -203,7 +204,9 @@ def main():
             found = branch_deletes(words)
             if found:
                 dirs, names = found
-                print(*[f"C{d}" for d in dirs], *[f"N{n}" for n in names], "E", sep="\n")
+                print(
+                    *[f"C{d}" for d in dirs], *[f"N{n}" for n in names], "E", sep="\n"
+                )
                 if not names:
                     print("Xa forced delete naming no branch")
         print("OK")

@@ -82,7 +82,10 @@ def interesting(words):
     (`setsid git push`) must not make the command one the walk finds nothing in.
     Over-reading only hands the check a command it then passes."""
     names = [Path(w).name for w in words]
-    for tool, verbs in (("git", {"push", "worktree"}), ("git.exe", {"push", "worktree"})):
+    for tool, verbs in (
+        ("git", {"push", "worktree"}),
+        ("git.exe", {"push", "worktree"}),
+    ):
         if tool in names and verbs & set(words[names.index(tool) + 1 :]):
             return True
     if "gh" in names:
@@ -109,7 +112,7 @@ def literal_cd(word, text):
         path = (home.rstrip("/") + path[1:]) or "/"
     if not path.startswith("/") or BAD_PATH.search(path) or ".." in path.split("/"):
         return None
-    return path if os.path.isdir(path) else None
+    return path if Path(path).is_dir() else None
 
 
 def slice_of(text, st, swaps):
@@ -212,11 +215,17 @@ def walk(text, changes_directory):
     if not found:
         return ["OK"]
     if unread or cdepth:
-        return ["Xa case, select or function the walk does not read, or an unclosed block"]
+        return [
+            "Xa case, select or function the walk does not read, or an unclosed block"
+        ]
     if found != len(records):
-        return ["Xa command the walk cannot place (handed to a shell, or in a redirect)"]
+        return [
+            "Xa command the walk cannot place (handed to a shell, or in a redirect)"
+        ]
     if sum(map(changes_directory, commands)) != accepted:
-        return ["Xa cd that is not a literal top-level `cd <absolute path>` before the command"]
+        return [
+            "Xa cd that is not a literal top-level `cd <absolute path>` before the command"
+        ]
     out = []
     for dir_, source in records:
         out += [f"D{dir_}", f"S{source}"]
