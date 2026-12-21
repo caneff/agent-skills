@@ -256,7 +256,7 @@ def run_file_subagents(root=None):
     except runfile.RunFileError as exc:
         raise AgentError(
             f"{exc}; an unmeasured box is not an empty one: refusing to "
-            "dispatch"
+            "dispatch — pass --processes <n> with a count you took"
         ) from exc
 
 
