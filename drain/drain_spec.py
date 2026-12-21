@@ -243,6 +243,44 @@ def post_closing_check(ctx, n):
         drain_shell.asked(ctx.tracker.comment, n, section)
 
 
+# What the finish worker is briefed by, as a worker in any repo reads it.
+FINISH_BRIEF = "~/.agents/skills/implement-spec/references/finish.md"
+# The implementation tier, as a ticket's worker is (`flow/claude/subagent-tiers.md`).
+FINISH_MODEL = "sonnet"
+
+
+def finish_prompt(ctx, spec):
+    """The finish worker's brief: its spec, its branch and the file that says the rest."""
+    return (
+        f"Read {FINISH_BRIEF} and finish spec #{spec} of {ctx.repo} by it: every slice has "
+        f"landed on spec-{spec}. --run {drain_dispatch.run_id(ctx, spec)} --clump {spec} -- Scratch: sibling "
+        f"workers share your session's scratchpad, so keep every scratch file under "
+        f"`<scratchpad>/{spec}/`. -- First step, before anything else: git fetch origin, then "
+        f"git switch spec-{spec}"
+    )
+
+
+def dispatch_finish(ctx, spec):
+    """Start the finish worker of `spec`, whose slices have all landed on `spec-<n>`, as a
+    subagent of the host session. `implement-dispatch` prepares tickets only, so drain waits
+    for a slot itself and writes the brief; the spec is drain's claim already. The `drain
+    bundle:` note goes up just before the prompt: it is what tells the next drain that the
+    finish was started, so one is never started twice."""
+    while drain_dispatch.await_slot(ctx):
+        drain_shell.say(f"waiting: #{spec}'s finish, no room for a worker")
+    host = drain_dispatch.ensure_host(ctx)
+    drain_dispatch.ensure_run(ctx, spec)
+    hand = drain_dispatch.host_prompt(
+        ctx, [spec], FINISH_MODEL, finish_prompt(ctx, spec)
+    )
+    drain_shell.asked(
+        ctx.tracker.comment,
+        spec,
+        drain_config.status(f"{drain_config.BUNDLE_NOTE} {spec}"),
+    )
+    drain_dispatch.hand_over(ctx, host, spec, hand)
+
+
 def take(ctx, prog, spec, resumed):
     """The `Step` of `spec`. With nothing to work now, the spec is parked until
     another bundle has ended, since one may free a slice, and its line is said when it

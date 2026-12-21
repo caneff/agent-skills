@@ -39,7 +39,7 @@ NO_PR_STEP = (
 FINISH = {
     drain_config.TICKET: "Finish /implement for your tickets now: the build, § Review and the PR "
     "(light tier: land the change)",
-    drain_config.SPEC: f"Finish this spec now, by `{drain_dispatch.FINISH_BRIEF}`: the closing "
+    drain_config.SPEC: f"Finish this spec now, by `{drain_spec.FINISH_BRIEF}`: the closing "
     "check, the spec-level review, the fix round and the integration PR",
 }
 
@@ -161,7 +161,7 @@ def _start_bundle(ctx, anchor, branch, others, kind, bundle):
         if drain_config.spec_of(ctx) and not drain_config.into_spec(ctx):
             drain_spec.post_closing_check(ctx, anchor)
         if kind == drain_config.SPEC:
-            drain_dispatch.dispatch_finish(ctx, anchor)
+            drain_spec.dispatch_finish(ctx, anchor)
         else:
             drain_dispatch.dispatch(ctx, bundle)
     except (drain_errors.ReadFailed, drain_errors.DrainStop, drain_errors.DrainError):

@@ -428,42 +428,6 @@ def hand_over(ctx, host, anchor, hand):
         ) from None
 
 
-# What the finish worker is briefed by, as a worker in any repo reads it.
-FINISH_BRIEF = "~/.agents/skills/implement-spec/references/finish.md"
-# The implementation tier, as a ticket's worker is (`flow/claude/subagent-tiers.md`).
-FINISH_MODEL = "sonnet"
-
-
-def finish_prompt(ctx, spec):
-    """The finish worker's brief: its spec, its branch and the file that says the rest."""
-    return (
-        f"Read {FINISH_BRIEF} and finish spec #{spec} of {ctx.repo} by it: every slice has "
-        f"landed on spec-{spec}. --run {run_id(ctx, spec)} --clump {spec} -- Scratch: sibling "
-        f"workers share your session's scratchpad, so keep every scratch file under "
-        f"`<scratchpad>/{spec}/`. -- First step, before anything else: git fetch origin, then "
-        f"git switch spec-{spec}"
-    )
-
-
-def dispatch_finish(ctx, spec):
-    """Start the finish worker of `spec`, whose slices have all landed on `spec-<n>`, as a
-    subagent of the host session. `implement-dispatch` prepares tickets only, so drain waits
-    for a slot itself and writes the brief; the spec is drain's claim already. The `drain
-    bundle:` note goes up just before the prompt: it is what tells the next drain that the
-    finish was started, so one is never started twice."""
-    while await_slot(ctx):
-        drain_shell.say(f"waiting: #{spec}'s finish, no room for a worker")
-    host = ensure_host(ctx)
-    ensure_run(ctx, spec)
-    hand = host_prompt(ctx, [spec], FINISH_MODEL, finish_prompt(ctx, spec))
-    drain_shell.asked(
-        ctx.tracker.comment,
-        spec,
-        drain_config.status(f"{drain_config.BUNDLE_NOTE} {spec}"),
-    )
-    hand_over(ctx, host, spec, hand)
-
-
 def await_slot(ctx):
     """Block until `implement-dispatch` has room for a worker, or until its wait reaches its own bound: the exit, 0 or
     `AT_CAP_EXIT`. The caller dispatches or waits again, and a box still full is said
