@@ -3,6 +3,7 @@ that reads a check that could not run as no pass."""
 
 # ruff: noqa: F811 (a test takes the imported `world` fixture by name)
 
+import pytest
 from tail_testlib import commit, sh, world  # noqa: F401
 
 
@@ -14,13 +15,12 @@ def verdicts(out):
     return {ln.split()[0]: ln.split()[1] for ln in out.splitlines()}
 
 
-def test_pr_check_passes_a_clean_slice_and_owes_a_rerun_with_no_seam_section(world):
+def test_pr_check_passes_a_clean_slice_and_owes_a_run_with_no_seam_section(world):
     got = check(world, "--seam-run-at", world.head)
     said = verdicts(got.stdout)
     assert (said["pr"], said["gate"], said["fix-check"]) == ("pass",) * 3, got.stdout
-    assert said["ancestry"] == "yes"
     # no AGENTS.md on the base: the seam section cannot be compared
-    assert said["seam"] == "rerun"
+    assert said["seam"] == "run"
     assert got.returncode == 0, got.stdout
 
 
@@ -41,25 +41,22 @@ def with_section(world, section):
     world.view["headRefOid"] = world.head
 
 
-def test_pr_check_skips_the_rerun_when_the_seam_section_is_the_same(world):
+@pytest.mark.parametrize("moved", [False, True])
+def test_pr_check_owes_nothing_past_a_run_at_the_head_wherever_the_base_is(
+    world, moved
+):
     with_section(world, SECTION)
+    if moved:
+        world.squash()
     got = check(world, "--seam-run-at", world.head)
     assert verdicts(got.stdout)["seam"] == "skip", got.stdout
-
-
-def test_pr_check_owes_a_rerun_when_the_base_moved_past_the_run_at_the_head(world):
-    with_section(world, SECTION)
-    world.squash()
-    got = check(world, "--seam-run-at", world.head)
-    said = verdicts(got.stdout)
-    assert (said["ancestry"], said["seam"]) == ("no", "rerun"), got.stdout
 
 
 def test_pr_check_takes_the_ci_path_only_when_the_head_has_a_check(world):
     with_section(world, CI)
     assert verdicts(check(world).stdout)["seam"] == "ci"
     world.view["statusCheckRollup"] = []
-    assert verdicts(check(world).stdout)["seam"] == "rerun"
+    assert verdicts(check(world).stdout)["seam"] == "run"
 
 
 def test_pr_check_will_not_retarget_a_slice_whose_base_went_unrecorded(world):
@@ -69,12 +66,12 @@ def test_pr_check_will_not_retarget_a_slice_whose_base_went_unrecorded(world):
     assert "not recorded" in got.stderr and "gh pr edit" not in got.stdout
 
 
-def test_pr_check_owes_a_rerun_when_the_base_moved_or_no_run_is_named(world):
-    world.squash()
-    got = check(world)
-    said = verdicts(got.stdout)
-    assert said["ancestry"] == "no" and said["seam"] == "rerun", got.stdout
-    assert "--seam-run-at" in got.stdout
+@pytest.mark.parametrize("ran_at", [[], ["--seam-run-at", "0" * 40]])
+def test_pr_check_owes_a_run_when_none_is_named_at_the_head(world, ran_at):
+    with_section(world, SECTION)
+    got = check(world, *ran_at)
+    assert verdicts(got.stdout)["seam"] == "run", got.stdout
+    assert "Seam run at:" in got.stdout
 
 
 def test_pr_check_fails_a_dirty_workspace(world):

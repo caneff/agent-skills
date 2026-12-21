@@ -181,7 +181,7 @@ def unhosted_spec(ctx, anchor, agent, branch):
 
 
 def wait_for_worker(
-    ctx, branch, agent, bundle, spec=None, resumed=None, restarted=None
+    ctx, branch, agent, bundle, spec=None, resumed=None, restarted=None, unmoved=None
 ):
     """`"pr"` once the branch has an open PR and its worker has gone idle (or is
     gone), `"closed"` when it went idle with every ticket closed and no PR
@@ -198,7 +198,9 @@ def wait_for_worker(
     (#1710, #2151). `resumed` is the set of agents already resumed, which a
     bundle's waits share so a worker is resumed once, not once per wait. A spec run's
     `bundle` grows in place with the slices it claims (#2302), which `work` reads after the
-    wait; `"closed"` means the spec is closed and no slice is still claimed."""
+    wait; `"closed"` means the spec is closed and no slice is still claimed. `unmoved` is the
+    PR head a conflict's fix round started from: while the PR still has it, the idle host is
+    no sign that its worker is done, so the wait goes on until a push or the grace (#3072)."""
     limit = (
         drain_config.SPEC_WALL_CLOCK_SECONDS
         if spec
@@ -212,6 +214,7 @@ def wait_for_worker(
     )  # the agents resumed so far, shared by a bundle's waits
     restarted = set() if restarted is None else restarted
     while True:
+        unpushed = False
         try:
             mixed = None if spec else drain_claims.other_backend_clump(ctx, branch)
             held = []
@@ -238,7 +241,13 @@ def wait_for_worker(
                 outcome, busy, lost = None, False, False
                 if status is None or status in drain_config.IDLE:
                     if open_pr(ctx, branch):
-                        outcome = "pr"
+                        # a worker that is gone pushes nothing
+                        unpushed = (
+                            bool(unmoved)
+                            and status is not None
+                            and pr_head(ctx, branch) == unmoved
+                        )
+                        outcome = None if unpushed else "pr"
                     elif (
                         all(
                             drain_shell.issue_view(ctx, n, "state")["state"].lower()
@@ -305,7 +314,9 @@ def wait_for_worker(
                     left = stalled_since + drain_config.IDLE_GRACE_SECONDS
                     left -= time.monotonic()
                     then = (
-                        "hand over"
+                        "check again"
+                        if unpushed
+                        else "hand over"
                         if status in drain_config.STALLED or agent in resumed
                         else "nudge"
                     )
@@ -316,6 +327,8 @@ def wait_for_worker(
             if stalled and (
                 time.monotonic() - stalled_since >= drain_config.IDLE_GRACE_SECONDS
             ):
+                if unpushed:
+                    return "pr"
                 if spec and status in drain_config.IDLE and not held:
                     blockers = spec_waiting_on(ctx, spec)
                     if blockers:
@@ -364,6 +377,10 @@ def say_worker(branch, state, told, seconds=None, limit=None):
             "worker", state, branch, limit if seconds is not None else None, seconds
         )
     return said
+
+
+def pr_head(ctx, branch):
+    return drain_shell.asked(ctx.tracker.pr_view, branch, "headRefOid")["headRefOid"]
 
 
 def open_pr(ctx, branch):

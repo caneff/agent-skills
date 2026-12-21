@@ -229,6 +229,3 @@ def mem_issue(n, labels, body="", parent=None, **extra):
 
 
 AT_HEAD = "Seam run at: {head}"
-
-
-SKIPPED = "seam rerun skipped"

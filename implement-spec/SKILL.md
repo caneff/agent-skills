@@ -173,8 +173,9 @@ slices) and take the resume path, never `runfile.py start`.
    naming the clump, the live workspace or earlier pick and the shared paths.
    Dispatching overlaps costs more conflicts in the merge tail, resolved by the
    later
-   lander: on an `overlap` line, tell that worker the branch will move under
-   it, to merge and rerun per `implement/references/merge-seam.md`. Only a
+   lander: on an `overlap` line, tell that worker the branch may move under
+   it, and a conflict is its to merge (`references/merge-tail.md` § First PR to
+   land wins). Only a
    hold request holds a clump (`references/rulings.md` § Holding a clump on a
    shared file), with a `held` line giving the reason. A run drains **out of
    ticket order**, because widest closure goes first.

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 from drain_sandbox import DRAIN, read, write
-from drain_testlib import AT_HEAD, SKIPPED, deferred_notes, handed, pr_comments
+from drain_testlib import AT_HEAD, deferred_notes, handed, pr_comments
 
 # --- #2211: drain runs each extra run the worker's report does not vouch for ----------------
 
@@ -49,40 +49,36 @@ def head_and_main(sb):
     )
 
 
-def test_an_extra_run_the_report_vouches_for_is_skipped_and_named_in_the_skip_comment(
-    sb,
-):
+@pytest.mark.parametrize("moved", [{}, {"RESET_TO_OLD": "1"}])
+def test_an_extra_run_the_report_vouches_for_is_not_run_again(sb, moved):
     sb.write_state({1: {}})
     set_extra(sb)
-    r = sb.drain("--once", env=extra_env(SEAM_AT=VOUCH))
+    sb.git(sb.repo, "commit", "-q", "--allow-empty", "-m", "main's tip")
+    sb.git(sb.repo, "push", "-q", "origin", "main")
+    r = sb.drain("--once", env=extra_env(SEAM_AT=VOUCH, **moved))
     assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout
     assert sb.seam_runs() == []
-    head, main = head_and_main(sb)
-    assert pr_comments(sb) == [
-        f"{SKIPPED}: origin/main {main} is in the head {head}, worker's run at {head}"
-        f"; extra run skipped: {EXTRA_CMD} (3 pass, 0 fail at {head})"
-    ]
+    assert pr_comments(sb) == []
+    assert f"extra run not repeated: {EXTRA_CMD} (3 pass, 0 fail at " in r.stdout
 
 
-def test_an_extra_run_the_report_does_not_name_runs_though_the_seam_is_skipped(sb):
+def test_an_extra_run_the_report_does_not_name_runs_though_the_seam_does_not(sb):
     sb.write_state({1: {}})
     set_extra(sb)
     r = sb.drain("--once", env=extra_env(SEAM_AT=AT_HEAD))
     assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout
     assert sb.seam_runs() == ["extra"]
     head, main = head_and_main(sb)
-    skip, ran = pr_comments(sb)
-    assert skip.startswith(SKIPPED) and "extra run skipped" not in skip
-    assert (
-        ran
-        == f"extra run passed: {EXTRA_CMD} (on {head} merged into origin/main {main})"
-    )
+    assert pr_comments(sb) == [
+        f"extra run passed: {EXTRA_CMD} (on {head} merged into origin/main {main})"
+    ]
 
 
-def test_a_moved_base_runs_the_seam_and_the_extra_run_whatever_the_report_says(sb):
+def test_with_no_green_run_at_the_head_the_seam_and_the_extra_run_both_run(sb):
     sb.write_state({1: {}})
     set_extra(sb)
-    r = sb.drain("--once", env=extra_env(SEAM_AT=VOUCH, RESET_TO_OLD="1"))
+    no_seam = VOUCH.split("\n")[1]
+    r = sb.drain("--once", env=extra_env(SEAM_AT=no_seam))
     assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout
     assert sb.seam_runs() == ["run", "extra"]
     assert [b.split(":")[0] for b in pr_comments(sb)] == ["extra run passed"]
@@ -134,11 +130,10 @@ def test_a_run_the_seam_section_says_is_never_skipped_runs_though_vouched(sb):
     assert sb.seam_runs() == ["extra"]
 
 
-def test_a_skip_comment_that_cannot_be_posted_runs_the_vouched_extra_run_too(sb):
+def test_an_extra_run_comment_that_cannot_be_posted_does_not_stop_the_merge(sb):
     sb.write_state({1: {}})
     set_extra(sb)
-    r = sb.drain("--once", env=extra_env(SEAM_AT=VOUCH, PR_COMMENT_FAIL="1"))
-    assert sb.seam_runs() == ["run", "extra"], r.stdout
+    r = sb.drain("--once", env=extra_env(SEAM_AT=AT_HEAD, PR_COMMENT_FAIL="1"))
     assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout
     assert "extra run comment not posted" in r.stdout
 
@@ -179,10 +174,13 @@ def test_an_extra_run_the_workers_report_names_runs_even_when_the_judge_names_no
     set_extra(sb)
     r = sb.drain(
         "--once",
-        env={"SEAM_AT": VOUCH, "RESET_TO_OLD": "1", "EXTRA_SAY": "extra runs: 0"},
+        env={
+            "SEAM_AT": VOUCH.replace("0 fail", "1 fail"),
+            "EXTRA_SAY": "extra runs: 0",
+        },
     )
     assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout
-    assert sb.seam_runs() == ["run", "extra"]
+    assert sb.seam_runs() == ["extra"]
 
 
 PR = "test -e work-1.txt"

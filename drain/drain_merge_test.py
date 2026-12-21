@@ -42,6 +42,75 @@ def test_a_failed_check_is_a_failed_build_without_a_wait(sb):
     assert "has a failed check: gate" in sb.handed_comment(1)[0]
 
 
+# The host session reads idle while its subagent resolves the conflict, as in the drain of
+# PR #3055, which was handed over before the worker's push.
+CONFLICT = {
+    "STATUS": "DIRTY",
+    "FIX_AFTER_POLLS": "3",
+    "DRAIN_IDLE_GRACE_SECONDS": "60",
+}
+
+
+def test_a_conflict_the_worker_resolves_merges_with_no_hand_off_3072(sb):
+    sb.write_state({1: {}})
+    r = sb.drain("--once", env=CONFLICT)
+    assert "merged" in sb.state(), r.stdout
+    assert [m[0] for m in sb.state()["merged"]] == [[1]]
+    assert "ready-for-human" not in sb.labels(1) and sb.handed_comment(1) == []
+    (prompt,) = sb.prompts()
+    assert "is DIRTY, not CLEAN" in prompt[3]
+    assert "Merge `origin/main` into the PR branch" in prompt[3]
+
+
+def test_a_second_conflict_is_handed_over_after_one_fix_round_3072(sb):
+    sb.write_state({1: {}})
+    sb.drain("--once", env=dict(CONFLICT, FIX_STATUS="DIRTY"))
+    assert "merged" not in sb.state()
+    assert "ready-for-human" in sb.labels(1)
+    (comment,) = sb.handed_comment(1)
+    assert "is DIRTY, not CLEAN" in comment
+    assert "fix round`)" in comment, "the worker's push was not waited for"
+    assert "its comment on the PR says which" in comment
+    assert len(sb.prompts()) == 1
+
+
+def test_a_failed_prompt_does_not_end_the_conflicts_fix_round_3072(sb):
+    sb.write_state({1: {}})
+    r = sb.drain("--once", env=dict(CONFLICT, FIX_PROMPT_FAILS="1"))
+    assert "merged" in sb.state(), r.stdout
+    prompts = sb.prompts()
+    assert len(prompts) == 2
+    assert all("Merge `origin/main` into the PR branch" in p[3] for p in prompts)
+
+
+def test_a_worker_that_pushes_nothing_for_a_conflict_is_handed_over_past_the_grace_3072(
+    sb,
+):
+    sb.write_state({1: {}})
+    r = sb.drain("--once", env={"STATUS": "DIRTY"})
+    assert "(idle grace, then check again)" in r.stdout
+    assert "is DIRTY, not CLEAN" in sb.handed_comment(1)[0]
+    assert len(sb.prompts()) == 1
+
+
+@pytest.mark.parametrize(("seam_exit", "prompts"), [(1, 2), (0, 1)])
+def test_a_conflict_that_appears_during_the_seam_gets_its_fix_round_3072(
+    sb, seam_exit, prompts
+):
+    # exit 1: try 1 is red on the seam, and try 2 then reads DIRTY; exit 0: the merge reads it
+    sb.write_state({1: {}})
+    first = str(Path(sb.tmp, "first-seam"))
+    Path(first).write_text("x\n")
+    dirty = r's/"status": "CLEAN"/"status": "DIRTY"/'
+    sb.set_seam(
+        f"if test -s {first}; then : > {first}; sed -i '{dirty}' {sb.state_path}; "
+        f"exit {seam_exit}; fi"
+    )
+    r = sb.drain("--once", env=dict(CONFLICT, STATUS="CLEAN"))
+    assert "merged" in sb.state(), r.stdout
+    assert len(sb.prompts()) == prompts
+
+
 RED = {
     "STATUS": "UNSTABLE",
     "CHECK_CONCLUSION": "FAILURE",

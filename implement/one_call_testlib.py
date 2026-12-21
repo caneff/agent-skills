@@ -30,6 +30,8 @@ if a[:1] == ["api"] and a[-1].endswith("contents/.github/workflows"):
     done("[]")
 if a[:2] == ["issue", "view"]:
     done(st["issue"])
+if a[:2] == ["issue", "comment"]:
+    done(code=1 if st["comment_fails"] else 0)
 if a[:2] == ["pr", "list"]:
     done(json.dumps(st["open_prs"]))
 if a[:2] == ["pr", "create"]:
@@ -103,6 +105,7 @@ class World:
             "login": "o",
             "issue": "## Ticket body",
             "open_prs": [],
+            "comment_fails": False,
             "head": "",
             "view": {
                 "baseRefName": "main",

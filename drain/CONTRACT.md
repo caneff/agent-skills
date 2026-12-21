@@ -62,10 +62,10 @@ with that reason and the merge, deploy and cleanup lines, with no retry. Nothing
 so it ends a run of failures, as a merge does.
 
 Then it checks (the PR is not draft, CLEAN once `implement/pr_settle.py` has
-waited out UNKNOWN and running checks (#1526), bar those the base declares
-advisory (#2888), closes the anchor within the
-bundle cap, and the repo's per-change command passes on the PR merged into
-current main), squash-merges, runs `merge-cleanup` (for a plain bundle's subagent it first records the merged PR on the
+waited out UNKNOWN and checks running or not yet registered (#1526, #3072), bar
+those the base declares advisory (#2888), closes the anchor within the
+bundle cap, and the repo's per-change command has passed, below), squash-merges, runs
+`merge-cleanup` (for a plain bundle's subagent it first records the merged PR on the
 clump with `runfile.py pr-up`, or closes the clump when every ticket closed
 with no PR, since `merge-cleanup` refuses a subagent its run file shows
 working, and passes `--unlock-agent <agent id>` for the locked isolation
@@ -73,18 +73,19 @@ worktree), and returns any ticket the worker claimed but the PR did not close to
 the queue. The per-change command is what `implement/selector_check.py
 command` reads from current main's `AGENTS.md` § End-to-end seam, never the
 merged tree's, so a PR that edits that section does not choose its own gate:
-its `Narrowed` command, else its `Seam` (#1597). It runs on every merge
-but one the worker's green run already covered: the PR body's `Seam run at:
-<sha>` line names the head, current main is in that head, and the seam
-section is unchanged and declares a command. That merge skips the run with a
-`seam rerun skipped:` comment on the PR, the lane's merge step's #1616 skip
-(#1949). A main that moved by the fetch before the merge is checked again. A
-run that happens has `TESTS_JOBS` at most `SEAM_JOBS`, and a repo that
+its `Narrowed` command, else its `Seam` (#1597). The
+worker's green run is the merge's run when the PR body's `Seam run at: <sha>`
+line names the head, the PR leaves the seam section's gate text alone and
+main's section declares a command, wherever main is now (#3134): a `seam: the
+worker's green run at <sha> stands` progress line says so. Otherwise drain runs
+it once, on the PR merged into current main, and a main that moves meanwhile
+owes no second run; what two PRs break together is the nightly backstop's to
+report. drain's own run has `TESTS_JOBS` at most `SEAM_JOBS`, and a repo that
 declares a `Narrowed` line gets that run's listing, or `not checked` with
 nothing run where the section names no command that only lists (#2240), as one
 `selector:` comment on the PR, posted after the command, green or red, so it
-can name the suites the run reused (`cache:`, #3078), as the lane's merge
-step does (#1593); a deferred run posts none.
+can name the suites the run reused (`cache:`, #3078), as the worker's run
+leaves one through `pr_tail.py`; a deferred run posts none.
 Each run writes `<branch>-seam.log` in the log directory (an extra run,
 `<branch>-seam-extra-<i>.log`), over the last one. A failed run's log,
 `DEFER_EXIT` apart, is also copied beside it as `...-red-<k>.log`,
@@ -113,10 +114,10 @@ A section that names an **extra run** (#2211;
 `implement-spec/references/closing-ticket.md` words one) also gets one headless
 `claude -p` call saying which the PR's diff triggers, read from current main's
 section; a command the PR body's `Extra run at:` lines name is owed besides.
-Each one owed runs on the PR merged into main, after the per-change command or
-its skip, and is named in an `extra run passed:` comment, unless the skip
-covers it and the body's line vouches for it (`selector_check.py extra-ran`,
-#2066): then the skip comment names it. A red one is a failed build and a
+Each one owed runs on the PR merged into main and is named in an `extra run
+passed:` comment, unless the worker's green run stands and the body's line
+vouches for this one too (`selector_check.py extra-ran`, #2066): then an `extra
+run not repeated:` progress line names it. A red one is a failed build and a
 `DEFER_EXIT` one defers the PR, as the per-change run's do. A judge that
 fails, times out or answers unreadably, or names a command no extra-run block
 holds, hands the PR to Chris at once, never merges it.
@@ -177,10 +178,14 @@ A host session gone mid-bundle is started again once and handed the run file:
 Actions runs re-run once (`gh run rerun <run> --failed`, #2403), since a runner fault (a failed
 apt fetch) is a red check with no code failure: drain logs `re-ran failed checks on <pr>: run
 <id>` and settles again, and only a check still red is a failed bundle. One re-run per head sha;
-a failed check with no Actions run behind it is a failed bundle at once. A bundle that fails,
-other than idle or blocked with no PR (the resume was its try), is given one more try by
+a failed check with no Actions run behind it is a failed bundle at once. A PR that reads `DIRTY`
+gets one fix round besides the try below (#3072), unless its worker is on the other
+backend ([`AGY.md`](AGY.md)): the worker is told to merge `origin/<default>`, rerun the covering
+tests and push, and `drain` settles again once the head moves or the idle grace passes, as
+the host idles while its subagent works. A second `DIRTY` goes to Chris. A bundle
+that fails, other than idle or blocked with no PR (the resume was its try), is given one more try by
 prompting the same worker with the reason (waiting for it to start working before it looks
-again); a second failure closes no pane (every worker is a subagent of the host
+again); the last try's failure closes no pane (every worker is a subagent of the host
 session, which stays up), labels the anchor and every claimed ticket
 `ready-for-human`, keeps the worktree, and the loop moves on. The comment gives the last failure
 and, under `What was tried:`, one line per try (#2631): how it was run, the commits the worker
@@ -262,5 +267,6 @@ time, `YYYY-MM-DDTHH:MM:SSZ`; `until` appears only where a deadline applies, aft
 - `worker:` is written when the worker's state or limit changes, never for a look at an
   unchanged one. States: `working` (`wall clock`; also an idle worker with live work in its
   workspace), `idle` and `blocked` (`idle grace, then nudge` for an idle worker not yet
-  prompted, `idle grace, then hand over` for a blocked or already-prompted one) and `PR up`
+  prompted, `idle grace, then hand over` for a blocked or already-prompted one, `idle grace, then
+  check again` for one yet to push its conflict's fix) and `PR up`
   (no deadline). Each wait on a worker starts from no state said.

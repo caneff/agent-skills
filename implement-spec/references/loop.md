@@ -97,7 +97,7 @@ a file another held; that left slots empty. `docs/agents/friction-log.md` has
 cost real time, and the standing rule is never to hold work back to avoid a
 rebase or a small conflict. The cost of the new default: more conflicts in the
 merge tail, resolved by the later lander, whose worker merges the integration
-branch and reruns. `loop.py dispatch` says each overlap with an `overlap` line
+branch in and runs its seam again. `loop.py dispatch` says each overlap with an `overlap` line
 (clump, the live workspace or earlier pick, the shared paths), so the
 controller can tell that worker. Overlap (`holds.overlap`) is one rule for a
 live workspace and for a clump picked earlier the same tick: a shared file, or
@@ -181,18 +181,22 @@ fan-out, `SLOT_PEAK_PROCESSES` in `implement-spec/box_caps.py` — not the one
 process it is between reviews (#933): each new worker costs the peak, and
 each live worker keeps the peak less one in reserve.
 
-The count that gates the cap is the **larger of the live `claude` and `agy`
-processes and the unsettled subagent clumps in the run files** (spec #2583,
-#2912, #3083): every worker is a background subagent of a controller session,
-so a clump in a run file is the only record of a live one, and no `herdr`
-pane stands for it; the process count sees the sessions no run file names.
-An unreadable `ps` refuses like an unreadable run file, and the counter label
-says which one won. `agents.py` reads every run file
-under the cache root (`agent_count`); a run file it cannot read refuses the
-dispatch and is never counted as no workers, and `--processes <n>` is the
-override for a count you took. `peak:` prints the flat total.
-(`count_working_herdr_agents` stays in `agents.py` for
-`multi-axis-code-review/witness_busy.py`, which measures the box's own load.)
+The count that gates the cap is the **larger of the live agents that are not
+idle or done and the unsettled subagent clumps in the run files** (spec #2583,
+#2912, #3083, #3113): every worker is a background subagent of a controller
+session, so a clump in a run file is the only record of a live one, and no
+`herdr` pane stands for it. The live agents are `herdr`'s panes not listed
+`idle` or `done` (an `agy` pane counts by its status too) plus the `claude`
+and `agy` processes no pane accounts for; an idle session is no load. An
+unreadable `ps` or `herdr` refuses like an unreadable run file, and the
+counter label says which one won. `agents.py` reads every run file under the
+cache root (`agent_count`); a run file it cannot read refuses the dispatch and
+is never counted as no workers, and `--processes <n>` is the override for a
+count you took. `peak:` prints the working/unlisted split when the live
+agents won, and a flat total when the run files did. The Rust
+`implement-dispatch` cap reads the live side through `agents.py live`.
+`multi-axis-code-review/witness_busy.py` measures the box's own load with the
+same `count_working_herdr_agents`.
 
 `ps | wc -l` is no counter either: an idle WSL box holds about 190 OS
 processes, so it refuses every dispatch. `pgrep -f claude` also matches plugin

@@ -53,8 +53,8 @@ failing suites, the merges since the last green sha (the first-parent commits
 on `<default>` since it that carry a PR number, as a squash merge does) and,
 under their own heading, the direct commits since it (those that name no PR),
 and notifies. Each failing suite carries its selector verdict, read from the
-last `selector:` comment that `implement/selector_check.py comment` left on
-each merge's PR:
+last `selector:` comment on each merge's PR, which the worker's green run left
+there (`implement/pr_tail.py`), or the merge's own run when it made one:
 
     hit       the suite is in at least one merge's listing
     miss      every merge has a listing and the suite is in none of them

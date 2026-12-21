@@ -51,6 +51,9 @@
      disposition, no `fixed` sha off the branch, no closed `moved` ticket, no
      missing `dispositions-<n>.jsonl` (#1188), no empty findings sidecar with no
      completion marker. On a slice it passes with no review files.
+   - **listing**: posts the `selector:` comment `revalidate.py` left for HEAD,
+     which the nightly backstop reads (`merge-seam.md` § The seam at merge). It
+     never stops the call; on `not posted`, make the same call again.
 6. **settle and closes.** `settle` passes on `draft=false state=CLEAN
    head=<headRefOid>` (or `state=UNSTABLE` when only checks the base declares
    advisory are red or running, which counts as CLEAN, #2888); `head` is the sha GitHub computed that reading against,
@@ -154,16 +157,14 @@ The body has these sections and nothing else:
   full
   40-character sha the run covered, the command exactly as the seam section
   names it, and its counts. `selector_check.py extra-ran` reads exactly this
-  shape, so no prose stands in for it; a run with no such line is rerun at the
+  shape, so no prose stands in for it; a run with no such line is made at the
   merge. Under every controller, not only `drain`. None when the diff
   triggered none, or the repo declares a `Slice` key for a slice.
-- **Seam run at: \<sha\>** — under a `drain` controller only (#1949): a
-  bare line, the full 40-character sha the `review.md` § Review step 3 run
-  covered,
-  exactly as the "PR up" field of that name. `drain` reads it for the merge
-  step's skip (`merge-seam.md` § The seam at merge), and a line that is
-  missing, shortened or
-  stale costs only a rerun.
+- **Seam run at: \<sha\>** — under every controller: a bare line, the full
+  40-character sha the `review.md` § Review step 3 run covered, exactly as the
+  "PR up" field of that name. It is the record that the PR merged on that run
+  (`merge-seam.md` § The seam at merge), and `drain` reads it there; a line that
+  is missing, shortened or stale costs one run at the merge.
 - **Seam deferred at: \<sha\> | \<last output line\>** — under every
   controller, in place of `Seam run at:` and never beside it, when the
   `review.md` § Review step 3 run exited 75 (#2038): the full 40-character sha

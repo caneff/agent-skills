@@ -6,12 +6,15 @@ import os
 import subprocess
 import sys
 import time
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 
 HERE = Path(__file__).resolve().parent
 SCRIPT = HERE / "agy_wait.py"
+sys.path.insert(0, str(HERE))
+import agy_wait
 
 
 @pytest.fixture
@@ -32,6 +35,7 @@ def wait_env(tmp_path):
     herdr.write_text(
         """#!/usr/bin/env python3
 import json, os, sys, time
+from datetime import UTC, datetime
 from pathlib import Path
 
 state_path = Path(os.environ["FAKE_WAIT_STATE"])
@@ -51,6 +55,8 @@ if args[:2] == ["agent", "wait"]:
         state_path.write_text(json.dumps(st))
         if w.get("ready_file"):
             Path(w["ready_file"]).write_text("ready\\n")
+        if w.get("touch_file"):
+            Path(w["touch_file"]).write_text("done\\n")
         if w.get("sleep"):
             time.sleep(w["sleep"])
         if w.get("rc", 0) == 0:
@@ -75,6 +81,11 @@ if args[:2] == ["agent", "wait"]:
     status = entry["status"] if isinstance(entry, dict) else entry
     if isinstance(entry, dict) and entry.get("touch_file"):
         Path(entry["touch_file"]).write_text("done\\n")
+    if isinstance(entry, dict) and entry.get("create_pr"):
+        pr = dict(entry["create_pr"])
+        pr.setdefault("createdAt", datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"))
+        st["open_prs"].append(pr)
+        state_path.write_text(json.dumps(st))
     print(json.dumps({"id": "cli:agent:wait", "result": {"agent": {"agent_status": status}}}))
     sys.exit(0)
 
@@ -159,11 +170,32 @@ args = sys.argv[1:]
 st["gh_calls"].append(args)
 state_path.write_text(json.dumps(st))
 
+def project(item):
+    if "--json" not in args or not isinstance(item, dict):
+        return item
+    fields = args[args.index("--json") + 1].split(",")
+    return {f: item[f] for f in fields if f in item}
+
 if args[:2] == ["pr", "list"]:
     if st.get("gh_rc", 0) != 0:
         sys.stderr.write(st.get("gh_err", "gh failed\\n"))
         sys.exit(st["gh_rc"])
-    print(json.dumps(st.get("open_prs", [])))
+    print(json.dumps([project(pr) for pr in st.get("open_prs", [])]))
+    sys.exit(0)
+
+if args[:2] == ["pr", "view"]:
+    if st.get("gh_rc", 0) != 0 or st.get("gh_view_rc", 0) != 0:
+        sys.stderr.write(st.get("gh_err", "gh view failed\\n"))
+        sys.exit(st.get("gh_view_rc") or st.get("gh_rc"))
+    num = int(args[2])
+    found = next(
+        (pr for pr in st.get("open_prs", []) if isinstance(pr, dict) and pr.get("number") == num),
+        None,
+    )
+    if found is None:
+        sys.stderr.write(f"no pull requests found for #{num}\\n")
+        sys.exit(1)
+    print(json.dumps(project(found)))
     sys.exit(0)
 
 sys.stderr.write(f"unexpected gh args: {args}\\n")
@@ -181,11 +213,13 @@ sys.exit(2)
         wait_working=None,
         wait_working_seq=None,
         gh_rc=0,
+        gh_view_rc=0,
         git_rc=0,
         origin_url="https://github.com/caneff/agent-skills.git",
         agent="agy-pane",
         worktree=ws,
         proc_root=proc_dir,
+        call_timeout=None,
     ):
         state_file.write_text(
             json.dumps(
@@ -198,6 +232,7 @@ sys.exit(2)
                     "wait_working": wait_working or {"rc": 1, "code": "timeout"},
                     "wait_working_seq": wait_working_seq,
                     "gh_rc": gh_rc,
+                    "gh_view_rc": gh_view_rc,
                     "git_rc": git_rc,
                     "origin_url": origin_url,
                     "herdr_calls": [],
@@ -226,6 +261,7 @@ sys.exit(2)
             capture_output=True,
             text=True,
             env=env,
+            timeout=call_timeout,
         )
         return r, json.loads(state_file.read_text())
 
@@ -372,7 +408,168 @@ def test_idle_ignores_stale_done_file_older_than_launch(wait_env):
     assert "idle_no_pr" in r.stdout
 
 
+def iso_utc(offset_seconds=0):
+    return (datetime.now(UTC) + timedelta(seconds=offset_seconds)).strftime(
+        "%Y-%m-%dT%H:%M:%SZ"
+    )
+
+
+def test_pr_is_fresh_launch_second_boundary():
+    """P2/C1: 1s GitHub createdAt truncation accepts same-second PRs and rejects prior seconds."""
+    # 2025-12-20T12:00:00.800Z -> launch second is 2025-12-20T12:00:00Z
+    launch_sec = int(datetime(2025, 12, 20, 12, 0, 0, tzinfo=UTC).timestamp())
+    launch_ns = launch_sec * 1_000_000_000 + 800_000_000
+    assert agy_wait.pr_is_fresh("2025-12-20T12:00:00Z", launch_ns) is True
+    assert agy_wait.pr_is_fresh("2025-12-20T12:00:01Z", launch_ns) is True
+    assert agy_wait.pr_is_fresh("2025-12-20T11:59:59Z", launch_ns) is False
+
+
 def test_idle_exits_on_open_pr_for_branch(wait_env):
+    r, st = wait_env["run"](
+        "--branch",
+        "implement-42",
+        wait_statuses=[
+            {
+                "status": "idle",
+                "create_pr": {
+                    "number": 99,
+                    "url": "https://github.com/caneff/agent-skills/pull/99",
+                    "baseRefName": "main",
+                },
+            }
+        ],
+    )
+    assert r.returncode == 0, r.stderr
+    assert "idle_pr" in r.stdout
+    assert "99" in r.stdout
+    assert "idle_no_pr" not in r.stdout
+    assert any("--head" in c and "implement-42" in c for c in st["gh_calls"])
+    assert any(c[:3] == ["pr", "view", "99"] for c in st["gh_calls"])
+
+
+def test_idle_ignores_stale_pr_created_before_launch(wait_env):
+    """#3141 D1: an open PR older than launch must not end the wait on idle or after a job."""
+    stale_pr = {
+        "number": 41,
+        "url": "https://github.com/caneff/agent-skills/pull/41",
+        "baseRefName": "main",
+        "createdAt": iso_utc(-60),
+    }
+    r1, _ = wait_env["run"](
+        "--branch",
+        "implement-42",
+        wait_statuses=["idle"],
+        open_prs=[stale_pr],
+    )
+    assert r1.returncode == 0, r1.stderr
+    assert "idle_no_pr" in r1.stdout
+    assert "idle_pr" not in r1.stdout
+
+    add_stub_proc(
+        wait_env["proc_dir"],
+        4005,
+        comm="bash",
+        cmdline=["bash", "/usr/local/bin/job-run", "--name", "fix-tests"],
+        cwd=wait_env["ws"],
+    )
+    add_job_run(wait_env["jobs_dir"], "fix-tests", 4005)
+    r2, st2 = wait_env["run"](
+        "--branch",
+        "implement-42",
+        wait_statuses=["idle", "done"],
+        open_prs=[stale_pr],
+        wait_working={"rc": 0, "status": "working"},
+    )
+    assert r2.returncode == 0, r2.stderr
+    assert "state=done" in r2.stdout
+    assert "idle_pr" not in r2.stdout
+    assert st2["job_run_calls"] == [["--wait", "fix-tests"]]
+    assert st2["wait_working_calls"] == 1
+
+
+def test_idle_skips_stale_pr_and_returns_newer_pr(wait_env):
+    r, _ = wait_env["run"](
+        "--branch",
+        "implement-42",
+        wait_statuses=["idle"],
+        open_prs=[
+            {
+                "number": 41,
+                "url": "https://github.com/caneff/agent-skills/pull/41",
+                "baseRefName": "main",
+                "createdAt": iso_utc(-60),
+            },
+            {
+                "number": 43,
+                "url": "https://github.com/caneff/agent-skills/pull/43",
+                "baseRefName": "main",
+                "createdAt": iso_utc(5),
+            },
+        ],
+    )
+    assert r.returncode == 0, r.stderr
+    assert "idle_pr" in r.stdout
+    assert "pr=43" in r.stdout
+
+
+@pytest.mark.parametrize(
+    ("bad_created", "expected_msg"),
+    [
+        (None, "expected timestamp string, got NoneType"),
+        (123, "expected timestamp string, got int: 123"),
+        (True, "expected timestamp string, got bool: True"),
+        ("", "empty timestamp"),
+        ("not-a-date", "Invalid isoformat string"),
+        ("2026-12-20T00:00:00", "timestamp missing timezone"),
+    ],
+)
+def test_pr_missing_or_malformed_created_at_fails_closed(
+    wait_env, bad_created, expected_msg
+):
+    pr = {
+        "number": 99,
+        "url": "https://github.com/caneff/agent-skills/pull/99",
+        "baseRefName": "main",
+    }
+    if bad_created is not None:
+        pr["createdAt"] = bad_created
+    r, st = wait_env["run"](
+        "--branch",
+        "implement-42",
+        wait_statuses=["idle"],
+        open_prs=[pr],
+    )
+    assert r.returncode == 1
+    assert r.stderr.startswith("agy-wait: error:")
+    assert expected_msg in r.stderr
+    assert "idle_pr" not in r.stdout
+    assert any(c[:3] == ["pr", "view", "99"] for c in st["gh_calls"])
+
+
+@pytest.mark.parametrize(
+    ("bad_pr", "expected_msg"),
+    [
+        ("not-an-object", "not an object"),
+        ({"url": "u"}, "missing integer number"),
+        ({"number": "99"}, "missing integer number"),
+        ({"number": True}, "missing integer number"),
+    ],
+)
+def test_malformed_open_pr_entry_fails_closed(wait_env, bad_pr, expected_msg):
+    r, st = wait_env["run"](
+        "--branch",
+        "implement-42",
+        wait_statuses=["idle"],
+        open_prs=[bad_pr],
+    )
+    assert r.returncode == 1
+    assert r.stderr.startswith("agy-wait: error:")
+    assert expected_msg in r.stderr
+    assert "idle_pr" not in r.stdout
+    assert not any(c[:2] == ["pr", "view"] for c in st["gh_calls"])
+
+
+def test_pr_view_error_fails_closed(wait_env):
     r, st = wait_env["run"](
         "--branch",
         "implement-42",
@@ -382,14 +579,16 @@ def test_idle_exits_on_open_pr_for_branch(wait_env):
                 "number": 99,
                 "url": "https://github.com/caneff/agent-skills/pull/99",
                 "baseRefName": "main",
+                "createdAt": iso_utc(5),
             }
         ],
+        gh_view_rc=1,
     )
-    assert r.returncode == 0, r.stderr
-    assert "idle_pr" in r.stdout
-    assert "99" in r.stdout
-    assert "idle_no_pr" not in r.stdout
-    assert any("--head" in c and "implement-42" in c for c in st["gh_calls"])
+    assert r.returncode == 1
+    assert r.stderr.startswith("agy-wait: error:")
+    assert "gh view failed" in r.stderr
+    assert "idle_pr" not in r.stdout
+    assert any(c[:3] == ["pr", "view", "99"] for c in st["gh_calls"])
 
 
 def test_idle_with_branch_and_no_open_pr_reports_idle_no_pr(wait_env):
@@ -446,6 +645,7 @@ def test_idle_with_live_job_and_preexisting_pr_still_waits_for_job(wait_env):
                 "number": 42,
                 "url": "https://github.com/caneff/agent-skills/pull/42",
                 "baseRefName": "main",
+                "createdAt": iso_utc(5),
             }
         ],
     )
@@ -604,6 +804,107 @@ def test_non_zero_timeout_herdr_until_working_does_not_spin_while_shell_alive(
     assert r.returncode == 0, r.stderr
     assert "idle_done_file" in r.stdout
     assert st["wait_working_calls"] == 1
+
+
+@pytest.mark.parametrize("after_timeout", ["done", "blocked", "working"])
+def test_unbounded_shell_wait_rearms_herdr_after_timeout(wait_env, after_timeout):
+    """#3141 D2 / C2: with deadline=None, timeout backs off and re-arms inside wait_for_shell."""
+    ws = wait_env["ws"]
+    proc_dir = wait_env["proc_dir"]
+    done_file = wait_env["tmp_path"] / "done.marker"
+    t0 = time.monotonic()
+    with stub_child_shell(proc_dir, ws, agy_pid=5013, sleep_seconds=60.0):
+        r, st = wait_env["run"](
+            "--done-file",
+            str(done_file),
+            wait_statuses=["idle", "done"],
+            wait_working_seq=[
+                {"rc": 1, "code": "timeout", "touch_file": str(done_file)},
+                {"rc": 0, "status": after_timeout},
+            ],
+            call_timeout=3.0,
+        )
+    elapsed = time.monotonic() - t0
+    assert r.returncode == 0, r.stderr
+    expected = "done" if after_timeout == "working" else after_timeout
+    assert f"state={expected}" in r.stdout
+    assert "idle_done_file" not in r.stdout
+    assert st["wait_working_calls"] == 2
+    assert 0.4 <= elapsed < 2.5
+
+
+def test_bounded_shell_wait_fails_on_early_herdr_timeout(wait_env):
+    """C3: with deadline set, an early TimeoutWaitError from herdr must abort immediately."""
+    ws = wait_env["ws"]
+    proc_dir = wait_env["proc_dir"]
+    t0 = time.monotonic()
+    with stub_child_shell(proc_dir, ws, agy_pid=5014, sleep_seconds=60.0):
+        r, st = wait_env["run"](
+            "--timeout",
+            "5.0",
+            wait_statuses=["idle"],
+            wait_working={"rc": 1, "code": "timeout"},
+            call_timeout=3.0,
+        )
+    elapsed = time.monotonic() - t0
+    assert r.returncode == 1
+    assert "state=timeout" in r.stdout
+    assert st["wait_working_calls"] == 1
+    assert elapsed < 2.0
+
+
+@pytest.mark.parametrize(
+    "seq",
+    [
+        [{"rc": 0, "status": "done"}],
+        [{"rc": 1, "code": "timeout"}, {"rc": 0, "status": "done"}],
+    ],
+)
+def test_wait_for_shell_pidfd_open_fallback_reaps_herdr(tmp_path, monkeypatch, seq):
+    """C4: os.pidfd_open(proc.pid) OSError fallback still reaps herdr and re-arms on timeout."""
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    calls_file = tmp_path / "calls.txt"
+    herdr = bindir / "herdr"
+    herdr.write_text(
+        f"""#!/usr/bin/env python3
+import json, pathlib, sys
+seq = {json.dumps(seq)}
+p = pathlib.Path({str(calls_file)!r})
+idx = len(p.read_text().splitlines()) if p.exists() else 0
+p.write_text((p.read_text() if p.exists() else "") + "call\\n")
+w = seq[min(idx, len(seq) - 1)]
+if w["rc"] == 0:
+    print(json.dumps({{"result": {{"agent": {{"agent_status": w["status"]}}}}}}))
+    sys.exit(0)
+print(json.dumps({{"error": {{"code": w["code"], "message": "timed out"}}}}))
+sys.exit(w["rc"])
+"""
+    )
+    herdr.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bindir}:{os.environ['PATH']}")
+    monkeypatch.setattr(agy_wait, "REARM_BACKOFF_SECONDS", 0.05)
+
+    real_pidfd_open = os.pidfd_open
+    shell = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    try:
+
+        def fake_pidfd_open(pid):
+            if pid == shell.pid:
+                return real_pidfd_open(pid)
+            raise OSError("simulated pidfd_open failure")
+
+        monkeypatch.setattr(agy_wait.os, "pidfd_open", fake_pidfd_open)
+        assert (
+            agy_wait.wait_for_shell(
+                "agy-pane", shell.pid, tmp_path / "proc", deadline=None
+            )
+            == "done"
+        )
+        assert len(calls_file.read_text().splitlines()) == len(seq)
+    finally:
+        shell.terminate()
+        shell.wait()
 
 
 @pytest.mark.parametrize(
