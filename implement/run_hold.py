@@ -15,7 +15,9 @@ What counts as alive:
   `drain` (`DRAIN_CONTROLLER`), while a host of its target repo (`hosts_of`) is a herdr agent
   that is not `done`. The host outlives the drain, so this run holds after the drain is gone.
 
-What never holds: the merging session's own spec run, a merging drain's own lock and the runs
+What never holds: a spec run that is idle with every open slice blocked only by issues the
+merging PR closes (`_awaits_closing`: it waits on this very merge, so holding would deadlock);
+the merging session's own spec run, a merging drain's own lock and the runs
 of the host it handed a spec run, and the drain that handed the merging session its spec run
 (`own`), which waits on it. The host merging a PR one of its runs put up does not wait on that
 run, but does on any other run it hosts.
@@ -35,6 +37,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "common"))
 sys.path.insert(0, str(ROOT / "implement-spec"))
+import frontier_fetch
 import runfile
 import shellcmd
 import tracker as issue_tracker
@@ -67,6 +70,12 @@ class Tracker(issue_tracker.GhTracker):
                 f"PR #{pr}: a changed file came back malformed"
             )
         return files
+
+    def sub_issues(self, number):
+        """Issue `number`'s sub-issues, every page, as REST objects."""
+        return self._pages(
+            self._path(f"issues/{int(number)}/sub_issues?per_page=100"), "issues"
+        )
 
 
 def machinery_repo():
@@ -196,6 +205,29 @@ def _awaits_merge(agent, tracker):
     return Path(agent.get("cwd") or "") == here and bool(tracker.open_prs(branch))
 
 
+def _closed_by(tracker, pr):
+    """The issue numbers PR `pr` closes: GitHub's own references and the body's `Closes #<n>`
+    lines."""
+    view = tracker.pr_view(pr, "body,closingIssuesReferences")
+    closed = {r["number"] for r in view.get("closingIssuesReferences") or []}
+    for line in frontier_fetch._CLOSES.findall(view.get("body") or ""):
+        closed |= {int(n) for n in frontier_fetch._NUMBER.findall(line)}
+    return closed
+
+
+def _awaits_closing(agent, tracker, closed):
+    """Whether `agent` is an idle spec run whose every open slice is blocked, and only by
+    issues in `closed` (what the merging PR closes): it waits on this very merge."""
+    name = SPEC_NAME.fullmatch(agent["name"])
+    if not name or agent["agent_status"] != "idle" or not closed:
+        return False
+    slices = [s for s in tracker.sub_issues(name[1]) if s.get("state") == "open"]
+    return bool(slices) and all(
+        (blockers := set(tracker.native_blockers(s))) and blockers <= closed
+        for s in slices
+    )
+
+
 def live_runs(tracker, pr=None):
     """What is alive and holds a merge of PR `pr` by this process, one short phrase each.
     `tracker` is this repo's."""
@@ -215,6 +247,7 @@ def live_runs(tracker, pr=None):
     ]
     runs = _open_runs()
     controllers = {c for _, c, _, _ in runs if c != DRAIN_CONTROLLER}
+    closed = _closed_by(tracker, pr) if pr is not None else set()
     found += [
         f"spec run (agent {a['name']})"
         for a in agents
@@ -222,6 +255,7 @@ def live_runs(tracker, pr=None):
         and a["name"] not in mine
         and (SPEC_NAME.fullmatch(a["name"]) or a["name"] in controllers)
         and not _awaits_merge(a, tracker)
+        and not _awaits_closing(a, tracker, closed)
     ]
     return found + _drain_runs(runs, agents, mine, pr)
 
