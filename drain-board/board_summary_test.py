@@ -1,6 +1,7 @@
 """The summary line, idle folding, default rank and Needs-you cards `board_state.build` sends,
-and the memory figure `board_sources` reads from job-run."""
+and the memory figure `board_memory` reads from job-run."""
 
+import board_memory
 import board_sources
 import board_state
 from board_rows_test import NOW, RUNNING, at, job
@@ -195,17 +196,17 @@ def test_the_memory_figure_is_job_runs_own_and_an_unread_one_is_none(
     )
     fake.chmod(0o755)
     monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
-    assert board_sources.read_memory() == {"used": 4096, "total": 16384}
+    assert board_memory.read_memory() == {"used": 4096, "total": 16384}
     fake.write_text("#!/bin/sh\necho 'job-run: cannot read MemAvailable' >&2\nexit 1\n")
-    assert board_sources.read_memory() is None
+    assert board_memory.read_memory() is None
     fake.write_text("#!/bin/sh\necho used=1M total=2M claimable=1M\nexit 1\n")
     assert (
-        board_sources.read_memory() is None
+        board_memory.read_memory() is None
     )  # a failing job-run's figure is not trusted
     fake.write_text("#!/bin/sh\necho 'something else'\n")
-    assert board_sources.read_memory() is None
+    assert board_memory.read_memory() is None
     monkeypatch.setenv("PATH", str(tmp_path / "nowhere"))
-    assert board_sources.read_memory() is None
+    assert board_memory.read_memory() is None
 
 
 def test_a_state_read_never_waits_on_job_run_for_the_memory_figure(
@@ -216,17 +217,17 @@ def test_a_state_read_never_waits_on_job_run_for_the_memory_figure(
 
     gate = threading.Event()
     monkeypatch.setattr(
-        board_sources, "read_memory", lambda: gate.wait(5) and {"used": 1, "total": 2}
+        board_memory, "read_memory", lambda: gate.wait(5) and {"used": 1, "total": 2}
     )
-    monkeypatch.setitem(board_sources.MEMORY, "at", 0.0)
-    monkeypatch.setitem(board_sources.MEMORY, "value", None)
-    monkeypatch.setitem(board_sources.MEMORY, "inflight", False)
+    monkeypatch.setitem(board_memory.MEMORY, "at", 0.0)
+    monkeypatch.setitem(board_memory.MEMORY, "value", None)
+    monkeypatch.setitem(board_memory.MEMORY, "inflight", False)
     started = time.monotonic()
-    assert board_sources.memory_figure() is None  # the first read is still out
+    assert board_memory.memory_figure() is None  # the first read is still out
     assert time.monotonic() - started < 1
     gate.set()
     for _ in range(100):
-        if board_sources.memory_figure() == {"used": 1, "total": 2}:
+        if board_memory.memory_figure() == {"used": 1, "total": 2}:
             return
         time.sleep(0.02)
     raise AssertionError("the background read never landed")
@@ -277,10 +278,10 @@ def test_an_old_memory_reading_is_not_shown_as_the_current_one(monkeypatch):
 
     figure = {"used": 1, "total": 2}
     reading = {"value": figure, "inflight": True, "at": time.time() - 15}
-    monkeypatch.setattr(board_sources, "MEMORY", reading)
-    assert board_sources.memory_figure() == figure
+    monkeypatch.setattr(board_memory, "MEMORY", reading)
+    assert board_memory.memory_figure() == figure
     reading["at"] = time.time() - 6 * 3600
-    assert board_sources.memory_figure() is None
+    assert board_memory.memory_figure() is None
 
 
 def test_every_module_the_page_imports_is_served(get):
