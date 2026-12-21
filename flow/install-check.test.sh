@@ -203,6 +203,9 @@ case_ "a launched Windows server without the OpenBLAS cap fails, naming it" 1 "M
 fixture mcp-blas-no-wslenv
 mcp '{mcpServers: {win: {command: $wrap, args: ["x.exe"], env: {OPENBLAS_NUM_THREADS: "1", WSLENV: "PATH/p"}}}}'
 case_ "the cap without WSLENV forwarding fails too" 1 "MCP server win is registered without"
+fixture mcp-wslenv-no-blas
+mcp '{mcpServers: {win: {command: $wrap, args: ["x.exe"], env: {WSLENV: "OPENBLAS_NUM_THREADS"}}}}'
+case_ "WSLENV forwarding without the cap value fails too" 1 "MCP server win is registered without"
 fixture mcp-unreadable
 printf '{nope' > "$HOME_DIR/.claude.json"
 case_ "a ~/.claude.json jq cannot read is not read as no servers" 2 "cannot read MCP servers"
