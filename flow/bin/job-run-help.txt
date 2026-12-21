@@ -150,10 +150,11 @@ drain, `board`, a serve job) is checked the same way but reserves nothing
 
 A job-run launched inside a job is not charged twice (#3000). Its admission
 leaves out the reservation of the job it is launched from and of every job
-further up, and while it is admitted and alive the job above it reserves nothing
-against anyone else: the child's own reservation stands for the work, so a child
-launched without --await-memory reserves nothing for either. A child still
-waiting for memory changes nothing, and neither does a `--memory 0` child,
+further up. Against anyone else, a job with admitted live children reserves
+what they do not cover (#3136): its cap less the memory it holds, less the sum
+of its live children's caps, never below nothing. A child as large as its parent
+leaves the parent reserving nothing; a small one frees only its own cap. A child
+still waiting for memory changes nothing, and neither does a `--memory 0` child,
 which stays in its parent's scope. Caps are unchanged; only what admission
 counts is.
 

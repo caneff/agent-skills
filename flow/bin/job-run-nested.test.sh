@@ -45,23 +45,32 @@ await "$tmp/gp.rc"
 outer par kid 600M --name kid --await-memory 30 --memory 200M -- bash "$tmp/hold.sh" "$tmp/kid.go"
 opid=$!
 await_started kid
-# The parent reserves its cap less what it holds: 600M less a few MB.
-# The kid reserves its 200M and the parent nothing: 700M more fits in 1000M,
-# 900M more is refused by the kid alone.
-out=$(admit --name third-fits --memory 700M -- echo ran); rc=$?
+# The parent reserves its 600M less a few MB held and less the kid's 200M: about
+# 400M. The kid reserves its 200M. 600M more is 1200M against 1000M free.
+out=$(admit --name third-big --memory 600M -- echo ran); rc=$?
+[ "$rc" = 1 ] && [[ "$out" =~ par\(3[5-9][0-9]M\) && "$out" == *"kid("* ]] \
+  && ok "a parent with a small live child still reserves the remainder (#3136)" \
+  || no "a parent with a small live child still reserves the remainder (#3136)" "rc=$rc out=$out"
+out=$(admit --name third-fits --memory 350M -- echo ran); rc=$?
 [ "$rc" = 0 ] && [ "$out" = ran ] \
-  && ok "a parent with a live nested child reserves nothing for a third launch" \
-  || no "a parent with a live nested child reserves nothing for a third launch" "rc=$rc out=$out"
-out=$(admit --name third-big --memory 900M -- echo ran); rc=$?
-[ "$rc" = 1 ] && [[ "$out" == *"kid("* && "$out" != *"par("* ]] \
-  && ok "the nested child's own reservation stands for the work" \
-  || no "the nested child's own reservation stands for the work" "rc=$rc out=$out"
+  && ok "the child's cap frees that much of the parent's reservation" \
+  || no "the child's cap frees that much of the parent's reservation" "rc=$rc out=$out"
 : > "$tmp/kid.go"; await "$tmp/kid.rc"
 out=$(admit --name after-kid --memory 700M -- echo ran); rc=$?
 [ "$rc" = 1 ] && [[ "$out" =~ par\(5[0-9][0-9]M\) ]] \
   && ok "once the child ends the parent reserves its unused cap again" \
   || no "once the child ends the parent reserves its unused cap again" "rc=$rc out=$out"
 : > "$tmp/kid.stop"; wait "$opid"
+
+# A child as large as its parent leaves the parent reserving nothing (#3000).
+outer bigpar bigkid 300M --name bigkid --await-memory 30 --memory 300M -- bash "$tmp/hold.sh" "$tmp/bigkid.go"
+opid=$!
+await_started bigkid
+out=$(admit --name beside-bigkid --memory 700M -- echo ran); rc=$?
+[ "$rc" = 0 ] && [ "$out" = ran ] \
+  && ok "a parent whose child's cap is at least its own reserves nothing" \
+  || no "a parent whose child's cap is at least its own reserves nothing" "rc=$rc out=$out"
+: > "$tmp/bigkid.go"; await "$tmp/bigkid.rc"; : > "$tmp/bigkid.stop"; wait "$opid"
 
 # Another run's reservation still counts against a nested launch.
 "$job_run" --name other --await-memory 30 --memory 300M -- bash "$tmp/hold.sh" "$tmp/other.go" >/dev/null 2>&1 &
