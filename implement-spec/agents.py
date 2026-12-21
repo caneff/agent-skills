@@ -1,10 +1,7 @@
 #!/usr/bin/env python3
-"""Agent counting and the worker probes: how many agents the box is running,
-and what one worker's pane and jobs are doing. They live here so a reader of
-the box (`loop.py`, `drain`) imports them without the dispatch
-loop. Whether the box has room for that count is `box_caps.py`'s.
-
-Why each rule reads the way it does: `references/loop.md`.
+"""Agent counting: how many agents the box is running, for
+`implement-dispatch`'s session cap and `multi-axis-code-review/witness_busy.py`.
+The cap itself is `box_caps.py`'s.
 """
 
 import argparse
@@ -13,22 +10,15 @@ import subprocess
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import run_workers
-import runfile
-
 
 class AgentError(Exception):
     """A count or probe that could not be taken: refused, never read as
     zero or as a dead agent."""
 
 
-RUNFILE_COUNTER = "unsettled subagent clumps in the run files"
-
-
 def _run_counted(cmd, timeout=10):
     """(status, stdout) for a counting command — `ps` or `herdr` — run with
-    a 10s timeout; the default `ps`/`run` both counters take when the
+    a 10s timeout; the default `ps` and `herdr` the counter takes when the
     caller passes none. An `OSError` (the binary is missing) or a
     subprocess failure reads as a failed run, not a crash: the caller
     decides whether that is refusable."""
@@ -223,68 +213,6 @@ def count_working_herdr_agents(ps=None, herdr=None, sessions=None):
 
     unlisted = len(claude_pids - matched_pids) + max(0, len(agy_pids) - agy_panes)
     return working, unlisted
-
-
-def process_count(text):
-    """A `--processes` override: 0 is a deliberate count, a negative one would
-    sit under the cap and disarm the gate."""
-    count = int(text)
-    if count < 0:
-        raise argparse.ArgumentTypeError(
-            f"--processes {count} is negative; give the agent processes you "
-            "counted, 0 or more"
-        )
-    return count
-
-
-def live_count(text):
-    """A `--live` count: negative would subtract reserve and disarm the gate,
-    the same typo `process_count` refuses."""
-    count = int(text)
-    if count < 0:
-        raise argparse.ArgumentTypeError(
-            f"--live {count} is negative; give the live workers you counted, 0 or more"
-        )
-    return count
-
-
-def run_file_subagents(root=None):
-    """`run_workers.unsettled_subagents`, its refusal an `AgentError`: an
-    unreadable run file is never read as no workers."""
-    try:
-        return run_workers.unsettled_subagents(root)
-    except runfile.RunFileError as exc:
-        raise AgentError(
-            f"{exc}; an unmeasured box is not an empty one: refusing to "
-            "dispatch — pass --processes <n> with a count you took"
-        ) from exc
-
-
-def agent_count(args, runs_root=None, ps=None, herdr=None, sessions=None):
-    """(count, counter label, working, unlisted): the override when one was
-    passed, else the larger of the live agents (herdr's working panes plus
-    the claude/agy processes no pane accounts for, `count_working_herdr_agents`;
-    idle and done sessions do not count, #3113) and the unsettled subagent
-    clumps in the run files. The run files alone cannot see another Claude
-    session, a drain on another repo or an `agy` run; the herdr count alone
-    cannot see a clump that has not launched yet, so the larger one gates and
-    the label says which won.
-
-    An unreadable run file, `ps` or herdr raises `AgentError` and is never
-    read as no workers.
-    """
-    if args.processes is not None:
-        return args.processes, "passed by --processes", None, None
-    clumps = run_file_subagents(runs_root or runfile.env_root())
-    working, unlisted = count_working_herdr_agents(ps, herdr, sessions)
-    live = working + unlisted
-    if clumps > live:
-        label = f"{RUNFILE_COUNTER} ({clumps}) over live non-idle claude/agy agents ({live})"
-        return clumps, label, None, None
-    label = (
-        f"live non-idle claude/agy agents ({live}) over {RUNFILE_COUNTER} ({clumps})"
-    )
-    return live, label, working, unlisted
 
 
 def main(argv=None):

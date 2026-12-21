@@ -83,15 +83,9 @@ pub(crate) fn numbered(ns: &[String]) -> String {
     ns.iter().map(|n| format!("#{n}")).collect::<Vec<_>>().join(" ")
 }
 
-/// The notes this run read, each empty or ` -- `-led, for the brief's tail.
-pub(crate) struct Notes<'a> {
-    pub(crate) summary: &'a str,
-    pub(crate) waived: &'a str,
-}
-
 /// A plain dispatch's one-line brief, what `--subagent` prints. A subagent's
-/// controller is the bare word `subagent`.
-pub(crate) fn plain_brief(args: &Args, ns: &[String], tickets: &[Ticket], tier: &str, controller: &str, base: &Base, notes: &Notes) -> String {
+/// controller is the bare word `subagent`. `waived` is empty or a ` -- `-led note.
+pub(crate) fn plain_brief(args: &Args, ns: &[String], tickets: &[Ticket], tier: &str, controller: &str, base: &Base, waived: &str) -> String {
     // The whole clump, lowest first: the worker builds every ticket in it and
     // its one PR closes them all.
     let marker = if tickets.iter().any(|t| t.chris_merges) { " --chris-merges" } else { "" };
@@ -103,6 +97,5 @@ pub(crate) fn plain_brief(args: &Args, ns: &[String], tickets: &[Ticket], tier: 
     // Only a clump carries the note: a lone ticket has no internal blockers,
     // no sibling shas and one report already.
     let note = if ns.len() > 1 { CLUMP_NOTE } else { "" };
-    let Notes { summary, waived } = notes;
-    format!("/implement {} --tier {tier} --controller {controller}{marker}{run_flag}{base_note}{summary}{note}{waived}", ns.join(" "))
+    format!("/implement {} --tier {tier} --controller {controller}{marker}{run_flag}{base_note}{note}{waived}", ns.join(" "))
 }

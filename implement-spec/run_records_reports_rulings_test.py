@@ -1,5 +1,5 @@
 """Tests for the run file: the writes that record worker reports (jobs, PR-up,
-dispositions) and controller rulings (waive, hold)."""
+dispositions) and controller rulings (waive)."""
 # ruff: noqa: F811  (a test parameter naming an imported fixture)
 
 import json
@@ -17,9 +17,7 @@ from runfile_testlib import (  # noqa: F401  (fixtures are requested by name)
 
 
 def test_a_clump_starts_with_a_none_job_on_record_1311(cache):
-    """A worker starts with nothing out, so registration records `none`:
-    otherwise `loop.py dispatch` refuses every tick until the worker's "PR up"
-    declares a job, idling the free slots for an hour."""
+    """A worker starts with nothing out, so registration records `none`."""
     runfile.start("r-job", 3, "dc", cache, repo=REPO)
     run = runfile.clump("r-job", [351], "/w/351", "sm-351", cache)
     assert run["clumps"][0]["job"] == {"state": "none", "cores": 0}, run
@@ -345,32 +343,9 @@ def test_waive_refuses_the_shared_file_hold_called_directly_2357(cache):
     assert runfile.load("run-w", cache)["waivers"] == []
 
 
-def test_hold_records_the_ruling_per_ticket_2357(cache, cli):
-    runfile.start("run-w", root=cache, repo=str(Path(__file__).resolve().parent))
-    got = cli("hold", "run-w", "--ticket", "902", "--reason", "ruled: a")
-    assert got.returncode == 0, got
-    cli("hold", "run-w", "--ticket", "901", "--reason", "ruled: b")
-    # The same ticket again replaces the reason, never doubles it.
-    cli("hold", "run-w", "--ticket", "902", "--reason", "ruled: c")
-    assert runfile.load("run-w", cache)["holds"] == [
-        {"ticket": 901, "reason": "ruled: b"},
-        {"ticket": 902, "reason": "ruled: c"},
-    ]
-    shown = cli("show", "run-w").stdout
-    assert "hold #902  shared-file  ruled: c" in shown, shown
-
-
 @pytest.mark.parametrize("reason", ["", "a\rb"])
 def test_waive_refuses_a_reason_that_would_poison_the_run_file_2364(cache, reason):
     runfile.start("run-w", root=cache, repo=str(Path(__file__).resolve().parent))
     with pytest.raises(runfile.RunFileError, match="waiver reason"):
         runfile.waive("run-w", 901, "open-blocker", reason, root=cache)
     assert runfile.load("run-w", cache)["waivers"] == []
-
-
-@pytest.mark.parametrize("reason", ["", "a\rb"])
-def test_hold_refuses_a_reason_that_would_poison_the_run_file_2357(cache, reason):
-    runfile.start("run-w", root=cache, repo=str(Path(__file__).resolve().parent))
-    with pytest.raises(runfile.RunFileError, match="hold reason"):
-        runfile.hold("run-w", 901, reason, root=cache)
-    assert runfile.load("run-w", cache)["holds"] == []

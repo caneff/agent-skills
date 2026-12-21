@@ -71,15 +71,6 @@ run, and says it runs no review wave. A clump split between bases, or a parent
 that cannot be read while some origin/spec-* exists, refuses. Every other
 ticket branches from origin/<default> with no base recorded.
 
-A slice's brief also links the spec run's exploration summary (a one-slice
-spec's too, found by the ticket's parent when --run is given): the newest
-comment on spec #<p>, by an owner, member or collaborator and not minimized,
-holding the `<!-- exploration-summary <sha> -->` line that
-implement-spec/contradictions.py --comment writes. The brief stamps it "as of
-commit <sha>" and says the code wins over it. The report says which was
-found: its url, `none on #<p>`, or `not read from #<p> (why)`; neither of the
-last two refuses the dispatch.
-
 The claim swaps ready-for-agent for in-progress on every ticket in the clump.
 A ready-for-human ticket keeps ready-for-human and adds in-progress beside it,
 so the live labels still show Chris-merges after the claim, and a second

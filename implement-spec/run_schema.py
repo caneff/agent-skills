@@ -36,12 +36,8 @@ NEW_CLUMP_JOB = {"state": "none", "cores": 0}
 
 # The outcomes `implement/references/review.md` § Review 's dispositions
 # sidecar can carry;
-# why any other is refused, not skipped: `references/run-file.md`. The
-# LEGACY_OUTCOMES are what workers wrote before this set: `counts.py` still
-# reads them, so a run that was running when the set changed can close, and
-# the merge check never accepts them.
+# why any other is refused, not skipped: `references/run-file.md`.
 SIDECAR_OUTCOMES = ("fixed", "moved", "disputed")
-LEGACY_OUTCOMES = ("filed", "handed-back", "leftover")
 
 
 # What a clump's worker is: a `herdr` pane, or a background subagent of the
@@ -184,17 +180,6 @@ def ruling_reason(reason, what):
     return reason
 
 
-def hold_record(value):
-    """One hold request as the run file holds it: the ticket and the ruling's
-    reason on one line."""
-    if not isinstance(value, dict):
-        raise RunFileError(f"not a hold request: {value!r}")
-    return {
-        "ticket": positive_int(value.get("ticket"), "ticket number"),
-        "reason": ruling_reason(value.get("reason"), "hold"),
-    }
-
-
 def waiver_record(value):
     """One waiver as the run file holds it: the ticket, which hold, and the
     ruling's reason on one line."""
@@ -300,10 +285,5 @@ def validate_run(run, run_id, target):
         if not isinstance(waivers, list):
             raise RunFileError(f"holds waivers as {type(waivers).__name__}")
         run["waivers"] = [waiver_record(w) for w in waivers]
-        # Filled in the same way: a run file from before hold requests has none.
-        holds = run.get("holds", [])
-        if not isinstance(holds, list):
-            raise RunFileError(f"holds hold requests as {type(holds).__name__}")
-        run["holds"] = [hold_record(h) for h in holds]
     except RunFileError as exc:
         raise RunFileError(f"{target}: {exc}") from None

@@ -96,7 +96,7 @@ def test_an_idle_box_holds_nothing(box):
     "path",
     [
         "implement/SKILL.md",
-        "implement-spec/loop.py",
+        "implement-spec/runfile.py",
         "drain/drain.py",
         "flow/lane/src/lib.rs",
     ],

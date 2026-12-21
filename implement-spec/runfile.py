@@ -8,25 +8,19 @@
     python3 implement-spec/runfile.py close    <run-id> --clump 901 --reason <text>
     python3 implement-spec/runfile.py pr-up    <run-id> --clump 901 --pr 950 | --clear
     python3 implement-spec/runfile.py waive    <run-id> --ticket 902 --hold open-blocker --reason <text>
-    python3 implement-spec/runfile.py hold     <run-id> --ticket 902 --reason <text>
     python3 implement-spec/runfile.py show     <run-id>
     python3 implement-spec/runfile.py resume   <run-id> --live a,b [--controller <agent>]
     python3 implement-spec/runfile.py resume   [--repo <checkout>]
 
 It holds the run id, the slot budget, the controller's herdr agent name, the
 **target repo** (the absolute path of the primary checkout of the repo the
-run works on, which `loop.py dispatch` prints into every `implement-dispatch`
-command and `counts.py --repo` is checked against), and one entry per
-clump — its ticket list, its workspace, its worker's kind (a `herdr`
-**pane** or a background **subagent**) and name (the herdr agent name, or the
+run works on), and one entry per clump — its ticket list, its workspace, its
+worker's kind (a `herdr` **pane** or a background **subagent**) and name (the herdr agent name, or the
 subagent's agent id), and its squash sha once it lands — or, for a clump that
 closed with no landing of its own, the reason it closed. It also holds the
 **waivers**: per ticket, a ruling that dispatch goes past that ticket's
-open-blocker hold (`implement-dispatch --run` reads it). The **holds** are the
-reverse: per ticket, a ruling
-that its clump is held off a slot while it overlaps a live workspace or an
-earlier pick (`loop.py dispatch` reads it). `resume` reads it back and splits the
-clumps against the agents that are alive: the live workers to re-announce the
+open-blocker hold (`implement-dispatch --run` reads it). `resume` reads the
+file back and splits the clumps against the agents that are alive: the live workers to re-announce the
 controller to, the subagents to resume by message, the vanished ones to
 reconcile by hand, the landings already banked, and the clumps closed with no
 landing. `resume` with no run id is the session's own question after a
@@ -48,7 +42,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from run_records import (
     close,
     clump,
-    hold,
     job,
     land,
     pr_up,
@@ -92,7 +85,6 @@ __all__ = [
     "close",
     "clump",
     "env_root",
-    "hold",
     "job",
     "land",
     "load",
@@ -255,9 +247,6 @@ def render(run):
         )
     lines.extend(
         f"waived #{w['ticket']}  {w['hold']}  {w['reason']}" for w in run["waivers"]
-    )
-    lines.extend(
-        f"hold #{h['ticket']}  shared-file  {h['reason']}" for h in run["holds"]
     )
     return "\n".join(lines)
 
@@ -426,13 +415,6 @@ def main(argv):
     past.add_argument("--hold", choices=WAIVABLE, required=True)
     past.add_argument("--reason", required=True, help="the ruling, on one line")
 
-    ask = subs.add_parser(
-        "hold", help="record a ruling that one ticket's clump waits on a shared file"
-    )
-    ask.add_argument("run_id")
-    ask.add_argument("--ticket", type=int, required=True)
-    ask.add_argument("--reason", required=True, help="the ruling, on one line")
-
     out = subs.add_parser("show", help="print the run file")
     out.add_argument("run_id")
 
@@ -489,8 +471,6 @@ def main(argv):
             print(render(pr_up(args.run_id, args.clump, args.pr, root)))
         elif args.command == "waive":
             print(render(waive(args.run_id, args.ticket, args.hold, args.reason, root)))
-        elif args.command == "hold":
-            print(render(hold(args.run_id, args.ticket, args.reason, root)))
         elif args.command == "show":
             print(render(load(args.run_id, root)))
         elif args.command == "resume" and args.run_id is None:

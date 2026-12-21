@@ -14,7 +14,6 @@ from run_schema import (
     BACKENDS,
     CLAUDE,
     DEFAULT_SLOTS,
-    LEGACY_OUTCOMES,
     NEW_CLUMP_JOB,
     PANE,
     SIDECAR_OUTCOMES,
@@ -24,7 +23,6 @@ from run_schema import (
     checked_sha,
     checked_subagent_branch,
     close_reason,
-    hold_record,
     job_record,
     named,
     pr_number,
@@ -43,10 +41,7 @@ def start(run_id, slots=DEFAULT_SLOTS, controller=None, root=None, repo=None):
     a run file that already exists, which a second start would wipe."""
     slots = slot_budget(slots)
     if repo is None:
-        raise RunFileError(
-            "start needs --repo <checkout>: the run's target repo, which "
-            "dispatch and the closing counts are checked against"
-        )
+        raise RunFileError("start needs --repo <checkout>: the run's target repo")
     repo = checkout_top(repo)
     if controller is not None:
         controller = named(controller, "herdr agent name")
@@ -64,7 +59,6 @@ def start(run_id, slots=DEFAULT_SLOTS, controller=None, root=None, repo=None):
             "repo": repo,
             "clumps": [],
             "waivers": [],
-            "holds": [],
         }
         save(run, root)
     return run
@@ -78,15 +72,14 @@ def clump_entry(run, lowest):
     raise RunFileError(f"run {run['run_id']} has no clump #{lowest}")
 
 
-def read_dispositions(sidecar_path, legacy=False):
+def read_dispositions(sidecar_path):
     """Every line of a dispositions sidecar (`implement/references/review.md` § Review),
     in order, as `(line number, object)`. A line that is not a JSON object
     with one of the three sidecar outcomes is refused by file and line, and
     so is a second line carrying an id an earlier line already used: every
     reader joins on the id, and one of the two would be dropped or counted
     twice. Why a bad line is refused and not skipped:
-    `references/run-file.md` § Dispositions and counts. `legacy` also accepts
-    `LEGACY_OUTCOMES`, for `counts.py`."""
+    `references/run-file.md` § Dispositions."""
     try:
         with Path(sidecar_path).open() as fh:
             raw_lines = fh.readlines()
@@ -105,12 +98,11 @@ def read_dispositions(sidecar_path, legacy=False):
                 f"{sidecar_path}:{n} is not readable JSON: {exc}"
             ) from exc
         outcome = obj.get("outcome") if isinstance(obj, dict) else None
-        allowed = SIDECAR_OUTCOMES + (LEGACY_OUTCOMES if legacy else ())
-        if outcome not in allowed:
+        if outcome not in SIDECAR_OUTCOMES:
             raise RunFileError(
                 f"{sidecar_path}:{n} is not a dispositions sidecar line — "
                 f"its outcome is {outcome!r}, not one of "
-                f"{', '.join(allowed)}"
+                f"{', '.join(SIDECAR_OUTCOMES)}"
             )
         fid = obj.get("id")
         if not isinstance(fid, str) or not fid.strip():
@@ -306,29 +298,12 @@ def close(run_id, lowest, reason, root=None):
         return run
 
 
-def hold(run_id, ticket, reason, root=None):
-    """Record a ruling that this ticket's clump waits while it overlaps a live
-    workspace or an earlier pick. The same ticket again replaces the reason."""
-    record = hold_record({"ticket": ticket, "reason": reason})
-    with locked(run_id, root):
-        run = load(run_id, root)
-        kept = [h for h in run["holds"] if h["ticket"] != ticket]
-        run["holds"] = sorted([*kept, record], key=lambda h: h["ticket"])
-        save(run, root)
-        return run
-
-
 def waive(run_id, ticket, hold, reason, root=None):
     """Record a ruling that dispatch goes past one hold on one ticket. The
     same ticket and hold again replaces the reason."""
     if hold not in WAIVABLE:
         raise RunFileError(
             f"{hold!r} is no hold a ruling waives: {', '.join(WAIVABLE)}"
-            + (
-                " (a shared file holds nothing unless `hold` asks)"
-                if hold == "shared-file"
-                else ""
-            )
         )
     record = waiver_record({"ticket": ticket, "hold": hold, "reason": reason})
     with locked(run_id, root):

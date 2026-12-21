@@ -139,8 +139,8 @@ def visible(lines):
 # consumed whatever follows it, since the key's own emphasis is balanced and
 # `**Directive:**`#include <path>`` is a valid line. A colon after the
 # emphasis (`**Directive**:`) keeps a bold value's markers, `**Directive**:**x**`
-# reading as the value `**x**`. One grammar for `closure.py` and
-# `implement-spec/closing_ticket.py`: two copies drifted once.
+# reading as the value `**x**`. `implement-spec/closing_ticket.py`
+# reads it too: two copies drifted once.
 _KEY = re.compile(
     r"^[ \t]*[-*+][ \t]*(?:"
     r"[*_]{1,2}(?P<inside>[A-Za-z][A-Za-z -]*?)[ \t]*:[*_]{1,2}"

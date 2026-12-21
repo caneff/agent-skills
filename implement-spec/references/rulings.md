@@ -1,6 +1,6 @@
 # Holds, parks and rulings
 
-`implement-spec/SKILL.md` sends you here before you waive or request a hold,
+`implement-spec/SKILL.md` sends you here before you waive a hold,
 park a clump, escalate, rule on a worker's question or friction, or act on a
 ruling that changes the spec.
 
@@ -27,26 +27,6 @@ There is no command to withdraw a waiver.
 
 Never waive on your own judgment: a hold you think is wrong goes to whoever
 rules.
-
-## Holding a clump on a shared file
-
-A shared file holds nothing by default. Chris or the parent controller may
-still rule that one named ticket waits while its clump overlaps a live
-workspace or an earlier pick; record it before you dispatch:
-
-```
-python3 implement-spec/runfile.py hold <run-id> --ticket <n> --reason <text>
-```
-
-A hold request on any ticket of a clump holds the clump, since it is one
-worker over one set of files. It binds the clump that carries it when that
-clump would go out after the other: a requested clump that widest-first picks
-before an overlapping one still goes out, and the other goes past it. To
-keep a clump apart from a named live worker, request the hold on the later
-ticket. `loop.py dispatch` then prints
-`held      #<n>  by #<holder> ...  over <paths>: <reason>` for it and picks the
-next clump; with no overlap the clump dispatches. There is no command to
-withdraw a hold request.
 
 ## Parking and escalation
 

@@ -6,7 +6,6 @@ how much of a key line is the value.
 from pathlib import Path
 
 import closing_ticket as T
-import closure
 import frontier
 import pytest
 from closing_ticket_testlib import body, repo  # noqa: F401
@@ -83,9 +82,7 @@ def test_any_whitespace_between_emphasis_markers_still_counts_as_only_markers(re
 
 
 def test_a_fenced_example_is_not_a_declaration(repo):
-    # The fence rule, as `implement-spec/references/closure.md` states
-    # it for the include declaration: a grammar shown inside a fence is
-    # an example. `references/closing-ticket.md` shows this very grammar
+    # A grammar shown inside a fence is an example. `references/closing-ticket.md` shows this very grammar
     # in a fence, so the first repo that pastes the doc would otherwise
     # declare the sample.
     fenced = """# Fixture repo
@@ -173,23 +170,14 @@ def test_a_colon_inside_the_emphasis_needs_no_space_before_a_code_span(repo):
         "- **Seam**:**",
     ],
 )
-def test_both_readers_parse_a_key_line_as_frontier_does(line):
+def test_the_declaration_parses_a_key_line_as_frontier_does(line):
     # One key-line parser, in `frontier`: a second copy is the drift
     # that was already fixed once. Run the same awkward lines through
-    # each reader and compare with `frontier.key_line`, so a copy under
+    # the reader and compare with `frontier.key_line`, so a copy under
     # any name that parses them differently fails.
     pair = frontier.key_line(line)
     got = T.declaration("## End-to-end seam\n" + line + "\n")
     assert got == ({pair[0]: pair[1]} if pair else {}), (line, got, pair)
-
-
-def test_the_include_closure_reader_parses_a_key_line_as_frontier_does():
-    directive = "- **Directive**: `#include <x>`"
-    want = frontier.key_line(directive)[1].strip("`")
-    parsed = closure.parse_declaration(
-        "## Include closure\n" + directive + "\n- **Generator**: g\n"
-    )
-    assert parsed.directive == want, parsed
 
 
 def test_a_root_that_is_not_a_directory_is_not_a_missing_declaration(repo):

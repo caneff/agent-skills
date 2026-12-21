@@ -40,7 +40,6 @@ def test_hooks_json_wiring_and_script_contract() -> None:
         "footguns",
         "host-hazards",
         "post-push-sync",
-        "worker-dirty-stop",
         "session-housekeeping",
     } <= set(hooks_cfg)
 

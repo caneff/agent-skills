@@ -13,7 +13,6 @@ python3 implement-spec/runfile.py land     <run-id> --clump 901 --sha <sha>
 python3 implement-spec/runfile.py close    <run-id> --clump 901 --reason <text>
 python3 implement-spec/runfile.py pr-up    <run-id> --clump 901 --pr 950 | --clear
 python3 implement-spec/runfile.py waive    <run-id> --ticket 902 --hold open-blocker --reason <text>
-python3 implement-spec/runfile.py hold     <run-id> --ticket 902 --reason <text>
 python3 implement-spec/runfile.py show     <run-id>
 python3 implement-spec/runfile.py resume   <run-id> --live a,b [--controller <agent>]
 python3 implement-spec/runfile.py resume   [--repo <checkout>]
@@ -45,9 +44,6 @@ under `unreadable`, never skipped.
   ],
   "waivers": [
     {"ticket": 906, "hold": "open-blocker", "reason": "ruled: build it on the stub"}
-  ],
-  "holds": [
-    {"ticket": 907, "reason": "ruled: wait for 905 to land"}
   ]
 }
 ```
@@ -89,12 +85,6 @@ under `unreadable`, never skipped.
   waiver written
   before #2357 still loads and waives nothing: a shared file holds no clump by
   default.
-- **A hold request** (#2357) is a ruling that one ticket's clump waits while it
-  overlaps a live workspace or an earlier pick, with its reason on one line.
-  Recording the same ticket again replaces the reason. A run file from before
-  hold requests has none. `implement-spec/references/rulings.md` § Holding a
-  clump on a
-  shared file.
 - **A ticket list** is digits: `901,902` or `901 902`. `9_01` and `+901` are
   refused rather than read as 901.
 - **`landed`** is the clump's squash sha, or `null`. It must be a git object
@@ -105,9 +95,8 @@ under `unreadable`, never skipped.
   default branch. `runfile.py close <run-id> --clump <n> --reason <text>`
   writes it. A clump is landed or closed, never both: `close` refuses a landed
   clump and `land` a closed one. Recording `main`'s tip as a landing instead is
-  a sha with no PR behind it, and `counts.py` then refuses the run over
-  the sidecar that PR never wrote. A closed clump holds no slot, gets no
-  re-announce, is no live workspace to `loop.py dispatch`, and `counts.py` names it as skipped. A file written before this
+  a sha with no PR behind it. A closed clump holds no slot, gets no
+  re-announce. A file written before this
   field existed loads with it as `null`.
 
   A landing already recorded at `main`'s tip cannot be moved to closed by any
@@ -153,7 +142,7 @@ open through a fix round, and only the clear lets a worker that stops
 mid-fix read as having no PR up. A file
 written before this field existed loads with it as `null`: no PR up on record.
 
-## Dispositions and counts
+## Dispositions
 
 The run file holds no review findings: a worker fixes every valid finding in
 its own PR (`implement/references/review.md` § Review), so nothing is carried
@@ -164,21 +153,10 @@ outcome `fixed` (a sha), `moved` (the open ticket it was added to) or
 `disputed` (a reason). `implement/fix-check.sh` checks it before the PR
 merges.
 
-`counts.py <run-id> --repo <checkout>` reads each landed clump's sidecar
-through `runfile.read_dispositions` and prints the closing report's two
-counts, fixed and moved. `read_dispositions` refuses by file and line a line
+`read_dispositions` refuses by file and line a line
 that is not a JSON object, whose `outcome` is none of the three, or with no
 `id`, and a second line carrying an id an earlier line already has (#1124):
-reading any of them as "skip" would report a low count with a clean exit,
-indistinguishable from a PR that genuinely had nothing to fix. A landed clump
-with no sidecar is refused by clump number, never counted as zero: the worker
-writes the sidecar even when its reviewers found nothing.
-
-A burn that was running when #1401 landed has sidecars in the old vocabulary.
-`counts.py` reads them (`legacy=True`): `filed` counts as moved, and
-`leftover` and `handed-back` are printed as a count that nothing sweeps, since
-the sweep is gone; the run file's own `leftovers` list is ignored by this code
-and left in the file. The merge check never accepts those outcomes.
+reading any of them as "skip" would hide a finding nobody ruled on.
 
 ## Why `~/.cache/spec-run/<run-id>.json`
 

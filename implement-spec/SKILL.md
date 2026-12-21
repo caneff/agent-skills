@@ -47,30 +47,6 @@ Toward its slices it is always a controller: what one rules on
 is `implement/SKILL.md` § Control, and the merge is
 `implement/references/merge.md`.
 
-## The exploration pass
-
-One pass over the spec, before any slice is dispatched: what the spec's
-decisions say, and what the code already does about each one. Its output is a
-**summary** — one line per decision — plus whatever must reach Chris.
-
-What reaches him is read by
-[`contradictions.py`](contradictions.py), not by eye:
-
-```
-python3 implement-spec/contradictions.py <exploration.json>
-```
-
-A decision the code does not implement, that a ticket of this spec builds, is
-**not yet built**, never a ruling for Chris; only "the code does this,
-**differently**" escalates. One no slice builds is a gap in the slicing, for the
-controller to close by filing. Where both readings fit, it is the first.
-
-**Post the summary on the spec issue** before the first dispatch, so no slice
-worker repeats the pass: `references/exploration.md` § The posted summary.
-
-The three verdicts, that boundary, the input the reader takes, and the run
-this rule came from: [`references/exploration.md`](references/exploration.md).
-
 ## The loop
 
 The dispatch loop picks the next clumps, starts them, waits, and starts more as
@@ -175,9 +151,7 @@ slices) and take the resume path, never `runfile.py start`.
    later
    lander: on an `overlap` line, tell that worker the branch may move under
    it, and a conflict is its to merge (`references/merge-tail.md` § First PR to
-   land wins). Only a
-   hold request holds a clump (`references/rulings.md` § Holding a clump on a
-   shared file), with a `held` line giving the reason. A run drains **out of
+   land wins). A run drains **out of
    ticket order**, because widest closure goes first.
 6. **Full re-exploration fires on one trigger**: a landing whose diff touched
    a **hub** — a file two or more candidates' closures share

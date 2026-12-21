@@ -3,8 +3,8 @@
 `implement-spec/SKILL.md` § The loop: that is the step list. This file is the
 evidence
 behind it — what a run got wrong by hand, and what the rule costs when it is
-read the other way. `implement-spec/loop.py` is the reader that applies the
-mechanical half.
+read the other way. The code that
+applied the mechanical half is deleted (#3139).
 
 ## Where the controller sits
 
@@ -102,13 +102,6 @@ branch in and runs its seam again. `loop.py dispatch` says each overlap with an 
 controller can tell that worker. Overlap (`holds.overlap`) is one rule for a
 live workspace and for a clump picked earlier the same tick: a shared file, or
 a file under a directory the other clump names.
-
-**A hold request** is the only thing that holds a clump on an overlap: a
-ruling asks for it per ticket (`implement-spec/references/rulings.md` § Holding
-a
-clump on a shared file), and the clump is then held exactly as every clump used
-to be,
-its `held` line naming the reason.
 
 Among what is left, `picks` offers the free slots **widest closure first**
 (#1026, grill Q12): a sweep ticket touching many files would otherwise go out
