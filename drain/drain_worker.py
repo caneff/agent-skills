@@ -129,11 +129,9 @@ def subagent_trees(ctx):
 def live_work(workspace, subagent=False):
     """Whether a `job-run` job or a young background shell is alive in `workspace`, a
     subagent's worktree when `subagent`."""
-    return live_job(workspace) is not None or live_shell(workspace, own_cwd=subagent)
-
-
-def inside(path, root):
-    return job_runs.inside(path, root)
+    return live_job(workspace) is not None or drain_proc.live_shell(
+        workspace, own_cwd=subagent
+    )
 
 
 def live_job(workspace):
@@ -149,12 +147,6 @@ def live_job(workspace):
         raise drain_errors.DrainError(
             f"the jobs directory {drain_config.JOBS_DIR} cannot be read: {exc}"
         ) from None
-
-
-def live_shell(workspace, own_cwd=False):
-    """Whether a Bash tool shell or `agy` command shell, at most `BACKGROUND_SHELL_SECONDS`
-    old, has a session running in `workspace` (or below it) (#2350, #3019 P2)."""
-    return drain_proc.live_shell(workspace, own_cwd=own_cwd)
 
 
 def host_status(ctx, agent, bundle):

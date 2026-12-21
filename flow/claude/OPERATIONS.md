@@ -248,7 +248,7 @@ against whatever repo the current directory belongs to, and a draft or
 non-CLEAN PR either fails the merge or lands on a conflict. The full merge
 procedure is `implement/SKILL.md`'s, as the end section below says; these
 two preconditions sit here as well so the teaching hook
-`hooks/teach-merge.sh` can show them, on the first `gh pr view` or
+`hooks/teach.sh` can show them, on the first `gh pr view` or
 `gh pr checks` of a session, to a session with no implement skill loaded.
 
 ## End

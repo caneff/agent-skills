@@ -24,9 +24,7 @@ HOOKS_JSON = AGY_DIR / "hooks.json"
 ADVISORY = {
     "flag-masked-exit": "flag-masked-exit.sh",
     "teach-filing": "teach-filing.sh",
-    "teach-merge": "teach-merge.sh",
-    "teach-process-kill": "teach-process-kill.sh",
-    "teach-visual": "teach-visual.sh",
+    "teach": "teach.sh",
     "zz-wrap-background-jobs": "wrap-background-jobs.sh",
 }
 

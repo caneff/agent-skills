@@ -11,6 +11,7 @@ from pathlib import Path
 import drain_claims
 import drain_dispatch
 import drain_errors
+import drain_proc
 import drain_worker
 import pytest
 from drain_testlib import SHELL, session
@@ -55,7 +56,7 @@ def test_a_subagent_slices_shell_is_found_though_its_session_sits_elsewhere(
     # worktree.
     body = f"(cd {subagent_run.tree} && exec {SHELL.removesuffix(' &')}) &"
     with session(tmp_path, tmp_path / "controller", body):
-        assert drain_worker.live_shell(subagent_run.tree) is False
+        assert drain_proc.live_shell(subagent_run.tree) is False
         assert drain_worker.slices_working(ctx, 1) is True
     assert drain_worker.slices_working(ctx, 1) is False
 

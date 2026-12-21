@@ -14,6 +14,7 @@ from pathlib import Path
 import drain_config
 import drain_dispatch
 import drain_errors
+import drain_proc
 import drain_shell
 import drain_worker
 from drain_sandbox import HERE, SPEC, write
@@ -170,7 +171,7 @@ class ResumeRig:
         monkeypatch.setattr(drain_dispatch, "agent_status", lambda name: "idle")
         monkeypatch.setattr(drain_worker, "slices_working", lambda ctx, spec: False)
         monkeypatch.setattr(drain_worker, "live_job", lambda ws: None)
-        monkeypatch.setattr(drain_worker, "live_shell", lambda ws, own_cwd=False: False)
+        monkeypatch.setattr(drain_proc, "live_shell", lambda ws, own_cwd=False: False)
         monkeypatch.setattr(drain_shell, "say", self.said.append)
         monkeypatch.setattr(
             drain_shell,

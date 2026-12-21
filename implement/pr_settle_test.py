@@ -3,7 +3,11 @@
 Seam: `settle` and `classify` in-process with a fake clock (no real-time witness
 for the 60 s and 15 min limits). Most `merge` tests are in `pr_settle_merge_test.py`, the
 command line in `pr_settle_cli_test.py`.
+
+(Also: `pr_settle.py --merge` refusing on the gh login.)
 """
+
+# ruff: noqa: F811 (a test takes the imported `cli` fixture by name)
 
 import pr_settle
 import pytest
@@ -15,6 +19,7 @@ from pr_settle_testlib import (
     WF_PR,
     WF_PUSH,
     Clock,
+    cli,  # noqa: F401
     run_check,
     timed_run,
     view,
@@ -440,3 +445,19 @@ def test_classify_checks_returns_the_check_objects():
         [timed_run("SUCCESS", LATE), failed, running]
     )
     assert (pending, bad) == ([running], [failed])
+
+
+def test_cli_merge_refuses_a_repo_the_login_does_not_own(cli):
+    r, st = cli(
+        [view("CLEAN")], ((0, ""),), "--head", SHA, "--merge", login="someone-else"
+    )
+    assert r.returncode == 1 and "merge_calls" not in st
+    assert "Traceback" not in r.stderr, r.stderr
+    assert "not the gh login" in r.stderr
+
+
+def test_cli_merge_refuses_when_the_login_cannot_be_read(cli):
+    r, st = cli([view("CLEAN")], ((0, ""),), "--head", SHA, "--merge", login=None)
+    assert r.returncode == 1 and "merge_calls" not in st
+    assert "Traceback" not in r.stderr, r.stderr
+    assert "could not read the gh login" in r.stderr

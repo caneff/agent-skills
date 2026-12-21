@@ -213,17 +213,7 @@
           },
           {
             "type": "command",
-            "command": "bash /home/caneff/.agents/skills/flow/claude/hooks/teach-process-kill.sh",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "bash /home/caneff/.agents/skills/flow/claude/hooks/teach-visual.sh",
-            "timeout": 5
-          },
-          {
-            "type": "command",
-            "command": "bash /home/caneff/.agents/skills/flow/claude/hooks/teach-merge.sh",
+            "command": "bash /home/caneff/.agents/skills/flow/claude/hooks/teach.sh",
             "timeout": 5
           },
           {
