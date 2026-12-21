@@ -62,7 +62,13 @@ def own_spec(n):
 
 
 def reason(
-    files=("drain/drain.py",), base="main", repo=REPO, prs=(), issues=(), view=None, **kw
+    files=("drain/drain.py",),
+    base="main",
+    repo=REPO,
+    prs=(),
+    issues=(),
+    view=None,
+    **kw,
 ):
     t = tracker_memory.MemoryTracker(
         repo=repo,
@@ -317,7 +323,11 @@ CLOSING = {"closingIssuesReferences": [{"number": 3}, {"number": 4}]}
 )
 def test_an_idle_spec_run_blocked_only_on_what_the_pr_closes_holds_nothing(box, view):
     box.agents = [agent("repo-spec-9", "idle", cwd=own_spec(9))]
-    issues = [slice_issue(10, [3, 4]), slice_issue(11, [3]), slice_issue(12, [], "closed")]
+    issues = [
+        slice_issue(10, [3, 4]),
+        slice_issue(11, [3]),
+        slice_issue(12, [], "closed"),
+    ]
     assert reason(issues=issues, view=view) is None
 
 
@@ -325,14 +335,20 @@ def test_an_idle_spec_run_blocked_only_on_what_the_pr_closes_holds_nothing(box, 
     "name,issues,status",
     [
         ("blocked on another open issue", [slice_issue(10, [3, 5])], "idle"),
-        ("a slice with no blocker", [slice_issue(10, [3]), slice_issue(11, [])], "idle"),
+        (
+            "a slice with no blocker",
+            [slice_issue(10, [3]), slice_issue(11, [])],
+            "idle",
+        ),
         ("a foreign blocker", [slice_issue(10, ["o/r#3"])], "idle"),
         ("no open slice", [slice_issue(10, [3], "closed")], "idle"),
         ("another spec's slice", [slice_issue(10, [3], parent=8)], "idle"),
         ("still working", [slice_issue(10, [3])], "working"),
     ],
 )
-def test_a_spec_run_not_waiting_only_on_this_merge_still_holds(box, name, issues, status):
+def test_a_spec_run_not_waiting_only_on_this_merge_still_holds(
+    box, name, issues, status
+):
     box.agents = [agent("repo-spec-9", status, cwd=own_spec(9))]
     assert "repo-spec-9" in reason(issues=issues, view=CLOSING), name
 
@@ -361,9 +377,7 @@ def other_repo(box, blockers, state="open"):
     box.slugs["/src/sm"] = "me/sm"
     box.others["me/sm"] = tracker_memory.MemoryTracker(
         repo="me/sm",
-        issues=[
-            {"number": 10, "state": state, "parent": 9, "blockers": blockers}
-        ],
+        issues=[{"number": 10, "state": state, "parent": 9, "blockers": blockers}],
     )
     box.agents = [agent("sm-spec-9", "idle", cwd=SM_WORKTREE)]
 
@@ -390,3 +404,25 @@ def test_a_spec_run_with_a_slice_of_unreadable_state_holds_the_merge(box):
 def test_a_spec_run_whose_pane_is_no_worktree_holds(box):
     box.agents = [agent("repo-spec-9", "idle", cwd="/elsewhere")]
     assert "repo-spec-9" in reason(issues=[slice_issue(10, [3])], view=CLOSING)
+
+
+def test_a_pr_view_nobody_needs_is_never_read(box):
+    """With no idle spec run, the PR's closes are not fetched: a failing read cannot defer."""
+    t = tracker_memory.MemoryTracker(
+        repo=REPO,
+        pr_views={7: {"baseRefName": "main"}},
+        pr_files={7: [{"filename": "drain/x.py"}]},
+    )
+    reads = []
+    real = t.pr_view
+    t.pr_view = lambda pr, fields: (reads.append(fields), real(pr, fields))[1]
+    assert run_hold.reason(7, REPO, t) is None
+    assert reads == ["baseRefName"]
+
+
+def test_a_closing_reference_in_another_repo_is_not_this_repos_issue(box):
+    box.agents = [agent("repo-spec-9", "idle", cwd=own_spec(9))]
+    other = {"number": 3, "repository": {"name": "x", "owner": {"login": "me"}}}
+    assert "repo-spec-9" in reason(
+        issues=[slice_issue(10, [3])], view={"closingIssuesReferences": [other]}
+    )

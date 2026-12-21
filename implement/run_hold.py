@@ -27,6 +27,7 @@ An answer that cannot be read (herdr, `gh`, a run file) holds the merge, never p
 
 import contextlib
 import fcntl
+import functools
 import json
 import os
 import re
@@ -209,9 +210,18 @@ def _closed_by(tracker, pr):
     """The issues PR `pr` closes, as `owner/name#<n>` in lower case: GitHub's own references
     and the body's `Closes #<n>` lines."""
     view = tracker.pr_view(pr, "body,closingIssuesReferences")
-    numbers = {r["number"] for r in view.get("closingIssuesReferences") or []}
-    numbers |= frontier_fetch.closed_numbers(view.get("body") or "")
-    return {f"{tracker.repo}#{n}".casefold() for n in numbers}
+    closed = {
+        f"{tracker.repo}#{n}"
+        for n in frontier_fetch.closed_numbers(view.get("body") or "")
+    }
+    for ref in view.get("closingIssuesReferences") or []:
+        repo = (
+            ref.get("repository") or {}
+        )  # absent from a stored view: the merging repo
+        owner = (repo.get("owner") or {}).get("login")
+        slug = f"{owner}/{repo['name']}" if owner and repo.get("name") else tracker.repo
+        closed.add(f"{slug}#{ref['number']}")
+    return {c.casefold() for c in closed}
 
 
 def _run_repo(agent):
@@ -223,13 +233,13 @@ def _run_repo(agent):
     return shellcmd.origin_slug(str(cwd.parents[2]))
 
 
-def _awaits_closing(agent, tracker, closed):
+def _awaits_closing(agent, tracker, closed_by):
     """Whether `agent` is an idle spec run whose every open slice is blocked, and only by
-    issues in `closed` (what the merging PR closes): it waits on this very merge. The run's
+    issues in `closed_by()` (what the merging PR closes): it waits on this very merge. The run's
     slices are read from the repo its own worktree belongs to, which need not be the merging
     one; a blocker in a repo other than the merging one never counts as closed."""
     name = SPEC_NAME.fullmatch(agent["name"])
-    if not name or agent["agent_status"] != "idle" or not closed:
+    if not name or agent["agent_status"] != "idle":
         return False
     slug = _run_repo(agent)
     if not slug:
@@ -248,7 +258,7 @@ def _awaits_closing(agent, tracker, closed):
             f"{slug}#{b}".casefold() if isinstance(b, int) else str(b).casefold()
             for b in home.native_blockers(issue)
         }
-        if not blockers or not blockers <= closed:
+        if not blockers or not blockers <= closed_by():
             return False
     return True
 
@@ -272,7 +282,9 @@ def live_runs(tracker, pr=None):
     ]
     runs = _open_runs()
     controllers = {c for _, c, _, _ in runs if c != DRAIN_CONTROLLER}
-    closed = _closed_by(tracker, pr) if pr is not None else set()
+    closed = functools.cache(  # read once, and only when a spec run is idle
+        lambda: _closed_by(tracker, pr) if pr is not None else set()
+    )
     found += [
         f"spec run (agent {a['name']})"
         for a in agents
