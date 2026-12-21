@@ -48,7 +48,7 @@ extra=$(grep -o 'monkeypatch\.setattr([^)]*' "$root/python-testing-patterns/refe
   grep -Ev 'setattr\((config, "(debug|timeout)"|module, "MAX_RETRIES")')
 [ -z "$extra" ] || { echo "FAIL: #18 setattr target is not a value: $extra"; fail=1; }
 
-for f in SKILL.md references/{capture,sidecar,witness,standards-baseline}.md; do
+for f in SKILL.md references/{capture,sidecar,witness,standards-baseline,usage-limit}.md; do
   text=$(flat "multi-axis-code-review/$f") || exit 1
   lacks "$text" 'backgrounded in its own shell' "#19 $f"
 done

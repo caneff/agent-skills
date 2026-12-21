@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Claude usage gate: may the review axes spawn?
 
-Run before `SKILL.md` § 4 spawns the axes. Reads the cache the status line writes
+Run before `SKILL.md` § 4 spawns the axes (`references/usage-limit.md`). Reads the cache the status line writes
 (`flow/ccstatusline-table/helpers/claude-usage.py`); it never reads credentials or the
 OAuth usage endpoint. One line on stdout, and an exit status the caller branches on:
 
