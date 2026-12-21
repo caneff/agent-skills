@@ -67,8 +67,8 @@ for shape in \
   RUN_CWD="$tmp" run "refused: $shape" 2 "$shape" "cannot tell where to"
 done
 
-RUN_CWD="$tmp" run "GIT_DIR exported before the cds is refused as such, not judged in the cd" 2 \
-  "export GIT_DIR=$fork/.git; cd $solo; git push upstream master" "GIT_DIR-style"
+RUN_CWD="$tmp" run "GIT_DIR exported before the cds: the old reading refuses, the walk does not judge it" 2 \
+  "export GIT_DIR=$fork/.git; cd $solo; git push upstream master" "a cd or pushd"
 
 # Text handed to a shell is read whole by the old reading, never by the walk.
 RUN_CWD="$tmp" run "a push in a heredoc fed to bash, after a ; cd, refused" 2 \
