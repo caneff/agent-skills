@@ -98,6 +98,24 @@ def test_a_host_gone_in_a_conflicts_fix_round_ends_the_wait_3072(d, ctx, monkeyp
     assert ended == "pr" and rig.clock.tick < 3
 
 
+def test_a_push_ends_the_wait_on_an_unmoved_head_and_not_the_grace_3143(
+    d, ctx, monkeypatch
+):
+    ctx = drain_config.Ctx(
+        ctx.root, ctx.repo, "origin/main", "/logs", 1, None, ctx.tracker
+    )
+    rig = ResumeRig(d, ctx, monkeypatch, grace=50, pr_at=0)
+    monkeypatch.setattr(
+        drain_worker,
+        "pr_head",
+        lambda ctx, branch: ("a" if rig.clock.tick < 5 else "b") * 40,
+    )
+    ended = drain_worker.wait_for_worker(
+        ctx, "implement-1", "repo-host", [1], unmoved="a" * 40
+    )
+    assert (ended, rig.clock.tick) == ("pr", 5)
+
+
 def test_a_plain_worker_idle_again_after_the_resume_is_a_failed_build_2151(
     d, ctx, monkeypatch
 ):
