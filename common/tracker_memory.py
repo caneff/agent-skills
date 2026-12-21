@@ -102,6 +102,11 @@ class MemoryTracker:
         self._check("native_blockers", ticket["number"])
         return list(self._issues.get(ticket["number"], {}).get("blockers", []))
 
+    def sub_issues(self, number):
+        """The stored issues whose `parent` is `number`."""
+        self._check("sub_issues", number)
+        return [i for i in self._issues.values() if i.get("parent") == number]
+
     def merged_bodies(self, base):
         self._check("merged_bodies", base)
         return [m["body"] for m in self.merged_prs(base)]
