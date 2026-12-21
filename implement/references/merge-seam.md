@@ -97,8 +97,8 @@ Remove the worktree after the last run that needs it with `git worktree
 remove --force`, since a conflicted merge leaves it dirty.
 
 **A slice** reads `origin/spec-<p>` for `origin/<default>`, and the
-integration PR's `Seam run at:` is its spec run's `review.md` § Review step 3
-run. A PR into `spec-<p>`, when the seam section declares a `Slice` key, runs no
+integration PR's `Seam run at:` is its finish worker's `review.md` § Review
+step 3 run. A PR into `spec-<p>`, when the seam section declares a `Slice` key, runs no
 extra run here (`slice.md` § A slice): it owes them to the integration PR. Read
 the declaration from the base the PR cannot edit:
 `python3 ~/.agents/skills/implement/selector_check.py slice --root . --rev
@@ -118,8 +118,7 @@ But in a repo with no `pull_request` workflow it accepts CLEAN with no
 check at all, so a declaration with no CI behind it would merge unrun. Read
 `gh pr view <pr> --repo <owner/name> --json statusCheckRollup --jq length`
 first: `0` means CI ran nothing on this head, and the slice takes the
-rules above. Both paths:
-`implement-spec/references/merge-tail.md` § The slice gate.
+rules above.
 
 **Selector evidence** (#1537, #1593). The nightly backstop tells a failing
 suite some merge selected from one no merge did (#1596) by each PR's last

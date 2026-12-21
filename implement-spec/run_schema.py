@@ -35,8 +35,7 @@ NEW_CLUMP_JOB = {"state": "none", "cores": 0}
 
 
 # The outcomes `implement/references/review.md` § Review 's dispositions
-# sidecar can carry;
-# why any other is refused, not skipped: `references/run-file.md`.
+# sidecar can carry; any other is refused, since a skipped line hides a finding.
 SIDECAR_OUTCOMES = ("fixed", "moved", "disputed")
 
 
@@ -55,8 +54,8 @@ SUBAGENT_BRANCH_PREFIX = "subagent-"
 AGENT_TREE_PREFIX = "agent-"
 
 
-# The holds a ruling could waive; `references/run-file.md` says why
-# `shared-file` is still read and `waive` takes only the second.
+# The holds a ruling could waive. `shared-file` still loads from a file written
+# before #2357, which ended that hold; `waive` takes only the second.
 HOLDS = ("shared-file", "open-blocker")
 WAIVABLE = ("open-blocker",)
 

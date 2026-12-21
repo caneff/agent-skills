@@ -17,10 +17,8 @@ runners keep breaking on quoting, `set -e` and `ETXTBSY`. Measured on
   pytest already does. 51 more add `common/`, which one `pythonpath` setting
   covers. #2848 removes those 160. The roughly 240 left are in scripts run as
   `python3 script.py`, where only packaging would help. That is widespread, but no friction-log entry or commit records a
-  `ModuleNotFoundError` or a shadowed import caused by one. The include-closure
-  reader already follows the inserts
-  (`implement-spec/references/closure.md`, #2000), so suite selection is
-  right.
+  `ModuleNotFoundError` or a shadowed import caused by one. Suite selection
+  already follows the inserts (`tests/suite-edges.py`, #2000).
 - **Bash runners.** Since 2026-11-15, `tests/all.sh` has had 9 commits, one
   of them fix-like, and `flow/bin/job-run` has had 9, none fix-like. No
   commit mentions quoting, `set -e` or `ETXTBSY`, and the friction log has

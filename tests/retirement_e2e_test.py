@@ -8,8 +8,6 @@ in a throwaway repo:
 - the retired skill's directory and command are gone from the tree.
 
 What a green run does NOT cover (the seam is blind to it):
-- whether a model follows the merged `implement-spec/SKILL.md`: the first real
-  spec run after landing is that check;
 - the slash-command menu in a fresh Claude Code session, and the skill symlink
   and cache on this machine, which the retirement's landing changed.
 """

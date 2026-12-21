@@ -78,8 +78,7 @@ def read_dispositions(sidecar_path):
     with one of the three sidecar outcomes is refused by file and line, and
     so is a second line carrying an id an earlier line already used: every
     reader joins on the id, and one of the two would be dropped or counted
-    twice. Why a bad line is refused and not skipped:
-    `references/run-file.md` § Dispositions."""
+    twice. Reading a bad line as "skip" would hide a finding nobody ruled on."""
     try:
         with Path(sidecar_path).open() as fh:
             raw_lines = fh.readlines()

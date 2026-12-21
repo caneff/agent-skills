@@ -23,8 +23,8 @@ exits 69 is at a cap and only waiting clears it:
 `ANTIGRAVITY_AGENT` is non-empty), `--model` takes `flash`, `pro`, or `inherit`
 (default `flash`; `sonnet` and `opus` are refused), checks
 `gemini-usage-gate.py --percent`, and the dispatch is a subagent one like every other. Plain
-mode refuses an issue labelled `spec`, naming `/implement-spec <n>` as the way
-to run it; that hands the issue to a spec run instead of a worker. For
+mode refuses an issue labelled `spec`, naming `drain --repo <checkout> --anchor <n>` as
+the way to run it. For
 `/implement next`, resolve the lowest-numbered open `ready-for-agent` issue
 first and pass that number:
 
@@ -36,8 +36,7 @@ gh issue list --repo <owner/name> --label ready-for-agent --state open \
 **The worker is a background subagent of this session** (#2905). Run, in
 order:
 
-1. **Run file.** Start one of your own for this dispatch, outside any spec
-   run: `python3 ~/.agents/skills/implement-spec/runfile.py start
+1. **Run file.** Start one of your own for this dispatch: `python3 ~/.agents/skills/implement-spec/runfile.py start
    <run-id> --repo <primary checkout>`, with a run id of your choosing
    (`plain-<n>` for the lowest ticket named). It is where the worker's
    record, job declaration and "PR up" live.

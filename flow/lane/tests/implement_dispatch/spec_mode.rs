@@ -51,7 +51,7 @@ fn plain_mode_refuses_a_spec_labelled_issue_naming_the_session_that_starts_it() 
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
     let scenario = with(&default_scenario(), &[("GH_LABELS", "spec,ready-for-agent")]);
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &scenario);
-    assert!(refused(&out, &f.calls(), &repo, "395", "is labelled spec; a spec run is started by typing /implement-spec 395"), "{}", out_text(&out));
+    assert!(refused(&out, &f.calls(), &repo, "395", "is labelled spec; run it with `drain --repo <checkout> --anchor 395`"), "{}", out_text(&out));
 }
 
 #[test]

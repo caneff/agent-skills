@@ -3,7 +3,7 @@
 use super::*;
 
 // #2363: `--spec <n> --branch-only` is the integration-branch step on its own,
-// for a run started by typing `/implement-spec`.
+// for `drain`.
 const BRANCH_REPO: &str = "sudokumaker-custom-constraints";
 
 /// A `--branch-only` run over spec #395 with `extra` over the multi-slice

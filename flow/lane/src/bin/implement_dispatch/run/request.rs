@@ -57,7 +57,7 @@ pub(super) fn read(args: &Args) -> Result<Request, ExitCode> {
     // Pane mode is gone (#2912): the dispatching session starts the worker
     // itself, so --subagent is the one way to dispatch and names that.
     if args.spec {
-        return Err(die("--spec only goes with --branch-only or --await-slot: a spec run is started by the session that types /implement-spec"));
+        return Err(die("--spec only goes with --branch-only or --await-slot: run a spec with `drain --repo <checkout> --anchor <n>`"));
     }
     if !args.subagent {
         return Err(die("pass --subagent: the pane path is gone, and the dispatching session starts the worker itself from the prompt this prints"));

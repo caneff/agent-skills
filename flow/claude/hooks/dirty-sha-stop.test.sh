@@ -29,8 +29,8 @@ full="$tmp/full.jsonl";    transcript "$full" "Landed as $head_full."
 other="$tmp/other.jsonl";  transcript "$other" "Landed as deadbeef1, done."
 none="$tmp/none.jsonl";    transcript "$none" "Nothing to report."
 brief='<command-message>implement</command-message>
-<command-name>/implement-spec</command-name>
-<command-args>77 --slots 5 --controller "drain"</command-args>'
+<command-name>/implement</command-name>
+<command-args>77 --tier heavy --controller subagent</command-args>'
 worker="$tmp/worker.jsonl"; transcript "$worker" "PR up at $head_short" "$brief"
 
 fails=0

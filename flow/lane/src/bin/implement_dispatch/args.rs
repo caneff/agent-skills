@@ -31,8 +31,8 @@ pub(crate) enum Backend {
     Agy,
 }
 
-/// What `--await-slot` asks the caps about: a plain `/implement` worker, or a
-/// `/implement-spec` run over a spec issue.
+/// What `--await-slot` asks the caps about: a plain `/implement` worker, or
+/// one of a spec.
 #[derive(Clone, Copy)]
 pub(crate) enum Mode {
     Plain,

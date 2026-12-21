@@ -7,8 +7,7 @@ declaration grammar and the evidence.
 
 ## The declaration
 
-A repo states its end-to-end seam in `AGENTS.md`, beside its include-closure
-declaration:
+A repo states its end-to-end seam in `AGENTS.md`:
 
 ```
 ## End-to-end seam
@@ -59,7 +58,7 @@ rewording the line in a PR makes the merge's `seam-section` check read
 A further optional key, `- **CI**: runs the seam on PRs into spec-<p>` (#2277),
 declares that the repo's CI runs its seam on every PR into a spec's integration
 branch, so a slice's gate is green CI and not a local run
-(`merge-tail.md` § The slice gate). The value is exactly
+(`implement/references/slice.md` § A slice). The value is exactly
 that sentence, `<p>` literal, compared with whitespace, case and a trailing
 period ignored; `implement/selector_check.py ci` reads it with this same
 reader. A line that says anything else, an empty one, one in a fence, no seam

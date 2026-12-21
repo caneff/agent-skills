@@ -14,7 +14,7 @@ The issue may sit in `ready-for-agent` for days or weeks. The codebase will chan
 
 - **Do** describe interfaces, types, and behavioral contracts
 - **Do** name specific types, function signatures, or config shapes that the agent should look for or modify
-- **Do** name the files and hub files the work touches, by path: a spec run reads them to keep colliding tickets apart
+- **Do** name the files and hub files the work touches, by path, so the worker starts where the change is
 - **Don't** reference line numbers — they go stale
 - **Don't** paste code snippets
 - **Don't** assume the current implementation structure will remain the same

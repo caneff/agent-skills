@@ -1,7 +1,7 @@
 # Operations detail (read when dispatching agents, running long jobs, or merging)
 
 Pointer target for `flow/RULES.md` § Work, for a session doing this with no
-`implement` or `implement-spec` skill loaded; those skills carry the dispatch,
+`implement` skill loaded; that skill carries the dispatch,
 review and merge procedure themselves. One lane: dispatch, control, wait,
 status, merge preconditions, end. § Adding a loop, unlike the lane,
 applies with any skill loaded. Terms as `~/.agents/skills/GLOSSARY.md`
@@ -71,8 +71,7 @@ defines them.
   runs share one 32-core, 39 GB WSL box with other agents; count every
   agent that is not idle or done against a 28-agent cap (#3113: idle and
   done sessions do not count). `implement-spec/agents.py`'s counter, behind
-  `loop.py box`, `loop.py dispatch` and the Rust `implement-dispatch` session
-  cap (`agents.py live`), takes the larger of herdr's working panes plus the
+  the Rust `implement-dispatch` session cap (`agents.py live`), takes the larger of herdr's working panes plus the
   claude/agy processes no pane accounts for, and the unsettled subagent
   clumps in the run files, and prints which won; an unreadable `ps` or herdr
   refuses. Pass `--processes` only for a count you took yourself
