@@ -241,34 +241,37 @@ def advisory_checks(tracker, base):
     return set(names)
 
 
-def classify(rollup):
-    """`(pending, failed)`: the names of the checks still running and of those
-    that completed badly, read from a `statusCheckRollup`. A cancelled check
-    run that a later passing run supersedes (`superseded`) is in neither."""
+def classify_checks(rollup):
+    """`(pending, failed)`: the check objects still running and those that
+    completed badly, read from a `statusCheckRollup`. A cancelled check run
+    that a later passing run supersedes (`superseded`) is in neither. The one
+    place that rule lives: `classify` and `failed_run_ids` both derive from it."""
     pending, failed = [], []
     for check in rollup:
         if check.get("__typename") == "StatusContext" or (
             "state" in check and "status" not in check
         ):
-            name, state = (
-                check.get("context") or check.get("name") or "?",
-                check.get("state"),
-            )
+            state = check.get("state")
             if state in FAILING_CONTEXT:
-                failed.append(name)
+                failed.append(check)
             elif state in PENDING_CONTEXT:
-                pending.append(name)
+                pending.append(check)
             elif (
                 state != "SUCCESS"
             ):  # a state this table has never seen is a failure, as for a CheckRun
-                failed.append(name)
+                failed.append(check)
             continue
-        name = check.get("name") or "?"
         if check.get("status") != "COMPLETED":
-            pending.append(name)
+            pending.append(check)
         elif check.get("conclusion") not in PASSING and not superseded(check, rollup):
-            failed.append(name)
+            failed.append(check)
     return pending, failed
+
+
+def classify(rollup):
+    """`(pending, failed)`: the names of `classify_checks`' two lists."""
+    pending, failed = classify_checks(rollup)
+    return [check_name(c) for c in pending], [check_name(c) for c in failed]
 
 
 RUN_URL = re.compile(r"/actions/runs/(\d+)(?:/|$)")
@@ -281,23 +284,17 @@ def run_id(check):
 
 
 def failed_run_ids(rollup):
-    """The Actions run ids behind the failed checks in `rollup`, each once, in
-    order; empty when any failed check has no run URL (a commit status, an
-    external app), since re-running the others cannot make the PR pass."""
-    failed = [
-        c
-        for c in rollup
-        if c.get("status") == "COMPLETED" and c.get("conclusion") not in PASSING
-    ]  # a commit status has no `status`, so it never counts here
+    """The Actions run ids behind the failed checks of `classify_checks`, each
+    once, in order; empty when any failed check has no run URL (a commit
+    status, an external app), since re-running the others cannot make the PR
+    pass."""
     ids = []
-    for check in failed:
+    for check in classify_checks(rollup)[1]:
         found = run_id(check)
         if found is None:
             return []
         if found not in ids:
             ids.append(found)
-    if len(failed) != len(classify(rollup)[1]):
-        return []  # a failed commit status beside them
     return ids
 
 
