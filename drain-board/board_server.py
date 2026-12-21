@@ -21,9 +21,9 @@ from urllib.parse import parse_qs
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import board_actions
 import board_dismissed
+import board_memory
 import board_merges
 import board_queue
-import board_memory
 import board_sources
 import board_state
 import board_triage

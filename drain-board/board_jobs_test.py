@@ -9,8 +9,8 @@ import threading
 import time
 import urllib.request
 
-import board_server
 import board_memory
+import board_server
 import board_sources
 import pytest
 from board_testlib import EventStream, blocked_by, row, stamp

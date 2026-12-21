@@ -6,7 +6,6 @@ import subprocess
 import threading
 import time
 
-
 MEMORY_TTL_SECONDS = 10
 MEMORY_STALE_SECONDS = 30  # an older reading is not shown as the current one
 MEMORY_LINE = re.compile(r"^used=(\d+)M total=(\d+)M claimable=(\d+)M$")
