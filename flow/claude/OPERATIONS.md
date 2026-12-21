@@ -76,8 +76,7 @@ defines them.
   subagent clumps in the run files, and prints which won; an unreadable `ps`
   refuses. Pass `--processes` only for a count you took yourself
   (`ps aux | grep -c '[c]laude'` over-counts more than 2×). The Rust
-  `implement-dispatch` cap still counts run-file clumps alone: before a drain
-  launches, run `loop.py box` first. Keep the
+  `implement-dispatch` session cap takes the same larger count. Keep the
   sum of per-process `ulimit -v` caps under about 24 GB. A brief that asks an
   agent to run solves, builds or test gates states the worker count and a
   wall-clock ceiling. Why: three reviewers each defaulting to 8 workers is

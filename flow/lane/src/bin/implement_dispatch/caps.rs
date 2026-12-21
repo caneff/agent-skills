@@ -141,10 +141,35 @@ pub(crate) fn declared_worker_cap(primary: &str, default: &str) -> Result<Option
     parse_worker_cap(&text)
 }
 
+/// The live `claude` and `agy` processes on the box, counted by exact command
+/// name (`ps -eo comm=`) as `implement-spec/agents.py`'s counter does (#3083,
+/// #3113): another session or an `agy` run outside any run file shows only
+/// here. A `ps` that fails or lists nothing, or a listing with no `claude`
+/// (this command runs under one, so none means the name did not match), is an
+/// `Err`, never zero.
+pub(crate) fn agent_processes() -> Result<usize, String> {
+    let out = stdout_bounded("ps", &["-eo", "comm="], git_query_timeout())
+        .map_err(|e| format!("could not count the agent processes on the box (`ps -eo comm=` failed: {e}), and an unmeasured box is not an empty one"))?;
+    let names: Vec<&str> = out.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    let claudes = names.iter().filter(|n| **n == "claude").count();
+    if claudes == 0 {
+        return Err(format!(
+            "`ps -eo comm=` listed {} processes and none named claude, yet this command runs under one: the count cannot be trusted",
+            names.len()
+        ));
+    }
+    Ok(claudes + names.iter().filter(|n| **n == "agy").count())
+}
+
 /// Which cap a new worker of `repo_name` would break, as the refusal to
-/// print; `None` when there is room. `worker_cap` binds a plain dispatch.
-pub(crate) fn over_cap(live: &[String], mode: Mode, repo_name: &str, worker_cap: Option<usize>) -> Result<Option<String>, String> {
+/// print; `None` when there is room. `procs` is the live claude/agy process
+/// count: the session cap takes the larger of it and the run files' workers.
+/// `worker_cap` binds a plain dispatch.
+pub(crate) fn over_cap(live: &[String], procs: usize, mode: Mode, repo_name: &str, worker_cap: Option<usize>) -> Result<Option<String>, String> {
     let cap = session_cap()?;
+    if procs > live.len() && procs >= cap {
+        return Ok(Some(format!("{procs} live claude/agy processes, at the cap of {cap}; dispatch again when one exits")));
+    }
     if live.len() >= cap {
         return Ok(Some(format!("{} workers are live, at the cap of {cap}; dispatch again when one lands", live.len())));
     }
@@ -168,7 +193,7 @@ pub(crate) fn check_caps(primary: &str, default: &str, mode: Mode) -> Result<(Cl
         Mode::Spec => None,
     };
     let lock = cap_lock()?;
-    let why = over_cap(&run_file_workers()?, mode, repo_name, worker_cap)?;
+    let why = over_cap(&run_file_workers()?, agent_processes()?, mode, repo_name, worker_cap)?;
     Ok((lock, why))
 }
 

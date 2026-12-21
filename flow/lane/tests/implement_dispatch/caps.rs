@@ -73,6 +73,47 @@ fn a_session_cap_that_is_not_a_number_refuses() {
     assert!(refused(&out, &f.calls(), &repo, "395", "IMPLEMENT_SESSION_CAP"), "{}", out_text(&out));
 }
 
+/// The fake `ps`'s listing: `claudes` sessions and `agys` agy runs.
+fn set_ps(f: &Fixture, claudes: usize, agys: usize) {
+    let mut text = "bash\n".to_string();
+    text += &"claude\n".repeat(claudes);
+    text += &"agy\n".repeat(agys);
+    std::fs::write(f.tmp.path().join("ps.out"), text).unwrap();
+}
+
+// #3113: live processes outside any run file count against the session cap.
+
+#[test]
+fn claude_and_agy_processes_outside_any_run_file_hold_the_session_cap() {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+    set_ps(&f, 20, 8);
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+    assert!(refused(&out, &f.calls(), &repo, "395", "28 live claude/agy processes, at the cap of 28"), "{}", out_text(&out));
+    assert_eq!(out.status.code(), Some(69), "{}", out_text(&out));
+}
+
+#[test]
+fn processes_below_the_cap_let_a_dispatch_through() {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+    set_ps(&f, 20, 7);
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+    assert!(out.status.success(), "{}", out_text(&out));
+}
+
+#[test]
+fn a_ps_listing_with_no_claude_refuses() {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+    std::fs::write(f.tmp.path().join("ps.out"), "bash\nagy\n").unwrap();
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+    assert!(refused(&out, &f.calls(), &repo, "395", "none named claude"), "{}", out_text(&out));
+}
+
 // #2212: a repo's declared worker cap.
 
 #[test]
