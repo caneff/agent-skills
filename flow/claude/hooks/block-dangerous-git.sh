@@ -249,7 +249,6 @@ check_worktree_remove
 check_hook_bypass
 check_gh_default
 check_stash
-check_force_push
 check_git_flags
 check_merge
 check_pr_create

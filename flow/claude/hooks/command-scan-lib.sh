@@ -68,6 +68,11 @@ BEGIN { q = ""; word_start = 1 }
     word_start = 0
     if (q == "" && c ~ /[ \t\v\f\r;&|(]/) word_start = 1
     if (q == "\047") { if (c == "\047") q = ""; continue }
+    if (q == "A") {
+      if (c == "\\") i++
+      else if (c == "\047") q = ""
+      continue
+    }
     if (q == "\"") {
       if (c == "\\") {
         d = substr($0, i + 1, 1); put("", c d)
@@ -77,7 +82,8 @@ BEGIN { q = ""; word_start = 1 }
       else put("", c)
       continue
     }
-    if (c == "\047" || c == "\"") q = c
+    if (c == "$" && substr($0, i + 1, 1) == "\047") { put(c, c); q = "A"; i++ }
+    else if (c == "\047" || c == "\"") q = c
     else if (c == "\\") {
       d = substr($0, i + 1, 1); put(c d, c d)
       if (i == n) eat = 1

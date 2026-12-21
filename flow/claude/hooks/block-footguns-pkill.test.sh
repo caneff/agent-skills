@@ -67,6 +67,10 @@ allows "pkill value flag holding an f" 'pkill -ufred foo'
 allows "pkill -f after --" 'pkill -- -f'
 allows "pgrep -f kills nothing" 'pgrep -f foo'
 allows "pkill -f quoted as text" 'git commit -m "never pkill -f"'
+# An escaped quote in $'...' must not hide the rest of the line (#3094).
+blocks "pkill -f after an ANSI-C quoted word" "echo \$'it\\'s'; pkill -f foo" "$kp"
+allows "pkill -f inside an ANSI-C quoted word" "echo \$'pkill -f foo'"
+allows "backticks inside an ANSI-C quoted word are literal" "echo \$'a\`b\`'"
 allows "pkill -f in a heredoc body" 'cat > n.md <<EOF
 pkill -f foo
 EOF'

@@ -290,29 +290,12 @@ if printf '%s\n' "$COMMAND" | grep -q stash; then
 fi
 }
 
-# --- Bare force-push: blocked. `--force-with-lease` is fine (the lease refuses
-# to clobber commits this clone hasn't seen), and still goes through the
-# ownership gate below like any other push. Judged per command segment: a
-# `--force` that belongs to another command in the chain (`worktree rm
-# --force`) or a `push` that is only a word in a path (`hooks/pre-push`) is
-# not a force-push (#637). ---
-is_force_push_segment() {
-  echo "$1" | grep -qE "$push_re" \
-    && echo "$1" | grep -qE '[[:space:]](--force([[:space:]]|$)|-f([[:space:]]|$))' \
-    && ! echo "$1" | grep -q 'force-with-lease'
-}
-
+# --- Bare force-push: blocked by `check_git_flags`, which reads git's flags per
+# command (#637). `--force-with-lease` is fine and still goes through the
+# ownership gate below like any other push. ---
 force_push_blocked() {
   echo "BLOCKED: bare force-push in '$COMMAND' can destroy commits on origin. Use '--force-with-lease', or hand the user the exact '! git push --force ...' line." >&2
   exit 2
-}
-
-check_force_push() {
-while IFS= read -r segment; do
-  if is_force_push_segment "$segment"; then
-    force_push_blocked
-  fi
-done < <(split_segments "$SCAN" | grep -e push)
 }
 
 flags_blocked() { # <what the flags do>

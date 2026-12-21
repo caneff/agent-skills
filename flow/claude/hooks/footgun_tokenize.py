@@ -29,6 +29,19 @@ STDIN_OPS = {"<", "<<", "<<-", "<<<", "<&"}
 REDIRECTS = STDIN_OPS | {">", ">>", ">&", "&>"}
 
 
+ANSI_ESCAPES = {"n": "\n", "t": "\t", "r": "\r", "a": "\a", "b": "\b", "e": "\x1b"}
+
+
+def ansi_end(s, start):
+    """The index of the `'` closing a `$'...'` whose body starts at `start`,
+    or len(s) when it never closes. A backslash escapes the next character,
+    so `$'it\\'s'` holds `it's`."""
+    i, n = start, len(s)
+    while i < n and s[i] != "'":
+        i += 2 if s[i] == "\\" else 1
+    return min(i, n)
+
+
 def close_paren(s, start):
     """The index of the `)` closing a `$(` whose body starts at `start`, or
     len(s) when it never closes. A paren in quotes or after a backslash is
@@ -38,6 +51,12 @@ def close_paren(s, start):
         c = s[i]
         if c == "\\":
             i += 2
+            continue
+        if c == "$" and s[i + 1 : i + 2] == "'":
+            j = ansi_end(s, i + 2)
+            if j >= n:
+                return n
+            i = j + 1
             continue
         if c == "'":
             j = s.find("'", i + 1)
@@ -71,9 +90,9 @@ def tokenize(s, nested, ticks=None):
     """[(kind, text)], kind 'w' (a word, quotes removed) or 'o' (an operator;
     a newline outside quotes is the operator '\\n'). A `$(...)` or backtick
     body is part of the word it sits in (`rg x $(git ls-files)` names a path)
-    and is appended to `nested` as text to scan as commands of its own; an
-    backtick body, unquoted or inside double quotes, is also appended to
-    `ticks`, when given."""
+    and is appended to `nested` as text to scan as commands of its own, a
+    backtick body inside double quotes too; a backtick body is also appended
+    to `ticks`, when given. `$'...'` is one word, its escapes read."""
     out, cur, n, i, start = [], None, len(s), 0, 0
 
     def flush():
@@ -102,6 +121,19 @@ def tokenize(s, nested, ticks=None):
                 cur = (cur or "") + s[i + 1]
             i += 2
             continue
+        elif c == "$" and s[i + 1 : i + 2] == "'":
+            j = ansi_end(s, i + 2)
+            body, k, text = s[i + 2 : j], 0, ""
+            while k < len(body):
+                if body[k] == "\\" and k + 1 < len(body):
+                    k += 1
+                    text += ANSI_ESCAPES.get(body[k], body[k])
+                else:
+                    text += body[k]
+                k += 1
+            cur = (cur or "") + text
+            i = j + 1
+            continue
         elif c == "'":
             j = s.find("'", i + 1)
             j = n if j < 0 else j
@@ -127,10 +159,12 @@ def tokenize(s, nested, ticks=None):
                     buf += "$x"
                     j = end + 1
                     continue
-                elif s[j] == "`" and ticks is not None:
+                elif s[j] == "`":
                     end = s.find("`", j + 1)
                     end = n if end < 0 else end
-                    ticks.append(s[j + 1 : end])
+                    nested.append(s[j + 1 : end])
+                    if ticks is not None:
+                        ticks.append(s[j + 1 : end])
                     buf += s[j : end + 1]
                     j = end + 1
                     continue
@@ -140,15 +174,15 @@ def tokenize(s, nested, ticks=None):
             i = j + 1
             continue
         elif c == "`" or (c == "$" and s[i + 1 : i + 2] == "("):
-            start = i + (1 if c == "`" else 2)
+            body_start = i + (1 if c == "`" else 2)
             if c == "`":
-                end = s.find("`", start)
+                end = s.find("`", body_start)
                 end = n if end < 0 else end
             else:
-                end = close_paren(s, start)
-            nested.append(s[start:end])
+                end = close_paren(s, body_start)
+            nested.append(s[body_start:end])
             if c == "`" and ticks is not None:
-                ticks.append(s[start:end])
+                ticks.append(s[body_start:end])
             cur = (cur or "") + "$x"
             i = end + 1
             continue

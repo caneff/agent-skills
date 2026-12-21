@@ -51,13 +51,7 @@ VALUE_LONG = {
 def run_commands(text):
     """The words of every command `text` runs: `$(...)`, backtick and `-c`
     bodies included."""
-    ticks = []
-    found = [words for words, *_ in scan_commands(text, ticks=ticks)]
-    # A backtick body inside double quotes reaches only `ticks`.
-    done = 0
-    while done < len(ticks):
-        body, done = ticks[done], done + 1
-        found += [words for words, *_ in scan_commands(body, ticks=ticks)]
+    found = [words for words, *_ in scan_commands(text)]
     return found
 
 
