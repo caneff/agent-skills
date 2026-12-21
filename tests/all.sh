@@ -295,7 +295,7 @@ if [ -f "$root/tests/check-always-on.py" ]; then
   python3 "$root/tests/check-always-on.py" --root "$root" --summary 2>&1 || echo "always-on: not counted (the checker failed to run)"
 fi
 # A missing cargo must fail the gate, not silently skip every Cargo suite.
-if printf '%s\n' "$selection" | cut -f2 | grep -q '^cargo test ' && ! command -v cargo >/dev/null 2>&1; then
+if printf '%s\n' "$selection" | cut -f2 | grep -q '^bash tests/lane-cargo.sh .* -- cargo test ' && ! command -v cargo >/dev/null 2>&1; then
   echo "tests/all.sh: cargo is not on PATH, and a tracked Cargo.toml needs it" >&2
   exit 1
 fi
@@ -376,7 +376,7 @@ if [ -n "$unittest_imports" ]; then
 fi
 
 # Likewise a missing claude must fail the gate, not silently skip every mod.
-if suites | cut -f2 | grep -q '^claude plugin test ' && ! command -v claude >/dev/null 2>&1; then
+if printf '%s\n' "$selection" | cut -f2 | grep -q '^claude plugin test ' && ! command -v claude >/dev/null 2>&1; then
   echo "tests/all.sh: claude is not on PATH, and a tracked mod needs it" >&2
   exit 1
 fi

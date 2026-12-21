@@ -154,4 +154,34 @@ check "...and the run does not print a FAIL line" "$(grep -q '^FAIL' <<<"$out"; 
 out=$(cd "$shadow/repo" && bash tests/all.sh 2>&1); rc=$?
 check "the same suite within the default budget passes, its CPU time on the PASS line" "$([ "$rc" = 0 ] && has_pass a/a.test.sh && ! grep -q 'over its' <<<"$out"; echo $?)"
 
+# The preflights name a missing tool (#3100). A PATH without the tool: every PATH
+# directory, with the tool's own links left out of a copy of the one that held it.
+path_without() { # <tool>
+  local d out=() copy n=0
+  IFS=: read -ra dirs <<<"$PATH"
+  for d in "${dirs[@]}"; do
+    if [ -e "$d/$1" ]; then
+      n=$((n + 1)); copy="$shadow/nopath-$1-$n"; mkdir -p "$copy"
+      for f in "$d"/*; do [ "$(basename "$f")" = "$1" ] || ln -sf "$f" "$copy/"; done
+      out+=("$copy")
+    else out+=("$d"); fi
+  done
+  (IFS=:; echo "${out[*]}")
+}
+fresh
+mkdir -p "$shadow/repo/crate" "$shadow/repo/flow/mods/m/.claude-plugin"
+printf '[package]\nname = "x"\n' >"$shadow/repo/crate/Cargo.toml"
+echo '{}' >"$shadow/repo/flow/mods/m/.claude-plugin/plugin.json"
+git -C "$shadow/repo" add -A; git -C "$shadow/repo" commit -qm "a crate and a mod"
+nocargo=$(path_without cargo); noclaude=$(path_without claude)
+out=$(cd "$shadow/repo" && PATH="$nocargo" bash tests/all.sh 2>&1); rc=$?
+check "a tracked Cargo.toml and no cargo on PATH names the preflight and exits 1" "$([ "$rc" = 1 ] && grep -q 'cargo is not on PATH' <<<"$out"; echo $?)"
+base=$(git -C "$shadow/repo" rev-parse HEAD); change a/a.test.sh
+out=$(cd "$shadow/repo" && PATH="$nocargo" bash tests/all.sh --changed "$base" 2>&1); rc=$?
+check "a narrowed run that selects no Cargo suite does not need cargo" "$([ "$rc" = 0 ] && ! grep -q 'cargo is not on PATH' <<<"$out"; echo $?)"
+out=$(cd "$shadow/repo" && PATH="$noclaude" bash tests/all.sh --changed "$base" 2>&1); rc=$?
+check "a narrowed run that selects no mod does not need claude" "$([ "$rc" = 0 ] && ! grep -q 'claude is not on PATH' <<<"$out"; echo $?)"
+out=$(cd "$shadow/repo" && PATH="$noclaude" bash tests/all.sh 2>&1); rc=$?
+check "a full run with a tracked mod and no claude names the preflight and exits 1" "$([ "$rc" = 1 ] && grep -q 'claude is not on PATH' <<<"$out"; echo $?)"
+
 exit $fail

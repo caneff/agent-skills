@@ -288,6 +288,38 @@ class TestEscape:
         assert (r.returncode, "Traceback" in r.stderr) == (2, False), r.stderr
         assert "git cannot name the repo" in r.stderr, r.stderr
 
+    def test_a_fix_stamped_before_its_landing_is_not_an_escape(self, repo):
+        # A clock-skewed descendant: its commit time precedes the landing's (day 1).
+        repo.land({"a.py": "a1\nSKEW\na3\na4\na5\na6\n"}, "fix: skewed clock", 0)
+        repo.publish()
+        assert [e["ticket"] for e in repo.escapes()["escapes"]] == []
+
+    def test_a_fix_is_read_once_however_many_landings_list_it(self, repo):
+        import ledger_escapes as E
+
+        fix = repo.land({"a.py": "a1\nFIXED\na3\na4\na5\na6\n"}, "fix: a.py", 4)
+        calls = []
+        real = E._git
+
+        def counting(*args, **kw):
+            calls.append(args[1:])
+            return real(*args, **kw)
+
+        E._old_ranges.cache_clear()
+        E._origins.cache_clear()
+        E._git = counting
+        try:
+            E._old_ranges(repo.repo, fix)
+            first = len(calls)
+            E._old_ranges(repo.repo, fix)
+            E._origins(repo.repo, fix, "a.py", 2, 2)
+            after_origin = len(calls)
+            E._origins(repo.repo, fix, "a.py", 2, 2)
+        finally:
+            E._git = real
+        assert first > 0
+        assert len(calls) == after_origin == first + 1
+
     def test_a_fix_after_the_window_is_not_an_escape(self, repo):
         repo.land(
             {"b.py": "b1\nb2\nb3\nb4\nLATE\nb6\n"}, "fix: b.py much later", 2 + 20
