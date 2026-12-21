@@ -122,13 +122,13 @@ fn an_agent_count_that_is_no_number_refuses() {
 }
 
 #[test]
-fn await_slot_for_a_spec_run_counts_live_agents_too() {
+fn await_slot_counts_live_agents_too() {
     let f = Fixture::new();
     f.reset_home(true);
     let repo = f.mkfixture("sudokupad-scripts", "main");
     set_live(&f, 28);
     let scenario = with(&default_scenario(), &[("LANE_SLOT_POLL_MS", "20"), ("LANE_SLOT_WAIT_MS", "300")]);
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "--await-slot", "--spec", "395"], &scenario);
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "--await-slot"], &scenario);
     assert_eq!(out.status.code(), Some(69), "{}", out_text(&out));
     assert!(out_text(&out).contains("28 live agents"), "{}", out_text(&out));
 }
@@ -208,17 +208,13 @@ fn await_slot_returns_once_a_slot_is_free() {
 }
 
 #[test]
-fn await_slot_for_a_spec_run_ignores_the_worker_cap_and_gives_up_at_the_session_cap() {
+fn await_slot_gives_up_at_the_session_cap() {
     let f = Fixture::new();
     f.reset_home(true);
     let repo = f.mkfixture("sudokupad-scripts", "main");
-    declare_cap(&repo, DECLARED);
-    set_workers(&f, "sudokupad-scripts", 2);
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "--await-slot", "--spec", "395"], &default_scenario());
-    assert!(out.status.success(), "{}", out_text(&out));
     set_workers(&f, "sudokupad-scripts", 28);
     let scenario = with(&default_scenario(), &[("LANE_SLOT_POLL_MS", "20"), ("LANE_SLOT_WAIT_MS", "300")]);
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "--await-slot", "--spec", "395"], &scenario);
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "--await-slot"], &scenario);
     assert_eq!(out.status.code(), Some(69), "{}", out_text(&out));
     assert!(out_text(&out).contains("still no room after"), "{}", out_text(&out));
     assert!(out_text(&out).contains("28 workers are live"), "{}", out_text(&out));
@@ -230,7 +226,7 @@ fn await_slot_refuses_arguments_it_would_ignore() {
     f.reset_home(true);
     let repo = f.mkfixture("sudokupad-scripts", "main");
     let r = repo.to_str().unwrap();
-    for extra in [&["395"][..], &["--model", "opus"], &["--run", "x"], &["--clump"], &["--spec", "x"]] {
+    for extra in [&["395"][..], &["--model", "opus"], &["--run", "x"], &["--clump"], &["--spec", "395"]] {
         let args: Vec<&str> = ["--repo", r, "--await-slot"].iter().chain(extra).copied().collect();
         let out = f.dispatch(&args, &default_scenario());
         assert_eq!(out.status.code(), Some(1), "{extra:?}: {}", out_text(&out));

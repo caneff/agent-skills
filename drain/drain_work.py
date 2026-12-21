@@ -15,41 +15,18 @@ import drain_config
 import drain_dispatch
 import drain_errors
 import drain_finish
-import drain_host
 import drain_merge
 import drain_queue
 import drain_seam
 import drain_session
 import drain_shell
+import drain_spec
 import drain_tries
 import drain_worker
 import pr_settle
-import run_hold
 import runfile
 import tracker_core
 from scratch_run import one_line
-
-
-def resume(ctx, agent, spec=None):
-    """Prompt an idle worker once to continue or say what blocks it, and say so
-    (#1710, #2151). `spec` is the spec number when the worker is a spec run."""
-    kind, missing = (
-        (drain_config.SPEC, "integration PR") if spec else (drain_config.TICKET, "PR")
-    )
-    text = (
-        f"Unattended drain, no controller: you are idle with no {missing}. "
-        f"{FINISH[kind]}. {NO_PR_STEP} Send no messages."
-    )
-    prompt_agent(
-        ctx,
-        agent,
-        text if spec else drain_dispatch.via_host(text, drain_config.backend_of(ctx)),
-    )
-    drain_shell.say(
-        f"resumed: {agent} was idle with no {missing}; sent it one prompt and "
-        "restarted the idle grace"
-    )
-
 
 # What a worker with no PR yet is told to finish, by anchor kind.
 # Said once, after FINISH, in the words of
@@ -62,9 +39,26 @@ NO_PR_STEP = (
 FINISH = {
     drain_config.TICKET: "Finish /implement for your tickets now: the build, § Review and the PR "
     "(light tier: land the change)",
-    drain_config.SPEC: "Finish /implement-spec for this spec now: the slices, the spec-level review "
-    "and the integration PR",
+    drain_config.SPEC: f"Finish this spec now, by `{drain_spec.FINISH_BRIEF}`: the closing "
+    "check, the spec-level review, the fix round and the integration PR",
 }
+
+
+def resume(ctx, agent, kind=drain_config.TICKET):
+    """Prompt an idle worker once to continue or say what blocks it, and say so
+    (#1710, #2151)."""
+    missing = "integration PR" if kind == drain_config.SPEC else "PR"
+    text = (
+        f"Unattended drain, no controller: you are idle with no {missing}. "
+        f"{FINISH[kind]}. {NO_PR_STEP} Send no messages."
+    )
+    prompt_agent(
+        ctx, agent, drain_dispatch.via_host(text, drain_config.backend_of(ctx))
+    )
+    drain_shell.say(
+        f"resumed: {agent} was idle with no {missing}; sent it one prompt and "
+        "restarted the idle grace"
+    )
 
 
 def nudge_text(reason, pr_up, kind, conflict_with=None):
@@ -80,27 +74,19 @@ def nudge_text(reason, pr_up, kind, conflict_with=None):
             else "Fix that, push to the PR branch, and send no messages."
         )
         return head + f"the PR is up but drain's check of it failed: {reason} {fix}"
-    finish = FINISH[
-        drain_config.SPEC if kind == drain_config.SPEC else drain_config.TICKET
-    ]
     return (
         head
-        + f"the PR is not up yet ({reason}). {finish}. {NO_PR_STEP} Send no messages."
+        + f"the PR is not up yet ({reason}). {FINISH[kind]}. {NO_PR_STEP} Send no messages."
     )
 
 
 def nudge(ctx, agent, branch, reason, kind, conflict_with=None):
     """Prompt the worker with why the last try failed and wait for it to start
     working, so the next look at it is not the idle it was in before the prompt."""
-    # a spec run is the host session prompted; a plain bundle's worker is the host session's subagent
     pr_up = bool(drain_worker.open_pr(ctx, branch))
     text = nudge_text(reason, pr_up, kind, conflict_with)
     prompt_agent(
-        ctx,
-        agent,
-        text
-        if kind == drain_config.SPEC
-        else drain_dispatch.via_host(text, drain_config.backend_of(ctx)),
+        ctx, agent, drain_dispatch.via_host(text, drain_config.backend_of(ctx))
     )
 
 
@@ -172,8 +158,10 @@ def _start_bundle(ctx, anchor, branch, others, kind, bundle):
                     f"{drain_config.BUNDLE_NOTE} {' '.join(str(n) for n in bundle)} {drain_config.count_note(len(others))}"
                 ),
             )
+        if ctx.spec and not drain_config.into_spec(ctx):
+            drain_spec.post_closing_check(ctx, anchor)
         if kind == drain_config.SPEC:
-            drain_host.hand_spec(ctx, anchor)
+            drain_spec.dispatch_finish(ctx, anchor)
         else:
             drain_dispatch.dispatch(ctx, bundle)
     except (drain_errors.ReadFailed, drain_errors.DrainStop, drain_errors.DrainError):
@@ -196,8 +184,6 @@ def work(ctx, anchor, others, resumed, started, kind, tries=None):
         [anchor],
     )
     resumed_agents, restarted = set(), set()
-    if kind == drain_config.SPEC:  # its host's merges never wait on this drain
-        run_hold.own(agent)
     # The worker's branch and agent are named for the lowest ticket in the
     # bundle, so every ticket bundled with the anchor is a higher number.
     others = [t for t in others if t[0] > anchor]
@@ -232,22 +218,7 @@ def work(ctx, anchor, others, resumed, started, kind, tries=None):
                 nudge(ctx, agent, branch, why, kind, conflict and ctx.default)
             elif not resumed:
                 _start_bundle(ctx, anchor, branch, others, kind, bundle)
-            elif (
-                kind == drain_config.SPEC
-                and attempt == 1
-                and Path(drain_claims.workspace_of(ctx, branch)).is_dir()
-                and drain_worker.unhosted_spec(ctx, anchor, agent, branch)
-            ):
-                # a stopped drain kept this run's workspace and nothing runs in it (#2131)
-                drain_shell.say(
-                    f"resuming: #{anchor} spec run restarted in its kept workspace"
-                )
-                drain_host.hand_spec(ctx, anchor, resume=True)
-            tickets = [anchor] + (
-                sorted(drain_claims.noted(ctx, anchor))
-                if kind == drain_config.TICKET
-                else []
-            )
+            tickets = [anchor, *sorted(drain_claims.noted(ctx, anchor))]
             if attempt == 1:
                 announce(ctx, anchor, tickets)
                 started[:] = tickets
@@ -257,22 +228,13 @@ def work(ctx, anchor, others, resumed, started, kind, tries=None):
                     branch,
                     agent,
                     tickets,
-                    spec=anchor if kind == drain_config.SPEC else None,
+                    kind=kind,
                     resumed=resumed_agents,
                     restarted=restarted,
                     unmoved=conflict and conflict.head,
                 )
                 == "closed"
             ):
-                if (
-                    kind == drain_config.SPEC
-                ):  # a slice its run released is open, and is no part of the record
-                    tickets[:] = [
-                        n
-                        for n in tickets
-                        if drain_shell.issue_view(ctx, n, "state")["state"].lower()
-                        == "closed"
-                    ]
                 return drain_finish.finish_closed(ctx, branch, tickets), None
             conflict = None  # the worker pushed, or its grace is over
             view = drain_merge.verify_pr(ctx, branch, anchor, kind)
@@ -290,14 +252,6 @@ def work(ctx, anchor, others, resumed, started, kind, tries=None):
                 raise drain_merge.unsettled(exc, view["url"]) from exc
         except drain_errors.Deferred as exc:
             return [defer(ctx, tickets, exc)], None
-        except drain_errors.Waiting as exc:
-            return [
-                {
-                    "tickets": [anchor],
-                    "blockers": exc.blockers,
-                    "outcome": drain_finish.WAITING,
-                }
-            ], None
         except drain_errors.DrainError as exc:
             reason = one_line(
                 exc,
@@ -353,7 +307,7 @@ def work(ctx, anchor, others, resumed, started, kind, tries=None):
             if isinstance(exc, drain_errors.Conflict):
                 conflict, last = exc, 3
         else:
-            return drain_finish.finish(ctx, anchor, branch, view, kind), None
+            return drain_finish.finish(ctx, anchor, branch, view), None
         attempt += 1
     return None, reason
 
@@ -384,23 +338,10 @@ def defer(ctx, tickets, exc):
 
 def hand_to_chris(ctx, anchor, reason, kind, tries=()):
     branch = drain_claims.branch_of(anchor, kind)
-    unread = ""
-    try:
-        bundle = drain_claims.bundle_of(ctx, anchor, kind)
-    except (
-        drain_errors.DrainError
-    ) as exc:  # a slice that cannot be placed is said, never dropped (#2302)
-        if kind != drain_config.SPEC:
-            raise
-        bundle = [anchor]
-        unread = (
-            f" Its claimed tickets could not be read ({one_line(exc, 150)}): "
-            "any still in-progress were not handed over, so check them by hand."
-        )
+    bundle = drain_claims.bundle_of(ctx, anchor)
     worker = (
-        "its worker is "
-        + ("the" if kind == drain_config.SPEC else "a subagent of the")
-        + " repo's host session's, which stays up: check it by hand"
+        "its worker is a subagent of the repo's host session's, which stays up: "
+        "check it by hand"
     )
     kept = drain_claims.kept_workspace(ctx, anchor, kind)
     kept = Path(kept).name if kept and not kept.startswith("(") else branch
@@ -415,7 +356,6 @@ def hand_to_chris(ctx, anchor, reason, kind, tries=()):
                 f"{drain_config.HANDED_NOTE} this ticket (bundle {drain_shell.refs(bundle)}). "
                 f"Last failure: {reason} The worktree {kept} is kept for inspection and {worker}; "
                 "drain skips this ticket until that worktree is removed."
-                + unread
                 + drain_tries.section(tries)
             ),
         )
@@ -423,7 +363,9 @@ def hand_to_chris(ctx, anchor, reason, kind, tries=()):
 
 
 Result = collections.namedtuple(
-    "Result", "merged closed handed deferred stop ended passed unread waiting"
+    "Result",
+    "merged closed handed deferred stop ended passed unread specs",
+    defaults=({},),
 )
 
 

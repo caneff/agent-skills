@@ -115,7 +115,7 @@ impl Cleanup {
             wt.display()
         );
         let run = format!(
-            r#"{{"run_id":"live-{ticket}","slots":1,"controller":"x","repo":"{}","clumps":[{clump}],"waivers":[],"holds":[]}}"#,
+            r#"{{"run_id":"live-{ticket}","controller":"x","repo":"{}","clumps":[{clump}],"waivers":[],"holds":[]}}"#,
             repo.display()
         );
         std::fs::write(dir.join(format!("live-{ticket}.json")), run).unwrap();

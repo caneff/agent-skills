@@ -10,7 +10,6 @@ mod caps;
 mod claim_lock;
 mod claim_release;
 mod clump;
-mod exploration;
 mod failed_read;
 mod git_timeouts;
 mod hooks;

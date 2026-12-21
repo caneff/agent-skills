@@ -110,7 +110,7 @@ def test_an_extra_run_merges_nothing_and_says_it_was_an_extra_run(world):
 
 def test_a_record_that_cannot_be_closed_does_not_replace_the_verdict(world):
     cache = world.tmp / "runs"
-    runfile.start("run-t", 5, None, root=str(cache), repo=str(world.repo))
+    runfile.start("run-t", root=str(cache), repo=str(world.repo))
     runfile.clump("run-t", [7], str(world.repo), "abc", root=str(cache))
     got = world.run(
         SCRIPT,
@@ -124,7 +124,7 @@ def test_a_record_that_cannot_be_closed_does_not_replace_the_verdict(world):
 
 def test_the_job_is_declared_while_it_runs_and_closed_after(world):
     cache = world.tmp / "runs"
-    runfile.start("run-t", 5, None, root=str(cache), repo=str(world.repo))
+    runfile.start("run-t", root=str(cache), repo=str(world.repo))
     runfile.clump("run-t", [7], str(world.repo), "abc", root=str(cache))
     during = world.tmp / "during.json"
     got = world.run(

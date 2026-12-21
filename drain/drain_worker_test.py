@@ -145,27 +145,13 @@ def test_a_plain_worker_idle_with_no_live_work_is_nudged_once_then_a_failed_buil
     assert "SendMessage" in rig.prompts[0][4]
 
 
-def test_a_spec_run_idle_while_its_slice_workers_work_is_not_a_failed_build(
-    d, ctx, monkeypatch
-):
-    # A stepped clock: one tick per poll, so no real time decides the outcome. Slices work for
-    # ticks 0-5, the grace (3) starts at tick 6 and would end at 9, the PR appears at tick 8.
-    # With no slice-work reset the grace would have ended at tick 3.
-    rig = ResumeRig(d, ctx, monkeypatch, pr_at=8)
-    monkeypatch.setattr(
-        drain_worker, "slices_working", lambda ctx, spec: rig.clock.tick < 6
-    )
-    assert wait_outcome(ctx, "spec-1", "repo-spec-1", [1], spec=1) == "pr"
-    assert rig.prompts == []
-
-
 def test_a_plain_bundles_handoff_names_no_pane_it_did_not_close(d, ctx, monkeypatch):
     import tracker_memory
 
     ctx.tracker = tracker_memory.MemoryTracker(
         [mem_issue(5, ["in-progress"], assignees=[{"login": "me"}])]
     )
-    monkeypatch.setattr(drain_claims, "bundle_of", lambda ctx, anchor, kind: [5])
+    monkeypatch.setattr(drain_claims, "bundle_of", lambda ctx, anchor: [5])
     drain_work.hand_to_chris(ctx, 5, "boom.", drain_config.TICKET)
     comment = ctx.tracker.issue(5)["comments"][-1]["body"]
     assert "subagent of the repo's host session" in comment
@@ -210,7 +196,7 @@ def test_a_host_gone_again_after_its_restart_is_a_failed_build_not_a_second_rest
     monkeypatch.setattr(drain_worker, "host_status", lambda ctx, agent, bundle: None)
     restarted = []
     monkeypatch.setattr(
-        drain_host, "restart", lambda ctx, anchor, spec: restarted.append(anchor)
+        drain_host, "restart", lambda ctx, anchor, kind: restarted.append(anchor)
     )
     with pytest.raises(drain_errors.WorkerGone):
         drain_worker.wait_for_worker(ctx, "implement-1", "repo-host", [1])

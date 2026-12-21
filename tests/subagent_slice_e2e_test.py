@@ -11,7 +11,7 @@ reader of a slice shares, in a throwaway checkout with the run cache under
 - `runfile.py resume` lists it under "resume by `SendMessage` to the agent
   id", apart from the pane worker it re-announces to;
 - `drain_worker.subagent_trees` finds its worktree for each of its tickets, so
-  `slices_working` can look for live work there;
+  `host_status` can look for live work there;
 - the named-ask hook, fed a `PreToolUse` event carrying that agent id and an
   ask-gated command, answers `ask` naming the slice's tickets and run id, and
   answers nothing for the main session's call;
@@ -36,7 +36,7 @@ What a green run does NOT cover (the seam is blind to it):
   subagent resumes after `claude --resume`. Those are checked by opening the
   real thing (Chris, 2026-12-10, after #2402);
 - whether a controller or a slice worker follows the prose in
-  `implement-spec/SKILL.md` and `implement/SKILL.md`.
+  `implement/references/dispatch.md` and `implement/SKILL.md`.
 """
 
 import json
@@ -110,7 +110,7 @@ def life(tmp_path, monkeypatch):
             check=True,
         ).stdout
 
-    cli("start", RUN, "--slots", "3", "--controller", "ctl", "--repo", str(repo))
+    cli("start", RUN, "--controller", "ctl", "--repo", str(repo))
     return types.SimpleNamespace(
         repo=repo, tree=tree, cli=cli, hook=hook, sha=git("rev-parse", "HEAD")
     )
@@ -159,12 +159,11 @@ def test_a_subagent_slice_is_read_the_same_way_by_every_reader(life):
     assert not any(AGENT in line for line in lines[:header])
     assert any(line.startswith("re-announce  skills-9") for line in lines)
 
-    trees, settled, unread = drain_worker.subagent_trees(
+    trees, unread = drain_worker.subagent_trees(
         types.SimpleNamespace(root=str(life.repo))
     )
     assert unread is None
     assert trees == {7: [str(life.tree)], 8: [str(life.tree)]}
-    assert settled == set()
 
     out = json.loads(
         life.hook(
@@ -186,11 +185,10 @@ def test_a_subagent_slice_is_read_the_same_way_by_every_reader(life):
     life.cli("land", RUN, "--clump", "7", "--sha", life.sha)
     resumed = life.cli("resume", RUN, "--live", "skills-9", "--controller", "ctl")
     assert "resume by `SendMessage`" not in resumed
-    trees, settled, _ = drain_worker.subagent_trees(
+    trees, unread = drain_worker.subagent_trees(
         types.SimpleNamespace(root=str(life.repo))
     )
-    assert trees == {}
-    assert settled == {7, 8}
+    assert trees == {} and unread is None
 
 
 def test_a_plain_worker_in_its_own_run_file_is_read_by_every_reader(life):
@@ -226,7 +224,7 @@ def test_a_plain_worker_in_its_own_run_file_is_read_by_every_reader(life):
     listed = life.cli("resume", "--repo", str(life.repo))
     assert f"subagent   {plain_agent}  #2905  in flight" in listed
     assert f"run {plain_run}" in listed
-    trees, _, unread = drain_worker.subagent_trees(
+    trees, unread = drain_worker.subagent_trees(
         types.SimpleNamespace(root=str(life.repo))
     )
     assert unread is None

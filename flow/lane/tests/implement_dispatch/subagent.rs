@@ -163,7 +163,7 @@ fn subagent_mode_refuses_the_flags_that_cannot_go_with_it() {
     for (args, want) in [
         (vec!["395"], "--subagent needs --run"),
         (vec!["--run", "run-1", "--controller", "x", "395"], "unknown flag: --controller"),
-        (vec!["--spec", "395"], "--spec only goes with --branch-only or --await-slot"),
+        (vec!["--spec", "395"], "--spec only goes with --branch-only"),
         (vec!["--await-slot"], "--await-slot takes only"),
     ] {
         let (f, repo, out) = subagent_slice(&[], &args);

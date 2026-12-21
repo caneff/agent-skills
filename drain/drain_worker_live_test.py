@@ -10,12 +10,10 @@ import signal
 import subprocess
 import time
 
-import drain_claims
 import drain_config
 import drain_dispatch
 import drain_errors
 import drain_proc
-import drain_shell
 import drain_worker
 import pytest
 from drain_testlib import SHELL, SNAPSHOT, ResumeRig, session, wait_outcome
@@ -133,24 +131,6 @@ def test_an_idle_worker_beside_a_background_shell_is_not_resumed_until_it_ends_2
     assert rig.prompts == []
 
 
-def test_a_slice_idle_beside_its_background_shell_counts_as_working_2350(
-    d, ctx, monkeypatch
-):
-    monkeypatch.setattr(drain_claims, "claimed_slices", lambda ctx, spec: [2, 3])
-    monkeypatch.setattr(
-        drain_worker,
-        "subagent_trees",
-        lambda ctx: ({2: ["/w/a2"], 3: ["/w/a3"]}, set(), None),
-    )
-    live = {"/w/a3": 4242}
-    monkeypatch.setattr(
-        drain_proc, "live_shell", lambda ws, own_cwd=False: live.get(ws)
-    )
-    assert drain_worker.slices_working(ctx, 1) is True
-    live.clear()
-    assert drain_worker.slices_working(ctx, 1) is False
-
-
 def test_the_wait_asks_for_the_jobs_of_the_workers_own_workspace(d, ctx, monkeypatch):
     asked = []
     monkeypatch.setattr(drain_config, "WALL_CLOCK_SECONDS", 0.2)
@@ -193,22 +173,6 @@ def test_a_live_job_does_not_outlast_the_wall_clock(d, ctx, monkeypatch):
     with pytest.raises(drain_errors.DrainError) as caught:
         drain_worker.wait_for_worker(ctx, "implement-1", "repo-1", [1])
     assert "passed the 0.3s wall clock" in str(caught.value)
-
-
-def test_the_same_idle_wait_with_no_slice_working_fails_at_the_grace(
-    d, ctx, monkeypatch
-):
-    monkeypatch.setattr(drain_config, "IDLE_GRACE_SECONDS", 0.2)
-    monkeypatch.setattr(drain_dispatch, "agent_status", lambda name: "idle")
-    monkeypatch.setattr(drain_worker, "slices_working", lambda ctx, spec: False)
-    monkeypatch.setattr(drain_worker, "open_pr", lambda ctx, branch: None)
-    monkeypatch.setattr(
-        drain_shell, "run_group", lambda *a, **k: (0, "")
-    )  # the one resume prompt
-    monkeypatch.setattr(drain_shell, "say", lambda text: None)
-    with pytest.raises(drain_errors.DrainError) as caught:
-        drain_worker.wait_for_worker(ctx, "spec-1", "repo-spec-1", [1], spec=1)
-    assert "is idle with no PR" in str(caught.value)
 
 
 @contextlib.contextmanager

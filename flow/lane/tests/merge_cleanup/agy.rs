@@ -23,7 +23,6 @@ fn write_agy_run_file(
     std::fs::create_dir_all(&dir).unwrap();
     let body = serde_json::json!({
         "run_id": run_id,
-        "slots": 5,
         "controller": null,
         "repo": repo.display().to_string(),
         "clumps": [{

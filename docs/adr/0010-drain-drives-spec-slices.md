@@ -1,12 +1,12 @@
 # `drain` drives a spec's slices; the spec controller session is retired
 
-Status: accepted, not yet built (ruled by Chris 2026-12-15, the #2356 grilling: Q1–Q8)
+Status: accepted, built (#3074; ruled by Chris 2026-12-15, the #2356 grilling: Q1–Q8)
 
 ## Context
 
 A spec-run controller is a long-lived LLM session. Over four spec runs it was
 31–67% of a run's tokens, and about half of its turns were mechanical: running
-`runfile.py`, `loop.py`, `gh`, `git`, `pr_settle` and `merge-cleanup`, or
+its loop script, `runfile.py`, `gh`, `git`, `pr_settle` and `merge-cleanup`, or
 waiting on a wake. Every turn re-reads about 180k of context, so a one-line
 command costs as much as a merge ruling. Batching steps into single calls
 (#2861) removes about 15% of controller turns. The rest is waits (26%) and
@@ -14,8 +14,8 @@ investigation (39%), which batching cannot reach
 (`docs/research/2026-12-15-spec-controller-token-share.md`).
 
 `drain` already drives single tickets as code and calls short headless judges,
-at about 39k context each, only where judgment is needed. For a spec, today it
-starts a full controller session as its worker.
+at about 39k context each, only where judgment is needed. For a spec it
+started a full controller session as its worker.
 
 ## Decision
 
@@ -29,16 +29,17 @@ PR body fields replaces judging a "PR up". Success is measured as weighted
 tokens per landed ticket for each lane (spec run, `drain`, standalone), against
 the baseline in the research note.
 
-This changes ADR 0008, under which `implement-spec` owns the dispatch loop and
-`drain` is serial. When the build lands, ADR 0008 is rewritten or deleted, and
-the glossary's **Run** entry ("`drain` … is no run") is changed with it.
-
 ## Considered options
 
+- **implement-spec owns the dispatch loop (was ADR 0008, ruled 2026-11-03 on
+  #1634).** We did this when the burn was retired: a controller session ran a
+  spec's slices in parallel. Dropped because that session cost more than the
+  slices' own mechanics needed (§ Context), and it was a second supervisor
+  beside `drain`. Slices now run one at a time, which is slower.
 - **Batching only (#2861), no supervisor.** Cheap and filed anyway. Rejected as
   the end state because it leaves the controller's waits and investigation
   turns, most of its cost, in place.
-- **`implement-spec/loop.py` grows into its own supervisor.** Rejected because it
+- **The spec controller's loop script grows into its own supervisor.** Rejected because it
   makes two supervisors for two lanes, when `drain` already is one.
 
 ## Open

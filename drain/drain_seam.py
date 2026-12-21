@@ -112,7 +112,8 @@ def worker_run_stands(ctx, head, body, main):
     `implement/references/merge-seam.md`): the body's `Seam run at:` sha is
     `head`, the PR leaves its seam section's gate text alone, and `main`'s
     section resolves a command, since one that declares none merges nothing.
-    Where main is now is not asked. A check that cannot answer is a no. No
+    Where main is now is not asked: what two PRs
+    break together is the nightly backstop's to report. A check that cannot answer is a no. No
     deferral is passed over: a run that exits `DEFER_EXIT` writes no
     `Seam run at:`."""
     if worker_ran_on(body) != head:
@@ -136,7 +137,8 @@ def seam(ctx, head, log, pr, body, branch):
     status is what comes out, never the `selector:` comment's; a resolver
     refusal raises with its reason, before anything runs. Then each extra run
     owed (`extra_runs_owed`) runs, but one the PR body vouches for beside a
-    worker's run that stands (#2211)."""
+    worker's run that stands (#2211). A slice under a declared `Slice` scope (#2601)
+    owes its extra runs to the integration PR."""
     drain_shell.git(["fetch", "-q", "origin"], cwd=ctx.root)
     main = drain_shell.git(["rev-parse", ctx.default], cwd=ctx.root)
     # the commands run in the scratch tree, not in drain's cwd
@@ -147,7 +149,11 @@ def seam(ctx, head, log, pr, body, branch):
         drain_shell.say(f"seam: the worker's green run at {head} stands")
     else:
         per_change_run(ctx, head, main, log, pr, branch)
-    owed = extra_runs_owed(ctx, main, head, body, stem + "-extra-judge.log")
+    owed = (
+        []
+        if slice_scoped(ctx, main)
+        else extra_runs_owed(ctx, main, head, body, stem + "-extra-judge.log")
+    )
     for i, command in enumerate(owed, 1):
         counts = vouched(ctx, main, head, command, body) if stands else None
         if counts:
@@ -156,8 +162,17 @@ def seam(ctx, head, log, pr, body, branch):
             extra_run(ctx, head, main, command, f"{stem}-extra-{i}.log", pr)
 
 
+def slice_scoped(ctx, main):
+    """Whether the PR is a slice's and `main`'s seam section declares a `Slice` scope
+    (`implement/references/slice.md`)."""
+    return bool(
+        drain_config.into_spec(ctx) and seam_declaration.slice_scope(ctx.root, main)[0]
+    )
+
+
 def per_change_run(ctx, head, main, log, pr, branch):
-    """The per-change command on `head` merged into `main`."""
+    """The per-change command on `head` merged into `main`, read from `main`'s
+    section so a PR that edits it does not choose its own gate."""
     state = shlex.quote(str(Path(log).with_suffix("")) + "-selector.json")
     tool = (
         f"{shlex.quote(sys.executable)} {shlex.quote(os.path.normpath(SELECTOR_CHECK))}"

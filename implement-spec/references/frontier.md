@@ -13,8 +13,8 @@ unblocked   901 The closure resolver
 blocked     903 The dispatch loop  (blocked by #901)
 upstream    905 Board  (blocked by #12 landed on spec-9, not on this ticket's own spec branch: that spec's PR frees it)
 unresolved  907 Liveness  (`Blocked by` names #912, whose state could not be read)
-spec        885 Spec: the lane rebuilt  (a spec parent: dispatch with `/implement-spec 885 --slots <k>`)
-slice       891 Slice one  (a slice of spec #885: hand off with `/implement-spec 885 --slots <k>`, never as its own ticket)
+spec        885 Spec: the lane rebuilt  (a spec parent: dispatch with `drain --repo <checkout> --anchor 885`)
+slice       891 Slice one  (a slice of spec #885: hand off with `drain --repo <checkout> --anchor 885`, never as its own ticket)
 stranded    895 Slice two  (a slice of spec #880, which is closed or its state unread: reopen the spec or remove the slice's `## Parent` line and sub-issue link)
 ```
 
@@ -58,33 +58,14 @@ bucket was created to prevent.
 A `spec`-labelled parent is **neither** of the above, which is why it has a
 bucket of its own (#910).
 
-It is not a drop: `implement-dispatch` refuses it in plain mode *while
-naming the route that takes it* — `/implement-spec <n> --slots
-<k>`, the spec run #897 landed. It is dispatchable work, and dropping it
-hides real work from the only reader that surfaces it.
+`implement-dispatch` refuses it in plain mode while naming the route that takes
+it, `drain --repo <checkout> --anchor <n>`, so its entry **names that line** with
+the ticket's own number filled in. A claim outranks it: a spec parent that is
+assigned or `in-progress` is off the frontier like any other claimed ticket.
 
-It is not `unresolved` either: nothing about its blocking state is in doubt,
-and no human needs to look. What it needs is a different verb.
-
-So the entry **names that verb**, with the ticket's own number filled in.
-That is the point of the bucket rather than a decoration on it: a controller
-reading the frontier can act on the line without opening another document.
-An entry that said "this is a spec" and no more would have moved the problem
-rather than answered it.
-
-A claim outranks it. A spec parent that is assigned or `in-progress` is off
-the frontier like any other claimed ticket — someone already has it, so
-there is no route left to offer.
-
-**`blocked` outranks `spec`, and the order is not arbitrary.** A spec parent
-is dispatched by a different verb, but the frontier still checks its
-prerequisites first: one with an open blocker — native edge or stated
-section — reads `blocked`, not `spec`. Both would be true claims about the
-entry, and that is exactly the trap. Only `spec` carries a dispatch verb,
-and a controller copies a line like that; the cost of being wrong here is a
-whole spec run over blocked work, against a controller seeing `blocked`
-and having no line to copy, which is the correct experience for a ticket
-that is not ready.
+**`blocked` outranks `spec`.** One with an open blocker, native edge or stated
+section, reads `blocked`: only `spec` carries a line to copy, and copying it
+here would run a whole spec over blocked work.
 
 **An unreadable declaration stays `unresolved` too**, for the same reason a
 blocked one stays `blocked`. Silence is the case that goes to `spec` — a
@@ -104,10 +85,10 @@ seen on burn-2026-09-27). So the reader also looks at each candidate's
 404, the body's parent line: `Part of #<n>`, a `Part of` line linking this repo's issue URL (what
 `/to-tickets` writes under `## Parent`), or a bare `#<n>` / issue URL under a
 `## Parent` heading. A parent carrying `spec` puts the
-candidate in `slice`, naming the parent and the `--spec <parent>` handoff.
+candidate in `slice`, naming the parent and the same `drain` line.
 
 The same ordering as `spec` applies. `blocked` outranks `slice`; silence
-about blockers goes to `slice`, since the spec run orders its own slices; a
+about blockers goes to `slice`, since the spec's drain orders its own slices; a
 stated declaration the reader could not resolve stays `unresolved`. A claim
 removes the ticket first. A candidate that is itself a `spec` parent is not
 asked for its own parent.
@@ -121,7 +102,7 @@ read, so `unresolved` too (#1406); `None` under it is no parent.
 
 **A slice its spec cannot run is `stranded`** (#1485). When the parent carrying
 `spec` is closed, or lives in another repo (its `repository_url` is not the
-queried repo), or its repo or state could not be read, `--spec <parent>` would hand off nothing or name a different
+queried repo), or its repo or state could not be read, that line would run nothing or name a different
 issue in this repo. The entry gets no verb to copy: its reason names the
 parent's repo and number, or the closed spec. `drain` prints each as
 `stranded: #<n>, <why>` once per slice, each time it reads the frontier. `blocked` still
@@ -244,11 +225,3 @@ outside it is read as an edge.
 - **A blocker whose state cannot be read** — a number that names nothing in
   this repo, or a `gh` call that fails — is unresolved too. A blocker that
   cannot be found is not a closed blocker.
-
-## Why it is not just a regex at the call site
-
-A skill cannot say "take the frontier" and mean a query that does not exist.
-The one wave computed by hand on #781 meant fetching all 21 bodies and
-regex-parsing them in the controller's own context, with no place for the
-third answer to live. The reader exists so that the third answer — *I cannot
-tell* — has a name, a bucket, and a test.

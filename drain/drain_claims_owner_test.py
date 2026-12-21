@@ -108,7 +108,7 @@ def test_anchor_on_a_spec_that_waits_on_an_upstream_spec_is_refused_2301(sb):
 def test_anchor_on_the_upstream_spec_itself_is_still_taken_2301(sb):
     _cross_spec_state(sb, SPEC)
     sb.drain("--anchor", "20", "--once")
-    assert [c["argv"][-1] for c in sb.dispatch_runs()] == ["20"]
+    assert [c["n"] for c in sb.dispatch_runs()] == ["22"], "spec 20's one ready slice"
 
 
 def test_a_wanted_anchor_whose_dispatch_exits_75_stops_the_drain_and_builds_no_other_ticket_2301(
@@ -169,82 +169,6 @@ def test_a_parent_naming_a_missing_issue_is_malformed_not_transient_2301(d):
 
 
 # --- #2302: a spec's slices when the spec ends ---------------------------------------------------
-
-SPEC_ENDS = {
-    "SPEC_SLICES": "2 3",
-    "FAIL_TICKETS": "1",  # the spec run opens no PR
-    "HERDR_WORKING_POLLS": "2",
-    "CLOSE_AT": "2",
-}
-
-
-def test_a_spec_closed_with_no_pr_is_recorded_with_the_slices_it_held_2302(sb):
-    sb.spec_state()
-    r = sb.drain("--once", env={**SPEC_ENDS, "CLOSE_ISSUES": "1 2 3"})
-    assert r.returncode == 0, r.stdout + r.stderr
-    ended = sb.ended_lines(r)
-    assert len(ended) == 1 and all(f"#{n}" in ended[0] for n in (1, 2, 3)), r.stdout
-
-
-def test_a_spec_closed_with_no_pr_counts_every_ticket_it_held_toward_max_2302(sb):
-    sb.spec_state(slices=(2,), extra={5: {}})
-    r = sb.drain(
-        "--max",
-        "2",
-        env={**SPEC_ENDS, "SPEC_SLICES": "2", "CLOSE_ISSUES": "1 2"},
-    )
-    assert [c["n"] for c in sb.dispatch_runs()] == ["1"], (
-        "spec + slice reach --max 2: ticket 5 is not built\n" + r.stdout
-    )
-
-
-def test_a_slice_still_open_when_its_spec_closes_is_handed_over_2302(
-    sb,
-):
-    sb.spec_state()
-    r = sb.drain("--once", env={**SPEC_ENDS, "CLOSE_ISSUES": "1 2"})
-    assert "ready-for-human" in sb.labels(3), r.stdout
-    assert "in-progress" not in sb.labels(3)
-    assert not [c for c in sb.herdr_calls() if c[:2] == ["pane", "close"]]
-
-
-def test_an_unreadable_slice_parent_at_handoff_is_said_not_dropped_2302(sb):
-    sb.spec_state()
-    sb.drain(
-        "--once",
-        env={"SPEC_SLICES": "2 3", "FAIL_TICKETS": "1", "FAIL_PARENT": "3"},
-    )
-    assert "ready-for-human" in sb.labels(1)
-    comment = sb.handed_comment(1)[0]
-    assert "#3" in comment and "could not be read" in comment, comment
-
-
-def test_claimed_slices_skips_a_malformed_parent_but_not_a_transient_failure_2302(
-    d, ctx
-):
-    import tracker_memory
-
-    mem = tracker_memory.MemoryTracker(
-        [
-            mem_issue(1, ["spec", "in-progress"]),
-            mem_issue(2, ["in-progress"], parent=1),
-            mem_issue(3, ["in-progress"], body="Part of other/repo#12\n"),
-        ]
-    )
-    ctx.tracker = mem
-    assert drain_claims.claimed_slices(ctx, 1) == [2], (
-        "ticket 3's parent is malformed: not this spec's"
-    )
-    drain_claims._PARENTS.clear()
-    ctx.tracker = tracker_memory.MemoryTracker(
-        [
-            mem_issue(1, ["spec", "in-progress"]),
-            mem_issue(2, ["in-progress"], parent=1),
-        ],
-        broken={"parent_link:2": "boom"},
-    )
-    with pytest.raises(drain_errors.DrainError, match="boom"):
-        drain_claims.claimed_slices(ctx, 1)
 
 
 def test_anchor_on_a_downstream_spec_is_refused_before_a_resumable_bundle_is_taken_2301(

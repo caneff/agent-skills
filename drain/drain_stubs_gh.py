@@ -46,8 +46,11 @@ elif args[0] == "api":
             sys.stderr.write("fake gh: events refused\n"); sys.exit(1)
         issue = state["issues"][events.group(1)]
         out([[dict(event="closed", commit_id=issue.get("closed_by"))] if issue["state"] == "closed" else []])
-    elif re.search(r"/issues/\d+/sub_issues\?", url):  # `run_hold`: a spec with no slices
-        out([[]])
+    elif re.search(r"/issues/\d+/sub_issues\?", url):
+        up = int(re.search(r"/issues/(\d+)/", url).group(1))
+        out([[dict(number=int(n), state=i["state"], title=i["title"], body=i["body"], labels=names(i),
+                   assignees=[dict(login=a) for a in i.get("assignees", [])])
+              for n, i in state["issues"].items() if i.get("parent") == up]])
     elif "--paginate" in args:
         label = re.search(r"labels=([^&]+)", url).group(1)
         issues = [dict(number=int(n), title=i["title"], body=i["body"], state="open", labels=names(i),
@@ -176,7 +179,18 @@ elif args[:2] == ["pr", "merge"]:
             subprocess.run(["git", "-C", other, *cmd], check=True)
     for n in pr["closes"]:
         state["issues"][str(n)]["state"] = "closed"
-    state.setdefault("merged", []).append([pr["closes"], pr["head"]])
+    base = pr.get("base", "main")
+    if base.startswith("spec-"):  # the integration branch takes the head in, and its tickets stay open
+        import subprocess
+        def git(*a):
+            return subprocess.check_output(["git", *a], cwd=os.environ["HERDR_REPO"], text=True).strip()
+        git("fetch", "-q", "origin")
+        tree = git("merge-tree", "--write-tree", "origin/" + base, pr["head"])
+        git("push", "-q", "origin", git("commit-tree", tree, "-p", "origin/" + base, "-m", "squash") + ":refs/heads/" + base)
+        state.setdefault("merged_prs", {}).setdefault(base, []).append(pr["body"])
+        state.setdefault("merged_into", []).append([args[2], base])
+    else:
+        state.setdefault("merged", []).append([pr["closes"], pr["head"]])
     save()
 else:
     sys.stderr.write("fake gh: unhandled %r\n" % args); sys.exit(2)

@@ -13,7 +13,6 @@ import drain_host
 import drain_worker
 import pytest
 import runfile
-from drain_dispatch_cap_test import await_calls
 from drain_sandbox import SPEC
 
 
@@ -123,20 +122,9 @@ def test_a_restarted_host_without_a_clump_still_scopes_forwarding_to_its_run_300
     ), text
 
 
-def test_a_spec_parent_waits_for_a_spec_runs_slot_before_it_is_claimed_2152(sb):
-    sb.write_state({1: SPEC, 2: {"parent": 1}})
-    r = sb.drain("--once", env={"SPEC_SLICES": "2", "AWAIT_BOUND_TIMES": "1"})
-    assert r.returncode == 0, r.stdout + r.stderr
-    assert [a[2:] for a in await_calls(sb)] == [["--await-slot", "--spec", "1"]] * 2
-    assert "waiting: #1 no spec-run slot yet" in r.stdout
-    assert "me" in sb.raw_state()["issues"]["1"].get("assignees", []), (
-        "claimed as implement-dispatch claims: assigned too"
-    )
-
-
 def test_a_spec_claimed_while_drain_was_starting_it_stops_the_drain(sb):
     sb.write_state({1: SPEC, 2: {"parent": 1}})
-    r = sb.drain("--once", env={"SPEC_SLICES": "2", "CLAIM_ON_BRANCH": "1"})
+    r = sb.drain("--once", env={"CLAIM_ON_BRANCH": "1"})
     assert r.returncode == 1
     assert "stopped: #1 was claimed while drain was starting it" in r.stdout
     assert not Path(sb.repo, ".claude", "worktrees", "spec-1").exists()
@@ -181,20 +169,11 @@ def test_an_unreadable_run_file_is_a_failed_look_not_a_quiet_worker(ctx, monkeyp
     monkeypatch.setattr(
         drain_worker,
         "subagent_trees",
-        lambda ctx: ({}, set(), "drain-o__r-1.json: bad"),
+        lambda ctx: ({}, "drain-o__r-1.json: bad"),
     )
     monkeypatch.setattr(drain_worker.drain_dispatch, "agent_status", lambda a: "idle")
     with pytest.raises(drain_errors.DrainError, match=r"drain-o__r-1\.json: bad"):
         drain_worker.host_status(ctx, "repo-host", [1])
-
-
-def test_a_spec_workspace_is_unhosted_only_while_no_slice_works(ctx, monkeypatch):
-    monkeypatch.setattr(drain_worker.drain_dispatch, "agent_status", lambda a: None)
-    monkeypatch.setattr(drain_worker, "open_pr", lambda ctx, b: None)
-    monkeypatch.setattr(drain_worker, "slices_working", lambda ctx, s: True)
-    assert not drain_worker.unhosted_spec(ctx, 1, "repo-host", "spec-1")
-    monkeypatch.setattr(drain_worker, "slices_working", lambda ctx, s: False)
-    assert drain_worker.unhosted_spec(ctx, 1, "repo-host", "spec-1")
 
 
 def test_agy_dispatch_runs_flash_and_prompts_host_agy_and_skips_unlock_agent(sb):

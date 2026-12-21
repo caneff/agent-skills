@@ -37,7 +37,7 @@ Break the work into **tracer bullet** tickets.
 - A completed slice is demoable or verifiable on its own
 - Each slice is sized to fit in a single fresh context window
 - Any prefactoring should be done first
-- A spec's end-to-end test and spec-level review are never a ticket of their own. With more than one slice they run on the spec's integration PR, in a closing-check section the spec run generates once every slice has landed on `spec-<n>`; a one-slice spec's section goes in its only slice (`implement-spec/references/finish.md` § The closing check)
+- A spec's end-to-end test and spec-level review are never a ticket of their own. With more than one slice they run on the spec's integration PR, in a closing-check section the finish worker generates once every slice has landed on `spec-<n>`; a one-slice spec's section goes in its only slice (`implement-spec/references/finish.md` § The closing check)
 
 </vertical-slice-rules>
 
@@ -79,9 +79,9 @@ A `ready-for-human` slice is one a human builds, and it holds its whole spec out
 
 Work the **frontier**: any ticket whose blockers are all done. For a purely linear chain that means top to bottom.
 
-When the source was a tracker issue — a spec or plan these tickets now decompose — keep its `ready-for-agent` label and add `spec`. The `spec` label marks the issue as a parent reference for `/implement-spec`; plain `implement-dispatch` refuses a `spec`-labelled issue, so the label does not send an ordinary agent to build it unsliced. Leave the issue open as the tickets' parent reference; don't otherwise edit its contents.
+When the source was a tracker issue — a spec or plan these tickets now decompose — keep its `ready-for-agent` label and add `spec`. The `spec` label marks the issue as a parent reference that `drain` works slice by slice; plain `implement-dispatch` refuses a `spec`-labelled issue, so the label does not send an ordinary agent to build it unsliced. Leave the issue open as the tickets' parent reference; don't otherwise edit its contents.
 
-**While any slice is `needs-info`, the parent is not `ready-for-agent`.** Give it `spec` and `needs-info`, and remove `ready-for-agent` (`gh issue edit <n> --repo <owner>/<repo> --add-label spec,needs-info --remove-label ready-for-agent`; a local `spec.md`'s `Status:` line reads `needs-info`). Once every slice is settled, swap the parent back to `ready-for-agent`. Why: a spec run never dispatches a `needs-info` slice, so its integration PR would close that slice unbuilt, and `drain` and a fresh `/implement-spec` both hold such a spec (#2333).
+**While any slice is `needs-info`, the parent is not `ready-for-agent`.** Give it `spec` and `needs-info`, and remove `ready-for-agent` (`gh issue edit <n> --repo <owner>/<repo> --add-label spec,needs-info --remove-label ready-for-agent`; a local `spec.md`'s `Status:` line reads `needs-info`). Once every slice is settled, swap the parent back to `ready-for-agent`. Why: `drain` passes the whole spec over while a slice is `needs-info` (#2333).
 
 <local-ticket-template>
 
@@ -145,20 +145,20 @@ Each finding, verbatim in a fence, with its file path (a slice cut from a sweep 
 
 </issue-template>
 
-A live or by-eye check — asked for by the user or the spec, or owed because a slice's proof needs a live check (step 5) — is written as a "Live check after merge" item on the slice that makes it true, in those words: the run close collects only that form (`~/.agents/skills/implement-spec/references/run-close-live.md`).
+A live or by-eye check — asked for by the user or the spec, or owed because a slice's proof needs a live check (step 5) — is written as a "Live check after merge" item on the slice that makes it true, in those words: the run close collects only that form (`~/.agents/skills/implement/references/merge.md` § The run-close live step).
 
-In either form, name the files and hub files the slice touches: a spec run reads the paths a ticket names to keep colliding tickets apart. A hub file is a shared file the change reaches past one include hop; the closure stops after one hop, so a ticket that reaches one names it as a target (`~/.agents/skills/implement-spec/references/closure.md` § One hop). Give no line numbers and no code snippets — they go stale fast. A copied audit finding (step 5) stays as the audit wrote it, line numbers and snippets included. Exception: if a prototype produced a snippet that encodes a decision more precisely than prose can (state machine, reducer, schema, type shape), inline it and note briefly that it came from a prototype. Trim to the decision-rich parts — not a working demo, just the important bits.
+In either form, name the files and hub files the slice touches, a hub file being a shared one that other slices reach too. Give no line numbers and no code snippets — they go stale fast. A copied audit finding (step 5) stays as the audit wrote it, line numbers and snippets included. Exception: if a prototype produced a snippet that encodes a decision more precisely than prose can (state machine, reducer, schema, type shape), inline it and note briefly that it came from a prototype. Trim to the decision-rich parts — not a working demo, just the important bits.
 
 Publishing local ticket files, and amending them later, both change tracked files in the working checkout. Commit and push them to main before the next `/implement` — that command branches from the pushed main, so an uncommitted ticket edit is either missing inside the worktree or duplicated into it, and a duplicate that then advances on the branch conflicts when the work ships.
 
-Work the frontier one ticket at a time with `/implement`, clearing context between tickets. One exception: when the source was a tracker issue, step 5 labelled it `spec`, and its slices are never built as ordinary tickets. Start a run over the parent instead: `/implement-spec <n>` typed in a session.
+Work the frontier one ticket at a time with `/implement`, clearing context between tickets. One exception: when the source was a tracker issue, step 5 labelled it `spec`, and its slices are never built as ordinary tickets. Run the parent instead: `drain --repo <checkout> --anchor <n>`.
 
 Once the tickets are published and verified, report to the user each ticket's number (or file) and the label it carries, and for each `needs-info` slice the open question, put to them as a question. Say when the parent was given `needs-info` and so waits on those answers. Name each finding and slice the step 5 re-check dropped, with what the tree showed.
 
-When step 5 labelled a tracker issue `spec`, the report's last line is the one that starts the run in this session, on a line of its own with the real number, after a sentence saying that Chris types it (and, with a `needs-info` slice, only once its question is answered):
+When step 5 labelled a tracker issue `spec`, the report's last line is the one that starts the run, on a line of its own with the real checkout path and number, after a sentence saying that Chris types it (and, with a `needs-info` slice, only once its question is answered):
 
 ```
-/implement-spec <n>
+drain --repo <checkout> --anchor <n>
 ```
 
 A source that was not a tracker issue gets no such line.

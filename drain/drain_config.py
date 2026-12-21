@@ -70,10 +70,6 @@ MAX_CONSECUTIVE_FAILURES = 2
 # session of its own: drain waits for it and never kills it.
 MEMORY_CAP_BYTES = 32 << 30
 WALL_CLOCK_SECONDS = 3 * 60 * 60
-# A spec run builds every slice and reviews the whole, so its clock is longer.
-SPEC_WALL_CLOCK_SECONDS = float(
-    os.environ.get("DRAIN_SPEC_WALL_CLOCK_SECONDS", 12 * 60 * 60)
-)
 # Never a permission-skipping flag: the bundle chooser runs in the mode the
 # harness already trusts for unattended work. (A worker's own mode is
 # `implement-dispatch`'s.)
@@ -117,12 +113,6 @@ STALLED = ("blocked",)
 # Consecutive failed looks at a worker (a `gh` or `herdr` call) before the wait
 # gives up, so one transient error is not a failed build or a stopped drain.
 LOOK_ERRORS = 5
-# The controller named in every brief. No session bears it: the worker's "PR up"
-# send to it finds nobody and the worker stops idle, which is what drain waits
-# for. A question the worker would put to a controller goes unanswered the same
-# way and shows as an idle worker with no PR.
-CONTROLLER = "drain"
-
 CLAUDE, AGY = "claude", "agy"
 BACKENDS = (CLAUDE, AGY)
 AGY_JUDGE_MODEL = "gemini-4-hydrogen-high"
@@ -142,10 +132,26 @@ def default_backend():
 
 
 # `tracker` is the repo's issue tracker (`tracker.GhTracker`; a test gives `MemoryTracker`).
+# `default` is the ref a bundle's PR merges into, `origin/<branch>`. `spec` is the spec whose
+# slice the bundle is, `None` for a plain one; `default` is then its integration branch, or the
+# default branch for a one-slice spec, which has none (`drain_spec.begin`).
 Ctx = collections.namedtuple(
     "Ctx",
-    "root repo default log_dir bundle_max want tracker backend",
-    defaults=(CLAUDE,),
+    "root repo default log_dir bundle_max want tracker backend spec",
+    defaults=(CLAUDE, None),
 )
-# What an anchor is: a ticket built by a worker, or a spec parent built by a spec run.
+
+
+def base_name(ctx):
+    """The branch a bundle's PR merges into, with no `origin/`."""
+    return ctx.default.removeprefix("origin/")
+
+
+def into_spec(ctx):
+    """Whether the bundle's PR merges into a spec's integration branch."""
+    return ctx.spec is not None and ctx.default == f"origin/spec-{ctx.spec}"
+
+
+# What an anchor is: a ticket built by a worker, or a spec parent. As a bundle's kind, `SPEC`
+# is the spec's finish, on its integration branch: its slices are `TICKET` bundles.
 TICKET, SPEC = "ticket", "spec"

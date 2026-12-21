@@ -8,14 +8,6 @@ Issues tracked in GitHub Issues via the `gh` CLI; external PRs are not a triage 
 
 Six canonical roles, all mapped to their default label strings (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `backlog`, `wontfix`). See `docs/agents/triage-labels.md`.
 
-### Include closure
-
-- **Directive**: `python imports`
-- **Paths**: relative to the including file
-- **Generator**: none — nothing here is generated; the closure is the importers a change reaches.
-
-Grammar, and the `sys.path` inserts it reads: `implement-spec/references/closure.md`.
-
 ### Skill frontmatter
 
 `disable-model-invocation: true` means **not auto-invocable**: the skill runs

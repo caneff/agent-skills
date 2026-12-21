@@ -322,25 +322,16 @@ READ_FAILED_EXIT = 75
 AT_CAP_EXIT = 69
 
 
-def dispatch(ctx, bundle):
-    """Start a plain bundle's worker through `implement-dispatch`, the one dispatch path:
-    claim, then the worker's prompt, which the repo's host session starts as its subagent
-    (a spec parent is `drain_host.hand_spec`'s). A refusal claims and creates nothing, so it
-    is the environment's (herdr down, onboarding) and stops the drain rather than looping over
-    one ticket. A failure after the claim leaves the claim in place: that is this bundle's
-    failed build, not the environment's. A refusal whose cause is a failed GitHub read (exit
-    `READ_FAILED_EXIT`) is `ReadFailed`: the ticket was never judged, so it is passed over, not
-    a stop. A refusal at a cap (exit `AT_CAP_EXIT`) is neither: drain says `waiting:`, waits in
-    `implement-dispatch --await-slot` and dispatches again; a wait that fails stops the drain.
-    Several numbers are one clump only when the caller says so (#1701)."""
-    which = (["--clump"] if len(bundle) > 1 else []) + [str(n) for n in bundle]
-    host = ensure_host(ctx)  # before the claim: a host that cannot start claims nothing
+def ensure_run(ctx, anchor):
+    """The id of the run file the bundle's worker is recorded in, started when there is none
+    (a retried bundle reuses its run). One that cannot be read or is another repo's stops the
+    drain."""
     root = runfile.env_root()
     try:
-        run = run_id(ctx, min(bundle))
+        run = run_id(ctx, anchor)
     except runfile.RunFileError as exc:
         raise drain_errors.DrainStop(f"run file: {one_line(exc, 200)}") from None
-    if not Path(runfile.path(run, root)).exists():  # a retried bundle reuses its run
+    if not Path(runfile.path(run, root)).exists():
         try:
             runfile.start(run, repo=ctx.root, root=root)
         except runfile.RunFileError as exc:
@@ -354,6 +345,24 @@ def dispatch(ctx, bundle):
             raise drain_errors.DrainStop(
                 f"run file {run} belongs to repo {owner}, not {os.path.realpath(ctx.root)}"
             )
+    return run
+
+
+def dispatch(ctx, bundle):
+    """Start a plain bundle's worker through `implement-dispatch`, the one dispatch path:
+    claim, then the worker's prompt, which the repo's host session starts as its subagent (a spec's slice
+    is one too: `implement-dispatch` reads its base off its parent). A refusal claims and
+    creates nothing, so it is the environment's (herdr down, onboarding) and stops the drain
+    rather than looping over one ticket. A failure after the claim leaves the claim in place:
+    that is this bundle's failed build, not the environment's. A refusal whose cause is a
+    failed GitHub read (exit `READ_FAILED_EXIT`) is `ReadFailed`: the ticket was never judged,
+    so it is passed over, not a stop. A refusal at a cap (exit `AT_CAP_EXIT`) is neither: drain
+    says `waiting:`, waits in `implement-dispatch --await-slot` and dispatches again; a wait
+    that fails stops the drain. Several numbers are one clump only when the caller says so
+    (#1701)."""
+    which = (["--clump"] if len(bundle) > 1 else []) + [str(n) for n in bundle]
+    host = ensure_host(ctx)  # before the claim: a host that cannot start claims nothing
+    run = ensure_run(ctx, min(bundle))
     is_agy = drain_config.backend_of(ctx) == drain_config.AGY
     backend_flag = ["--backend", drain_config.AGY] if is_agy else []
     dispatch_env = (
@@ -398,11 +407,16 @@ def dispatch(ctx, bundle):
             f"implement-dispatch --subagent printed no worker prompt: {one_line(out.stdout, 200)}"
         )
     hand = host_prompt(ctx, bundle, model.group(1), text)
+    hand_over(ctx, host, min(bundle), hand)
+
+
+def hand_over(ctx, host, anchor, hand):
+    """Keep the bundle's host prompt `hand` and submit it to `host`."""
     try:  # a restarted host is handed it again
-        prompt_file(ctx, min(bundle)).write_text(hand)
+        prompt_file(ctx, anchor).write_text(hand)
     except OSError as exc:
         drain_shell.say(
-            f"not kept: #{bundle[0]}'s host prompt ({one_line(exc, 150)}): a restarted host "
+            f"not kept: #{anchor}'s host prompt ({one_line(exc, 150)}): a restarted host "
             "cannot start its worker again"
         )
     try:
@@ -415,14 +429,12 @@ def dispatch(ctx, bundle):
         ) from None
 
 
-def await_slot(ctx, spec=None):
-    """Block until `implement-dispatch` has room for a worker (a spec run's slot too when
-    `spec` is its number), or until its wait reaches its own bound: the exit, 0 or
-    `AT_CAP_EXIT`. The caller dispatches or waits again, and a box still full is said
-    again."""
+def await_slot(ctx):
+    """Block until `implement-dispatch` has room for a worker, or until its wait reaches its
+    own bound: the exit, 0 or `AT_CAP_EXIT`. The caller dispatches or waits again, and a box
+    still full is said again."""
     out = subprocess.run(
-        ["implement-dispatch", "--repo", ctx.root, "--await-slot"]
-        + (["--spec", str(spec)] if spec else []),
+        ["implement-dispatch", "--repo", ctx.root, "--await-slot"],
         capture_output=True,
         text=True,
     )

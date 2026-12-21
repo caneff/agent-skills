@@ -7,8 +7,6 @@ use super::*;
 pub(super) struct Facts {
     pub(super) default: String,
     pub(super) tier: &'static str,
-    pub(super) summary_line: Option<String>,
-    pub(super) summary_note: String,
     pub(super) waived_lines: Vec<String>,
     pub(super) waived_note: String,
 }
@@ -38,7 +36,7 @@ pub(super) fn check(args: &Args, request: &Request, site: &Site, tickets: &[Tick
     // The live count is what stops a burst of dispatches (#1904, #2152): a
     // worker shows in its run file, which the session writes right after this
     // run prints the prompt.
-    let (_lock, why) = check_caps(&primary, &default, Mode::Plain).map_err(die)?;
+    let (_lock, why) = check_caps(&primary, &default).map_err(die)?;
     if let Some(why) = why {
         return Err(die_at_cap(why));
     }
@@ -57,14 +55,6 @@ pub(super) fn check(args: &Args, request: &Request, site: &Site, tickets: &[Tick
         Base::Slice { spec } => landed_on(&slug, spec).map_err(die_read_failed)?,
         _ => Vec::new(),
     };
-    // A one-slice spec has no integration branch to name it, so a spec run's
-    // dispatch (--run) asks for the parent.
-    let summary_spec = match &base {
-        Base::Slice { spec } => Ok(Some(spec.clone())),
-        _ if args.run.is_some() => parent_of(&slug, &ns[0]),
-        _ => Ok(None),
-    };
-    let (summary_line, summary_note) = exploration::lines(&slug, summary_spec, gh_query_timeout());
     // What a waiver let past: the report's line and the brief's note.
     let (mut waived_lines, mut waived_note) = (Vec::new(), String::new());
     for (t, body) in bodies {
@@ -100,7 +90,7 @@ pub(super) fn check(args: &Args, request: &Request, site: &Site, tickets: &[Tick
     // spec's integration branch by PR.
     let tier = if tickets.len() == 1 && tickets[0].documentation && !matches!(base, Base::Slice { .. }) { "light" } else { "heavy" };
 
-    Ok(Gate { base, facts: Facts { default, tier, summary_line, summary_note, waived_lines, waived_note } })
+    Ok(Gate { base, facts: Facts { default, tier, waived_lines, waived_note } })
 }
 
 const CLAUDE_GATE_READ: &str = "\

@@ -5,7 +5,7 @@ worker is a subagent of its controller session (#2912; the pane path is gone).
 
   implement-dispatch [--repo <path>] [--backend claude|agy] [--model sonnet|opus|flash|pro|inherit]
                      --subagent --run <run-id> <issue number> | --clump <issue number> <issue number>...
-  implement-dispatch [--repo <path>] --await-slot [--spec <n>]
+  implement-dispatch [--repo <path>] --await-slot
   implement-dispatch [--repo <path>] --spec <n> --branch-only
 
 Dispatch (--subagent): the brief is `/implement <n>... --tier light|heavy
@@ -25,8 +25,8 @@ worker records its parallel jobs in that run file. The id follows
 implement-spec/runfile.py's grammar and must name a run file that exists,
 <id>.json under $SPEC_RUN_CACHE_DIR or else ~/.cache/spec-run, as runfile.py
 reads it; either failing is refused before the claim. --spec dispatches
-nothing: a spec run is started by the session that types /implement-spec, and
---spec goes only with --branch-only or --await-slot.
+nothing: a spec runs through `drain --repo <checkout> --anchor <n>`, and --spec
+goes only with --branch-only.
 
 The prompt is printed under `worker prompt:` as the last line of the report:
 the brief, the slice note for a slice, a scratch note naming `<scratchpad>/<n>/`
@@ -55,8 +55,8 @@ number is refused too. The branch is implement-<n> for the lowest number
 named, whatever order they are typed in, and the brief carries the whole list,
 lowest first. The same number twice is refused.
 
---branch-only (with --spec) runs a spec's integration-branch step alone, for a
-spec run started by typing /implement-spec: a spec with more than one slice
+--branch-only (with --spec) runs a spec's integration-branch step alone, for
+`drain`: a spec with more than one slice
 (its sub-issues, open or closed) has spec-<n> pushed to origin off
 origin/<default> as its integration branch; an origin/spec-<n> already there
 is reused unmoved. A one-slice spec gets none. It claims nothing, and prints
@@ -70,15 +70,6 @@ merge-in base, names the per-change command selector_check.py prints as its
 run, and says it runs no review wave. A clump split between bases, or a parent
 that cannot be read while some origin/spec-* exists, refuses. Every other
 ticket branches from origin/<default> with no base recorded.
-
-A slice's brief also links the spec run's exploration summary (a one-slice
-spec's too, found by the ticket's parent when --run is given): the newest
-comment on spec #<p>, by an owner, member or collaborator and not minimized,
-holding the `<!-- exploration-summary <sha> -->` line that
-implement-spec/contradictions.py --comment writes. The brief stamps it "as of
-commit <sha>" and says the code wins over it. The report says which was
-found: its url, `none on #<p>`, or `not read from #<p> (why)`; neither of the
-last two refuses the dispatch.
 
 The claim swaps ready-for-agent for in-progress on every ticket in the clump.
 A ready-for-human ticket keeps ready-for-human and adds in-progress beside it,
@@ -116,7 +107,7 @@ read, except on a documentation-labelled ticket, which keeps its
 heavy-and-label-kept reading and is checked on GitHub's edges alone.
 
 With --run, an `open-blocker` waiver on a ticket in that run file (`runfile.py
-waive`, a controller's ruling) dispatches it despite its open blockers: the
+waive`, Chris's ruling) dispatches it despite its open blockers: the
 report prints a `waived:` line naming them and the reason, and the brief tells
 the worker the reason and not to park on them. It waives only blockers that were read: a
 failed read still refuses, and so does a run file whose waivers cannot be read.
@@ -137,10 +128,10 @@ controller's own to count. A bullet with no such number, or a second bullet,
 refuses.
 
 A refusal that only waiting clears (either cap) exits 69,
-`EX_UNAVAILABLE`. `implement-dispatch [--repo <path>] --await-slot [--spec <n>]`
-dispatches nothing: it returns once the caps that bind a worker have room (with --spec, the
-session cap alone), counting every 30 s. Still full after
-30 minutes, it exits 69 naming the cap; it fails at once when it cannot count.
+`EX_UNAVAILABLE`. `implement-dispatch [--repo <path>] --await-slot` dispatches
+nothing: it returns once the caps that bind a worker have room, counting every
+30 s. Still full after 30 minutes, it exits 69 naming the cap; it fails at
+once when it cannot count.
 It takes no other argument.
 
 Refuses, with nothing claimed, when any named issue is not open and labelled

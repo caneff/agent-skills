@@ -14,7 +14,7 @@ reason on stderr, still exit 0, when GitHub gives none).
 is not two-way is one-way, is not merged and exits 4 (`ONE_WAY_EXIT`), and its
 merge is Chris's to run.
 `--merge` also asks `run_hold.reason` (#2426): a PR that changes the lane's own
-scripts is not merged while a drain or spec run is alive, and exits 75
+scripts is not merged while a drain is alive, and exits 75
 (`HOLD_EXIT`, the seam's "not now"), so the same line is rerun later.
 Exit 1 is a refusal or the UNKNOWN limit, named on stderr with the last state
 read; exit 3 (`PENDING_EXIT`) is checks still running when `--checks-seconds`
@@ -132,7 +132,7 @@ class OneWayError(SettleError):
 
 
 class BusyError(SettleError):
-    """A live drain or spec run holds this merge; `line` says which and why."""
+    """A live drain holds this merge; `line` says which and why."""
 
     def __init__(self, line, view=None):
         super().__init__(f"deferred: {line}", view)

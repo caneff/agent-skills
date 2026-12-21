@@ -38,8 +38,8 @@ is not ended early.
 
 ## Note, 2026-11-03: the burn retired
 
-ADR 0008 removes the burn and `/burndown`, and `implement-spec` now owns the
-dispatch loop. Several parts go at once with no ablation, which this ADR's
+The burn and `/burndown` are removed, and `implement-spec` owned the dispatch
+loop until ADR 0010. Several parts go at once with no ablation, which this ADR's
 one-at-a-time rule would not allow, and #1634's slices are tickets against the
 machinery. Both were built under Chris's 2026-11-03 rulings on #1634, which
 outrank this ADR on those two points. The friction log and the review ledger

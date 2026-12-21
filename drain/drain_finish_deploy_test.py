@@ -5,6 +5,7 @@
 import os
 from pathlib import Path
 
+import drain_config
 import drain_errors
 import drain_finish
 import drain_shell
@@ -157,9 +158,9 @@ def test_a_deploy_line_that_names_no_command_stops_the_run_never_reads_as_no_dep
 
 
 def test_a_failed_fetch_is_a_deploy_failure_even_when_the_stale_main_declares_none_2303(
-    d, ctx, monkeypatch
+    monkeypatch,
 ):
-    ctx.default = "origin/main"
+    ctx = drain_config.Ctx("/x", "o/r", "origin/main", "/logs", 8, None, None)
 
     def git(args, cwd=None, **kw):
         if args[0] == "fetch":

@@ -132,8 +132,7 @@ pub(crate) fn live_agents() -> Result<usize, String> {
 /// Which cap a new worker of `repo_name` would break, as the refusal to
 /// print; `None` when there is room. `agents` is the live non-idle agent
 /// count: the session cap takes the larger of it and the run files' workers.
-/// `worker_cap` binds a plain dispatch.
-pub(crate) fn over_cap(live: &[String], agents: usize, mode: Mode, repo_name: &str, worker_cap: Option<usize>) -> Result<Option<String>, String> {
+pub(crate) fn over_cap(live: &[String], agents: usize, repo_name: &str, worker_cap: Option<usize>) -> Result<Option<String>, String> {
     let cap = session_cap()?;
     if agents > live.len() && agents >= cap {
         return Ok(Some(format!("{agents} live agents, at the cap of {cap}; dispatch again when one goes idle")));
@@ -141,7 +140,7 @@ pub(crate) fn over_cap(live: &[String], agents: usize, mode: Mode, repo_name: &s
     if live.len() >= cap {
         return Ok(Some(format!("{} workers are live, at the cap of {cap}; dispatch again when one lands", live.len())));
     }
-    if let (Mode::Plain, Some(cap)) = (mode, worker_cap) {
+    if let Some(cap) = worker_cap {
         let workers = live.iter().filter(|n| is_worker_of(n, repo_name)).count();
         if workers >= cap {
             return Ok(Some(format!(
@@ -154,14 +153,11 @@ pub(crate) fn over_cap(live: &[String], agents: usize, mode: Mode, repo_name: &s
 
 /// Counts the live workers under the cap lock and says which cap a new one
 /// of the checkout at `primary` would break.
-pub(crate) fn check_caps(primary: &str, default: &str, mode: Mode) -> Result<(ClaimLock, Option<String>), String> {
+pub(crate) fn check_caps(primary: &str, default: &str) -> Result<(ClaimLock, Option<String>), String> {
     let repo_name = Path::new(primary).file_name().and_then(|f| f.to_str()).unwrap_or("");
-    let worker_cap = match mode {
-        Mode::Plain => declared_worker_cap(primary, default)?,
-        Mode::Spec => None,
-    };
+    let worker_cap = declared_worker_cap(primary, default)?;
     let lock = cap_lock()?;
-    let why = over_cap(&run_file_workers()?, live_agents()?, mode, repo_name, worker_cap)?;
+    let why = over_cap(&run_file_workers()?, live_agents()?, repo_name, worker_cap)?;
     Ok((lock, why))
 }
 
@@ -182,12 +178,12 @@ pub(crate) fn slot_wait() -> Duration {
 /// takes no slot, so the dispatch that follows counts again. A count that
 /// cannot be taken fails at once; caps still reached after `slot_wait` exit
 /// `AT_CAP_EXIT`, naming the one reached.
-pub(crate) fn await_slot(repo: &str, mode: Mode) -> Result<(), ExitCode> {
+pub(crate) fn await_slot(repo: &str) -> Result<(), ExitCode> {
     let primary = worktree::list_timeout(repo, git_query_timeout()).map_err(die)?.primary().to_string();
     let default = git_origin::default_branch_timeout(Path::new(&primary), git_query_timeout()).map_err(die)?;
     let (wait, started) = (slot_wait(), std::time::Instant::now());
     loop {
-        let (lock, why) = check_caps(&primary, &default, mode).map_err(die)?;
+        let (lock, why) = check_caps(&primary, &default).map_err(die)?;
         drop(lock);
         let Some(why) = why else { return Ok(()) };
         if started.elapsed() >= wait {

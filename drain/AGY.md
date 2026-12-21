@@ -18,7 +18,7 @@ accept-edits --model <host-model> --settings '{"trustedWorkspaces":["<root>"]}'`
 prompt without editing `flow/agy/settings.json` or `~/.gemini/antigravity-cli/settings.json`.
 Its session id is recorded beside `<repo-short>-host`'s in `host-<owner>__<repo>-agy.session`;
 a lost host is resumed once per bundle wait with `--conversation <id>`, falling back to a fresh
-session in the same pane when resume fails (`drain/HOST.md`).
+session in the same pane when resume fails (`drain/CONTRACT.md` § After a crash or a stop).
 
 ## Subagent dispatch and cleanup
 

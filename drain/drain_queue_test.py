@@ -262,9 +262,7 @@ def test_a_spec_whose_one_open_slice_is_needs_info_is_passed_over_and_not_dispat
 def test_the_same_spec_with_that_slice_ready_for_agent_is_dispatched(sb):
     sb.write_state({1: SPEC, 3: {**NEEDS_INFO_SLICE, "labels": ["ready-for-agent"]}})
     sb.drain("--once")
-    assert [c["argv"] for c in sb.dispatch_runs()] == [
-        ["--repo", sb.repo, "--spec", "1"]
-    ]
+    assert [c["n"] for c in sb.dispatch_runs()] == ["3"]
 
 
 def test_a_needs_info_slice_holds_its_spec_beside_a_ready_one(sb):

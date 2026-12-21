@@ -22,7 +22,7 @@ from runfile_testlib import (  # noqa: F401  (fixtures are requested by name)
 
 
 def test_a_run_file_written_before_the_repo_field_loads_and_names_no_target(cache):
-    runfile.start("run-1", slots=1, root=cache, repo=REPO)
+    runfile.start("run-1", root=cache, repo=REPO)
     drop_repo_field("run-1", cache)
     run = runfile.load("run-1", root=cache)
     assert run["repo"] is None, run
@@ -33,7 +33,7 @@ def test_a_run_file_written_before_the_repo_field_loads_and_names_no_target(cach
 
 @pytest.mark.parametrize("bad", [7, "", "relative/path"])
 def test_load_refuses_a_repo_field_that_is_not_a_path(cache, bad):
-    runfile.start("run-1", slots=1, root=cache, repo=REPO)
+    runfile.start("run-1", root=cache, repo=REPO)
     target = runfile.path("run-1", cache)
     with Path(target).open() as fh:
         run = json.load(fh)
@@ -75,7 +75,7 @@ def test_a_run_file_written_before_closes_existed_loads_with_none_closed(
     # No landing in this run: a landed clump would trip the both-landed-and-
     # closed refusal before the fill-in this test is about could be read.
     root = cache
-    runfile.start("run-1", slots=2, root=root, repo=REPO)
+    runfile.start("run-1", root=root, repo=REPO)
     runfile.clump("run-1", [901], "/w/a", "agent-a", root=root)
     runfile.clump("run-1", [903], "/w/b", "agent-b", root=root)
     for index in range(2):
@@ -88,26 +88,19 @@ def test_a_trailing_newline_does_not_sneak_through_a_run_id_or_a_sha(cache):
     # `$` matches before a final newline; `\Z` does not. A run id with a
     # newline in it is a filename with a newline in it.
     with pytest.raises(runfile.RunFileError):
-        runfile.start("run-1\n", slots=1, root=cache, repo=REPO)
-    runfile.start("run-1", slots=1, root=cache, repo=REPO)
+        runfile.start("run-1\n", root=cache, repo=REPO)
+    runfile.start("run-1", root=cache, repo=REPO)
     runfile.clump("run-1", [901], "/w/a", "agent-a", root=cache)
     with pytest.raises(runfile.RunFileError):
         runfile.land("run-1", 901, "abc1234\n", root=cache)
     assert runs_in(cache) == ["run-1.json"], names_in(cache)
 
 
-@pytest.mark.parametrize("bad", [0, -1, "3", 1.5, None, True])
-def test_a_slot_budget_that_is_not_a_positive_count_is_refused(cache, bad):
-    with pytest.raises(runfile.RunFileError):
-        runfile.start("run-1", slots=bad, root=cache, repo=REPO)
-    assert runs_in(cache) == [], names_in(cache)
-
-
 def test_a_file_that_is_not_a_run_is_refused_rather_than_half_read(cache):
     # The file outlives the code that wrote it, so a shape this module does
     # not recognise has to say so, not KeyError three calls later.
     with Path(cache, "run-1.json").open("w") as fh:
-        fh.write('{"run_id": "run-1", "slots": 2}')
+        fh.write('{"run_id": "run-1", "controller": null}')
     with pytest.raises(runfile.RunFileError) as exc:
         runfile.load("run-1", root=cache)
     assert "clumps" in str(exc.value), exc.value
@@ -123,10 +116,7 @@ def test_a_json_value_that_is_not_a_run_object_is_refused(cache, content):
 
 
 def test_a_clump_entry_missing_its_agent_and_sha_is_refused(cache):
-    bad = (
-        '{"run_id": "run-1", "slots": 2, "controller": null,'
-        ' "clumps": [{"tickets": [901]}]}'
-    )
+    bad = '{"run_id": "run-1", "controller": null, "clumps": [{"tickets": [901]}]}'
     with Path(cache, "run-1.json").open("w") as fh:
         fh.write(bad)
     with pytest.raises(runfile.RunFileError) as exc:
@@ -147,41 +137,9 @@ def test_a_clump_entry_missing_its_agent_and_sha_is_refused(cache):
 def test_a_clump_entry_of_a_shape_this_module_does_not_know_is_refused(cache, clumps):
     name = "run-2"
     with Path(cache, f"{name}.json").open("w") as fh:
-        fh.write(
-            f'{{"run_id": "{name}", "slots": 1, "controller": null,'
-            f' "clumps": {clumps}}}'
-        )
+        fh.write(f'{{"run_id": "{name}", "controller": null, "clumps": {clumps}}}')
     with pytest.raises(runfile.RunFileError):
         runfile.load(name, root=cache)
-
-
-def test_a_run_file_that_resume_cannot_arithmetic_on_never_reaches_resume(cache):
-    write_run(
-        cache,
-        "run-1",
-        {"run_id": "run-1", "slots": "2", "controller": None, "clumps": []},
-    )
-    with pytest.raises(runfile.RunFileError) as exc:
-        runfile.resume("run-1", [], root=cache)
-    assert "slot budget" in str(exc.value), exc.value
-
-
-def test_a_run_file_from_before_hold_requests_loads_with_none_2357(cache):
-    run = runfile.start("run-w", root=cache, repo=str(Path(__file__).resolve().parent))
-    run.pop("holds")
-    write_run(cache, "run-w", run)
-    assert runfile.load("run-w", cache)["holds"] == []
-
-
-@pytest.mark.parametrize(
-    "hold_request",
-    [{"ticket": "901", "reason": "x"}, {"ticket": 901, "reason": ""}, "901"],
-)
-def test_load_refuses_a_hold_request_it_cannot_read_2357(cache, hold_request):
-    run = runfile.start("run-w", root=cache, repo=str(Path(__file__).resolve().parent))
-    write_run(cache, "run-w", {**run, "holds": [hold_request]})
-    with pytest.raises(runfile.RunFileError, match=r"hold|ticket|reason"):
-        runfile.load("run-w", cache)
 
 
 @pytest.mark.parametrize(
@@ -218,7 +176,7 @@ def test_a_clump_written_before_kinds_reads_back_as_a_pane(
 def test_a_subagent_clump_written_before_kinds_reads_back_as_a_subagent(
     cache, hand_edit_clump
 ):
-    runfile.start("run-1", slots=3, root=cache, repo=REPO)
+    runfile.start("run-1", root=cache, repo=REPO)
     runfile.clump("run-1", [901], AGENT_TREE, AGENT_ID, root=cache)
     hand_edit_clump(0, kind=...)
     assert runfile.load("run-1", root=cache)["clumps"][0]["kind"] == "subagent"

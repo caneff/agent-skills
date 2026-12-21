@@ -6,9 +6,13 @@ from pathlib import Path
 
 import drain_config
 import drain_errors
+import drain_merge
 import drain_shell
 import drain_work
+import pr_settle
 import pytest
+import run_hold
+from drain_testlib import mem_issue
 
 import drain
 
@@ -220,25 +224,35 @@ def test_a_pr_the_wait_refuses_never_reaches_the_seam(sb, env):
     assert "merged" not in sb.state()
 
 
-def test_a_spec_pr_may_close_more_tickets_than_bundle_max_when_all_are_its_slices(sb):
-    sb.spec_state(slices=(2, 3, 4, 5))
-    r = sb.drain("--once", "--bundle-max", "2", env={"SPEC_SLICES": "2 3 4 5"})
-    assert r.returncode == 0, r.stderr
-    assert sb.state()["merged"][0][0] == [1, 2, 3, 4, 5]
+@pytest.mark.parametrize(
+    ("closes", "why"),
+    [
+        ([1, 2, 3, 4], None),
+        ([1, 2, 3, 4, 9], "closes #9 which is not a slice of spec #1"),
+        ([2, 3], "does not close the anchor #1"),
+    ],
+)
+def test_an_integration_pr_closes_its_spec_and_only_its_slices_past_bundle_max(
+    monkeypatch, closes, why
+):
+    import tracker_memory
 
-
-def test_a_spec_pr_that_closes_a_ticket_that_is_not_its_slice_is_a_failed_build(sb):
-    sb.spec_state(slices=(2,), extra={9: {}})
-    r = sb.drain("--once", env={"SPEC_SLICES": "2", "EXTRA_CLOSE": "9"})
-    assert r.returncode == 0, r.stderr
-    assert "closes #9 which is not a slice of spec #1" in sb.handed_comment(1)[0]
-    assert "merged" not in sb.state()
-
-
-def test_a_spec_pr_that_does_not_close_the_spec_is_a_failed_build(sb):
-    sb.spec_state()
-    sb.drain("--once", env={"SPEC_SLICES": "2 3", "NO_ANCHOR": "1"})
-    assert "does not close the anchor #1" in sb.handed_comment(1)[0]
+    tracker = tracker_memory.MemoryTracker(
+        [mem_issue(1, ["spec"]), mem_issue(9, [])]
+        + [mem_issue(n, [], parent=1) for n in (2, 3, 4)]
+    )
+    ctx = drain_config.Ctx("/x", "o/r", "origin/main", "/logs", 2, None, tracker)
+    view = {"url": "u", "number": 101, "baseRefName": "main", "body": ""}
+    view["closingIssuesReferences"] = [{"number": n} for n in closes]
+    monkeypatch.setattr(pr_settle, "settle", lambda *a, **k: view)
+    monkeypatch.setattr(run_hold, "reason", lambda *a: None)
+    monkeypatch.setattr(drain_merge, "check_merge", lambda *a: None)
+    monkeypatch.setattr(drain_merge, "visual_check", lambda *a: None)
+    try:
+        got = drain_merge.verify_pr(ctx, "spec-1", 1, drain_config.SPEC)["closes"]
+    except drain_errors.DrainError as exc:
+        got = str(exc)
+    assert got == closes if why is None else why in got
 
 
 @pytest.mark.parametrize("door", ["", "Door: one-way: a version published"])
@@ -276,13 +290,3 @@ def test_a_door_hold_ends_the_run_of_failures_and_its_words_alone_do_not_2424(
     said = "visual check: the page reads one-way door:"
     assert drain.record_bundle(ctx, prog, 2, drain_config.TICKET, None, said) is None
     assert prog.failures == 1
-
-
-def test_a_two_way_integration_pr_over_a_one_way_slice_goes_to_chris_2503(sb):
-    sb.spec_state(slices=(2,))
-    st = sb.state()
-    st["merged_prs"] = {"spec-1": ["Closes #2\n\nDoor: one-way: a version published\n"]}
-    sb.save(st)
-    r = sb.drain("--once", env={"SPEC_SLICES": "2"})
-    assert "handed to Chris" in r.stdout and "one-way door:" in r.stdout, r.stdout
-    assert "slice PR #100" in r.stdout and "merged  " not in r.stdout

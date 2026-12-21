@@ -304,8 +304,8 @@ def test_an_indented_closer_does_not_end_an_unindented_fence_early():
 # heading. `visible()` drops a line opening with four spaces or a tab, but not
 # one opening with a space and then a tab — the tab still reaches column four.
 # That line reaches every reader, so only the shared `HEADING` rule keeps it
-# from opening or ending a section: the same body must read the same in all
-# three.
+# from opening or ending a section: the same body must read the same in
+# both.
 def test_heading_rule_allows_three_spaces_and_refuses_four():
     assert G.HEADING.match("   ## Blocked by")
     assert not G.HEADING.match("    ## Blocked by")
@@ -320,20 +320,16 @@ def test_section_reads_to_next_heading():
     assert G.section(body, re.compile(r"^ {0,3}#{1,6}[ \t]+nope$", re.I)) is None
 
 
-def test_three_readers_agree_on_an_indented_heading():
+def test_two_readers_agree_on_an_indented_heading():
     import closing_ticket as T
-    import closure as C
 
     code = " \t"  # a space then a tab: column four, and `visible()` keeps it
     body = (
-        f"{code}## Include closure\n- decoy\n\n"
         f"{code}## End-to-end seam\n- **Seam**: `decoy`\n\n"
         f"## Blocked by\n\n- #7\n{code}# ends nothing\nmore\n\n"
-        f"## Include closure\n\n- None\n{code}# ends nothing\nmore\n\n"
         f"## End-to-end seam\n\n- **Seam**: `make`\n{code}# wrapped\n"
         "- **Blind to**: x\n"
     )
     assert G.visible([f"{code}# x"]) == [(0, f"{code}# x")]
     assert G.blocked_by_section(body) == f"- #7\n{code}# ends nothing\nmore"
-    assert C.declaration_section(body) == f"- None\n{code}# ends nothing\nmore"
     assert T.declaration(body) == {"seam": "`make` # wrapped", "blind to": "x"}

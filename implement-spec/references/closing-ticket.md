@@ -7,8 +7,7 @@ declaration grammar and the evidence.
 
 ## The declaration
 
-A repo states its end-to-end seam in `AGENTS.md`, beside its include-closure
-declaration:
+A repo states its end-to-end seam in `AGENTS.md`:
 
 ```
 ## End-to-end seam
@@ -59,7 +58,7 @@ rewording the line in a PR makes the merge's `seam-section` check read
 A further optional key, `- **CI**: runs the seam on PRs into spec-<p>` (#2277),
 declares that the repo's CI runs its seam on every PR into a spec's integration
 branch, so a slice's gate is green CI and not a local run
-(`merge-tail.md` § The slice gate). The value is exactly
+(`implement/references/slice.md` § A slice). The value is exactly
 that sentence, `<p>` literal, compared with whitespace, case and a trailing
 period ignored; `implement/selector_check.py ci` reads it with this same
 reader. A line that says anything else, an empty one, one in a fence, no seam
@@ -117,17 +116,15 @@ a block, and runs only a command such a block holds, whether the judge names it
 or the PR body's `Extra run at:` line does, so an extra run worded otherwise is
 one `drain` never runs.
 
-A repo that declares nothing is not a repo with no seam: the exploration pass supplies both halves instead (`--seam`,
-`--blind-to`), and a spec run that can supply neither has found something
-worth telling the controller before it writes the closing check at all.
+A repo that declares nothing is not a repo with no seam: the finish worker
+passes what it finds as `--seam` and `--blind-to` (`finish.md` § The closing
+check). For a one-slice spec `drain` passes neither, and hands the slice to
+Chris.
 
-**The declaration outranks the exploration pass.** The pass fills only what
-the declaration omits, and where both are present and differ the generator
-refuses, naming both. A declaration an inferred value may silently override
-is not a declaration: a stale exploration result would replace the repo's
-canonical seam with nothing said about it. Where the two disagree, either the
-pass is stale or the declaration is wrong, and the repo's own file is where
-the second gets fixed.
+**The declaration outranks a flag.** A flag fills only what the declaration
+omits, and where both are present and differ the generator refuses, naming
+both, so an inferred value never silently replaces the repo's own. A wrong
+declaration is fixed in the repo's file.
 
 Where the declaration belongs is the repo's own `AGENTS.md`, so the answer
 sits where every later reader of that repo — not only this run — will find

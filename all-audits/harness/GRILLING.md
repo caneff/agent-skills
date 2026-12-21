@@ -305,7 +305,7 @@ An area closes on its own.
    filed, and then add the blocker to the dependent ticket's `## Blocked by`
    section too, so the written section and the native edge agree. Only once every child is linked and every edge is in place, label
    each parent `spec` **and** `ready-for-agent` — plain `implement-dispatch`
-   refuses a `spec`-labelled issue, so that pair sends it to `/implement-spec`
+   refuses a `spec`-labelled issue, so that pair sends it to `drain`
    instead of an ordinary agent building it unsliced, and a parent labelled
    early could be dispatched before its blockers exist.
 

@@ -18,7 +18,7 @@ fresh_home() {
   n=$((n + 1)); home="$tmp/home$n"
   mkdir -p "$home/.cache/spec-run"
   jq -n --argjson x "$1" \
-    '{run_id:"r1", slots:5, controller:"ctl", repo:"/r",
+    '{run_id:"r1", controller:"ctl", repo:"/r",
       clumps:[({tickets:[2907], workspace:"/w", agent:"ag1", landed:null} + $x)]}' \
     > "$home/.cache/spec-run/r1.json"
 }
