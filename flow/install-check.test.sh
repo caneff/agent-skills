@@ -195,8 +195,17 @@ printf '#!/bin/sh\nexec windows-session-exec "/mnt/c/x/Thing.exe" "$@"\n' > "$FL
 mcp '{mcpServers: {thing: {command: "'"$FLOW/bin/thing-wait"'", args: []}}}'
 case_ "a script command that starts its .exe through the launcher passes" 0 ""
 fixture mcp-wrapped
-mcp '{mcpServers: {win: {command: $wrap, args: ["/mnt/c/x/win.exe", "serve"]}, docs: {command: "uvx", args: ["docs-mcp"]}, web: {type: "http", url: "https://x"}}, projects: {"/p": {}}}'
+mcp '{mcpServers: {"windows-mcp": {command: $wrap, args: ["/mnt/c/x/win.exe", "serve"], env: {OPENBLAS_NUM_THREADS: "1", WSLENV: "PATH/p:OPENBLAS_NUM_THREADS"}}, docs: {command: "uvx", args: ["docs-mcp"]}, web: {type: "http", url: "https://x"}}, projects: {"/p": {}}}'
 case_ "a launched-through Windows server and non-Windows servers pass" 0 ""
+fixture mcp-no-blas-cap
+mcp '{mcpServers: {"windows-mcp": {command: $wrap, args: ["/mnt/c/x/win.exe", "serve"]}}}'
+case_ "windows-mcp without the OpenBLAS cap fails, naming it" 1 "MCP server windows-mcp is registered without OPENBLAS_NUM_THREADS=1"
+fixture mcp-blas-no-wslenv
+mcp '{mcpServers: {"windows-mcp": {command: $wrap, args: ["x.exe"], env: {OPENBLAS_NUM_THREADS: "1", WSLENV: "PATH/p:OPENBLAS_NUM_THREADS/u"}}}}'
+case_ "the cap with only a flagged WSLENV entry fails too" 1 "MCP server windows-mcp is registered without"
+fixture mcp-wslenv-no-blas
+mcp '{mcpServers: {"windows-mcp": {command: $wrap, args: ["x.exe"], env: {WSLENV: "OPENBLAS_NUM_THREADS"}}}}'
+case_ "WSLENV forwarding without the cap value fails too" 1 "MCP server windows-mcp is registered without"
 fixture mcp-unreadable
 printf '{nope' > "$HOME_DIR/.claude.json"
 case_ "a ~/.claude.json jq cannot read is not read as no servers" 2 "cannot read MCP servers"
