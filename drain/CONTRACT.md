@@ -64,7 +64,7 @@ so it ends a run of failures, as a merge does.
 Then it checks (the PR is not draft, CLEAN once `implement/pr_settle.py` has
 waited out UNKNOWN and running checks (#1526), bar those the base declares
 advisory (#2888), closes the anchor within the
-bundle cap, and the repo's per-change command has passed at its head), squash-merges, runs `merge-cleanup` (for a plain bundle's subagent it first records the merged PR on the
+bundle cap, and the repo's per-change command has passed, below), squash-merges, runs `merge-cleanup` (for a plain bundle's subagent it first records the merged PR on the
 clump with `runfile.py pr-up`, or closes the clump when every ticket closed
 with no PR, since `merge-cleanup` refuses a subagent its run file shows
 working, and passes `--unlock-agent <agent id>` for the locked isolation

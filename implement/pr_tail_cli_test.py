@@ -73,6 +73,7 @@ def test_a_slice_opens_into_its_base_and_has_no_closing_check(world):
     create = world.gh_calls("pr", "create")[0]
     assert create[create.index("--base") + 1] == "spec-1"
     assert "closes    n/a" in got.stdout
+    assert "listing   n/a" in got.stdout
 
 
 def test_a_failed_gate_pushes_nothing_and_names_the_steps_left(world):
@@ -265,7 +266,7 @@ SELECTED = "selector: listed 1 suite from `echo a/a_test.py`\n\n```\na/a_test.py
 REUSED = "\n\ncache: reused 1 suite\n\n```\nb:b_test.py\n```"
 
 
-def seam_run(world, exit_code=0, narrowed=True):
+def seam_run(world, exit_code=0, narrowed=True, scope=()):
     """A `revalidate.py` run whose command logs one reused suite, as
     `tests/all.sh` does, and exits `exit_code`."""
     log = world.tmp / "seam-runs.jsonl"
@@ -279,7 +280,7 @@ def seam_run(world, exit_code=0, narrowed=True):
     if narrowed:
         section += "- **Narrowed**: `sh gate.sh`\n- **Listing**: `echo a/a_test.py`\n"
     world.commit("AGENTS.md", section)
-    got = world.run(REVALIDATE, SEAM_RUNS_LOG=str(log))
+    got = world.run(REVALIDATE, *scope, SEAM_RUNS_LOG=str(log))
     assert got.returncode == exit_code, got.stdout + got.stderr
     world.gh["head"] = sh(world.repo, "git", "rev-parse", "HEAD")
 
@@ -294,13 +295,22 @@ def test_the_green_runs_listing_and_reuse_go_on_the_pr_once(world):
     assert got.returncode == 0, got.stdout + got.stderr
     assert comments(world) == [SELECTED + REUSED]
     assert world.gh_calls("issue", "comment")[0][2] == "9"
-    assert tail(world).returncode == 0
+    again = tail(world)
+    assert again.returncode == 0
     assert comments(world) == []
+    assert "listing   pass: already posted" in again.stdout
 
 
-@pytest.mark.parametrize("case", ["red", "committed since", "no narrowed line"])
+@pytest.mark.parametrize(
+    "case", ["red", "committed since", "no narrowed line", "scoped"]
+)
 def test_a_run_that_is_not_the_heads_green_narrowed_one_leaves_no_listing(world, case):
-    seam_run(world, int(case == "red"), narrowed=case != "no narrowed line")
+    seam_run(
+        world,
+        int(case == "red"),
+        narrowed=case != "no narrowed line",
+        scope=["--command", "true"] if case == "scoped" else [],
+    )
     if case == "committed since":
         world.gh["head"] = world.commit("shared.py", "x = 2\n")
     got = tail(world)

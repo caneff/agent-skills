@@ -178,16 +178,23 @@ class Tail:
     def listing(self):
         """What the nightly backstop reads (#3134). It gates nothing, so a
         failed post is said, and the file is kept for the next call."""
+        if self.base:
+            say("listing", "n/a: the backstop reads no slice PR")
+            return
         sha = shellcmd.git(["rev-parse", "HEAD"]).stdout.strip()
         kept = seam_listing.listing_file(sha)
+        posted = seam_listing.listing_file(f"{sha}.posted")
         if not kept.is_file():
-            say("listing", f"none at {sha}: no green narrowed run left one to post")
+            if posted.is_file():
+                say("listing", f"pass: already posted for {sha}")
+            else:
+                say("listing", f"none at {sha}: no green narrowed run left one to post")
             return
         why = seam_listing.post(self.pr, self.slug, kept.read_text(encoding="utf-8"))
         if why:
             say("listing", f"not posted, run this again: {why}")
             return
-        kept.unlink()
+        kept.replace(posted)
         say("listing", "pass: posted what the seam run selected")
 
     def settle(self):

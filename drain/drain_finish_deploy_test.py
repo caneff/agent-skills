@@ -37,6 +37,24 @@ def merging_main(sb):
     return {"MOVE_MAIN_ON_MERGE": other}
 
 
+def test_before_is_main_just_before_the_merge_though_it_moved_during_the_seam_run(sb):
+    other = str(Path(sb.tmp, "other"))
+    log = str(Path(sb.tmp, "deploy.log"))
+    sb.write_state({1: {}})
+    sb.git(sb.tmp, "clone", "-q", "-b", "main", sb.origin, other)
+    sb.set_seam(
+        f"git -C {other} pull -q origin main && "
+        f"git -C {other} commit -q --allow-empty -m moved && "
+        f"git -C {other} push -q origin HEAD:main"
+    )
+    agents = Path(sb.repo, "AGENTS.md")
+    write(agents, read(agents) + '- **Deploy**: `echo {before} >> "$DEPLOY_LOG"`\n')
+    sb.git(sb.repo, "commit", "-qam", "deploy")
+    sb.git(sb.repo, "push", "-q", "origin", "main")
+    r = sb.drain("--once", env={"DEPLOY_LOG": log})
+    assert read(log).split() == [sb.git(other, "rev-parse", "HEAD")], r.stdout
+
+
 def test_a_declared_deploy_runs_once_per_merge_from_the_primary_checkout_with_before_filled_in(
     sb,
 ):

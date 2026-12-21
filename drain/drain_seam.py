@@ -1,5 +1,5 @@
-"""The merge's run, owed only without a green worker's run at the head, and extra runs. The contract:
-`drain/CONTRACT.md`.
+"""The merge's run, owed only without a green worker's run at the head, and
+extra runs. The contract: `drain/CONTRACT.md`.
 """
 
 import contextlib

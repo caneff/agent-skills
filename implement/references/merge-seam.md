@@ -25,7 +25,8 @@ file it points to.
 naming another sha, exit 1 (the PR changed the gate text) or exit 2 (a side
 missing or unreadable). A base that moves during that run owes no second one.
 A visual PR's screenshot happens either way. `drain` reads the line from the
-PR body and applies the same two checks (`drain/CONTRACT.md`).
+PR body, applies the same two checks, and also refuses a base whose section
+declares no command (`drain/CONTRACT.md`).
 
 **The one run** is the worker's per-change command (`review.md` § Review
 step 3) on the PR merged into current `origin/<default>`. From the primary
@@ -127,11 +128,6 @@ suites its narrowed command selects and `pr_tail.py` posts them. The one run
 above posts its own, by its `list` and `comment` lines, green or red; `list`
 exiting 3 means the repo declares no narrowed line, and no comment is owed. A
 run scoped by the repo's own rule is not the narrowed command and leaves none.
-The comment reads `selector: listed <k> suites from `<command>`` followed by
-the suites, or `selector: not checked: <why>` (no listing record, a listing
-that failed or printed nothing, a section naming no command that only lists,
-#2240), so an absent listing is never recorded as an empty one. Where the run's
-row in the repo's `seam-runs.jsonl` carries a `reused` field, the same comment
-adds `cache: reused <n> suites` and their addresses (#3078;
-`implement/seam_listing.py` says where the log is and when it reads `cache:
-not checked`). It judges nothing: the run's own exit alone decides the merge.
+What the comment says, a listing that is `not checked` and the `cache:` reuse
+included: `implement/seam_listing.py`. It judges nothing: the run's own exit
+alone decides the merge.

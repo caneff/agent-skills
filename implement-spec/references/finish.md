@@ -43,8 +43,9 @@ slices on it.
    `dispositions-<spec>.jsonl`, and the run is
    `implement/references/review.md` § Review step 3's one `revalidate.py`
    call from `spec-<n>`, which merges `origin/<default>` in again and runs the
-   repo's per-change command, the narrowed run and not a full one. The pre-report gate runs the merge
-   check on `spec-<n>` keyed on the spec number, so
+   repo's per-change command, the narrowed run and not a full one. The
+   pre-report gate runs the merge check on `spec-<n>` keyed on the spec
+   number, so
    `fix-check.sh <spec> spec-<spec>` must exit 0 before the PR goes up.
 5. **The integration PR.** Merge nothing more in: the merge takes step 4's run
    only at the head it covered. Write its body, then
