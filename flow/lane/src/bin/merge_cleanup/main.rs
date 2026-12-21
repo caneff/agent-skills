@@ -227,7 +227,7 @@ fn main() -> ExitCode {
     let mut branch = a.branch.clone();
     if branch.is_empty() && !a.pr.is_empty() {
         let Some(slug) = origin_slug(Path::new(&repo)) else {
-            return die(format!("no origin remote in {repo}"));
+            return die(format!("no GitHub origin remote in {repo}"));
         };
         let pr = &a.pr;
         let out = std::process::Command::new("gh")

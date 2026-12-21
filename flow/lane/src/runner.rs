@@ -33,13 +33,13 @@ pub fn run_in(dir: Option<&Path>, program: &str, args: &[&str]) -> std::io::Resu
 }
 
 /// The variables git reads ahead of any `-C` or path argument; the same list
-/// as `common/shellcmd.py` `GIT_REDIRECT_VARS`.
+/// as `common/shellcmd.py` `GIT_REDIRECT_VARS`; change both together.
 pub const GIT_REDIRECT_VARS: [&str; 6] =
     ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES"];
 
 /// A `Command` for `program` with the git-redirecting variables removed, so a
-/// caller's `GIT_DIR` cannot point the child at another repo. Every child this
-/// crate spawns starts here.
+/// caller's `GIT_DIR` cannot point the child at another repo. Every git or gh child the
+/// helpers here spawn starts here.
 pub fn command(program: &str) -> Command {
     let mut cmd = Command::new(program);
     for v in GIT_REDIRECT_VARS {
@@ -125,6 +125,14 @@ pub fn quiet_stderr_ok(program: &str, args: &[&str]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_shared_command_builder_scrubs_too() {
+        let cmd = command_in(None, "git", &[]);
+        for v in GIT_REDIRECT_VARS {
+            assert_eq!(cmd.get_envs().find(|(k, _)| *k == v), Some((std::ffi::OsStr::new(v), None)), "{v}");
+        }
+    }
 
     #[test]
     fn command_scrubs_every_git_redirect_variable() {

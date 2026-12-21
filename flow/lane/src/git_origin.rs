@@ -25,7 +25,10 @@ fn slug_of_url(url: &str) -> Option<String> {
         Some(i) => &url[i + "github.com/".len()..],
         None => &url[url.find("github.com:")? + "github.com:".len()..],
     };
-    Some(url.to_string())
+    // Whatever follows the host must be `owner/name`: a bare host or a lone
+    // owner is no slug for `gh --repo`.
+    let (owner, name) = url.split_once('/')?;
+    (!owner.is_empty() && !name.is_empty() && !name.contains('/')).then(|| url.to_string())
 }
 
 /// The branch `origin/HEAD` names, else `main` or `master` whichever
@@ -45,7 +48,7 @@ pub fn default_branch(repo: &Path) -> String {
     "main".to_string()
 }
 
-/// `owner/name` for the gh calls. `None` when there is no origin remote.
+/// `owner/name` for the gh calls. `None` when there is no origin remote or it is not on github.com.
 pub fn origin_slug(repo: &Path) -> Option<String> {
     let repo_s = repo.to_string_lossy();
     slug_of_url(&quiet_stdout("git", &["-C", &repo_s, "remote", "get-url", "origin"])?)
@@ -114,8 +117,15 @@ mod tests {
         assert_eq!(slug_of_url("git@github.com:caneff/skills.git\n").as_deref(), Some("caneff/skills"));
         assert_eq!(slug_of_url("https://github.com/caneff/skills").as_deref(), Some("caneff/skills"));
         assert_eq!(slug_of_url("/some/where/x.git"), None);
-        assert_eq!(slug_of_url("https://gitlab.com/o/r.git"), None);
         assert_eq!(slug_of_url("  \n"), None);
+    }
+
+    #[test]
+    fn slug_of_url_is_none_for_another_host() {
+        assert_eq!(slug_of_url("https://gitlab.com/o/r.git"), None);
+        assert_eq!(slug_of_url("git@example.com:o/r.git"), None);
+        assert_eq!(slug_of_url("https://github.com/"), None);
+        assert_eq!(slug_of_url("https://github.com/caneff/"), None);
     }
 
     #[test]

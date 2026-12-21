@@ -30,7 +30,7 @@ impl Cleanup {
             return true;
         }
         let Some(slug) = origin_slug(Path::new(path)) else {
-            skip(&what, "no origin remote");
+            skip(&what, "no GitHub origin remote");
             return true;
         };
         // The union, ascending and each once: the tickets the merged PR
