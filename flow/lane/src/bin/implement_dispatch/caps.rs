@@ -41,13 +41,8 @@ pub(crate) fn cap_lock() -> Result<ClaimLock, String> {
 /// under: the name this command gives the clump's lowest ticket in the run's
 /// repo. A subagent is no process of its own, so its run file is the only
 /// place it shows; a clump of another kind (an old pane clump) counts nothing.
-/// A clump with no `kind` (a run file older than the field) is a subagent
-/// when its workspace is `agent-<its agent>`, as `run_schema.py` reads it. A
-/// clump is settled once it has landed or closed.
-/// A file that claims to be a run (a JSON object with a `run_id`) and cannot be
-/// read as one is an `Err`, never zero; other JSON in the directory (a
-/// candidates list) is no run file and is passed over. Only `*.json` files are
-/// read, so lock and temporary files are not.
+/// `lane::run_file` reads each file, and a file it refuses is an `Err`, never
+/// zero. Only `*.json` files are read, so lock and temporary files are not.
 pub(crate) fn run_file_workers() -> Result<Vec<String>, String> {
     let dir = run_file_path("x").parent().map(Path::to_path_buf).unwrap_or_default();
     let entries = match std::fs::read_dir(&dir) {
@@ -63,30 +58,10 @@ pub(crate) fn run_file_workers() -> Result<Vec<String>, String> {
         }
         let bad = |why: String| format!("could not read the run file {}, so the workers in it cannot be counted: {why}", path.display());
         let text = std::fs::read_to_string(&path).map_err(|e| bad(e.to_string()))?;
-        let run: Value = serde_json::from_str(&text).map_err(|e| bad(e.to_string()))?;
-        if run.get("run_id").is_none() {
-            continue;
-        }
-        let repo = run["repo"].as_str().and_then(|r| Path::new(r).file_name()).and_then(|f| f.to_str()).unwrap_or("");
-        let clumps = run["clumps"].as_array().ok_or_else(|| bad("`clumps` is not a list".to_string()))?;
-        for c in clumps {
-            let lowest = c["tickets"]
-                .as_array()
-                .and_then(|t| t.iter().map(Value::as_u64).collect::<Option<Vec<u64>>>())
-                .and_then(|v| v.into_iter().min());
-            let (Some(agent), Some(lowest)) = (c["agent"].as_str(), lowest) else {
-                return Err(bad(format!("not a clump: {c}")));
-            };
-            if !c["landed"].is_null() || !c["closed"].is_null() {
-                continue;
-            }
-            let subagent = match c["kind"].as_str() {
-                Some(k) => k == "subagent",
-                None => c["workspace"].as_str().and_then(|w| Path::new(w).file_name()).and_then(|f| f.to_str()) == Some(&format!("agent-{agent}")),
-            };
-            if subagent {
-                names.push(agent_name(repo, &format!("-{lowest}")));
-            }
+        let Some(run) = lane::run_file::parse(&text).map_err(bad)? else { continue };
+        let repo = Path::new(&run.repo).file_name().and_then(|f| f.to_str()).unwrap_or("");
+        for c in run.clumps.iter().filter(|c| c.subagent && !c.settled) {
+            names.push(agent_name(repo, &format!("-{}", c.lowest)));
         }
     }
     Ok(names)
