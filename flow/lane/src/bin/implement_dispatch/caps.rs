@@ -1,8 +1,8 @@
-//! The session cap (the larger of the run files' workers and the live claude/agy processes), the worker cap (run files), and `--await-slot`.
+//! The session cap (the larger of the run files' workers and the live non-idle agents), the worker cap (run files), and `--await-slot`.
 
 use super::*;
 
-/// How many unsettled workers or live claude/agy processes the box may hold: the session cap (#2152, `implement/references/pr.md` § The PR).
+/// How many unsettled workers or live non-idle agents the box may hold: the session cap (#2152, `implement/references/pr.md` § The PR).
 /// `IMPLEMENT_SESSION_CAP` overrides it for tests.
 pub(crate) const SESSION_CAP: usize = 28;
 
@@ -141,34 +141,25 @@ pub(crate) fn declared_worker_cap(primary: &str, default: &str) -> Result<Option
     parse_worker_cap(&text)
 }
 
-/// The live `claude` and `agy` processes on the box, counted by exact command
-/// name (`ps -eo comm=`) as `implement-spec/agents.py`'s counter does (#3083,
-/// #3113): another session or an `agy` run outside any run file shows only
-/// here. A `ps` that fails or lists nothing, or a listing with no `claude`
-/// (this command runs under one, so none means the name did not match), is an
-/// `Err`, never zero.
-pub(crate) fn agent_processes() -> Result<usize, String> {
-    let out = stdout_bounded("ps", &["-eo", "comm="], git_query_timeout())
-        .map_err(|e| format!("could not count the agent processes on the box (`ps -eo comm=` failed: {e}), and an unmeasured box is not an empty one"))?;
-    let names: Vec<&str> = out.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
-    let claudes = names.iter().filter(|n| **n == "claude").count();
-    if claudes == 0 {
-        return Err(format!(
-            "`ps -eo comm=` listed {} processes and none named claude, so the name did not match and the count cannot be trusted",
-            names.len()
-        ));
-    }
-    Ok(claudes + names.iter().filter(|n| **n == "agy").count())
+/// The live agents on the box that are not idle: the one counter,
+/// `implement-spec/agents.py live` (herdr's working panes plus the claude/agy
+/// processes no pane accounts for; idle and done sessions do not count, #3113),
+/// not a second copy of the rule. A counter that fails or prints no number is
+/// an `Err`, never zero.
+pub(crate) fn live_agents() -> Result<usize, String> {
+    let script = format!("{}/.agents/skills/implement-spec/agents.py", env::var("HOME").unwrap_or_default());
+    let out = stdout_bounded("python3", &[&script, "live"], git_query_timeout()).map_err(|e| format!("could not count the live agents (`agents.py live`): {e}"))?;
+    out.trim().parse().map_err(|_| format!("`agents.py live` printed '{}', not a count", out.trim()))
 }
 
 /// Which cap a new worker of `repo_name` would break, as the refusal to
-/// print; `None` when there is room. `procs` is the live claude/agy process
+/// print; `None` when there is room. `procs` is the live non-idle agent
 /// count: the session cap takes the larger of it and the run files' workers.
 /// `worker_cap` binds a plain dispatch.
 pub(crate) fn over_cap(live: &[String], procs: usize, mode: Mode, repo_name: &str, worker_cap: Option<usize>) -> Result<Option<String>, String> {
     let cap = session_cap()?;
     if procs > live.len() && procs >= cap {
-        return Ok(Some(format!("{procs} live claude/agy processes, at the cap of {cap}; dispatch again when one exits")));
+        return Ok(Some(format!("{procs} live agents, at the cap of {cap}; dispatch again when one goes idle")));
     }
     if live.len() >= cap {
         return Ok(Some(format!("{} workers are live, at the cap of {cap}; dispatch again when one lands", live.len())));
@@ -193,7 +184,7 @@ pub(crate) fn check_caps(primary: &str, default: &str, mode: Mode) -> Result<(Cl
         Mode::Spec => None,
     };
     let lock = cap_lock()?;
-    let why = over_cap(&run_file_workers()?, agent_processes()?, mode, repo_name, worker_cap)?;
+    let why = over_cap(&run_file_workers()?, live_agents()?, mode, repo_name, worker_cap)?;
     Ok((lock, why))
 }
 

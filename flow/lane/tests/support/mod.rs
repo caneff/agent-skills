@@ -40,10 +40,17 @@ impl Fixture {
         std::fs::create_dir_all(tmp.path().join("bin")).unwrap();
         let fake = fake_path();
         std::os::unix::fs::symlink(&fake, tmp.path().join("bin/gh")).unwrap();
-        // `ps`: one `claude` unless a test writes its listing to `ps.out`.
-        let ps = tmp.path().join("bin/ps");
-        std::fs::write(&ps, format!("#!/bin/sh\ntest -e {0}/ps.fail && exit 1\ncat {0}/ps.out 2>/dev/null || echo claude\n", tmp.path().display())).unwrap();
-        std::fs::set_permissions(&ps, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        // The one agent counter (`agents.py live`): `live.out` holds its
+        // count (default 1); `live.fail` makes it fail, as an unreadable
+        // `ps` or herdr does.
+        let counter = tmp.path().join("home/.agents/skills/implement-spec/agents.py");
+        std::fs::create_dir_all(counter.parent().unwrap()).unwrap();
+        let root = tmp.path().display();
+        std::fs::write(
+            &counter,
+            format!("import os, sys\nif os.path.exists('{root}/live.fail'):\n    print('herdr agent list failed', file=sys.stderr)\n    sys.exit(1)\nprint(open('{root}/live.out').read().strip() if os.path.exists('{root}/live.out') else 1)\n"),
+        )
+        .unwrap();
         // `git` itself is NOT faked here: every other test file that builds
         // its own Command from `path_env()` never sets REAL_GIT, and a shadowed
         // "git" with nothing to delegate to recurses into itself. Only

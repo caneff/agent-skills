@@ -73,77 +73,54 @@ fn a_session_cap_that_is_not_a_number_refuses() {
     assert!(refused(&out, &f.calls(), &repo, "395", "IMPLEMENT_SESSION_CAP"), "{}", out_text(&out));
 }
 
-/// The fake `ps`'s listing: `claudes` sessions and `agys` agy runs.
-fn set_ps(f: &Fixture, claudes: usize, agys: usize) {
-    let mut text = "bash\n".to_string();
-    text += &"claude\n".repeat(claudes);
-    text += &"agy\n".repeat(agys);
-    std::fs::write(f.tmp.path().join("ps.out"), text).unwrap();
+/// What the fake agent counter (`agents.py live`) answers.
+fn set_live(f: &Fixture, n: usize) {
+    std::fs::write(f.tmp.path().join("live.out"), format!("{n}\n")).unwrap();
 }
 
-// #3113: live processes outside any run file count against the session cap.
+// #3113: live non-idle agents outside any run file count against the session cap.
 
 #[test]
-fn claude_and_agy_processes_outside_any_run_file_hold_the_session_cap() {
+fn live_agents_outside_any_run_file_hold_the_session_cap() {
     let f = Fixture::new();
     f.reset_home(true);
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
-    set_ps(&f, 20, 8);
+    set_live(&f, 28);
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
-    assert!(refused(&out, &f.calls(), &repo, "395", "28 live claude/agy processes, at the cap of 28"), "{}", out_text(&out));
+    assert!(refused(&out, &f.calls(), &repo, "395", "28 live agents, at the cap of 28"), "{}", out_text(&out));
     assert_eq!(out.status.code(), Some(69), "{}", out_text(&out));
 }
 
 #[test]
-fn processes_below_the_cap_let_a_dispatch_through() {
+fn a_box_with_most_sessions_idle_has_room() {
     let f = Fixture::new();
     f.reset_home(true);
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
-    set_ps(&f, 20, 7);
+    set_live(&f, 1);
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
     assert!(out.status.success(), "{}", out_text(&out));
 }
 
 #[test]
-fn a_ps_listing_with_no_claude_refuses() {
+fn an_agent_count_that_cannot_be_taken_refuses() {
     let f = Fixture::new();
     f.reset_home(true);
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
-    std::fs::write(f.tmp.path().join("ps.out"), "bash\nagy\n").unwrap();
+    std::fs::write(f.tmp.path().join("live.fail"), "").unwrap();
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
-    assert!(refused(&out, &f.calls(), &repo, "395", "none named claude"), "{}", out_text(&out));
+    assert!(refused(&out, &f.calls(), &repo, "395", "could not count the live agents"), "{}", out_text(&out));
 }
 
 #[test]
-fn a_failing_ps_refuses_and_is_not_read_as_one_claude() {
-    let f = Fixture::new();
-    f.reset_home(true);
-    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
-    std::fs::write(f.tmp.path().join("ps.fail"), "").unwrap();
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
-    assert!(refused(&out, &f.calls(), &repo, "395", "could not count the agent processes"), "{}", out_text(&out));
-}
-
-#[test]
-fn only_exact_claude_and_agy_names_count() {
-    let f = Fixture::new();
-    f.reset_home(true);
-    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
-    std::fs::write(f.tmp.path().join("ps.out"), "claude\n".to_string() + &"claude-helper\nagy-shim\n".repeat(30)).unwrap();
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
-    assert!(out.status.success(), "{}", out_text(&out));
-}
-
-#[test]
-fn await_slot_for_a_spec_run_counts_processes_too() {
+fn await_slot_for_a_spec_run_counts_live_agents_too() {
     let f = Fixture::new();
     f.reset_home(true);
     let repo = f.mkfixture("sudokupad-scripts", "main");
-    set_ps(&f, 28, 0);
+    set_live(&f, 28);
     let scenario = with(&default_scenario(), &[("LANE_SLOT_POLL_MS", "20"), ("LANE_SLOT_WAIT_MS", "300")]);
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "--await-slot", "--spec", "395"], &scenario);
     assert_eq!(out.status.code(), Some(69), "{}", out_text(&out));
-    assert!(out_text(&out).contains("28 live claude/agy processes"), "{}", out_text(&out));
+    assert!(out_text(&out).contains("28 live agents"), "{}", out_text(&out));
 }
 
 // #2212: a repo's declared worker cap.
