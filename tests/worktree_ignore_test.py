@@ -82,7 +82,7 @@ def test_every_named_workspace_says_to_ignore_the_path():
         "prototype/SKILL.md",
         "wayfinder/SKILL.md",
         "research/SKILL.md",
-        "all-audits/harness/GRILLING.md",
+        "all-audits/harness/VISUAL-PICKS.md",
     }, seen
     bad = [f"{path}:{n}" for path, text in texts.items() for n in findings(text)]
     assert not bad, (

@@ -1,5 +1,5 @@
 """Tile labelled screenshots into one picture (#2254): the designer lens's
-contact sheets and the before/after pairs of `GRILLING.md` § Picture the
+contact sheets and the before/after pairs of `VISUAL-PICKS.md` § Picture the
 visual picks.
 
     python3 sheet.py <out> <columns> <tile width> <[label=]image>...

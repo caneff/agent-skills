@@ -88,5 +88,5 @@ what they claim. It touches no code and fixes nothing.
    file in a repo that has none.
 
 6. **Then picture what Chris picks**, before anything is filed:
-   `all-audits/harness/GRILLING.md` § Picture the visual picks. A designer
+   `all-audits/harness/VISUAL-PICKS.md` § Picture the visual picks. A designer
    run's findings are nearly all visual, so this step always follows its report.
