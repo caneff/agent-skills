@@ -1,4 +1,4 @@
-"""Tests for the ledger's escape measure (`docs/agents/ablations.md`): a bug fixed on the
+"""Tests for the ledger's escape measure (`ablations.md`): a bug fixed on the
 default branch within 14 days whose diff touches lines a reviewed PR changed is
 an escape of that PR, attributed to the review components its ledger rows show
 were skipped. `append --type <axis> --skip-reason` writes the skip row the
