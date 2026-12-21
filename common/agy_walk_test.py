@@ -212,7 +212,8 @@ def refusal(home, calls):
 
 
 def test_walk_refuses_another_conversations_saved_output(home):
-    refusal(home, [read(str(saved(home, cid="c2")))])
+    refused = refusal(home, [read(str(saved(home, cid="c2")))])
+    assert f"(under {home / '.gemini'})" in str(refused)
 
 
 @pytest.mark.parametrize(
@@ -228,7 +229,8 @@ def test_walk_refuses_a_symlink_where_its_saved_output_goes(home, target):
     path = saved(home)
     path.unlink()
     path.symlink_to(home / target)
-    refusal(home, [read(str(path))])
+    refused = refusal(home, [read(str(path))])
+    assert f"(under {home / '.gemini'})" in str(refused)
 
 
 @pytest.mark.parametrize(
@@ -245,7 +247,8 @@ def test_walk_refuses_a_symlink_where_its_saved_output_goes(home, target):
 )
 def test_walk_refuses_the_rest_of_the_gemini_directory(home, path):
     saved(home)
-    refusal(home, [read(path)])
+    refused = refusal(home, [read(path)])
+    assert f"(under {home / '.gemini'})" in str(refused)
 
 
 @pytest.mark.parametrize(
