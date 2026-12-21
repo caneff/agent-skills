@@ -224,14 +224,6 @@ if ! { systemctl --user daemon-reload && systemctl --user enable --now gemini-us
   units_failed=1
 fi
 
-# The scheduled audit (#2429): hourly, and a no-op unless quota is left over.
-link systemd/scheduled-audit.service "$unit_dir/scheduled-audit.service"
-link systemd/scheduled-audit.timer   "$unit_dir/scheduled-audit.timer"
-if ! { systemctl --user daemon-reload && systemctl --user enable --now scheduled-audit.timer; }; then
-  echo "systemctl --user could not enable scheduled-audit.timer — no scheduled audit will run" >&2
-  units_failed=1
-fi
-
 echo
 echo "Done. The live flow tooling now points at this repo; commit to back it up."
 

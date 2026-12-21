@@ -6,11 +6,11 @@ step before it wrote; every expected number below is worked by hand from the
 fixture, never read back from the module:
 
   1. `harvest` backfills PR 700 from its sidecars and transcripts: three Claude
-     axes, an over-engineering finding inside the standards report, a Gemini gate
-     pass, a finding two axes both raised (marked shared on both, worth 1/2 each),
-     a disputed finding, a leftover, and each axis's tokens and wall clock (#1265,
-     #1266, #1267). The ledger already holds one row of the retired pass, so
-     the harvest refuses it by name until `migrate` has archived it (#2244).
+     axes, an over-engineering finding inside the standards report, a finding two
+     axes both raised (marked shared on both, worth 1/2 each), a disputed finding,
+     a leftover, and each axis's tokens and wall clock (#1265, #1266, #1267). The
+     ledger already holds one row of a retired pass, so `report` and `harvest` refuse
+     it by name (#2244).
   2. `append` writes the forward rows a review step writes when it ends: a spec
      axis (702), a verification pass (701) and every mutation type (#1268,
      #1269, #1270). Beside them the ledger holds the Gemini rows `append` wrote
@@ -53,7 +53,6 @@ GEMINI_HISTORY = (
     Path(__file__).resolve().parent / "fixtures" / "review_ledger_e2e_gemini_rows.jsonl"
 )
 sys.path.insert(0, str(LEDGER_DIR))
-from review_ledger_gemini_support import OUT_TWO, put
 from review_ledger_support import Env
 from review_ledger_transcript_support import (
     SKILLS_PROJ,
@@ -65,12 +64,10 @@ from review_ledger_transcript_support import (
 )
 
 MODEL = "claude-opus-5-5"
-# The pass the Gemini one replaced: a ledger still holding its rows needs `migrate`.
+# The pass the Gemini one replaced: a row of it is refused by name.
 RETIRED = "codex"
 # Dollars per million tokens: input, output, cache write, cache read.
 PRICES = {MODEL: {"input": 10, "output": 50, "cache_write": 12.5, "cache_read": 1}}
-WINDOW = 1790000000
-STARTED, COMPLETED = "2026-09-30T09:00:00-04:00", "2026-09-30T09:02:30-04:00"
 
 
 def leftover(fid, file, title):
@@ -151,11 +148,8 @@ class LedgerEndToEnd(Env):
                 {"id": "P2", "outcome": "disputed", "reason": "unreachable here"},
                 fixed("C1"),
                 leftover("C2", "f.py", "Stale docstring"),
-                fixed("gemini-gate-1"),
-                leftover("gemini-gate-2", "flow/install.sh", "Prefix match"),
             ],
         )
-        put(s, 700, "gate", STARTED, COMPLETED, OUT_TWO)
         p700 = wt(SKILLS_PROJ, 700)
         transcript(
             self.tr,
@@ -218,12 +212,6 @@ class LedgerEndToEnd(Env):
             s / "dispositions-701.jsonl",
             [
                 fixed("V1"),
-                fixed("gemini-gate-1"),
-                {
-                    "id": "gemini-gate-2",
-                    "outcome": "disputed",
-                    "reason": "unreachable",
-                },
             ],
         )
         transcript(
@@ -237,11 +225,6 @@ class LedgerEndToEnd(Env):
                 ("2026-09-30T09:00:10.000Z", "m2", usage(0, 0, 0, 0)),
             ],
         )
-        put(s, 701, "gate", STARTED, COMPLETED, OUT_TWO)
-        rec = s / "gemini-adversarial-701-gate.json"
-        body = json.loads(rec.read_text())
-        body.update(usage_before=f"10 {WINDOW}", usage_after=f"12.5 {WINDOW}")
-        rec.write_text(json.dumps(body) + "\n")
         (self.tmp / "status").mkdir()
         for mid, text in (
             ("m1", "red\n"),
@@ -343,8 +326,7 @@ def test_backfill_then_forward_rows_then_report(e2e):
         assert refused.stderr.startswith("review_ledger: "), refused.stderr
         assert f"unknown row type '{RETIRED}-gate'" in refused.stderr, args
         assert e2e.ledger.read_bytes() == old
-    e2e.ok("migrate", "--ledger", e2e.ledger)
-    assert (e2e.tmp / f"ledger.{RETIRED}-archive.jsonl").read_bytes() == old
+    e2e.ledger.unlink()
 
     e2e.ok(
         "harvest",
@@ -361,7 +343,6 @@ def test_backfill_then_forward_rows_then_report(e2e):
     rows = e2e.rows()
     assert sorted(r["type"] for r in rows.values()) == [
         "correctness",
-        "gemini-gate",
         "over-engineering",
         "spec",
         "standards",
@@ -381,13 +362,6 @@ def test_backfill_then_forward_rows_then_report(e2e):
         2000,
         1000,
     )
-    # a record with no readings is unknown, never zero
-    assert (
-        rows["skills/700/gemini-gate/1/gemini-adversarial-700-gate"]["cost"][
-            "usage_delta"
-        ]["status"]
-        == "unknown"
-    )
 
     e2e.build_forward_files()
     before = e2e.ledger.read_text()
@@ -399,7 +373,7 @@ def test_backfill_then_forward_rows_then_report(e2e):
     for r in e2e.append_forward_rows():
         assert r.returncode == 0, r.stderr
     rows = e2e.rows()
-    assert len(rows) == 5 + 10
+    assert len(rows) == 4 + 10
     passed = rows["skills/701/gemini-gate/1/gemini-adversarial-701-gate"]["cost"][
         "usage_delta"
     ]
@@ -502,22 +476,21 @@ def test_backfill_then_forward_rows_then_report(e2e):
         dollars=0.01,
         value_per_dollar=100.0,
     )
-    # Gemini pass: #700's high is fixed (3) and its medium left over; #701's high is fixed (3) and its
-    # medium disputed, at 12.5 - 10 points of usage; #700's record has no readings. #702's pass was
-    # skipped: a known zero, not a clean pass.
+    # Gemini pass, from the fixture rows: #701's high is fixed (3) and its medium disputed, at
+    # 12.5 - 10 points of usage. #702's pass was skipped: a known zero, not a clean pass.
     check(
         "gemini-gate",
-        rows=3,
+        rows=2,
         skipped_rows=1,
         refused_rows=0,
         clean_rows=0,
-        findings=4,
-        value=6.0,
-        leftover_rate=0.25,
-        dispute_rate=0.25,
+        findings=2,
+        value=3.0,
+        leftover_rate=0.0,
+        dispute_rate=0.5,
         usage_percent=2.5,
-        unknown_usage_rows=1,
-        wall_clock_seconds=300,
+        unknown_usage_rows=0,
+        wall_clock_seconds=150,
     )
     # The audit: one finding the controller has still to confirm, so no value; 23 - 20 points, 90 s.
     check(
@@ -538,8 +511,8 @@ def test_backfill_then_forward_rows_then_report(e2e):
     md = e2e.ok("report", "--ledger", e2e.ledger, "--prices", e2e.prices).stdout
     assert "| standards | 1 | 1 | 1.50 |" in md
     assert "| over-engineering | 1 | 1 | 1.00 |" in md
-    # The markdown row of the pass: 1 skipped, no clean pass, usage 2.5 with one reading unknown.
+    # The markdown row of the pass: 1 skipped, no clean pass, usage 2.5 with no reading unknown.
     gate = next(line for line in md.splitlines() if line.startswith("| gemini-gate "))
     cells = [c.strip() for c in gate.strip("|").split("|")]
-    assert cells[11:17] == ["0", "1", "0", "n/a", "2.5", "1"]
+    assert cells[11:17] == ["0", "1", "0", "n/a", "2.5", "0"]
     assert "inside standards" in md

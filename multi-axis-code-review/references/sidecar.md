@@ -17,12 +17,10 @@ under `axis: "standards"`. A wave's ids are bare; a second round continues them
 Cite the same id in the prose report next to each finding, so a reader can join the
 two. A partial write costs a re-run of the reviewer, not a silent loss:
 `implement/fix-check.sh` refuses the PR on a line that is not a finding line with
-an id, naming the file and line. Two readers may skip such a line.
-`review_ledger.py` (`append`, `harvest`) skips one that is not a JSON object, or
-that lacks `id`, `severity`, `file` or `title`, records it as skipped, and marks
-that file's findings `unknown`. The review-axis tally
-`multi-axis-code-review/tally_review_axes.py` skips one without a record. No cost
-tracking: never add tokens or wall-clock to this line,
+an id, naming the file and line. `review_ledger.py` (`append`, `harvest`)
+skips one that is not a JSON object, or that lacks `id`, `severity`,
+`file` or `title`, records it as skipped, and marks that file's findings
+`unknown`. No cost tracking: never add tokens or wall-clock to this line,
 in the sidecar or the prose. Write the sidecar on every run, an empty file
 when it found nothing, and then create the empty file
 `<dir>/findings-<axis>-<n>.done`, the completion marker."

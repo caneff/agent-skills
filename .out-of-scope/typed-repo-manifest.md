@@ -25,8 +25,8 @@ that Markdown scraping kept failing. Every cost was measured on 2026-12-15:
   fired 5 times. It hangs on which header lines a diff changes, so neither a
   TOML field nor a path pattern would replace the judge for it. The logs
   don't record tokens.
-- **Fixtures.** `tests/fixtures/section-references/` holds 89 files, not
-  about 160. They test `§` cross-references, which a manifest would leave
+- **Fixtures.** The section-reference fixtures (since inlined into one
+  pytest file) held 89 files, not about 160. They test `§` cross-references, which a manifest would leave
   untouched.
 - **Churn.** In December the parser code changed only to add the `**Slice**`
   key (#2601) and for the ratchet splits. No fix was needed.

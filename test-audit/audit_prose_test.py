@@ -77,6 +77,12 @@ def test_is_prose_assertion_follows_a_module_constant_prose_path():
         ('grep -q x SKILL.md\nout="${v:-$(render)}"\n', False),
         ('grep -q x SKILL.md\necho "`./run.sh`"\n', False),
         ("grep -q x SKILL.md\ncommand ./run.sh\n", False),
+        # the repo root a prose test finds by `git rev-parse` is a path, not code run
+        (
+            'root=$(git rev-parse --show-toplevel)\ngrep -q x "$root/SKILL.md"\n',
+            True,
+        ),
+        ("grep -q x SKILL.md\ngit commit -qm x\n", False),
     ],
 )
 def test_is_shell_prose_test(source, expected):

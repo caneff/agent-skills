@@ -1,11 +1,10 @@
-"""The poll-fallthrough gate (#3029), tested through its seam: `bash
-tests/all.sh` in a scratch repo that holds the gate's files and the suite under
-test.
+"""The poll-fallthrough gate (#3029): its suite run in a scratch repo that holds
+the gate's files and the suite under test, and once through `bash tests/all.sh`.
 
 Every red asserts the checker's own `file:line` message (defect class 3)."""
 
 import pytest
-from gate_fixture import commit, make_repo
+from gate_fixture import commit, make_repo, suite
 from gate_fixture import seam as gate_seam
 
 GATE_FILES = (
@@ -23,10 +22,14 @@ def repo(tmp_path):
     return make_repo(tmp_path, GATE_FILES, {"clean.test.sh": HEAD})
 
 
-def run_with(repo, body):
+def run_with(repo, body, through_seam=False):
     (repo / "s.test.sh").write_text(HEAD + body)
     commit(repo, "plant")
-    return gate_seam(repo, "CHECK_POLL_FALLTHROUGH_PROJECT")
+    if through_seam:
+        return gate_seam(repo, "CHECK_POLL_FALLTHROUGH_PROJECT")
+    return suite(
+        repo, "tests/poll-fallthrough.test.sh", "CHECK_POLL_FALLTHROUGH_PROJECT"
+    )
 
 
 FLAGGED = {
@@ -114,7 +117,7 @@ PASSED = {
 
 
 @pytest.mark.parametrize("body,line", FLAGGED.values(), ids=FLAGGED.keys())
-def test_a_silent_fallthrough_fails_the_seam(repo, body, line):
+def test_a_silent_fallthrough_fails_the_gate(repo, body, line):
     code, out = run_with(repo, body)
     assert code != 0, out
     assert f"s.test.sh:{line}: " in out, out
@@ -123,6 +126,17 @@ def test_a_silent_fallthrough_fails_the_seam(repo, body, line):
 @pytest.mark.parametrize("body", PASSED.values(), ids=PASSED.keys())
 def test_a_handled_outcome_passes(repo, body):
     code, out = run_with(repo, body)
+    assert code == 0, out
+
+
+def test_the_seam_runs_the_gate_and_reports_its_verdict_by_name(repo):
+    code, out = run_with(repo, LOOP, through_seam=True)
+    assert code != 0, out
+    assert "FAIL tests/poll-fallthrough.test.sh" in out, out
+    assert "s.test.sh:3: " in out, out
+    code, out = run_with(
+        repo, LOOP + '[ -e x ] || no "x never appeared"\n', through_seam=True
+    )
     assert code == 0, out
     assert "PASS tests/poll-fallthrough.test.sh" in out, out
 

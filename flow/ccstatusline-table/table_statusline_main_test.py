@@ -6,6 +6,8 @@ is the observable.
 """
 
 import json
+import shutil
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -19,6 +21,7 @@ from gemini_usage_fixtures import (
     token_path,
 )
 from table_statusline_support import (
+    LINE,
     cells,
     frame_top,
     plain,
@@ -51,6 +54,9 @@ def test_main_renders_cells(env, repo, tmp_path):
             },
         },
     }
+    assert render_raw(env, json.dumps(session), repo).startswith(
+        frame_top(ts.GREEN)
+    )  # a read transcript paints green
     out = render(env, session, repo)
     assert cells(out) == [
         "O 4.8 (M)",
@@ -220,3 +226,19 @@ def test_render_fails_when_a_render_called_agy(env, repo):
     (Path(env["HOME"]) / "agy-called").touch()
     with pytest.raises(AssertionError, match="a render called agy"):
         render(env, {"cwd": str(repo)}, repo)
+
+
+def test_a_helper_the_script_cannot_load_is_named_on_stderr(env, tmp_path):
+    lone = tmp_path / "lone"
+    lone.mkdir()
+    shutil.copy(LINE, lone)  # no helpers/ beside it
+    p = subprocess.run(
+        [sys.executable, str(lone / "table-statusline.py")],
+        input="{}",
+        env=env,
+        capture_output=True,
+        text=True,
+        cwd=tmp_path,
+    )
+    assert p.returncode == 0, p.stderr
+    assert "claude-usage cache not written" in p.stderr

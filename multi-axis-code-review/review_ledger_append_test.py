@@ -28,38 +28,6 @@ def ap(tmp_path):
 
 
 class TestAppendRow:
-    def test_a_later_append_keeps_a_claude_and_gemini_finding_shared_on_both_sides(
-        self, ap
-    ):
-        skills = ap.cache / "skills"
-        (skills / "gemini-adversarial-400-gate.json").write_text(
-            json.dumps(
-                {
-                    "ticket": 400,
-                    "phase": "gate",
-                    "status": 0,
-                    "started": "2026-09-22T09:00:00-04:00",
-                    "completed": "2026-09-22T09:01:00-04:00",
-                }
-            )
-        )
-        (skills / "gemini-adversarial-400-gate.out").write_text(
-            "Findings:\n- [high] Thing 400 (a.py:1)\n  Body.\n\nNext steps:\n- Fix.\n"
-        )
-        ap.harvest()
-        ap.ok(400, "standards")
-        rows = ap.rows()
-        gemini = rows["skills/400/gemini-gate/1/gemini-adversarial-400-gate"][
-            "findings"
-        ][0]
-        std = next(
-            f
-            for f in rows["skills/400/standards/1/findings-standards-400"]["findings"]
-            if f["id"] == "S1"
-        )
-        assert (gemini["overlap"], gemini["k"]) == ("shared", 2)
-        assert (std["overlap"], std["k"]) == ("shared", 2)
-
     def test_writes_the_row_harvest_writes_for_the_same_inputs(self, ap):
         ap.ok(400, "standards")
         ap.ok(400, "spec")

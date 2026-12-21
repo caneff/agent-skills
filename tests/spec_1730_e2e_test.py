@@ -91,7 +91,6 @@ NAMED_CALLERS = [
     "drain/drain_shell.py",
     "drain/drain_work.py",
     "drain/drain_worker.py",
-    "flow/claude/pointer_reads.py",
     "implement-spec/closing_ticket.py",
     "implement-spec/dispatch_view.py",
     "implement-spec/frontier.py",
@@ -113,9 +112,6 @@ NAMED_CALLERS = [
     "multi-axis-code-review/ledger_escapes.py",
     "multi-axis-code-review/review_ledger.py",
 ]
-# pointer_reads' slice (#1781) moved its git calls only; its gh read is not in
-# any slice's list (#1786 names its gh callers), so only git and herdr are held there.
-TOOLS = {"flow/claude/pointer_reads.py": {"git", "herdr"}}
 
 FAKE_GH = """#!/usr/bin/env python3
 import os, sys
@@ -483,7 +479,7 @@ def bare_tool_calls(path, tools):
 @pytest.mark.parametrize("path", NAMED_CALLERS)
 def test_a_named_caller_asks_git_gh_and_herdr_through_the_helper(path):
     assert (ROOT / path).is_file(), f"{path} moved; update NAMED_CALLERS"
-    bare = bare_tool_calls(path, TOOLS.get(path, {"git", "gh", "herdr"}))
+    bare = bare_tool_calls(path, {"git", "gh", "herdr"})
     assert bare == [], (
         f"{path} runs a bare git/gh/herdr (no scrub, no timeout) at {bare}"
     )

@@ -122,7 +122,13 @@ integration, the host terminal, toast clicks): read `herdr-config.md`.
   its spawner, and the work is lost.
 - Spawning a teammate I can enter, entering one, and handing it an image
   (save a file, message the path): `docs/research/2026-09-28-teammate-attach.md`.
-- After a restart cut a session off mid-turn: read `controller-recovery.md`.
+- **A session a restart cut off is re-prompted** (#2901). herdr restores
+  each pane with `claude --resume`, which leaves a session that was
+  mid-turn idle. The `resume` `SessionStart` hook
+  `flow/claude/hooks/restart_reprompt.py` sends that session one
+  `herdr agent prompt` naming the restart time and the last tool call.
+  Its header states the conditions. `~/.local/state/restart-reprompt/log`
+  lists what it prompted and what it found cut off but could not prompt.
 
 ## Wait
 

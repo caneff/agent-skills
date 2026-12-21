@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ledger_costs import attach_costs, read_transcripts
-from ledger_gemini import harvest_gemini
 from ledger_outcomes import (
     _OE_ID_RE,
     _ROUND_ID_RE,
@@ -26,8 +24,7 @@ from ledger_outcomes import (
 )
 from ledger_schema import _dict_line, _norm_repo, new_row
 from review_cache import fold_repo
-from sidecar_records import load_jsonl
-from tally_review_axes import find_gemini_records, find_sidecar_files
+from sidecar_records import find_sidecar_files, load_jsonl
 
 
 def _read_sidecar(path: Path, skipped: list) -> tuple[list[dict], int]:
@@ -64,25 +61,15 @@ def _claim_row_id(
 def _select_pairs(cache: Path, only: tuple[str, int] | None) -> list[tuple[str, str]]:
     """Every (cache directory, file name) a harvest reads; `only` narrows to one repo's ticket."""
     pairs = find_sidecar_files(cache)  # FileNotFoundError when the cache is missing
-    gemini_pairs = find_gemini_records(cache)
-    if only:
-        gemini_pairs = [
-            (d, n)
-            for d, n in gemini_pairs
-            if fold_repo(d) == fold_repo(only[0])
-            and re.fullmatch(rf"gemini-adversarial-{only[1]}-.+\.json", n)
-        ]
-    if not pairs and not gemini_pairs:
-        raise ValueError(
-            f"no findings or dispositions sidecars or Gemini records under {cache}"
-        )
+    if not pairs:
+        raise ValueError(f"no findings or dispositions sidecars under {cache}")
     if only:  # a cache directory name is literal; only a transcript's project directory loses `_` and `.`
         pairs = [
             (d, n)
             for d, n in pairs
             if fold_repo(d) == fold_repo(only[0]) and only[1] in _name_tickets(n)
         ]
-    return pairs + gemini_pairs
+    return pairs
 
 
 def _read_dispositions(
@@ -233,16 +220,13 @@ def harvest_cache(
     `only` is (repo, ticket): harvest just that ticket's sidecars and transcripts, which is
     what `append` does, so its rows are the ones a full harvest writes. `held` maps each
     transcript an appended row already counts to that row's id: no other row is costed from it
-    Three passes per cache directory: dispositions, findings files, Gemini records; then the
-    transcripts cost the rows."""
+    Two passes per cache directory: dispositions, then findings files; then the transcripts cost
+    the rows."""
     pairs = _select_pairs(cache, only)
     by_repo: dict[str, list[str]] = {}
     for repo_dir, name in pairs:
         by_repo.setdefault(repo_dir, []).append(name)
     rows: list[dict] = []
-    gemini_rows: list[
-        dict
-    ] = []  # costed from their own records, so kept out of the transcript join
     seen_ids: set[str] = set()
     facts = HarvestFacts()
     orphans: list[str] = []
@@ -260,17 +244,6 @@ def harvest_cache(
             rows += _harvest_findings_file(
                 cache, repo_dir, repo, name, parsed, state, seen_ids
             )
-        for r in harvest_gemini(cache / repo_dir, repo, by_repo[repo_dir], state):
-            r["row_id"], r["run_id"] = _claim_row_id(
-                seen_ids,
-                repo_dir,
-                repo,
-                r["ticket"],
-                r["type"],
-                r["round"],
-                r["run_id"],
-            )
-            gemini_rows.append(r)
         for group, table in sorted(dispositions.items()):
             orphans.extend(
                 f"{repo_dir} #{group} `{fid}` ({table[fid].get('outcome')})"
@@ -288,7 +261,7 @@ def harvest_cache(
             if _norm_repo(fold_repo(r["repo"])) == _norm_repo(fold_repo(only[0]))
         ]
     new_rows, listed = attach_costs(rows, runs, missing, held)
-    rows += new_rows + gemini_rows
+    rows += new_rows
     rows.sort(key=lambda r: r["row_id"])
     matches: list[dict] = []
     restatements: list[dict] = []

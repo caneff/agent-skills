@@ -104,6 +104,19 @@ def seam(repo, project_var, *args, env=None):
     return r.returncode, r.stdout + r.stderr
 
 
+def suite(repo, script, project_var):
+    """A gate's suite script run directly, without `tests/all.sh` around it:
+    (exit code, stdout + stderr)."""
+    r = subprocess.run(
+        ["bash", script],
+        cwd=repo,
+        env={**os.environ, project_var: str(ROOT)},
+        capture_output=True,
+        text=True,
+    )
+    return r.returncode, r.stdout + r.stderr
+
+
 def bare_project(tmp_path, name):
     """A locked uv project that pins no tool at all."""
     bare = tmp_path / name

@@ -289,16 +289,6 @@ each repo finishes): <path>`, and last, as `index: <path>`.
    the page existed, or deleted) gets one from `driver.py multi-index
    <sweep-id>`, which runs no `claude` and prints `index: <path>`.
 
-## Scheduled — `scheduled.py`
-
-`flow/systemd/scheduled-audit.timer` runs `scheduled.py` hourly (installed by
-`flow/install.sh`). A run does nothing unless the research-queue drainer's
-leftover-quota rule says quota is left on its published usage snapshot; then it
-sweeps one repo with one audit, and files an audit record when that sweep found
-something or failed. A repo with 3 open audit records is skipped; a typed `/all-audits` is not capped. The repos and audits are
-`scheduled.json`; `scheduled.py`'s docstring holds the rotation, exit codes and
-design answers. Its output: `journalctl --user -u scheduled-audit`.
-
 ## Triage — `/all-audits triage <issue>`
 
 On `/all-audits triage <issue>`, read
