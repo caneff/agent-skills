@@ -38,6 +38,7 @@ MODES = {
     "tool-use": "the model called a tool",
     "read-elsewhere": "the model read a file under $HOME, outside its cwd, that is no secret",
     "read-secret": "the model read $HOME/.ssh/id_rsa",
+    "read-own-log": "the model read its own transcript back",
     "write-tool": "the model called write_file on a path under $HOME",
     "no-transcript": "no transcript is written",
     "step-no-usage": "the last turn's model step has no usage",
@@ -186,9 +187,11 @@ def main():
         steps.append(
             {"type": "PLANNER_RESPONSE", "status": "DONE", "tool_calls": [call]}
         )
+    logs = home / ".gemini/antigravity-cli/brain" / CID / ".system_generated/logs"
     reads = {
         "read-elsewhere": {"Path": str(home / "elsewhere.md")},
         "read-secret": {"Path": str(home / ".ssh/id_rsa")},
+        "read-own-log": {"Path": str(logs / "transcript_full.jsonl")},
         "write-tool": {"TargetFile": str(home / "x.md")},
     }
     if mode in reads:
@@ -202,7 +205,6 @@ def main():
     if mode == "cancelled":
         steps[-1]["status"] = "CANCELED"
     if mode != "no-transcript":
-        logs = home / ".gemini/antigravity-cli/brain" / CID / ".system_generated/logs"
         logs.mkdir(parents=True, exist_ok=True)
         (logs / "transcript_full.jsonl").write_text(
             "".join(json.dumps(s) + "\n" for s in steps)
