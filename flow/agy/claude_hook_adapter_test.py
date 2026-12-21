@@ -218,3 +218,48 @@ def test_claude_adapter_names_a_bad_cwd_when_it_does_not_fail_closed(
     )
     assert out == {"decision": "allow"}
     assert "block-footguns.sh runs outside the agent's cwd" in err
+
+
+def _pre(tmp_path, monkeypatch, body, fail_closed):
+    monkeypatch.syspath_prepend(str(HOOKS_DIR))
+    import claude_hook_adapter
+
+    (tmp_path / "stub.sh").write_text(body, encoding="utf-8")
+    event = {
+        "toolCall": {"name": "run_command", "args": {"CommandLine": "ls"}},
+        "cwd": str(tmp_path),
+    }
+    return claude_hook_adapter._run_pre(
+        tmp_path / "stub.sh", event, fail_closed=fail_closed, timeout=10
+    )
+
+
+def test_a_fail_closed_hook_that_prints_non_json_on_exit_zero_is_denied(
+    tmp_path, monkeypatch
+):
+    body = 'echo \'{"systemMessage": "guard did not ru\'\n'
+    assert _pre(tmp_path, monkeypatch, body, True)["decision"] == "deny"
+    assert _pre(tmp_path, monkeypatch, body, False) == {"decision": "allow"}
+
+
+def test_native_rule_reads_a_string_rule_list_as_unreadable(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(HOOKS_DIR))
+    import claude_hook_adapter
+
+    settings = tmp_path / ".gemini" / "antigravity-cli" / "settings.json"
+    settings.parent.mkdir(parents=True)
+    settings.write_text(json.dumps({"permissions": {"ask": "command(ls)"}}))
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    assert "cannot be read" in claude_hook_adapter._native_rule("ls")
+
+
+def test_drain_keeps_the_good_notes_around_a_bad_line(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(HOOKS_DIR))
+    import context_queue
+
+    event = {"artifactDirectoryPath": str(tmp_path), "conversationId": "c"}
+    path = tmp_path / "scratch" / "claude-context-c.jsonl"
+    path.parent.mkdir()
+    path.write_text('"note one"\n{bad\n"note two"\n')
+    assert context_queue.drain(event) == ["note one", "note two"]
+    assert not path.exists() and list(path.parent.iterdir()) == []

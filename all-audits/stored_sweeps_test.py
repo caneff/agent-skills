@@ -1,5 +1,6 @@
 """`stored_sweeps`' tracker calls, run against `MemoryTracker` instead of a fake `gh` (#1879)."""
 
+import contextlib
 import json
 import os
 from pathlib import Path
@@ -122,3 +123,18 @@ def test_repo_identity_refuses_an_empty_repo_name(monkeypatch, tmp_path):
     mem(monkeypatch, identity=("caneff", "r"))
     monkeypatch.chdir(tmp_path)
     assert stored_sweeps.repo_identity("") == (None, "no such directory")
+
+
+def test_write_json_leaves_the_old_file_whole_when_the_write_is_interrupted(
+    monkeypatch, tmp_path
+):
+    path = tmp_path / "r.json"
+    stored_sweeps.write_json(path, {"old": True})
+
+    def boom(*a, **k):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(stored_sweeps.records.json, "dump", boom)
+    with contextlib.suppress(KeyboardInterrupt):
+        stored_sweeps.write_json(path, {"new": True})
+    assert json.loads(path.read_text()) == {"old": True}

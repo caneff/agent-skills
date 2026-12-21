@@ -10,6 +10,7 @@ queue is one file per conversation under its artifact directory.
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -37,18 +38,32 @@ def queue(event: dict, text: str) -> None:
 
 
 def drain(event: dict) -> list[str]:
-    """Every held note, oldest first, leaving the queue empty."""
+    """Every held note, oldest first, leaving the queue empty. A line that is not a JSON
+    string is said on stderr and dropped; the good notes around it are kept."""
     path = _queue_file(event)
     if path is None:
         return []
-    taken = path.with_suffix(".draining")
+    taken = path.with_name(f"{path.stem}.{os.getpid()}.draining")
     try:
         path.rename(taken)
         lines = taken.read_text(encoding="utf-8").splitlines()
         taken.unlink()
-        return [json.loads(line) for line in lines]
     except FileNotFoundError:
         return []
     except (OSError, ValueError) as exc:
+        taken.unlink(missing_ok=True)  # a per-process name would otherwise pile up
         sys.stderr.write(f"context_queue: unreadable queue {path} ({exc})\n")
         return []
+    notes = []
+    for line in lines:
+        try:
+            note = json.loads(line)
+        except ValueError:
+            note = None
+        if isinstance(note, str):
+            notes.append(note)
+        else:
+            sys.stderr.write(
+                f"context_queue: dropped a line that is not a JSON string: {line[:200]}\n"
+            )
+    return notes
