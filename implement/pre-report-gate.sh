@@ -10,11 +10,6 @@
 # and fix-check.sh says so; every other check here still runs. The
 # workspace's .scratch/ is not checked: merge-cleanup discards it once the
 # branch has landed (#1699).
-# PRE_REPORT_TREE_ONLY=1 stops after the clean-tree check (exit 0 + a pass
-# line): a subagent worker runs it itself before every return
-# (the Return bullet of `implement-spec/references/subagent-slice.md`: no
-# hook runs it for a subagent), and `agy`'s Stop hook runs it on every worker stop,
-# where a stop for a question has no sha, scratch or dispositions yet.
 # Usage: bash pre-report-gate.sh <sha> [<tip, default HEAD>]
 # Exit 0 + a pass line to quote in the report; 1 + a one-line reason; 2 on
 # usage or a sha git cannot resolve.
@@ -35,11 +30,6 @@ if [ -n "$dirty" ]; then
   echo "pre-report gate: uncommitted or untracked files — commit or remove them:" >&2
   printf '%s\n' "$dirty" >&2
   exit 1
-fi
-
-if [ -n "${PRE_REPORT_TREE_ONLY:-}" ]; then
-  echo "pre-report gate: clean tree (tree-only check)"
-  exit 0
 fi
 
 top=$(git rev-parse --show-toplevel) || { echo "pre-report gate: cannot resolve the repo root" >&2; exit 2; }

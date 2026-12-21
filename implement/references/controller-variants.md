@@ -29,8 +29,7 @@ reaches no one. A slice that ran no suite (a repo whose CI runs the seam,
 
 **A controller named `subagent` is whoever spawned you, and takes no message**
 (`implement-dispatch --subagent`, #2381, #2905: you are a background subagent
-of a spec run's controller for a slice, or of the session that typed
-`/implement <n>` for a plain ticket or a clump, and your workspace is the
+of the session that typed `/implement <n>`, or of `drain`'s host session, and your workspace is the
 worktree you started in, on the branch the brief's first step switches
 to). Resolve nothing and send nothing: no `SendMessage`, no job notice. To ask, end your turn with the question as your
 final message; the controller resumes you with the answer. When the work is

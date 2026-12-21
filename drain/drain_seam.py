@@ -112,7 +112,8 @@ def worker_run_stands(ctx, head, body, main):
     `implement/references/merge-seam.md`): the body's `Seam run at:` sha is
     `head`, the PR leaves its seam section's gate text alone, and `main`'s
     section resolves a command, since one that declares none merges nothing.
-    Where main is now is not asked. A check that cannot answer is a no. No
+    Where main is now is not asked: what two PRs
+    break together is the nightly backstop's to report. A check that cannot answer is a no. No
     deferral is passed over: a run that exits `DEFER_EXIT` writes no
     `Seam run at:`."""
     if worker_ran_on(body) != head:
@@ -170,7 +171,8 @@ def slice_scoped(ctx, main):
 
 
 def per_change_run(ctx, head, main, log, pr, branch):
-    """The per-change command on `head` merged into `main`."""
+    """The per-change command on `head` merged into `main`, read from `main`'s
+    section so a PR that edits it does not choose its own gate."""
     state = shlex.quote(str(Path(log).with_suffix("")) + "-selector.json")
     tool = (
         f"{shlex.quote(sys.executable)} {shlex.quote(os.path.normpath(SELECTOR_CHECK))}"

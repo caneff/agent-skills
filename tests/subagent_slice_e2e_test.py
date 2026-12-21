@@ -36,7 +36,7 @@ What a green run does NOT cover (the seam is blind to it):
   subagent resumes after `claude --resume`. Those are checked by opening the
   real thing (Chris, 2026-12-10, after #2402);
 - whether a controller or a slice worker follows the prose in
-  `implement-spec/SKILL.md` and `implement/SKILL.md`.
+  `implement/references/dispatch.md` and `implement/SKILL.md`.
 """
 
 import json

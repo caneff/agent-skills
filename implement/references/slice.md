@@ -51,8 +51,8 @@ running there is, and green CI on the PR's head is its gate. Its "PR up"
 carries no `Seam run at:` and no `Extra run at:` line, since no run happened,
 and a declared CI outranks a slice scope. A repo not declared keeps the local
 run above, which the merge takes as its own
-(`merge-seam.md` § The seam at merge). Both paths:
-`implement-spec/references/merge-tail.md` § The slice gate.
+(`merge-seam.md` § The seam at merge). A repo with private-repo minute limits
+simply never declares the line.
 
 **A slice scope** (#2066, #2601). A repo declares what a PR into `spec-<p>`
 runs with the seam section's `**Slice**` key (grammar:

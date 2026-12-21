@@ -24,7 +24,7 @@ one run on the PR merged into current main.
 Exit 0 merges.
 **Exit 75** (`EX_TEMPFAIL`, "try again later") says "not now": drain defers
 the PR and tries it again later, as `drain/CONTRACT.md` states
-(#2035). A worker's own run and a session controller's merge run read it
+(#2035). A worker's own run and a controller's merge run read it
 the same way (`implement/references/review.md` § Review step 3 and
 `implement/references/merge-seam.md` § The seam at merge,
 #2038). Every other non-zero exit is a failed build, and `FAIL <name>` and
@@ -33,7 +33,7 @@ on main (`drain/CONTRACT.md`). A repo's step that
 cannot run now, such as a live check while OBS streams, exits 75 and prints
 why as its last line, which becomes the PR's `deferred:` note.
 A PR that changes the skills repo's own run scripts (`run_hold.MACHINERY`) is
-deferred the same way while another drain or a spec run is alive (#2426,
+deferred the same way while another drain is alive (#2426,
 `implement/run_hold.py`).
 
 ## Start
@@ -151,12 +151,5 @@ then the summary:
   its reason. The `unresolved at start:` lines are not repeated here: the
   `passed over:` lines carry the same reasons. It is not a stop: an empty
   queue exits 0.
-- **Live layer**: the shared run-close live step,
-  `implement-spec/references/run-close-live.md` (#2296), which opens
-  `scenes.html` and looks at every board box before the run is called green.
-  Run it once per drain, and only when the drain merged something; the
-  `deploy: <line>` lines under each merged ticket set are among its owed
-  checks. It names its own report lines ("live layer not run: ...", "no live
-  layer declared"). A repo that declares a live layer but has no ruling that
-  a run needs no go gets an ask for Chris's go, not a run (the shared step's
-  item 3).
+- **Live layer**: `implement/references/merge.md` § The run-close live step,
+  once per drain, with its own report line.
