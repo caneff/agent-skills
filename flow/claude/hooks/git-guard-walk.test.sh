@@ -61,9 +61,17 @@ for shape in \
   "cd repo; git push origin main" \
   "bash -c 'cd $repo; git push origin main'" \
   "echo \$(cd $repo; git push origin main)" \
-  "cd '~/r'; git push origin main"; do
+  "cd '~/r'; git push origin main" \
+  "cd $solo; GIT_DIR=$fork/.git git push upstream master" \
+  "cd $solo; git --git-dir=$fork/.git push upstream master"; do
   RUN_CWD="$tmp" run "refused: $shape" 2 "$shape" "cannot tell where to"
 done
+
+# Text handed to a shell is read whole by the old reading, never by the walk.
+RUN_CWD="$tmp" run "a push in a heredoc fed to bash, after a ; cd, refused" 2 \
+  "cd $solo; bash <<EOS"$'\n'"git push upstream master"$'\nEOS' "BLOCKED"
+RUN_CWD="$tmp" run "a push in a \$'...' word, after a ; cd, refused" 2 \
+  "cd $solo; git push \$'upstream' master" "BLOCKED"
 
 # --- R1: gh pr create in the directory current at its position. ---
 RUN_CWD="$tmp" run "gh pr create after a ; cd allowed" 0 "cd $repo; gh pr create --title t"

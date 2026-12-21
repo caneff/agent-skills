@@ -81,6 +81,10 @@ def test_a_push_in_a_substitution_runs_where_its_statement_does(dirs):
         "bash -c 'cd {a}; git push'",  # handed to a shell
         "echo $(cd {a}; git push)",  # a cd inside a substitution
         "case x in x) cd {a};; esac; git push",  # a case
+        "if true\nthen\ncd {a}\ngit push\nfi",  # an if body, one command a line
+        "for i in 1\ndo\ncd {a}\ngit push\ndone",  # a loop body, one command a line
+        "eval 'git push'",  # a command in text the walk does not place
+        "echo hi > $(git push)",  # a command in a redirect target
     ],
 )
 def test_other_cds_are_refused(dirs, command):
