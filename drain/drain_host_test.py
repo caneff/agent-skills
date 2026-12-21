@@ -2,6 +2,7 @@
 seam and the sandbox: `drain/drain_sandbox.py`.
 """
 
+import json
 from pathlib import Path
 
 LOST = {"HERDR_GONE": "1", "PR_ON_PROMPT": "1"}
@@ -281,3 +282,38 @@ def test_agy_host_model_blank_env_falls_back_to_default(sb):
         start = starts(sb)[-1]
         tail = start[start.index("--") + 1 :]
         assert tail[tail.index("--model") + 1] == "gemini-4-hydrogen-high"
+
+
+def mcp_config(start):
+    """The server names in the `--mcp-config` JSON of one `agent start`, else `None`."""
+    tail = start[start.index("--") + 1 :]
+    if "--mcp-config" not in tail:
+        return None
+    assert "--strict-mcp-config" in tail, tail
+    return json.loads(tail[tail.index("--mcp-config") + 1])["mcpServers"]
+
+
+def test_a_host_starts_with_the_user_servers_minus_the_ones_no_drain_path_calls(sb):
+    servers = {
+        n: {"command": n}
+        for n in ("exa", "c4ai", "windows-mcp", "nvidia-broadcast", "google-docs", "new-one")
+    }
+    Path(sb.home, ".claude.json").write_text(json.dumps({"mcpServers": servers}))
+    sb.write_state({1: {}})
+    r = sb.drain("--once", env=LOST)
+    assert r.returncode == 0, r.stdout + r.stderr
+    configs = [mcp_config(s) for s in starts(sb)]
+    assert configs and all(
+        set(c) == {"exa", "c4ai", "new-one"} for c in configs
+    ), configs
+
+
+def test_a_host_whose_claude_json_is_unreadable_starts_with_every_server_and_says_so(
+    sb,
+):
+    Path(sb.home, ".claude.json").write_text("{nope")
+    sb.write_state({1: {}})
+    r = sb.drain("--once", env=LOST)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert starts(sb) and all(mcp_config(s) is None for s in starts(sb))
+    assert "cannot read MCP servers" in r.stderr

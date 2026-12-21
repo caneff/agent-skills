@@ -17,7 +17,9 @@ import drain_errors
 import shellcmd
 from scratch_run import one_line
 
-ONBOARDING = Path(".gemini") / "antigravity-cli" / "cache" / "onboarding.json"
+# No drain, implement or spec path calls these; each costs a server per host (#3130).
+MCP_HOST_DENY = ("windows-mcp", "nvidia-broadcast", "google-docs")
+ONBOARDING =Path(".gemini") / "antigravity-cli" / "cache" / "onboarding.json"
 
 
 def pane_of(info):
@@ -66,6 +68,30 @@ def agy_preconditions():
         raise drain_errors.DrainStop(
             f"agy onboarding is incomplete: {onboarding} is missing"
         )
+
+
+def host_mcp_args():
+    """`--strict-mcp-config --mcp-config <json>` for a claude host: `~/.claude.json`'s
+    user-scope servers minus `MCP_HOST_DENY`, built now so no second copy of the
+    registrations exists. An unreadable file says so and gives `[]`: the host loads all."""
+    path = Path.home() / ".claude.json"
+    try:
+        servers = json.loads(path.read_text())["mcpServers"]
+        if not isinstance(servers, dict):
+            raise ValueError("mcpServers is not an object")
+    except (OSError, ValueError, KeyError) as e:
+        print(
+            f"drain: cannot read MCP servers from {path} ({one_line(str(e))}); "
+            "the host starts with all of them",
+            file=sys.stderr,
+        )
+        return []
+    kept = {k: v for k, v in servers.items() if k not in MCP_HOST_DENY}
+    return [
+        "--strict-mcp-config",
+        "--mcp-config",
+        json.dumps({"mcpServers": kept}, separators=(",", ":")),
+    ]
 
 
 def _start_agent(name, kind, pane, resume_flag, resume, tail):
@@ -141,7 +167,7 @@ def start_host(ctx, name):
             pane,
             "--resume",
             resume,
-            ["--model", "sonnet", "--plugin-dir", mods],
+            ["--model", "sonnet", "--plugin-dir", mods, *host_mcp_args()],
         )
     # best effort: a prompt typed while the host boots waits in its input
     shellcmd.herdr(
