@@ -83,18 +83,22 @@ def test_a_worker_that_pushes_nothing_for_a_conflict_is_handed_over_past_the_gra
     assert len(sb.prompts()) == 1
 
 
-def test_a_conflict_after_another_failure_still_gets_its_fix_round_3072(sb):
+@pytest.mark.parametrize(("seam_exit", "prompts"), [(1, 2), (0, 1)])
+def test_a_conflict_that_appears_during_the_seam_gets_its_fix_round_3072(
+    sb, seam_exit, prompts
+):
+    # exit 1: try 1 is red on the seam, and try 2 then reads DIRTY; exit 0: the merge reads it
     sb.write_state({1: {}})
-    left = str(Path(sb.tmp, "seam-reds"))
-    Path(left).write_text("red\n")
+    first = str(Path(sb.tmp, "first-seam"))
+    Path(first).write_text("x\n")
     dirty = r's/"status": "CLEAN"/"status": "DIRTY"/'
-    # try 1 is red on the seam; the PR then reads DIRTY for try 2
     sb.set_seam(
-        f"if test -s {left}; then : > {left}; sed -i '{dirty}' {sb.state_path}; exit 1; fi"
+        f"if test -s {first}; then : > {first}; sed -i '{dirty}' {sb.state_path}; "
+        f"exit {seam_exit}; fi"
     )
     r = sb.drain("--once", env=dict(CONFLICT, STATUS="CLEAN"))
     assert "merged" in sb.state(), r.stdout
-    assert len(sb.prompts()) == 2
+    assert len(sb.prompts()) == prompts
 
 
 RED = {
