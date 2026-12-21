@@ -29,7 +29,7 @@ modules = Path("node_modules")
 modules.mkdir(exist_ok=True)
 for held in modules.iterdir():
     shutil.rmtree(held) if held.is_dir() else held.unlink()
-packages = json.loads(Path("package-lock.json").read_text())["packages"]
+packages = json.loads(Path("package-lock.json").read_text()).get("packages", {{}})
 held = {{k: v for k, v in packages.items() if k and not v.get("optional")}}
 for name in held:
     Path(name).mkdir(parents=True, exist_ok=True)
@@ -238,6 +238,16 @@ def test_a_half_installed_tree_is_installed(primary, lost):
     scratch_run.install_node_deps(primary, 30)
     assert (primary / "node_modules" / gone).is_file()
     assert len(npm_calls(primary)) == 2
+
+
+def test_a_version_1_lock_is_installed_once_by_npms_record_alone(primary):
+    commit(primary, {"package-lock.json": '{"lockfileVersion": 1}'})
+    for _ in range(2):
+        scratch_run.install_node_deps(primary, 30)
+    assert npm_calls(primary) == ["ci in primary"]
+    (primary / "node_modules/.package-lock.json").unlink()
+    scratch_run.install_node_deps(primary, 30)
+    assert npm_calls(primary) == ["ci in primary"] * 2
 
 
 def test_an_npm_that_installs_nothing_and_exits_0_is_a_failure(primary, monkeypatch):
