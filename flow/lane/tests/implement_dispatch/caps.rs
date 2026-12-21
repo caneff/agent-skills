@@ -114,6 +114,38 @@ fn a_ps_listing_with_no_claude_refuses() {
     assert!(refused(&out, &f.calls(), &repo, "395", "none named claude"), "{}", out_text(&out));
 }
 
+#[test]
+fn a_failing_ps_refuses_and_is_not_read_as_one_claude() {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+    std::fs::write(f.tmp.path().join("ps.fail"), "").unwrap();
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+    assert!(refused(&out, &f.calls(), &repo, "395", "could not count the agent processes"), "{}", out_text(&out));
+}
+
+#[test]
+fn only_exact_claude_and_agy_names_count() {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+    std::fs::write(f.tmp.path().join("ps.out"), "claude\n".to_string() + &"claude-helper\nagy-shim\n".repeat(30)).unwrap();
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+    assert!(out.status.success(), "{}", out_text(&out));
+}
+
+#[test]
+fn await_slot_for_a_spec_run_counts_processes_too() {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokupad-scripts", "main");
+    set_ps(&f, 28, 0);
+    let scenario = with(&default_scenario(), &[("LANE_SLOT_POLL_MS", "20"), ("LANE_SLOT_WAIT_MS", "300")]);
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "--await-slot", "--spec", "395"], &scenario);
+    assert_eq!(out.status.code(), Some(69), "{}", out_text(&out));
+    assert!(out_text(&out).contains("28 live claude/agy processes"), "{}", out_text(&out));
+}
+
 // #2212: a repo's declared worker cap.
 
 #[test]

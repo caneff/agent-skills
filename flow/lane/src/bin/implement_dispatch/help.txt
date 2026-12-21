@@ -121,10 +121,12 @@ report prints a `waived:` line naming them and the reason, and the brief tells
 the worker the reason and not to park on them. It waives only blockers that were read: a
 failed read still refuses, and so does a run file whose waivers cannot be read.
 
-Every dispatch refuses when 28 workers are live: the unsettled subagent
-clumps the run files hold, counted as `<repo>-<n>` by the clump's lowest
-ticket, of any repo (IMPLEMENT_SESSION_CAP overrides the 28, for tests). A run
-file that cannot be read refuses.
+Every dispatch refuses when 28 workers are live: the larger of the unsettled
+subagent clumps the run files hold (counted as `<repo>-<n>` by the clump's
+lowest ticket, of any repo) and the live `claude` and `agy` processes
+(`ps -eo comm=`, exact name) (IMPLEMENT_SESSION_CAP overrides the 28, for
+tests). A run file that cannot be read refuses, and so does a `ps` that fails
+or lists no `claude`.
 
 A repo declares a worker cap in docs/agents/dispatch.md, read from
 origin/<default>: one bullet starting `- **Dispatch cap**` whose text says

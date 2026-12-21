@@ -42,7 +42,7 @@ impl Fixture {
         std::os::unix::fs::symlink(&fake, tmp.path().join("bin/gh")).unwrap();
         // `ps`: one `claude` unless a test writes its listing to `ps.out`.
         let ps = tmp.path().join("bin/ps");
-        std::fs::write(&ps, format!("#!/bin/sh\ncat {0}/ps.out 2>/dev/null || echo claude\n", tmp.path().display())).unwrap();
+        std::fs::write(&ps, format!("#!/bin/sh\ntest -e {0}/ps.fail && exit 1\ncat {0}/ps.out 2>/dev/null || echo claude\n", tmp.path().display())).unwrap();
         std::fs::set_permissions(&ps, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
         // `git` itself is NOT faked here: every other test file that builds
         // its own Command from `path_env()` never sets REAL_GIT, and a shadowed

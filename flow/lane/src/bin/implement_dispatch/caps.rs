@@ -1,8 +1,8 @@
-//! The session and worker caps, counted from the run files, and `--await-slot`.
+//! The session cap (the larger of the run files' workers and the live claude/agy processes), the worker cap (run files), and `--await-slot`.
 
 use super::*;
 
-/// How many unsettled workers of any mode alike the box may hold: the session cap (#2152, `implement/references/pr.md` § The PR).
+/// How many unsettled workers or live claude/agy processes the box may hold: the session cap (#2152, `implement/references/pr.md` § The PR).
 /// `IMPLEMENT_SESSION_CAP` overrides it for tests.
 pub(crate) const SESSION_CAP: usize = 28;
 
@@ -154,7 +154,7 @@ pub(crate) fn agent_processes() -> Result<usize, String> {
     let claudes = names.iter().filter(|n| **n == "claude").count();
     if claudes == 0 {
         return Err(format!(
-            "`ps -eo comm=` listed {} processes and none named claude, yet this command runs under one: the count cannot be trusted",
+            "`ps -eo comm=` listed {} processes and none named claude, so the name did not match and the count cannot be trusted",
             names.len()
         ));
     }
