@@ -6,6 +6,7 @@ Blind to layout (jsdom draws nothing: one-line rows at 1366 px, colours, the fla
 speed on real job folders, and to a real drain, real `gh` and real `job-run`."""
 
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -13,6 +14,9 @@ from pathlib import Path
 from board_testlib import blocked_by, label, stamp
 
 NODE = shutil.which("node")  # before the fixture world narrows PATH
+BASH = shutil.which("bash")
+FULL_PATH = os.environ["PATH"]  # npm lives on it too
+BOOTSTRAP = Path(__file__).resolve().parents[1] / "all-audits/harness/node-bootstrap.sh"
 DRAW = """
 import { JSDOM } from "jsdom";
 import { mount } from "./page.mjs";
@@ -69,6 +73,16 @@ def test_the_page_draws_the_servers_own_state_with_no_request(world, get):
         alive="alive",
     )
     get()  # the counts are in, so beta folds and the first state carries them
+    # jsdom is in node_modules only once the bootstrap ran; it holds a lock, so a
+    # suite installing at the same time is waited for, not read half-finished (#3149).
+    boot = subprocess.run(
+        [BASH, str(BOOTSTRAP)],
+        env={**os.environ, "PATH": FULL_PATH},
+        capture_output=True,
+        text=True,
+        timeout=600,
+    )
+    assert boot.returncode == 0, boot.stderr
     done = subprocess.run(
         [NODE, "--input-type=module", "-e", DRAW, f"http://127.0.0.1:{get.port}"],
         cwd=Path(__file__).resolve().parent,
