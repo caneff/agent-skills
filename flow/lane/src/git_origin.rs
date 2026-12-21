@@ -14,7 +14,7 @@ fn head_branch(out: &str) -> Option<String> {
 }
 
 /// `owner/name` out of an origin URL (ssh or https, `.git` or not); `None`
-/// for an empty URL. A URL that is not on github.com is returned as given.
+/// for an empty URL or one that is not on github.com.
 fn slug_of_url(url: &str) -> Option<String> {
     let url = url.trim();
     if url.is_empty() {
@@ -23,12 +23,12 @@ fn slug_of_url(url: &str) -> Option<String> {
     let url = url.strip_suffix(".git").unwrap_or(url);
     let url = match url.find("github.com/") {
         Some(i) => &url[i + "github.com/".len()..],
-        None => match url.find("github.com:") {
-            Some(i) => &url[i + "github.com:".len()..],
-            None => url,
-        },
+        None => &url[url.find("github.com:")? + "github.com:".len()..],
     };
-    Some(url.to_string())
+    // Whatever follows the host must be `owner/name`: a bare host or a lone
+    // owner is no slug for `gh --repo`.
+    let (owner, name) = url.split_once('/')?;
+    (!owner.is_empty() && !name.is_empty() && !name.contains('/')).then(|| url.to_string())
 }
 
 /// The branch `origin/HEAD` names, else `main` or `master` whichever
@@ -48,7 +48,7 @@ pub fn default_branch(repo: &Path) -> String {
     "main".to_string()
 }
 
-/// `owner/name` for the gh calls. `None` when there is no origin remote.
+/// `owner/name` for the gh calls. `None` when there is no origin remote or it is not on github.com.
 pub fn origin_slug(repo: &Path) -> Option<String> {
     let repo_s = repo.to_string_lossy();
     slug_of_url(&quiet_stdout("git", &["-C", &repo_s, "remote", "get-url", "origin"])?)
@@ -116,8 +116,16 @@ mod tests {
     fn slug_of_url_reads_ssh_https_and_bare_forms() {
         assert_eq!(slug_of_url("git@github.com:caneff/skills.git\n").as_deref(), Some("caneff/skills"));
         assert_eq!(slug_of_url("https://github.com/caneff/skills").as_deref(), Some("caneff/skills"));
-        assert_eq!(slug_of_url("/some/where/x.git").as_deref(), Some("/some/where/x"));
+        assert_eq!(slug_of_url("/some/where/x.git"), None);
         assert_eq!(slug_of_url("  \n"), None);
+    }
+
+    #[test]
+    fn slug_of_url_is_none_for_another_host() {
+        assert_eq!(slug_of_url("https://gitlab.com/o/r.git"), None);
+        assert_eq!(slug_of_url("git@example.com:o/r.git"), None);
+        assert_eq!(slug_of_url("https://github.com/"), None);
+        assert_eq!(slug_of_url("https://github.com/caneff/"), None);
     }
 
     #[test]
@@ -163,7 +171,7 @@ mod tests {
         std::fs::create_dir(&repo).unwrap();
         git(&repo, &["init", "-q"]);
         git(&repo, &["remote", "add", "origin", "/some/where/notgithub.git"]);
-        assert_eq!(origin_slug(&repo).as_deref(), Some("/some/where/notgithub"));
+        assert_eq!(origin_slug(&repo), None);
     }
 
     // The bounded variants match the unbounded ones on every case that

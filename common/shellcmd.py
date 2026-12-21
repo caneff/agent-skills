@@ -20,6 +20,7 @@ TIMEOUT = (
 )
 
 # Git reads these ahead of any `-C` or path argument (#625).
+# Mirrored in flow/lane/src/runner.rs GIT_REDIRECT_VARS; change both together.
 GIT_REDIRECT_VARS = (
     "GIT_DIR",
     "GIT_WORK_TREE",
