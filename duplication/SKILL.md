@@ -46,7 +46,8 @@ carries jscpd's token count for a `token-clone` row; omit `extra` for
 2. **Pass one — run jscpd, parse it.**
    ```sh
    mkdir -p .scratch/duplication
-   npx --yes jscpd --reporters json --output .scratch/duplication/jscpd-out --min-tokens 20 -s \
+   test -x ~/.agents/skills/node_modules/.bin/jscpd || { echo "jscpd missing: run npm ci in ~/.agents/skills" >&2; exit 1; }
+   ~/.agents/skills/node_modules/.bin/jscpd --reporters json --output .scratch/duplication/jscpd-out --min-tokens 20 -s \
      --ignore "**/node_modules/**,**/.venv/**,**/dist/**,**/vendor/**,**/.git/**,**/build/**,**/worktrees/**,**/.scratch/**" \
      <scope>
    python3 ~/.agents/skills/duplication/audit.py .scratch/duplication/jscpd-out/jscpd-report.json
@@ -56,12 +57,8 @@ carries jscpd's token count for a `token-clone` row; omit `extra` for
    (50) so it catches fixture-sized clones — tune it up for a large repo
    if 20 is too noisy.
 
-   **No node/npx.** jscpd needs `npx`. When it isn't on `PATH`, skip this
-   pass instead of failing the whole audit: report pass one as `NOT-RUN` in
-   the report's `vt-lede` verdict (see
-   `~/.agents/skills/all-audits/harness/findings-schema.md`) and fall
-   straight to pass two's semantic sweep — a token-clone miss is better than
-   no report at all.
+   A missing jscpd stops the audit, per
+   `~/.agents/skills/all-audits/SKILL.md` § Pinned tools.
 
    `audit.py`'s `parse_jscpd(json_str) -> list[dict]` is the tested seam
    (`~/.agents/skills/duplication/fixtures/` + `answer-key.md` back it, mirroring
