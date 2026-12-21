@@ -298,15 +298,13 @@ class TestEscape:
         import ledger_escapes as E
 
         fix = repo.land({"a.py": "a1\nFIXED\na3\na4\na5\na6\n"}, "fix: a.py", 4)
-        calls = []
+        calls = []  # the fix's sha is new to this process, so no earlier test warmed its entry
         real = E._git
 
         def counting(*args, **kw):
             calls.append(args[1:])
             return real(*args, **kw)
 
-        E._old_ranges.cache_clear()
-        E._origins.cache_clear()
         E._git = counting
         try:
             E._old_ranges(repo.repo, fix)
