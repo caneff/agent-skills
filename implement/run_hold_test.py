@@ -40,6 +40,10 @@ def box(tmp_path, monkeypatch):
 
     monkeypatch.setattr(shellcmd, "herdr", herdr)
     monkeypatch.setattr(run_hold, "default_name", lambda: "main")
+    box.slugs = {}  # checkout path -> origin slug; any other is REPO
+    box.others = {}  # slug -> the tracker `run_hold.Tracker(slug)` answers
+    monkeypatch.setattr(shellcmd, "origin_slug", lambda path: box.slugs.get(path, REPO))
+    monkeypatch.setattr(run_hold, "Tracker", lambda slug: box.others[slug])
     return box
 
 
@@ -312,7 +316,7 @@ CLOSING = {"closingIssuesReferences": [{"number": 3}, {"number": 4}]}
     [CLOSING, {"body": "Closes #3\nCloses #4"}, {"body": "Fixes #3, #4"}],
 )
 def test_an_idle_spec_run_blocked_only_on_what_the_pr_closes_holds_nothing(box, view):
-    box.agents = [agent("repo-spec-9", "idle")]
+    box.agents = [agent("repo-spec-9", "idle", cwd=own_spec(9))]
     issues = [slice_issue(10, [3, 4]), slice_issue(11, [3]), slice_issue(12, [], "closed")]
     assert reason(issues=issues, view=view) is None
 
@@ -329,17 +333,17 @@ def test_an_idle_spec_run_blocked_only_on_what_the_pr_closes_holds_nothing(box, 
     ],
 )
 def test_a_spec_run_not_waiting_only_on_this_merge_still_holds(box, name, issues, status):
-    box.agents = [agent("repo-spec-9", status)]
+    box.agents = [agent("repo-spec-9", status, cwd=own_spec(9))]
     assert "repo-spec-9" in reason(issues=issues, view=CLOSING), name
 
 
 def test_a_pr_that_closes_nothing_exempts_no_run(box):
-    box.agents = [agent("repo-spec-9", "idle")]
+    box.agents = [agent("repo-spec-9", "idle", cwd=own_spec(9))]
     assert "repo-spec-9" in reason(issues=[slice_issue(10, [3])])
 
 
 def test_an_unreadable_slice_list_holds_the_merge(box):
-    box.agents = [agent("repo-spec-9", "idle")]
+    box.agents = [agent("repo-spec-9", "idle", cwd=own_spec(9))]
     t = tracker_memory.MemoryTracker(
         repo=REPO,
         pr_views={7: {"baseRefName": "main", **CLOSING}},
@@ -347,3 +351,42 @@ def test_an_unreadable_slice_list_holds_the_merge(box):
         broken={"sub_issues": "gh: rate limited"},
     )
     assert "cannot tell" in run_hold.reason(7, REPO, t)
+
+
+SM_WORKTREE = "/src/sm/.claude/worktrees/spec-9"
+
+
+def other_repo(box, blockers, state="open"):
+    """A spec run in another repo (`me/sm`), whose slice #10 has `blockers`."""
+    box.slugs["/src/sm"] = "me/sm"
+    box.others["me/sm"] = tracker_memory.MemoryTracker(
+        repo="me/sm",
+        issues=[
+            {"number": 10, "state": state, "parent": 9, "blockers": blockers}
+        ],
+    )
+    box.agents = [agent("sm-spec-9", "idle", cwd=SM_WORKTREE)]
+
+
+def test_a_spec_run_in_another_repo_blocked_only_on_this_prs_issues_holds_nothing(box):
+    other_repo(box, [f"{REPO}#3", f"{REPO.upper()}#4"])
+    # a same-numbered spec in the merging repo has an unblocked slice: it must not be read
+    assert reason(view=CLOSING, issues=[slice_issue(11, [])]) is None
+
+
+@pytest.mark.parametrize(
+    "blockers", [[3], ["me/else#3"], [f"{REPO}#3", f"{REPO}#5"]], ids=str
+)
+def test_a_spec_run_in_another_repo_blocked_on_anything_else_holds(box, blockers):
+    other_repo(box, blockers)
+    assert "sm-spec-9" in reason(view=CLOSING)
+
+
+def test_a_spec_run_with_a_slice_of_unreadable_state_holds_the_merge(box):
+    other_repo(box, [f"{REPO}#3"], state=None)
+    assert "cannot tell" in reason(view=CLOSING)
+
+
+def test_a_spec_run_whose_pane_is_no_worktree_holds(box):
+    box.agents = [agent("repo-spec-9", "idle", cwd="/elsewhere")]
+    assert "repo-spec-9" in reason(issues=[slice_issue(10, [3])], view=CLOSING)

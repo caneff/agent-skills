@@ -26,6 +26,11 @@ _CLOSES = re.compile(
 _NUMBER = re.compile(r"#([0-9]+)")
 
 
+def closed_numbers(body):
+    """The issue numbers `body`'s closing lines (`_CLOSES`) name."""
+    return {int(n) for line in _CLOSES.findall(body) for n in _NUMBER.findall(line)}
+
+
 def fetch_landed(tracker, integration_branch):
     """The ticket numbers whose PR merged into `integration_branch`: each
     merged PR's closing lines (`_CLOSES`), which a clump's PR carries once per
@@ -33,10 +38,9 @@ def fetch_landed(tracker, integration_branch):
     non-default branch, so the body is the record. Raises `TrackerError` when
     the list cannot be read."""
     return {
-        int(n)
+        n
         for body in tracker.merged_bodies(integration_branch)
-        for line in _CLOSES.findall(body)
-        for n in _NUMBER.findall(line)
+        for n in closed_numbers(body)
     }
 
 
