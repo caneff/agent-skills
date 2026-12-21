@@ -131,7 +131,7 @@ def _start_bundle(ctx, anchor, branch, others, kind, bundle):
         raise
 
 
-def work(ctx, anchor, others, resumed, started, kind, tries=None, reran=None):
+def work(ctx, anchor, others, resumed, started, kind, reran, tries=None):
     """`([result, ...], None)` or `(None, the last failure's one-line reason)`;
     appends the bundle's tickets to `started` once its worker exists.
     Attempt 1 starts the worker (a resumed bundle finds it or its PR already
@@ -151,7 +151,6 @@ def work(ctx, anchor, others, resumed, started, kind, tries=None, reran=None):
     # bundle, so every ticket bundled with the anchor is a higher number.
     others = [t for t in others if t[0] > anchor]
     tries = [] if tries is None else tries
-    reran = set() if reran is None else reran
     try:
         mixed = bool(
             resumed

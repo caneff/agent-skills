@@ -125,6 +125,37 @@ def test_next_anchor_says_why_an_empty_queue_has_no_anchor(monkeypatch):
     assert prog.cause == "queue empty"
 
 
+def test_every_bundle_of_a_drain_gets_the_same_set_of_rerun_heads(monkeypatch):
+    monkeypatch.setattr(drain_shell, "say", lambda text: None)
+    monkeypatch.setattr(drain, "consecutive_failure_stop", lambda *_: None)
+    monkeypatch.setattr(drain_work, "hand_to_chris", lambda ctx, anchor, *_: [anchor])
+    monkeypatch.setattr(drain_work, "preflight_for_resume", lambda *_: None)
+    monkeypatch.setattr(
+        drain_claims,
+        "resumable",
+        lambda ctx, ended: (
+            next(((n, drain_config.TICKET) for n in (1, 2) if n not in ended), None),
+            {},
+        ),
+    )
+    monkeypatch.setattr(
+        drain_work, "survey", lambda ctx, retry=True: ([], [], [], [], [], {})
+    )
+    monkeypatch.setattr(
+        drain_queue, "read_frontier", lambda ctx, retry=True: ([], [], [], [], {})
+    )
+    seen = []
+
+    def work(ctx, anchor, others, resumed, started, kind, reran, tries):
+        seen.append(reran)
+        return None, "red seam"
+
+    monkeypatch.setattr(drain_work, "work", work)
+    ctx = type("Ctx", (), {"log_dir": "/logs", "repo": "o/r", "want": None})()
+    drain.drain(ctx, 5, "--max 5")
+    assert len(seen) == 2 and seen[0] is seen[1]
+
+
 def test_next_anchor_keeps_the_tickets_a_resume_passed_over(monkeypatch):
     monkeypatch.setattr(drain_shell, "say", lambda text: None)
     monkeypatch.setattr(

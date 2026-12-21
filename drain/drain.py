@@ -73,9 +73,8 @@ class Progress:
         self.failures, self.done, self.want = 0, 0, want
         self.preflight = False  # the `unresolved at start:` lines are out
         self.tries = []  # the failed tries of the bundle in flight, for its hand-over
-        self.reran = (
-            set()
-        )  # `(repo, head sha)` whose failed checks were re-run, once each
+        # `(repo, head sha)` whose failed checks were re-run: once each per drain
+        self.reran = set()
         # spec -> where it stands; the specs with nothing to work until another bundle ends
         self.specs, self.parked = {}, set()
         self.started = []  # the tickets of a bundle whose start line is out and whose end line is not
@@ -261,8 +260,8 @@ def drain(ctx, limit, limit_name):
                     resumed,
                     prog.started,
                     kind,
-                    prog.tries,
                     prog.reran,
+                    prog.tries,
                 )
             except drain_errors.MixedBackend as exc:
                 prog.mixed[anchor] = str(exc)

@@ -14,12 +14,16 @@ def reached(start):
     here, seen, todo = Path(__file__).parent, set(), [start]
     while todo:
         for node in ast.walk(ast.parse((here / f"{todo.pop()}.py").read_text())):
-            if not isinstance(node, ast.Import):
+            if isinstance(node, ast.Import):
+                names = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom):
+                names = [node.module]
+            else:
                 continue
-            for alias in node.names:
-                if alias.name not in seen and (here / f"{alias.name}.py").exists():
-                    seen.add(alias.name)
-                    todo.append(alias.name)
+            for name in names:
+                if name not in seen and (here / f"{name}.py").exists():
+                    seen.add(name)
+                    todo.append(name)
     return seen
 
 

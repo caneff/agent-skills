@@ -172,7 +172,9 @@ def test_work_hands_a_finish_over_after_the_resume_without_a_second_try(d, monke
     monkeypatch.setattr(drain_claims, "noted", lambda *a: set())
     monkeypatch.setattr(drain_work, "nudge", lambda *a: calls.append("nudge"))
     started = []
-    results, reason = drain_work.work(ctx, 1, [], False, started, drain_config.SPEC)
+    results, reason = drain_work.work(
+        ctx, 1, [], False, started, drain_config.SPEC, set()
+    )
     assert results is None and "resume prompt did not help" in reason
     assert calls == [drain_config.SPEC], (
         "one wait, no nudge: the resume was the second try"
