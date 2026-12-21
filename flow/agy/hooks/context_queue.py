@@ -51,6 +51,7 @@ def drain(event: dict) -> list[str]:
     except FileNotFoundError:
         return []
     except (OSError, ValueError) as exc:
+        taken.unlink(missing_ok=True)  # a per-process name would otherwise pile up
         sys.stderr.write(f"context_queue: unreadable queue {path} ({exc})\n")
         return []
     notes = []
@@ -62,5 +63,7 @@ def drain(event: dict) -> list[str]:
         if isinstance(note, str):
             notes.append(note)
         else:
-            sys.stderr.write(f"context_queue: dropped an unreadable note: {line[:200]}\n")
+            sys.stderr.write(
+                f"context_queue: dropped a line that is not a JSON string: {line[:200]}\n"
+            )
     return notes

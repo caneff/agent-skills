@@ -444,3 +444,12 @@ def test_a_failed_claude_synthesis_files_no_error_text_and_says_why(monkeypatch)
         lambda *a, **k: types.SimpleNamespace(returncode=0, stdout=" ok \n"),
     )
     assert index.claude_synthesis("p") == ("ok", "")
+    monkeypatch.setattr(
+        index,
+        "_run",
+        lambda *a, **k: types.SimpleNamespace(returncode=0, stdout="  \n"),
+    )
+    assert index.claude_synthesis("p") == (
+        "",
+        "No synthesis: claude printed nothing",
+    )

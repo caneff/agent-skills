@@ -124,15 +124,6 @@ def test_repo_identity_refuses_an_empty_repo_name(monkeypatch, tmp_path):
     assert stored_sweeps.repo_identity("") == (None, "no such directory")
 
 
-def test_write_json_goes_through_the_write_then_rename_helper(monkeypatch, tmp_path):
-    seen = []
-    monkeypatch.setattr(
-        stored_sweeps.records, "save_record", lambda p, d: seen.append((p, d))
-    )
-    stored_sweeps.write_json(tmp_path / "r.json", {"a": 1})
-    assert seen == [(str(tmp_path / "r.json"), {"a": 1})]
-
-
 def test_write_json_leaves_the_old_file_whole_when_the_write_is_interrupted(
     monkeypatch, tmp_path
 ):

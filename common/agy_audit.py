@@ -144,10 +144,13 @@ def audit(
         return "reached the print timeout"
     if proc.returncode != 0:
         return f"`agy` exited {proc.returncode}"
-    if result is not None and result.get("status", "SUCCESS") != "SUCCESS":
-        detail = " ".join(str(result.get("error") or "").split())[:150]
-        status = f"`agy` returned {result.get('status')}"
-        return f"{status}: {detail}" if detail else status
+    # An answer with no status is a failure too, bar one that names denied actions:
+    # the caller reads those.
+    if result is not None and not (
+        result.get("status") == "SUCCESS"
+        or ("status" not in result and result.get("denied_actions"))
+    ):
+        return _not_success(result)
     return None
 
 
@@ -226,6 +229,13 @@ def _json_objects(text: str) -> list[dict]:
     return objs
 
 
+def _not_success(result: dict) -> str:
+    """Why an answer whose status is not SUCCESS is a failure."""
+    detail = " ".join(str(result.get("error") or "").split())[:150]
+    status = f"`agy` returned {result.get('status')}"
+    return f"{status}: {detail}" if detail else status
+
+
 def _result(text: str) -> dict | None:
     """The last JSON answer object in `agy`'s output, or None when it printed none."""
     results = [
@@ -280,11 +290,7 @@ def ask(
             raise agy_session.QuotaReached(
                 f"agy quota reached: {detail}" if detail else "agy quota reached"
             )
-        raise agy_session.Refused(
-            f"`agy` returned {res.get('status')}: {detail}"
-            if detail
-            else f"`agy` returned {res.get('status')}"
-        )
+        raise agy_session.Refused(_not_success(res))
     if res.get("denied_actions"):
         raise agy_session.Refused(f"`agy` denied action: {res['denied_actions']}")
     response = res.get("response")

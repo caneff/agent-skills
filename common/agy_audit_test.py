@@ -531,9 +531,7 @@ def test_audit_reads_an_exit_zero_quota_error_as_quota_even_past_the_timeout(
 
 def test_audit_reads_an_exit_zero_non_success_status_as_a_failure(home, on_path):
     write_token(home)
-    on_path(
-        fake_agy(home, "print(json.dumps({'status': 'ERROR', 'error': 'boom'}))\n")
-    )
+    on_path(fake_agy(home, "print(json.dumps({'status': 'ERROR', 'error': 'boom'}))\n"))
     why = agy_audit.audit("p", str(home), str(home / "log"), 5)
     assert why == "`agy` returned ERROR: boom"
 
@@ -546,3 +544,10 @@ def test_audit_reads_a_non_zero_exit_with_a_quota_phrase_as_quota_past_the_timeo
     assert (
         agy_audit.audit("p", str(home), str(home / "log"), 1) == agy_audit.QUOTA_REASON
     )
+
+
+def test_audit_reads_an_exit_zero_answer_with_no_status_as_a_failure(home, on_path):
+    write_token(home)
+    on_path(fake_agy(home, "print(json.dumps({'error': 'boom'}))\n"))
+    why = agy_audit.audit("p", str(home), str(home / "log"), 5)
+    assert why == "`agy` returned None: boom"

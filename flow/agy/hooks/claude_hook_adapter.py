@@ -92,10 +92,10 @@ def _native_rule(command: str) -> str | None:
         permissions = json.loads(path.read_text(encoding="utf-8")).get(
             "permissions", {}
         )
-        held = [permissions.get("ask", []), permissions.get("deny", [])]
-        if not all(isinstance(rules, list) for rules in held):
+        ask, deny = permissions.get("ask", []), permissions.get("deny", [])
+        if not (isinstance(ask, list) and isinstance(deny, list)):
             return "agy's permission rules cannot be read (ask or deny is not a list)"
-        rules = [*held[0], *held[1]]
+        rules = [*ask, *deny]
         for rule in rules:
             found = re.fullmatch(r"command\((.*)\)", rule, re.DOTALL)
             if found and " ".join(found[1].split("*")[0].split()) in flat:
