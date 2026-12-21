@@ -67,14 +67,19 @@ FINISH = {
 }
 
 
-def nudge_text(reason, pr_up, kind):
+def nudge_text(reason, pr_up, kind, conflict_with=None):
+    """`conflict_with` is the base branch when the failure is a merge conflict with it."""
     head = "Unattended drain, no controller: "
     if pr_up:
-        return (
-            head
-            + f"the PR is up but drain's check of it failed: {reason} Fix that, push to the PR branch, "
-            "and send no messages."
+        fix = (
+            f"Merge `{conflict_with}` into the PR branch (fetch first), resolve the conflict, fix "
+            "anything else that failure names, rerun the covering tests, then push once, last. If "
+            "it cannot be resolved without a ruling from Chris, push nothing, "
+            "say which ruling in a one-line comment on the PR, and go idle. Send no messages."
+            if conflict_with
+            else "Fix that, push to the PR branch, and send no messages."
         )
+        return head + f"the PR is up but drain's check of it failed: {reason} {fix}"
     finish = FINISH[
         drain_config.SPEC if kind == drain_config.SPEC else drain_config.TICKET
     ]
@@ -84,11 +89,12 @@ def nudge_text(reason, pr_up, kind):
     )
 
 
-def nudge(ctx, agent, branch, reason, kind):
-    """Prompt the worker with why the first try failed and wait for it to start
+def nudge(ctx, agent, branch, reason, kind, conflict_with=None):
+    """Prompt the worker with why the last try failed and wait for it to start
     working, so the next look at it is not the idle it was in before the prompt."""
     # a spec run is the host session prompted; a plain bundle's worker is the host session's subagent
-    text = nudge_text(reason, bool(drain_worker.open_pr(ctx, branch)), kind)
+    pr_up = bool(drain_worker.open_pr(ctx, branch))
+    text = nudge_text(reason, pr_up, kind, conflict_with)
     prompt_agent(
         ctx,
         agent,
@@ -176,11 +182,12 @@ def _start_bundle(ctx, anchor, branch, others, kind, bundle):
 
 
 def work(ctx, anchor, others, resumed, started, kind, tries=None):
-    """`([result, ...], None)` or `(None, the second failure's one-line reason)`;
+    """`([result, ...], None)` or `(None, the last failure's one-line reason)`;
     appends the bundle's tickets to `started` once its worker exists.
     Attempt 1 starts the worker (a resumed bundle finds it or its PR already
-    there); attempt 2 prompts the same worker with the first failure's reason,
-    since its workspace exists and a second dispatch would refuse it. Each
+    there); a later one prompts the same worker with the last failure's reason,
+    since its workspace exists and a second dispatch would refuse it. The first
+    `Conflict` adds a try, its fix round, and a second one ends the tries. Each
     failed try appends its line to `tries`, for the hand-over comment."""
     branch, agent, reason, bundle = (
         drain_claims.branch_of(anchor, kind),
@@ -203,10 +210,12 @@ def work(ctx, anchor, others, resumed, started, kind, tries=None):
         )
     except runfile.RunFileError as exc:
         return None, f"a run file cannot be read: {one_line(exc, 150)}"
-    for attempt in (1, 2):
+    attempt, last = 1, 2
+    conflict = None  # the `Conflict` whose fix round is not over
+    while attempt <= last:
         did = (
-            "prompted with try 1's failure"
-            if attempt == 2
+            f"prompted with try {attempt - 1}'s failure"
+            if attempt > 1
             else "resumed the worker already there"
             if resumed
             else "started the worker"
@@ -218,8 +227,9 @@ def work(ctx, anchor, others, resumed, started, kind, tries=None):
             len(restarted),
         )
         try:
-            if attempt == 2:
-                nudge(ctx, agent, branch, reason, kind)
+            if attempt > 1:
+                why = str(conflict) if conflict else reason
+                nudge(ctx, agent, branch, why, kind, conflict and ctx.default)
             elif not resumed:
                 _start_bundle(ctx, anchor, branch, others, kind, bundle)
             elif (
@@ -250,6 +260,7 @@ def work(ctx, anchor, others, resumed, started, kind, tries=None):
                     spec=anchor if kind == drain_config.SPEC else None,
                     resumed=resumed_agents,
                     restarted=restarted,
+                    unmoved=conflict and conflict.head,
                 )
                 == "closed"
             ):
@@ -263,6 +274,7 @@ def work(ctx, anchor, others, resumed, started, kind, tries=None):
                         == "closed"
                     ]
                 return drain_finish.finish_closed(ctx, branch, tickets), None
+            conflict = None  # the worker pushed, or its grace is over
             view = drain_merge.verify_pr(ctx, branch, anchor, kind)
             # `{before}` of the deploy (#1726): main may have moved during the checks
             drain_shell.git(["fetch", "-q", "origin"], cwd=ctx.root)
@@ -275,7 +287,7 @@ def work(ctx, anchor, others, resumed, started, kind, tries=None):
                     f"{view['url']} {exc}. {chris_lines(ctx, branch, view)}"
                 ) from exc
             except pr_settle.SettleError as exc:
-                raise drain_errors.DrainError(f"{view['url']} {exc}") from exc
+                raise drain_merge.unsettled(exc, view["url"]) from exc
         except drain_errors.Deferred as exc:
             return [defer(ctx, tickets, exc)], None
         except drain_errors.Waiting as exc:
@@ -322,15 +334,27 @@ def work(ctx, anchor, others, resumed, started, kind, tries=None):
                 announce(ctx, anchor, bundle)
                 started[:] = bundle
             # no second try for an `IdleAfterResume` (the resume was one, or the worker is
-            # blocked on a dialog), a `Hold`, or a mixed-backend PR (never cross-backend nudge)
-            if mixed or isinstance(
-                exc, (drain_errors.IdleAfterResume, drain_errors.Hold)
+            # blocked on a dialog), a `Hold`, a second `Conflict`, or a mixed-backend PR (never
+            # cross-backend nudge)
+            again = isinstance(exc, drain_errors.Conflict) and last > 2
+            if again:
+                reason += (
+                    " after a fix round; if its worker needs a ruling, its comment on the "
+                    "PR says which"
+                )
+            if (
+                mixed
+                or again
+                or isinstance(exc, (drain_errors.IdleAfterResume, drain_errors.Hold))
             ):
                 return None, drain_errors.DoorReason(reason) if isinstance(
                     exc, drain_errors.DoorHold
                 ) else reason
+            if isinstance(exc, drain_errors.Conflict):
+                conflict, last = exc, 3
         else:
             return drain_finish.finish(ctx, anchor, branch, view, kind), None
+        attempt += 1
     return None, reason
 
 
