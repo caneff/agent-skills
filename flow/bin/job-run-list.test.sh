@@ -30,20 +30,26 @@ out=$(CLAUDE_CODE_SESSION_ID=sess-A "$job_run" --list --session 2>&1); rc=$?
 out=$(env -u CLAUDE_CODE_SESSION_ID "$job_run" --list --session 2>&1); rc=$?
 [ "$rc" = 0 ] && [ "$(wc -l <<<"$out")" = 1 ] && [[ "$out" == *CLAUDE_CODE_SESSION_ID* ]] \
   && ok "--list --session with no session id lists nothing and says why" || no "--list --session with no session id lists nothing and says why" "rc=$rc $out"
-"$job_run" --list --name x >/dev/null 2>&1; rc=$?
-[ "$rc" = 1 ] && ok "--list takes nothing but --session" || no "--list takes nothing but --session" "rc=$rc"
-"$job_run" --session >/dev/null 2>&1; rc=$?
-[ "$rc" = 1 ] && ok "--session alone is refused" || no "--session alone is refused" "rc=$rc"
+for extra in "--name x" "--status ls-old" "--wait ls-old" "--stop ls-old" "--check --" "--can-cap" "--memory-status"; do
+  # shellcheck disable=SC2086
+  out=$("$job_run" --list $extra 2>&1); rc=$?
+  [ "$rc" = 1 ] && [[ "$out" == *"--list takes only --session"* ]] \
+    && ok "--list $extra is refused" || no "--list $extra is refused" "rc=$rc out=$out"
+done
+out=$("$job_run" --session 2>&1); rc=$?
+[ "$rc" = 1 ] && [[ "$out" == *"--session applies to --list only"* ]] && ok "--session alone is refused" || no "--session alone is refused" "rc=$rc"
 kill "$live" 2>/dev/null; wait "$live" 2>/dev/null
 
-# The exit record lands whole: written to exit.new and renamed, never built in place (#3098).
-if grep -q 'exit.new' "$here/job-run-status.sh" && grep -q 'write_exit' "$here/job-run" "$here/job-run-admit.sh" \
-   && ! grep -Eq '> *"\$dir/exit"|>> *"\$dir/exit"' "$here/job-run" "$here/job-run-admit.sh"; then
-  ok "both exit writers go through the atomic write_exit"
-else
-  no "both exit writers go through the atomic write_exit" "an exit record is written in place"
-fi
-"$job_run" --name atomic -- sh -c 'exit 4' >/dev/null 2>&1
+# The exit record lands whole: a shim `mv` sees it renamed from exit.new onto exit, which an
+# in-place write never does (#3098).
+mkdir -p "$tmp/mvbin"
+printf '#!/bin/bash\ncase "$1" in */exit.new) [ -e "$1" ] && [ "${2##*/}" = exit ] && echo "$1" >> "%s/renames" ;; esac\nexec %s "$@"\n' "$tmp" "$(type -P mv)" > "$tmp/mvbin/mv"
+chmod +x "$tmp/mvbin/mv"
+PATH="$tmp/mvbin:$PATH" "$job_run" --name atomic -- sh -c 'exit 4' >/dev/null 2>&1
+PATH="$tmp/mvbin:$PATH" "$job_run" --name atomic-wait --await-memory 1 --memory 400M -- true >/dev/null 2>&1
+grep -qx "$jobs_dir/atomic/exit.new" "$tmp/renames" 2>/dev/null \
+  && ok "a finished run's exit record is renamed into place from exit.new" \
+  || no "a finished run's exit record is renamed into place from exit.new" "$(cat "$tmp/renames" 2>&1)"
 [ ! -e "$jobs_dir/atomic/exit.new" ] && grep -q '^rc=4$' "$jobs_dir/atomic/exit" \
   && ok "a finished run leaves exit and no exit.new" || no "a finished run leaves exit and no exit.new" "$(ls "$jobs_dir/atomic")"
 
@@ -60,4 +66,5 @@ grep -qx 'unattributed=1' "$jobs_dir/unat-fail/exit" && ! grep -q unattributed "
 [[ "$("$job_run" --status unat-fail)" == finished*"rc=1 cause=exit"*"could not ask systemd"* ]] \
   && ok "--status still reads the record with the field in it" || no "--status still reads the record with the field in it" "$("$job_run" --status unat-fail)"
 
+[ "$fails" = 0 ] && echo "ALL PASS"
 exit "$fails"

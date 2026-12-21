@@ -22,7 +22,7 @@ exec $real_cat "\$@"
 SHIM
 chmod +x "$tmp/vanish-bin/cat"
 
-# case <file the sibling loses> <what the file holds, if the run needs it written first>
+# One case per file the sibling loses; the parent case writes a parent first.
 for lost in parent memory unit; do
   rm -rf "$jobs_dir"; rm -f "$tmp/vanished"
   "$job_run" --name sib --await-memory 30 -- sh -c 'echo started; sleep 20' >/dev/null 2>&1 &
@@ -36,6 +36,19 @@ for lost in parent memory unit; do
     || no "a launch beside a run that loses its $lost file mid-admission goes through" "rc=$rc out=$out"
   pkill -P "$pid" 2>/dev/null; kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
 done
+
+# A memory file that is there but unreadable is not a vanished run: its cap stays reserved, so
+# the launch is refused, not admitted past it.
+rm -rf "$jobs_dir"
+"$job_run" --name sib --await-memory 30 -- sh -c 'echo started; sleep 20' >/dev/null 2>&1 &
+pid=$!
+await_started sib
+chmod 000 "$jobs_dir/sib/memory"
+out=$("$job_run" --name beside -- echo ran 2>&1); rc=$?
+chmod 600 "$jobs_dir/sib/memory"
+[ "$rc" = 1 ] && [[ "$out" == *sib/memory* ]] \
+  && ok "an unreadable memory file refuses the launch" || no "an unreadable memory file refuses the launch" "rc=$rc out=$out"
+pkill -P "$pid" 2>/dev/null; kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
 
 [ "$fails" = 0 ] && echo "ALL PASS"
 exit "$fails"

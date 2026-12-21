@@ -78,6 +78,12 @@ say() { # say <line>
   TZ=UTC printf '%(%Y-%m-%dT%H:%M:%SZ)T [job-run] %s\n' -1 "$1" >> "$dir/progress"
 }
 
+if [ "$session_only" = 1 ] && [ "$list" = 0 ]; then die "--session applies to --list only"; fi
+if [ "$list" = 1 ]; then
+  [ "$argc" = $((1 + session_only)) ] || die "--list takes only --session"
+  list_runs "$session_only"; exit 0
+fi
+
 [ "$group_given" = 1 ] && [ -n "$status" ] && die "--group cannot be combined with --status"
 [ "$group_given" = 1 ] && [ -n "$wait_for" ] && die "--group cannot be combined with --wait"
 [ -n "$await" ] && [ -n "$port" ] && die "--await-memory cannot be combined with --serve: the port checks run before the wait, not after it"
@@ -107,12 +113,6 @@ if [ -n "$wait_for" ]; then
     sleep "$WAIT_INTERVAL" & nap=$!
     wait "$nap" 2>/dev/null
   done
-fi
-
-if [ "$session_only" = 1 ] && [ "$list" = 0 ]; then die "--session applies to --list only"; fi
-if [ "$list" = 1 ]; then
-  [ "$argc" = $((1 + session_only)) ] || die "--list takes only --session"
-  list_runs "$session_only"; exit 0
 fi
 
 # systemd-run reaches the user manager through this directory; cron and a

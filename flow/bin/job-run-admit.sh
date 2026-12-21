@@ -139,7 +139,8 @@ unclaimed() { # unclaimed <run dir>
   local c cg used=0 left
   # A run another launch has just removed (witness-cap deletes its own) has no
   # files left: return 2, and the caller skips it, rather than die on a read.
-  c=$(cat "$1/memory" 2>/dev/null) || return 2
+  # A file that is there but unreadable is not a vanished run: its cap stays reserved.
+  c=$(cat "$1/memory" 2>/dev/null) || { [ -e "$1/memory" ] && die "cannot read the cap of a live run from $1/memory"; return 2; }
   case "$c" in ''|*[!0-9]*) die "cannot read the cap of a live run from $1/memory: '$c'" ;; esac
   cg=$(systemctl --user show -p ControlGroup --value "$(cat "$1/unit" 2>/dev/null)" 2>/dev/null)
   [ -n "$cg" ] && used=$(awk '$1 == "anon" { print $2 }' "/sys/fs/cgroup$cg/memory.stat" 2>/dev/null)

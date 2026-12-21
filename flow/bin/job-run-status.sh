@@ -28,7 +28,6 @@ list_runs() { # list_runs <session only: 0|1>
   fi
   for d in "$jobs_dir"/*/; do
     d=${d%/}; n=${d##*/}
-    [ -d "$d" ] || continue
     if [ "$1" = 1 ]; then
       sess=$(cat "$d/session" 2>/dev/null)
       [ "$sess" = "$CLAUDE_CODE_SESSION_ID" ] || continue

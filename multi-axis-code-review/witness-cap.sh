@@ -42,10 +42,11 @@ run_suite() {
   # the whole limit: the same status earlier is the suite's own. A suite that never wrote its
   # start did not run, so its status is not a timeout.
   timed_out=0
-  started_at=$(cat "$root/started" 2>/dev/null) || started_at=""
+  started_at=$(cat "$root/started" 2>/dev/null)
   case "$status" in 124|137) [[ "$started_at" =~ ^[0-9]+$ ]] && [ "$(( $(date +%s) - started_at ))" -ge "$limit" ] && timed_out=1 ;; esac
   # job-run's exit record: `cause=memory` when the cap killed the run, `cause=refused` when the
-  # memory wait ran out, `unattributed=1` when it could not ask systemd what killed it, and no record at all
+  # memory wait ran out, `unattributed=1` when it could not ask systemd what killed it, and no
+  # record at all
   # when it refused before starting (its message is then the output). A kill it could not
   # attribute is unknown, never a red: the cap may have been what killed it (defect class 1).
   record="$job_dir/$name/exit"
