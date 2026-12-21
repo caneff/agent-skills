@@ -22,6 +22,10 @@ impl RunClump {
         self.subagent && !self.settled && !self.pr_up
     }
 
+    fn rank(&self) -> (bool, bool) {
+        (self.is_live(), !self.settled)
+    }
+
     pub(super) fn is_settled(&self) -> bool {
         self.settled
     }
@@ -75,11 +79,6 @@ pub(super) fn clump_holding(home: &str, wt: &str) -> Result<Option<RunClump>, St
         let text = std::fs::read_to_string(&path).map_err(|e| bad(e.to_string()))?;
         let Some(run) = lane::run_file::parse(&text).map_err(bad)? else { continue };
         for c in run.clumps.iter().filter(|c| lane::worktree::canonical_workspace_path(&c.workspace) == want) {
-            if let Some(b) = &c.subagent_branch
-                && !valid_subagent_branch(b)
-            {
-                return Err(bad(format!("invalid `subagent_branch` in clump: \"{b}\"")));
-            }
             let clump = RunClump {
                 run_id: run.run_id.clone(),
                 lowest: c.lowest.to_string(),
@@ -89,18 +88,13 @@ pub(super) fn clump_holding(home: &str, wt: &str) -> Result<Option<RunClump>, St
                 subagent_branch: c.subagent_branch.clone(),
             };
             // Every file is scanned, so a later malformed one is reported; of
-            // several matches an unsettled one wins (the live one guards).
-            if found.as_ref().is_none_or(|f| f.settled && !clump.settled) {
+            // several matches the live one wins, then an unsettled one.
+            if found.as_ref().is_none_or(|f| clump.rank() > f.rank()) {
                 found = Some(clump);
             }
         }
     }
     Ok(found)
-}
-
-fn valid_subagent_branch(s: &str) -> bool {
-    let Some(rest) = s.strip_prefix("subagent-") else { return false };
-    !rest.is_empty() && !rest.chars().any(|c| c.is_whitespace() || c.is_control())
 }
 
 impl Cleanup {

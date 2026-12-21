@@ -41,13 +41,8 @@ pub(crate) fn cap_lock() -> Result<ClaimLock, String> {
 /// under: the name this command gives the clump's lowest ticket in the run's
 /// repo. A subagent is no process of its own, so its run file is the only
 /// place it shows; a clump of another kind (an old pane clump) counts nothing.
-/// A clump with no `kind` (a run file older than the field) is a subagent
-/// when its workspace is `agent-<its agent>`, as `run_schema.py` reads it. A
-/// clump is settled once it has landed or closed.
-/// A file that claims to be a run (a JSON object with a `run_id`) and cannot be
-/// read as one is an `Err`, never zero; other JSON in the directory (a
-/// candidates list) is no run file and is passed over. Only `*.json` files are
-/// read, so lock and temporary files are not.
+/// `lane::run_file` reads each file, and a file it refuses is an `Err`, never
+/// zero. Only `*.json` files are read, so lock and temporary files are not.
 pub(crate) fn run_file_workers() -> Result<Vec<String>, String> {
     let dir = run_file_path("x").parent().map(Path::to_path_buf).unwrap_or_default();
     let entries = match std::fs::read_dir(&dir) {
