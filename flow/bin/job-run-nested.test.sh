@@ -72,6 +72,44 @@ out=$(admit --name beside-bigkid --memory 700M -- echo ran); rc=$?
   || no "a parent whose child's cap is at least its own reserves nothing" "rc=$rc out=$out"
 : > "$tmp/bigkid.go"; await "$tmp/bigkid.rc"; : > "$tmp/bigkid.stop"; wait "$opid"
 
+# A child larger than its parent: the parent's reservation floors at nothing,
+# not below it, so it does not lend its child's excess to a third launch.
+outer smallpar bigger 300M --name bigger --await-memory 30 --memory 500M -- bash "$tmp/hold.sh" "$tmp/bigger.go"
+opid=$!
+await_started bigger
+out=$(admit --name beside-bigger --memory 600M -- echo ran); rc=$?
+[ "$rc" = 1 ] && [[ "$out" == *"bigger("* && "$out" != *"smallpar("* ]] \
+  && ok "a parent's reservation never goes below nothing" \
+  || no "a parent's reservation never goes below nothing" "rc=$rc out=$out"
+: > "$tmp/bigger.go"; await "$tmp/bigger.rc"; : > "$tmp/bigger.stop"; wait "$opid"
+
+# Two live children are summed: 600M less 150M less 200M leaves about 250M, and
+# 380M more fits only with both counted.
+cat > "$tmp/two.sh" <<'SH'
+job_run=$1 tmp=$2
+"$job_run" --name sibA --await-memory 30 --memory 150M -- bash "$tmp/hold.sh" "$tmp/sibA.go" >/dev/null 2>&1 &
+"$job_run" --name sibB --await-memory 30 --memory 200M -- bash "$tmp/hold.sh" "$tmp/sibB.go" >/dev/null 2>&1 &
+wait
+SH
+JOB_RUN_MEMINFO="$tmp/meminfo" "$job_run" --name sibpar --await-memory 30 --memory 600M -- bash "$tmp/two.sh" "$job_run" "$tmp" >/dev/null 2>&1 &
+opid=$!
+await_started sibA; await_started sibB
+out=$(admit --name beside-sibs --memory 380M -- echo ran); rc=$?
+[ "$rc" = 0 ] && [ "$out" = ran ] \
+  && ok "a parent's live children's caps are summed" \
+  || no "a parent's live children's caps are summed" "rc=$rc out=$out"
+: > "$tmp/sibA.go"; : > "$tmp/sibB.go"; wait "$opid"
+
+# A grandchild's cap comes off every job above it: 900M less 50M less 500M.
+outer gpar2 gpkid 900M --name gpmid --await-memory 30 --memory 50M -- "$job_run" --name gpleaf --await-memory 30 --memory 500M -- bash "$tmp/hold.sh" "$tmp/gpleaf.go"
+opid=$!
+await_started gpleaf
+out=$(admit --name beside-leaf --memory 100M -- echo ran); rc=$?
+[ "$rc" = 0 ] && [ "$out" = ran ] \
+  && ok "a nested grandchild's cap comes off its grandparent's reservation" \
+  || no "a nested grandchild's cap comes off its grandparent's reservation" "rc=$rc out=$out"
+: > "$tmp/gpleaf.go"; await "$tmp/gpkid.rc"; : > "$tmp/gpkid.stop"; wait "$opid"
+
 # Another run's reservation still counts against a nested launch.
 "$job_run" --name other --await-memory 30 --memory 300M -- bash "$tmp/hold.sh" "$tmp/other.go" >/dev/null 2>&1 &
 hpid=$!

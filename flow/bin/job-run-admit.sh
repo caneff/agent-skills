@@ -163,31 +163,37 @@ live_capped() { [ -s "$1/memory" ] && [ ! -e "$1/exit" ] && alive "$1"; }
 # once. Drains, board and serve runs never grow towards theirs, and what they
 # really use is already out of MemAvailable. A run waiting for memory has no
 # `memory` file yet, so it is never among them.
-# A launch from inside a job is never charged for the jobs above it (#3000): the
-# job it is launched from and every job further up reserve nothing against it.
-# Against anyone else, a job with admitted live children reserves what they do
-# not cover (#3136): its unclaimed memory less the sum of their caps, never below
-# nothing. A child as large as its parent leaves the parent nothing; a small one
-# frees only its own cap. A child still waiting has no `memory` file, so it frees
-# nothing.
+# What a reservation leaves out: the jobs above a nested launch (#3000), and,
+# for everyone else, the caps of a job's live admitted descendants (#3136). The
+# rule is in job-run-help.txt.
 admit_measure() {
-  local d left u p c rc
-  local -A waived=() kids=() up=() # units to skip; live children's caps by parent unit; parent of a unit
+  local d left u p c a n rc
+  local -A waived=() covered=() parent_of=() capof=()
   for d in "$jobs_dir"/*/; do
     d=${d%/}
     [ -s "$d/parent" ] && live_capped "$d" || continue
     # A run that vanished between the checks reads empty, and an empty
     # subscript is an error.
     p=$(cat "$d/parent" 2>/dev/null) && [ -n "$p" ] || continue
+    u=$(cat "$d/unit" 2>/dev/null) && [ -n "$u" ] || continue
     c=$(cat "$d/memory" 2>/dev/null)
+    # The run itself reserves nothing for a cap it cannot read, so this one
+    # frees nothing (a larger reservation is the safe side).
     case "$c" in ''|*[!0-9]*) c=0 ;; esac
-    kids[$p]=$((${kids[$p]:-0} + c))
-    u=$(cat "$d/unit" 2>/dev/null) && [ -n "$u" ] && up[$u]=$p
+    parent_of[$u]=$p capof[$u]=$c
+  done
+  # A descendant's cap is not inside its parent's, so it comes off every job above.
+  for u in "${!capof[@]}"; do
+    a=${parent_of[$u]} n=0
+    while [ -n "$a" ] && [ $((n++)) -lt 32 ]; do
+      covered[$a]=$((${covered[$a]:-0} + capof[$u]))
+      a=${parent_of[$a]:-}
+    done
   done
   u=$(outer_unit)
   while [ -n "$u" ] && [ -z "${waived[$u]:-}" ]; do
     waived[$u]=1
-    u=${up[$u]:-}
+    u=${parent_of[$u]:-}
   done
   reserved=0 held=""
   free=$(mem_available_kb) || die "cannot read MemAvailable from ${JOB_RUN_MEMINFO:-/proc/meminfo}, so free memory is unknown. To run anyway, pass --memory 0"
@@ -200,10 +206,10 @@ admit_measure() {
     left=$(unclaimed "$d"); rc=$?
     [ "$rc" = 2 ] && continue
     [ "$rc" = 0 ] || exit 1
-    [ -n "$u" ] && left=$((left - ${kids[$u]:-0}))
+    [ -n "$u" ] && left=$((left - ${covered[$u]:-0}))
     [ "$left" -lt 0 ] && left=0
     reserved=$((reserved + left))
-    held="$held ${d##*/}($((left >> 20))M)"
+    [ "$left" -gt 0 ] && held="$held ${d##*/}($((left >> 20))M)"
   done
 }
 
