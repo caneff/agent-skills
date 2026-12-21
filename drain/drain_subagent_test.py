@@ -124,7 +124,7 @@ def test_a_restarted_host_without_a_clump_still_scopes_forwarding_to_its_run_300
 
 def test_a_spec_claimed_while_drain_was_starting_it_stops_the_drain(sb):
     sb.write_state({1: SPEC, 2: {"parent": 1}})
-    r = sb.drain("--once", env={"SPEC_SLICES": "2", "CLAIM_ON_BRANCH": "1"})
+    r = sb.drain("--once", env={"CLAIM_ON_BRANCH": "1"})
     assert r.returncode == 1
     assert "stopped: #1 was claimed while drain was starting it" in r.stdout
     assert not Path(sb.repo, ".claude", "worktrees", "spec-1").exists()

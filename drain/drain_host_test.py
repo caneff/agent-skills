@@ -104,7 +104,7 @@ def test_a_spec_whose_integration_branch_read_failed_is_passed_over_and_claims_n
     sb,
 ):
     sb.spec_state()
-    r = sb.drain(env={"BRANCH_READ_FAIL": "1", "SPEC_SLICES": "2"})
+    r = sb.drain(env={"BRANCH_READ_FAIL": "1"})
     assert "passed over: #1" in r.stdout, r.stdout
     assert "ready-for-agent" in sb.labels(1) and "in-progress" not in sb.labels(1)
     assert not [c for c in sb.herdr_calls() if c[:2] == ["agent", "prompt"]]

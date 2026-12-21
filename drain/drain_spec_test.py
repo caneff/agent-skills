@@ -5,6 +5,7 @@ the sandbox: `drain/drain_sandbox.py`.
 from pathlib import Path
 
 import pytest
+from drain_sandbox import SPEC
 from drain_testlib import handed, pr_comments
 
 READY_TO_FINISH = "spec: #1 every slice has landed: ready for its finish"
@@ -112,10 +113,11 @@ def test_a_drain_run_again_after_the_first_slice_merged_starts_the_second(sb, ar
     assert merged_into(sb) == [["102", "spec-1"], ["103", "spec-1"]]
 
 
-def test_a_drain_that_stopped_with_a_slice_in_flight_resumes_that_slice(sb):
-    sb.spec_state()
+@pytest.mark.parametrize("spec", [1, 9])  # 9: its slices are the older claims
+def test_a_drain_that_stopped_with_a_slice_in_flight_resumes_that_slice(sb, spec):
+    sb.write_state({spec: SPEC, 2: {"parent": spec}, 3: {"parent": spec}})
     # the look at the worker fails until the drain gives up: the slice's PR is left open
-    r = sb.drain("--anchor", "1", env={"FAIL_PR_LIST": "1"})
+    r = sb.drain("--anchor", str(spec), env={"FAIL_PR_LIST": "1"})
     assert merged_into(sb) == [], r.stdout
     st = sb.raw_state()
     st["issues"]["2"]["labels"] = ["in-progress"]
@@ -123,7 +125,7 @@ def test_a_drain_that_stopped_with_a_slice_in_flight_resumes_that_slice(sb):
     sb.save(st)
     sb.drain()
     assert [c["tickets"] for c in sb.dispatch_runs()] == [["2"], ["3"]]
-    assert merged_into(sb) == [["102", "spec-1"], ["103", "spec-1"]]
+    assert merged_into(sb) == [["102", f"spec-{spec}"], ["103", f"spec-{spec}"]]
 
 
 def test_a_slice_claimed_by_another_session_starts_none_past_it(sb):
@@ -215,7 +217,7 @@ def declare(sb, line):
 
 
 def test_a_declared_slice_scope_is_the_slices_run_and_owes_no_extra_run(sb):
-    sb.set_seam('echo full >> "$SEAM_LOG"')
+    sb.set_seam('echo full >> "$SEAM_LOG"', narrowed='echo some >> "$SEAM_LOG"')
     declare(sb, '- **Slice**: `echo scoped >> "$SEAM_LOG"`')
     sb.spec_state()
     sb.drain("--anchor", "1", "--once")

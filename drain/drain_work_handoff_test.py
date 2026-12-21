@@ -14,12 +14,9 @@ import drain_shell
 import drain_worker
 import frontier
 import pytest
-from drain_sandbox import SPEC
 from drain_testlib import mem_issue
 
 import drain
-
-BLOCKED_BY_4 = "## Blocked by\n\n- #4\n"
 
 
 def add_worktree(sb, n=1):
@@ -40,26 +37,6 @@ HANDED = [
     ["1", "drain anchor: implement-1"],
     ["1", "drain could not land this ticket (x)"],
 ]
-
-
-def spec_waiting_state(sb, slice3=None):
-    """Spec #1 whose slice #2 its run builds and closes, and whose slice #3 stays blocked by #4."""
-    sb.write_state(
-        {
-            1: SPEC,
-            2: {"parent": 1},
-            3: slice3 or {"parent": 1, "body": BLOCKED_BY_4},
-            4: {"labels": []},
-        }
-    )
-
-
-WAIT_ENV = {
-    "SPEC_SLICES": "2",
-    "FAIL_TICKETS": "1",
-    "CLOSE_AT": "0",
-    "CLOSE_ISSUES": "2",
-}
 
 
 @pytest.mark.parametrize(
