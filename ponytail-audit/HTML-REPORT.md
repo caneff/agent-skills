@@ -41,13 +41,12 @@ the centerpiece. Prose is sparse and plain. Anatomy:
 - **Badge row** — the tag `vt-pill` + the line-count `vt-chip` + a monospaced
   file list.
 - **Problem** — one sentence in a `<p>`. What the code is and why it does not
-  earn its place: never called outside tests, config never set off its default,
+  earn its place: never called outside its own test, config never set off its default,
   a wrapper that only delegates. State the proof (the grep result) plainly.
-- **Proof** — a `<ul>` under the problem sentence with the three checks from
-  `SKILL.md` § Hunt: a `path:line` in a function body for each claim of what
-  code does; the edits the cut forces, including any test other than the
-  file's own, each with `path:line` (or "none"); and the issue search for
-  rulings that keep the code, naming the issue or "no ruling found".
+- **Proof** — a `<ul>` under the problem sentence showing the three checks
+  of `SKILL.md` § Hunt, each result on the card: the `path:line` evidence, the
+  forced edits (or "none"), and the issue search (the issue that rules, or
+  "none found").
 - **Before / After** — the centerpiece, a `vt-split` with a `.before` panel
   (border and label turn red) and an `.after` panel (green). Put a `vt-code`
   block in each — the code as it stands, and the one-line replacement (or a
