@@ -4,7 +4,6 @@
 //! command uses it, never ahead of one.
 
 pub mod atomic;
-pub mod exploration;
 pub mod git_origin;
 pub mod io_safe;
 pub mod issue_state;

@@ -126,11 +126,6 @@ def test_every_importer_of_the_key_names_one_directory(box):
     want = str(tmp / "home" / ".cache" / "agent-reviews" / "skills")
     got = {
         "cache-dir": run(wt, env, MACR / "review_ledger.py", "cache-dir"),
-        "counts": python(
-            wt,
-            env,
-            "import counts, runfile; print(counts.default_reviews_dir(runfile.checkout_top('.')))",
-        ),
         "fix-check": python(
             wt, env, "import fix_check; print(fix_check.reviews_dir())"
         ),

@@ -12,8 +12,6 @@ import runfile
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import contextlib
 
-import fixture_identity
-
 
 def _commit_shas():
     """Two distinct commits of this repo: `land` refuses a sha that is no
@@ -67,55 +65,3 @@ def drop_job(run_id, root, lowest):
     del matched[0]["job"]
     with Path(target).open("w") as fh:
         json.dump(run, fh)
-
-
-def linked_worktree(primary, name):
-    """A linked worktree of the git checkout `primary`, a sibling directory
-    called `name` (an empty commit gives the checkout a HEAD to branch from)."""
-    ident = fixture_identity.env()
-    subprocess.run(
-        ["git", "-C", primary, "commit", "-q", "--allow-empty", "-m", "x"],
-        check=True,
-        env={**os.environ, **ident},
-    )
-    path = str(Path(primary).parent / name)
-    subprocess.run(
-        ["git", "-C", primary, "worktree", "add", "-q", "--detach", path], check=True
-    )
-    return os.path.realpath(path)
-
-
-def commit_in(repo):
-    """An empty commit in the fixture checkout `repo`, and its sha: a `land`
-    target (#1979). Refused on the checkout the suites run from."""
-    here = runfile.checkout_top(str(Path(__file__).resolve().parent))
-    if runfile.checkout_top(repo) == here:
-        raise ValueError(f"commit_in would commit into the real checkout {here}")
-    subprocess.run(
-        ["git", "-C", repo, "commit", "-q", "--allow-empty", "-m", "x"],
-        check=True,
-        env={**os.environ, **fixture_identity.env()},
-    )
-    return subprocess.run(
-        ["git", "-C", repo, "rev-parse", "HEAD"],
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout.strip()
-
-
-class HoldAll(dict):
-    """A hold-request map that covers every ticket: the ruled case, where an
-    overlap holds a clump (#2357). Without a request an overlap holds nothing."""
-
-    def __bool__(self):
-        return True
-
-    def __contains__(self, ticket):
-        return True
-
-    def __getitem__(self, ticket):
-        return "ruled: wait"
-
-
-HOLD_ALL = HoldAll()

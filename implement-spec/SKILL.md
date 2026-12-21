@@ -175,9 +175,7 @@ slices) and take the resume path, never `runfile.py start`.
    later
    lander: on an `overlap` line, tell that worker the branch may move under
    it, and a conflict is its to merge (`references/merge-tail.md` § First PR to
-   land wins). Only a
-   hold request holds a clump (`references/rulings.md` § Holding a clump on a
-   shared file), with a `held` line giving the reason. A run drains **out of
+   land wins). A run drains **out of
    ticket order**, because widest closure goes first.
 6. **Full re-exploration fires on one trigger**: a landing whose diff touched
    a **hub** — a file two or more candidates' closures share

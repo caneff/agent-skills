@@ -306,9 +306,7 @@ def is_test_file(path):
 def pytest_pythonpath():
     """The folders pytest puts on `sys.path` for every test, `/`-terminated
     (the repo root is ``). No `pyproject.toml` is none; one that does not
-    read is no answer. `implement-spec/repo_scan.py` has its own copy: this
-    file is copied alone into the runner suites' scratch repos, so it imports
-    nothing of the repo's."""
+    read is no answer."""
     try:
         with Path("pyproject.toml").open("rb") as f:
             data = tomllib.load(f)

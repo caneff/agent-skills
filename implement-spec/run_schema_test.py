@@ -166,24 +166,6 @@ def test_a_run_file_that_resume_cannot_arithmetic_on_never_reaches_resume(cache)
     assert "slot budget" in str(exc.value), exc.value
 
 
-def test_a_run_file_from_before_hold_requests_loads_with_none_2357(cache):
-    run = runfile.start("run-w", root=cache, repo=str(Path(__file__).resolve().parent))
-    run.pop("holds")
-    write_run(cache, "run-w", run)
-    assert runfile.load("run-w", cache)["holds"] == []
-
-
-@pytest.mark.parametrize(
-    "hold_request",
-    [{"ticket": "901", "reason": "x"}, {"ticket": 901, "reason": ""}, "901"],
-)
-def test_load_refuses_a_hold_request_it_cannot_read_2357(cache, hold_request):
-    run = runfile.start("run-w", root=cache, repo=str(Path(__file__).resolve().parent))
-    write_run(cache, "run-w", {**run, "holds": [hold_request]})
-    with pytest.raises(runfile.RunFileError, match=r"hold|ticket|reason"):
-        runfile.load("run-w", cache)
-
-
 @pytest.mark.parametrize(
     "waiver",
     [

@@ -127,3 +127,20 @@ fn refuses_an_issue_labelled_both_ready_for_agent_and_ready_for_human() {
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "412"], &scenario);
     assert!(refused(&out, &f.calls(), &repo, "412", "both"), "{}", out_text(&out));
 }
+
+#[test]
+fn a_slice_is_heavy_even_when_it_carries_the_documentation_label() {
+    // Light tier pushes to the default branch with no PR, the wrong shape
+    // for a slice whatever its label says.
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+    push_integration_branch(&repo, "spec-500");
+    let scenario = with(&default_scenario(), &[("GH_PARENT_395", "500"), ("GH_LABELS", "documentation,ready-for-agent")]);
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &scenario);
+    assert!(out.status.success(), "{}", out_text(&out));
+    let prompt = printed_prompt(&out);
+    assert!(prompt.contains("/implement 395 --tier heavy "), "{prompt}");
+    assert!(!prompt.contains("--tier light"), "{prompt}");
+    assert!(out_text(&out).contains("heavy tier"), "{}", out_text(&out));
+}

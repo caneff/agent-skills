@@ -18,7 +18,7 @@ use lane::runner::{
     CommandOutput,
 };
 use lane::ticket_body::{bare_refs, declared_blockers, heading_text, visible_lines, Declared};
-use lane::{exploration, git_origin, safe_print, safe_println, worktree};
+use lane::{git_origin, safe_print, safe_println, worktree};
 use serde_json::Value;
 use std::env;
 use std::os::unix::fs::PermissionsExt;

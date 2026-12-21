@@ -103,13 +103,6 @@ controller can tell that worker. Overlap (`holds.overlap`) is one rule for a
 live workspace and for a clump picked earlier the same tick: a shared file, or
 a file under a directory the other clump names.
 
-**A hold request** is the only thing that holds a clump on an overlap: a
-ruling asks for it per ticket (`implement-spec/references/rulings.md` § Holding
-a
-clump on a shared file), and the clump is then held exactly as every clump used
-to be,
-its `held` line naming the reason.
-
 Among what is left, `picks` offers the free slots **widest closure first**
 (#1026, grill Q12): a sweep ticket touching many files would otherwise go out
 mid-run, once the frontier finally admits it, and hold most of the queue's

@@ -14,12 +14,3 @@ def no_settle_pause(monkeypatch):
 def tmp(tmp_path):
     """`tmp_path` as the string the helpers here join paths onto."""
     return str(tmp_path)
-
-
-@pytest.fixture
-def empty_live(tmp_path):
-    """`dispatch` demands its in-flight snapshot; an explicit empty list is how
-    a test says no worker is live."""
-    path = tmp_path / "empty-live.json"
-    path.write_text("[]")
-    return str(path)

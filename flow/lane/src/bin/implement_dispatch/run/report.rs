@@ -10,7 +10,7 @@ pub(super) fn subagent(dispatch: &Dispatch, claim: &Claim) -> Result<(), ExitCod
     let Request { ns, model, backend, .. } = *request;
     let Site { primary, branch, .. } = *site;
     let controller = "subagent";
-    let Facts { tier, summary_line, summary_note, waived_lines, waived_note, default, .. } = *facts;
+    let Facts { tier, waived_lines, waived_note, default, .. } = *facts;
     let chris_merges = tickets.iter().any(|t| t.chris_merges);
     // A slice branches from its spec's integration branch; anything else
     // from the default branch, as every worker does.
@@ -27,7 +27,7 @@ pub(super) fn subagent(dispatch: &Dispatch, claim: &Claim) -> Result<(), ExitCod
             return Err(claim.fail("ignoring the workspace path", &why));
         }
     }
-    let brief = plain_brief(&args, &ns, &tickets, tier, controller, &base, &Notes { summary: &summary_note, waived: &waived_note });
+    let brief = plain_brief(&args, &ns, &tickets, tier, controller, &base, waived_note);
     let notes = ticket_notes(&tickets);
     let merger = if chris_merges { ", Chris merges" } else { "" };
     safe_println!(
@@ -37,9 +37,6 @@ pub(super) fn subagent(dispatch: &Dispatch, claim: &Claim) -> Result<(), ExitCod
     );
     safe_println!("branch:   {branch} (not created; the subagent switches to it)");
     for line in waived_lines {
-        safe_println!("{line}");
-    }
-    if let Some(line) = &summary_line {
         safe_println!("{line}");
     }
     safe_println!("worker prompt:");
