@@ -45,6 +45,9 @@ check "...and says it narrowed to the prose checks" "$(grep -q 'changed suites: 
 prose_fresh; printf '#!/usr/bin/env bash\n# all.sh: repo-wide (reads the tree)\nexit 0\n' >"$shadow/repo/tests/w.test.sh"
 git -C "$shadow/repo" add -A; git -C "$shadow/repo" commit -qm wide; base=$(git -C "$shadow/repo" rev-parse HEAD); change c/note.md; list
 check "...and a repo-wide suite is kept beside them" "$(has tests/w.test.sh && has tests/p.test.sh; echo $?)"
+prose_fresh; printf 'cat "$root/c/note.md"\n' >"$shadow/repo/b/b.test.sh"
+git -C "$shadow/repo" add -A; git -C "$shadow/repo" commit -qm reads; base=$(git -C "$shadow/repo" rev-parse HEAD); change c/note.md; list
+check "...and a suite elsewhere that reaches the Markdown is kept, alone" "$(has b/b.test.sh && has tests/p.test.sh && ! has a/a.test.sh; echo $?)"
 prose_fresh; change c/note.md; change a/x.txt; list
 check "Markdown beside a change in a directory with suites is an ordinary narrowed run" "$(has a/a.test.sh && has tests/t.test.sh; echo $?)"
 fresh; change c/note.md; list
@@ -89,6 +92,9 @@ fresh; edge b/lib.py 'sys.path.insert(0, os.path.join(os.path.dirname(__file__),
 check "a sys.path line into a/ keeps b/'s suites when only a/ changes" "$(has b/b.test.sh; echo $?)"
 fresh; edge b/b.test.sh 'cat "$here/../a/x.txt"'; change a/x.txt; list
 check "a '\$here/../a/' read in a shell suite keeps b/'s suites" "$(has b/b.test.sh; echo $?)"
+fresh; echo x >"$shadow/repo/a/x.txt"; edge b/b.test.sh 'cat "$here/../a/x.txt"'
+git -C "$shadow/repo" rm -q a/x.txt; git -C "$shadow/repo" commit -qm gone; list
+check "deleting a file keeps the suite that still names it" "$(has b/b.test.sh; echo $?)"
 fresh; edge b/b.test.sh '# reads $here/../a/x.txt'; change a/x.txt; list
 check "a comment naming a/ is not an edge" "$(has b/b.test.sh; echo $((1 - $?)))"
 fresh; edge b/lib.py '"""Loads ../a/x.txt."""'; change a/x.txt; list
@@ -109,6 +115,12 @@ git -C "$shadow/repo" add -A; git -C "$shadow/repo" commit -qm d
 edge b/lib.py 'sys.path.insert(0, os.path.join(HERE, "..", "a"))'; edge d/lib.py 'sys.path.insert(0, os.path.join(HERE, "..", "b"))'; change a/x.txt; list
 check "edges chain: a/ -> b/ -> d/" "$(has d/d.test.sh; echo $?)"
 check "...and the widening is reported" "$(grep -q 'cross-directory edges widen a to:' <<<"$(cd "$shadow/repo" && bash tests/all.sh --changed "$base" 2>&1)"; echo $?)"
+
+fresh; printf '#!/usr/bin/env bash\nexit 0\n' >"$shadow/repo/b/apart.test.sh"
+edge b/b.test.sh 'cat "$here/../a/x.txt" >/dev/null || exit 1'; change a/x.txt; list
+check "an edge keeps the suite that reaches the file and not another suite beside it" "$(has b/b.test.sh && ! has b/apart.test.sh; echo $?)"
+out=$(cd "$shadow/repo" && here=b bash tests/all.sh --changed "$base" 2>&1)
+check "...and the last line counts it, not its directory" "$(grep -qxF '3 of 4 suites passed (narrowed: a + 1 suite elsewhere + tests)' <<<"$out"; echo $?)"
 
 fresh; mkdir -p "$shadow/repo/b"; printf 'sys.path.insert(0, os.path.join(HERE,\n                                os.pardir, "a"))\n' >"$shadow/repo/b/split.py"
 git -C "$shadow/repo" add -A; git -C "$shadow/repo" commit -qm split; base=$(git -C "$shadow/repo" rev-parse HEAD); change a/x.txt; list

@@ -13,6 +13,8 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY G
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 skill="$here/references/capture.md"
 [ -f "$skill" ] || { echo "FAIL: missing $skill" >&2; exit 1; }
+# The block runs it; named here so a change to what it imports selects this suite.
+[ -f "$here/review_ledger.py" ] || { echo "FAIL: missing $here/review_ledger.py" >&2; exit 1; }
 
 fail=0
 recipe="$(awk '
