@@ -34,7 +34,6 @@ from multi import load_mode, multi_mode
 from multi_index import multi_index_mode
 from mutation import mutation_mode
 from procs import AGY, BACKENDS, caller_backend
-
 from suggest import DEFAULT_ROOTS, suggest_mode
 from sweep import rebuild_index, sweep
 
