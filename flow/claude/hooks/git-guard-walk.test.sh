@@ -63,10 +63,12 @@ for shape in \
   "echo \$(cd $repo; git push origin main)" \
   "cd '~/r'; git push origin main" \
   "cd $solo; GIT_DIR=$fork/.git git push upstream master" \
-  "cd $solo; git --git-dir=$fork/.git push upstream master" \
-  "export GIT_DIR=$fork/.git; cd $solo; git push upstream master"; do
+  "cd $solo; git --git-dir=$fork/.git push upstream master"; do
   RUN_CWD="$tmp" run "refused: $shape" 2 "$shape" "cannot tell where to"
 done
+
+RUN_CWD="$tmp" run "GIT_DIR exported before the cds is refused as such, not judged in the cd" 2 \
+  "export GIT_DIR=$fork/.git; cd $solo; git push upstream master" "GIT_DIR-style"
 
 # Text handed to a shell is read whole by the old reading, never by the walk.
 RUN_CWD="$tmp" run "a push in a heredoc fed to bash, after a ; cd, refused" 2 \
