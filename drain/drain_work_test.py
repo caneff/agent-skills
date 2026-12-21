@@ -106,6 +106,19 @@ def test_a_plain_worker_idle_with_no_pr_is_prompted_and_not_handed_off_yet_2151(
     assert [t for t in rig.said if t.startswith("resumed: repo-host ")], rig.said
 
 
+def test_a_host_gone_in_a_conflicts_fix_round_ends_the_wait_3072(d, ctx, monkeypatch):
+    rig = ResumeRig(d, ctx, monkeypatch, pr_at=0)
+    monkeypatch.setattr(drain_dispatch, "agent_status", lambda name: None)
+    monkeypatch.setattr(drain_worker, "pr_head", lambda ctx, branch: "a" * 40)
+    try:
+        ended = drain_worker.wait_for_worker(
+            ctx, "implement-1", "repo-host", [1], unmoved="a" * 40
+        )
+    except drain_errors.DrainError as exc:
+        ended = str(exc)
+    assert ended == "pr" and rig.clock.tick < 3
+
+
 def test_a_plain_worker_idle_again_after_the_resume_is_a_failed_build_2151(
     d, ctx, monkeypatch
 ):
@@ -145,7 +158,7 @@ def test_the_wall_clock_still_bounds_a_resumed_spec_run(d, ctx, monkeypatch):
 def test_work_hands_a_spec_over_after_the_resume_without_a_second_try(d, monkeypatch):
     calls = []
 
-    def wait(ctx, branch, agent, tickets, spec=None, resumed=None, restarted=None):
+    def wait(ctx, branch, agent, tickets, spec=None, **_):
         calls.append(spec)
         raise drain_errors.IdleAfterResume(
             "the worker repo-spec-1 is idle with no PR, and drain's one resume prompt did not help"

@@ -32,12 +32,12 @@ What it waits for:
   registered yet: re-read for up to 60 s.
 - `CLEAN` with no check registered, or with one still running, in a repo
   with a workflow that runs on `pull_request` (#1985): CI has not finished on
-  the head, so it is not settled. No check yet gets the same 60 s re-read; if
-  none registers it fails saying so, never passes. A running one gets the
-  checks wait below. A repo with no such workflow accepts CLEAN at once. A
-  workflow lookup that fails counts as "has CI" (`runs_on_pull_request`). A
-  workflow whose `pull_request` trigger filters out this PR (`paths:`,
-  `branches:`) registers no check, so that PR fails after 60 s: the ruled
+  the head, so it is not settled. Either gets the checks wait below (#3072);
+  if none registers by its end it fails saying so, never passes. A repo with
+  no such workflow accepts CLEAN at once. A workflow lookup that fails counts
+  as "has CI" (`runs_on_pull_request`), and is asked again each 60 s of the
+  wait. A workflow whose `pull_request` trigger filters out this PR (`paths:`,
+  `branches:`) registers no check, so that PR fails at that limit: the ruled
   behaviour, not a bug to route around.
 - `UNSTABLE` or `BLOCKED` with a check still running: until the checks finish,
   capped at `--checks-seconds` (default `CHECKS_SECONDS`). CI on these repos
@@ -385,22 +385,24 @@ def settle(
     `head`, a PR whose head is another sha is refused too. `ci()` says whether
     the repo runs workflows on `pull_request`: when it does, a CLEAN read with
     no check registered, or one still running, is waited on (#1985). Required,
-    so no caller opts out by omission; asked at most once, and only on such a
-    read. `checks_seconds` (default `CHECKS_SECONDS`) is how long pending checks
-    are waited on; running past it raises `PendingError`.
+    so no caller opts out by omission; asked only on such a read, and a yes, which
+    may be a lookup that failed, again after `UNKNOWN_SECONDS`. `checks_seconds`
+    (default `CHECKS_SECONDS`) is how long pending checks are waited on, and a
+    first check to register; pending past it raises `PendingError`.
 
     `advisory(base)` is the set of check names the base branch declares
     advisory (`advisory_checks`; what that excuses is in the module docstring),
     asked once per base and only when a check is registered. The view returned
     names the red ones in `advisoryRed`."""
     start = quiet_since = now()
-    asked = []
+    asked = None  # (when, answer) of the last `ci()`
     declared = {}
 
     def has_ci():
-        if not asked:
-            asked.append(ci())
-        return asked[0]
+        nonlocal asked
+        if asked is None or (asked[1] and now() - asked[0] >= UNKNOWN_SECONDS):
+            asked = now(), ci()
+        return asked[1]
 
     while True:
         view = read()
@@ -446,19 +448,20 @@ def settle(
                     view,
                 )
         elif state == "UNKNOWN" or not gating:
-            if t - quiet_since >= UNKNOWN_SECONDS:
-                # passable here: the repo has, or may have, a pull_request workflow
-                if passable:
+            if passable:  # the repo has, or may have, a pull_request workflow
+                quiet_since = t  # this wait is no part of a later UNKNOWN's 60 s
+                if t - start >= checks_seconds:
                     ignored = ", ".join(sorted({check_name(c) for c in rollup}))
                     which = "gating check" if ignored else "check"
                     said = f" (advisory, not counted: {ignored})" if ignored else ""
                     raise SettleError(
                         f"is {state} but no {which} registered on head "
                         f"{view['headRefOid']}{said} after "
-                        f"{UNKNOWN_SECONDS} s; the repo's workflows run on pull_request, "
+                        f"{checks_seconds:g} s; the repo's workflows run on pull_request, "
                         "or could not be read",
                         view,
                     )
+            elif t - quiet_since >= UNKNOWN_SECONDS:
                 raise SettleError(
                     f"is {state} after {UNKNOWN_SECONDS} s, not CLEAN", view
                 )

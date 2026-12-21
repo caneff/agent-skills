@@ -64,8 +64,7 @@ def verify_pr(ctx, branch, anchor, kind):
                 raise
             view = settle()  # the one re-run is spent: a second red is the PR's
     except pr_settle.SettleError as exc:
-        url = (exc.view or {}).get("url")
-        raise drain_errors.DrainError(f"{url} {exc}" if url else str(exc)) from exc
+        raise unsettled(exc, (exc.view or {}).get("url")) from exc
     base, spec = drain_config.base_name(ctx), drain_config.spec_of(ctx)
     if view["baseRefName"] != base:
         raise drain_errors.DrainError(
@@ -124,6 +123,14 @@ def verify_pr(ctx, branch, anchor, kind):
     check_merge(ctx, branch, view)
     visual_check(ctx, branch, view)
     return view
+
+
+def unsettled(exc, url):
+    """The `DrainError` of a `SettleError`: a `Conflict` when the PR reads DIRTY."""
+    view, said = exc.view or {}, f"{url} {exc}" if url else str(exc)
+    if view.get("mergeStateStatus") == "DIRTY" and view.get("headRefOid"):
+        return drain_errors.Conflict(said, view["headRefOid"])
+    return drain_errors.DrainError(said)
 
 
 # `(repo, head sha)` whose failed checks were re-run: one re-run per head

@@ -27,6 +27,14 @@ def is_malformed_parent(exc):
     return isinstance(exc, frontier.MalformedParent) or "(HTTP 404)" in str(exc)
 
 
+class Conflict(DrainError):
+    """The PR reads DIRTY at `head`: its worker gets one fix round, whatever try it is (#3072)."""
+
+    def __init__(self, message, head):
+        super().__init__(message)
+        self.head = head
+
+
 class SeamRed(DrainError):
     """The merge's command ran and exited non-zero. `on_main` names the failures already red on
     main, `only_pr` those red only on the PR; `main_failed` says main's run of the same command
