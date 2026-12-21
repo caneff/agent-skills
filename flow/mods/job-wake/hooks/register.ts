@@ -1,28 +1,8 @@
 import type { EngineInterface, Register } from 'claude-code'
 
-// The failure signature ADR 0003 rules a watch on a still-running job matches:
-// the early wake. What a match means once the run has ended is that ADR's rule.
-// Matched against a progress line (`<timestamp> <text>`) with `grep -P` (#1894).
-// A line whose text opens, indentation aside, with a pass mark (✔ ✓ ok) never
-// matches, whatever it names: a passing test title may say Error or Killed.
-// Any other line matches on:
-//   - Traceback, REJECTED, bad_alloc or Killed, anywhere in an unindented text
-//     that does not open with pytest's `>` frame marker. An indented or
-//     `>`-marked line is test source that pytest echoes into the output
-//     (#2373). The cost: a real Traceback or Killed printed indented inside
-//     nested output no longer wakes early; the end-of-run wake still reports
-//     the run's exit status, though not that line;
-//   - `not ok`, anywhere, indented or not: TAP subtests indent a real failure;
-//   - `Error` or a `<name>Error:` (`TypeError: x`) that opens its text. Mid-line
-//     it is often benign log text (`skipped because it changed: Error: same`);
-//   - a ✖ that opens its text and names something, which the bare summary
-//     header `✖ failing tests:` does not.
-// An `rc=` never matches: job-run's own exit comes from `job-run --status`, so
-// one in the output is an echo about some other command.
-// The `(?![ \t])` after the blanks stops them backing off one, which would read
-// an indented `Error` or ✖ text as opening with a blank.
-const SIGNATURE =
-  '^(?!\\S+[ \\t]+(?:✔|✓|ok ))\\S+(?:[ \\t]+(?![ \\t])(?:.*not ok\\b|Error\\b|\\w+Error:|✖(?!\\s*(?:failing tests:)?\\s*$))|[ \\t](?![ \\t>]).*(?:Traceback|REJECTED|bad_alloc|Killed)\\b)'
+import { nameLauncher } from './launcher'
+import { SIGNATURE } from './signature'
+
 const POLL_MS = 5000
 // The end of a run's output carried in its wake (#2861), so the session needs
 // no read of it: the lines of one run, the lines of each member of a group
@@ -42,26 +22,6 @@ const SCAN_WINDOW_MS = 120000
 const ANNOUNCE_TRIES = 4
 const ANNOUNCE_GAP_MS = 250
 
-// A subagent's or teammate's Bash call runs in this session, under its id, and
-// nothing in the call's environment names the agent (#1902). The mod sees it
-// as the call's `agentId`, and passes it to each `job-run` the command starts
-// as `--agent <id>`, which job-run records in the run's `launcher` file.
-// LAUNCH is `job-run` where a command starts: the start of the line or after
-// `;`, `&`, `|` or `(`, past `VAR=x` assignments, `nohup`, `env`, `time`,
-// `exec` or `command`, and inside a `bash -c` / `sh -c` string; spelled bare,
-// by path, or quoted. It must be followed by an option other than `--status`,
-// `--wait`, `--check`, `--stop` or `--agent`, which start no run or name one already. So
-// `job-run --name` as text in an argument (`git commit -m "... job-run
-// --name"`, `echo`) is left as typed, and a command holding a heredoc (`<<`)
-// is left whole, since a body line can start with `job-run`. What it misses —
-// a job-run a script runs, a spelling it does not read — records no launcher,
-// and that run wakes the lead with no agent named: the old behaviour.
-// PLAIN_ID: an id that is not a plain word is not put on a command line at
-// all, so that run also wakes the lead. flow/claude/hooks/wrap-background-jobs.sh
-// holds the same rule for the calls it wraps.
-const LAUNCH =
-  /(^|[;&|(\n])([ \t]*(?:(?:[A-Za-z_]\w*=\S*|nohup|env|time|exec|command)[ \t]+)*(?:(?:bash|sh)[ \t]+-c[ \t]+["'])?(?:["']?[\w./~${}-]*\/)?job-run["']?)(?=[ \t]+--(?!(?:status|wait|check|agent|stop)\b)[a-z])/g
-const PLAIN_ID = /^[A-Za-z0-9@._-]+$/
 // An agent the session lists but whose loop failed or was stopped: gone, so
 // its wake goes to the lead. `completed` is not among them: a subagent that
 // ended its turn to wait for its job is `completed`, and the message resumes it.
@@ -351,10 +311,7 @@ export const register: Register = on => {
   })
 
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
-    const named =
-      e.agentId !== undefined && PLAIN_ID.test(e.agentId) && !e.command.includes('<<')
-        ? e.command.replace(LAUNCH, `$1$2 --agent '${e.agentId}'`)
-        : e.command
+    const named = nameLauncher(e.command, e.agentId)
     const result = await next(named === e.command ? e : { ...e, command: named })
     scanUntil = (await $.clock.now()) + SCAN_WINDOW_MS
     arm($)

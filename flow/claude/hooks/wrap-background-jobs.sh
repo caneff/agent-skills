@@ -176,7 +176,7 @@ name="$slug-$(printf '%s' "$id" | tr -c 'A-Za-z0-9' '-')"
 # that agent rather than the lead (#1902). The mod names an explicit job-run
 # call itself, but this rewrite runs beneath the mod, so it never sees this one.
 # Only a plain id goes on the command line, quoted besides; any other leaves the
-# wake the lead's. The mod's PLAIN_ID (flow/mods/job-wake/hooks/register.ts) is
+# wake the lead's. The mod's PLAIN_ID (flow/mods/job-wake/hooks/launcher.ts) is
 # the same rule for the calls it names.
 agent=$(field '.agent_id // "" | if type == "string" then . else "" end')
 [[ "$agent" =~ ^[A-Za-z0-9@._-]+$ ]] || agent=""

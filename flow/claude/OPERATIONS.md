@@ -164,7 +164,7 @@ integration, the host terminal, toast clicks): read `herdr-config.md`.
   killed, refuses the message or cannot be looked up. A `job-run` a script
   starts, or a spelling the mod does not read, names no agent, and its
   run wakes the lead as before (`LAUNCH` in
-  `flow/mods/job-wake/hooks/register.ts`).
+  `flow/mods/job-wake/hooks/launcher.ts`).
   When the result carries no such line, the mod is not loaded or has not
   seen the run yet: launch
   `job-run --wait <n>` as a `run_in_background` Bash call right after
@@ -193,7 +193,7 @@ integration, the host terminal, toast clicks): read `herdr-config.md`.
   event — a message, the progress file on wake — catches it. Why: a spin is
   invisible; every liveness signal reads healthy while it burns.
 - A watch on a background job matches failure signatures
-  (the `SIGNATURE` in `flow/mods/job-wake/hooks/register.ts`) and process exit, not only
+  (the `SIGNATURE` in `flow/mods/job-wake/hooks/signature.ts`) and process exit, not only
   the success line — and never a per-item line inside a sweep. The
   `job-wake` mod is that watch for a `job-run` job; one written by hand
   follows the same rule. Report a
