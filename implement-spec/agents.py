@@ -41,8 +41,8 @@ def _run_counted(cmd, timeout=10):
 
 def count_agent_processes(ps=None):
     """The agent processes on the box, counted by command name: one per
-    `claude` session (subagents run inside it). Counting by name and not by
-    argument (`pgrep -f claude`) keeps plugin scripts and hook shims, whose
+    `claude` or `agy` session (subagents run inside it). Counting by name
+    and not by argument (`pgrep -f claude`) keeps plugin scripts and hook shims, whose
     arguments merely mention a claude path, out of the count.
 
     A count that could not be taken raises: a failed or empty `ps` is not
@@ -60,8 +60,9 @@ def count_agent_processes(ps=None):
             "empty one: refusing to dispatch — pass --processes <n> with a "
             "count you took"
         )
-    agents = sum(1 for name in names if name == "claude")
-    if agents == 0:
+    claudes = sum(1 for name in names if name == "claude")
+    agents = claudes + sum(1 for name in names if name == "agy")
+    if claudes == 0:
         # The controller running this is itself a claude session, so a
         # healthy listing with none means the name did not match (a wrapper,
         # a renamed launcher) and the cap would never fire.
@@ -282,23 +283,26 @@ def run_file_subagents(root=None):
         ) from exc
 
 
-def agent_count(args, runs_root=None):
+def agent_count(args, runs_root=None, ps=None):
     """(count, counter label, working, unlisted): the override when one was
-    passed, else the unsettled subagent clumps in the run files, which are
-    every live worker there is (spec #2583: a worker is a background subagent
-    of its controller's session, so no herdr pane stands for one). `working` and
+    passed, else the larger of the live `claude` and `agy` processes `ps`
+    shows and the unsettled subagent clumps in the run files. The run files
+    alone cannot see another Claude session, a drain on another repo or an
+    `agy` run; `ps` alone cannot see a clump that has not launched yet, so
+    the larger one gates and the label says which won. `working` and
     `unlisted` are `None`: there is no split, so the peak line prints a flat
-    number. `count_working_herdr_agents` stays for the callers that measure the
-    box's own load (`multi-axis-code-review/witness_busy.py`).
+    number. `count_working_herdr_agents` stays for the callers that measure
+    the box's own load (`multi-axis-code-review/witness_busy.py`).
 
-    An unreadable run file raises `AgentError` and is never read as no
-    workers.
+    An unreadable run file or an unmeasurable `ps` raises `AgentError` and
+    is never read as no workers.
     """
     if args.processes is not None:
         return args.processes, "passed by --processes", None, None
-    return (
-        run_file_subagents(runs_root or runfile.env_root()),
-        RUNFILE_COUNTER,
-        None,
-        None,
-    )
+    clumps = run_file_subagents(runs_root or runfile.env_root())
+    procs = count_agent_processes(ps)
+    if clumps > procs:
+        label = f"{RUNFILE_COUNTER} ({clumps}) over live claude/agy processes ({procs})"
+        return clumps, label, None, None
+    label = f"live claude/agy processes ({procs}) over {RUNFILE_COUNTER} ({clumps})"
+    return procs, label, None, None
