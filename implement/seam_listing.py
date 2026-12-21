@@ -4,7 +4,8 @@ names. The CLI over it is `selector_check.py`.
 
 When a merge's run is the narrowed command, the merge records what it selected
 (#1593): `list` runs the listing command before the run, and
-`comment` posts one line, followed by the suites one per line in a fence:
+`comment`, after it, posts one line, followed by the suites one per line in a
+fence:
 
     selector: listed <k> suites from `<listing command>`
     selector: not checked: <why>    no readable listing
@@ -26,6 +27,19 @@ nothing runs (#2240; which is which:
 `LISTING_SECONDS` has its whole process group killed, and so does one whose
 caller dies.
 
+The comment also carries a `cache:` section (#3078) when the gating run
+recorded the suites whose results it reused: the `reused` field (a JSON list of
+Pants addresses) of its row in the repo's `seam-runs.jsonl`,
+`$SEAM_RUNS_LOG`, else `$XDG_CACHE_HOME` (or `~/.cache`)`/<repo
+name>/seam-runs.jsonl`:
+
+    cache: reused <n> suites    the addresses follow, one per line in a fence
+    cache: not checked: <why>   the log is there and the run's row is not
+
+`list` notes where the log ends, and `comment`, run after the gating run in the
+tree it ran on, reads only the rows added since that carry that tree's `HEAD`.
+No log, or a row with no `reused` field, adds no section.
+
 An absent listing is `not checked`, never an empty selection (class 1): a
 listing that exited non-zero, printed nothing, was never run or whose state
 file is gone. A suite is a whole line: the runner labels a suite with its
@@ -35,6 +49,7 @@ line.
 
 import collections
 import json
+import os
 import re
 import subprocess
 import sys
@@ -47,6 +62,7 @@ from seam_declaration import against, agents_text, command_of
 
 sys.path.insert(0, str(_HERE.parent / "common"))
 import scratch_run
+import shellcmd
 import tracker as issue_tracker
 import tracker_core
 
@@ -91,6 +107,28 @@ def listing_in(text, base=None):
     return Listing(f"{command} --list")
 
 
+def runs_log(root):
+    """Where the repo's seam runner records its runs, or `None` when nothing
+    names the repo. The file need not exist."""
+    named = os.environ.get("SEAM_RUNS_LOG")
+    if named:
+        return Path(root) / named
+    try:
+        slug = shellcmd.origin_slug(root)
+    except shellcmd.CmdError:
+        return None
+    cache = os.environ.get("XDG_CACHE_HOME") or Path("~/.cache").expanduser()
+    return Path(cache) / slug.split("/")[1] / "seam-runs.jsonl" if slug else None
+
+
+def log_end(path):
+    """The log's size now, 0 when there is none."""
+    try:
+        return path.stat().st_size if path else 0
+    except OSError:
+        return 0
+
+
 def read_listing(root, rev=None, base=None):
     """`listing_in` for `root/AGENTS.md` (at `rev`); no file declares
     nothing."""
@@ -113,6 +151,7 @@ def record_listing(root, state_path, rev=None, base=None):
         "status": None,
         "listing": [],
         "error": lister.error,
+        "runs_log_at": log_end(runs_log(root)),
     }
     if lister.command:
         try:
@@ -153,11 +192,84 @@ def failing_suites(log_path):
     return list(dict.fromkeys(found)), None
 
 
+def fenced(head, lines):
+    return f"{head}\n\n```\n" + "\n".join(lines) + "\n```" if lines else head
+
+
+def counted(verb, suites):
+    noun = "suite" if len(suites) == 1 else "suites"
+    return f"{verb} {len(suites)} {noun}"
+
+
+# The reader of `reuse_text`, and of the section saying it was not checked.
+_REUSED = re.compile(r"^cache: reused \d+ suites?\n\n```\n(.*?)\n```$", re.M | re.S)
+_UNCHECKED = re.compile(r"^cache: not checked: (.*)$", re.M)
+
+
+def not_checked(part, why):
+    return f"{part}: not checked: {why}"
+
+
+def reuse_text(suites):
+    """The `cache:` section naming `suites`."""
+    return fenced(f"cache: {counted('reused', suites)}", suites)
+
+
+def reuse_in(body):
+    """`(suites, None)` from a comment's `cache:` section, none for a comment
+    without one, or `([], why)` when it says it was not checked."""
+    unread = _UNCHECKED.search(body)
+    if unread:
+        return [], unread.group(1)
+    found = _REUSED.search(body)
+    return [x.strip() for x in found.group(1).splitlines()] if found else [], None
+
+
+def reused_section(root, state_path):
+    """The `cache:` section for the run made in `root` since `list` wrote
+    `state_path`, or `None` when none is owed (no log, or no `reused` field)."""
+    path = runs_log(root)
+    if path is None or not path.is_file():
+        return None
+
+    try:
+        with Path(state_path).open() as f:
+            since = json.load(f)["runs_log_at"]
+        head = shellcmd.git(["rev-parse", "HEAD"], cwd=root).stdout.strip()
+        with path.open("rb") as f:
+            f.seek(since)
+            added = f.read().decode(errors="replace").splitlines()
+    except (OSError, ValueError, KeyError, TypeError, shellcmd.CmdError) as exc:
+        return not_checked(
+            "cache",
+            f"the run's record could not be looked for ({type(exc).__name__})",
+        )
+    rows = []
+    for line in added:
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(row, dict) and row.get("sha") == head:
+            rows.append(row)
+    if not rows:
+        return not_checked("cache", f"no `seam-runs.jsonl` record for {head}")
+    lists = [r["reused"] for r in rows if "reused" in r]
+    if not lists:
+        return None
+    if not all(
+        isinstance(x, list) and all(isinstance(a, str) for a in x) for x in lists
+    ):
+        return not_checked("cache", "a record's `reused` is not a list of addresses")
+    return reuse_text(list(dict.fromkeys(a for x in lists for a in x)))
+
+
 def record(state_path):
-    """The comment for one merge: the listing the narrowed run selected."""
+    """The `selector:` part of one merge's comment: the listing the narrowed
+    run selected."""
 
     def unchecked(why):
-        return f"selector: not checked: {why}"
+        return not_checked("selector", why)
 
     try:
         with Path(state_path).open() as f:
@@ -178,11 +290,8 @@ def record(state_path):
         return unchecked(f"`{state.get('command')}` exited {state.get('status')}")
     if not listing:
         return unchecked(f"`{state.get('command')}` printed nothing")
-    noun = "suite" if len(listing) == 1 else "suites"
-    return (
-        f"selector: listed {len(listing)} {noun} from `{state['command']}`\n\n```\n"
-        + "\n".join(listing)
-        + "\n```"
+    return fenced(
+        f"selector: {counted('listed', listing)} from `{state['command']}`", listing
     )
 
 

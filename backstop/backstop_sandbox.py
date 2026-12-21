@@ -21,6 +21,7 @@ HERE = Path(__file__).resolve().parent
 BACKSTOP = str(HERE / "backstop.py")
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "common"))
+sys.path.insert(0, str(HERE.parent / "implement"))
 
 FAKE_GH = r"""#!/usr/bin/env python3
 import json, os, sys
@@ -84,6 +85,7 @@ case "$FAKE_SEAM" in
   alwayson) echo "always-on: total 1109 words, over its budget of 1100"; echo "PASS a/a_test.py (1.0s cpu)"; echo "1 suites passed" ;;
   red) echo "PASS a/a_test.py"; echo "FAIL b/b.test.sh"; echo "boom"; exit 1 ;;
   red2) echo "FAIL a/a_test.py"; echo "FAIL b/b.test.sh"; exit 1 ;;
+  red_command) echo "FAIL node b/b.test.mjs"; exit 1 ;;
   garbled) echo "Segmentation fault"; exit 1 ;;
   silent) ;;
   contradiction) echo "FAIL b/b.test.sh" ;;
