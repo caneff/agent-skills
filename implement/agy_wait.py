@@ -20,6 +20,7 @@ import selectors
 import subprocess
 import sys
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -33,6 +34,7 @@ import tracker_core
 TAIL_READ_LINES = 30
 TAIL_KEEP_LINES = 15
 TRANSITION_SECONDS = 5.0
+REARM_BACKOFF_SECONDS = 0.5
 
 
 class WaitError(Exception):
@@ -225,6 +227,42 @@ def _close_fd(fd):
             os.close(fd)
 
 
+def _start_herdr_wait(agent, until, deadline):
+    rem = remaining_seconds(deadline)
+    cmd = ["herdr", *herdr_wait_cmd(agent, until, rem)]
+    try:
+        proc = subprocess.Popen(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            env=shellcmd.scrubbed_env(),
+        )
+    except OSError as exc:
+        raise WaitError(f"{' '.join(cmd)}: {exc}") from None
+    return proc, cmd[1:]
+
+
+def _finish_herdr_wait(proc, subcmd, until, deadline):
+    out, err = proc.communicate()
+    try:
+        return parse_herdr_wait_result(subcmd, proc.returncode, out, err, until)
+    except TimeoutWaitError:
+        if deadline is not None:
+            raise
+        return None
+
+
+def _terminate_proc(proc):
+    if proc is not None and proc.poll() is None:
+        proc.terminate()
+        try:
+            proc.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+
+
 def wait_for_shell(agent, shell_pid, proc_dir, deadline=None):
     """Wait event-driven for `shell_pid` to exit (returns None) or `herdr` status (`working`/`done`/`blocked`)."""
     until = ("working", "done", "blocked")
@@ -240,36 +278,38 @@ def wait_for_shell(agent, shell_pid, proc_dir, deadline=None):
     if pidfd is None:
         return herdr_wait(agent, until, deadline=deadline)
 
-    rem = remaining_seconds(deadline)
-    cmd = ["herdr", *herdr_wait_cmd(agent, until, rem)]
-    try:
-        proc = subprocess.Popen(
-            cmd,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            env=shellcmd.scrubbed_env(),
-        )
-    except OSError as exc:
-        _close_fd(pidfd)
-        raise WaitError(f"{' '.join(cmd)}: {exc}") from None
-
-    herdr_pidfd = None
     sel = selectors.DefaultSelector()
+    proc = None
+    herdr_pidfd = None
+    next_spawn_at = 0.0
     try:
         sel.register(pidfd, selectors.EVENT_READ, data="shell")
-        try:
-            herdr_pidfd = os.pidfd_open(proc.pid)
-        except OSError:
-            out, err = proc.communicate()
-            return parse_herdr_wait_result(cmd[1:], proc.returncode, out, err, until)
-        sel.register(herdr_pidfd, selectors.EVENT_READ, data="herdr")
-
         while True:
+            if proc is None and time.monotonic() >= next_spawn_at:
+                proc, subcmd = _start_herdr_wait(agent, until, deadline)
+                try:
+                    herdr_pidfd = os.pidfd_open(proc.pid)
+                except OSError:
+                    status = _finish_herdr_wait(proc, subcmd, until, deadline)
+                    proc = None
+                    if status is not None:
+                        return status
+                    next_spawn_at = time.monotonic() + REARM_BACKOFF_SECONDS
+                    continue
+                sel.register(herdr_pidfd, selectors.EVENT_READ, data="herdr")
+
             rem = remaining_seconds(deadline)
-            events = sel.select(timeout=rem)
+            if proc is None:
+                backoff = max(0.0, next_spawn_at - time.monotonic())
+                wait_timeout = backoff if rem is None else min(rem, backoff)
+            else:
+                wait_timeout = rem
+            events = sel.select(timeout=wait_timeout)
             if not events:
-                raise TimeoutWaitError("timed out")
+                if proc is not None:
+                    raise TimeoutWaitError("timed out")
+                next_spawn_at = 0.0
+                continue
             for key, _ in events:
                 if key.data == "shell":
                     return None
@@ -277,25 +317,16 @@ def wait_for_shell(agent, shell_pid, proc_dir, deadline=None):
                     sel.unregister(herdr_pidfd)
                     _close_fd(herdr_pidfd)
                     herdr_pidfd = None
-                    out, err = proc.communicate()
-                    try:
-                        return parse_herdr_wait_result(
-                            cmd[1:], proc.returncode, out, err, until
-                        )
-                    except TimeoutWaitError:
-                        if deadline is not None:
-                            raise
+                    status = _finish_herdr_wait(proc, subcmd, until, deadline)
+                    proc = None
+                    if status is not None:
+                        return status
+                    next_spawn_at = time.monotonic() + REARM_BACKOFF_SECONDS
     finally:
         sel.close()
         _close_fd(pidfd)
         _close_fd(herdr_pidfd)
-        if proc.poll() is None:
-            proc.terminate()
-            try:
-                proc.wait(timeout=2)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                proc.wait()
+        _terminate_proc(proc)
 
 
 def done_file_ready(done_file, launch_ns):
@@ -311,8 +342,25 @@ def done_file_ready(done_file, launch_ns):
     return st.st_mtime_ns > launch_ns
 
 
-def open_pr_for_branch(worktree, branch):
-    """First open PR dict for `branch` in `worktree`'s origin repo, or None."""
+def parse_iso_utc(stamp):
+    """Parse an ISO-8601 timestamp with timezone into a UTC datetime."""
+    if not isinstance(stamp, str) or not stamp.strip():
+        raise ValueError("missing or empty timestamp")
+    dt = datetime.fromisoformat(stamp.strip().replace("Z", "+00:00"))
+    if dt.tzinfo is None:
+        raise ValueError(f"timestamp missing timezone: {stamp!r}")
+    return dt.astimezone(UTC)
+
+
+def pr_is_fresh(created_at, launch_ns):
+    """True when `created_at` is at or after the launch second (GitHub stamps are 1s)."""
+    created = parse_iso_utc(created_at)
+    launch_sec = datetime.fromtimestamp(launch_ns // 1_000_000_000, tz=UTC)
+    return created >= launch_sec
+
+
+def open_pr_for_branch(worktree, branch, launch_ns):
+    """First open PR dict for `branch` in `worktree`'s origin repo created at/after launch, else None."""
     if not branch:
         return None
     try:
@@ -321,11 +369,29 @@ def open_pr_for_branch(worktree, branch):
         raise WaitError(str(exc)) from None
     if not slug:
         raise WaitError(f"{worktree}: origin is not a github.com remote")
+    tracker = issue_tracker.GhTracker(slug)
     try:
-        prs = issue_tracker.GhTracker(slug).open_prs(branch)
+        prs = tracker.open_prs(branch)
     except tracker_core.TrackerError as exc:
         raise WaitError(str(exc)) from None
-    return prs[0] if prs else None
+    for pr in prs:
+        if not isinstance(pr, dict) or not isinstance(pr.get("number"), int):
+            raise WaitError(f"open PR entry missing integer number: {pr!r}")
+        created_at = pr.get("createdAt")
+        if created_at is None and "createdAt" not in pr:
+            try:
+                view = tracker.pr_view(pr["number"], "createdAt")
+            except tracker_core.TrackerError as exc:
+                raise WaitError(str(exc)) from None
+            created_at = view.get("createdAt")
+        try:
+            if pr_is_fresh(created_at, launch_ns):
+                return pr
+        except ValueError as exc:
+            raise WaitError(
+                f"PR #{pr['number']} has unreadable createdAt ({exc})"
+            ) from None
+    return None
 
 
 def completion_outcome(args, launch_ns):
@@ -333,7 +399,7 @@ def completion_outcome(args, launch_ns):
     if done_file_ready(args.done_file, launch_ns):
         return "idle_done_file", f"done_file={args.done_file}"
     if args.branch:
-        pr = open_pr_for_branch(args.worktree, args.branch)
+        pr = open_pr_for_branch(args.worktree, args.branch, launch_ns)
         if pr is not None:
             return "idle_pr", f"pr={pr.get('number')} url={pr.get('url', '')}".strip()
     return None
