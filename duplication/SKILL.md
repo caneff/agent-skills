@@ -46,6 +46,7 @@ carries jscpd's token count for a `token-clone` row; omit `extra` for
 2. **Pass one — run jscpd, parse it.**
    ```sh
    mkdir -p .scratch/duplication
+   test -x ~/.agents/skills/node_modules/.bin/jscpd || { echo "jscpd missing: run npm ci in ~/.agents/skills" >&2; exit 1; }
    ~/.agents/skills/node_modules/.bin/jscpd --reporters json --output .scratch/duplication/jscpd-out --min-tokens 20 -s \
      --ignore "**/node_modules/**,**/.venv/**,**/dist/**,**/vendor/**,**/.git/**,**/build/**,**/worktrees/**,**/.scratch/**" \
      <scope>
@@ -56,9 +57,8 @@ carries jscpd's token count for a `token-clone` row; omit `extra` for
    (50) so it catches fixture-sized clones — tune it up for a large repo
    if 20 is too noisy.
 
-   **Missing jscpd.** When `~/.agents/skills/node_modules/.bin/jscpd` is not
-   there, the audit stops: report it, naming `npm ci` in `~/.agents/skills`.
-   Never fall back to `npx`.
+   A missing jscpd stops the audit (`~/.agents/skills/all-audits/SKILL.md`
+   § Pinned tools).
 
    `audit.py`'s `parse_jscpd(json_str) -> list[dict]` is the tested seam
    (`~/.agents/skills/duplication/fixtures/` + `answer-key.md` back it, mirroring

@@ -157,14 +157,14 @@ suite isn't watching it at all.
    as real findings. Compare the two key sets yourself when radon's scope
    and the coverage config were not derived from the same path:
    ```sh
+   test -x ~/.agents/skills/.venv/bin/radon || { echo "radon missing: run uv sync in ~/.agents/skills" >&2; exit 1; }
    ~/.agents/skills/.venv/bin/radon cc -j <scope> \
      --exclude "*/node_modules/*,*/.venv/*,*/dist/*,*/vendor/*,*/.git/*,*/build/*,*/worktrees/*,*/.scratch/*,test_*,*_test.py,*/test_*,*/*_test.py,tests/*,*/tests/*,fixtures/*,*/fixtures/*" \
      > <report-dir>/radon.json
    ```
 
-   radon is the copy `uv.lock` pins, run from this repo's `.venv`, never
-   fetched. A missing `radon` stops the audit: report it and name
-   `uv sync` in `~/.agents/skills`; never fall back to `uvx`.
+   radon is the pinned copy; a missing one stops the audit
+   (`~/.agents/skills/all-audits/SKILL.md` § Pinned tools).
 
    TypeScript — `@barney-media/crap-typescript`, exact-pinned via `npx`
    (never a bare unpinned `npx crap-typescript`, which floats to whatever

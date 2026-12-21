@@ -46,18 +46,19 @@ already covers:
 and whichever checker the repo actually uses. Check for its config first —
 `[tool.ty]`/`[tool.mypy]` in `pyproject.toml`, a `mypy.ini`, or
 `pyrightconfig.json`/`[tool.pyright]` — and run that one. No config found
-anywhere: fall through `ty` → `mypy` → `pyright` and run the first that's
-installed.
+anywhere: fall through `ty` → `mypy` → `pyright` and run the first the repo
+has installed (`ty` is always there).
 
 ```sh
 ~/.agents/skills/.venv/bin/ty check <scope>   # ty, the pinned copy
-<repo>/.venv/bin/mypy <scope>   # mypy, the audited repo's own install
-<repo>/.venv/bin/pyright <scope> # pyright, the audited repo's own install
+<repo>/.venv/bin/mypy <scope>                 # the audited repo's own install
+<repo>/.venv/bin/pyright <scope>              # the audited repo's own install
 ```
 
-`ty` is the copy this repo pins; mypy and pyright run only from the audited
-repo's own install, never fetched. A missing `ty` stops the audit: report it,
-naming `uv sync` in `~/.agents/skills`; never fall back to `uvx`.
+A missing `ty` stops the audit (`~/.agents/skills/all-audits/SKILL.md`
+§ Pinned tools). mypy and pyright are never fetched: one the repo configures
+but has not installed is reported as a gap (checker not run), never read as
+an empty gate.
 
 Parse each tool's file:line hits into a set and drop any grep candidate that
 lands on one of those lines before triage starts. A repo with no type-checker

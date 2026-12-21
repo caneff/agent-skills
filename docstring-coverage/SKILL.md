@@ -57,7 +57,7 @@ the same number on every row, not per-symbol.
    scope="$(realpath "${ARGUMENTS:-.}")"
    mkdir -p .scratch/docstring-coverage
    ~/.agents/skills/.venv/bin/ruff check --select D100,D101,D102,D103,D104,D105,D106,D107 --output-format json "$scope" > .scratch/docstring-coverage/ruff-out.json
-   # A missing interrogate stops the audit: name `uv sync` in ~/.agents/skills; never uvx.
+   test -x ~/.agents/skills/.venv/bin/interrogate || { echo "interrogate missing: run uv sync in ~/.agents/skills" >&2; exit 1; }
    ~/.agents/skills/.venv/bin/interrogate -v "$scope" \
      -e "$scope/node_modules" -e "$scope/.venv" -e "$scope/dist" -e "$scope/vendor" \
      -e "$scope/.git" -e "$scope/build" -e "$scope/worktrees" \

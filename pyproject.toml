@@ -1,6 +1,6 @@
 # Not a package: this file only pins the Python test tools that tests/all.sh
 # runs every `*_test.py` suite with, and the ones the audits run (ruff, bandit,
-# mutmut), locked by uv.lock.
+# mutmut, radon, vulture, interrogate, ty), locked by uv.lock.
 [project]
 name = "agent-skills"
 version = "0"

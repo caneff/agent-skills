@@ -78,7 +78,8 @@ skip vendored, generated, and dependency trees (`node_modules`, `dist`,
 `.venv`, `vendor`, build output, lockfiles) and any `.git/` or `worktrees/`
 tree.
 
-- `~/.agents/skills/.venv/bin/radon cc --json --min C <scope>` — cyclomatic complexity, ranked A–F
+- `~/.agents/skills/.venv/bin/radon cc --json --min C <scope>` — cyclomatic
+  complexity, ranked A–F
   (A simplest, F worst). A block ranked C or worse is a candidate for "did the
   diff add branching complexity where a better abstraction should exist?", not
   an automatic finding — read the function before you flag it.
