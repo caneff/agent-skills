@@ -82,4 +82,7 @@ Claude Code Bash call, so a gate piped into `tail` keeps its status there. The
 hook passes such a pipe only once `FLAG_MASKED_EXIT_TRUST_BASH_ENV=1` is set,
 which waits on three days of exit-141 tool-result counts (a producer killed by
 SIGPIPE, `big-output | head`, now exits 141). A trailing command is denied
-either way.
+either way. Only a shell that is no script and no terminal gets the option
+(`$0` is `bash`, as in the tool's `/bin/bash -c`): a hook or a script run by
+path has its own name there, and its `cmd | grep -q x` on text over a pipe's
+64 KB must not read a SIGPIPE as "no match".

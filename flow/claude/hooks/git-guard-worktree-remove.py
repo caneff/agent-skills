@@ -79,7 +79,7 @@ def removals(command):
             if any(w.startswith(("-C", "-D", "--chdir")) for w in prefix):
                 why = why or "a prefix that changes directory"
             if any(Path(w).name == "xargs" for w in prefix):
-                why = why or "xargs adds the targets: it is handed to a shell"
+                why = why or "xargs adds targets this guard cannot read"
             yield dirs, targets, why or expanded
 
 

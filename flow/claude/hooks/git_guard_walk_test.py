@@ -97,6 +97,13 @@ def test_a_cd_after_a_cd_or_an_assignment_that_cannot_fail_is_unconditional(dirs
     assert got == [(f"{dirs}/b", "git push")]
 
 
+@pytest.mark.parametrize("wrapper", ["setsid", "flock /tmp/x", "sudo -E", "time -p", "taskset 1", "doas"])
+def test_a_wrapper_the_walk_does_not_unwrap_still_places_the_command(dirs, wrapper):
+    got = walked(f"cd {dirs}/a; {wrapper} git push origin main")
+    assert got == [(f"{dirs}/a", f"{wrapper} git push origin main")]
+    assert walked(f"cd {dirs}/a; {wrapper} gh pr create --title t")[0][0] == f"{dirs}/a"
+
+
 def test_no_interesting_command_means_nothing_to_judge_whatever_the_cds(dirs):
     assert walked("(cd /nowhere && echo hi)") == []
 
@@ -126,6 +133,7 @@ def test_a_reassigned_literal_resolves_to_the_value_current_at_the_use(dirs):
         "true && W=/a; git -C $W push",  # a conditional assignment
         "W=/a; f() { git -C $W push; }; f",  # inside a function body
         "W=/a; declare -n r=W; r=/z; git -C $W push",  # a nameref
+        "f() { W=/z; }; W=/a; f; git -C $W push",  # a function that writes it
     ],
 )
 def test_an_unresolvable_variable_stays_a_dollar_word_or_is_refused(dirs, command):

@@ -70,6 +70,21 @@ done
 RUN_CWD="$tmp" run "GIT_DIR exported before the cds: the old reading refuses, the walk does not judge it" 2 \
   "export GIT_DIR=$fork/.git; cd $solo; git push upstream master" "a cd or pushd"
 
+# A wrapper the walk does not unwrap still holds a push or a create: it is judged
+# in the directory current at its position, never skipped.
+for wrapper in setsid "flock /tmp/x.lock" "sudo -E" "time -p" taskset doas; do
+  RUN_CWD="$tmp" run "a push behind '$wrapper' after a ; cd is judged, blocked as foreign" 2 \
+    "cd $fork; $wrapper git push upstream master" "swaroopg92/penpa-edit"
+done
+RUN_CWD="$tmp" run "a push behind setsid with -C \$W is judged, blocked as foreign" 2 \
+  "W=$fork; setsid git -C \$W push upstream master" "swaroopg92/penpa-edit"
+RUN_CWD="$tmp" run "a create behind setsid after a ; cd is judged, blocked as foreign" 2 \
+  "cd $fork; setsid gh pr create --title t" "swaroopg92/penpa-edit"
+RUN_CWD="$tmp" run "a push behind setsid in a subshell cd stays refused" 2 \
+  "(cd $fork && setsid git push upstream master)" "cannot tell where to"
+RUN_CWD="$tmp" run "a function that rewrites the variable clears what was known of it" 2 \
+  "f() { W=$fork; }; W=$solo; f; git -C \$W push origin master" "cannot tell where to"
+
 # Text handed to a shell is read whole by the old reading, never by the walk.
 RUN_CWD="$tmp" run "a push in a heredoc fed to bash, after a ; cd, refused" 2 \
   "cd $solo; bash <<EOS"$'\n'"git push upstream master"$'\nEOS' "BLOCKED"
@@ -111,7 +126,13 @@ run "R4: a removal in a heredoc fed to a shell stays refused" 2 \
 run "R4: a removal piped into sh stays refused" 2 \
   "echo 'git worktree remove --force $repo/.scratch/rm-5' | sh" "handed to a shell"
 run "R4: a removal as an xargs argument stays refused" 2 \
-  "echo $repo/.scratch/rm-5 | xargs git worktree remove --force" "handed to a shell"
+  "echo $repo/.scratch/rm-5 | xargs git worktree remove --force" "xargs adds targets"
+run "R4: a removal in a heredoc piped into bash stays refused" 2 \
+  "cat <<EOF | bash"$'\n'"git worktree remove --force $repo/.scratch/rm-5"$'\nEOF' "handed to a shell"
+run "R4: a removal in a quoted heredoc piped into sh -s stays refused" 2 \
+  "cat <<'EOF' | sh -s"$'\n'"git worktree remove --force $repo/.scratch/rm-5"$'\nEOF' "handed to a shell"
+run "R4: a removal in a substitution names the substitution" 2 \
+  "echo \$(git worktree remove --force $repo/.scratch/rm-5)" "sits in a substitution"
 run "R4: a removal in a find -exec stays refused" 2 \
   "find $repo/.scratch -maxdepth 1 -name 'rm-5' -exec git worktree remove --force {} \\;" "find runs it"
 

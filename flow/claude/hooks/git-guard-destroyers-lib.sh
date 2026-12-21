@@ -170,7 +170,7 @@ check_worktree_remove() {
   [[ "$plain" == *worktree* && "$plain" == *remove* ]] || return 0
   command_views
   if grep -qE "$forced_re" <<<"$cmd_substitutions"; then
-    remove_unread "it is handed to a shell or sits in a substitution"
+    remove_unread "it sits in a substitution"
   fi
   finder=$hooks_dir/git-guard-worktree-remove.py
   while IFS= read -r -d '' field; do
@@ -185,15 +185,15 @@ check_worktree_remove() {
     esac
   done < <(printf '%s' "$COMMAND" | python3 "$finder" 2>/dev/null)
   # A shell handed text may hold a removal the finder, which reads words, did
-  # not see (R4, #3091): one in a quoted body, piped in, or in a heredoc a shell
-  # runs. A removal on the command's own words, with a `python3 -c` in another
-  # pipeline, is not one.
+  # not see (R4, #3091): one in a quoted body, piped in, or in a heredoc body
+  # some shell may run. A removal on the command's own words, with a `python3
+  # -c` in another pipeline, is not one.
   if [ "$done_scan" = 1 ] && [ "$cmd_handed" = 1 ]; then
-    local seen
-    seen=$(grep -oE "$forced_re" <<<"$(unquoted "$SCAN")" | wc -l)
-    if [ "$seen" -gt "$found" ] || { grep -qE "$forced_re" <<<"$plain" \
-         && grep -qE "${shell_word}${stdin_opts}[[:space:]]*<<" <<<"$CMD_BARE"; }; then
-      remove_unread "it is handed to a shell or sits in a substitution"
+    local in_words in_all
+    in_words=$(grep -oE "$forced_re" <<<"$(unquoted "$SCAN")" | wc -l)
+    in_all=$(grep -oE "$forced_re" <<<"$plain" | wc -l)
+    if [ "$in_words" -gt "$found" ] || [ "$in_all" -gt "$in_words" ]; then
+      remove_unread "it is handed to a shell"
     fi
   fi
   if [ "$done_scan" != 1 ]; then

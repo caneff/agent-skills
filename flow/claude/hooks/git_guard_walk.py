@@ -14,10 +14,10 @@ print `OK` has told nothing."""
 
 import os
 import re
+from dataclasses import dataclass
 from pathlib import Path
 
-from footgun_hook_bypass import git_call
-from footgun_shell import MAX_DEPTH, launched, scan_commands
+from footgun_shell import MAX_DEPTH, scan_commands
 from footgun_tokenize import REDIRECTS, SEPARATORS, tokenize
 
 CD_ENDS = {"&&", ";", "\n", None}  # what may follow an accepted cd
@@ -32,15 +32,19 @@ SKIP_HEAD = {"then", "do", "else", "elif", "!"}
 OPEN, CLOSE = {"if", "for", "while", "until", "{"}, {"fi", "done", "}"}
 UNREAD = {"case", "select", "esac", "function", "coproc"}
 # Commands that may write any variable, which clears every literal.
-WRITERS = {"declare", "typeset", "local", "read", "mapfile", "readarray"} | {
-    "getopts", "eval", "source", ".", "unset", "let", "set", "trap",
+WRITERS = {"declare", "typeset", "local", "read", "mapfile", "readarray", "getopts"} | {
+    "eval", "source", ".", "unset", "let", "set", "trap",
 }  # fmt: skip
+FUNCTION = re.compile(r"\(\s*\)|(^|[\s;&|])function\s")
 REPO_FLAGS = ("-C", "--repo", "-R")
 
 
+@dataclass
 class Stmt:
-    def __init__(self, words, depth, before):
-        self.words, self.depth, self.before, self.after = words, depth, before, None
+    words: list
+    depth: int  # parenthesis depth at its start
+    before: str | None  # the separator that ended the statement before it
+    after: str | None = None  # its own; None at an end
 
 
 def statements(text):
@@ -73,16 +77,18 @@ def statements(text):
 
 
 def interesting(words):
-    """Does `words` run a push, a `git worktree` or a `gh pr create`/`new`?"""
-    call, run = git_call(words), launched(words)
-    if call:
-        return call[1] in ("push", "worktree")
-    return (
-        bool(run)
-        and Path(run[0]).name == "gh"
-        and "pr" in run
-        and ("create" in run or "new" in run)
-    )
+    """Might `words` run a push, a `git worktree` or a `gh pr create`/`new`? Read
+    by the words, not by what `launched` unwraps: a wrapper it does not know
+    (`setsid git push`) must not make the command one the walk finds nothing in.
+    Over-reading only hands the check a command it then passes."""
+    names = [Path(w).name for w in words]
+    for tool, verbs in (("git", {"push", "worktree"}), ("git.exe", {"push", "worktree"})):
+        if tool in names and verbs & set(words[names.index(tool) + 1 :]):
+            return True
+    if "gh" in names:
+        rest = words[names.index("gh") + 1 :]
+        return "pr" in rest and bool({"create", "new"} & set(rest))
+    return False
 
 
 def head(words):
@@ -183,8 +189,9 @@ def walk(text, changes_directory):
             here, prev_safe = target, True
             continue
         assign = top and unconditional and all(ASSIGN.fullmatch(w) for w in words)
-        # Anything that may write a variable drops what was known of it.
-        if h in WRITERS or (h == "printf" and "-v" in words):
+        # Anything that may write a variable drops what was known of it, and
+        # a function may write one at a call the walk does not follow.
+        if h in WRITERS or (h == "printf" and "-v" in words) or FUNCTION.search(text):
             known.clear()
         for w in words:
             m = WRITE.fullmatch(w)
@@ -201,11 +208,12 @@ def walk(text, changes_directory):
         swaps = resolved_flags(st, known) if top and not assign else []
         records += place(text, st, here, swaps, 0)
     commands = [w for w, *_ in scan_commands(text)]
-    if not sum(map(interesting, commands)):
+    found = sum(map(interesting, commands))
+    if not found:
         return ["OK"]
     if unread or cdepth:
         return ["Xa case, select or function the walk does not read, or an unclosed block"]
-    if sum(map(interesting, commands)) != len(records):
+    if found != len(records):
         return ["Xa command the walk cannot place (handed to a shell, or in a redirect)"]
     if sum(map(changes_directory, commands)) != accepted:
         return ["Xa cd that is not a literal top-level `cd <absolute path>` before the command"]

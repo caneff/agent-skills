@@ -90,7 +90,7 @@ named_gate() {
     # other maskers (`grep`, `cut` can drop that line). `--wait` exits with the
     # job's code and stays a gate.
     job-run)
-      if [ "$w1" = --status ]; then printf '%s' "$x --status"
+      if [ "$w1" = --status ]; then printf '%s' "$STATUS_GATE"
       elif ! [[ "$w1" =~ ^(--help|-h|--can-cap|--memory-status|--stop|--list)$ ]]; then printf '%s' "$x"; fi ;;
     all.sh|run-narrowed.mjs|pr_settle.py|pre-report-gate.sh|fix-check.sh|pytest|vitest|jest|*.test.sh) printf '%s' "$x" ;;
     npm|pnpm|yarn) { [ "$w1" = test ] || { [ "$w1" = run ] && [[ "${CW[CI+2]-}" == test* ]]; }; } && printf '%s test' "$x" ;;
@@ -110,18 +110,15 @@ first_word() {
   return 0
 }
 
+STATUS_GATE="job-run --status"  # a gate for a `grep`, not for a trailing command, `head` or `tail`
 DENY_REASON=""
 FIX_FORM="Keep the output short without touching the status: redirect the gate's output to a file (\`<gate> > out.log 2>&1; rc=\$?\`), read the status, then \`tail out.log\` in a later step or before \`exit \$rc\`."
 deny_add() { DENY_REASON+="${DENY_REASON:+$'\n\n'}Masked exit status (#2628, #2135): $1"; }
 
-# C1 pilot (#3091): flow/bin/wsl-interop-repoint.sh, the harness's `BASH_ENV`
-# script, sets `pipefail`, so a pipe in the call itself keeps its gate's status
-# and the pipe check could pass it, the way footgun_rg.function_defined reads the
-# script for `rg`. A producer killed by SIGPIPE (`big-output | head`) now exits
-# 141 and reads as a failed call, so the relaxation stays off until three days of
-# exit-141 tool-result counts are in: set FLAG_MASKED_EXIT_TRUST_BASH_ENV=1 to
-# turn it on. A `-c` script is not relaxed (`sh` reads no BASH_ENV). Trailing
-# commands stay denied either way.
+# C1 pilot (#3091), off unless FLAG_MASKED_EXIT_TRUST_BASH_ENV=1: when the
+# `BASH_ENV` script sets `pipefail`, the call's own pipes pass. A `-c` script is
+# not relaxed (`sh` reads no BASH_ENV). The policy is in SHELL-SAFETY.md § Reading
+# a gate exit status.
 bash_env_pipefail() {
   [ "${FLAG_MASKED_EXIT_TRUST_BASH_ENV:-}" = 1 ] && [ -n "${BASH_ENV:-}" ] \
     && grep -v '^[[:space:]]*#' "$BASH_ENV" 2>/dev/null | grep -q 'set -o pipefail'
@@ -199,10 +196,10 @@ analyse() {
       [ "$j" -lt "$last" ] && gate_before=$g
     done
     [ -n "$gate" ] && SAW_GATE=1
-    [ -z "$gate" ] || [ "$gate" = "job-run --status" ] || chain_gate=$gate
+    [ -z "$gate" ] || [ "$gate" = "$STATUS_GATE" ] || chain_gate=$gate
     if [ -n "$gate_before" ] && [ "$pipefail" = 0 ] \
        && [[ "$MASKERS" == *" $(first_word "${stages[last]}") "* ]] \
-       && ! { [ "$gate_before" = "job-run --status" ] && [[ " head tail " == *" $(first_word "${stages[last]}") "* ]]; }; then
+       && ! { [ "$gate_before" = "$STATUS_GATE" ] && [[ " head tail " == *" $(first_word "${stages[last]}") "* ]]; }; then
       pipe_msg="\`$gate_before\` is piped into \`$(first_word "${stages[last]}")\`$in_c, which replaces the command's exit status with its own: the call reads success when the gate failed. Run it under \`set -o pipefail\` or read \`\${PIPESTATUS[0]}\`; the rest is in $TEACH_DOCS/SHELL-SAFETY.md § Reading a gate exit status."
     fi
     # A `;` ends the chain a gate sat in: what follows it decides the call's status.

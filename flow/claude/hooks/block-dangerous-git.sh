@@ -58,10 +58,10 @@
 # discards, forced worktree removal, stash, hook skipping, gh default,
 # force-push),
 # git-guard-ownership-lib.sh (owner lookup and cache, merge, PR create),
-# git-guard-worker-lib.sh (a worker's PR route),
-# git-guard-push-lib.sh (push target and push policy) and
-# git-guard-walk-lib.sh (a command with several cds judged by position, #3091)
-# and git-guard-branch-lib.sh (a forced branch delete that loses nothing).
+# git-guard-worker-lib.sh (a worker's PR route), git-guard-push-lib.sh (push
+# target and push policy), git-guard-walk-lib.sh (a command with several cds
+# judged by position, #3091) and git-guard-branch-lib.sh (a forced branch delete
+# that loses nothing).
 
 # Input that cannot be read is refused, never read as an empty command
 # (#2858). `jq -e` fails on empty input too.

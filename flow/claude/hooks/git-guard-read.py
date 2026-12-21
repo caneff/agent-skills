@@ -15,12 +15,8 @@ a crash included, as a hit.
   drycleans           how many `git clean -f...` calls are dry runs
   repo-flags          the text, with each `-R` flag of a command that takes
                       `-R` for something else blanked
-  walk                NUL-ended fields: per push, `git worktree` and `gh pr
-                      create` the shell runs, `D<dir>` (the directory it runs
-                      in after the literal top-level `cd`s before it, empty
-                      before the first) and `S<its words, a literal `NAME=`
-                      resolved in `-C`/`--repo`/`-R`>`; then `OK`. `X<why>`
-                      alone when one cannot be placed (git_guard_walk.py).
+  walk                where each push, `git worktree` and `gh pr create` runs, as
+                      NUL-ended fields (git_guard_walk.py)
 """
 
 import sys
