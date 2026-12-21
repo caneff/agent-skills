@@ -57,8 +57,8 @@ carries jscpd's token count for a `token-clone` row; omit `extra` for
    (50) so it catches fixture-sized clones — tune it up for a large repo
    if 20 is too noisy.
 
-   A missing jscpd stops the audit (`~/.agents/skills/all-audits/SKILL.md`
-   § Pinned tools).
+   A missing jscpd stops the audit, per
+   `~/.agents/skills/all-audits/SKILL.md` § Pinned tools.
 
    `audit.py`'s `parse_jscpd(json_str) -> list[dict]` is the tested seam
    (`~/.agents/skills/duplication/fixtures/` + `answer-key.md` back it, mirroring

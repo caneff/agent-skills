@@ -55,8 +55,8 @@ has installed (`ty` is always there).
 <repo>/.venv/bin/pyright <scope>              # the audited repo's own install
 ```
 
-A missing `ty` stops the audit (`~/.agents/skills/all-audits/SKILL.md`
-§ Pinned tools). mypy and pyright are never fetched: one the repo configures
+A missing `ty` stops the audit, per
+`~/.agents/skills/all-audits/SKILL.md` § Pinned tools. mypy and pyright are never fetched: one the repo configures
 but has not installed is reported as a gap (checker not run), never read as
 an empty gate.
 
