@@ -161,6 +161,18 @@ def test_a_module_loaded_from_another_directory_reaches_the_file_it_names_beside
     assert targets(edges, "b/c.py") == ["a/helper.py"]
 
 
+def test_a_name_reaches_every_file_so_called_under_its_top_directory(
+    tmp_path, monkeypatch
+):
+    files = {
+        "a/hooks/warn.sh": "",
+        "b/warn.sh": "",
+        "a/agy/hooks_test.py": 'run(HOOKS / "warn.sh")\n',
+    }
+    edges, _ = scan_tree(tmp_path, monkeypatch, files)
+    assert targets(edges, "a/agy/hooks_test.py") == ["a/hooks/warn.sh"]
+
+
 def test_a_line_that_makes_a_directory_keeps_the_files_it_names(tmp_path, monkeypatch):
     edges, _ = scan_tree(
         tmp_path,
@@ -282,13 +294,14 @@ def test_an_import_not_beside_its_importer_reaches_the_module_of_that_name(
         "common/pkg/__init__.py": "",
         "b/one.py": "import tool\nimport pkg\n",
         "b/two.py": "from common import tool\n",
-        "c/three.py": "import tool\n",
-        "c/tool.py": "",
+        "common/both.py": "",
+        "c/three.py": "import both\n",
+        "c/both.py": "",
     }
     edges, _ = scan_tree(tmp_path, monkeypatch, files)
-    assert {"common/pkg/__init__.py", "common/tool.py"} <= set(edges["b/one.py"])
+    assert targets(edges, "b/one.py") == ["common/pkg/__init__.py", "common/tool.py"]
     assert targets(edges, "b/two.py") == ["common/tool.py"]
-    assert targets(edges, "c/three.py") == ["c/tool.py"], "the one beside it wins"
+    assert targets(edges, "c/three.py") == ["c/both.py"], "the one beside it wins"
 
 
 def test_a_shell_suite_reaches_what_its_inline_python_imports(tmp_path, monkeypatch):
