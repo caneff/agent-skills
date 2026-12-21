@@ -212,7 +212,8 @@ def test_a_slices_green_worker_run_at_its_head_is_the_merges_run(sb, moved):
 def test_a_slice_with_no_green_run_at_its_head_runs_once_on_the_spec_branch(sb):
     sb.set_seam('ls | grep work- | xargs echo >> "$SEAM_LOG"')
     sb.spec_state()
-    sb.drain("--anchor", "1")
+    # each slice is built one commit behind, so #3's head lacks #2's work
+    sb.drain("--anchor", "1", env={"RESET_TO_OLD": "1"})
     assert sb.seam_runs() == ["work-2.txt", "work-2.txt work-3.txt"]
 
 
