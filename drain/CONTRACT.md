@@ -228,12 +228,11 @@ repos whose origin owner is the `gh` login or on the owned-owners list
 slice on the frontier, or with every slice landed and its finish left (#1974). A slice is never
 picked as a lone ticket. Any open slice labelled `ready-for-human` or `needs-info` passes the
 whole spec over, `--anchor` on it included (#2006, #2333). A spec whose slice waits on a slice
-landed only on another spec's `spec-<m>` anchors after spec #<m> (#2166). Each reason is a
-`passed over:` or `waiting:` line; a wanted anchor that cannot start stops the drain (#2301).
+landed only on another spec's `spec-<m>` anchors after spec #<m> (#2166). A wanted anchor that cannot start stops the drain (#2301).
 
 **Slices** (`drain_spec.py`, ADR 0010). Drain claims the spec and has `implement-dispatch
---branch-only` make or reuse `spec-<n>`, the base of every slice. Slices are bundles of one, no
-chooser, lowest number first, one at a time. A slice has landed when a PR merged into `spec-<n>`
+--branch-only` make or reuse `spec-<n>`, the base of every slice. Slices are bundles of one,
+lowest number first, one at a time. A slice has landed when a PR merged into `spec-<n>`
 closes it; its ticket stays open and `in-progress` until the integration PR. While an unlanded
 slice waits on Chris, on another session or on its deferred PR, no other one starts, and the
 spec stays drain's.
@@ -249,9 +248,9 @@ on its checks (#2277). Nothing deploys.
 **A drain that stops mid-spec** leaves the spec `in-progress` with its anchor note. The next one
 takes it up first: a slice or finish in flight is resumed, else the next starts.
 
-**A one-slice spec** has no integration branch and no finish: its slice is a plain ticket with its
-own review wave. Drain first posts the closing check (`closing_ticket.py --one-slice`) on it, and
-its PR must close the spec too. A repo that declares no seam hands the slice to Chris.
+**A one-slice spec** has no integration branch and no finish: its slice is a plain ticket whose PR
+closes the spec too, and drain first posts the closing check on it. A repo with no declared seam
+hands the slice to Chris.
 
 ## Progress lines
 
