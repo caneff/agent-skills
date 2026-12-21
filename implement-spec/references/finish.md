@@ -40,15 +40,14 @@ slices on it.
    workspace already holds. It follows steps 2–3 of
    `implement/references/review.md`, with the spec number for `<n>`: every
    finding gets one disposition in
-   `dispositions-<spec>.jsonl`, and the run is what
-   `python3 ~/.agents/skills/implement/selector_check.py command --root .`
-   prints from `spec-<n>`, with `origin/<default>` merged in again: the
-   repo's per-change command, as
-   `implement/references/review.md` § Review step 3 runs
-   it, the narrowed run and not a full one. The pre-report gate runs the merge
+   `dispositions-<spec>.jsonl`, and the run is
+   `implement/references/review.md` § Review step 3's one `revalidate.py`
+   call from `spec-<n>`, which merges `origin/<default>` in again and runs the
+   repo's per-change command, the narrowed run and not a full one. The pre-report gate runs the merge
    check on `spec-<n>` keyed on the spec number, so
    `fix-check.sh <spec> spec-<spec>` must exit 0 before the PR goes up.
-5. **The integration PR.** Run step 1's block once more. Write its body, then
+5. **The integration PR.** Merge nothing more in: the merge takes step 4's run
+   only at the head it covered. Write its body, then
    open it from inside the `spec-<n>` worktree (`pr_tail.py` works on its
    current directory), whatever branch the run is seated on, with
    `python3 ~/.agents/skills/implement/pr_tail.py --title "<title>"

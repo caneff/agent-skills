@@ -454,7 +454,7 @@ def test_a_merge_whose_reuse_was_not_checked_is_named_on_the_ticket(sb):
 
 def test_a_merge_that_posted_no_comment_is_named_as_reuse_not_checked(sb):
     red_night(sb)
-    sb.set(prs={"7": [listed("a/a_test.py")], "8": ["seam rerun skipped: x"]})
+    sb.set(prs={"7": [listed("a/a_test.py")], "8": ["extra run passed: x"]})
     failed_night(sb)
     body = sb.tickets()[0]["body"]
     assert "Cache reuse not checked for #8 (no `selector:` comment)" in body

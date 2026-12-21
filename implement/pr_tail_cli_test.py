@@ -37,6 +37,7 @@ def test_every_step_prints_a_pass_and_the_pr_is_created_from_the_body(world):
         "gate",
         "push",
         "pr",
+        "listing",
         "settle",
         "closes",
         "cleanup",
@@ -79,7 +80,7 @@ def test_a_failed_gate_pushes_nothing_and_names_the_steps_left(world):
     got = tail(world)
     assert got.returncode == 1
     assert "gate      FAIL:" in got.stdout and "stray.txt" in got.stdout
-    assert "not run: push, pr, settle, closes, cleanup" in got.stdout
+    assert "not run: push, pr, listing, settle, closes, cleanup" in got.stdout
     assert world.gh_calls("pr", "create") == []
     assert not world.remote_has("work")
 
@@ -255,3 +256,65 @@ def test_exit_0_records_pr_up_by_branch_when_worktree_matches_implement_branch(w
     got = tail(world)
     assert got.returncode == 0, got.stdout + got.stderr
     assert runfile.load("plain-7", root=cache)["clumps"][0]["pr_up"] == 9
+
+
+# --- #3134: the worker's run leaves the merge's `selector:` comment ---------
+
+REVALIDATE = SCRIPT.with_name("revalidate.py")
+SELECTED = "selector: listed 1 suite from `echo a/a_test.py`\n\n```\na/a_test.py\n```"
+REUSED = "\n\ncache: reused 1 suite\n\n```\nb:b_test.py\n```"
+
+
+def seam_run(world, exit_code=0, narrowed=True):
+    """A `revalidate.py` run whose command logs one reused suite, as
+    `tests/all.sh` does, and exits `exit_code`."""
+    log = world.tmp / "seam-runs.jsonl"
+    log.touch()
+    world.commit(
+        "gate.sh",
+        'printf \'{"sha":"%s","reused":["b:b_test.py"]}\\n\' "$(git rev-parse HEAD)" '
+        f">>{log}\nexit {exit_code}\n",
+    )
+    section = "## End-to-end seam\n\n- **Seam**: `sh gate.sh`\n"
+    if narrowed:
+        section += "- **Narrowed**: `sh gate.sh`\n- **Listing**: `echo a/a_test.py`\n"
+    world.commit("AGENTS.md", section)
+    got = world.run(REVALIDATE, SEAM_RUNS_LOG=str(log))
+    assert got.returncode == exit_code, got.stdout + got.stderr
+    world.gh["head"] = sh(world.repo, "git", "rev-parse", "HEAD")
+
+
+def comments(world):
+    return [c[c.index("--body") + 1] for c in world.gh_calls("issue", "comment")]
+
+
+def test_the_green_runs_listing_and_reuse_go_on_the_pr_once(world):
+    seam_run(world)
+    got = tail(world)
+    assert got.returncode == 0, got.stdout + got.stderr
+    assert comments(world) == [SELECTED + REUSED]
+    assert world.gh_calls("issue", "comment")[0][2] == "9"
+    assert tail(world).returncode == 0
+    assert comments(world) == []
+
+
+@pytest.mark.parametrize("case", ["red", "committed since", "no narrowed line"])
+def test_a_run_that_is_not_the_heads_green_narrowed_one_leaves_no_listing(world, case):
+    seam_run(world, int(case == "red"), narrowed=case != "no narrowed line")
+    if case == "committed since":
+        world.gh["head"] = world.commit("shared.py", "x = 2\n")
+    got = tail(world)
+    assert got.returncode == 0, got.stdout + got.stderr
+    assert comments(world) == []
+    assert "listing   none at " in got.stdout
+
+
+def test_a_listing_that_cannot_be_posted_is_said_and_posted_by_the_next_call(world):
+    seam_run(world)
+    world.gh["comment_fails"] = True
+    got = tail(world)
+    assert got.returncode == 0, got.stdout + got.stderr
+    assert "listing   not posted, run this again: " in got.stdout
+    world.gh["comment_fails"] = False
+    assert tail(world).returncode == 0
+    assert comments(world) == [SELECTED + REUSED]

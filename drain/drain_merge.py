@@ -194,34 +194,24 @@ def merge(ctx, view):
 
 
 def check_merge(ctx, branch, view):
-    """`seam` on the PR, then again each time main has moved by the last
-    fetch before the merge, as the lane's merge step re-runs on a moved
-    base: a check of an older main is no check of the tree the merge
-    lands. Main moving under `BASE_CHECKS` checks in a row is a
-    `DrainError`."""
+    """`drain_seam.seam` on the PR, once: a main that moves under it owes no
+    second run (#3134)."""
     log = str(Path(ctx.log_dir, f"{branch}-seam.log"))
     drain_shell.say_where(
         "step", "seam", branch, "wall clock", drain_config.WALL_CLOCK_SECONDS
     )
-    for _ in range(drain_seam.BASE_CHECKS):
-        try:
-            checked = drain_seam.seam(
-                ctx,
-                view["headRefOid"],
-                log,
-                view["number"],
-                view.get("body"),
-                branch=branch,
-            )
-        except drain_errors.Deferred as exc:
-            exc.view = view
-            raise
-        drain_shell.git(["fetch", "-q", "origin"], cwd=ctx.root)
-        if drain_shell.git(["rev-parse", ctx.default], cwd=ctx.root) == checked:
-            return
-    raise drain_errors.DrainError(
-        f"{ctx.default} moved under each of {drain_seam.BASE_CHECKS} merge checks of {view['url']}"
-    )
+    try:
+        drain_seam.seam(
+            ctx,
+            view["headRefOid"],
+            log,
+            view["number"],
+            view.get("body"),
+            branch=branch,
+        )
+    except drain_errors.Deferred as exc:
+        exc.view = view
+        raise
 
 
 def run_shots(ctx, command, rev, head, out, log):
@@ -266,7 +256,7 @@ def visual_check(ctx, branch, view):
     `OSError` included, is a `VisualHold`, never a retry of the worker."""
     try:
         tickets, head = drain_shell.refs(view["closes"]), view["headRefOid"]
-        # No fetch: `check_merge` just confirmed this main is the one the seam ran on.
+        # No fetch: `check_merge` just made one.
         main = drain_shell.git(["rev-parse", ctx.default], cwd=ctx.root)
         declared, why = seam_declaration.visual_of(ctx.root, main)
         if why:

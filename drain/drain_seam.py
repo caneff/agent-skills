@@ -1,4 +1,4 @@
-"""The merge's run: scratch tree, skip rule, per-change run, extra runs. The contract:
+"""The merge's run, owed only without a green worker's run at the head, and extra runs. The contract:
 `drain/CONTRACT.md`.
 """
 
@@ -24,7 +24,6 @@ import main_red
 import scratch_run
 import seam_declaration
 import seam_gate
-import shellcmd
 import tracker_core
 from scratch_run import one_line
 from selector_check import UNDECLARED
@@ -77,9 +76,6 @@ RUNNING = "per-change command: "
 # width an undeclared run in a linked worktree gets (#1808). The scratch
 # tree's run is no declared job either (#1949). A test holds the two equal.
 SEAM_JOBS = 4
-# How many times main may move under the merge's check before drain gives up:
-# each move means the checked tree is not the one the merge would land.
-BASE_CHECKS = 3
 # The seam exit that defers a PR instead of failing it (#2035): sysexits.h's
 # `EX_TEMPFAIL`, "try again later". `drain/SKILL.md` § The seam's exit codes states it
 # for the repos that declare a seam; every other non-zero exit is a failed build.
@@ -105,94 +101,59 @@ def seam_jobs():
 def worker_ran_on(body):
     """The full sha every `Seam run at:` line of the PR body names, else
     `None`: no line, any line that is not a bare full sha (even beside a valid one),
-    or two lines naming different shas all keep the rerun."""
+    or two lines naming different shas is no green run."""
     found = [SEAM_RUN_SHA.fullmatch(x) for x in SEAM_RUN_AT.findall(body or "")]
     shas = {m.group(1) for m in found if m}
     return shas.pop() if len(shas) == 1 and all(found) else None
 
 
-def skip_reason(ctx, head, body, main):
-    """The `seam rerun skipped:` comment when the rerun would repeat the
-    worker's green run, else `None`. These are #1616's three checks
-    (`implement/references/merge-seam.md`): current main (`main`, read
-    after the fetch) is in `head`, the body's `Seam run at:` sha is `head`,
-    and the seam section is the same at both. A fourth keeps the
-    rule, in `drain/CONTRACT.md`, that a section declaring no command merges nothing:
-    main's section must resolve a command. Any check that cannot answer
-    keeps the rerun. The skip never passes over a step that would defer
-    (`DEFER_EXIT`): the worker's run is the same command on the same tree,
-    and a deferral there is no green run, so it writes no `Seam run at:`."""
+def worker_run_stands(ctx, head, body, main):
+    """Whether the worker's green run is the merge's (#3134;
+    `implement/references/merge-seam.md`): the body's `Seam run at:` sha is
+    `head`, the PR leaves its seam section's gate text alone, and `main`'s
+    section resolves a command, since one that declares none merges nothing.
+    Where main is now is not asked. A check that cannot answer is a no. No
+    deferral is passed over: a run that exits `DEFER_EXIT` writes no
+    `Seam run at:`."""
     if worker_ran_on(body) != head:
-        return None
-    try:
-        if shellcmd.git(
-            ["merge-base", "--is-ancestor", main, head], cwd=ctx.root, ok=(0, 1)
-        ).returncode:
-            return None
-    except shellcmd.CmdError:
-        return None
-    tool = [sys.executable, SELECTOR_CHECK]
+        return False
+    tool, root = [sys.executable, SELECTOR_CHECK], ["--root", ctx.root]
+    revs = ["--base-rev", main, "--head-rev", head]
     same = subprocess.run(
-        [
-            *tool,
-            "seam-section",
-            "--root",
-            ctx.root,
-            "--base-rev",
-            main,
-            "--head-rev",
-            head,
-        ],
-        capture_output=True,
-        text=True,
+        [*tool, "seam-section", *root, *revs], capture_output=True, text=True
     )
     if same.returncode or same.stdout.strip() != "same":
-        return None
-    if subprocess.run(
-        [*tool, "command", "--root", ctx.root, "--rev", main], capture_output=True
-    ).returncode:
-        return None
-    return f"seam rerun skipped: {ctx.default} {main} is in the head {head}, worker's run at {head}"
+        return False
+    return not subprocess.run(
+        [*tool, "command", *root, "--rev", main], capture_output=True
+    ).returncode
 
 
 def seam(ctx, head, log, pr, body, branch):
-    """The merge's run, as `drain/CONTRACT.md` states it, on the PR head
-    merged into current main in a throwaway worktree; returns the main sha
-    it checked against. The command's own exit status is what comes out,
-    never the `selector:` comment's; a resolver refusal raises with its
-    reason, before anything runs. Skipped, with its comment on the PR, when
-    `skip_reason` finds the worker's run covered this tree; a comment that
-    cannot be posted runs it anyway, so no merge lands with neither
-    record. Then each extra run the diff triggers (`extra_runs_owed`) runs,
-    but one the skip covers and the PR body vouches for, which the skip
-    comment names (#2211)."""
+    """What the merge owes the seam, as `drain/CONTRACT.md` states it: nothing
+    when `worker_run_stands`, else the per-change command once, on the PR head
+    merged into current main in a throwaway worktree. The command's own exit
+    status is what comes out, never the `selector:` comment's; a resolver
+    refusal raises with its reason, before anything runs. Then each extra run
+    owed (`extra_runs_owed`) runs, but one the PR body vouches for beside a
+    worker's run that stands (#2211)."""
     drain_shell.git(["fetch", "-q", "origin"], cwd=ctx.root)
     main = drain_shell.git(["rev-parse", ctx.default], cwd=ctx.root)
     # the commands run in the scratch tree, not in drain's cwd
     log = str(Path(log).absolute())
     stem = str(Path(log).with_suffix(""))
-    owed, done = None, set()
-    judge_log = stem + "-extra-judge.log"
-    skipped = skip_reason(ctx, head, body, main)
-    if skipped:
-        owed = extra_runs_owed(ctx, main, head, body, judge_log)
-        counts = {c: n for c in owed if (n := vouched(ctx, main, head, c, body))}
-        note = "".join(
-            f"; extra run skipped: {c} ({n} at {head})" for c, n in counts.items()
-        )
-        try:
-            ctx.tracker.comment(pr, skipped + note)
-            done = set(counts)
-        except tracker_core.TrackerError:
-            skipped = None
-    if not skipped:
+    stands = worker_run_stands(ctx, head, body, main)
+    if stands:
+        drain_shell.say(f"seam: the worker's green run at {head} stands")
+    else:
         per_change_run(ctx, head, main, log, pr, branch)
-    if owed is None:
-        owed = extra_runs_owed(ctx, main, head, body, judge_log)
+    owed = extra_runs_owed(ctx, main, head, body, stem + "-extra-judge.log")
     for i, command in enumerate(owed, 1):
-        if command not in done:
+        counts = vouched(ctx, main, head, command, body) if stands else None
+        if counts:
+            drain_shell.say(f"extra run not repeated: {command} ({counts} at {head})")
+        else:
             extra_run(ctx, head, main, command, f"{stem}-extra-{i}.log", pr)
-    return main
 
 
 def per_change_run(ctx, head, main, log, pr, branch):
@@ -364,7 +325,7 @@ def extra_runs_owed(ctx, main, head, body, log):
 
 def vouched(ctx, main, head, command, body):
     """The counts `selector_check.py extra-ran` reads for `command` at `head`
-    in the PR body, else `None`: only the caller's skip makes them count."""
+    in the PR body, else `None`: they count only beside a worker's run that stands."""
     out = subprocess.run(
         [
             sys.executable,
