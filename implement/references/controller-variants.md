@@ -22,11 +22,10 @@ build, after one resume prompt (`drain/CONTRACT.md`), and hands it to
 Chris. When the ticket does not ask for it, name it under Decisions made and
 put the PR up. The `SubagentStop` hook (`subagent-stop-hold.py`) sends a heavy worker
 back once when it stops with nothing running, no open PR and a ticket open
-(#2220). The PR body carries one more line, `Seam run at:`, or
-`Seam deferred at:` when the run exited 75 (`pr.md` § The PR), since the "PR
-up" report
-that would carry it reaches no one. A slice that ran no suite (a repo whose CI
-runs the seam, `slice.md` § A slice) carries neither.
+(#2220). `drain` reads `Seam run at:`, or `Seam deferred at:` when the run
+exited 75, from the PR body (`pr.md` § The PR), since the "PR up" report
+reaches no one. A slice that ran no suite (a repo whose CI runs the seam,
+`slice.md` § A slice) carries neither.
 
 **A controller named `subagent` is whoever spawned you, and takes no message**
 (`implement-dispatch --subagent`, #2381, #2905: you are a background subagent

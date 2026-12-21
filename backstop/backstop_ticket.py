@@ -115,8 +115,8 @@ def cache_misses(comments, failed):
 
 def reuse_unchecked(comments):
     """`#<n> (<why>)` per merge whose reuse is not known: no tag there says
-    nothing. A merge with no `selector:` comment (a skipped rerun posts none)
-    is one."""
+    nothing. A merge with no `selector:` comment (its gating run was a repo's own
+    scope) is one."""
     out = []
     for n, (body, why) in comments.items():
         why = why or (reuse_in(body)[1] if body else "no `selector:` comment")

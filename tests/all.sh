@@ -492,8 +492,8 @@ identity_before=$(identity_snapshot)
 # identity check runs after each suite against the baseline above: suites
 # overlap, so one that finishes after a leak is flagged along with the leaker,
 # and the failure says so rather than naming a suite that may be innocent.
-# A linked worktree is where a worker's run, or the controller's merge-time
-# rerun, happens (#1808): an nproc-wide run there is a parallel job nobody
+# A linked worktree is where a worker's run, or a run made at the merge,
+# happens (#1808): an nproc-wide run there is a parallel job nobody
 # declared, charged at zero while every core runs a suite. With `TESTS_JOBS`
 # unset the default caps at `linked_cap` and says what the run then owes; the
 # primary checkout and the nightly backstop (which sets `TESTS_JOBS`) keep nproc.

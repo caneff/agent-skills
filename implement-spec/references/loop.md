@@ -97,7 +97,7 @@ a file another held; that left slots empty. `docs/agents/friction-log.md` has
 cost real time, and the standing rule is never to hold work back to avoid a
 rebase or a small conflict. The cost of the new default: more conflicts in the
 merge tail, resolved by the later lander, whose worker merges the integration
-branch and reruns. `loop.py dispatch` says each overlap with an `overlap` line
+branch in and runs its seam again. `loop.py dispatch` says each overlap with an `overlap` line
 (clump, the live workspace or earlier pick, the shared paths), so the
 controller can tell that worker. Overlap (`holds.overlap`) is one rule for a
 live workspace and for a clump picked earlier the same tick: a shared file, or

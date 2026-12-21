@@ -19,13 +19,9 @@ substitutions:
   unreviewed. Fix-check reads the same base off GitHub and refuses such a
   PR too. It goes back to the worker for
   `gh pr edit <pr> --repo <owner/name> --base spec-<p>`.
-- **The seam rerun starts from `origin/spec-<p>`**: `merge-seam.md`'s worktree
-  start
-  point and its merge of the head name it, and the run is step 3's own: the
-  scope the repo's `AGENTS.md` names, else the resolver's command. Step 3's skip
-  rule (`merge-seam.md`) applies to it. In a repo that declares its CI runs
-  the seam there is no
-  rerun: `merge-seam.md`'s paragraph on it replaces this.
+- **The seam check reads `origin/spec-<p>`** wherever `merge-seam.md` names
+  `origin/<default>`. In a repo that declares its CI runs the seam,
+  `merge-seam.md`'s paragraph on it replaces the check.
 - **`closingIssuesReferences` is not required.** GitHub fills it only for a
   PR into the default branch, so a slice PR's reads empty and blocks nothing.
   The slice ticket stays open until the spec's integration PR closes it, so
@@ -78,17 +74,16 @@ closed.
    `scratch` line (`pr.md` § Before the PR step 7) — kept
    evidence moved out, or Chris asked whether `--discard` may take it — never
    discovered from `merge-cleanup`'s refusal after the merge.
-3. Merge. First read `merge-seam.md` § The seam at merge. It holds the
-   seam rerun on the merged PR, its extra runs, and when each is skipped. A PR
+3. Merge. First read `merge-seam.md` § The seam at merge. It says
+   when the worker's green run is enough, the one run owed when it is not, and
+   the extra runs. A PR
    that changes what a user script shows also reads
    `visual-prs.md` § The merge-time screenshot. The merge waits on
    both.
 
-   Immediately before the merge, `git fetch origin` again: when
-   `origin/<default>` is no longer the sha the seam's worktree was created
-   from, re-run this step. Then read `git rev-parse origin/<default>` as
-   `<before>`, the default branch just before this merge, for step 7's
-   deploy.
+   Immediately before the merge, `git fetch origin` again and read
+   `git rev-parse origin/<default>` as `<before>`, the default branch just
+   before this merge, for step 7's deploy. A base that moved owes no run.
 
    ```
    python3 ~/.agents/skills/implement/pr_settle.py <pr> --repo <owner/name> --head <headRefOid> --merge
@@ -181,8 +176,7 @@ closed.
 
 **The one exception: a `ready-for-human` ticket** ("Chris merges"), or a
 one-way PR (step 3's exit 4). Nothing merges automatically. After step 3's
-re-run of the seam (skipped only as it says; a red one goes to the worker, not
-to Chris), hand Chris the merge line and (for a merge into `<default>`, not a
+seam check (a red run goes to the worker, not to Chris), hand Chris the merge line and (for a merge into `<default>`, not a
 slice) the deploy line, each with the `! ` prefix and paths expanded, and no
 cleanup line: ask him to reply `merged` once they have run, and stop merging.
 The deploy line follows the merge line (#2296), as the `--chris-merges` block

@@ -134,11 +134,11 @@ round follows steps 2–3 below keyed on the spec number:
    (sudokupad-scripts' `npm run test:tampermonkey` on an `@version` header
    change). Run every extra run the diff triggers after that run, in the same
    checkout, and each must be green; each is named in "PR up" by its own `Extra
-   run at:` line (`pr.md` § The PR), which is what lets the merge skip it
-   (`merge-seam.md` § The seam at merge). This is the ticket's one suite run,
-   just before "PR up"; the merger runs the same command again on the PR merged
-   into current `<default>` before it merges (`merge-seam.md` § The seam at
-   merge).
+   run at:` line (`pr.md` § The PR), which is what keeps the merge from running it
+   again. This is the ticket's one suite run, just before "PR up", and the
+   merge takes it as its own while it is at the PR's head
+   (`merge-seam.md` § The seam at merge): a commit after it means a new run,
+   here or at the merge.
    The run is a parallel job (`implement/SKILL.md` § Control): `--cores <k>`
    sets `TESTS_JOBS=<k>`, and `--run <run-id> --clump <n>` (the brief's
    `--run`) declares those `<k>` cores before the command starts and closes the
@@ -160,8 +160,8 @@ round follows steps 2–3 below keyed on the spec number:
    not fix anything for it and run no extra run after it. Put the PR up with no
    `Seam run at:` line and, in its place, one bare line in both the PR body and
    "PR up": `Seam deferred at: <full 40-char sha> | <the run's last output
-   line>`. A 75 before any test ran is accepted as it stands: the merge-time
-   run is never skipped for such a PR and must exit 0 before anything merges.
+   line>`. A 75 before any test ran is accepted as it stands: the merge
+   makes the run for such a PR, and it must exit 0 before anything merges.
    An extra run that exits 75 after a green run keeps `Seam run at:`, gets no
    `Extra run at:` line, so the merge runs it, and is named under Decisions
    made with its last output line.

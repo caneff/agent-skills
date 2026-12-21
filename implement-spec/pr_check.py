@@ -5,11 +5,10 @@ step 2 and `implement/references/merge-seam.md`; this only runs them.
     pr         pass | fail | unknown   not draft, CLEAN, checks in, on the right base
     gate       pass | fail | unknown   pre-report-gate.sh in the worker's workspace
     fix-check  pass | fail | unknown   fix-check.sh on origin/implement-<n>
-    ancestry   yes | no | unknown      origin/<base> is already in the PR's head
-    seam       ci | skip | rerun | unknown   what the merge owes the seam
+    seam       ci | skip | run | unknown   what the merge owes the seam
 
-`unknown` is a check that could not run, never a pass. The last two lines
-judge nothing: they say which path the merge takes. Exit 0 all passed, 1 a
+`unknown` is a check that could not run, never a pass. The last line judges
+nothing: it says which path the merge takes. Exit 0 all passed, 1 a
 check failed (the worker's to fix), 2 something could not be read.
 """
 
@@ -105,36 +104,23 @@ def pr_line(pr, name, repo, base, seen_base):
     return word, detail if word == "pass" else one_line(f"{out}\n{err}") or detail
 
 
-def ancestry(repo, base, head):
-    status, _, err = run(
-        ["git", "-C", repo, "merge-base", "--is-ancestor", f"origin/{base}", head], repo
-    )
-    if status == 0:
-        return "yes", f"origin/{base} is in {head[:12]}"
-    if status == 1:
-        return "no", f"origin/{base} has moved past {head[:12]}"
-    return "unknown", one_line(err) or f"exit {status}"
-
-
-def seam_line(repo, base, head, checks, seam_run_at, in_head):
+def seam_line(repo, base, head, checks, seam_run_at):
     selector = [sys.executable, str(IMPLEMENT / "selector_check.py")]
     status, _, err = run(
         [*selector, "ci", "--root", ".", "--rev", f"origin/{base}"], repo
     )
     if status == 0 and checks:
-        return "ci", "CI runs the seam: merge on green, no rerun"
+        return "ci", "CI runs the seam: merge on green"
     if status not in (0, 1):
         return "unknown", one_line(err) or f"selector_check.py ci exit {status}"
     if seam_run_at != head:
         ran = seam_run_at or "none given (--seam-run-at)"
-        return "rerun", f"the worker's `Seam run at:` is {ran}, not the head"
-    if in_head != "yes":
-        return "rerun", f"the base is not in the head ({in_head})"
+        return "run", f"the worker's `Seam run at:` is {ran}, not the head"
     compare = ["seam-section", "--root", ".", "--base-rev", f"origin/{base}"]
     status, out, err = run([*selector, *compare, "--head-rev", head], repo)
     if status == 0:
-        return "skip", "the base is in the head and the worker's run is at the head"
-    return "rerun", one_line(err or out) or f"seam-section exit {status}"
+        return "skip", "the worker's green run is at the head"
+    return "run", one_line(err or out) or f"seam-section exit {status}"
 
 
 def cmd_pr_check(args):
@@ -161,7 +147,6 @@ def check(args):
             f"PR {args.pr} targets {seen_base} and branch.{branch}.base is not "
             "recorded, so which base is right cannot be told"
         )
-    in_head = ancestry(repo, base, head)
     workspace = entry["workspace"]
     if Path(workspace).is_dir():
         gate = verdict(
@@ -187,17 +172,11 @@ def check(args):
             ),
         ),
     ]
-    paths = [
-        ("ancestry", in_head),
-        (
-            "seam",
-            seam_line(repo, base, head, checks, args.seam_run_at, in_head[0]),
-        ),
-    ]
+    seam = seam_line(repo, base, head, checks, args.seam_run_at)
     print(f"head      {head}")
-    for label, (word, detail) in checked + paths:
+    for label, (word, detail) in [*checked, ("seam", seam)]:
         print(f"{label:<9} {word:<7} {detail}")
     words = [word for _, (word, _) in checked]
     if "fail" in words:
         return 1
-    return 2 if "unknown" in words + [w for _, (w, _) in paths] else 0
+    return 2 if "unknown" in [*words, seam[0]] else 0

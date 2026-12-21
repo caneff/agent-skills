@@ -18,7 +18,7 @@ from selector_check_testlib import (
 # --- #1911: the seam-section comparison ------------------------------------
 
 
-def test_an_edit_outside_the_seam_section_keeps_the_skip(tmp_path):
+def test_an_edit_outside_the_seam_section_reads_same(tmp_path):
     base = "# Rules\n\n- one\n\n" + declared()
     root = two_revs(
         tmp_path,
@@ -29,11 +29,19 @@ def test_an_edit_outside_the_seam_section_keeps_the_skip(tmp_path):
     assert (r.returncode, r.stdout.strip()) == (0, "same")
 
 
-def test_an_edit_inside_the_seam_section_forces_the_rerun(tmp_path):
+def test_an_edit_inside_the_seam_section_reads_differs(tmp_path):
     base = declared()
     root = two_revs(tmp_path, base, base.replace("origin/main", "origin/other"))
     r = seam_section_run(root)
     assert r.returncode == 1 and "differs" in r.stdout
+
+
+def test_an_edit_that_landed_on_the_base_since_the_fork_is_not_the_prs(tmp_path):
+    root = two_revs(
+        tmp_path, declared(), declared().replace("origin/main", "origin/other")
+    )
+    r = seam_section_run(root, a="HEAD", b="HEAD~1")
+    assert (r.returncode, r.stdout.strip()) == (0, "same"), r.stderr
 
 
 def test_a_prose_line_in_the_seam_section_counts_as_a_change(tmp_path):
@@ -48,7 +56,7 @@ def test_a_prose_line_in_the_seam_section_counts_as_a_change(tmp_path):
 @pytest.mark.parametrize(
     "before, after, why",
     [
-        ("# Notes\n", declared(), "no `## End-to-end seam` section at HEAD~1"),
+        ("# Notes\n", declared(), "no `## End-to-end seam` section at "),
         (declared(), "# Notes\n", "no `## End-to-end seam` section at HEAD"),
         (
             declared(),
@@ -57,17 +65,17 @@ def test_a_prose_line_in_the_seam_section_counts_as_a_change(tmp_path):
         ),
     ],
 )
-def test_a_missing_section_on_either_side_keeps_the_rerun_and_says_why(
+def test_a_missing_section_on_either_side_exits_2_and_says_why(
     tmp_path, before, after, why
 ):
     r = seam_section_run(two_revs(tmp_path, before, after))
     assert r.returncode == 2 and why in r.stderr and r.stdout == ""
 
 
-def test_an_unreadable_rev_keeps_the_rerun(tmp_path):
+def test_an_unreadable_rev_exits_2(tmp_path):
     root = two_revs(tmp_path, declared(), declared())
     r = seam_section_run(root, a="no-such-rev")
-    assert r.returncode == 2 and "no AGENTS.md could be read at no-such-rev" in r.stderr
+    assert r.returncode == 2 and "no merge base of no-such-rev and HEAD" in r.stderr
 
 
 def test_an_edit_in_a_subsection_of_the_seam_section_is_a_change(tmp_path):
@@ -136,7 +144,7 @@ def test_an_edit_on_the_wrapped_second_line_of_a_run_sentence_reads_differs(tmp_
     assert_differs(root)
 
 
-def test_a_rerun_sentence_counts_as_gate_text(tmp_path):
+def test_a_reruns_sentence_counts_as_gate_text(tmp_path):
     root = two_revs(
         tmp_path,
         declared() + "\nA lib edit reruns the live suite.\n",
@@ -222,7 +230,7 @@ def test_the_matching_line_is_found_among_other_report_lines_and_other_runs():
         ),
     ],
 )
-def test_an_extra_run_the_report_does_not_vouch_for_keeps_the_rerun(report, why):
+def test_an_extra_run_the_report_does_not_vouch_for_exits_1(report, why):
     code, out, err = extra_ran(report)
     assert (code, out) == (1, "") and why in err
 
@@ -239,7 +247,7 @@ NEVER = (
 NEVER_ALONE = declared() + "\nThe merge rule never skips it.\n"
 
 
-def test_a_seam_section_that_never_skips_the_run_keeps_the_rerun_though_the_report_vouches(
+def test_a_seam_section_that_never_skips_the_run_exits_1_though_the_report_vouches(
     tmp_path,
 ):
     root, git = init_repo(tmp_path)

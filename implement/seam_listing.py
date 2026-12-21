@@ -2,10 +2,12 @@
 `selector:` comment a merge leaves on its PR; also the failed suites a seam log
 names. The CLI over it is `selector_check.py`.
 
-When a merge's run is the narrowed command, the merge records what it selected
-(#1593): `list` runs the listing command before the run, and
-`comment`, after it, posts one line, followed by the suites one per line in a
-fence:
+When a PR's gating run is the narrowed command, the PR records what it selected
+(#1593). The worker's green run is that run (#3134): `revalidate.py` keeps its
+comment in `listing_file(sha)` and `pr_tail.py` posts it. A merge that has to
+make the run itself uses the CLI: `list` runs the listing command before the
+run, and `comment`, after it, posts. The comment is one line, followed by the
+suites one per line in a fence:
 
     selector: listed <k> suites from `<listing command>`
     selector: not checked: <why>    no readable listing
@@ -293,6 +295,19 @@ def record(state_path):
     return fenced(
         f"selector: {counted('listed', listing)} from `{state['command']}`", listing
     )
+
+
+def comment_body(root, state_path):
+    """The whole comment for the run made in `root` since `list` wrote `state_path`."""
+    reused = reused_section(root, state_path)
+    return record(state_path) + (f"\n\n{reused}" if reused else "")
+
+
+def listing_file(name):
+    """`name`'s place in this worktree's private git directory: the listing
+    state, and the comment of the green run at a sha. Never in the work tree."""
+    where = ["rev-parse", "--path-format=absolute", "--git-path", f"selector-{name}"]
+    return Path(shellcmd.git(where).stdout.strip())
 
 
 def post(pr, repo, body, tracker=None):
