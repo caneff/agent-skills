@@ -135,9 +135,13 @@ def audit(
     if hung:
         return f"`agy` did not finish in {timeout + KILL_GRACE}s"
     result = _result(said)
-    if result is not None and result.get("status") != "SUCCESS":
-        if agy_session.QUOTA.search(str(result.get("error") or "")):
-            return QUOTA_REASON  # a quota stop that outlasted the timeout is still a quota stop
+    # a quota stop that outlasted the timeout is still a quota stop
+    if (
+        result is not None
+        and result.get("status") != "SUCCESS"
+        and agy_session.QUOTA.search(str(result.get("error") or ""))
+    ):
+        return QUOTA_REASON
     if proc.returncode != 0 and agy_session.QUOTA.search(said):
         return QUOTA_REASON
     if elapsed >= timeout:

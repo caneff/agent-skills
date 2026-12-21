@@ -1,5 +1,6 @@
 """`stored_sweeps`' tracker calls, run against `MemoryTracker` instead of a fake `gh` (#1879)."""
 
+import contextlib
 import json
 import os
 from pathlib import Path
@@ -134,8 +135,6 @@ def test_write_json_leaves_the_old_file_whole_when_the_write_is_interrupted(
         raise KeyboardInterrupt
 
     monkeypatch.setattr(stored_sweeps.records.json, "dump", boom)
-    try:
+    with contextlib.suppress(KeyboardInterrupt):
         stored_sweeps.write_json(path, {"new": True})
-    except KeyboardInterrupt:
-        pass
     assert json.loads(path.read_text()) == {"old": True}

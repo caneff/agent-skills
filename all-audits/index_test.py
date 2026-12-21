@@ -436,7 +436,7 @@ def test_a_failed_claude_synthesis_files_no_error_text_and_says_why(monkeypatch)
         return types.SimpleNamespace(returncode=3, stdout="Error: boom\n", stderr="")
 
     monkeypatch.setattr(index, "_run", failed)
-    monkeypatch.setattr(index, "claude_env", lambda: {})
+    monkeypatch.setattr(index, "claude_env", dict)
     assert index.claude_synthesis("p") == ("", "No synthesis: claude exited 3")
     monkeypatch.setattr(
         index,
