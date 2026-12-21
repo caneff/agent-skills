@@ -99,12 +99,12 @@ def run_group(
 
 
 def _json(path):
-    """The JSON object in `path`, or {} when there is none to read."""
+    """The JSON object in `path`, or None when there is none to read."""
     try:
         data = json.loads(path.read_text())
     except (OSError, ValueError):
-        return {}
-    return data if isinstance(data, dict) else {}
+        return None
+    return data if isinstance(data, dict) else None
 
 
 def _installed(directory):
@@ -112,13 +112,13 @@ def _installed(directory):
     npm writes there last: every package it lists is the locked one and on disk, and only an
     optional package is absent. A `package-lock.json` of version 1 lists no `packages`, so the
     record's presence is the answer."""
-    modules = directory / "node_modules"
-    if not (modules / ".package-lock.json").is_file():
+    lock = _json(directory / "package-lock.json")
+    record = _json(directory / "node_modules" / ".package-lock.json")
+    if lock is None or record is None:
         return False
-    locked = _json(directory / "package-lock.json").get("packages")
-    if locked is None:
+    if "packages" not in lock:
         return True
-    held = _json(modules / ".package-lock.json").get("packages", {})
+    locked, held = lock["packages"], record.get("packages", {})
     pin = ("version", "resolved", "integrity")
     return all(
         all(entry.get(k) == locked.get(name, {}).get(k) for k in pin)
@@ -129,17 +129,21 @@ def _installed(directory):
     )
 
 
+def _scripts(directory):
+    return (_json(directory / "package.json") or {}).get("scripts") or {}
+
+
 def _primary_twin(directory):
     """The primary checkout's copy of `directory`, when its install can serve `directory`, a folder
     of a linked worktree: the same `package.json` and `package-lock.json`. Else None. A package
     linked from the repo itself (a workspace) would resolve to the primary's source, and an install
     script may write outside node_modules, so a folder with either is not served."""
-    prefix = shellcmd.git(["rev-parse", "--show-prefix"], cwd=directory, ok=range(256))
-    trees = shellcmd.git(
-        ["worktree", "list", "--porcelain"], cwd=directory, ok=range(256)
-    )
-    if prefix.returncode or trees.returncode:
-        return None
+    prefix = shellcmd.git(["rev-parse", "--show-prefix"], cwd=directory, ok=(0, 128))
+    if prefix.returncode:
+        if "not a git repository" in prefix.stderr:
+            return None
+        raise ScratchError(f"git cannot read {directory}: {one_line(prefix.stderr)}")
+    trees = shellcmd.git(["worktree", "list", "--porcelain"], cwd=directory)
     root = trees.stdout.splitlines()[0].removeprefix("worktree ")
     twin = Path(root, prefix.stdout.rstrip("\n")).resolve()
     names = ("package.json", "package-lock.json")
@@ -150,8 +154,8 @@ def _primary_twin(directory):
         for n in names
     ):
         return None
-    scripts = _json(directory / "package.json").get("scripts") or {}
-    packages = _json(directory / "package-lock.json").get("packages", {})
+    packages = (_json(directory / "package-lock.json") or {}).get("packages", {})
+    scripts = _scripts(directory)
     if {"preinstall", "install", "postinstall"} & set(scripts) or any(
         entry.get("link") for entry in packages.values()
     ):
@@ -162,7 +166,7 @@ def _primary_twin(directory):
 @contextlib.contextmanager
 def _locked(directory):
     """Hold the install lock of `directory`: on the directory itself, so no lock file is left
-    untracked. `merge-cleanup` takes the same one for its own install."""
+    untracked."""
     fd = os.open(directory, os.O_RDONLY)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
@@ -182,33 +186,22 @@ def _npm(args, directory, timeout, out):
         raise ScratchError(f"{name} failed in {directory}")
 
 
-def _npm_ci(directory, timeout, out):
+def _install(directory, timeout, out):
+    """Make `directory`'s own node_modules hold what its lock pins. One npm finished before is
+    brought up to date in place, only the changed packages replaced, since worktrees that link to
+    it may be running; `npm ci` empties node_modules, so it is for a tree nobody can be using."""
     modules = directory / "node_modules"
-    if modules.is_symlink():  # `npm ci` empties node_modules, through a link too
+    if modules.is_symlink():  # npm would write through it
         modules.unlink()
-    _npm(["ci"], directory, timeout, out)
+    if (modules / ".package-lock.json").is_file():
+        # `--no-save` leaves package-lock.json as it is
+        _npm(["install", "--no-save"], directory, timeout, out)
+    if not _installed(directory):
+        _npm(["ci"], directory, timeout, out)
     if not _installed(directory):
         raise ScratchError(
             f"`npm ci` exited 0 but {modules} does not hold what package-lock.json pins"
         )
-
-
-def _ready(twin, timeout, out):
-    """True when the primary's `twin` is installed, installing it when it never was. A finished
-    install of another lockfile is left alone and answers False: other worktrees may be running
-    from it, and `npm ci` would empty it under them."""
-    with _locked(twin):
-        if _installed(twin):
-            return True
-        if (twin / "node_modules" / ".package-lock.json").is_file():
-            print(
-                f"scratch_run: {twin}/node_modules does not match its package-lock.json, so it is "
-                f"not shared; run `npm ci` in {twin}",
-                file=sys.stderr,
-            )
-            return False
-        _npm_ci(twin, timeout, out)
-        return True
 
 
 def _link(directory, twin, timeout, out):
@@ -221,7 +214,7 @@ def _link(directory, twin, timeout, out):
         shutil.rmtree(modules)
     shellcmd.ensure_ignored(directory, "node_modules", "node_modules")
     modules.symlink_to(twin / "node_modules")
-    if "prepare" in (_json(directory / "package.json").get("scripts") or {}):
+    if "prepare" in _scripts(directory):
         try:
             _npm(["run", "prepare"], directory, timeout, out)
         except BaseException:
@@ -231,26 +224,29 @@ def _link(directory, twin, timeout, out):
 
 def install_node_deps(directory, timeout, out=None):
     """Give `directory` the node_modules its `package-lock.json` pins; the one install of the
-    suites, the scratch run (#1445, #1502) and the lane's worktree creation (#1624). In a linked
-    worktree whose manifests equal the primary checkout's that is a link to the primary's (#3155),
-    installed there first when it has none; otherwise `npm ci` runs here. Nothing runs when it is
-    already in place, and concurrent callers wait for one install. A failure raises
-    `ScratchError`; a directory with no lockfile is left alone. With `out` (an open file) npm's
-    output goes there."""
+    suites, the scratch run (#1445, #1502), the lane's worktree creation (#1624) and
+    `merge-cleanup`. In a linked worktree whose manifests equal the primary checkout's that is a
+    link to the primary's (#3155), brought up to date there first; otherwise it is `directory`'s
+    own. npm does not run when it is already in place, and concurrent callers wait for one install.
+    A failure raises `ScratchError`; a directory with no lockfile is left alone. With `out` (an
+    open file) npm's output goes there."""
     directory = Path(directory).resolve()
     modules = directory / "node_modules"
     if not (directory / "package-lock.json").is_file():
         return
     try:
         with _locked(directory):
-            twin = _primary_twin(directory)
             if not modules.is_symlink() and _installed(directory):
                 return
-            if twin and _ready(twin, timeout, out):
-                if modules.resolve() != (twin / "node_modules").resolve():
-                    _link(directory, twin, timeout, out)
+            twin = _primary_twin(directory)
+            if not twin:
+                _install(directory, timeout, out)
                 return
-            _npm_ci(directory, timeout, out)
+            with _locked(twin):
+                if not _installed(twin):
+                    _install(twin, timeout, out)
+            if modules.resolve() != (twin / "node_modules").resolve():
+                _link(directory, twin, timeout, out)
     except (OSError, RuntimeError, shellcmd.CmdError) as exc:
         raise ScratchError(f"installing node_modules in {directory}: {exc}") from exc
 
@@ -259,8 +255,8 @@ def run_in_scratch_tree(root, rev, cmd, log, timeout, head=None):
     """`cmd` (a shell string) in a throwaway detached worktree of `root` at `rev`, with `head`
     merged in first when given (the merge commit uses the identity the repo is configured with).
     Each directory holding a tracked `package-lock.json` gets `install_node_deps` before `cmd`,
-    since a bare worktree has no `node_modules` (#1445, #1502). Everything after the merge writes to `log`.
-    Raises `ScratchError` on a failed add, a conflict, a failed install or a non-zero exit, the
+    since a bare worktree has no `node_modules` (#1445, #1502). Everything after the merge writes
+    to `log`. Raises `ScratchError` on a failed add, a conflict, a failed install or a non-zero exit, the
     last one carrying the exit status as `code`."""
     scratch = tempfile.mkdtemp(prefix="scratch-run-")
     try:
@@ -306,8 +302,9 @@ def run_in_scratch_tree(root, rev, cmd, log, timeout, head=None):
 
 
 def _install_cli(directory, timeout, tail=20):
-    """`scratch_run.py install <dir> <timeout-seconds>`: what the suites run before node, and
-    the lane on a fresh worktree. Exit 0 when node_modules is in place or the tree has no lockfile; exit 1 with npm's last `tail`
+    """`scratch_run.py install <dir> <timeout-seconds>`: what the shell suites run before node, and
+    the lane on a fresh worktree. Exit 0 when node_modules is in place or the tree has no lockfile;
+    exit 1 with npm's last `tail`
     lines and the command to re-run when it did not, so a failed install is never read as a bare
     worktree. A directory that does not exist is a failure, never "no lockfile"."""
     if not directory or not Path(directory).is_dir():
@@ -324,7 +321,15 @@ def _install_cli(directory, timeout, tail=20):
             last = "".join(out.readlines()[-tail:])
             print(
                 f"{exc}\n{last}re-run: "
-                + shlex.join(["python3", *sys.argv[:2], directory, str(timeout)]),
+                + shlex.join(
+                    [
+                        "python3",
+                        __file__,
+                        "install",
+                        str(Path(directory).resolve()),
+                        str(timeout),
+                    ]
+                ),
                 file=sys.stderr,
             )
             return 1

@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import scratch_run
 
 sys.path.insert(
     0, str(Path(__file__).resolve().parent.parent / "all-audits" / "harness")
@@ -22,16 +23,7 @@ SCRIPT = str(HERE / "js_audit.py")
 def node_tools():
     """The pinned ESLint, installed once from the lockfile; never fetched by
     the audit itself."""
-    subprocess.run(
-        [
-            sys.executable,
-            str(REPO / "common" / "scratch_run.py"),
-            "install",
-            str(REPO),
-            "900",
-        ],
-        check=True,
-    )
+    scratch_run.install_node_deps(REPO, 900)
 
 
 def _run(root, script=SCRIPT, **env):

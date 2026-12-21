@@ -8,6 +8,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import fixture_identity
@@ -15,7 +16,8 @@ import pytest
 import scratch_run
 import shellcmd
 
-# Like the real one, `npm ci` empties node_modules first and writes its own record last.
+# Like the real one, `npm ci` empties node_modules first, `npm install` replaces only what the lock
+# changed (checked against npm 11 on this repo's own lock), and both write npm's record last.
 NPM = f"""#!{sys.executable}
 import json, os, shutil, sys, time
 from pathlib import Path
@@ -27,13 +29,15 @@ if os.environ.get("NPM_HOLLOW"):
     sys.exit()
 modules = Path("node_modules")
 modules.mkdir(exist_ok=True)
-for held in modules.iterdir():
-    shutil.rmtree(held) if held.is_dir() else held.unlink()
+for old in modules.iterdir() if sys.argv[1] == "ci" else ():
+    shutil.rmtree(old) if old.is_dir() else old.unlink()
 packages = json.loads(Path("package-lock.json").read_text()).get("packages", {{}})
 held = {{k: v for k, v in packages.items() if k and not v.get("optional")}}
 for name in held:
     Path(name).mkdir(parents=True, exist_ok=True)
     Path(name, "package.json").write_text("{{}}")
+if os.environ.get("NPM_PID"):
+    Path(os.environ["NPM_PID"]).write_text(str(os.getpid()))
 time.sleep(float(os.environ.get("NPM_SLOW", 0)))
 (modules / ".package-lock.json").write_text(json.dumps({{"packages": held}}))
 """
@@ -159,17 +163,83 @@ def test_a_package_the_primary_cannot_serve_gets_its_own_install(primary, files)
     assert npm_calls(primary) == ["ci in wt"]
 
 
-def test_a_primary_holding_another_locks_install_is_neither_shared_nor_emptied(
-    primary, capsys
-):
+def stale(name, primary):
+    """`primary`'s lock changed after its install, by one field of `x` or by a package added."""
+    changed = {
+        "version": manifests("2.0.0"),
+        "resolved": manifests(
+            **{"node_modules/x": {"version": "1.0.0", "resolved": "u"}}
+        ),
+        "integrity": manifests(
+            **{"node_modules/x": {"version": "1.0.0", "integrity": "s"}}
+        ),
+        "a package": manifests(**{"node_modules/y": {"version": "1.0.0"}}),
+    }
+    commit(primary, changed[name])
+
+
+@pytest.mark.parametrize("change", ["version", "resolved", "integrity", "a package"])
+def test_a_stale_primary_is_updated_in_place_and_shared(primary, change):
+    """Worktrees may be running from it, so what the change does not touch stays put."""
     scratch_run.install_node_deps(primary, 30)
-    commit(primary, manifests("2.0.0"))
-    held = (primary / "node_modules/.package-lock.json").read_text()
+    (primary / "node_modules/untouched").mkdir()
+    stale(change, primary)
+    one, two = worktree(primary, "one"), worktree(primary, "two")
+    for tree in (one, two):
+        scratch_run.install_node_deps(tree, 30)
+        assert is_shared(primary, tree)
+    assert npm_calls(primary) == ["ci in primary", "install --no-save in primary"]
+    assert (primary / "node_modules/untouched").is_dir()
+
+
+@pytest.mark.parametrize(
+    "name", ["package-lock.json", "node_modules/.package-lock.json"]
+)
+def test_a_lock_or_record_that_does_not_parse_is_never_installed(primary, name):
+    scratch_run.install_node_deps(primary, 30)
+    (primary / name).write_text("<<<<<<< not json")
+    if name == "package-lock.json":
+        with pytest.raises(scratch_run.ScratchError, match="failed in"):
+            scratch_run.install_node_deps(primary, 30)
+    else:
+        scratch_run.install_node_deps(primary, 30)
+    assert len(npm_calls(primary)) == 2
+
+
+def test_a_git_that_cannot_answer_is_a_failure_not_an_install_of_its_own(primary):
     tree = worktree(primary)
-    scratch_run.install_node_deps(tree, 30)
-    assert npm_calls(primary) == ["ci in primary", "ci in wt"]
-    assert (primary / "node_modules/.package-lock.json").read_text() == held
-    assert f"run `npm ci` in {primary}" in capsys.readouterr().err
+    git(primary, "config", "core.repositoryformatversion", "99")
+    with pytest.raises(scratch_run.ScratchError, match="git cannot read"):
+        scratch_run.install_node_deps(tree, 30)
+    assert npm_calls(primary) == []
+
+
+def test_a_package_outside_git_is_installed_in_place(primary, tmp_path):
+    loose = tmp_path / "loose"
+    loose.mkdir()
+    for name, text in manifests().items():
+        (loose / name).write_text(text)
+    scratch_run.install_node_deps(loose, 30)
+    assert npm_calls(primary) == ["ci in loose"]
+
+
+def test_an_installer_that_is_killed_takes_npm_with_it(primary, monkeypatch, tmp_path):
+    """Its lock goes with it, so an npm left running would race the next caller's."""
+    pid = tmp_path / "npm.pid"
+    monkeypatch.setenv("NPM_PID", str(pid))
+    monkeypatch.setenv("NPM_SLOW", "20")
+    command = [sys.executable, scratch_run.__file__, "install", str(primary), "30"]
+    with subprocess.Popen(command) as caller:
+        wait_for(lambda: pid.exists() and pid.read_text())
+        caller.kill()
+    wait_for(lambda: not Path("/proc", pid.read_text()).exists())
+
+
+def wait_for(answer):
+    deadline = time.monotonic() + 10
+    while not answer():
+        assert time.monotonic() < deadline, "waited 10 s"
+        time.sleep(0.05)
 
 
 def test_prepare_runs_in_the_worktree_and_a_red_one_is_run_again(primary, monkeypatch):

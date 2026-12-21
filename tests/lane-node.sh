@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs one `*.test.mjs` suite under `node --test` (#2870), after the pinned
-# node_modules (jsdom among them) are in place: the primary checkout's, linked.
+# node_modules (jsdom among them) are in place.
 #   usage: tests/lane-node.sh <file.test.mjs>
 set -euo pipefail
 file=${1:?usage: lane-node.sh <file.test.mjs>}

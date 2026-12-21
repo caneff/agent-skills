@@ -4,7 +4,7 @@ use super::*;
 
 /// A skills-repo fixture with both lockfiles, a lane build already recorded at
 /// the tip (so the lane rebuild's early return is the path every run takes),
-/// and fake `uv` and `npm` that log their arguments and make their tree.
+/// and fake `uv` and `python3` that log their arguments and make their tree.
 fn mk_tools_repo(c: &Cleanup, rel: &str) -> std::path::PathBuf {
     let r = c.mk_lane_repo(rel, false);
     std::fs::write(r.join("uv.lock"), "uv-1\n").unwrap();
@@ -12,9 +12,11 @@ fn mk_tools_repo(c: &Cleanup, rel: &str) -> std::path::PathBuf {
     let state = c.home().join(".local/state/lane");
     std::fs::create_dir_all(&state).unwrap();
     std::fs::write(state.join("build-sha"), format!("{}\n", c.rev(&r, "origin/main"))).unwrap();
-    for (tool, tree) in [("uv", ".venv"), ("npm", "node_modules")] {
+    for (tool, tree) in [("uv", ".venv"), ("python3", "node_modules")] {
+        let fake = c.root().join("full").join(tool);
+        let _ = std::fs::remove_file(&fake); // `python3` there is a link to the real one
         write_executable(
-            &c.root().join("full").join(tool),
+            &fake,
             &format!("#!/bin/sh\necho \"{tool} $*\" >> \"$HOME/tools.log\"\nif [ -e \"$HOME/{tool}-slow\" ]; then /bin/sleep 2; fi\nif [ -e \"$HOME/{tool}-fails\" ]; then echo '{tool}: registry unreachable' >&2; exit 1; fi\nmkdir -p {tree}\n"),
         );
     }
@@ -41,7 +43,7 @@ fn a_first_cleanup_installs_both_locked_toolsets_and_the_next_installs_neither()
     let r = mk_tools_repo(&c, "t1");
     let (run, asked) = tools_run(&c, &r, &[]);
     assert!(run.ok, "{}", run.text());
-    assert_eq!(asked, ["npm ci", "uv sync --locked"], "{}", run.text());
+    assert_eq!(asked, ["python3 common/scratch_run.py install . 600", "uv sync --locked"], "{}", run.text());
     let (run, asked) = tools_run(&c, &r, &[]);
     assert!(run.ok && asked.is_empty(), "{asked:?}\n{}", run.text());
 }
@@ -57,7 +59,7 @@ fn each_changed_lockfile_runs_only_its_own_install() {
     assert!(run.stdout.contains("uv.lock changed since the last install: running uv sync --locked in"), "{}", run.text());
     std::fs::write(r.join("package-lock.json"), "npm-2\n").unwrap();
     let (run, asked) = tools_run(&c, &r, &[]);
-    assert_eq!(asked, ["npm ci"], "{}", run.text());
+    assert_eq!(asked, ["python3 common/scratch_run.py install . 600"], "{}", run.text());
 }
 
 /// The lockfile arrives by a plain pull before the run starts, so this run's
@@ -90,34 +92,11 @@ fn a_missing_tree_is_installed_whatever_was_recorded() {
     tools_run(&c, &r, &[]);
     std::fs::remove_dir_all(r.join("node_modules")).unwrap();
     let (run, asked) = tools_run(&c, &r, &[]);
-    assert_eq!(asked, ["npm ci"], "{}", run.text());
-    assert!(run.stdout.contains("node_modules records no install of package-lock.json: running npm ci in"), "{}", run.text());
+    assert_eq!(asked, ["python3 common/scratch_run.py install . 600"], "{}", run.text());
+    assert!(run.stdout.contains("node_modules records no install of package-lock.json: running python3 common/scratch_run.py install . 600 in"), "{}", run.text());
     std::fs::remove_dir_all(r.join(".venv")).unwrap();
     let (run, asked) = tools_run(&c, &r, &[]);
     assert_eq!(asked, ["uv sync --locked"], "{}", run.text());
-}
-
-/// `common/scratch_run.py` fills the same tree for a worktree that shares it,
-/// holding a lock on the checkout's directory.
-#[test]
-fn an_install_waits_for_the_lock_a_worktrees_install_holds() {
-    let c = Cleanup::new();
-    let r = mk_tools_repo(&c, "t9");
-    let log = c.home().join("tools.log");
-    let held = std::fs::File::open(&r).unwrap();
-    held.lock().unwrap();
-    c.git_ok(&["-C", s(&r), "branch", "-f", "caneff/again", "main"]);
-    std::thread::scope(|scope| {
-        scope.spawn(|| {
-            std::thread::sleep(std::time::Duration::from_secs(2));
-            let early = std::fs::read_to_string(&log).unwrap_or_default();
-            std::fs::write(&log, format!("{early}released\n")).unwrap();
-            drop(held);
-        });
-        let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/again", "--force"], &[]);
-        assert!(run.ok, "{}", run.text());
-    });
-    assert_eq!(std::fs::read_to_string(&log).unwrap(), "released\nuv sync --locked\nnpm ci\n");
 }
 
 #[test]

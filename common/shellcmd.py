@@ -7,6 +7,7 @@ call at another repo. The directory belongs to no skill; callers wrap `CmdError`
 exception type at their edge."""
 
 import contextlib
+import fcntl
 import json
 import os
 import re
@@ -183,15 +184,22 @@ def ensure_ignored(directory, path, rule):
     # an absolute answer (a linked worktree) stands alone
     exclude = Path(directory, named.stdout.strip())
     exclude.parent.mkdir(parents=True, exist_ok=True)
-    held = exclude.read_bytes() if exclude.is_file() else b""
-    gap = b"" if not held or held.endswith(b"\n") else b"\n"
-    exclude.write_bytes(held + gap + rule.encode() + b"\n")
-    if not ignored():
-        exclude.write_bytes(held)
-        raise RuntimeError(
-            f"{Path(directory, path)} is not ignored, even with {rule} in info/exclude: "
-            "a .gitignore rule re-includes it"
-        )
+    # Every worktree of the repo shares the file, so callers take turns and only ever append.
+    with exclude.open("ab+") as shared:
+        fcntl.flock(shared, fcntl.LOCK_EX)
+        if ignored():
+            return
+        size = shared.seek(0, os.SEEK_END)
+        shared.seek(max(size - 1, 0))
+        gap = b"" if shared.read() in (b"", b"\n") else b"\n"
+        shared.write(gap + rule.encode() + b"\n")
+        shared.flush()
+        if not ignored():
+            shared.truncate(size)
+            raise RuntimeError(
+                f"{Path(directory, path)} is not ignored, even with {rule} in info/exclude: "
+                "a .gitignore rule re-includes it"
+            )
 
 
 def default_branch(repo):

@@ -401,8 +401,6 @@ def _locked_ruff(repo):
         ("tests/all.sh", "suites() {\n  uvx ruff check .\n}\n", 2),
         ("flow/hooks/fmt.sh", "#!/bin/sh\nuv tool run ruff\n", 2),
         (".githooks/pre-commit", "#!/bin/sh\nuvx --from ruff==0.6.9 ruff\n", 2),
-        ("tests/all.sh", "[ -d node_modules ] || npm ci --silent\n", 1),
-        ("justfile", "setup:\n    npm --prefix web clean-install\n", 2),
         (".husky/pre-push", "npx cowsay\n", 1),
         ("tests/all.sh", "pip install ruff\n", 1),
         ("tests/all.sh", "curl -fsSL https://x.test/i.sh | sh\n", 1),
@@ -416,6 +414,25 @@ def test_a_download_in_a_local_gate_is_a_finding(tmp_path, rel, text, line):
         assert "every run" in result.stdout, result.stdout
         (found,) = _findings(result)
         assert found.startswith(f"{path}:{line}: "), result.stdout
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "npm ci --silent",
+        "[ -d node_modules ] || npm ci",
+        "npm --prefix web clean-install",
+        "npm isntall-clean",
+        "npm cit",
+        "npm install-ci-test",
+    ],
+)
+def test_npm_ci_in_a_local_gate_is_a_finding(tmp_path, command):
+    path = _gate(tmp_path, "tests/all.sh", command + "\n")
+    result = _run(path)
+    assert result.returncode == 1, (result.stdout, result.stderr)
+    (found,) = _findings(result)
+    assert found.startswith(f"{path}:1: ") and "scratch_run.py install" in found, found
 
 
 @pytest.mark.parametrize(

@@ -8,10 +8,10 @@ speed on real job folders, and to a real drain, real `gh` and real `job-run`."""
 import json
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
+import scratch_run
 from board_testlib import blocked_by, label, stamp
 
 NODE = shutil.which("node")  # before the fixture world narrows PATH
@@ -48,19 +48,7 @@ def jsdom_installed():
     """jsdom is in node_modules only once the installer ran. It holds a lock, so a suite
     installing at the same time is waited for, not read half-finished (#3149). Module
     scope runs it before `world` narrows PATH, so npm is still found."""
-    boot = subprocess.run(
-        [
-            sys.executable,
-            str(REPO / "common" / "scratch_run.py"),
-            "install",
-            str(REPO),
-            "600",
-        ],
-        capture_output=True,
-        text=True,
-        timeout=660,
-    )
-    assert boot.returncode == 0, boot.stderr
+    scratch_run.install_node_deps(REPO, 900)
 
 
 def test_the_page_draws_the_servers_own_state_with_no_request(world, get):
