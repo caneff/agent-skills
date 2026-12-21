@@ -51,8 +51,7 @@ VALUE_LONG = {
 def run_commands(text):
     """The words of every command `text` runs: `$(...)`, backtick and `-c`
     bodies included."""
-    found = [words for words, *_ in scan_commands(text)]
-    return found
+    return [words for words, *_ in scan_commands(text)]
 
 
 def changes_directory(words):

@@ -52,7 +52,8 @@ quote_views() {
   EXPANDS=$(printf '%s' "$1" | LC_ALL=C awk -v view=exp "$QUOTE_VIEW_AWK") || EXPANDS=$1
 }
 
-# The lexer, state carried across lines: q is the open quote, word_start says
+# The lexer, state carried across lines: q is the open quote ("A": inside
+# `$'...'`, where a backslash escapes the next byte), word_start says
 # the next unquoted character begins a word. Per line it walks the bytes;
 # `eat` is set when a backslash took the line's newline as its escaped char:
 # 1 unquoted, so both views keep it; 2 inside double quotes, where only
@@ -82,8 +83,16 @@ BEGIN { q = ""; word_start = 1 }
       else put("", c)
       continue
     }
-    if (c == "$" && substr($0, i + 1, 1) == "\047") { put(c, c); q = "A"; i++ }
-    else if (c == "\047" || c == "\"") q = c
+    if (c == "$") {
+      # A run of `$`: each `$$` is the pid, so a quote after it is ordinary.
+      run = 1
+      while (substr($0, i + run, 1) == "$") run++
+      nx = substr($0, i + run, 1)
+      k = (nx == "(" || (nx == "\047" && run % 2)) ? run - 1 : run
+      if (k > 0) { for (m = 0; m < k; m++) put("$", "$"); i += k - 1; continue }
+      if (nx == "\047") { put(c, c); q = "A"; i++; continue }
+    }
+    if (c == "\047" || c == "\"") q = c
     else if (c == "\\") {
       d = substr($0, i + 1, 1); put(c d, c d)
       if (i == n) eat = 1

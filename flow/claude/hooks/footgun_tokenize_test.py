@@ -34,3 +34,13 @@ def test_double_quoted_backtick_body_reaches_nested():
     words('echo "`git status`"', nested, ticks)
     assert nested == ["git status"]
     assert ticks == ["git status"]
+
+
+def test_ansi_c_hex_and_octal_escapes_are_read():
+    assert words("$'\\x67it' $'\\147it'") == ["git", "git"]
+
+
+def test_dollar_dollar_before_a_quote_is_not_ansi_c():
+    got = words("echo $$'a\\' ; pkill -f foo #'")
+    assert got[:2] == ["echo", "$$a\\"]
+    assert "pkill" in got

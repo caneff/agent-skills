@@ -43,7 +43,9 @@ run "clean -fd after an ANSI-C quoted word blocked" 2 \
   "echo \$'it\\'s' && git clean -fd" "BLOCKED"
 run "force-push after an ANSI-C quoted word blocked" 2 \
   "echo \$'it\\'s' && git push --force origin main" "BLOCKED"
-run "reset --hard inside an ANSI-C quoted word allowed" 0 "echo \$'git reset --hard'"
+run "reset --hard after \$\$ and an escaped quote blocked" 2 \
+  "echo \$\$'a\\' ; git reset --hard HEAD~1 #'" "BLOCKED"
+run "force-push behind eval blocked" 2 "eval git push --force origin main" "BLOCKED"
 
 # Declaring a fork standalone is the user's call, so the agent cannot set the
 # marker that loosens the merge check; reading it stays allowed.

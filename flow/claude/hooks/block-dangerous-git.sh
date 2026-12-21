@@ -139,12 +139,13 @@ guard_read() { # <text> <mode>...
   printf '%s' "$1" | python3 -I "$hooks_dir/git-guard-read.py" "${@:2}" 2>&1
 }
 # May the tokenizer misread what the text $1 runs: it is handed to a shell, or
-# holds `$'...'`, whose escaped quote it does not read. After `command_views`.
+# holds `$'...'`, whose escapes it reads only in part (`\c`, locale forms).
+# After `command_views`.
 tokenizer_unsure() { [ "$cmd_handed" = 1 ] || [[ "$1" == *"\$'"* ]]; }
 # Does the text $1 run a cd or pushd (#2847)? `cd_re` on the text without its
 # quotes is the cheap gate; the words then decide, so one inside quotes or a
 # comment is data. In text handed to a shell, or holding `$'...'` (whose
-# escaped quote the tokenizer does not read), any match of the gate counts. A
+# escapes the tokenizer reads only in part), any match of the gate counts. A
 # reader that does not answer `none` counts as a cd.
 runs_cd() { # <text>
   local plain

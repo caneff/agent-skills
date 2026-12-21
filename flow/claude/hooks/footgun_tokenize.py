@@ -2,6 +2,8 @@
 operators, quotes, comments, `$(...)` and backtick bodies, and the split into
 simple commands. A reader for the guards, not a full shell parser."""
 
+import re
+
 # Longest first, so `<<<` is not read as `<<` then `<`.
 OPERATORS = (
     "<<<",
@@ -30,16 +32,42 @@ REDIRECTS = STDIN_OPS | {">", ">>", ">&", "&>"}
 
 
 ANSI_ESCAPES = {"n": "\n", "t": "\t", "r": "\r", "a": "\a", "b": "\b", "e": "\x1b"}
+ANSI_NUMBER = re.compile(r"x[0-9a-fA-F]{1,2}|[0-7]{1,3}|u[0-9a-fA-F]{1,4}|U[0-9a-fA-F]{1,8}")
 
 
-def ansi_end(s, start):
-    """The index of the `'` closing a `$'...'` whose body starts at `start`,
-    or len(s) when it never closes. A backslash escapes the next character,
-    so `$'it\\'s'` holds `it's`."""
-    i, n = start, len(s)
+def ansi_read(s, start):
+    """(end, text) of a `$'...'` whose body starts at `start`: `end` is the
+    index of the closing `'` (len(s) when it never closes) and `text` the body
+    with bash's escapes read, so `$'it\\'s'` holds `it's` and `$'\\x67it'`
+    holds `git`."""
+    i, n, text = start, len(s), ""
     while i < n and s[i] != "'":
-        i += 2 if s[i] == "\\" else 1
-    return min(i, n)
+        if s[i] != "\\" or i + 1 >= n:
+            text += s[i]
+            i += 1
+            continue
+        m = ANSI_NUMBER.match(s, i + 1)
+        if m:
+            code = m.group()
+            base = 8 if code[0] in "01234567" else 16
+            text += chr(int(code if base == 8 else code[1:], base) % 0x110000)
+            i = m.end()
+            continue
+        text += ANSI_ESCAPES.get(s[i + 1], s[i + 1])
+        i += 2
+    return min(i, n), text
+
+
+def literal_dollars(s, i):
+    """How many `$` of the run at `i` are `$$` (the pid) and so cannot open a
+    `$'...'` or `$(...)`: a quote after `$$` is an ordinary quote. The last
+    `$` of a run is left for what follows it when that is `(`, or `'` after
+    an odd run."""
+    run = 1
+    while s[i + run : i + run + 1] == "$":
+        run += 1
+    after = s[i + run : i + run + 1]
+    return run - 1 if after == "(" or (after == "'" and run % 2) else run
 
 
 def close_paren(s, start):
@@ -52,8 +80,11 @@ def close_paren(s, start):
         if c == "\\":
             i += 2
             continue
+        if c == "$" and literal_dollars(s, i):
+            i += literal_dollars(s, i)
+            continue
         if c == "$" and s[i + 1 : i + 2] == "'":
-            j = ansi_end(s, i + 2)
+            j = ansi_read(s, i + 2)[0]
             if j >= n:
                 return n
             i = j + 1
@@ -121,16 +152,13 @@ def tokenize(s, nested, ticks=None):
                 cur = (cur or "") + s[i + 1]
             i += 2
             continue
+        elif c == "$" and literal_dollars(s, i):
+            k = literal_dollars(s, i)
+            cur = (cur or "") + "$" * k
+            i += k
+            continue
         elif c == "$" and s[i + 1 : i + 2] == "'":
-            j = ansi_end(s, i + 2)
-            body, k, text = s[i + 2 : j], 0, ""
-            while k < len(body):
-                if body[k] == "\\" and k + 1 < len(body):
-                    k += 1
-                    text += ANSI_ESCAPES.get(body[k], body[k])
-                else:
-                    text += body[k]
-                k += 1
+            j, text = ansi_read(s, i + 2)
             cur = (cur or "") + text
             i = j + 1
             continue
