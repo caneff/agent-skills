@@ -74,8 +74,8 @@ def nudge_text(reason, pr_up, kind, conflict_with=None):
         fix = (
             f"Merge `{conflict_with}` into the PR branch (fetch first), resolve the conflict, fix "
             "anything else that failure names, rerun the covering tests, then push once, last. If "
-            "it cannot be resolved without a ruling from Chris, push nothing, say which ruling in a one-line comment on the PR, and go "
-            "idle. Send no messages."
+            "it cannot be resolved without a ruling from Chris, push nothing, "
+            "say which ruling in a one-line comment on the PR, and go idle. Send no messages."
             if conflict_with
             else "Fix that, push to the PR branch, and send no messages."
         )
@@ -276,9 +276,9 @@ def work(ctx, anchor, others, resumed, started, kind, tries=None):
                 return drain_finish.finish_closed(ctx, branch, tickets), None
             conflict = None  # the worker pushed, or its grace is over
             view = drain_merge.verify_pr(ctx, branch, anchor, kind)
-            view["before"] = drain_finish.main_sha(
-                ctx
-            )  # `{before}` of the deploy (#1726), read as the seam's check last left it
+            # `{before}` of the deploy (#1726): main may have moved during the checks
+            drain_shell.git(["fetch", "-q", "origin"], cwd=ctx.root)
+            view["before"] = drain_finish.main_sha(ctx)
             drain_shell.say_where("step", "merge", branch)
             try:
                 drain_merge.merge(ctx, view)

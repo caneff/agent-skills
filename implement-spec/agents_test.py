@@ -24,23 +24,6 @@ def tmp(tmp_path):
     return str(tmp_path)
 
 
-def test_agent_processes_are_counted_by_command_name_not_arguments():
-    listing = "bash\nclaude\nnode\nclaude\nchrome\nclaude-hook\n"
-    assert agents.count_agent_processes(lambda cmd: (0, listing)) == 2
-
-
-# The last: a healthy listing with no claude in it. The controller is one,
-# so zero means the name did not match, and reading it as zero agents
-# would switch the cap off.
-@pytest.mark.parametrize(
-    "failed", [(1, ""), (0, ""), (1, "bash\nclaude\n"), (0, "bash\nnode\n" * 95)]
-)
-def test_an_unmeasurable_box_is_a_refusal_not_zero_agents(failed):
-    with pytest.raises(agents.AgentError) as exc:
-        agents.count_agent_processes(lambda cmd: failed)
-    assert "count" in str(exc.value) and "--processes" in str(exc.value)
-
-
 def herdr_listing(*agents):
     """A `herdr agent list` answer: one entry per (session_id, status)."""
     return json.dumps(
@@ -225,22 +208,6 @@ def test_session_pids_on_a_missing_directory_is_an_empty_mapping():
     assert agents._session_pids("/no/such/registry/dir") == {}
 
 
-def idle_box_listing(agents):
-    """~190 OS processes, `agents` of them claude sessions."""
-    others = ["bash", "node"] * ((190 - agents) // 2)
-    return "\n".join(["claude"] * agents + others) + "\n"
-
-
-def dual_ps(pid_out, comm_out):
-    """A `ps` stand-in for `agent_count`'s two call shapes: `pid,comm` for
-    the herdr path, bare `comm=` for the process-count fallback."""
-
-    def ps(cmd):
-        return (0, pid_out) if "pid,comm" in cmd else (0, comm_out)
-
-    return ps
-
-
 def test_a_processes_override_of_zero_is_used_not_measured():
     class Args:
         processes = 0
@@ -337,37 +304,74 @@ def test_run_file_subagents_refuses_a_run_file_it_cannot_read(tmp, text):
         agents.run_file_subagents(tmp)
 
 
-def ps_of(*names):
-    """A `ps -eo comm=` stand-in listing `names`."""
-    return lambda cmd: (0, "\n".join(names) + "\n")
-
-
 class NoOverride:
     processes = None
 
 
-def test_agent_processes_count_agy_with_claude():
-    assert agents.count_agent_processes(ps_of("claude", "agy", "bash", "agy-x")) == 2
+def box_of(statuses, agy_statuses=(), agy_procs=None):
+    """(ps, herdr, sessions) for a box with one claude pane per status and one
+    agy pane per `agy_statuses` entry."""
+    n = len(statuses)
+    ps_out = pid_comm_listing(*range(100, 100 + n))
+    ps_out += "".join(
+        f"{500 + i} agy\n"
+        for i in range(agy_procs if agy_procs is not None else len(agy_statuses))
+    )
+    panes = [
+        {"agent_status": st, "agent_session": {"value": f"s{i}"}}
+        for i, st in enumerate(statuses)
+    ]
+    panes += [
+        {"agent": "agy", "agent_status": st, "agent_session": {"value": f"g{i}"}}
+        for i, st in enumerate(agy_statuses)
+    ]
+    listing = json.dumps({"result": {"agents": panes}})
+    return (
+        lambda cmd: (0, ps_out),
+        lambda cmd: (0, listing),
+        sessions_map({f"s{i}": 100 + i for i in range(n)}),
+    )
 
 
-def test_agent_count_takes_run_file_clumps_when_they_outnumber_processes(tmp):
+def test_agent_count_takes_run_file_clumps_when_they_outnumber_live_agents(tmp):
     subagent_run(tmp, "run-a", (901, None), (902, None), (903, "closed"))
-    got = agents.agent_count(NoOverride, runs_root=tmp, ps=ps_of("claude", "bash"))
+    ps, herdr, sessions = box_of(["working"])
+    got = agents.agent_count(
+        NoOverride, runs_root=tmp, ps=ps, herdr=herdr, sessions=sessions
+    )
     assert got[0] == 2 and got[1].startswith(agents.RUNFILE_COUNTER), got
     assert box_caps.box_check(got[0], 0, counter=got[1])["ok"] is True
 
 
-def test_agent_count_takes_live_processes_when_run_files_are_empty(tmp):
-    got = agents.agent_count(
-        NoOverride, runs_root=tmp, ps=ps_of(*["claude"] * 10, "agy", "bash")
+def test_a_box_of_twenty_nine_processes_nearly_all_idle_has_room(tmp):
+    ps, herdr, sessions = box_of(
+        ["working"] + ["idle"] * 24 + ["done"] * 2, agy_statuses=["idle", "idle"]
     )
-    assert got[0] == 11 and got[1].startswith("live claude/agy processes"), got
+    got = agents.agent_count(
+        NoOverride, runs_root=tmp, ps=ps, herdr=herdr, sessions=sessions
+    )
+    assert (
+        got[0] == 1 and box_caps.box_check(got[0], 0, counter=got[1])["ok"] is True
+    ), got
 
 
-def test_thirty_live_claudes_with_empty_run_files_refuse_at_the_cap(tmp):
-    got = agents.agent_count(NoOverride, runs_root=tmp, ps=ps_of(*["claude"] * 30))
+def test_twenty_eight_working_agents_refuse_at_the_cap(tmp):
+    ps, herdr, sessions = box_of(["working"] * 28)
+    got = agents.agent_count(
+        NoOverride, runs_root=tmp, ps=ps, herdr=herdr, sessions=sessions
+    )
     verdict = box_caps.box_check(got[0], 0, counter=got[1])
-    assert verdict["ok"] is False and "30" in verdict["refusals"][0], verdict
+    assert verdict["ok"] is False and "28" in verdict["refusals"][0], verdict
+
+
+def test_an_idle_agy_pane_does_not_count_and_a_working_one_does():
+    ps, herdr, sessions = box_of(["idle"], agy_statuses=["idle", "working"])
+    assert agents.count_working_herdr_agents(ps, herdr, sessions) == (1, 0)
+
+
+def test_an_agy_process_no_pane_accounts_for_counts_as_unlisted():
+    ps, herdr, sessions = box_of(["idle"], agy_statuses=["idle"], agy_procs=3)
+    assert agents.count_working_herdr_agents(ps, herdr, sessions) == (0, 2)
 
 
 def test_agent_count_refuses_when_ps_cannot_be_read(tmp):
@@ -375,13 +379,76 @@ def test_agent_count_refuses_when_ps_cannot_be_read(tmp):
         agents.agent_count(NoOverride, runs_root=tmp, ps=lambda cmd: (1, ""))
 
 
+def test_agent_count_refuses_when_herdr_cannot_be_read(tmp):
+    ps, _, sessions = box_of(["idle"])
+    with pytest.raises(agents.AgentError, match="herdr"):
+        agents.agent_count(
+            NoOverride,
+            runs_root=tmp,
+            ps=ps,
+            herdr=lambda cmd: (1, "down"),
+            sessions=sessions,
+        )
+
+
 def test_agent_count_refuses_on_a_run_file_it_cannot_read(tmp):
     subagent_run(tmp, "run-a", (901, None))
     Path(tmp, "broken.json").write_text('{"run_id": "broken"}')
+    ps, herdr, sessions = box_of(["idle"])
     with pytest.raises(agents.AgentError):
-        agents.agent_count(NoOverride, runs_root=tmp, ps=ps_of("claude"))
+        agents.agent_count(
+            NoOverride, runs_root=tmp, ps=ps, herdr=herdr, sessions=sessions
+        )
 
 
-def test_a_listing_with_agy_but_no_claude_still_refuses():
-    with pytest.raises(agents.AgentError, match="none named claude"):
-        agents.count_agent_processes(ps_of("agy", "bash", "node"))
+def test_the_live_subcommand_prints_one_integer(capsys, monkeypatch):
+    ps, herdr, sessions = box_of(["working", "idle"])
+    monkeypatch.setattr(
+        agents,
+        "_run_counted",
+        lambda cmd, timeout=10: ps(cmd) if cmd[0] == "ps" else herdr(cmd),
+    )
+    monkeypatch.setattr(agents, "_session_pids", sessions)
+    assert agents.main(["live"]) == 0
+    assert capsys.readouterr().out == "1\n"
+
+
+def test_processes_no_pane_accounts_for_reach_the_total(tmp):
+    ps, herdr, sessions = box_of(["working", "idle"])
+    ps_out = ps(None)[1] + "700 claude\n701 claude\n"
+    got = agents.agent_count(
+        NoOverride,
+        runs_root=tmp,
+        ps=lambda cmd: (0, ps_out),
+        herdr=herdr,
+        sessions=sessions,
+    )
+    assert got[0] == 3 and (got[2], got[3]) == (1, 2), got
+
+
+def test_more_agy_panes_than_agy_processes_do_not_go_negative():
+    ps, herdr, sessions = box_of(
+        ["idle"], agy_statuses=["idle", "idle", "idle"], agy_procs=1
+    )
+    assert agents.count_working_herdr_agents(ps, herdr, sessions) == (0, 0)
+
+
+def test_an_agy_only_box_is_counted_not_refused():
+    _, herdr, _ = box_of([], agy_statuses=["working"])
+    ps = lambda cmd: (0, "500 agy\n9 bash\n")
+    assert agents.count_working_herdr_agents(ps, herdr, sessions_map({})) == (1, 0)
+
+
+def test_the_run_files_winning_prints_no_split(tmp):
+    subagent_run(tmp, "run-a", (901, None), (902, None))
+    ps, herdr, sessions = box_of(["working"])
+    got = agents.agent_count(
+        NoOverride, runs_root=tmp, ps=ps, herdr=herdr, sessions=sessions
+    )
+    assert got[0] == 2 and got[2:] == (None, None), got
+
+
+def test_the_live_subcommand_exits_1_when_the_box_cannot_be_read(capsys, monkeypatch):
+    monkeypatch.setattr(agents, "_run_counted", lambda cmd, timeout=10: (1, "down"))
+    assert agents.main(["live"]) == 1
+    assert "could not list" in capsys.readouterr().err

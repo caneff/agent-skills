@@ -3,7 +3,7 @@ leaves owed. The CLI over it is `selector_check.py deploy`.
 
 `deploy_of` reads the optional `- **Deploy**: `<command>`` line and its
 `- **Owed marker**:` line (#1726) for `drain`'s post-merge step; neither is gate
-text, so editing them never forces a seam rerun.
+text, so editing them never owes a merge a seam run.
 """
 
 import collections

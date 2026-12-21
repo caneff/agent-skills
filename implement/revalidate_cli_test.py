@@ -44,6 +44,8 @@ def test_a_slice_merges_and_narrows_against_its_integration_branch(world):
     assert got.returncode == 0, got.stdout + got.stderr
     assert "merged    origin/spec-1" in got.stdout
     assert "--changed origin/spec-1" in got.stdout
+    # the backstop reads no slice PR, so its run lists nothing
+    assert not list((world.repo / ".git").glob("selector-*"))
 
 
 def test_a_red_is_told_apart_from_a_green(world):

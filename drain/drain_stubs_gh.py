@@ -95,12 +95,6 @@ elif args[:2] == ["issue", "comment"] and args[2] in [str(p["number"]) for p in 
         sys.stderr.write("fake gh: pr comment refused\n"); sys.exit(1)
     state.setdefault("pr_comments", []).append([args[2], opt("--body")])
     save()
-    mover = os.environ.get("MOVE_ON_COMMENT")  # main moves once, just after the first PR comment
-    if mover and not os.path.exists(mover + ".moved"):
-        open(mover + ".moved", "w").close()
-        import subprocess
-        subprocess.run(["git", "-C", mover, "commit", "-q", "--allow-empty", "-m", "moved"], check=True)
-        subprocess.run(["git", "-C", mover, "push", "-q", "origin", "HEAD:main"], check=True)
 elif args[:2] == ["issue", "comment"]:
     state.setdefault("comments", []).append([args[2], opt("--body")])
     save()
