@@ -12,8 +12,7 @@ import board_limits
 import board_queue
 import board_server
 import pytest
-from board_api_test import label, stamp
-from board_testlib import EventStream, blocked_by, page_token
+from board_testlib import EventStream, blocked_by, label, page_token, stamp
 from board_testlib import counted_state as state_of
 
 READY = {"labels": label("ready-for-agent"), "blockedBy": blocked_by()}

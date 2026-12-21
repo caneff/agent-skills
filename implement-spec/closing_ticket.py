@@ -192,10 +192,9 @@ def seam_command(seam):
     Imported inside the function: `selector_check` imports this module at its
     top, so a module-level import here would be circular.
     """
-    sys.path.insert(
-        0,
-        str(Path(__file__).resolve().parent.parent / "implement"),
-    )
+    implement_dir = str(Path(__file__).resolve().parent.parent / "implement")
+    if implement_dir not in sys.path:
+        sys.path.insert(0, implement_dir)
     from seam_declaration import command_of
 
     command = command_of(seam)

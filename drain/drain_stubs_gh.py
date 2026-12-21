@@ -46,6 +46,8 @@ elif args[0] == "api":
             sys.stderr.write("fake gh: events refused\n"); sys.exit(1)
         issue = state["issues"][events.group(1)]
         out([[dict(event="closed", commit_id=issue.get("closed_by"))] if issue["state"] == "closed" else []])
+    elif re.search(r"/issues/\d+/sub_issues\?", url):  # `run_hold`: a spec with no slices
+        out([[]])
     elif "--paginate" in args:
         label = re.search(r"labels=([^&]+)", url).group(1)
         issues = [dict(number=int(n), title=i["title"], body=i["body"], state="open", labels=names(i),

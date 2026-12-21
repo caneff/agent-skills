@@ -11,9 +11,8 @@ mechanically, what the removed verification pass used to grade:
 
 - `dispositions-<n>.jsonl` exists (empty when every reviewer found nothing: a
   missing file is not a clean review), every finding id in
-  `findings-{standards,spec,correctness}-<n>.jsonl` and in the Gemini pass's
-  output has exactly one line in it, and every line names a finding. The file
-  is read by `runfile.read_dispositions`, the one reader of the format;
+  `findings-{standards,spec,correctness}-<n>.jsonl` has exactly one line
+  in it, and every line names a finding. The file is read by `runfile.read_dispositions`, the one reader of the format;
 - a `fixed` line's sha is a hex commit on the branch, past `origin`'s default
   branch;
 - a `moved` line's ticket is open, and is not the ticket under review (the
@@ -66,13 +65,8 @@ round 1 only. A second wave of one round whose sidecar is byte-identical to
 the first's (an empty one both times) still matches: the hash cannot tell
 the two waves apart.
 A review the ledger records as skipped (`review_ledger.py append --type
-<axis> --skip-reason`, the ablation) needs no sidecar. The Gemini pass is
-retired (#2582) and no record of one is required; a branch reviewed before
-that, whose cache holds one, is still held to it. A Gemini record that
-errored, or whose branch moved under it, is a refused pass and its findings
-are not required, said in the output. An output the parser cannot read is a
-refusal of this check, never an empty pass. The sidecar, ledger-row and Gemini
-readers are in `fix_check_findings.py`.
+<axis> --skip-reason`, the ablation) needs no sidecar.
+The sidecar and ledger-row readers are in `fix_check_findings.py`.
 
 Exit 0 and one line when every finding is disposed; 1 and one line per
 problem; 2 on usage or an environment that cannot answer (git, `gh`, an
@@ -260,7 +254,7 @@ def check(n, branch_name):
         )
     reviews = reviews_dir()
     branch = Branch(branch_name)
-    ids, problems, notes = findings(reviews, n, branch.fresh)
+    ids, problems = findings(reviews, n, branch.fresh)
     sidecar = review_cache.dispositions_path(reviews, n)
     lines = []
     if not Path(sidecar).exists():
@@ -285,9 +279,7 @@ def check(n, branch_name):
     problems.extend(
         f"no disposition for {fid}" for fid in dict.fromkeys(ids) if fid not in disposed
     )
-    return problems, f"{len(set(ids))} findings, each disposed once" + "".join(
-        f"; {x}" for x in notes
-    )
+    return problems, f"{len(set(ids))} findings, each disposed once"
 
 
 def main(argv):

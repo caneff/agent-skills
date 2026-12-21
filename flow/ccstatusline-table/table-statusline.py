@@ -259,7 +259,7 @@ def write_usage_cache(data: object) -> None:
 
 def publish_usage(raw: bytes) -> None:
     """Hand the session JSON to research-queue's snapshot publisher, when checked
-    out (#2429). The scheduled audit and the cloud drainer gate on that snapshot.
+    out (#2429). The cloud drainer gates on that snapshot.
     The script throttles itself and forks its upload, so it returns at once."""
     script = Path.home() / "src/research-queue/scripts/publish-usage.sh"
     if not script.is_file():

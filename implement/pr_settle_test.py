@@ -410,6 +410,43 @@ def test_a_failure_with_a_later_passing_twin_is_still_failed():
     assert pr_settle.classify(rollup) == ([], ["gate"])
 
 
+# --- one predicate for the names and the run ids (#3095)
+
+
+def _with_run(check, run):
+    return dict(check, detailsUrl=f"https://github.com/o/r/actions/runs/{run}/job/1")
+
+
+def test_a_superseded_cancelled_check_does_not_hide_another_failed_runs_id():
+    rollup = [
+        _with_run(timed_run("CANCELLED", EARLY), 100),
+        _with_run(timed_run("SUCCESS", LATE), 101),
+        _with_run(timed_run("FAILURE", LATE, name="lint"), 102),
+    ]
+    assert pr_settle.classify(rollup) == ([], ["lint"])
+    assert pr_settle.failed_run_ids(rollup) == [102]
+
+
+def test_a_superseded_cancelled_check_is_not_rerun_beside_a_failed_status():
+    status = {"__typename": "StatusContext", "context": "ext-ci", "state": "FAILURE"}
+    rollup = [
+        _with_run(timed_run("CANCELLED", EARLY), 100),
+        _with_run(timed_run("SUCCESS", LATE), 101),
+        status,
+    ]
+    assert pr_settle.classify(rollup) == ([], ["ext-ci"])
+    assert pr_settle.failed_run_ids(rollup) == []
+
+
+def test_classify_checks_returns_the_check_objects():
+    failed = timed_run("FAILURE", LATE, name="lint")
+    running = timed_run(None, LATE, status="IN_PROGRESS", name="slow")
+    pending, bad = pr_settle.classify_checks(
+        [timed_run("SUCCESS", LATE), failed, running]
+    )
+    assert (pending, bad) == ([running], [failed])
+
+
 def test_cli_merge_refuses_a_repo_the_login_does_not_own(cli):
     r, st = cli(
         [view("CLEAN")], ((0, ""),), "--head", SHA, "--merge", login="someone-else"

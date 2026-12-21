@@ -106,7 +106,7 @@ class IdleAfterResume(DrainError):
 
 
 class MixedBackend(Exception):
-    """An in-flight ticket's `drain-<anchor>` clump belongs to the other backend and
+    """An in-flight ticket's `drain-<repo>-<anchor>` clump belongs to the other backend and
     has no open PR: pass over leaving its claim intact, never hand to Chris."""
 
     def __init__(self, owner):

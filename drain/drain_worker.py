@@ -295,7 +295,7 @@ def wait_for_worker(
                 lost
             ):  # its session may be resumed: start it again and wait on the new one
                 restarted.add(agent)
-                drain_host.restart(ctx, bundle[0], spec)
+                drain_host.restart(ctx, min(bundle), spec)
                 stalled_since = None
             if status is not None:
                 if not stalled:

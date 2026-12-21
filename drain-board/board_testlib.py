@@ -1,5 +1,5 @@
-"""What the board suites share to talk to a running board: its state once the counts
-are in, its event stream, and the token its page carries."""
+"""What the board suites share: a running board's state once the counts are in, its
+event stream and page token, and the fixture helpers `stamp`, `row` and `label`."""
 
 # test-only: the drain board suites' shared helpers
 
@@ -8,6 +8,7 @@ import re
 import socket
 import time
 import urllib.request
+from datetime import UTC, datetime, timedelta
 
 
 def counted_state(port, path="/api/state"):
@@ -68,3 +69,15 @@ def blocked_by(*nodes):
         ],
         "totalCount": len(nodes),
     }
+
+
+def stamp(days_ago):
+    return (datetime.now(UTC) - timedelta(days=days_ago)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def row(state, name):
+    return next(r for r in state["rows"] if r["name"] == name)
+
+
+def label(*names):
+    return [{"name": n} for n in names]

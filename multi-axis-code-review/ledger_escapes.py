@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import json
 import re
 import sys
@@ -46,6 +47,7 @@ def _git(repo_dir: Path, *args: str, ok: tuple[int, ...] = (0,)) -> str:
         raise EscapeError(str(exc)) from None
 
 
+@functools.cache
 def _old_ranges(repo_dir: Path, fix: str) -> dict[str, list[tuple[int, int]]]:
     """The lines a commit changes, removes or inserts beside, as (first, last) in its parent, per
     file. File names come from `--name-only -z`, never from a patch header, so a space, a quoted
@@ -90,6 +92,7 @@ def _exists(repo_dir: Path, rev: str, path: str) -> bool:
     return done.returncode == 0
 
 
+@functools.cache
 def _origins(repo_dir: Path, fix: str, path: str, first: int, last: int) -> set[str]:
     blame = _git(
         repo_dir, "blame", "--porcelain", "-L", f"{first},{last}", f"{fix}^", "--", path
@@ -160,7 +163,7 @@ def find_escapes(
         ).splitlines():
             fix, ts, subject = line.split("\t", 2)
             if (
-                int(ts) - landed_at > days * 86400
+                not 0 <= int(ts) - landed_at <= days * 86400
                 or not pattern.search(subject)
                 or subject.startswith("Sweep:")
             ):

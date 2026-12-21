@@ -69,13 +69,15 @@ defines them.
   irreversible command.
 - Before every launch on this box, check `uptime` and `free -g`. Background
   runs share one 32-core, 39 GB WSL box with other agents; count every
-  working Claude session against a 28-session cap (idle and done do not
-  count — the cap protects cores). `implement-spec/agents.py`'s counter,
-  behind `loop.py box` and `implement-dispatch`, counts the unsettled
-  subagent clumps in the run files; it cannot see a session no run file
-  names, so count those by hand (`ps -eo comm= | grep -cx claude`;
-  `ps aux | grep -c '[c]laude'` over-counts more than 2×) and pass the
-  total as `--processes`. Keep the
+  Claude session against a 28-session cap (the process count includes idle
+  and done sessions, so it over-reads rather than under-reads).
+  `implement-spec/agents.py`'s counter, behind `loop.py box` and `loop.py dispatch`, takes the larger of the live
+  `claude` and `agy` processes (`ps -eo comm=`, exact name) and the unsettled
+  subagent clumps in the run files, and prints which won; an unreadable `ps`
+  refuses. Pass `--processes` only for a count you took yourself
+  (`ps aux | grep -c '[c]laude'` over-counts more than 2×). The Rust
+  `implement-dispatch` cap still counts run-file clumps alone: before a drain
+  launches, run `loop.py box` first. Keep the
   sum of per-process `ulimit -v` caps under about 24 GB. A brief that asks an
   agent to run solves, builds or test gates states the worker count and a
   wall-clock ceiling. Why: three reviewers each defaulting to 8 workers is
@@ -120,7 +122,13 @@ integration, the host terminal, toast clicks): read `herdr-config.md`.
   its spawner, and the work is lost.
 - Spawning a teammate I can enter, entering one, and handing it an image
   (save a file, message the path): `docs/research/2026-09-28-teammate-attach.md`.
-- After a restart cut a session off mid-turn: read `controller-recovery.md`.
+- **A session a restart cut off is re-prompted** (#2901). herdr restores
+  each pane with `claude --resume`, which leaves a session that was
+  mid-turn idle. The `resume` `SessionStart` hook
+  `flow/claude/hooks/restart_reprompt.py` sends that session one
+  `herdr agent prompt` naming the restart time and the last tool call.
+  Its header states the conditions. `~/.local/state/restart-reprompt/log`
+  lists what it prompted and what it found cut off but could not prompt.
 
 ## Wait
 

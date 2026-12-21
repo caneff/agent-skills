@@ -276,6 +276,8 @@ def is_shell_prose_test(source):
     code = "\n".join(l for l in source.splitlines() if not l.strip().startswith("#"))
     if not PROSE_FILE.search(code):
         return False
+    # The repo root a prose test reads its file from is a path, not code under test.
+    source = source.replace("$(git rev-parse --show-toplevel)", ".")
     defined = set(
         re.findall(r"^\s*(?:function\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*\(\)", source, re.M)
     )

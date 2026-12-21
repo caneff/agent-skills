@@ -277,3 +277,32 @@ def test_an_empty_environment_value_reads_as_unset(cache):
     )
     assert got.returncode == 0, got.stderr
     assert runfile.load("run-1", root=cache)["slots"] == 1
+
+
+def test_run_files_parses_each_run_file_once_and_still_checks_its_name(
+    cache, monkeypatch
+):
+    # `run_files` used to parse each file twice, once to ask "is this a run"
+    # and again inside `load` (#3100). Dropping `load` must not drop the
+    # filename check `path()` does.
+    import json as json_module
+
+    import run_store
+
+    runfile.start("run-1", slots=1, root=cache, repo=REPO)
+    Path(cache, "bad name.json").write_text(Path(cache, "run-1.json").read_text())
+    parsed = []
+    real_loads, real_load = json_module.loads, json_module.load
+    monkeypatch.setattr(
+        json_module, "loads", lambda *a, **k: (parsed.append(1), real_loads(*a, **k))[1]
+    )
+    monkeypatch.setattr(
+        json_module, "load", lambda *a, **k: (parsed.append(1), real_load(*a, **k))[1]
+    )
+    got = list(run_store.run_files(cache))
+    assert len(parsed) == 2, parsed  # one parse per file
+    by_name = {file.name: (run, error) for file, run, error in got}
+    assert by_name["run-1.json"][1] is None
+    assert by_name["run-1.json"][0]["run_id"] == "run-1"
+    assert by_name["bad name.json"][0] is None
+    assert "not a run id" in str(by_name["bad name.json"][1])

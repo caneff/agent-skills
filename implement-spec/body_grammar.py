@@ -213,7 +213,8 @@ def blocked_by_section(body):
 def section_blockers(section):
     """`(references, why)` for one section's text: the `#NNN` numbers it
     names, or `None` references plus the reason when the section says
-    nothing this grammar can read."""
+    nothing this grammar can read. `flow/lane/src/ticket_body.rs`
+    `section_blockers` ports it; a change to one is a change to both."""
     if not section:
         return None, "the ticket's `Blocked by` states nothing"
     references = [int(n) for n in _REFERENCE.findall(section)]

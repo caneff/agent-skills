@@ -41,7 +41,7 @@ def test_a_plain_bundle_is_prepared_as_a_subagent_and_handed_to_the_host_session
         sb.repo,
         "--subagent",
         "--run",
-        "drain-1",
+        "drain-me__repo-1",
         "1",
     ]
     assert ["agent", "get", "repo-host"] in sb.herdr_calls()
@@ -50,10 +50,13 @@ def test_a_plain_bundle_is_prepared_as_a_subagent_and_handed_to_the_host_session
     )
     (hand,) = sb.hands()
     assert hand[2] == "repo-host"
-    assert "/implement 1 --tier heavy --controller subagent --run drain-1" in hand[3]
+    assert (
+        "/implement 1 --tier heavy --controller subagent --run drain-me__repo-1"
+        in hand[3]
+    )
     assert 'isolation "worktree"' in hand[3]
-    assert "runfile.py clump drain-1 --tickets 1 " in hand[3]
-    assert (Path(sb.env["SPEC_RUN_CACHE_DIR"]) / "drain-1.json").exists()
+    assert "runfile.py clump drain-me__repo-1 --tickets 1 " in hand[3]
+    assert (Path(sb.env["SPEC_RUN_CACHE_DIR"]) / "drain-me__repo-1.json").exists()
 
 
 def test_a_spec_parent_is_handed_to_the_host_session_as_a_spec_run(sb):

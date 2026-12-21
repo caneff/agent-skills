@@ -512,3 +512,42 @@ def test_ask_raises_quota_reached_when_status_omitted_with_quota_error(home, on_
     )
     with pytest.raises(agy_session.QuotaReached, match="agy quota reached"):
         agy_audit.ask("choose", str(home), str(home / "ask.log"), 5)
+
+
+def test_audit_reads_an_exit_zero_quota_error_as_quota_even_past_the_timeout(
+    home, on_path
+):
+    write_token(home)
+    on_path(
+        fake_agy(
+            home,
+            "time.sleep(2)\n"
+            "print(json.dumps({'status': 'ERROR', 'error': 'RESOURCE_EXHAUSTED'}))\n",
+        )
+    )
+    why = agy_audit.audit("p", str(home), str(home / "log"), 1)
+    assert why == agy_audit.QUOTA_REASON
+
+
+def test_audit_reads_an_exit_zero_non_success_status_as_a_failure(home, on_path):
+    write_token(home)
+    on_path(fake_agy(home, "print(json.dumps({'status': 'ERROR', 'error': 'boom'}))\n"))
+    why = agy_audit.audit("p", str(home), str(home / "log"), 5)
+    assert why == "`agy` returned ERROR: boom"
+
+
+def test_audit_reads_a_non_zero_exit_with_a_quota_phrase_as_quota_past_the_timeout(
+    home, on_path
+):
+    write_token(home)
+    on_path(fake_agy(home, "time.sleep(2)\nprint('quota exceeded')\nsys.exit(1)\n"))
+    assert (
+        agy_audit.audit("p", str(home), str(home / "log"), 1) == agy_audit.QUOTA_REASON
+    )
+
+
+def test_audit_reads_an_exit_zero_answer_with_no_status_as_a_failure(home, on_path):
+    write_token(home)
+    on_path(fake_agy(home, "print(json.dumps({'error': 'boom'}))\n"))
+    why = agy_audit.audit("p", str(home), str(home / "log"), 5)
+    assert why == "`agy` returned None: boom"

@@ -61,6 +61,24 @@ else
   echo "FAIL: non-push command triggered python3"; fails=1
 fi
 
+# Only a `git push` regenerates (R6, #3091): the word `push` elsewhere does not.
+for name in "git stash push -m x" "pushd /tmp" "git log --grep=push" "echo pushing"; do
+  run "no regeneration: $name" 0 "$name"
+done
+for name in "git -C /tmp push origin main" "cd /tmp && git push -u origin main" "git -c a=b push" \
+    $'echo hi\ngit push'; do
+  run "regeneration: $name" 0 "$name"
+  for _ in $(seq 100); do  # poll-fallthrough: the if below fails the case when the call never arrived
+    grep -qxF "regeneration: $name" "$tmp/python3.calls" 2>/dev/null && break
+    sleep 0.1
+  done
+  if grep -qxF "regeneration: $name" "$tmp/python3.calls" 2>/dev/null; then echo "PASS: started for $name"
+  else echo "FAIL: not started for $name"; fails=1; fi
+done
+if grep -qE '^no regeneration: ' "$tmp/python3.calls" 2>/dev/null; then
+  echo "FAIL: started for $(grep -E '^no regeneration: ' "$tmp/python3.calls" | head -1)"; fails=1
+else echo "PASS: the words push, pushd and stash push started nothing"; fi
+
 # The hook runs the generate.py of the checkout it lives in: a path baked in for
 # one machine would name a file that exists there and still be another checkout's.
 gen="$(grep 'generate.py' "$tmp/python3.args" | head -1)"

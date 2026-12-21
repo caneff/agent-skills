@@ -320,7 +320,7 @@ def _seed_mixed_clump(sb, anchor, owner):
     import runfile
 
     cache = sb.env["SPEC_RUN_CACHE_DIR"]
-    runfile.start(f"drain-{anchor}", repo=sb.repo, root=cache)
+    runfile.start(f"drain-me__repo-{anchor}", repo=sb.repo, root=cache)
     if owner == "agy":
         sb_branch = f"subagent-Worker-{anchor}-self-a{anchor}"
         ws = Path(
@@ -328,7 +328,7 @@ def _seed_mixed_clump(sb, anchor, owner):
         )
         ws.mkdir(parents=True, exist_ok=True)
         runfile.clump(
-            f"drain-{anchor}",
+            f"drain-me__repo-{anchor}",
             [anchor],
             str(ws),
             f"conv-a{anchor}",
@@ -339,7 +339,9 @@ def _seed_mixed_clump(sb, anchor, owner):
     else:
         ws = Path(sb.repo, ".claude", "worktrees", f"agent-a{anchor}")
         ws.mkdir(parents=True, exist_ok=True)
-        runfile.clump(f"drain-{anchor}", [anchor], str(ws), f"a{anchor}", root=cache)
+        runfile.clump(
+            f"drain-me__repo-{anchor}", [anchor], str(ws), f"a{anchor}", root=cache
+        )
 
 
 def _push_open_pr(sb, anchor):
@@ -445,9 +447,9 @@ def test_other_backend_clump_ignores_foreign_repo_and_settled_clumps_3018(
     ctx.root = str(tmp_path / "this-repo")
     subprocess.run(["git", "init", "-q", ctx.root], check=True)
 
-    runfile.start("drain-1", root=str(cache), repo=str(other))
+    runfile.start("drain-o__r-1", root=str(cache), repo=str(other))
     runfile.clump(
-        "drain-1",
+        "drain-o__r-1",
         [1],
         str(tmp_path / "ws1"),
         "conv-1",
@@ -457,9 +459,9 @@ def test_other_backend_clump_ignores_foreign_repo_and_settled_clumps_3018(
     )
     assert drain_claims.other_backend_clump(ctx, "implement-1") is None
 
-    runfile.start("drain-2", root=str(cache), repo=ctx.root)
+    runfile.start("drain-o__r-2", root=str(cache), repo=ctx.root)
     runfile.clump(
-        "drain-2",
+        "drain-o__r-2",
         [2],
         str(tmp_path / "ws2"),
         "conv-2",
@@ -468,7 +470,7 @@ def test_other_backend_clump_ignores_foreign_repo_and_settled_clumps_3018(
         root=str(cache),
     )
     assert drain_claims.other_backend_clump(ctx, "implement-2")[0] == "agy"
-    runfile.close("drain-2", 2, "done", root=str(cache))
+    runfile.close("drain-o__r-2", 2, "done", root=str(cache))
     assert drain_claims.other_backend_clump(ctx, "implement-2") is None
 
 
@@ -479,7 +481,7 @@ def test_unreadable_run_file_fails_closed_for_mixed_backend_guard_3018(sb):
     )
     cache = Path(sb.env["SPEC_RUN_CACHE_DIR"])
     cache.mkdir(parents=True, exist_ok=True)
-    (cache / "drain-1.json").write_text("not json")
+    (cache / "drain-me__repo-1.json").write_text("not json")
     r = sb.drain("--backend", "agy", "--once")
     assert r.returncode == 0, r.stdout + r.stderr
     assert "passed over: #1 run file unreadable" in r.stdout
@@ -544,8 +546,8 @@ def test_mixed_backend_open_pr_waits_for_live_work_in_owner_workspace_3018(
     subprocess.run(["git", "init", "-q", ctx.root], check=True)
     ws = tmp_path / "repo" / ".claude" / "worktrees" / "agent-a1"
     ws.mkdir(parents=True)
-    runfile.start("drain-1", root=str(cache), repo=ctx.root)
-    runfile.clump("drain-1", [1], str(ws), "a1", root=str(cache))
+    runfile.start("drain-o__r-1", root=str(cache), repo=ctx.root)
+    runfile.clump("drain-o__r-1", [1], str(ws), "a1", root=str(cache))
     ctx.backend = drain_config.AGY
 
     ticks = {"n": 0}

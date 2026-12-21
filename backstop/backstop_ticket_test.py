@@ -9,10 +9,12 @@ import tracker_memory
 from backstop_core import RED, BackstopError, Ctx, Night
 from backstop_ticket import (
     Since,
+    address_of,
     file_red,
     file_ticket,
+    last_selector,
+    listing_of,
     open_backstop_tickets,
-    pr_listing,
     ticket_body,
 )
 
@@ -103,9 +105,10 @@ def test_a_prs_listing_is_read_from_its_last_selector_comment_through_the_tracke
         }
     )
     ctx = _ctx(t)
-    assert pr_listing(ctx, "7") == ({"new"}, None)
-    suites, why = pr_listing(ctx, "8")
-    assert suites is None and "#8's comments could not be read" in why
+    body, why = last_selector(ctx, "7")
+    assert why is None and listing_of("7", body) == ({"new"}, None)
+    body, why = last_selector(ctx, "8")
+    assert body is None and "#8's comments could not be read" in why
 
 
 def test_filing_a_red_night_files_once_then_reports_it_still_red(tmp_path):
@@ -138,3 +141,17 @@ def test_a_filing_that_cannot_be_made_raises_the_whole_notification_body(tmp_pat
     said = str(failure.value)
     assert said.startswith(f"a, b failing at {'a' * 12}; no ticket filed: "), said
     assert "gh down" in said
+
+
+@pytest.mark.parametrize(
+    "suite, address",
+    [
+        ("node examples/z/z.test.mjs", "examples/z:z.test.mjs"),
+        ("uv run python tests/a.py", "tests:a.py"),
+        ("node top.test.mjs", "//:top.test.mjs"),
+    ],
+)
+def test_a_suite_commands_pants_address_is_its_last_word_as_directory_and_file(
+    suite, address
+):
+    assert address_of(suite) == address

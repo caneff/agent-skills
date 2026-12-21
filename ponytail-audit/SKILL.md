@@ -34,9 +34,21 @@ factories with one product, wrappers that only delegate, files exporting one
 thing, dead flags and config, hand-rolled stdlib, long-method/large-class
 bloaters.
 
-Verify before you list — grep the symbol across the tree (excluding tests) and
-confirm zero real callers, so a finding survives a skeptic. A dead export whose
-only caller is its own test still counts; say so.
+Verify before you list — grep the symbol across the tree and confirm zero real
+callers, so a finding survives a skeptic. A file's own test does not count as a
+caller; any other test does, because another feature's test that runs or
+imports the file keeps it alive. A dead export whose only caller is its own test
+still counts; say so.
+
+Every finding card carries three checks, each shown on the card:
+
+1. **A `path:line` in a function body for each claim of what code does.** A
+   name or a docstring is never the evidence.
+2. **Every edit the cut forces**, including any test other than the file's own,
+   listed with its `path:line`.
+3. **A GitHub issue search for rulings that keep the code** (`gh issue list
+   --search "<symbol or file>" --state all`). Name the issue that rules, or say
+   the search found none.
 
 **Mechanical lead for `bloat:`.** With the pinned ruff
 (`~/.agents/skills/all-audits/SKILL.md` § Pinned tools), run

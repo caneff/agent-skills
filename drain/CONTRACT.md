@@ -19,8 +19,8 @@ alone, with a `drain chooser:` comment saying why, when the session fails),
 records the choice in a `drain bundle: <tickets> (of <k> candidates)` comment,
 singles included, and starts the bundle through `implement-dispatch`, the one
 dispatch path. A plain bundle's worker is a background subagent of the repo's
-**host session**, spec #2583: `drain` starts a run file `drain-<anchor>` and runs
-`implement-dispatch --subagent --run drain-<anchor>`, which claims and prints the worker's prompt;
+**host session**, spec #2583: `drain` starts a run file `drain-<repo>-<anchor>` and runs
+`implement-dispatch --subagent --run drain-<repo>-<anchor>`, which claims and prints the worker's prompt;
 it ensures the host session, the herdr agent `<repo-short>-host` (or `<repo-short>-host-agy`
 on `--backend agy`; started in a new tab of the repo's herdr workspace when none is there), and hands it that prompt as one
 `herdr agent prompt`. The host makes the `Agent` call (isolation worktree, in the
@@ -82,8 +82,9 @@ section is unchanged and declares a command. That merge skips the run with a
 run that happens has `TESTS_JOBS` at most `SEAM_JOBS`, and a repo that
 declares a `Narrowed` line gets that run's listing, or `not checked` with
 nothing run where the section names no command that only lists (#2240), as one
-`selector:` comment on the PR, posted before the command, as the lane's merge
-step does (#1593).
+`selector:` comment on the PR, posted after the command, green or red, so it
+can name the suites the run reused (`cache:`, #3078), as the lane's merge
+step does (#1593); a deferred run posts none.
 Each run writes `<branch>-seam.log` in the log directory (an extra run,
 `<branch>-seam-extra-<i>.log`), over the last one. A failed run's log,
 `DEFER_EXIT` apart, is also copied beside it as `...-red-<k>.log`,

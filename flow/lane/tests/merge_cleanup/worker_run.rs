@@ -150,7 +150,7 @@ fn a_fetch_that_fails_is_named_when_no_squash_commit_is_found() {
     // The local origin/main from before the squash, and an origin no fetch
     // can reach.
     c.git_ok(&["-C", s(&r), "update-ref", "refs/remotes/origin/main", "origin/main~1"]);
-    c.git_ok(&["-C", s(&r), "remote", "set-url", "origin", "/nonexistent/origin.git"]);
+    c.git_ok(&["-C", s(&r), "remote", "set-url", "origin", "/nonexistent/github.com/caneff/origin.git"]);
     let run = c.mc(Tools::Full, &["--repo", s(&r), "--unlock-agent", "a1b2", "implement-69"], &ENV);
     assert!(!run.ok && run.stderr.contains("git fetch origin failed, so its squash commit could not be looked for"), "{}", run.text());
 }

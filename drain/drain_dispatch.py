@@ -35,9 +35,27 @@ def host_name(ctx):
     return suffixed(ctx, suffix)
 
 
-def run_id(anchor):
-    """The run file a plain bundle's worker is recorded in: one per anchor."""
-    return f"drain-{anchor}"
+def scoped_run_id(ctx, anchor):
+    """The repo-scoped run file name, whether or not it exists."""
+    return f"drain-{ctx.repo.replace('/', '__')}-{anchor}"
+
+
+def run_id(ctx, anchor):
+    """The run file a plain bundle's worker is recorded in: one per repo and anchor,
+    `drain-<repo slug>-<anchor>`, so two repos draining one ticket number never share a
+    file. A legacy `drain-<anchor>` file is used only while the new one is absent and its
+    `repo` is this checkout (an unsettled legacy run is not stranded); another repo's is
+    never read."""
+    fresh = scoped_run_id(ctx, anchor)
+    root = runfile.env_root()
+    if Path(runfile.path(fresh, root)).exists():
+        return fresh
+    legacy = f"drain-{anchor}"
+    if Path(runfile.path(legacy, root)).exists():
+        mine = runfile.load(legacy, root).get("repo") == os.path.realpath(ctx.root)
+        if mine:
+            return legacy
+    return fresh
 
 
 def agent_info(name):
@@ -83,7 +101,9 @@ def prompt(ctx, agent, text):
 
 def prompt_file(ctx, anchor):
     """The host prompt a plain bundle was handed, kept so a restarted host is handed it again."""
-    return Path(ctx.log_dir, f"{ctx.repo.replace('/', '__')}-{run_id(anchor)}.prompt")
+    return Path(
+        ctx.log_dir, f"{ctx.repo.replace('/', '__')}-{run_id(ctx, anchor)}.prompt"
+    )
 
 
 def ensure_host(ctx):
@@ -141,7 +161,7 @@ def host_prompt(ctx, bundle, model, worker_prompt):
     """What the host session is handed for a bundle: the dispatcher's steps 3 and 4
     (`implement/references/dispatch.md`), which `implement-dispatch --subagent` leaves to the
     session, and nothing else."""
-    run = run_id(min(bundle))
+    run = run_id(ctx, min(bundle))
     tickets = ",".join(str(n) for n in sorted(bundle))
     if drain_config.backend_of(ctx) == drain_config.AGY:
         return (
@@ -316,13 +336,24 @@ def dispatch(ctx, bundle):
     which = (["--clump"] if len(bundle) > 1 else []) + [str(n) for n in bundle]
     host = ensure_host(ctx)  # before the claim: a host that cannot start claims nothing
     root = runfile.env_root()
-    if not Path(
-        runfile.path(run_id(bundle[0]), root)
-    ).exists():  # a retried bundle reuses its run
+    try:
+        run = run_id(ctx, min(bundle))
+    except runfile.RunFileError as exc:
+        raise drain_errors.DrainStop(f"run file: {one_line(exc, 200)}") from None
+    if not Path(runfile.path(run, root)).exists():  # a retried bundle reuses its run
         try:
-            runfile.start(run_id(bundle[0]), repo=ctx.root, root=root)
+            runfile.start(run, repo=ctx.root, root=root)
         except runfile.RunFileError as exc:
             raise drain_errors.DrainStop(f"run file: {one_line(exc, 200)}") from None
+    else:
+        try:
+            owner = runfile.load(run, root).get("repo")
+        except runfile.RunFileError as exc:
+            raise drain_errors.DrainStop(f"run file: {one_line(exc, 200)}") from None
+        if owner != os.path.realpath(ctx.root):
+            raise drain_errors.DrainStop(
+                f"run file {run} belongs to repo {owner}, not {os.path.realpath(ctx.root)}"
+            )
     is_agy = drain_config.backend_of(ctx) == drain_config.AGY
     backend_flag = ["--backend", drain_config.AGY] if is_agy else []
     dispatch_env = (
@@ -339,7 +370,7 @@ def dispatch(ctx, bundle):
                 *backend_flag,
                 "--subagent",
                 "--run",
-                run_id(bundle[0]),
+                run,
                 *which,
             ],
             capture_output=True,
@@ -368,7 +399,7 @@ def dispatch(ctx, bundle):
         )
     hand = host_prompt(ctx, bundle, model.group(1), text)
     try:  # a restarted host is handed it again
-        prompt_file(ctx, bundle[0]).write_text(hand)
+        prompt_file(ctx, min(bundle)).write_text(hand)
     except OSError as exc:
         drain_shell.say(
             f"not kept: #{bundle[0]}'s host prompt ({one_line(exc, 150)}): a restarted host "

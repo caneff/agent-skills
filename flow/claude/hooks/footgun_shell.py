@@ -119,7 +119,7 @@ def reads_bash_env(name, opts):
 
 def scan_commands(scan, depth=0, ticks=None, reads=True, kept=True):
     """Every (words, piped, stdin, reads) in `scan`, including a `$(...)` body
-    and the script of a `bash -c`, which run as commands too. `reads` is true
+    the script of a `bash -c` and the words of an `eval`, which run as commands too. `reads` is true
     when the shell running that command read `BASH_ENV`; `kept`, when the
     variable is still in its environment."""
     bodies, scripts = [], []
@@ -127,6 +127,8 @@ def scan_commands(scan, depth=0, ticks=None, reads=True, kept=True):
         yield words, piped, stdin, reads
         kept = kept and not changes_bash_env(words)
         rest = strip_prefix(words)
+        if rest[:1] == ["eval"] and len(rest) > 1:  # `eval git push --force`
+            scripts.append((" ".join(rest[1:]), reads, kept))
         call = shell_c_call(rest)
         if call:
             name, opts, script = call

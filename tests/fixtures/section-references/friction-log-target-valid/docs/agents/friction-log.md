@@ -1,3 +1,0 @@
-# Friction log
-
-## Entries

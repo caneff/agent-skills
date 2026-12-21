@@ -119,3 +119,30 @@ fn a_waiver_list_that_cannot_be_read_is_a_refusal_that_says_so() {
         assert!(refused(&out, &f.calls(), &repo, "395", "waivers"), "{waivers}: {}", out_text(&out));
     }
 }
+
+fn body_dispatch(body: &str) -> (Fixture, std::process::Output, std::path::PathBuf) {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+    let scenario = with(&default_scenario(), &[("GH_BODY_395", body), ("GH_ISSUE_77", "OPEN\tenhancement\t")]);
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &scenario);
+    (f, out, repo)
+}
+
+#[test]
+fn a_tbd_blocked_by_section_is_refused_as_unresolved_not_none() {
+    let (f, out, repo) = body_dispatch("x\n\n## Blocked by\n\nTBD\n");
+    assert!(refused(&out, &f.calls(), &repo, "395", "unresolved"), "{}", out_text(&out));
+}
+
+#[test]
+fn a_cross_repo_blocked_by_ref_is_refused_as_unresolved() {
+    let (f, out, repo) = body_dispatch("x\n\n## Blocked by\n\n- other/repo#77\n");
+    assert!(refused(&out, &f.calls(), &repo, "395", "unresolved"), "{}", out_text(&out));
+}
+
+#[test]
+fn a_none_blocked_by_section_dispatches() {
+    let (_f, out, _repo) = body_dispatch("x\n\n## Blocked by\n\n- None, can start immediately.\n");
+    assert!(out.status.success(), "{}", out_text(&out));
+}

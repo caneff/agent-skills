@@ -204,10 +204,15 @@ def per_change_run(ctx, head, main, log, pr, branch):
     base = f"--root . --rev {shlex.quote(main)}"
     cmd = (
         f"export TESTS_JOBS={seam_jobs()}; cmd=$({tool} command {base}) || exit 1; "
-        f"if {tool} list {base} --state {state}; then "
-        f"{tool} comment {base} --state {state} --pr {pr} --repo {shlex.quote(ctx.repo)}; fi; "
+        f"{tool} list {base} --state {state}; listed=$?; "
         f"printf '{RUNNING}%s\\n' \"$cmd\"; "
-        'sh -c "$cmd"'
+        'sh -c "$cmd"; ran=$?; '
+        # A deferral's last line is read as the run's own (`last_line`), and
+        # merges nothing: it posts no comment.
+        f'if [ "$listed" = 0 ] && [ "$ran" != {DEFER_EXIT} ]; then '
+        f"{tool} comment {base} --state {state} --pr {pr} "
+        f"--repo {shlex.quote(ctx.repo)}; fi; "
+        'exit "$ran"'
     )
     with live_gate_watch(log, branch):
         run_on_merged(ctx, "seam", cmd, log, head, main)

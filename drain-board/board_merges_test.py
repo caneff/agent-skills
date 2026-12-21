@@ -7,8 +7,7 @@ import time
 
 import board_merges
 import board_server
-from board_api_test import row, stamp
-from board_testlib import counted_state
+from board_testlib import counted_state, row, stamp
 
 MERGED = "bundle ended: #{n}  merged  https://github.com/o/r/pull/{n}  abc"
 

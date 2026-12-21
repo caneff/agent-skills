@@ -19,14 +19,15 @@ outside the worktree the run reads:
 git worktree add --detach <absolute path under .scratch/> origin/<default>
 cd <that path> && git merge --no-edit <headRefOid> \
   && cmd=$(python3 ~/.agents/skills/implement/selector_check.py command --root . --rev origin/<default> --base origin/<default>) \
-  && { python3 ~/.agents/skills/implement/selector_check.py list --root . --rev origin/<default> --base origin/<default> --state <state> \
-       && python3 ~/.agents/skills/implement/selector_check.py comment --root . --rev origin/<default> --base origin/<default> --state <state> --pr <pr> --repo <owner/name>; true; } \
-  && sh -c "$cmd"
+  && { python3 ~/.agents/skills/implement/selector_check.py list --root . --rev origin/<default> --base origin/<default> --state <state>; listed=$?
+       sh -c "$cmd"; ran=$?
+       [ "$listed" != 0 ] || python3 ~/.agents/skills/implement/selector_check.py comment --root . --rev origin/<default> --base origin/<default> --state <state> --pr <pr> --repo <owner/name>
+       (exit "$ran"); }
 ```
 
 Under the scope rule of `review.md` § Review step 3, a scope the repo's
 `AGENTS.md` names for this kind of change is the run, in place of the
-last three lines; otherwise it is what `selector_check.py command`
+whole `{ ...; }` group; otherwise it is what `selector_check.py command`
 prints. `--rev` reads the section from `origin/<default>`, not the merged
 tree, so a PR that edits its own seam section does not choose the command
 that gates it. A non-zero exit from the resolver names what the section
@@ -157,8 +158,9 @@ applies the same three checks and comment (#1949); a body without the
 line keeps the rerun.
 
 **Selector evidence** (#1537, #1593). The `list` and `comment` lines
-record the suites the narrowed command selected as one comment on the PR,
-before the run. Where the section names no command that only lists
+record the suites the narrowed command selected as one comment on the PR:
+`list` before the run, `comment` after it, green or red, from the tree the run
+used. Where the section names no command that only lists
 (`implement-spec/references/closing-ticket.md`), `list` runs nothing and the
 comment says `not checked` (#2240). `list` exiting 3 means the repo declares
 no narrowed line and the run is its `**Seam**`: `comment` is skipped, and no
@@ -168,7 +170,11 @@ repeated (a fix, a moved `<default>`) gets another comment; the last one
 is the run it merged on. The comment reads `selector: listed <k> suites
 from `<command>`` followed by the suites, or `selector: not checked:
 <why>` (no listing record, a listing that failed or printed nothing), so
-an absent listing is never recorded as an empty one. It judges nothing:
+an absent listing is never recorded as an empty one. Where the run's row in
+the repo's `seam-runs.jsonl` carries a `reused` field, the same comment adds
+`cache: reused <n> suites` and their addresses (#3078;
+`implement/seam_listing.py` says where the log is and when it reads `cache:
+not checked`). It judges nothing:
 the nightly backstop reads it to tell a failing suite some merge selected
 from one no merge did (#1596). The script exits 0 whatever it recorded,
 and the run's own exit alone decides the merge.

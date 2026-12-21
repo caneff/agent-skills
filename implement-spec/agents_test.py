@@ -337,21 +337,51 @@ def test_run_file_subagents_refuses_a_run_file_it_cannot_read(tmp, text):
         agents.run_file_subagents(tmp)
 
 
-def test_agent_count_is_the_unsettled_subagent_clumps_alone(tmp):
-    class Args:
-        processes = None
+def ps_of(*names):
+    """A `ps -eo comm=` stand-in listing `names`."""
+    return lambda cmd: (0, "\n".join(names) + "\n")
 
+
+class NoOverride:
+    processes = None
+
+
+def test_agent_processes_count_agy_with_claude():
+    assert agents.count_agent_processes(ps_of("claude", "agy", "bash", "agy-x")) == 2
+
+
+def test_agent_count_takes_run_file_clumps_when_they_outnumber_processes(tmp):
     subagent_run(tmp, "run-a", (901, None), (902, None), (903, "closed"))
-    got = agents.agent_count(Args, runs_root=tmp)
-    assert got == (2, agents.RUNFILE_COUNTER, None, None), got
+    got = agents.agent_count(NoOverride, runs_root=tmp, ps=ps_of("claude", "bash"))
+    assert got[0] == 2 and got[1].startswith(agents.RUNFILE_COUNTER), got
     assert box_caps.box_check(got[0], 0, counter=got[1])["ok"] is True
 
 
-def test_agent_count_refuses_on_a_run_file_it_cannot_read(tmp):
-    class Args:
-        processes = None
+def test_agent_count_takes_live_processes_when_run_files_are_empty(tmp):
+    got = agents.agent_count(
+        NoOverride, runs_root=tmp, ps=ps_of(*["claude"] * 10, "agy", "bash")
+    )
+    assert got[0] == 11 and got[1].startswith("live claude/agy processes"), got
 
+
+def test_thirty_live_claudes_with_empty_run_files_refuse_at_the_cap(tmp):
+    got = agents.agent_count(NoOverride, runs_root=tmp, ps=ps_of(*["claude"] * 30))
+    verdict = box_caps.box_check(got[0], 0, counter=got[1])
+    assert verdict["ok"] is False and "30" in verdict["refusals"][0], verdict
+
+
+def test_agent_count_refuses_when_ps_cannot_be_read(tmp):
+    with pytest.raises(agents.AgentError):
+        agents.agent_count(NoOverride, runs_root=tmp, ps=lambda cmd: (1, ""))
+
+
+def test_agent_count_refuses_on_a_run_file_it_cannot_read(tmp):
     subagent_run(tmp, "run-a", (901, None))
     Path(tmp, "broken.json").write_text('{"run_id": "broken"}')
     with pytest.raises(agents.AgentError):
-        agents.agent_count(Args, runs_root=tmp)
+        agents.agent_count(NoOverride, runs_root=tmp, ps=ps_of("claude"))
+
+
+def test_a_listing_with_agy_but_no_claude_still_refuses():
+    with pytest.raises(agents.AgentError, match="none named claude"):
+        agents.count_agent_processes(ps_of("agy", "bash", "node"))

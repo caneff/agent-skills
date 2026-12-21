@@ -10,8 +10,8 @@
 #     itself, never as its parent (Chris, 2026-11-09: a fork he publishes from
 #     is his). A repo someone else owns is blocked, and the agent hands the
 #     user the push and PR lines to run themselves: the outward-facing step is
-#     the user's. A push whose target cannot be told (a `cd` other than a
-#     leading `cd <absolute path> &&`,
+#     the user's. A push whose target cannot be told (a `cd` that is not a
+#     literal top-level `cd <absolute path>` before it, see git-guard-walk-lib.sh,
 #     a comment, a
 #     word that is no remote) is refused. The ownership lookup FAILS CLOSED:
 #     gh erroring, the network being down or the owned-owners list being
@@ -58,8 +58,10 @@
 # discards, forced worktree removal, stash, hook skipping, gh default,
 # force-push),
 # git-guard-ownership-lib.sh (owner lookup and cache, merge, PR create),
-# git-guard-worker-lib.sh (a worker's PR route) and
-# git-guard-push-lib.sh (push target and push policy).
+# git-guard-worker-lib.sh (a worker's PR route), git-guard-push-lib.sh (push
+# target and push policy), git-guard-walk-lib.sh (a command with several cds
+# judged by position, #3091) and git-guard-branch-lib.sh (a forced branch delete
+# that loses nothing).
 
 # Input that cannot be read is refused, never read as an empty command
 # (#2858). `jq -e` fails on empty input too.
@@ -78,7 +80,8 @@ COMMAND=$(printf '%s' "$INPUT" | jq -er '.tool_input.command | strings' 2>/dev/n
 # unscanned.
 hooks_dir="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
 for lib in command-scan-lib.sh git-guard-destroyers-lib.sh \
-    git-guard-ownership-lib.sh git-guard-worker-lib.sh git-guard-push-lib.sh; do
+    git-guard-ownership-lib.sh git-guard-worker-lib.sh git-guard-push-lib.sh \
+    git-guard-walk-lib.sh git-guard-branch-lib.sh; do
   # shellcheck source=/dev/null
   . "$hooks_dir/$lib" 2>/dev/null || { echo "BLOCKED: $hooks_dir/$lib is missing, so this guard cannot scan the command." >&2; exit 2; }
 done
@@ -103,7 +106,7 @@ shell_runners='eval|xargs|watch|parallel|ssh|tmux[[:space:]]+send-keys|python3?[
 # What may stand between a shell and the heredoc that is its script: options,
 # `/dev/stdin` and redirections (#2939).
 stdin_opts='([[:space:]]+(-[a-zA-Z]*[oO][[:space:]]+[a-z]+|-[^[:space:];&|<]*|/dev/(stdin|fd/0)|[0-9]*>+&?[^[:space:];&|<]*))*'
-shell_handed="$cmd_start(${shell_word}[[:space:]]+(-[^[:space:]]+[[:space:]]+)*-[a-z]*c|${shell_runners})([[:space:]]|\$)|\|[[:space:]]*${shell_word}([[:space:]]|\$)|${shell_word}${stdin_opts}[[:space:]]*<<|alias\.[^[:space:]=]+="
+shell_handed="$cmd_start(${shell_word}[[:space:]]+(-[^[:space:]]+[[:space:]]+)*-[a-z]*c|${shell_runners})([[:space:]]|\$)|\|[[:space:]]*${shell_word}([[:space:]]|\$)|${cmd_start}${shell_word}${stdin_opts}[[:space:]]*<<|alias\.[^[:space:]=]+="
 # The words a shell runs, from one lexer pass over the whole command: CMD_BARE
 # drops quoted text, CMD_EXPANDS keeps what `$(...)` and backticks still run.
 # The pass costs two awk forks, so it runs on first need (#1566): a command
@@ -139,12 +142,13 @@ guard_read() { # <text> <mode>...
   printf '%s' "$1" | python3 -I "$hooks_dir/git-guard-read.py" "${@:2}" 2>&1
 }
 # May the tokenizer misread what the text $1 runs: it is handed to a shell, or
-# holds `$'...'`, whose escaped quote it does not read. After `command_views`.
+# holds `$'...'`, whose escapes it reads only in part (`\c`, locale forms).
+# After `command_views`.
 tokenizer_unsure() { [ "$cmd_handed" = 1 ] || [[ "$1" == *"\$'"* ]]; }
 # Does the text $1 run a cd or pushd (#2847)? `cd_re` on the text without its
 # quotes is the cheap gate; the words then decide, so one inside quotes or a
 # comment is data. In text handed to a shell, or holding `$'...'` (whose
-# escaped quote the tokenizer does not read), any match of the gate counts. A
+# escapes the tokenizer reads only in part), any match of the gate counts. A
 # reader that does not answer `none` counts as a cd.
 runs_cd() { # <text>
   local plain
@@ -159,9 +163,6 @@ runs_cd() { # <text>
 # An unquoted path may start `~/` (or be `~`), which `git_target` expands to
 # $HOME as bash does (#1978); a quoted `~` is text to bash, so it stays refused.
 lead_cd_re='^[[:space:]]*cd[[:space:]]+("(/[^"$`\\]*)"|'"'"'(/[^'"'"'$`\\]*)'"'"'|(~?/[^[:space:]"'"'"'$`\\;&|()]*|~))[[:space:]]*&&(.*)$'
-# A `git push`, global options before the verb included (`-C <dir>`,
-# `-c <key=value>`, `--no-pager`).
-push_re='(^|[;&|(`[:space:]])git([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+push([[:space:]]|$)'
 
 # `push_re` for text handed to a shell, read with its quotes dropped, where a
 # separator can sit against `push`.
@@ -245,15 +246,14 @@ git_target() {
 # --- The checks, in order; each exits 2 to block. Their code is in the libs.
 check_dot_discards
 check_destroyers
-check_worktree_remove
+position_check check_worktree_remove
 check_hook_bypass
 check_gh_default
 check_stash
-check_force_push
 check_git_flags
 check_merge
-check_pr_create
-check_worker_pr
-check_push
+position_check check_pr_create
+position_check check_worker_pr
+position_check check_push
 
 exit 0

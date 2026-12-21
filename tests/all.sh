@@ -28,9 +28,8 @@
 # `# all.sh: prose-check`, the repo-wide ones and the suites of any directory
 # whose files reach the changed Markdown: it does not keep everything under
 # `tests/` (#1955). `--list --files <listfile>` prints what a
-# change to those paths would run, for replaying history
-# (`tests/replay_selection.py`). A suite with a line `# all.sh: repo-wide (<why>)`
-# in its first twenty lines reads the whole tree and is always kept. A
+# change to those paths would run, for replaying history. A suite with a
+# line `# all.sh: repo-wide (<why>)` in its first twenty lines reads the whole tree and is always kept. A
 # narrowed run's last line says so:
 # `N of M suites passed (narrowed: ...)`. Suites run concurrently, `TESTS_JOBS`
 # at a time (default `nproc`, capped in a linked worktree, #1808), and are
@@ -294,11 +293,14 @@ begin_record
 if [ -f "$root/tests/check-always-on.py" ]; then
   python3 "$root/tests/check-always-on.py" --root "$root" --summary 2>&1 || echo "always-on: not counted (the checker failed to run)"
 fi
-# A missing cargo must fail the gate, not silently skip every Cargo suite.
-if printf '%s\n' "$selection" | cut -f2 | grep -q '^cargo test ' && ! command -v cargo >/dev/null 2>&1; then
-  echo "tests/all.sh: cargo is not on PATH, and a tracked Cargo.toml needs it" >&2
-  exit 1
-fi
+# A missing tool must fail the gate, not silently skip the suites that need it.
+need_tool() { # <tool> <pattern of the selected suites' commands> <why>
+  if printf '%s\n' "$selection" | cut -f2 | grep -q "$2" && ! command -v "$1" >/dev/null 2>&1; then
+    echo "tests/all.sh: $1 is not on PATH, and $3 needs it" >&2
+    exit 1
+  fi
+}
+need_tool cargo '^bash tests/lane-cargo.sh .* -- cargo test ' "a tracked Cargo.toml"
 
 # Likewise a missing uv must fail the gate, not fail every pytest suite with a
 # bare "command not found".
@@ -375,11 +377,7 @@ if [ -n "$unittest_imports" ]; then
   exit 1
 fi
 
-# Likewise a missing claude must fail the gate, not silently skip every mod.
-if suites | cut -f2 | grep -q '^claude plugin test ' && ! command -v claude >/dev/null 2>&1; then
-  echo "tests/all.sh: claude is not on PATH, and a tracked mod needs it" >&2
-  exit 1
-fi
+need_tool claude '^claude plugin test ' "a tracked mod"
 
 # A suite that exits 0 while its output opens a line with a failure word is
 # defect class 1 (`docs/agents/defect-classes.md`) sitting in the harness whose
@@ -388,11 +386,11 @@ fi
 # PASS (#954).
 #
 # Three words, anchored to the start of a line. The loose form is unusable.
-# `tests/section-references.test.sh` is the worked counter-example: it prints
-# `not found` four times as legitimate narration while its own mutation check
-# goes red by design, so a set containing `not found` would have fired on it
-# the day it was written. Running every suite and grepping its output for the
-# loose set (`not found`, `missing`, `does not exist`) matched 14 suites that
+# The old shell suite for section references was the worked counter-example: it
+# printed `not found` four times as legitimate narration while its own
+# mutation check went red by design, so a set containing `not found` would
+# have fired on it the day it was written. Running every suite and grepping
+# its output for the loose set (`not found`, `missing`, `does not exist`) matched 14 suites that
 # were green at the time of writing; the anchored set matched none of them.
 # Re-derive rather than trust that count: run each label from `--list` and
 # grep its output.

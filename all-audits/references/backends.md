@@ -14,8 +14,7 @@ With no flag the backend follows the caller:
 | Claude Code session | `CLAUDECODE=1` | `claude` |
 | anything else: a terminal, a timer | neither | `agy` |
 
-`--backend claude` runs Claude from any caller. `scheduled.py` names it, since a
-timer's environment has no marker.
+`--backend claude` runs Claude from any caller, including one whose environment has no marker.
 
 ## On `agy`
 

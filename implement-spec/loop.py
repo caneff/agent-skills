@@ -68,7 +68,7 @@ def cmd_box(args):
         for refusal in verdict["refusals"]:
             print(f"loop.py: {refusal}", file=sys.stderr)
         return 1
-    print("box ok")
+    print(f"box ok ({count}: {counter})")
     return 0
 
 
@@ -145,6 +145,7 @@ def cmd_dispatch(args):
         for refusal in refusals:
             print(f"loop.py: {refusal}", file=sys.stderr)
         return 1
+    print(f"counter: {counter}")
     print(box_caps.render_peak(count, live, room, working, unlisted))
     state = frontier(candidates, unsettled, holds)
     picked, notes = picks(state, room, holds)
@@ -215,8 +216,9 @@ def build_parser():
     subs = parser.add_subparsers(dest="command", required=True)
     agent_help = (
         "Override for the agent count this run's cap check reads "
-        "(Claude sessions, subagents included), not OS processes; "
-        "never `ps | wc -l`. Default: " + agents.RUNFILE_COUNTER + "."
+        "(Claude and agy sessions, subagents included); never "
+        "`ps | wc -l`. Default: the larger of the live claude/agy "
+        "processes and the " + agents.RUNFILE_COUNTER + "."
     )
     subs.add_parser(
         "seat", help="refuse unless this is a controller's seat"

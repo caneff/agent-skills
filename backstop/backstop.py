@@ -63,6 +63,13 @@ each merge's PR:
               not be read), there is no green sha to list merges from, or no
               PR merge landed since it
 
+A failing suite that a merge's `cache:` listing names (#3079), by its command
+or its Pants address, is also tagged `cache miss` beside that verdict: the
+ticket names the address to drop from the repo's cache allowlist
+(`tests/cacheable.txt`) and the verdict row carries `cache_miss`. A merge whose
+reuse is not known (no `selector:` comment, unreadable comments, a `cache: not
+checked`) is named on the ticket with the reason.
+
 A direct commit is the non-code lane (only non-code ships directly on the
 default branch), which runs no narrowed command, so it owes no listing and
 does not make a verdict unknown. An unknown is never a miss: a merge whose

@@ -23,7 +23,7 @@ session in the same pane when resume fails (`drain/HOST.md`).
 ## Subagent dispatch and cleanup
 
 `drain --backend agy` dispatches plain bundles with `implement-dispatch --backend agy --subagent
---run drain-<anchor>` (without `--model`, so every drained ticket runs `flash`) and prompts
+--run drain-<repo>-<anchor>` (without `--model`, so every drained ticket runs `flash`) and prompts
 `<repo-short>-host-agy` to spawn the worker via `invoke_subagent(TypeName="self",
 Workspace="share", Model=<tier>)` and register `conversationId`, `workspaceUris[0]`, the
 initial `subagent-*` branch, and `--backend agy` in `runfile.py clump`. Nudges, idle resumes,
@@ -49,7 +49,7 @@ cleans unlocked `agy` `share` worktrees and their recorded `subagent-*` branches
   with `HERDR_*` scrubbed and user settings merged cleanly into session-only `--settings`.
 - **Spec-parent pass-over:** spec parents are passed over on `--backend agy` (`spec runs are not
   supported on --backend agy`) both in the ready queue (including `--anchor`) and on resume.
-- **Mixed-backend resume guard:** when `drain` finds an in-flight ticket whose `drain-<anchor>`
+- **Mixed-backend resume guard:** when `drain` finds an in-flight ticket whose `drain-<repo>-<anchor>`
   run-file clump belongs to the other backend (`backend` field, defaulting older files to
   `claude`), it finishes checking, merging, and cleaning up (using the clump's own `backend`)
   if the PR is already open without sending cross-backend nudges; when no PR is open, it passes
