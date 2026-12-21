@@ -281,7 +281,9 @@ def agent_count(args, runs_root=None, ps=None, herdr=None, sessions=None):
     if clumps > live:
         label = f"{RUNFILE_COUNTER} ({clumps}) over live non-idle claude/agy agents ({live})"
         return clumps, label, None, None
-    label = f"live non-idle claude/agy agents ({live}) over {RUNFILE_COUNTER} ({clumps})"
+    label = (
+        f"live non-idle claude/agy agents ({live}) over {RUNFILE_COUNTER} ({clumps})"
+    )
     return live, label, working, unlisted
 
 

@@ -313,9 +313,18 @@ def box_of(statuses, agy_statuses=(), agy_procs=None):
     agy pane per `agy_statuses` entry."""
     n = len(statuses)
     ps_out = pid_comm_listing(*range(100, 100 + n))
-    ps_out += "".join(f"{500 + i} agy\n" for i in range(agy_procs if agy_procs is not None else len(agy_statuses)))
-    panes = [{"agent_status": st, "agent_session": {"value": f"s{i}"}} for i, st in enumerate(statuses)]
-    panes += [{"agent": "agy", "agent_status": st, "agent_session": {"value": f"g{i}"}} for i, st in enumerate(agy_statuses)]
+    ps_out += "".join(
+        f"{500 + i} agy\n"
+        for i in range(agy_procs if agy_procs is not None else len(agy_statuses))
+    )
+    panes = [
+        {"agent_status": st, "agent_session": {"value": f"s{i}"}}
+        for i, st in enumerate(statuses)
+    ]
+    panes += [
+        {"agent": "agy", "agent_status": st, "agent_session": {"value": f"g{i}"}}
+        for i, st in enumerate(agy_statuses)
+    ]
     listing = json.dumps({"result": {"agents": panes}})
     return (
         lambda cmd: (0, ps_out),
@@ -327,20 +336,30 @@ def box_of(statuses, agy_statuses=(), agy_procs=None):
 def test_agent_count_takes_run_file_clumps_when_they_outnumber_live_agents(tmp):
     subagent_run(tmp, "run-a", (901, None), (902, None), (903, "closed"))
     ps, herdr, sessions = box_of(["working"])
-    got = agents.agent_count(NoOverride, runs_root=tmp, ps=ps, herdr=herdr, sessions=sessions)
+    got = agents.agent_count(
+        NoOverride, runs_root=tmp, ps=ps, herdr=herdr, sessions=sessions
+    )
     assert got[0] == 2 and got[1].startswith(agents.RUNFILE_COUNTER), got
     assert box_caps.box_check(got[0], 0, counter=got[1])["ok"] is True
 
 
 def test_a_box_of_twenty_nine_processes_nearly_all_idle_has_room(tmp):
-    ps, herdr, sessions = box_of(["working"] + ["idle"] * 24 + ["done"] * 2, agy_statuses=["idle", "idle"])
-    got = agents.agent_count(NoOverride, runs_root=tmp, ps=ps, herdr=herdr, sessions=sessions)
-    assert got[0] == 1 and box_caps.box_check(got[0], 0, counter=got[1])["ok"] is True, got
+    ps, herdr, sessions = box_of(
+        ["working"] + ["idle"] * 24 + ["done"] * 2, agy_statuses=["idle", "idle"]
+    )
+    got = agents.agent_count(
+        NoOverride, runs_root=tmp, ps=ps, herdr=herdr, sessions=sessions
+    )
+    assert (
+        got[0] == 1 and box_caps.box_check(got[0], 0, counter=got[1])["ok"] is True
+    ), got
 
 
 def test_twenty_eight_working_agents_refuse_at_the_cap(tmp):
     ps, herdr, sessions = box_of(["working"] * 28)
-    got = agents.agent_count(NoOverride, runs_root=tmp, ps=ps, herdr=herdr, sessions=sessions)
+    got = agents.agent_count(
+        NoOverride, runs_root=tmp, ps=ps, herdr=herdr, sessions=sessions
+    )
     verdict = box_caps.box_check(got[0], 0, counter=got[1])
     assert verdict["ok"] is False and "28" in verdict["refusals"][0], verdict
 
@@ -363,7 +382,13 @@ def test_agent_count_refuses_when_ps_cannot_be_read(tmp):
 def test_agent_count_refuses_when_herdr_cannot_be_read(tmp):
     ps, _, sessions = box_of(["idle"])
     with pytest.raises(agents.AgentError, match="herdr"):
-        agents.agent_count(NoOverride, runs_root=tmp, ps=ps, herdr=lambda cmd: (1, "down"), sessions=sessions)
+        agents.agent_count(
+            NoOverride,
+            runs_root=tmp,
+            ps=ps,
+            herdr=lambda cmd: (1, "down"),
+            sessions=sessions,
+        )
 
 
 def test_agent_count_refuses_on_a_run_file_it_cannot_read(tmp):
@@ -371,12 +396,18 @@ def test_agent_count_refuses_on_a_run_file_it_cannot_read(tmp):
     Path(tmp, "broken.json").write_text('{"run_id": "broken"}')
     ps, herdr, sessions = box_of(["idle"])
     with pytest.raises(agents.AgentError):
-        agents.agent_count(NoOverride, runs_root=tmp, ps=ps, herdr=herdr, sessions=sessions)
+        agents.agent_count(
+            NoOverride, runs_root=tmp, ps=ps, herdr=herdr, sessions=sessions
+        )
 
 
 def test_the_live_subcommand_prints_one_integer(capsys, monkeypatch):
     ps, herdr, sessions = box_of(["working", "idle"])
-    monkeypatch.setattr(agents, "_run_counted", lambda cmd, timeout=10: ps(cmd) if cmd[0] == "ps" else herdr(cmd))
+    monkeypatch.setattr(
+        agents,
+        "_run_counted",
+        lambda cmd, timeout=10: ps(cmd) if cmd[0] == "ps" else herdr(cmd),
+    )
     monkeypatch.setattr(agents, "_session_pids", sessions)
     assert agents.main(["live"]) == 0
     assert capsys.readouterr().out == "1\n"
@@ -385,12 +416,20 @@ def test_the_live_subcommand_prints_one_integer(capsys, monkeypatch):
 def test_processes_no_pane_accounts_for_reach_the_total(tmp):
     ps, herdr, sessions = box_of(["working", "idle"])
     ps_out = ps(None)[1] + "700 claude\n701 claude\n"
-    got = agents.agent_count(NoOverride, runs_root=tmp, ps=lambda cmd: (0, ps_out), herdr=herdr, sessions=sessions)
+    got = agents.agent_count(
+        NoOverride,
+        runs_root=tmp,
+        ps=lambda cmd: (0, ps_out),
+        herdr=herdr,
+        sessions=sessions,
+    )
     assert got[0] == 3 and (got[2], got[3]) == (1, 2), got
 
 
 def test_more_agy_panes_than_agy_processes_do_not_go_negative():
-    ps, herdr, sessions = box_of(["idle"], agy_statuses=["idle", "idle", "idle"], agy_procs=1)
+    ps, herdr, sessions = box_of(
+        ["idle"], agy_statuses=["idle", "idle", "idle"], agy_procs=1
+    )
     assert agents.count_working_herdr_agents(ps, herdr, sessions) == (0, 0)
 
 
@@ -403,7 +442,9 @@ def test_an_agy_only_box_is_counted_not_refused():
 def test_the_run_files_winning_prints_no_split(tmp):
     subagent_run(tmp, "run-a", (901, None), (902, None))
     ps, herdr, sessions = box_of(["working"])
-    got = agents.agent_count(NoOverride, runs_root=tmp, ps=ps, herdr=herdr, sessions=sessions)
+    got = agents.agent_count(
+        NoOverride, runs_root=tmp, ps=ps, herdr=herdr, sessions=sessions
+    )
     assert got[0] == 2 and got[2:] == (None, None), got
 
 
