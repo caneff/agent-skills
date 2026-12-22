@@ -4,6 +4,18 @@ Check 3 of #3142, run 2026-12-21 by `flow/claude/subagent-tiers.md` § Moving a
 call site. **Neon won all five pairs**, two of them by a modest margin
 according to the judge.
 
+> **Correction, 2026-12-22.** This trial tested the wrong model. Gemini
+> Helium was released on 2026-12-18 as the successor to Hydrogen, at the same
+> price ([Google](https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-helium/),
+> [AI Studio changelog](https://aistudio.google.com/docs/changelog)). A probe
+> on 2026-12-21 (`agy` 1.6.1) found that `pro` now runs
+> `gemini-helium-tiered-xhigh`, while `flash` still runs
+> `gemini-4-hydrogen-tiered-high`. The Neon wins below are over Hydrogen,
+> not over what `pro` gives today. #3186 is on hold until the five tasks are
+> rerun on `gemini-helium-xhigh` and judged against the same Neon reports.
+> Hydrogen is not deprecated: it stays on every plan
+> ([models doc](https://antigravity.google/docs/models.md)).
+
 ## Method
 
 - Five real review tasks from this repo, each with its rendered brief, diff
