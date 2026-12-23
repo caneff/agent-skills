@@ -204,7 +204,6 @@ if launch["grid"] is not True:
     print("the launch hid SudokuPad's cell grid")
 if launch["viewbox"] is not True:
     print("the launch did not ask for each board's viewBox")
-import os
 board = json.load(open(f"{grids}/board.json"))
 if board != {"top": 1, "left": 1, "cellSize": None}:
     print("board.json is not the regions' corner with no stated cell size:", board)
@@ -220,7 +219,7 @@ if a.get("overlays") != [{"center": [1.5, 2.5], "width": 0.9, "height": 0.9, "ro
 if "lines" in scl("bbbb") or "overlays" in scl("bbbb"):
     print("a grid with no cosmetics gained some:", scl("bbbb"))
 PY
-)
+) || problems="$problems (the check script crashed)"
 if [ -n "$problems" ]; then echo "FAIL: grid requests were not drawn as asked: $problems"; fail=1; fi
 
 echo v2 > "$g/guide.json"; rm "$g/calls.txt"
@@ -267,10 +266,14 @@ fi
 e6="$tmp/unlisted"
 mkdir -p "$e6/bin"; echo v1 > "$e6/guide.json"; cp "$g/original.scl.txt" "$e6/"
 printf '#!/bin/sh\necho "missing grid images:"\nexit 6\n' > "$e6/bin/solve-guide"; chmod +x "$e6/bin/solve-guide"
+mkdir -p "$e6/grids"; touch "$e6/grids/x.viewbox" "$e6/grids/x.png"; echo stale > "$e6/grids/board.json"
 before=$(launches)
 out=$(PATH="$e6/bin:$tmp/bin:$PATH" SUDOKU_KIT="$kit" SUDOKUPAD_RENDER="$render" PYTHONPATH="$render/src" FAKE_RENDER_LOG="$log" bash "$here/rerender.sh" "$e6" 2>&1); rc=$?
 if [ "$rc" -ne 2 ] || [[ "$out" != *"named no ids"* ]] || [ "$(launches)" -ne "$before" ]; then
   echo "FAIL: an exit 6 listing no ids was not refused before drawing (rc=$rc): $out"; fail=1
+fi
+if [ -e "$e6/grids/x.viewbox" ] || [ -e "$e6/grids/x.png" ] || [ -e "$e6/grids/board.json" ]; then
+  echo "FAIL: a new puzzle or script left an old PNG, .viewbox or board.json in grids/ when nothing was drawn"; fail=1
 fi
 
 m="$tmp/image-grids"

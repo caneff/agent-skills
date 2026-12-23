@@ -20,8 +20,8 @@
 # original.scl.txt, and solve-guide runs once more. An edit that changes no
 # grid draws nothing. grids/drawn-by holds a hash of render_grids.py and
 # original.scl.txt; when either changes, the pictures drawn under the old pair
-# are removed first, with their .viewbox files and board.json, so every grid is
-# drawn again. Flags after `--`
+# are removed first, with their .viewbox files and board.json, so every grid
+# is drawn again. Flags after `--`
 # go to solve-guide as they are: the --time-limit or --proof-limit the record
 # was built under, or --image.
 #
