@@ -24,6 +24,8 @@
 # FAKE_CLAUDE_SUPPRESSED=<n>: dead-code's manifest carries "suppressed": <n>.
 # FAKE_CLAUDE_KNIP_SCOPE=<dir>: dead-code runs its real JavaScript pass over
 # <dir> with its report folder, as the skill does.
+# FAKE_OPEN_PAGELIB=<pagelib.py>: dead-code runs `pagelib.py open` on its report after the
+# manifest, as an audit told not to open its page might (#3196); a refusal is ignored.
 # FAKE_CLAUDE_GUARD=1: every audit prints the model-invocation guard's
 # refusal and exits, as a rejected `-p` slash invocation does.
 # FAKE_CLAUDE_SNAPSHOT=<dir>: every start copies each multi-repo index under
@@ -89,6 +91,7 @@ case "$prompt" in
     [ -z "${FAKE_CLAUDE_KNIP_SCOPE:-}" ] || python3 "$(dirname "$(readlink -f "$0")")/../dead-code/audit.py" --knip "$FAKE_CLAUDE_KNIP_SCOPE" --report-dir "$dir" || echo "knip pass exit $?"
     sup=""; [ -z "${FAKE_CLAUDE_SUPPRESSED:-}" ] || sup=", \"suppressed\": $FAKE_CLAUDE_SUPPRESSED"
     printf '{"report_path": "%s/report.html", "count": 1, "headline": "one finding"%s}\n' "$dir" "$sup" >"$manifest"
+    [ -z "${FAKE_OPEN_PAGELIB:-}" ] || python3 "$FAKE_OPEN_PAGELIB" open "$dir/report.html" || true
     # A nonzero exit even with a manifest on disk, when a test asks.
     exit "${FAKE_CLAUDE_EXIT_DEAD_CODE:-0}"
     ;;

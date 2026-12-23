@@ -15,8 +15,13 @@ def claude_env():
     """`scrubbed_env` plus an unlimited `claude -p` background-task wait:
     an audit fans out shards that outlive `claude -p`'s 600 s
     default wait ceiling, which terminates the process with no report; `0`
-    waits forever."""
-    return {**scrubbed_env(), "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS": "0"}
+    waits forever. `AUDITS_NO_OPEN=1` too (#3196): an audit child opens no page, only the
+    driver's final index does; the driver's own environment is left alone."""
+    return {
+        **scrubbed_env(),
+        "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS": "0",
+        "AUDITS_NO_OPEN": "1",
+    }
 
 
 CLAUDE_FLAGS = ["-p", "--permission-mode", "auto"]

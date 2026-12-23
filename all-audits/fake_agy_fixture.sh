@@ -20,6 +20,8 @@
 # conversation's transcript under HOME, as agy does.
 # FAKE_AGY_BYPASS=1: the transcript holds a run_command with BypassSandbox true.
 # FAKE_AGY_NO_TRANSCRIPT=1: write no transcript.
+# FAKE_OPEN_PAGELIB=<pagelib.py>: after writing the report, run `pagelib.py open` on it, as an
+# audit told not to open its page might (#3196); a refusal is ignored.
 set -euo pipefail
 prompt="" flags=()
 while [ $# -gt 0 ]; do
@@ -57,4 +59,5 @@ mkdir -p "$dir"
 [ -n "${FAKE_AGY_MISSING_REPORT:-}" ] || echo '<html><body>agy report</body></html>' >"$dir/report.html"
 [ -z "${FAKE_AGY_FINDINGS_FILE:-}" ] || cp "$FAKE_AGY_FINDINGS_FILE" "$dir/findings.jsonl"
 printf '{"report_path": "%s/report.html", "count": 1, "headline": "agy found one"}\n' "$dir" >"$manifest"
+[ -z "${FAKE_OPEN_PAGELIB:-}" ] || python3 "$FAKE_OPEN_PAGELIB" open "$dir/report.html" || true
 exit "${FAKE_AGY_EXIT:-0}"

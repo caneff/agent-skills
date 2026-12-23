@@ -102,7 +102,9 @@ def audit(
             "--settings", audit_settings(),
         ]  # fmt: skip
         with (
-            agy_session.launch_env({**shellcmd.scrubbed_env(), "PWD": repo}) as env,
+            agy_session.launch_env(
+                {**shellcmd.scrubbed_env(), "PWD": repo, "AUDITS_NO_OPEN": "1"}
+            ) as env,
             Path(log).open("w+", errors="replace") as out,
         ):
             started = time.monotonic()
