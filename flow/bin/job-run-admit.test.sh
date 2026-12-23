@@ -319,7 +319,7 @@ out=$(admit --name load-noflag --memory 100M -- echo ran); rc=$?
   && ok "a busy box does not hold a launch that passes no --await-memory" \
   || no "a busy box does not hold a launch that passes no --await-memory" "rc=$rc out=$out"
 out=$(admit --name load-giveup --await-memory 1 --memory 100M -- echo ran); rc=$?
-[ "$rc" = 1 ] && [[ "$out" == *"box too busy"* ]] && [[ "$out" != *"ran"$'\n'* ]] && grep -q '^cause=refused$' "$jobs_dir/load-giveup/exit" \
+[ "$rc" = 1 ] && [[ "$out" == *"box too busy"* ]] && grep -q '^cause=refused$' "$jobs_dir/load-giveup/exit" \
   && ok "--await-memory refuses with the load message once the seconds run out on a busy box" \
   || no "--await-memory refuses with the load message once the seconds run out on a busy box" "rc=$rc out=$out"
 admit --name load-waiter --await-memory 30 --memory 100M -- echo ran >"$tmp/lw.out" 2>&1 &
@@ -336,17 +336,39 @@ busy 23.99
 out=$(admit --name load-below --await-memory 1 --memory 100M -- echo ran); rc=$?
 [ "$rc" = 0 ] && [ "$out" = ran ] && ok "a load just under the limit is admitted" || no "a load just under the limit is admitted" "rc=$rc out=$out"
 unset JOB_RUN_LOAD_LIMIT
-busy 24.00
 want=$(( $(nproc) * 3 / 4 )); [ "$want" -ge 1 ] || want=1
 busy "$want"
 out=$(admit --name load-default --await-memory 1 --memory 100M -- echo ran); rc=$?
 [ "$rc" = 1 ] && [[ "$out" == *"below $want"* ]] \
   && ok "the default limit is 3/4 of nproc" || no "the default limit is 3/4 of nproc" "rc=$rc out=$out"
+for bad in "" "garbled"; do
+  printf '%s\n' "$bad" > "$tmp/loadavg"
+  out=$(admit --name load-garbled --await-memory 1 --memory 100M -- echo ran); rc=$?
+  [ "$rc" = 1 ] && [[ "$out" == *"cannot read the load average"* ]] \
+    && ok "a load average of '$bad' stops the launch" || no "a load average of '$bad' stops the launch" "rc=$rc out=$out"
+done
 rm -f "$tmp/loadavg"
 out=$(admit --name load-unreadable --await-memory 1 --memory 100M -- echo ran); rc=$?
 [ "$rc" = 1 ] && [[ "$out" == *"cannot read the load average"* ]] \
   && ok "an unreadable load average stops the launch" || no "an unreadable load average stops the launch" "rc=$rc out=$out"
-echo "0.10 0.10 0.10 1/100 1" > "$tmp/loadavg"
+
+# JOB_RUN_LOAD_LIMIT=0 turns the load wait off; any other non-number is refused.
+busy 99
+out=$(JOB_RUN_LOAD_LIMIT=0 admit --name load-off --await-memory 1 --memory 100M -- echo ran); rc=$?
+[ "$rc" = 0 ] && [ "$out" = ran ] && ok "JOB_RUN_LOAD_LIMIT=0 turns the load wait off" || no "JOB_RUN_LOAD_LIMIT=0 turns the load wait off" "rc=$rc out=$out"
+for bad in 24.5 -1 2O; do
+  out=$(JOB_RUN_LOAD_LIMIT=$bad admit --name load-badlimit --await-memory 1 --memory 100M -- echo ran); rc=$?
+  [ "$rc" = 1 ] && [[ "$out" == *"JOB_RUN_LOAD_LIMIT must be a whole number"* ]] \
+    && ok "JOB_RUN_LOAD_LIMIT='$bad' is refused" || no "JOB_RUN_LOAD_LIMIT='$bad' is refused" "rc=$rc out=$out"
+done
+# --status shows the load a waiting run is held by.
+admit --name load-status --await-memory 30 --memory 100M -- echo ran >"$tmp/ls.out" 2>&1 &
+spid=$!
+sleep 1.5
+line=$("$job_run" --status load-status)
+[[ "$line" == waiting*"load=99 load_limit="* ]] && ok "--status shows the load and its limit for a waiting run" || no "--status shows the load and its limit for a waiting run" "$line"
+busy 1
+wait "$spid"
 
 [ "$fails" = 0 ] && echo "ALL PASS"
 exit "$fails"

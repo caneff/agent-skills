@@ -237,27 +237,28 @@ memory_status() { # memory_status <argc>
 
 admit_fits() { [ $((cap + reserved)) -le "$free" ]; }
 
-# --await-memory also holds a launch while the box is busy (#3193): the 1-minute
-# load average at or above the limit, which is 3/4 of `nproc` unless
-# JOB_RUN_LOAD_LIMIT says another whole number. Without --await-memory the load
-# is not looked at. An unreadable load average stops the launch, never reads as idle.
+# --await-memory also holds a launch while the 1-minute load is at or above the
+# limit (#3193; job-run-help.txt has the rule). JOB_RUN_LOAD_LIMIT=0 turns the
+# load wait off; any other value that is not a whole number stops the launch.
 load_limit() {
   local l=${JOB_RUN_LOAD_LIMIT:-}
-  case "$l" in ''|*[!0-9]*) l=$(( $(nproc) * 3 / 4 )) ;; esac
-  [ "$l" -ge 1 ] || l=1
+  [ -n "$l" ] || { echo $(( $(nproc) * 3 / 4 > 0 ? $(nproc) * 3 / 4 : 1 )); return; }
+  case "$l" in *[!0-9]*) die "JOB_RUN_LOAD_LIMIT must be a whole number (0 turns the load wait off): '$l'" ;; esac
   echo "$l"
 }
 load_now() { # the 1-minute load average, whole part
-  local l
+  local l=""
   read -r l _ < "${JOB_RUN_LOADAVG:-/proc/loadavg}" 2>/dev/null
   l=${l%%.*}
   case "$l" in ''|*[!0-9]*) return 1 ;; esac
   echo "$l"
 }
 load_busy() {
-  local now
+  local now limit
+  limit=$(load_limit) || exit 1
+  [ "$limit" = 0 ] && return 1
   now=$(load_now) || die "cannot read the load average (${JOB_RUN_LOADAVG:-/proc/loadavg}); --await-memory cannot tell whether the box is busy"
-  [ "$now" -ge "$(load_limit)" ]
+  [ "$now" -ge "$limit" ]
 }
 # Whether a launch may start now: it fits in memory and, under --await-memory,
 # the box is not busy.
@@ -265,7 +266,7 @@ admit_ok() { admit_fits && { [ -z "$await" ] || ! load_busy; }; }
 
 admit_refusal() {
   if admit_fits; then
-    echo "box too busy: the 1-minute load average is $(load_now) and a launch waits below $(load_limit) (3/4 of the cores, or JOB_RUN_LOAD_LIMIT). Retry later, or pass a longer --await-memory"
+    echo "box too busy: the 1-minute load average is $(load_now) and a launch waits below $(load_limit). Retry later, or pass a longer --await-memory"
     return
   fi
   echo "not enough free memory: this job's cap $memory ($((cap >> 20))M) plus $((reserved >> 20))M still claimable by live runs (${held:- none}) exceeds $((free >> 20))M free. Wait for a run to end (job-run --wait <name>), or pass a smaller --memory"
@@ -293,8 +294,8 @@ reset_record() {
 now() { printf '%(%s)T' -1; }
 # What --status reads: the numbers, and the deadline it counts down to.
 wait_write() {
-  printf 'cap=%sM\nclaimable=%sM\nfree=%sM\ndeadline=%s\n' \
-    $((cap >> 20)) $((reserved >> 20)) $((free >> 20)) "$deadline" > "$dir/waiting.new" \
+  printf 'cap=%sM\nclaimable=%sM\nfree=%sM\nload=%s\nload_limit=%s\ndeadline=%s\n' \
+    $((cap >> 20)) $((reserved >> 20)) $((free >> 20)) "$(load_now || echo '?')" "$(load_limit)" "$deadline" > "$dir/waiting.new" \
     && mv "$dir/waiting.new" "$dir/waiting"
 }
 wait_line() { TZ=UTC printf '%(%Y-%m-%dT%H:%M:%SZ)T [job-run] %s\n' -1 "$1" >> "$dir/progress"; }
@@ -322,6 +323,7 @@ wait_lock() {
 }
 await_admit() {
   local free reserved held started deadline left
+  [ -z "$await" ] || load_limit >/dev/null
   admit_measure
   admit_ok && return 0
   [ -n "$await" ] || die "$(admit_refusal)"
