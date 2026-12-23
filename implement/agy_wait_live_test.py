@@ -196,9 +196,9 @@ def test_idle_waits_for_exec_optimized_agy_command_shell_exit(wait_env):
     assert st["wait_working_calls"] == 1
 
 
-@pytest.mark.parametrize("status", ["working", "done", "blocked"])
+@pytest.mark.parametrize("status", ["working", "blocked"])
 def test_idle_waits_for_agy_shell_via_herdr_status(wait_env, status):
-    """C2: while shell is present, herdr wakes on working (loops), done, or blocked."""
+    """C2: while shell is present, herdr wakes on working (loops) or blocked."""
     ws = wait_env["ws"]
     proc_dir = wait_env["proc_dir"]
     add_stub_proc(
@@ -214,11 +214,11 @@ def test_idle_waits_for_agy_shell_via_herdr_status(wait_env, status):
         cwd=ws,
     )
     r, st = wait_env["run"](
-        wait_statuses=["idle", "done"],
+        wait_statuses=["idle", "blocked"],
         wait_working={"rc": 0, "status": status},
     )
     assert r.returncode == 0, r.stderr
-    expected = "done" if status == "working" else status
+    expected = "blocked"
     assert f"state={expected}" in r.stdout
     assert st["wait_working_calls"] == 1
 
@@ -272,7 +272,7 @@ def test_non_zero_timeout_herdr_until_working_does_not_spin_while_shell_alive(
     assert st["wait_working_calls"] == 1
 
 
-@pytest.mark.parametrize("after_timeout", ["done", "blocked", "working"])
+@pytest.mark.parametrize("after_timeout", ["blocked", "working"])
 def test_unbounded_shell_wait_rearms_herdr_after_timeout(wait_env, after_timeout):
     """#3141 D2 / C2: with deadline=None, timeout backs off and re-arms inside wait_for_shell."""
     ws = wait_env["ws"]
@@ -283,7 +283,7 @@ def test_unbounded_shell_wait_rearms_herdr_after_timeout(wait_env, after_timeout
         r, st = wait_env["run"](
             "--done-file",
             str(done_file),
-            wait_statuses=["idle", "done"],
+            wait_statuses=["idle", "blocked"],
             wait_working_seq=[
                 {"rc": 1, "code": "timeout", "touch_file": str(done_file)},
                 {"rc": 0, "status": after_timeout},
@@ -292,8 +292,7 @@ def test_unbounded_shell_wait_rearms_herdr_after_timeout(wait_env, after_timeout
         )
     elapsed = time.monotonic() - t0
     assert r.returncode == 0, r.stderr
-    expected = "done" if after_timeout == "working" else after_timeout
-    assert f"state={expected}" in r.stdout
+    assert "state=blocked" in r.stdout
     assert "idle_done_file" not in r.stdout
     assert st["wait_working_calls"] == 2
     assert 0.4 <= elapsed < 2.5
@@ -322,8 +321,8 @@ def test_bounded_shell_wait_fails_on_early_herdr_timeout(wait_env):
 @pytest.mark.parametrize(
     "seq",
     [
-        [{"rc": 0, "status": "done"}],
-        [{"rc": 1, "code": "timeout"}, {"rc": 0, "status": "done"}],
+        [{"rc": 0, "status": "blocked"}],
+        [{"rc": 1, "code": "timeout"}, {"rc": 0, "status": "blocked"}],
     ],
 )
 def test_wait_for_shell_pidfd_open_fallback_reaps_herdr(tmp_path, monkeypatch, seq):
@@ -365,7 +364,7 @@ sys.exit(w["rc"])
             agy_wait.wait_for_shell(
                 "agy-pane", shell.pid, tmp_path / "proc", deadline=None
             )
-            == "done"
+            == "blocked"
         )
         assert len(calls_file.read_text().splitlines()) == len(seq)
     finally:
@@ -486,3 +485,68 @@ def test_timeout_during_herdr_wait_forwards_timeout_and_aborts_promptly(wait_env
     wait_calls = [c for c in st["herdr_calls"] if c[:2] == ["agent", "wait"]]
     assert len(wait_calls) == 1
     assert "--timeout" in wait_calls[0]
+
+
+def test_done_with_live_job_in_worktree_waits_for_the_job_before_exiting(wait_env):
+    """#3184: herdr answers `done` for an unwatched pane whose background job still runs."""
+    add_stub_proc(
+        wait_env["proc_dir"],
+        4010,
+        comm="bash",
+        cmdline=["bash", "/usr/local/bin/job-run", "--name", "all-sh"],
+        cwd=wait_env["ws"],
+    )
+    add_job_run(wait_env["jobs_dir"], "all-sh", 4010)
+    t0 = time.monotonic()
+    r, st = wait_env["run"](
+        wait_statuses=["done"],
+        job_wait_actions={"all-sh": {"sleep": 0.5}},
+    )
+    assert r.returncode == 0, r.stderr
+    assert time.monotonic() - t0 >= 0.5
+    assert st["job_run_calls"] == [["--wait", "all-sh"]]
+    assert "state=done" in r.stdout
+
+
+def test_done_with_live_agy_shell_waits_for_shell_exit_without_spinning(wait_env):
+    """#3184: a `done` pane with a live command shell waits for the shell, not for herdr."""
+    ws = wait_env["ws"]
+    ready_file = wait_env["tmp_path"] / "herdr-started"
+    with stub_child_shell(
+        wait_env["proc_dir"], ws, agy_pid=5020, ready_file=ready_file
+    ):
+        r, st = wait_env["run"](
+            wait_statuses=["done"],
+            wait_working={
+                "rc": 1,
+                "code": "timeout",
+                "ready_file": str(ready_file),
+                "sleep": 5,
+            },
+            call_timeout=10.0,
+        )
+    assert r.returncode == 0, r.stderr
+    assert "state=done" in r.stdout
+    shell_wait = [c for c in st["herdr_calls"] if "working" in c][0]
+    assert "done" not in shell_wait
+
+
+def test_done_after_transition_wait_still_waits_for_live_job(
+    tmp_path, monkeypatch, capsys
+):
+    """#3184: the transition wait's `done` is checked for live work like the first wait's."""
+    jobs = iter(["first", None, "second", None])
+    waited = []
+    monkeypatch.setattr(agy_wait, "live_job", lambda *a, **k: next(jobs))
+    monkeypatch.setattr(agy_wait, "live_agy_shell", lambda *a, **k: None)
+    monkeypatch.setattr(
+        agy_wait, "wait_for_job", lambda j, deadline=None: waited.append(j)
+    )
+    monkeypatch.setattr(agy_wait, "herdr_wait", lambda *a, **k: "idle")
+    transitions = iter(["done", "idle"])
+    monkeypatch.setattr(agy_wait, "await_transition", lambda *a, **k: next(transitions))
+    monkeypatch.setattr(agy_wait, "read_pane_tail", lambda agent: ["tail"])
+    args = agy_wait.parse_args(["agy-pane", "--worktree", str(tmp_path)])
+    assert agy_wait.run_wait(args) == 0
+    assert waited == ["first", "second"]
+    assert "state=done" in capsys.readouterr().out
