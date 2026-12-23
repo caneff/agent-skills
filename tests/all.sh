@@ -68,6 +68,12 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY G
 unset BASH_ENV
 root=$(git rev-parse --show-toplevel) || exit 1
 cd "$root" || exit 1
+# Every variable the harness exports from the env block of flow/claude/settings.json
+# reaches a suite the same way, so a result would depend on when the session that
+# ran it started (#3207). An unreadable block stops the run, not "nothing to clear".
+env_names=$(bash "$root/flow/settings-env-names.sh" "$root/flow/claude/settings.json") \
+  || { echo "tests/all.sh: cannot read the env block of flow/claude/settings.json; stopping"; exit 1; }
+for name in $env_names; do unset "$name"; done
 
 suites() { # prints "<label>\t<command>" per discovered suite
   git ls-files -- '*.test.sh' |
