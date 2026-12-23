@@ -1,6 +1,7 @@
 """`pr_settle.merge`, its `gh` edges, the ownership check and the door line."""
 
 import owners
+import pr_door
 import pr_settle
 import pytest
 import tracker_memory
@@ -200,7 +201,7 @@ def test_a_two_way_door_line_merges(body):
 def test_anything_but_a_two_way_door_line_is_one_way_and_is_not_merged(body):
     exc, calls, _ = merge_with([(0, "")], views=[view(body=body)])
     assert isinstance(exc, pr_settle.OneWayError), exc
-    assert str(exc).startswith(pr_settle.ONE_WAY) and calls == []
+    assert str(exc).startswith(pr_door.ONE_WAY) and calls == []
 
 
 def test_a_one_way_refusal_names_the_cause_the_body_gives():
@@ -257,7 +258,7 @@ def test_a_two_way_integration_pr_is_refused_naming_the_one_way_slices():
         merged=SLICES,
     )
     assert isinstance(exc, pr_settle.OneWayError), exc
-    assert str(exc).startswith(pr_settle.ONE_WAY) and calls == []
+    assert str(exc).startswith(pr_door.ONE_WAY) and calls == []
     assert "#12" in str(exc) and "#13" in str(exc) and "#11" not in str(exc)
 
 

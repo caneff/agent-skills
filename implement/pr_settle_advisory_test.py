@@ -6,6 +6,7 @@ Seam: `settle`, `merge` and `advisory_checks` in-process with a fake clock and
 """
 
 # ruff: noqa: F811 (a test takes the imported `cli` fixture by name)
+import pr_checks
 import pr_settle
 import tracker_core
 import tracker_memory
@@ -128,25 +129,25 @@ def test_the_advisory_names_are_read_from_the_base_branch():
     t = tracker_memory.MemoryTracker(
         files={("main", "AGENTS.md"): SEAM, ("spec-1", "AGENTS.md"): "no section\n"}
     )
-    assert pr_settle.advisory_checks(t, "main") == {"fuzz", "slow one"}
-    assert pr_settle.advisory_checks(t, "spec-1") == set()
+    assert pr_checks.advisory_checks(t, "main") == {"fuzz", "slow one"}
+    assert pr_checks.advisory_checks(t, "spec-1") == set()
 
 
 def test_a_repo_with_no_agents_file_declares_nothing_quietly(capsys):
-    assert pr_settle.advisory_checks(tracker_memory.MemoryTracker(), "main") == set()
+    assert pr_checks.advisory_checks(tracker_memory.MemoryTracker(), "main") == set()
     assert capsys.readouterr().err == ""
 
 
 def test_an_unreadable_agents_file_excuses_nothing_and_says_so(capsys):
     t = tracker_memory.MemoryTracker(broken={"file_text": "boom"})
-    assert pr_settle.advisory_checks(t, "main") == set()
+    assert pr_checks.advisory_checks(t, "main") == set()
     assert "boom" in capsys.readouterr().err
 
 
 def test_a_line_naming_no_check_excuses_nothing_and_says_so(capsys):
     text = "## End-to-end seam\n\n- **Advisory checks**: fuzz\n"
     t = tracker_memory.MemoryTracker(files={("main", "AGENTS.md"): text})
-    assert pr_settle.advisory_checks(t, "main") == set()
+    assert pr_checks.advisory_checks(t, "main") == set()
     assert "names no check" in capsys.readouterr().err
 
 

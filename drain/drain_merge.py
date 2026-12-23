@@ -21,6 +21,7 @@ import drain_seam
 import drain_shell
 import drain_spec
 import frontier_fetch
+import pr_checks
 import pr_settle
 import pr_tail
 import run_hold
@@ -50,8 +51,8 @@ def verify_pr(ctx, branch, anchor, kind, reran):
                 "number,url,closingIssuesReferences",
                 tracker=ctx.tracker,
             ),
-            ci=lambda: pr_settle.runs_on_pull_request(ctx.tracker),
-            advisory=lambda base: pr_settle.advisory_checks(ctx.tracker, base),
+            ci=lambda: pr_checks.runs_on_pull_request(ctx.tracker),
+            advisory=lambda base: pr_checks.advisory_checks(ctx.tracker, base),
         )
 
     drain_shell.say_where(
@@ -172,12 +173,12 @@ def rerun_failed_checks(ctx, branch, exc, reran):
 
     def unfinished():
         # an advisory job in a run being re-run holds the refusal too
-        return pr_settle.classify(
+        return pr_checks.classify(
             [
                 c
                 for c in read()["statusCheckRollup"]
-                if pr_settle.check_name(c) not in exc.advisory
-                or pr_settle.run_id(c) in runs
+                if pr_checks.check_name(c) not in exc.advisory
+                or pr_checks.run_id(c) in runs
             ]
         )[0]
 
@@ -201,7 +202,7 @@ def rerun_failed_checks(ctx, branch, exc, reran):
     deadline = time.monotonic() + RERUN_WAIT_SECONDS
     while time.monotonic() < deadline:
         rollup = read()["statusCheckRollup"]
-        if not pr_settle.classify(pr_settle.without(rollup, exc.advisory))[1]:
+        if not pr_checks.classify(pr_checks.without(rollup, exc.advisory))[1]:
             break
         time.sleep(pr_settle.POLL_SECONDS)
     return True
@@ -216,8 +217,8 @@ def merge(ctx, view):
             pr_settle.gh_reader(n, ctx.repo, tracker=ctx.tracker),
             pr_settle.gh_merger(n, ctx.repo, tracker=ctx.tracker),
             view["headRefOid"],
-            ci=lambda: pr_settle.runs_on_pull_request(ctx.tracker),
-            advisory=lambda base: pr_settle.advisory_checks(ctx.tracker, base),
+            ci=lambda: pr_checks.runs_on_pull_request(ctx.tracker),
+            advisory=lambda base: pr_checks.advisory_checks(ctx.tracker, base),
             comment=lambda body: ctx.tracker.comment(n, body),
             hold=lambda: run_hold.reason(n, ctx.repo, ctx.tracker),
             merged_prs=ctx.tracker.merged_prs,

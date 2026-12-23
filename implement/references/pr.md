@@ -35,7 +35,7 @@
 
    - **preflight**: verifies the work branch, own repo, bare `Closes #<n>`
      line(s), and a bare `Door: two-way` or `Door: one-way:` line (matching
-     `pr_settle.door_refusal` for both Claude and `agy`). On exit 0, `pr_tail.py`
+     `pr_door.door_refusal` for both Claude and `agy`). On exit 0, `pr_tail.py`
      records `runfile.py pr-up` directly on any active unsettled clump for the
      branch.
 
