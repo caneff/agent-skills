@@ -10,7 +10,7 @@ a PR that is not a draft, reads CLEAN and
 (with `--head`) still has that head; with `--merge` it has then been merged,
 and a second line `merged=<sha>` names the squash commit (`merged=unread`,
 reason on stderr, still exit 0, when GitHub gives none).
-`--merge` also reads the body's door line (`door_refusal`, #2424): a PR that
+`--merge` also reads the body's door line (`pr_door.door_refusal`, #2424): a PR that
 is not two-way is one-way, is not merged and exits 4 (`ONE_WAY_EXIT`), and its
 merge is Chris's to run.
 `--merge` also asks `run_hold.reason` (#2426): a PR that changes the lane's own
@@ -69,7 +69,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 import owners
 import tracker as issue_tracker
 import tracker_core
-from pr_checks import advisory_checks, check_name, classify, failed_run_ids, runs_on_pull_request, without
+from pr_checks import (
+    advisory_checks,
+    check_name,
+    classify,
+    failed_run_ids,
+    runs_on_pull_request,
+    without,
+)
 from pr_door import merge_refusal
 
 UNKNOWN_SECONDS = 60
@@ -119,7 +126,6 @@ class BusyError(SettleError):
     def __init__(self, line, view=None):
         super().__init__(f"deferred: {line}", view)
         self.line = line
-
 
 
 def line(view):
@@ -185,7 +191,7 @@ def settle(
     first check to register; pending past it raises `PendingError`.
 
     `advisory(base)` is the set of check names the base branch declares
-    advisory (`advisory_checks`; what that excuses is in the module docstring),
+    advisory (`advisory_checks`; what that excuses is in `pr_checks.py`'s docstring),
     asked once per base and only when a check is registered. The view returned
     names the red ones in `advisoryRed`."""
     start = quiet_since = now()
