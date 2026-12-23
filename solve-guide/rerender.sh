@@ -20,7 +20,8 @@
 # original.scl.txt, and solve-guide runs once more. An edit that changes no
 # grid draws nothing. grids/drawn-by holds a hash of render_grids.py and
 # original.scl.txt; when either changes, the pictures drawn under the old pair
-# are removed first, so every grid is drawn again. Flags after `--`
+# are removed first, with their .viewbox files and board.json, so every grid is
+# drawn again. Flags after `--`
 # go to solve-guide as they are: the --time-limit or --proof-limit the record
 # was built under, or --image.
 #
@@ -60,7 +61,7 @@ render=${SUDOKUPAD_RENDER:-$HOME/src/sudokupad-render}
 if [ "$input" = original.scl.txt ]; then
   drawn_by=$(cat "$here/render_grids.py" "$dir/original.scl.txt" | sha256sum | cut -c1-16)
   if [ "$(cat "$dir/grids/drawn-by" 2>/dev/null)" != "$drawn_by" ]; then
-    rm -f "$dir"/grids/*.png
+    rm -f "$dir"/grids/*.png "$dir"/grids/*.viewbox "$dir"/grids/board.json
     mkdir -p "$dir/grids" && echo "$drawn_by" > "$dir/grids/drawn-by"
   fi
 fi

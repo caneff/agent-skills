@@ -287,8 +287,12 @@ SudokuPad from its HAR): `original.scl.txt` plus the request's arrows, circles
 and labels, saved as `grids/<id>.scl.txt`, with the request's digits, marks
 and colours entered. Then it runs the command line again. A grid's id hashes
 what it draws, so an edit to the words draws nothing and a changed step draws
-only the grids it changed. A change to `original.scl.txt` or to
-`render_grids.py` draws every grid again. A render failure (exit 1) names the
+only the grids it changed. Each PNG gets a `grids/<id>.viewbox` (`x y w h`, 64 units per cell)
+beside it, and `grids/board.json` holds `{"top", "left", "cellSize"}`, the
+regions' corner on the sheet and the puzzle's stated cell size (`null` when it
+states none), for placing marks over a PNG. A change to `original.scl.txt` or
+to `render_grids.py` draws every grid again, removing the old PNGs,
+`.viewbox` files and `board.json` first. A render failure (exit 1) names the
 grid and the action SudokuPad refused; exit 6 after drawing means grids are
 still missing, so report it rather than run again.
 

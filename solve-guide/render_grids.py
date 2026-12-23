@@ -8,7 +8,11 @@ each `{"id", "actions", "cosmetics"}` (sudoku-kit's `guide_grids`). For each id
 named, the puzzle plus that request's cosmetics is saved as
 `<grids dir>/<id>.scl.txt` and drawn with its actions to `<grids dir>/<id>.png`,
 all in one `screenshot` launch with SudokuPad's cell grid kept; grids drawn
-before come from sudokupad-render's own cache.
+before come from sudokupad-render's own cache. The launch also writes each
+board's viewBox to `<grids dir>/<id>.viewbox` (`x y w h`, 64 units per cell),
+and `<grids dir>/board.json` holds `{"top", "left", "cellSize"}`: the regions'
+corner on the sheet and the puzzle's stated cell size (`null` when it states
+none), so a caller can place marks over a grid's PNG.
 
 A request counts cells as the rules file does: the square the puzzle's regions
 cover starts at r1c1 (sudoku-kit's `sudokupad_import`). SudokuPad counts the
@@ -95,8 +99,11 @@ def main(argv):
         marked, actions = grid_puzzle(puzzle, requests[grid_id])
         scl = cosmetics.save_scl(marked, grids / f"{grid_id}.scl.txt")
         shots.append((scl, grids / f"{grid_id}.png", actions))
+    top, left = corner(puzzle)
+    board = {"top": top, "left": left, "cellSize": puzzle.get("cellSize")}
+    (grids / "board.json").write_text(json.dumps(board) + "\n")
     try:
-        screenshot(shots, grid=True)
+        screenshot(shots, grid=True, viewbox=True)
     except RenderError as e:
         where = e.png or f"the launch drawing {' '.join(ids)}"
         print(f"render_grids.py: {where}: {e}", file=sys.stderr)

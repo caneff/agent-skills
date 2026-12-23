@@ -75,7 +75,7 @@ class RenderError(Exception):
 def screenshot(shots, *, grid=False, viewbox=False):
     shots = [(str(s), str(p), list(a)) for s, p, a in shots]
     with open(os.environ["FAKE_RENDER_LOG"], "a") as f:
-        f.write(json.dumps({"grid": grid, "shots": shots}) + "\n")
+        f.write(json.dumps({"grid": grid, "viewbox": viewbox, "shots": shots}) + "\n")
     if os.environ.get("FAKE_RENDER_FAIL"):
         raise RenderError(Path(shots[0][1]), "action vl:x rejected")
     if os.environ.get("FAKE_RENDER_NOTHING"):
@@ -202,6 +202,12 @@ if launch["shots"] != want_shots:
     print("shots (sources, pngs, actions shifted onto the sheet):", launch["shots"])
 if launch["grid"] is not True:
     print("the launch hid SudokuPad's cell grid")
+if launch["viewbox"] is not True:
+    print("the launch did not ask for each board's viewBox")
+import os
+board = json.load(open(f"{grids}/board.json"))
+if board != {"top": 1, "left": 1, "cellSize": None}:
+    print("board.json is not the regions' corner with no stated cell size:", board)
 a = scl("aaaa")
 if a.get("regions") != [[[1, 1], [1, 2]], [[2, 1], [2, 2]]]:
     print("the per-grid puzzle lost the original's fields:", a)
@@ -246,9 +252,13 @@ if [ "$rc" -ne 2 ] || [[ "$out" != *zzzz* ]]; then
   echo "FAIL: render_grids.py did not refuse an id grids.json lacks (rc=$rc): $out"; fail=1
 fi
 
-printf 'scl{"regions": [[[0, 0]]], "cells": []}' > "$g/original.scl.txt"
+printf 'scl{"regions": [[[0, 0]]], "cells": [], "cellSize": 50}' > "$g/original.scl.txt"
+touch "$g/grids/old.viewbox"; echo stale > "$g/grids/board.json"
 before=$(launches)
 out=$(run "$g"); rc=$?
+if [ -e "$g/grids/old.viewbox" ] || [ "$(tr -d ' \n' < "$g/grids/board.json")" != '{"top":0,"left":0,"cellSize":50}' ]; then
+  echo "FAIL: a changed original.scl.txt left an old .viewbox, or board.json is not the new corner and stated cell size: $(cat "$g/grids/board.json")"; fail=1
+fi
 drawn=$(tail -n 1 "$log" | python3 -c 'import json, sys; print(" ".join(s[1].rsplit("/", 1)[1] for s in json.load(sys.stdin)["shots"]))')
 if [ "$rc" -ne 0 ] || [ "$(launches)" -ne $((before + 1)) ] || [ "$drawn" != "aaaa.png dddd.png" ]; then
   echo "FAIL: a changed original.scl.txt did not draw every grid again (rc=$rc, drawn=$drawn): $out"; fail=1
