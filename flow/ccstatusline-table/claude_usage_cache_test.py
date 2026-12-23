@@ -42,6 +42,13 @@ def render(home, session):
     return json.loads(path.read_text()) if path.exists() else None
 
 
+def block(resets, five_hour, seven=42):
+    return {
+        "five_hour": {"used_percentage": five_hour, "resets_at": resets},
+        "seven_day": {"used_percentage": seven, "resets_at": resets + 86400},
+    }
+
+
 @pytest.fixture
 def resets():
     return int(time.time()) + 7200
@@ -49,10 +56,7 @@ def resets():
 
 @pytest.fixture
 def limits(resets):
-    return {
-        "five_hour": {"used_percentage": 12.5, "resets_at": resets},
-        "seven_day": {"used_percentage": 42, "resets_at": resets + 86400},
-    }
+    return block(resets, 12.5)
 
 
 @pytest.fixture
@@ -147,71 +151,82 @@ def test_an_agy_render_publishes_nothing(tmp_path):
     assert not (tmp_path / "published.json").exists()
 
 
-def lim(resets, five, seven=42):
-    return {
-        "five_hour": {"used_percentage": five, "resets_at": resets},
-        "seven_day": {"used_percentage": seven, "resets_at": resets + 86400},
-    }
-
-
-def sess(sid, limits):
+def session(sid, limits):
     return {"session_id": sid, "rate_limits": limits}
 
 
-def five(got):
+def five_hour_pct(got):
     return got["rate_limits"]["five_hour"]["used_percentage"]
 
 
 def test_a_session_whose_reading_drops_on_the_same_reset_time_lowers_the_cache(
     tmp_path, resets
 ):
-    render(tmp_path, sess("a", lim(resets, 92)))
-    got = render(tmp_path, sess("a", lim(resets, 0)))
-    assert five(got) == 0, "a mid-week usage reset never reached the cache"
+    render(tmp_path, session("a", block(resets, 92)))
+    got = render(tmp_path, session("a", block(resets, 0)))
+    assert five_hour_pct(got) == 0, "a mid-week usage reset never reached the cache"
 
 
 def test_an_idle_session_repeating_its_old_reading_leaves_the_reset_in_place(
     tmp_path, resets
 ):
-    render(tmp_path, sess("idle", lim(resets, 92)))
-    render(tmp_path, sess("live", lim(resets, 92)))
-    render(tmp_path, sess("live", lim(resets, 0)))
-    got = render(tmp_path, sess("idle", lim(resets, 92)))
-    assert five(got) == 0, "an idle session's repeat undid the reset"
+    render(tmp_path, session("idle", block(resets, 92)))
+    render(tmp_path, session("live", block(resets, 92)))
+    render(tmp_path, session("live", block(resets, 0)))
+    got = render(tmp_path, session("idle", block(resets, 92)))
+    assert five_hour_pct(got) == 0, "an idle session's repeat undid the reset"
 
 
 def test_an_idle_session_repeating_a_lower_number_does_not_lower_a_higher_one(
     tmp_path, resets
 ):
-    render(tmp_path, sess("idle", lim(resets, 50)))
-    render(tmp_path, sess("live", lim(resets, 50)))
-    render(tmp_path, sess("live", lim(resets, 92)))
-    got = render(tmp_path, sess("idle", lim(resets, 50)))
-    assert five(got) == 92, "an idle session lowered a newer, higher reading"
+    render(tmp_path, session("idle", block(resets, 50)))
+    render(tmp_path, session("live", block(resets, 50)))
+    render(tmp_path, session("live", block(resets, 92)))
+    got = render(tmp_path, session("idle", block(resets, 50)))
+    assert five_hour_pct(got) == 92, "an idle session lowered a newer, higher reading"
 
 
 def test_a_first_seen_session_does_not_replace_an_existing_reading(tmp_path, resets):
-    render(tmp_path, sess("a", lim(resets, 92)))
-    got = render(tmp_path, sess("b", lim(resets, 10)))
-    assert five(got) == 92, "a first-seen session replaced the cached reading"
-    got = render(tmp_path, sess("b", lim(resets, 11)))
-    assert five(got) == 11, "the session's baseline was not kept for its next change"
+    render(tmp_path, session("a", block(resets, 92)))
+    got = render(tmp_path, session("b", block(resets, 10)))
+    assert five_hour_pct(got) == 92, "a first-seen session replaced the cached reading"
+    got = render(tmp_path, session("b", block(resets, 11)))
+    assert five_hour_pct(got) == 11, "the session's baseline was not kept for its next change"
 
 
 def test_remembered_sessions_are_bounded(tmp_path, resets):
     for i in range(300):
-        got = render(tmp_path, sess(f"s{i}", lim(resets, 5)))
-    assert len(got.get("sessions", {})) <= 100, "session memory grows without limit"
+        got = render(tmp_path, session(f"s{i}", block(resets, 5)))
+    assert len(got.get("sessions", {})) <= 50, "session memory grows without limit"
 
 
 def test_a_session_that_rendered_recently_keeps_its_baseline_under_the_bound(
     tmp_path, resets
 ):
-    render(tmp_path, sess("live", lim(resets, 92)))
+    render(tmp_path, session("live", block(resets, 92)))
     for i in range(40):
-        render(tmp_path, sess(f"a{i}", lim(resets, 92)))
-    render(tmp_path, sess("live", lim(resets, 92)))
+        render(tmp_path, session(f"a{i}", block(resets, 92)))
+    render(tmp_path, session("live", block(resets, 92)))
     for i in range(40):
-        render(tmp_path, sess(f"b{i}", lim(resets, 92)))
-    got = render(tmp_path, sess("live", lim(resets, 0)))
-    assert five(got) == 0, "a recently rendering session lost its baseline"
+        render(tmp_path, session(f"b{i}", block(resets, 92)))
+    got = render(tmp_path, session("live", block(resets, 0)))
+    assert five_hour_pct(got) == 0, "a recently rendering session lost its baseline"
+
+
+def test_a_render_without_a_session_id_keeps_every_remembered_baseline(
+    tmp_path, resets
+):
+    render(tmp_path, session("a", block(resets, 92)))
+    render(tmp_path, {"rate_limits": block(resets, 92)})
+    got = render(tmp_path, session("a", block(resets, 0)))
+    assert five_hour_pct(got) == 0, "an id-less render wiped the baselines"
+
+
+def test_a_render_with_one_window_keeps_the_sessions_other_baseline(tmp_path, resets):
+    render(tmp_path, session("a", block(resets, 5, seven=92)))
+    render(tmp_path, session("a", {"five_hour": block(resets, 5)["five_hour"]}))
+    got = render(tmp_path, session("a", block(resets, 5, seven=0)))
+    assert got["rate_limits"]["seven_day"]["used_percentage"] == 0, (
+        "a one-window render dropped the other window's baseline"
+    )

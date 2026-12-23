@@ -9,7 +9,8 @@ calls `read_windows`. No credential read and no OAuth usage endpoint
 (see `usage-segment.sh`): this stores only what the client already handed the status line.
 
 The file is `~/.cache/agent-skills/claude-usage.json`:
-`{"fetched": <epoch>, "rate_limits": {"five_hour": {...}, "seven_day": {...}}}`.
+`{"fetched": <epoch>, "rate_limits": {"five_hour": {...}, "seven_day": {...}},
+"sessions": {<session_id>: {<window>: {...}}}}`.
 
 `write_cache` stores a block only when it has a window and every window in it is
 well-formed, so an absent block (non-subscriber, older Claude Code) or a bad one never
@@ -22,7 +23,7 @@ only sets its baseline, unless the cache holds no reading for that window. A lat
 `resets_at` is a new window and replaces the cache; an earlier one is a stale session and
 is ignored. A render with no `session_id` has no baseline, so it counts as first seen.
 The last `MAX_SESSIONS` sessions' baselines live in the file under `sessions`
-(`{session_id: {window: [used_percentage, resets_at]}}`), oldest dropped first.
+(each the window object that session last rendered), oldest dropped first.
 `fetched` moves on every valid render, so a steady percentage never ages past
 `CACHE_TTL`; it is when a render wrote, not the age of the reading. `read_windows` raises
 `Unreadable`, naming the cause, for a missing, unparseable, future-dated or
