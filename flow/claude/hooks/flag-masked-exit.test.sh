@@ -89,7 +89,7 @@ expect_has "--agent '<id>' then a run is still a gate" \
   "$(denial "$hook" s3 "job-run --agent 'a1' --name x -- bash tests/all.sh | tail -3")" "${pipe[@]}"
 expect_has "--agent '<id>' --wait stays a gate" "$(denial "$hook" s3 "job-run --agent 'a1' --wait seam | head -3")" "${pipe[@]}"
 
-# C1 pilot (#3091): the BASH_ENV script sets pipefail, and behind its switch the
+# C1 (#3091): the BASH_ENV script sets pipefail, and behind its switch the
 # hook passes a gate pipe in the call itself. Off, the pipe is denied as before.
 printf 'case $- in\n  *i*) ;;\n  *) [ "${0##*/}" != bash ] || set -o pipefail ;;\nesac\n' > "$tmp/be-pipefail.sh"
 printf '# set -o pipefail\ntrue\n' > "$tmp/be-commented.sh"
@@ -109,6 +109,15 @@ expect_has "switch on: a trailing command is still denied" "$got" "${trail[@]}"
 expect_lacks "switch on: the pipe is not what it is denied for" "$got" "set -o pipefail"
 expect_has "switch on: a sh -c script gets no relaxation (sh reads no BASH_ENV)" \
   "$(FLAG_MASKED_EXIT_TRUST_BASH_ENV=1 BASH_ENV="$tmp/be-pipefail.sh" denial "$hook" c1 "sh -c 'pytest | tail -5'")" "${pipe[@]}"
+
+# The settings' own env (#3120): the switch is on and BASH_ENV is the repo script.
+set_env=$(jq -r '.env | "\(.FLAG_MASKED_EXIT_TRUST_BASH_ENV)\n\(.BASH_ENV)"' "$here/../settings.json")
+sw=${set_env%%$'\n'*}; be=${set_env#*$'\n'}
+expect_has "settings.json env turns the switch on" "switch=$sw" "switch=1"
+expect_none "settings env: a gate pipe passes" \
+  "$(FLAG_MASKED_EXIT_TRUST_BASH_ENV="$sw" BASH_ENV="$be" rawout "$hook" c2 "uv run pytest -q 2>&1 | tail -5")"
+expect_has "settings env: a trailing command is denied" \
+  "$(FLAG_MASKED_EXIT_TRUST_BASH_ENV="$sw" BASH_ENV="$be" denial "$hook" c2 "uv run pytest -q 2>&1 | tail -5; uptime")" "${trail[@]}"
 
 # Shapes the first cut missed (review round 1): grouping, `|&`, chains, wrappers.
 expect_has "subshell around the gate, piped" "$(denial "$hook" g1 "(cd repo && bash tests/all.sh) 2>&1 | tail -20")" "${pipe[@]}"
