@@ -90,9 +90,9 @@ reader sees what was considered and consciously kept — the real abstractions a
 the deliberate redundancy, each with the reason it stays
 (`~/.agents/skills/all-audits/harness/AUDIT-RUN.md` § Whether it should exist).
 
-Rank **biggest cut first.** The header carries the only metric
-that matters — `net: -<N> lines, -<M> deps possible` — and each card its own
-line count. Nothing to cut: a one-card report whose verdict is `Lean already.
+Rank **biggest cut first.** The header shows the total,
+`net: -<N> lines, -<M> deps possible`, counting only cuts whose card passed all
+three checks in **Hunt**; each card carries its own line count. Nothing to cut: a one-card report whose verdict is `Lean already.
 Ship.`
 
 See `~/.agents/skills/ponytail-audit/HTML-REPORT.md` for the card anatomy and
