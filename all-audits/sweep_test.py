@@ -196,10 +196,12 @@ def test_mutation_run_dir_prunes_old_runs_and_makes_worktrees(tmp_path):
     assert Path(run_dir, "collection", "assets", "base", "base.css").is_file()
 
 
-def test_plan_runs_every_audit_asked_for():
+def test_plan_runs_every_audit_asked_for(tmp_path):
     """The plan step decides alone: no audit process is spawned, so it needs
     no fake `claude`. `domain-drift` and `type-tightness` were once skipped
     on an unchanged repo (#3219)."""
-    plan = sweep.plan_sweep("/r", ["domain-drift", "type-tightness", "dead-code"])
+    (repo,) = _mkdirs(tmp_path, "repo")
+    _init_git_repo(repo)
+    plan = sweep.plan_sweep(repo, ["domain-drift", "type-tightness", "dead-code"])
     assert plan.to_run == ["domain-drift", "type-tightness", "dead-code"], plan
     assert plan.skip_note == {}, plan
