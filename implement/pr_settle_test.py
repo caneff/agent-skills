@@ -9,6 +9,7 @@ command line in `pr_settle_cli_test.py`.
 
 # ruff: noqa: F811 (a test takes the imported `cli` fixture by name)
 
+import pr_checks
 import pr_settle
 import pytest
 import tracker_memory
@@ -93,7 +94,7 @@ def test_clean_with_no_check_is_accepted_at_once_when_no_workflow_runs_on_pull_r
 def test_a_failed_workflow_lookup_waits_and_never_accepts():
     t = tracker_memory.MemoryTracker(broken={"workflow_texts": "gh: rate limited"})
     exc, _, reads = settle_seq(
-        [view("CLEAN")], ci=lambda: pr_settle.runs_on_pull_request(t)
+        [view("CLEAN")], ci=lambda: pr_checks.runs_on_pull_request(t)
     )
     assert isinstance(exc, pr_settle.SettleError) and "no check registered" in str(exc)
     assert len(reads) > 1
@@ -170,12 +171,12 @@ def test_settle_and_merge_require_the_ci_answer():
 )
 def test_runs_on_pull_request_reads_the_workflow_triggers(texts, expected):
     t = tracker_memory.MemoryTracker(workflows=texts)
-    assert pr_settle.runs_on_pull_request(t) is expected
+    assert pr_checks.runs_on_pull_request(t) is expected
 
 
 def test_runs_on_pull_request_is_true_when_the_lookup_fails():
     t = tracker_memory.MemoryTracker(broken={"workflow_texts": "boom"})
-    assert pr_settle.runs_on_pull_request(t) is True
+    assert pr_checks.runs_on_pull_request(t) is True
 
 
 def test_clean_returns_at_once():
@@ -244,13 +245,13 @@ def test_a_failed_check_names_the_runs_behind_it():
         dict(run_check("COMPLETED", "SUCCESS", "c"), detailsUrl=url % 12),
         dict(run_check("COMPLETED", "FAILURE", "d"), detailsUrl="https://x.test/ci"),
     ]
-    assert pr_settle.failed_run_ids(checks[:3]) == [11]
+    assert pr_checks.failed_run_ids(checks[:3]) == [11]
     # one failed check with no run behind it: re-running the rest cannot help
-    assert pr_settle.failed_run_ids(checks) == []
+    assert pr_checks.failed_run_ids(checks) == []
     exc, _, _ = settle_seq([view("UNSTABLE", checks=checks[:3])])
     assert exc.failed_runs == [11]
     status = {"__typename": "StatusContext", "context": "ext", "state": "FAILURE"}
-    assert pr_settle.failed_run_ids([*checks[:1], status]) == []
+    assert pr_checks.failed_run_ids([*checks[:1], status]) == []
 
 
 def test_a_failed_check_fails_at_once_even_with_others_running():
@@ -367,11 +368,11 @@ def test_the_error_carries_the_last_view():
 # --- a cancelled run superseded by a later passing one (#2376)
 
 
-@pytest.mark.parametrize("conclusion", sorted(pr_settle.PASSING))
+@pytest.mark.parametrize("conclusion", sorted(pr_checks.PASSING))
 def test_a_cancelled_run_with_a_later_passing_twin_is_not_failed(conclusion):
     rollup = [timed_run("CANCELLED", EARLY), timed_run(conclusion, LATE)]
-    assert pr_settle.classify(rollup) == ([], [])
-    assert pr_settle.classify(rollup[::-1]) == ([], [])
+    assert pr_checks.classify(rollup) == ([], [])
+    assert pr_checks.classify(rollup[::-1]) == ([], [])
 
 
 @pytest.mark.parametrize(
@@ -386,20 +387,20 @@ def test_a_cancelled_run_with_a_later_passing_twin_is_not_failed(conclusion):
 )
 def test_a_cancelled_run_without_a_later_passing_twin_is_failed(twins):
     cancelled = timed_run("CANCELLED", "2026-12-12T10:02:00Z")
-    assert pr_settle.classify([cancelled, *twins]) == ([], ["gate"])
+    assert pr_checks.classify([cancelled, *twins]) == ([], ["gate"])
 
 
 @pytest.mark.parametrize("conclusion", ["FAILURE", "CANCELLED"])
 def test_a_cancelled_run_and_a_later_bad_one_are_both_failed(conclusion):
     rollup = [timed_run("CANCELLED", EARLY), timed_run(conclusion, LATE)]
-    assert pr_settle.classify(rollup) == ([], ["gate", "gate"])
+    assert pr_checks.classify(rollup) == ([], ["gate", "gate"])
 
 
 @pytest.mark.parametrize("conclusion", [None, "SUCCESS"], ids=["none", "stale"])
 def test_a_cancelled_run_stays_failed_while_its_twin_runs(conclusion):
     running = timed_run(conclusion, LATE, status="IN_PROGRESS")
     rollup = [timed_run("CANCELLED", EARLY), running]
-    assert pr_settle.classify(rollup) == (["gate"], ["gate"])
+    assert pr_checks.classify(rollup) == (["gate"], ["gate"])
 
 
 @pytest.mark.parametrize(
@@ -428,12 +429,12 @@ def test_a_missing_field_never_supersedes(entries, field, value):
             rollup[entry][field] = (
                 value(rollup[entry][field]) if callable(value) else value
             )
-    assert pr_settle.classify(rollup)[1], rollup
+    assert pr_checks.classify(rollup)[1], rollup
 
 
 def test_a_failure_with_a_later_passing_twin_is_still_failed():
     rollup = [timed_run("FAILURE", EARLY), timed_run("SUCCESS", LATE)]
-    assert pr_settle.classify(rollup) == ([], ["gate"])
+    assert pr_checks.classify(rollup) == ([], ["gate"])
 
 
 # --- one predicate for the names and the run ids (#3095)
@@ -449,8 +450,8 @@ def test_a_superseded_cancelled_check_does_not_hide_another_failed_runs_id():
         _with_run(timed_run("SUCCESS", LATE), 101),
         _with_run(timed_run("FAILURE", LATE, name="lint"), 102),
     ]
-    assert pr_settle.classify(rollup) == ([], ["lint"])
-    assert pr_settle.failed_run_ids(rollup) == [102]
+    assert pr_checks.classify(rollup) == ([], ["lint"])
+    assert pr_checks.failed_run_ids(rollup) == [102]
 
 
 def test_a_superseded_cancelled_check_is_not_rerun_beside_a_failed_status():
@@ -460,14 +461,14 @@ def test_a_superseded_cancelled_check_is_not_rerun_beside_a_failed_status():
         _with_run(timed_run("SUCCESS", LATE), 101),
         status,
     ]
-    assert pr_settle.classify(rollup) == ([], ["ext-ci"])
-    assert pr_settle.failed_run_ids(rollup) == []
+    assert pr_checks.classify(rollup) == ([], ["ext-ci"])
+    assert pr_checks.failed_run_ids(rollup) == []
 
 
 def test_classify_checks_returns_the_check_objects():
     failed = timed_run("FAILURE", LATE, name="lint")
     running = timed_run(None, LATE, status="IN_PROGRESS", name="slow")
-    pending, bad = pr_settle.classify_checks(
+    pending, bad = pr_checks.classify_checks(
         [timed_run("SUCCESS", LATE), failed, running]
     )
     assert (pending, bad) == ([running], [failed])

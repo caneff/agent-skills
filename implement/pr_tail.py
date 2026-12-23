@@ -30,6 +30,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "common"))
 sys.path.insert(0, str(HERE.parent / "multi-axis-code-review"))
 sys.path.insert(0, str(HERE.parent / "implement-spec"))
+import pr_door
 import pr_settle
 import review_cache
 import runfile
@@ -282,9 +283,9 @@ class Tail:
 
 def check_door(body, body_path):
     """Require at least one bare `Door: two-way` or `Door: one-way:` line
-    (matching `pr_settle.door_refusal`'s grammar) and reject any invalid or
+    (matching `pr_door.door_refusal`'s grammar) and reject any invalid or
     conflicting `Door:` lines."""
-    values = pr_settle.door_values(body)
+    values = pr_door.door_values(body)
     if not values:
         raise StepError(
             f"{body_path} has no bare `Door: two-way` or `Door: one-way:` line"
@@ -292,14 +293,14 @@ def check_door(body, body_path):
     bad = [
         v
         for v in values
-        if not pr_settle.TWO_WAY.fullmatch(v) and not ONE_WAY_DOOR.fullmatch(v)
+        if not pr_door.TWO_WAY.fullmatch(v) and not ONE_WAY_DOOR.fullmatch(v)
     ]
     if bad:
         raise StepError(
             f"{body_path} has invalid `Door:{bad[0].rstrip()}` "
             "(expected `Door: two-way` or `Door: one-way:`)"
         )
-    if any(pr_settle.TWO_WAY.fullmatch(v) for v in values) and any(
+    if any(pr_door.TWO_WAY.fullmatch(v) for v in values) and any(
         ONE_WAY_DOOR.fullmatch(v) for v in values
     ):
         raise StepError(f"{body_path} has conflicting `Door:` lines")
