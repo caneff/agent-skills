@@ -186,11 +186,12 @@ def test_agy_dispatch_runs_flash_and_prompts_host_agy_and_skips_unlock_agent(sb)
         "--backend",
         "agy",
         "--subagent",
+        "--model",
+        "inherit",
         "--run",
         "drain-me__repo-1",
         "1",
     ]
-    assert "--model" not in sb.dispatch_runs()[0]["argv"]
     (hand,) = sb.hands()
     assert hand[2] == "repo-host-agy"
     assert (

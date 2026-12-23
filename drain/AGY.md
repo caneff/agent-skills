@@ -23,7 +23,7 @@ session in the same pane when resume fails (`drain/CONTRACT.md` § After a crash
 ## Subagent dispatch and cleanup
 
 `drain --backend agy` dispatches plain bundles with `implement-dispatch --backend agy --subagent
---run drain-<repo>-<anchor>` (without `--model`, and the worker is spawned with `Model: "inherit"`, so every drained ticket runs the host's `gemini-helium-high`) and prompts
+--model inherit --run drain-<repo>-<anchor>` (the worker spawns with `Model: "inherit"`, so every drained ticket runs the host's `gemini-helium-high`) and prompts
 `<repo-short>-host-agy` to spawn the worker via `invoke_subagent(TypeName="self",
 Workspace="share", Model=<tier>)` and register `conversationId`, `workspaceUris[0]`, the
 initial `subagent-*` branch, and `--backend agy` in `runfile.py clump`. Nudges, idle resumes,

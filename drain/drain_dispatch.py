@@ -364,7 +364,7 @@ def dispatch(ctx, bundle):
     host = ensure_host(ctx)  # before the claim: a host that cannot start claims nothing
     run = ensure_run(ctx, min(bundle))
     is_agy = drain_config.backend_of(ctx) == drain_config.AGY
-    backend_flag = ["--backend", drain_config.AGY] if is_agy else []
+    backend_flag = ["--backend", drain_config.AGY, "--model", "inherit"] if is_agy else []
     dispatch_env = (
         None
         if is_agy or "ANTIGRAVITY_AGENT" not in os.environ

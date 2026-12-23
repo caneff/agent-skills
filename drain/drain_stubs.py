@@ -147,7 +147,7 @@ if env.get("DISPATCH_FAIL_AFTER_CLAIM"):
     sys.stderr.write("herdr agent start failed after the workspace exists\n"); sys.exit(1)
 if "--subagent" in argv:  # prepares only: the host session starts the worker
     is_agy = "--backend" in argv and argv[argv.index("--backend") + 1] == "agy"
-    model = "inherit" if is_agy else "sonnet"
+    model = argv[argv.index("--model") + 1] if "--model" in argv else ("pro" if is_agy else "sonnet")
     review = " -- Review wave: pass review_launch.py --review-model pro (required on agy)." if is_agy else ""
     print("prepared %s (%s, heavy tier, run %s, plain, subagent)" % (" ".join("#" + t for t in tickets), model, argv[argv.index("--run") + 1]))
     print("worker prompt:")
