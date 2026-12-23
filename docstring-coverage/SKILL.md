@@ -1,18 +1,18 @@
 ---
 name: docstring-coverage
-description: Find public functions and classes with no docstring on a typed (py.typed) library, so consumers get docs on the surface they build against.
+description: Find public functions and classes in a Python repo that have no docstring, where a caller needs one to use them.
 disable-model-invocation: true
 argument-hint: "[path]"
 ---
 
-Run interrogate + ruff `D` over the target's public surface, then judge every
-hit: is this a real public symbol a consumer types against, or something
+Run ruff `D` over the target's public surface, then judge every
+hit: is this a public function or class a caller needs a docstring to use, or something
 trivial a docstring wouldn't help (a dunder, an obvious one-line property, an
 overload stub)? A plain linter flags every missing docstring the same way —
 the judgment pass here is what tells a load-bearing gap from noise.
 
 **Two passes.** `audit.py` in this skill's directory is pass one —
-mechanical: run ruff D1xx and interrogate, parse both into findings rows. It
+mechanical: run ruff D1xx, parse its JSON into findings rows. It
 never judges document vs skip; every row it emits starts `bucket: document`
 (a ruff D1xx hit is a real missing-docstring candidate by construction, same
 reasoning error-handling's parser uses for a caught-and-dropped exception).
@@ -33,9 +33,7 @@ The judgment pass below reads those rows and reassigns the real bucket.
 `missing-module-docstring` (D100), `missing-package-docstring` (D104),
 `missing-class-docstring` (D101/D106), `missing-method-docstring` (D102),
 `missing-function-docstring` (D103), `missing-init-docstring` (D107),
-`missing-magic-method-docstring` (D105). `extra.coverage` carries
-interrogate's overall coverage percentage for the whole scanned scope —
-the same number on every row, not per-symbol.
+`missing-magic-method-docstring` (D105).
 
 ## Run
 
@@ -51,18 +49,12 @@ the same number on every row, not per-symbol.
    vendored/generated/dependency trees (`node_modules`, `dist`, `.venv`,
    `vendor`, build output, lockfiles), and any `.git/` or `worktrees/` tree.
 
-2. **Pass one — run ruff D1xx and interrogate over the SAME scope, parse
-   them.**
+2. **Pass one — run ruff D1xx over the scope, parse it.**
    ```sh
    scope="$(realpath "${ARGUMENTS:-.}")"
    mkdir -p .scratch/docstring-coverage
    ~/.agents/skills/.venv/bin/ruff check --select D100,D101,D102,D103,D104,D105,D106,D107 --output-format json "$scope" > .scratch/docstring-coverage/ruff-out.json
-   test -x ~/.agents/skills/.venv/bin/interrogate || { echo "interrogate missing: run uv sync in ~/.agents/skills" >&2; exit 1; }
-   ~/.agents/skills/.venv/bin/interrogate -v "$scope" \
-     -e "$scope/node_modules" -e "$scope/.venv" -e "$scope/dist" -e "$scope/vendor" \
-     -e "$scope/.git" -e "$scope/build" -e "$scope/worktrees" \
-     > .scratch/docstring-coverage/interrogate-out.txt
-   python3 ~/.agents/skills/docstring-coverage/audit.py .scratch/docstring-coverage/ruff-out.json .scratch/docstring-coverage/interrogate-out.txt
+   python3 ~/.agents/skills/docstring-coverage/audit.py .scratch/docstring-coverage/ruff-out.json
    ```
    ruff is the pinned copy
    (`~/.agents/skills/all-audits/SKILL.md` § Pinned tools).
@@ -73,11 +65,11 @@ the same number on every row, not per-symbol.
    them (D203/D211) actively conflict with each other, which is why they stay
    out of scope here.
 
-   `audit.py`'s `parse_coverage(ruff_json, interrogate_text) -> list[dict]`
+   `audit.py`'s `parse_findings(ruff_json) -> list[dict]`
    is the tested seam (`~/.agents/skills/docstring-coverage/fixtures/` + `answer-key.md` back
    it, mirroring `~/.agents/skills/dead-code/fixtures/`) — pure, no subprocess inside it, fed
-   ruff's captured JSON and interrogate's captured text. `main()` wraps it:
-   reads the two file paths as argv, prints one JSON row per ruff D1xx hit.
+   ruff's captured JSON. `main()` wraps it:
+   reads the file path as argv, prints one JSON row per ruff D1xx hit.
    This is a candidate list, not a verdict — every row still needs the
    judgment pass. Private symbols (leading `_`) and already-documented
    symbols never appear — ruff's own D1xx rule semantics exclude them, so
@@ -101,8 +93,7 @@ the same number on every row, not per-symbol.
 
    - **Log** — one JSONL line per ruff D1xx hit. `bucket` is `document` /
      `skip` / `unsure`. `category` is the D-code slug (see above).
-     `extra.coverage` carries interrogate's overall coverage percentage.
-   - **Summary** — the verdict, a `D document · U unsure · coverage NN.N%`
+   - **Summary** — the verdict, a `D document · U unsure`
      metabar, the actionable findings grouped by bucket then category with
      counts; `skip` is not actionable (`findings-schema.md`,
      *Actionable only*). No per-hit cards. Call out the `skip` finds in a
@@ -115,7 +106,7 @@ the same number on every row, not per-symbol.
 function (`undocumented_public`, no docstring — ruff D103 flags it), one
 documented public function (`documented_public` — not flagged), and one
 private function (`_helper`, no docstring but not public — not flagged by
-D1xx). `~/.agents/skills/docstring-coverage/fixtures/answer-key.md` has the captured ruff +
-interrogate output and the expected finding. Running this skill over
+D1xx). `~/.agents/skills/docstring-coverage/fixtures/answer-key.md` has the captured ruff
+output and the expected finding. Running this skill over
 `~/.agents/skills/docstring-coverage/fixtures/` should reproduce that table: one row,
-`undocumented_public` at line 9, `bucket: document`, `extra.coverage: 50.0`.
+`undocumented_public` at line 9, `bucket: document`.
