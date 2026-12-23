@@ -41,9 +41,7 @@ def _at(epoch):
 
 
 class QuotaPacer:
-    def __init__(
-        self, read=live_windows, clock=time.time, sleep=time.sleep, say=print
-    ):
+    def __init__(self, read=live_windows, clock=time.time, sleep=time.sleep, say=print):
         self.read, self.clock, self.sleep, self.say = read, clock, sleep, say
         self._lock = threading.Lock()
         self._waiting = set()
@@ -80,7 +78,10 @@ class QuotaPacer:
                         )
                     target, why = weekly[1], "weekly quota is out"
                 elif five is not None and 100 - five[0] < LOW_PERCENT:
-                    target, why = five[1], f"{100 - five[0]:g}% of the 5-hour quota left"
+                    target, why = (
+                        five[1],
+                        f"{100 - five[0]:g}% of the 5-hour quota left",
+                    )
                 else:
                     break
                 paused = True

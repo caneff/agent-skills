@@ -220,9 +220,7 @@ def _execute_agy(repo, plan, run, jobs, timeout, pacer=None):
 
     def attempt(name, not_applicable):
         try:
-            return run_one(
-                name, repo, run.logs, run.manifests, not_applicable, backend
-            )
+            return run_one(name, repo, run.logs, run.manifests, not_applicable, backend)
         except Exception as e:  # that audit's failure; the rest still run
             reason = f"crashed: {type(e).__name__}: {e}"
             log = Path(run.logs, f"{name}.log")

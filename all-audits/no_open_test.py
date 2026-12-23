@@ -58,4 +58,4 @@ def test_a_sweep_opens_only_the_index_not_each_audits_report(tmp_path, backend):
     )  # fmt: skip
     assert r.returncode == 0, r.stdout + r.stderr
     pages = _pages_opened(opened)
-    assert [Path(p).name for p in pages] == ["index.html"], pages + [r.stderr]
+    assert [Path(p).name for p in pages] == ["index.html"], [*pages, r.stderr]

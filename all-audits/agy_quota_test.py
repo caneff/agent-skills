@@ -9,7 +9,6 @@ from pathlib import Path
 import agy_half
 import agy_quota
 import agy_session
-import pytest
 import sweep
 
 HERE = Path(__file__).absolute().parent
