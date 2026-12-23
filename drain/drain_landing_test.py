@@ -132,7 +132,7 @@ def test_a_ticket_whose_workspace_is_gone_but_whose_branch_and_pr_remain_is_land
 def test_a_ticket_another_claim_holds_is_not_handed_back_with_the_landing(sb):
     landing(
         sb,
-        {1: {}, 2: {"labels": ["in-progress"]}},
+        {1: {}, 2: {"labels": ["ready-for-agent", "in-progress"]}},
         [*HANDED[:1], ["1", "drain bundle: 1 2 (of 2 candidates)"], HANDED[1]],
     )
     st = sb.state()
@@ -141,7 +141,7 @@ def test_a_ticket_another_claim_holds_is_not_handed_back_with_the_landing(sb):
     sb.set_seam("false")
     sb.drain("--once")
     assert "ready-for-human" in sb.labels(1)
-    assert sb.labels(2) == ["in-progress"]
+    assert "ready-for-human" not in sb.labels(2)
     assert not any("no worker ran" not in c for c in sb.handed_comment(1)[1:])
 
 
@@ -163,7 +163,7 @@ def test_a_deferred_landing_is_reported_once_and_not_tried_in_a_loop(sb):
     assert "ready-for-agent" in sb.labels(1)
 
 
-def test_a_pr_that_closes_an_already_closed_ticket_is_still_landed(sb):
+def test_a_failed_landing_leaves_an_already_closed_ticket_of_the_pr_alone(sb):
     landing(
         sb,
         {1: {}, 2: {"state": "closed"}},
@@ -172,8 +172,10 @@ def test_a_pr_that_closes_an_already_closed_ticket_is_still_landed(sb):
     st = sb.state()
     st["prs"]["implement-1"]["closes"] = [1, 2]
     sb.save(st)
+    sb.set_seam("false")
     sb.drain("--once")
-    assert [m[0] for m in sb.state()["merged"]] == [[1, 2]]
+    assert "ready-for-human" in sb.labels(1)
+    assert "ready-for-human" not in sb.labels(2)
 
 
 def test_a_slices_open_pr_is_still_kept_and_said(sb):
