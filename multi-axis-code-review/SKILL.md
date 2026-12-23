@@ -78,8 +78,11 @@ On top of whatever the repo documents, the Standards axis always carries the sme
 
 ### 4. Spawn the three sub-agents in parallel
 
-Run the usage gate first (*A rate-limited axis did not run*, below): exit 20
-spawns nothing.
+Run the usage gate first (#1436):
+`python3 ~/.agents/skills/multi-axis-code-review/claude-usage-gate.py`. Exit 0:
+spawn. On any other exit, and when an axis's completion carries an HTTP 429 or a
+usage-limit message, read [`references/usage-limit.md`](references/usage-limit.md)
+before you go on.
 
 Spawn all three with the plain `Agent` tool, `subagent_type: diff-reviewer`, fire-and-return: no `name`, no teammate messaging. This is what makes the result reach *you* as the agent's completion notification — even when you yourself are a subagent of some other caller, provided the reviewer never stops with a background shell of its own live (`docs/research/2026-12-16-nested-agent-report-routing.md`). A named background teammate parks its report for `SendMessage`/`ListAgents` instead, and when you're a subagent nothing is polling for that: the report idles or lands nowhere.
 
@@ -183,29 +186,6 @@ limits (#1548). Two wording changes to a brief are two renders.
 **The witness check.** `witness-check.sh` is the only mutation runner. Read [`references/witness.md`](references/witness.md) before you run one: cost, isolation, the call's flags, the bound and the scope of what to re-run.
 
 If the spec is missing, skip the Spec sub-agent and note this in the final report. The Correctness sub-agent still runs: render it with `--no-spec`, which puts `Spec: no spec available` under its Inputs, so its part (b) reports that instead of judging scope.
-
-**A rate-limited axis did not run** (#1325). An axis whose completion carries an
-HTTP 429 or a usage-limit message is `## <Axis> — NOT RUN (rate limit, resets
-<time from the message>)`, never "no findings": a limit-killed reviewer leaves
-no sidecar and no `.done` marker, and `implement/fix-check.sh` refuses that as a
-reviewer that never ran. When every axis fails that way, no round happened:
-report the reset time to the controller and stop the lane there, with the work
-committed and pushed to its branch — never go idle with an unpushed commit and
-no word. Under `drain` nobody reads the report, so the worker's
-final line names the reset time. A usage check runs
-before the axes spawn (#1436):
-`python3 ~/.agents/skills/multi-axis-code-review/claude-usage-gate.py` reads
-the `rate_limits` cache the status line writes on each render
-(`flow/ccstatusline-table/helpers/claude-usage.py`), since the plan's usage is
-readable only from the status line's own session JSON, never from a script, and
-reading it through the OAuth endpoint is barred. Exit 0: spawn. Exit 20 (a
-window at or above the gate's `BLOCK_PERCENT`): spawn no axis, and treat it as
-every axis failing the way above — the line's reset time is the report's, the
-work stays pushed, and the lane stops. Exit 30 is unknown, not headroom, and
-its line names the cause (no cache, older than the helper's `CACHE_TTL`, a
-malformed window; a reset window is not unknown, it reads as 0% used): spawn,
-and say in the report that usage was unread; the 429 path above is what covers a limit hit mid-round. The cache is
-account-wide, so any live session's status line feeds it.
 
 **Wait for every axis.** Each reviewer ends with a completion notification; do nothing with the round until every one you spawned has arrived. Never send a reviewer a "report now" or "wrap up" message — a reviewer hurried mid-pass returns what it has and its unread work is the round's biggest cost (agent-skills #732: eight finder reports, none read). A subagent worker (`--controller subagent`) getting an empty or `is waiting on its own background work` notice while the report file is still absent pauses for its spawner to forward the stray report (`implement/references/controller-variants.md` § Controller variants) instead of reporting `NO REPORT RECEIVED`. Otherwise, only when an axis's notification has arrived empty *and* its fallback file is absent do you report that axis in step 5 as `## Standards — NO REPORT RECEIVED` (or `## Spec — …`, `## Correctness — …`); a reviewer that is merely slow is waited on, not replaced.
 

@@ -210,7 +210,7 @@ def launch(args):
     status, gate = usage_gate(backend)
     print(f"gate      {gate}", flush=True)
     if status == CAPPED:
-        print("spawn     none: a capped axis did not run (SKILL.md § 4)")
+        print("spawn     none: a capped axis did not run (references/usage-limit.md)")
         return CAPPED
     ticket = min(args.ticket)
     base = base_ref(worktree)
