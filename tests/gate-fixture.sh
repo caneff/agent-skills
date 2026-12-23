@@ -15,6 +15,7 @@ run_gate_fixture() {
   scratch=$(mktemp -d) || return 99
   rc=99
   if mkdir -p "$scratch/tests" \
+    && . "$root/tests/seam-env-files.sh" && copy_seam_env_files "$root" "$scratch" \
     && cp "$root/tests/all.sh" "$scratch/tests/all.sh" \
     && cp "$root/tests/fixtures/$1/$2.sh" "$scratch/tests/fixture.test.sh" \
     && git -C "$scratch" init -q \

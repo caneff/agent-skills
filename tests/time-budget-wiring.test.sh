@@ -30,6 +30,7 @@ run_case() {
   scratch=$base/repo
   mkdir "$scratch" || fail "mkdir"
   if mkdir -p "$scratch/tests" \
+    && . "$root/tests/seam-env-files.sh" && copy_seam_env_files "$root" "$scratch" \
     && cp "$root/tests/all.sh" ${checker:+"$checker"} "$scratch/tests/" \
     && cp "$root/tests/fixtures/time-budget/pass.sh" "$scratch/tests/fixture.test.sh" \
     && printf '{"measured_seconds": 1, "measured_date": "2026-11-28", "box": "fixture", "tests_jobs": %s, "budget_seconds": %s, "load_threshold": 8}\n' "$bjobs" "$budget" >"$scratch/tests/time-budget.json" \

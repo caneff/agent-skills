@@ -42,6 +42,7 @@ fresh() {
   rm -rf "$shadow/repo"; mkdir -p "$shadow/repo/tests"
   cp "$root/tests/all.sh" "$root/pyproject.toml" "$root/uv.lock" "$shadow/repo/" || return 1
   mv "$shadow/repo/all.sh" "$shadow/repo/tests/all.sh"
+  . "$root/tests/seam-env-files.sh" && copy_seam_env_files "$root" "$shadow/repo" || return 1
   for pair in "$@"; do
     mkdir -p "$(dirname "$shadow/repo/${pair%%=*}")"
     cp "$fixtures/${pair#*=}.py" "$shadow/repo/${pair%%=*}" || return 1

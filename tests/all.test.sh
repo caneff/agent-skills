@@ -50,8 +50,14 @@ cat >"$shadow/probe.test.sh" <<'PROBE'
 #!/usr/bin/env bash
 git config --local probe.ran yes
 [ -z "${BASH_ENV:-}" ] || git config --local probe.bash-env leaked
+[ -z "${SEAM_ENV_PROBE:-}" ] || git config --local probe.settings-env leaked
 git update-index --add --cacheinfo "100644,$(git hash-object -w --stdin </dev/null),probe-marker"
 PROBE
+# The tree's own env block names what the run must clear (#3207).
+mkdir -p "$shadow/flow/claude"
+cp "$root/flow/settings-env-names.sh" "$shadow/flow/settings-env-names.sh" \
+  || { echo "FAIL: could not copy flow/settings-env-names.sh into the shadow"; exit 1; }
+echo '{"env":{"SEAM_ENV_PROBE":"1"}}' >"$shadow/flow/claude/settings.json"
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/fixture-identity.sh"
 git -C "$shadow" init -q \
   || { echo "FAIL: could not init the shadow repo"; exit 1; }
@@ -68,7 +74,7 @@ out=$(
   cd "$shadow" &&
     GIT_ENV_SCRUB_TEST_ACTIVE="$_nested_sentinel" \
     GIT_DIR="$victim/.git" GIT_WORK_TREE="$victim" GIT_INDEX_FILE="$victim/.git/index" \
-    BASH_ENV=/dev/null \
+    BASH_ENV=/dev/null SEAM_ENV_PROBE=1 \
     bash "$shadow/tests/all.sh" 2>&1
 )
 rc=$?
@@ -94,6 +100,24 @@ if [ -n "$(git -C "$shadow" config --local --get probe.bash-env)" ]; then
   echo "FAIL: BASH_ENV reached a suite through tests/all.sh"
   exit 1
 fi
+
+# So does a variable the settings.json env block names: the list is read from
+# the tree, not typed into all.sh.
+if [ -n "$(git -C "$shadow" config --local --get probe.settings-env)" ]; then
+  echo "FAIL: a variable named in the settings.json env block reached a suite through tests/all.sh"
+  exit 1
+fi
+
+# A settings.json whose env block cannot be read stops the run: it is never
+# "no variables to clear".
+for broken in '{' '{"hooks":{}}' '{"env":[]}'; do
+  printf '%s\n' "$broken" >"$shadow/flow/claude/settings.json"
+  bout=$(cd "$shadow" && GIT_ENV_SCRUB_TEST_ACTIVE="$_nested_sentinel" bash tests/all.sh 2>&1); brc=$?
+  if [ "$brc" = 0 ] || printf '%s\n' "$bout" | grep -qE '^[0-9]+ suites passed$'; then
+    echo "FAIL: tests/all.sh ran suites (rc=$brc) with an unreadable env block: $broken"
+    exit 1
+  fi
+done
 
 after_config=$(cat "$victim/.git/config")
 after_ls=$(cd "$victim" && ls -A; find .git -type f | sort)

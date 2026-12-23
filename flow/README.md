@@ -45,10 +45,12 @@ writes. So they're plain snapshots, and `install.sh` only runs
 top of the script):
 
 - `backup-sync.sh` — refresh the repo copies from the live files.
-- `backup-sync.sh --commit` — refresh, commit any that changed, then push main.
-  A SessionStart hook runs this, so the snapshots stay fresh on their own. It
-  pushes only when the checkout is on main, and a rejected push warns rather
-  than failing: fix that drift by hand with `git pull --rebase`.
+- `backup-sync.sh --commit` — refresh, then commit any that changed and push
+  main. A SessionStart hook runs this, so the snapshots stay fresh on their own.
+  The hook returns once the copy is done: the suites, the commit and the push
+  run in one detached background process (#3204), one at a time. It pushes only
+  when the checkout is on main, and a rejected push warns rather than failing:
+  fix that drift by hand with `git pull --rebase`.
 - `backup-sync.sh --restore` — write the repo copies back onto a machine
   (`agy`'s only where it has none).
 
@@ -56,11 +58,15 @@ The `--commit` path is scoped to the manifest paths, so it never sweeps an
 unrelated edit into its commit. It copies each file **whole**, so keep secrets
 out of the listed files.
 
-Two refusals, each a line starting `NOT ` in the SessionStart output:
+Two refusals, each a line starting `NOT ` in the SessionStart output. The
+background run saves what it refuses, and the next `--commit` prints it, until
+the file commits or no longer differs; a run that died is printed the same way:
 
 - **A failing or missing suite** keeps the file it reads out of the commit
   (`SUITES` in the script; `settings.json`'s take about 40 s, and they run only
-  when that file has something to commit).
+  when that file has something to commit). They start without any variable the
+  `env` block of `claude/settings.json` names (`settings-env-names.sh`, which
+  `tests/all.sh` uses too); a block that cannot be read refuses the commit.
 - **A repo copy changed since the last backup** is not overwritten by the live
   file, nor committed. Copy the right one over the other to resume.
 

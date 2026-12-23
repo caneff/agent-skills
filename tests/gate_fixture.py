@@ -21,6 +21,8 @@ import fixture_identity
 # What every gate's scratch repo needs beside its own checker and suite.
 SHARED_FILES = (
     "tests/all.sh",
+    "flow/settings-env-names.sh",
+    "flow/claude/settings.json",
     "tests/pinned_gate.py",
     "all-audits/harness/auditlib.py",
     "common/shellcmd.py",

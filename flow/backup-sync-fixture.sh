@@ -29,7 +29,7 @@ scratch_repo() { # scratch_repo <dir> -> writes a patched backup-sync.sh + fixtu
   sed 's#/mnt/c/Users/\*/AppData/Roaming/Code/User/settings.json#'"$dir"'/fake-vscode/settings.json#' \
     "$here/backup-sync.sh" > "$dir/backup-sync.sh"
   chmod +x "$dir/backup-sync.sh"
-  cp "$here/settings-hook-drops.sh" "$dir/settings-hook-drops.sh"
+  cp "$here/settings-hook-drops.sh" "$here/settings-env-names.sh" "$dir/"
   git -C "$dir" init -q
   . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../tests/fixture-identity.sh"
   fixture_identity "$dir" "$tmp" || exit 2
@@ -42,4 +42,21 @@ scratch_repo() { # scratch_repo <dir> -> writes a patched backup-sync.sh + fixtu
   git -C "$dir" add -A
   # The subject --commit writes: it is what marks these repo copies as backed up.
   git -C "$dir" commit -q -m "$subject"
+}
+
+# The background run --commit starts (#3204) is waited for by its lock.
+wait_run() { # wait_run <dir>: until the background run, if any, is over
+  [ -e "$1/.git/backup-sync/lock" ] && flock "$1/.git/backup-sync/lock" true
+  return 0
+}
+# `--commit` as the hook runs it, then its run. Prints what the hook shows plus
+# every refusal that run saved, so a case reads the outcome without caring that
+# it came a run later; a case of its own covers the next --commit printing it.
+commit_wait() { # commit_wait <dir>
+  local d=$1 out rc
+  out=$(bash "$d/backup-sync.sh" --commit 2>&1); rc=$?
+  wait_run "$d"
+  cat "$d/.git/backup-sync/refused/"* 2>/dev/null
+  printf '%s' "$out"
+  return $rc
 }
