@@ -527,7 +527,7 @@ def test_done_with_live_agy_shell_waits_for_shell_exit_without_spinning(wait_env
         )
     assert r.returncode == 0, r.stderr
     assert "state=done" in r.stdout
-    shell_wait = [c for c in st["herdr_calls"] if "working" in c][0]
+    shell_wait = next(c for c in st["herdr_calls"] if "working" in c)
     assert "done" not in shell_wait
 
 
