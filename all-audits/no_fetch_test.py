@@ -99,11 +99,11 @@ def test_no_audit_module_builds_a_fetching_command():
 
 
 def test_no_skill_tells_a_session_to_fetch_a_pinned_tool():
-    """ruff, bandit, mutmut, pytest and Stryker, which this repo pins for the
+    """ruff, mutmut, pytest and Stryker, which this repo pins for the
     audits, are never run through `uvx` or `npx -p` by a skill's own recipe
     either."""
     pinned = re.compile(
-        r"\buvx\s+(?:--with\s+\S+\s+)?(?:ruff|bandit|mutmut|pytest)\b"
+        r"\buvx\s+(?:--with\s+\S+\s+)?(?:ruff|mutmut|pytest)\b"
         r"|\bnpx\b.*@stryker-mutator/"
     )
     skills = sorted(ROOT.glob("*/SKILL.md"))
@@ -122,7 +122,7 @@ def test_no_skill_tells_a_session_to_fetch_a_pinned_tool():
     [
         'run(["uvx", "ruff", "check"])',
         'args = ["npx", "-y", "-p", pkg]',
-        'subprocess.run("uvx bandit -r .", shell=True)',
+        'subprocess.run("uvx mutmut run", shell=True)',
         'os.system("npx --yes --package x y")',
     ],
 )

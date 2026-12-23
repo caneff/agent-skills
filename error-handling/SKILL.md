@@ -5,7 +5,7 @@ disable-model-invocation: true
 argument-hint: "[path]"
 ---
 
-Run ruff + bandit (for JavaScript, ESLint; for shell, shellcheck and a
+Run ruff (for JavaScript, ESLint; for shell, shellcheck and a
 silence scan) over the target, then judge every hit: is this silence
 deliberate and correct, or is an error going missing with nobody the wiser?
 A plain linter flags `except Exception: pass` the same way whether it's a
@@ -18,7 +18,7 @@ JavaScript and shell each have their own mechanical pass
 three, and the repo's fail-loud rule is the standard.
 
 **Two passes.** `audit.py` in this skill's directory is pass one for Python —
-mechanical: run ruff and bandit, parse their JSON output into findings rows.
+mechanical: run ruff, parse its JSON output into findings rows, one per handler.
 It never judges justified vs unjustified; every row it emits starts
 `bucket: fix` (a caught-and-dropped exception is a real smell by construction
 — same reasoning `duplication`'s parser uses for a token clone). The judgment
@@ -41,13 +41,14 @@ pass below reads those rows and reassigns the real bucket.
   clearly careless.
 
 `category` is the tool code slugged into a small closed set: `bare-except`
-(ruff `BLE001`), `try-except-pass` (ruff `SIM105` / bandit `B110`),
-`try-except-continue` (bandit `B112`), `raise-without-from` (ruff `B904`),
-`try-consider` (any ruff `TRY0xx`). When more than one code fires on the same
-line, `bare-except` > `raise-without-from` > `try-except-continue` >
-`try-except-pass` > `try-consider` picks the row's category; `extra.codes`
-lists every code that fired, so pass two sees the full mechanical picture.
-A file ruff or bandit cannot parse was not judged: one `unparsed` row,
+(ruff `BLE001` / `E722`), `try-except-pass` (ruff `S110` / `SIM105`),
+`try-except-continue` (ruff `S112`), `raise-without-from` (ruff `B904`). Ruff
+reports one handler under several rules, so the rules on one handler merge
+into one row (`SIM105`, reported at the `try` line, moves onto its handler);
+`bare-except` > `raise-without-from` > `try-except-continue` >
+`try-except-pass` picks the row's category, and `extra.codes` lists every rule
+that fired, so pass two sees the full mechanical picture. Style rules (`TRY`)
+are not selected. A file ruff cannot parse was not judged: one `unparsed` row,
 `unsure`.
 
 ## Run
@@ -63,21 +64,21 @@ A file ruff or bandit cannot parse was not judged: one `unparsed` row,
    vendored, generated, and dependency trees (`node_modules`, `dist`, `.venv`,
    `vendor`, build output, lockfiles) and any `.git/` or `worktrees/` tree.
 
-2. **Pass one — run ruff and bandit over the scope.**
+2. **Pass one — run ruff over the scope.**
    ```sh
    scope="$(realpath "${ARGUMENTS:-.}")"
    mkdir -p .scratch/error-handling
    python3 ~/.agents/skills/error-handling/audit.py --run "$scope" > .scratch/error-handling/python-rows.jsonl
    ```
-   Both tools are the copies `uv.lock` pins, run from the skills repo's
+   ruff is the copy `uv.lock` pins, run from the skills repo's
    `.venv`; nothing is fetched. **A non-zero exit is a failed audit** (exit 3
    prints `INCONCLUSIVE: <why>`, with `uv sync` in `~/.agents/skills` when a
    tool is not installed): report it failed and stop, never "no findings".
 
-   `audit.py`'s `parse_findings(ruff_json, bandit_json) -> list[dict]` is the
+   `audit.py`'s `parse_findings(ruff_json) -> list[dict]` is the
    tested parse seam (`~/.agents/skills/error-handling/fixtures/` +
    `answer-key.md` back it, mirroring `~/.agents/skills/dead-code/fixtures/`)
-   — pure, no subprocess inside it, fed both tools' captured JSON text. This
+   — pure, no subprocess inside it, fed ruff's captured JSON text. This
    is a candidate list, not a verdict — every row still needs the judgment
    pass.
 
@@ -104,10 +105,8 @@ A file ruff or bandit cannot parse was not judged: one `unparsed` row,
    rules above, and rewrite `summary` / `failure` to say *why* — "documented
    as an optional best-effort notification at line N" for a `justified`, "no
    comment, no re-raise, no log — a real error goes missing" for a `fix`.
-   Judge each shell row by the rules in § Shell. Two rows can point at the
-   same except block (ruff sometimes reports the `try`'s line and the
-   `except`'s line separately for one silence) — judge them together and give
-   them the same verdict.
+   Judge each shell row by the rules in § Shell. A Python handler is one row; judge
+   rows that point at the same block together and give them the same verdict.
 
 4. **Write the findings log and render the summary — the default
    deliverable.** See
@@ -194,7 +193,7 @@ whose failure leaves the script running on a missing file); `no-set-e` and
 ## Verify against the fixture
 
 `~/.agents/skills/error-handling/fixtures/answer-key.md` is the fixture's spec — the captured
-ruff + bandit output, the parser's mechanical rows, and the pass-two verdict
+ruff output, the parser's mechanical rows, and the pass-two verdict
 for each. Running this skill over `~/.agents/skills/error-handling/fixtures/` must reproduce
 it exactly; the shell fixture is `fixtures/sample.sh`, its key the
 `## Shell` section of `answer-key.md`, and `shell_audit_test.py` checks the

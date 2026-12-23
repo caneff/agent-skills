@@ -1,4 +1,4 @@
-"""Tests for error-handling's ruff+bandit merge."""
+"""Tests for error-handling's ruff rows, one per handler."""
 
 import json
 import os
@@ -18,73 +18,67 @@ HERE = Path(__file__).resolve().parent
 AUDIT_PY = str(HERE / "audit.py")
 
 BLE = "Do not catch blind exception: `Exception`"
+
+
+def hit(code, row, end=None, message="m"):
+    item = {
+        "filename": "sample.py",
+        "location": {"row": row},
+        "code": code,
+        "message": message,
+    }
+    if end:
+        item["end_location"] = {"row": end}
+    return item
+
+
+# `except Exception: pass` as ruff reports it: SIM105 on the `try` line
+# (spanning the statement), BLE001 and S110 on the `except` line.
 RUFF = json.dumps(
     [
-        {
-            "filename": "sample.py",
-            "location": {"row": 14},
-            "code": "BLE001",
-            "message": BLE,
-        },
-        {
-            "filename": "sample.py",
-            "location": {"row": 23},
-            "code": "SIM105",
-            "message": "Use `contextlib.suppress(Exception)` instead of `try`-`except`-`pass`",
-        },
-        {
-            "filename": "sample.py",
-            "location": {"row": 25},
-            "code": "BLE001",
-            "message": BLE,
-        },
+        hit("BLE001", 14, message=BLE),
+        hit("S110", 14),
+        hit("SIM105", 10, end=16),
+        hit("BLE001", 25, message=BLE),
+        hit("S110", 25),
     ]
-)
-BANDIT = json.dumps(
-    {
-        "results": [
-            {
-                "filename": "sample.py",
-                "line_number": line,
-                "test_id": "B110",
-                "issue_text": "Try, Except, Pass detected.",
-            }
-            for line in (14, 25)
-        ]
-    }
 )
 
 
 @pytest.fixture(scope="module")
 def rows():
-    return parse_findings(RUFF, BANDIT)
+    return parse_findings(RUFF)
 
 
-def test_three_lines_three_rows(rows):
-    assert sorted(r["line"] for r in rows) == [14, 23, 25]
+def test_one_row_per_handler_not_one_per_rule(rows):
+    assert [r["line"] for r in rows] == [14, 25]
     assert all(r["failure"] == "" for r in rows)
+    assert rows[0]["extra"]["codes"] == ["BLE001", "S110", "SIM105"]
 
 
-@pytest.mark.parametrize(
-    "line,category,codes",
-    [
-        (14, "bare-except", ["B110", "BLE001"]),  # ruff BLE001 + bandit B110 merge
-        (23, "try-except-pass", ["SIM105"]),  # ruff only
-        (25, "bare-except", ["B110", "BLE001"]),
-    ],
-)
-def test_row_per_line(rows, line, category, codes):
-    row = next(r for r in rows if r["line"] == line)
-    assert row["category"] == category
-    assert row["extra"]["codes"] == codes
+def test_swallowed_exception_is_a_fix(rows):
+    assert rows[0]["bucket"] == "fix" and rows[0]["category"] == "bare-except"
 
 
-def test_bare_except_is_a_fix(rows):
-    assert next(r for r in rows if r["line"] == 14)["bucket"] == "fix"
+def test_sim105_alone_keeps_its_try_line():
+    rows = parse_findings(json.dumps([hit("SIM105", 9, end=12)]))
+    assert [(r["line"], r["category"]) for r in rows] == [(9, "try-except-pass")]
 
 
-def test_empty_inputs_are_no_rows():
-    assert parse_findings(json.dumps([]), json.dumps({"results": []})) == []
+def test_two_handlers_on_one_try_are_two_rows():
+    rows = parse_findings(json.dumps([hit("S110", 5), hit("S112", 8)]))
+    assert [(r["line"], r["category"]) for r in rows] == [
+        (5, "try-except-pass"),
+        (8, "try-except-continue"),
+    ]
+
+
+def test_empty_input_is_no_rows():
+    assert parse_findings(json.dumps([])) == []
+
+
+def test_a_rule_outside_the_selection_is_no_row():
+    assert parse_findings(json.dumps([hit("TRY003", 3)])) == []
 
 
 def _run(script, scope, **env):
@@ -97,46 +91,64 @@ def _run(script, scope, **env):
     )
 
 
-def test_run_over_the_fixture_with_the_installed_tools():
-    """`--run` drives the lockfile's ruff and bandit and merges their rows:
-    the answer key's three lines."""
+def test_run_over_the_fixture_with_the_installed_tool():
+    """`--run` drives the lockfile's ruff: one row per handler, the answer
+    key's two lines."""
     r = _run(AUDIT_PY, HERE / "fixtures" / "sample.py")
     assert r.returncode == 0, r.stderr
     rows = [json.loads(line) for line in r.stdout.splitlines()]
     assert [(row["line"], row["extra"]["codes"]) for row in rows] == [
-        (14, ["B110", "BLE001"]),
-        (23, ["SIM105"]),
-        (25, ["B110", "BLE001"]),
+        (14, ["BLE001", "S110"]),
+        (25, ["BLE001", "S110", "SIM105"]),
     ]
 
 
-@pytest.mark.parametrize("tool", ["ruff", "bandit"])
-def test_a_tool_that_is_not_installed_names_uv_sync(tmp_path, tool):
+def _run_source(tmp_path, source):
+    (tmp_path / "x.py").write_text(source)
+    r = _run(AUDIT_PY, tmp_path)
+    assert r.returncode == 0, r.stderr
+    return [json.loads(line) for line in r.stdout.splitlines()]
+
+
+def test_a_bare_except_returning_none_is_one_row(tmp_path):
+    rows = _run_source(
+        tmp_path, "def f():\n    try:\n        a()\n    except:\n        return None\n"
+    )
+    assert [(x["line"], x["extra"]["codes"]) for x in rows] == [(4, ["E722"])]
+
+
+def test_an_except_exception_pass_is_one_row_not_three(tmp_path):
+    rows = _run_source(tmp_path, "try:\n    a()\nexcept Exception:\n    pass\n")
+    assert [(x["line"], x["extra"]["codes"]) for x in rows] == [
+        (3, ["BLE001", "S110", "SIM105"])
+    ]
+
+
+def test_a_long_message_at_a_raise_is_no_row(tmp_path):
+    assert _run_source(tmp_path, 'raise ValueError("a long message " * 9)\n') == []
+
+
+def test_two_handlers_on_one_try_run_to_two_rows(tmp_path):
+    rows = _run_source(
+        tmp_path,
+        "try:\n    a()\nexcept Exception:\n    pass\nexcept:\n    pass\n",
+    )
+    assert [x["line"] for x in rows] == [3, 5], rows
+
+
+def test_a_tool_that_is_not_installed_names_uv_sync(tmp_path):
     """The audit copied to a skills root with nothing installed is
     INCONCLUSIVE naming the install, and a same-named program on PATH does
     not run."""
     script = copy_audit(tmp_path / "skills", "error-handling/audit.py")
     path_dir = tmp_path / "path"
     path_dir.mkdir()
-    for name in ("ruff", "bandit", "uvx"):
+    for name in ("ruff", "uvx"):
         (path_dir / name).write_text(f'#!/bin/sh\necho ran > "{tmp_path}/ran"\n')
         (path_dir / name).chmod(0o755)
-    other = {"ruff": "BANDIT_BIN", "bandit": "RUFF_BIN"}[tool]
-    stub = tmp_path / "quiet"
-    stub.write_text(
-        '#!/bin/sh\necho \'{"results": [], "errors": []}\'\n'
-        if tool == "ruff"
-        else "#!/bin/sh\necho '[]'\n"
-    )
-    stub.chmod(0o755)
-    r = _run(
-        script,
-        path_dir,
-        PATH=str(path_dir),
-        **{other: str(stub)},
-    )
+    r = _run(script, path_dir, PATH=str(path_dir))
     assert (r.returncode, r.stdout) == (3, ""), (r.returncode, r.stdout, r.stderr)
-    assert f"{tool} is not installed" in r.stderr, r.stderr
+    assert "ruff is not installed" in r.stderr, r.stderr
     assert f"`uv sync` in {tmp_path / 'skills'}" in r.stderr, r.stderr
     assert not (tmp_path / "ran").exists(), "a program from PATH ran"
 
@@ -146,8 +158,6 @@ def test_a_tool_that_is_not_installed_names_uv_sync(tmp_path, tool):
     [
         ("RUFF_BIN", "echo boom >&2; exit 2", "ruff exited 2: boom"),
         ("RUFF_BIN", "echo nonsense", "ruff's output is not its JSON"),
-        ("BANDIT_BIN", "echo boom >&2; exit 2", "bandit exited 2: boom"),
-        ("BANDIT_BIN", "exit 0", "bandit's output is not its JSON"),
     ],
 )
 def test_a_tool_that_fails_is_never_no_findings(tmp_path, variable, body, said):
@@ -165,9 +175,9 @@ def test_a_scope_that_does_not_exist_is_inconclusive(tmp_path):
     assert "no such scope" in r.stderr, r.stderr
 
 
-def test_a_python_file_neither_tool_can_parse_is_a_row(tmp_path):
-    """ruff reports it as `invalid-syntax` and bandit under `errors`: it was
-    not judged, so the run says so, one row for the file."""
+def test_a_python_file_ruff_cannot_parse_is_a_row(tmp_path):
+    """ruff reports it as `invalid-syntax`: it was not judged, so the run says
+    so, one row for the file."""
     (tmp_path / "bad.py").write_text("def (:\n")
     (tmp_path / "ok.py").write_text("A = 1\n")
     r = _run(AUDIT_PY, tmp_path)
@@ -179,43 +189,21 @@ def test_a_python_file_neither_tool_can_parse_is_a_row(tmp_path):
     assert rows[0]["line"] == 1 and rows[0]["failure"], rows
 
 
-@pytest.mark.parametrize(
-    ("ruff", "bandit"),
-    [
-        (
-            [
-                {
-                    "filename": "a.py",
-                    "location": {"row": 3},
-                    "code": None,
-                    "message": "m",
-                }
-            ],
-            {"results": []},
-        ),
-        ([], {"results": [], "errors": [{"filename": "a.py", "reason": "m"}]}),
-    ],
-)
-def test_either_tool_alone_failing_to_parse_is_a_row(ruff, bandit):
-    rows = parse_findings(json.dumps(ruff), json.dumps(bandit))
+def test_a_syntax_error_without_a_code_is_a_row():
+    rows = parse_findings(json.dumps([hit(None, 3, message="m")]))
     assert [(x["file"], x["category"], x["failure"]) for x in rows] == [
-        ("a.py", "unparsed", "m")
+        ("sample.py", "unparsed", "m")
     ]
 
 
-def test_only_the_skipped_trees_are_skipped(tmp_path):
-    """A skipped tree is a directory name, not a prefix: `buildtools/` and
-    `vendored.py` are read by both tools."""
+def test_ruffs_default_excludes_are_skipped_not_prefixes(tmp_path):
+    """`node_modules/` is skipped, `node_modules_x/` and `vendored.py` are read."""
     swallow = "try:\n    a()\nexcept Exception:\n    pass\n"
-    for name in ("build/x.py", "buildtools/y.py", "vendored.py"):
+    for name in ("node_modules/x.py", "node_modules_x/y.py", "vendored.py"):
         (tmp_path / name).parent.mkdir(exist_ok=True)
         (tmp_path / name).write_text(swallow)
     r = _run(AUDIT_PY, tmp_path)
     assert r.returncode == 0, r.stderr
     rows = [json.loads(line) for line in r.stdout.splitlines()]
-    both = {
-        Path(x["file"]).relative_to(tmp_path).as_posix()
-        for x in rows
-        if "B110" in x["extra"]["codes"]
-    }
-    assert both == {"buildtools/y.py", "vendored.py"}, rows
+    read = {Path(x["file"]).relative_to(tmp_path).as_posix() for x in rows}
+    assert read == {"node_modules_x/y.py", "vendored.py"}, rows
