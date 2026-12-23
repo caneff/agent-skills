@@ -178,7 +178,7 @@ fn agy_subagent_slice_omits_review_model_note() {
 }
 
 #[test]
-fn agy_subagent_model_tiers_map_review_model_and_accept_clump() {
+fn agy_subagent_model_tiers_all_get_review_model_pro_and_accept_clump() {
     let (_f, _repo, pro_out) = agy_subagent(&["--model", "pro", "--clump", "396", "395"], &[]);
     assert!(pro_out.status.success(), "{}", out_text(&pro_out));
     let pro_s = support::stdout(&pro_out);

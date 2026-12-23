@@ -176,6 +176,7 @@ def test_a_lost_agy_host_is_resumed_with_conversation_flag_and_falls_back_to_fre
     assert prompt[2] == "repo-host-agy"
     assert "send_message" in prompt[3]
     assert "--backend agy --subagent-branch subagent-Worker-1-self-a1" in prompt[3]
+    assert '`Model: "inherit"`' in prompt[3]
 
 
 def test_agy_restart_text_refuses_missing_subagent_branch_without_fabricating(

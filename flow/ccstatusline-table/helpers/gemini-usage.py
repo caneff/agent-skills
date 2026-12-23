@@ -3,8 +3,8 @@
 
 The reading is `agy -p "/usage" --output-format json`: `command.data.groups[].buckets[]`, the
 buckets `gemini-weekly` and `gemini-5h`, each with a `remaining_fraction` and a `reset_time`.
-Gemini Neon, Carbon, Helium and Hydrogen share that group. A bucket that is missing, has no finite fraction
-from 0 to 1, or whose `reset_time` is unreadable or already passed is no reading, never headroom.
+Gemini Neon, Carbon, Helium and Hydrogen share that group (`agy -p "/usage"` lists all four, checked
+2026-12-22). A bucket that is missing, has no finite fraction from 0 to 1, or whose `reset_time` is unreadable or already passed is no reading, never headroom.
 One exception, by Chris's ruling (spec #2241, Q15): `agy` reports a window nothing has drawn on yet
 as a fraction of exactly 1 with the reset `1970-01-01T00:00:00Z`. That pair is an unused window,
 0% used, its reset UNUSED_RESET (the window starts at first use). A `1970` reset with any other
