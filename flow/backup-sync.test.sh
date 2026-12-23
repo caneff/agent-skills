@@ -52,7 +52,7 @@ fi
 commit="$tmp/commit"; scratch_repo "$commit"
 printf '{"env":{"CHANGED":true}}\n' > "$commit/claude/settings.json"
 before_sha=$(git -C "$commit" rev-parse HEAD)
-out=$(HOME="$tmp/commit-home" bash "$commit/backup-sync.sh" --commit 2>&1); rc=$?
+out=$(HOME="$tmp/commit-home" commit_wait "$commit"); rc=$?
 after_sha=$(git -C "$commit" rev-parse HEAD)
 if [ "$rc" -eq 0 ] && [ "$after_sha" != "$before_sha" ] \
    && git -C "$commit" show --stat HEAD | grep -q 'claude/settings.json'; then
@@ -63,7 +63,7 @@ fi
 
 noop="$tmp/noop"; scratch_repo "$noop"
 before_sha=$(git -C "$noop" rev-parse HEAD)
-HOME="$tmp/noop-home" bash "$noop/backup-sync.sh" --commit >/dev/null 2>&1
+HOME="$tmp/noop-home" commit_wait "$noop" >/dev/null
 after_sha=$(git -C "$noop" rev-parse HEAD)
 if [ "$after_sha" = "$before_sha" ]; then
   echo "PASS --commit with no changes makes no commit"
@@ -74,8 +74,8 @@ fi
 # A commit that drops a hook entry keeps settings.json out (#2004): the other
 # manifest files still commit, the notice names the dropped command, and the
 # hook still exits 0.
-HOOKS2='{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"bash /x/stop-hook.sh"}]}],"SessionStart":[{"hooks":[{"type":"command","command":"bash /x/other.sh"}]}]}}'
-HOOKS1='{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"bash /x/other.sh"}]}]}}'
+HOOKS2='{"env":{},"hooks":{"Stop":[{"hooks":[{"type":"command","command":"bash /x/stop-hook.sh"}]}],"SessionStart":[{"hooks":[{"type":"command","command":"bash /x/other.sh"}]}]}}'
+HOOKS1='{"env":{},"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"bash /x/other.sh"}]}]}}'
 with_hooks() { # scratch repo whose committed settings.json has two hooks
   scratch_repo "$1"
   printf '%s\n' "$HOOKS2" > "$1/claude/settings.json"
@@ -85,7 +85,7 @@ drop="$tmp/drop"; with_hooks "$drop"
 printf '%s\n' "$HOOKS1" > "$drop/claude/settings.json"
 printf '{"vscode":"changed"}\n' > "$drop/fake-vscode/settings.json"
 before_sha=$(git -C "$drop" rev-parse HEAD)
-out=$(HOME="$tmp/drop-home" bash "$drop/backup-sync.sh" --commit 2>&1); rc=$?
+out=$(HOME="$tmp/drop-home" commit_wait "$drop"); rc=$?
 after_sha=$(git -C "$drop" rev-parse HEAD)
 committed=$(git -C "$drop" show --name-only --format= HEAD)
 if [ "$rc" -eq 0 ] && [ "$after_sha" != "$before_sha" ] \
@@ -101,7 +101,7 @@ fi
 perm="$tmp/perm"; with_hooks "$perm"
 printf '%s\n' "${HOOKS2%\}}"',"permissions":{"allow":["Bash(ls)"]}}' > "$perm/claude/settings.json"
 before_sha=$(git -C "$perm" rev-parse HEAD)
-HOME="$tmp/perm-home" bash "$perm/backup-sync.sh" --commit >/dev/null 2>&1; rc=$?
+HOME="$tmp/perm-home" commit_wait "$perm" >/dev/null; rc=$?
 if [ "$rc" -eq 0 ] && [ "$(git -C "$perm" rev-parse HEAD)" != "$before_sha" ] \
    && git -C "$perm" show --name-only --format= HEAD | grep -q 'claude/settings.json'; then
   echo "PASS --commit still commits a permissions-only settings.json change"
@@ -113,7 +113,7 @@ fi
 multi="$tmp/multi"; with_hooks "$multi"
 printf '{"permissions":{}}\n%s\n' "$HOOKS2" > "$multi/claude/settings.json"
 before_sha=$(git -C "$multi" rev-parse HEAD)
-out=$(HOME="$tmp/multi-home" bash "$multi/backup-sync.sh" --commit 2>&1); rc=$?
+out=$(HOME="$tmp/multi-home" commit_wait "$multi"); rc=$?
 if [ "$rc" -eq 0 ] && [ "$(git -C "$multi" rev-parse HEAD)" = "$before_sha" ] \
    && printf '%s' "$out" | grep -qi 'unreadable'; then
   echo "PASS --commit refuses a settings.json holding several JSON documents"
@@ -129,7 +129,7 @@ for bad in live head; do
     printf '%s\n' "$HOOKS1" > "$b/claude/settings.json"
   fi
   before_sha=$(git -C "$b" rev-parse HEAD)
-  out=$(HOME="$tmp/bad-home" bash "$b/backup-sync.sh" --commit 2>&1); rc=$?
+  out=$(HOME="$tmp/bad-home" commit_wait "$b"); rc=$?
   if [ "$rc" -eq 0 ] && [ "$(git -C "$b" rev-parse HEAD)" = "$before_sha" ] \
      && [ -n "$(git -C "$b" status --porcelain -- claude/settings.json)" ] \
      && printf '%s' "$out" | grep -qi 'unreadable'; then
@@ -174,7 +174,7 @@ fi
 agyc="$tmp/agyc"; scratch_repo "$agyc"
 mkdir -p "$tmp/agyc-home/.gemini/antigravity-cli"
 printf '{"agy":"granted"}\n' > "$tmp/agyc-home/$agy_rel"
-out=$(HOME="$tmp/agyc-home" bash "$agyc/backup-sync.sh" --commit 2>&1); rc=$?
+out=$(HOME="$tmp/agyc-home" commit_wait "$agyc"); rc=$?
 if [ "$rc" -eq 0 ] && [ "$(git -C "$agyc" show HEAD:agy/settings.json)" = '{"agy":"granted"}' ]; then
   echo "PASS --commit backs up and commits a live agy settings.json"
 else
@@ -197,7 +197,7 @@ cat > "$tmp/agyt-home/$agy_rel" <<'JSON'
   ]
 }
 JSON
-out=$(HOME="$tmp/agyt-home" bash "$agyt/backup-sync.sh" --commit 2>&1); rc=$?
+out=$(HOME="$tmp/agyt-home" commit_wait "$agyt"); rc=$?
 got=$(git -C "$agyt" show HEAD:agy/settings.json 2>&1)
 if [ "$rc" -eq 0 ] && printf '%s' "$got" | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(d["trustedWorkspaces"]!=["/home/u/src/repo"] or d["model"]!="m")'; then
   echo "PASS --commit backs up agy settings without worktree and scratch trusted folders"
@@ -205,7 +205,7 @@ else
   echo "FAIL agy backup kept a worktree or scratch trust, or broke the JSON (rc=$rc): $got $out"; fails=1
 fi
 before=$(git -C "$agyt" rev-parse HEAD)
-HOME="$tmp/agyt-home" bash "$agyt/backup-sync.sh" --commit >/dev/null 2>&1
+HOME="$tmp/agyt-home" commit_wait "$agyt" >/dev/null
 if [ "$(git -C "$agyt" rev-parse HEAD)" = "$before" ] && [ -z "$(git -C "$agyt" status --porcelain -- agy/settings.json)" ]; then
   echo "PASS a second backup with nothing new commits nothing and leaves the copy clean"
 else
