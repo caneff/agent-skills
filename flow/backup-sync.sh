@@ -10,12 +10,12 @@
 #                             a SEED_ONLY entry only where no live file exists)
 #
 # --commit does the copy step and returns. A file with something to commit goes
-# to one detached background run (#3204) that holds neither the hook's stdout nor
-# its stderr: the run tests, commits and pushes, and saves each refusal in
+# to one detached background run (#3204) that holds neither the hook's stdout
+# nor its stderr: the run tests, commits and pushes, and saves each refusal in
 # <git dir>/backup-sync/refused/ for the next --commit to print, until the file
-# commits or no longer differs. One run lives at a time (a lock the --commit that
-# starts it hands on), and a run that dies before it ends is reported by the
-# next --commit as a refusal, never read as success.
+# commits or no longer differs. One run lives at a time (a lock the --commit
+# that starts it hands on), and a run that dies before it ends is reported by
+# the next --commit as a refusal, never read as success.
 #
 # The run stages the manifest paths plus claude/settings.json (symlinked by
 # install.sh: a harness write lands straight in it, so it still needs committing
@@ -74,7 +74,7 @@ declare -A SUITES=(
   ["claude/settings.json"]="
     settings-lint.test.sh settings-rules.test.sh cron-check.test.sh
     install-check.test.sh install.test.sh install-host.test.sh bin/nvbroadcast-mcp-wait.test.sh
-    settings-env-names.test.sh    backup-sync-gates.test.sh
+    settings-env-names.test.sh backup-sync-gates.test.sh
     claude/hooks/name-slice-ask.test.sh claude/hooks/subagent-stop-hold.test.sh
     claude/hooks/warn-ci-download.test.sh claude/hooks/flag-masked-exit.test.sh
     ../tests/disclosure_levels_e2e_test.py
@@ -105,13 +105,13 @@ last_synced() { # last_synced <rel>
 }
 
 # Runs each suite that reads <rel> from the repo root; prints each one that did
-# not pass with why, and returns 1 for any. A suite starts without any variable
-# the env block of claude/settings.json names (#3207); a block that cannot be read
-# fails every file, never "nothing to clear".
+# not pass with why, and returns 1 for any. A suite starts without the variables
+# the env block of claude/settings.json names (settings-env-names.sh, #3207); a
+# block that cannot be read fails every file, never "nothing to clear".
 red_suites() { # red_suites <rel>
   local suite run rc why bad="" name names unset_args=()
   if ! names=$(bash "$here/settings-env-names.sh" "$here/claude/settings.json" 2>&1); then
-    echo " (the env block of claude/settings.json cannot be read: ${names#settings-env-names: })"
+    echo " (${names#settings-env-names: })"
     return 1
   fi
   for name in $names; do unset_args+=(-u "$name"); done
@@ -176,21 +176,22 @@ done
 # entries were just synced above.
 commit_rels=("${!COPIES[@]}" claude/settings.json)
 refused="$state/refused"
+refusal_file() { echo "$refused/${1//\//_}"; }
 refuse() { # refuse <rel> <line>...: save what the next --commit prints
   local rel=$1; shift
-  mkdir -p "$refused" && printf '%s\n' "$@" >>"$refused/${rel//\//_}"
+  mkdir -p "$refused" && printf '%s\n' "$@" >>"$(refusal_file "$rel")"
 }
-has_change() { # has_change <rel>: something to commit; a status git cannot give counts
+has_change() { # has_change <rel>: something to commit (a failed status counts)
   local changed
   ! changed=$(git -C "$here" status --porcelain -- "$1") || [ -n "$changed" ]
 }
 
-# The background run: for each file it was given, the checks and suites, then one
-# commit and push. It never prints: a refusal goes to refuse().
+# The background run: for each file it was given, the checks and suites, then
+# one commit and push. It never prints: a refusal goes to refuse().
 commit_run() { # commit_run <rel>...
   local rel drops tested red rels=()
   for rel in "$@"; do
-    rm -f "$refused/${rel//\//_}"
+    rm -f "$(refusal_file "$rel")"
     # Refuse a settings.json that drops a hook (#2004); unreadable counts too.
     if [ "$rel" = claude/settings.json ] &&
       ! drops=$(bash "$here/settings-hook-drops.sh" "$here" 2>&1); then
@@ -235,8 +236,8 @@ commit_run() { # commit_run <rel>...
 }
 
 if [ "$mode" = --commit-run ]; then
-  # Started by --commit below, which holds the lock on fd 9 for us and wrote the
-  # marker; the marker goes only when this run ends, so one left behind says it died.
+  # Started by --commit below, which holds the lock on fd 9 for us and wrote
+  # the marker; it goes only when this run ends, so one left behind says it died.
   shift
   commit_run "$@" >/dev/null
   rm -f "$state/running"
@@ -260,8 +261,8 @@ if [ "$mode" = --commit ]; then
   fi
   # What an earlier run refused stays until the file commits or no longer differs.
   for rel in "${commit_rels[@]}"; do
-    [ -f "$refused/${rel//\//_}" ] || continue
-    if has_change "$rel"; then cat "$refused/${rel//\//_}"; else rm -f "$refused/${rel//\//_}"; fi
+    [ -f "$(refusal_file "$rel")" ] || continue
+    if has_change "$rel"; then cat "$(refusal_file "$rel")"; else rm -f "$(refusal_file "$rel")"; fi
   done
   [ -n "$locked" ] || exit 0
   todo=()
@@ -271,7 +272,7 @@ if [ "$mode" = --commit ]; then
   [ ${#todo[@]} -gt 0 ] || exit 0
   printf '%s\n' "${todo[@]}" >"$state/running"
   # Detached: its own session, no stdin, and its output in a log, so it holds
-  # nothing of the hook's. It inherits fd 9, so the lock lives as long as it does.
+  # nothing of the hook's. It inherits fd 9: the lock lives as long as it does.
   setsid nohup bash "$here/backup-sync.sh" --commit-run "${todo[@]}" \
     </dev/null >"$state/last-run.log" 2>&1 &
 fi

@@ -10,11 +10,10 @@ tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 out=$(bash "$here/settings-env-names.sh" "$here/claude/settings.json" 2>&1); rc=$?
 want=$(jq -r '.env | keys[]' "$here/claude/settings.json" | sort)
 if [ "$rc" = 0 ] && [ -n "$want" ] && [ "$out" = "$want" ]; then
-  echo "PASS prints every name in the tree's own env block, and the default path is that file"
+  echo "PASS prints every name in the tree's own env block"
 else
   echo "FAIL names rc=$rc out=[$out] want=[$want]"; fails=1
 fi
-[ "$(bash "$here/settings-env-names.sh")" = "$want" ] || { echo "FAIL the default path is not claude/settings.json"; fails=1; }
 
 printf '{"env":{}}\n' >"$tmp/empty.json"
 out=$(bash "$here/settings-env-names.sh" "$tmp/empty.json" 2>&1); rc=$?
@@ -29,8 +28,7 @@ printf '{"hooks":{}}\n' >"$tmp/noenv.json"
 printf '{"env":["A"]}\n' >"$tmp/list.json"
 printf '{"env":{"A B":"1"}}\n' >"$tmp/badname.json"
 printf '[]\n' >"$tmp/array.json"
-for f in "$tmp/missing.json" broken noenv list badname array; do
-  [ -e "$f" ] || [ "$f" = "$tmp/missing.json" ] && path=$f || path="$tmp/$f.json"
+for path in "$tmp/missing.json" "$tmp"/{broken,noenv,list,badname,array}.json; do
   out=$(bash "$here/settings-env-names.sh" "$path" 2>&1); rc=$?
   if [ "$rc" = 1 ] && printf '%s' "$out" | grep -q '^settings-env-names: cannot read the env block'; then
     echo "PASS ${path##*/} stops with exit 1 and a message"

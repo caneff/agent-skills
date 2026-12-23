@@ -153,21 +153,21 @@ git -C "$c" commit -q -am env
 printf 'echo "$SEAM_ENV_PROBE" > "$(dirname "$0")/.probe"; [ -z "${SEAM_ENV_PROBE:-}" ] || exit 1\n' > "$c/settings-lint.test.sh"
 git -C "$c" commit -q -am suite
 printf '{"env":{"SEAM_ENV_PROBE":"2","OTHER":"x"}}\n' > "$c/claude/settings.json"
-out=$(SEAM_ENV_PROBE=leaked HOME="$tmp/envclear-home" commit_wait "$c" | grep -v "^skip"); rc=0
-if [ "$rc" -eq 0 ] && [ "$(git -C "$c" show --name-only --format= HEAD)" = claude/settings.json ] && [ -z "$out" ]; then
+out=$(SEAM_ENV_PROBE=leaked HOME="$tmp/envclear-home" commit_wait "$c" | grep -v "^skip")
+if [ "$(git -C "$c" show --name-only --format= HEAD)" = claude/settings.json ] && [ -z "$out" ]; then
   echo "PASS a variable named in the env block does not reach a suite started by --commit"
 else
-  echo "FAIL env variable reached a suite (rc=$rc): probe=[$(cat "$c/.probe" 2>&1)] out=[$out]"; fails=1
+  echo "FAIL env variable reached a suite: probe=[$(cat "$c/.probe" 2>&1)] out=[$out]"; fails=1
 fi
 for case in malformed noenv; do
   c="$tmp/env-$case"; scratch_repo "$c"
-  # A hook-less settings.json passes the hook-drop check, so the env block is what refuses it.
+  # A hook-less settings.json passes the hook-drop check: the env block refuses it.
   if [ "$case" = malformed ]; then printf '{"env":[1]}\n' > "$c/claude/settings.json"
   else printf '{"permissions":{}}\n' > "$c/claude/settings.json"; fi
   before_sha=$(git -C "$c" rev-parse HEAD)
   out=$(HOME="$tmp/env-home" commit_wait "$c")
   if [ "$(git -C "$c" rev-parse HEAD)" = "$before_sha" ] \
-     && printf '%s' "$out" | grep -q '^NOT committed: claude/settings.json, on its suites: (the env block of claude/settings.json cannot be read'; then
+     && printf '%s' "$out" | grep -q '^NOT committed: claude/settings.json, on its suites: (cannot read the env block of'; then
     echo "PASS --commit refuses when the env block is $case, not reading it as no variables"
   else
     echo "FAIL $case env block: out=[$out] head=$(git -C "$c" log --oneline -1)"; fails=1
@@ -210,7 +210,9 @@ git -C "$c" commit -q -am red
 printf '{"env":{"CHANGED":true}}\n' > "$c/claude/settings.json"
 first=$(HOME="$tmp/saved-home" bash "$c/backup-sync.sh" --commit 2>/dev/null); wait_run "$c"
 second=$(HOME="$tmp/saved-home" bash "$c/backup-sync.sh" --commit 2>/dev/null); wait_run "$c"
-if [ -z "$first" ] && grep -q '^NOT committed: claude/settings.json.*settings-lint.test.sh (failed)' <<<"$second"; then
+# Two runs have refused it by now; the file holds the latest verdict once.
+if [ -z "$first" ] && grep -q '^NOT committed: claude/settings.json.*settings-lint.test.sh (failed)' <<<"$second" \
+   && [ "$(wc -l < "$c/.git/backup-sync/refused/claude_settings.json")" = 1 ]; then
   echo "PASS a refusal the background run found is printed by the next --commit"
 else
   echo "FAIL saved refusal: first=[$first] second=[$second]"; fails=1

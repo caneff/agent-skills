@@ -15,6 +15,7 @@ check() { if [ "$2" = 0 ]; then echo "ok   $1"; else echo "  FAIL $1"; fail=1; f
 repo=$scratch/repo; runs=$scratch/runs
 mkdir -p "$repo/tests" "$runs"
 cp "$root/tests/all.sh" "$repo/tests/all.sh"
+. "$root/tests/seam-env-files.sh" && copy_seam_env_files "$root" "$repo" || exit 1
 printf '#!/usr/bin/env bash\nsleep 1\n' >"$repo/tests/a-slow.test.sh"
 printf '#!/usr/bin/env bash\nexit 0\n' >"$repo/tests/z-fast.test.sh"
 . "$root/tests/fixture-identity.sh"

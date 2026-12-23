@@ -17,6 +17,7 @@ check() {
 run_case() { # <suite body> [unset-first]; leaves the run's output in $out, status in $rc
   rm -rf "$shadow/repo"; mkdir -p "$shadow/repo/tests"
   cp "$root/tests/all.sh" "$shadow/repo/tests/all.sh"
+  . "$root/tests/seam-env-files.sh" && copy_seam_env_files "$root" "$shadow/repo" || exit 1
   printf '#!/usr/bin/env bash\n%s\n' "$1" >"$shadow/repo/fake.test.sh"
   git -C "$shadow/repo" init -q
   git -C "$shadow/repo" config user.email owner@example.org
