@@ -317,11 +317,13 @@ def defer(ctx, tickets, exc):
 def hand_to_chris(ctx, anchor, reason, kind, tries=(), bundle=None):
     """Hand `bundle` (default: `bundle_of` the anchor) to Chris. A landing passes the PR's own
     tickets: none of them is claimed, so `bundle_of` would name the anchor alone."""
-    branch = drain_claims.branch_of(anchor, kind)
+    branch, landed = drain_claims.branch_of(anchor, kind), bundle is not None
     bundle = bundle or drain_claims.bundle_of(ctx, anchor)
     worker = (
         "its worker is a subagent of the repo's host session's, which stays up: "
         "check it by hand"
+        if not landed
+        else "no worker ran: drain only checked and tried to merge its open PR"
     )
     kept = drain_claims.kept_workspace(ctx, anchor, kind)
     kept = Path(kept).name if kept and not kept.startswith("(") else branch

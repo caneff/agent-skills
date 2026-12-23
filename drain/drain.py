@@ -73,9 +73,8 @@ class Progress:
         self.mixed = {}
         self.failures, self.done, self.want = 0, 0, want
         self.preflight = False  # the `unresolved at start:` lines are out
-        self.landing = (
-            None  # the open PR `next_anchor` chose to land, taken by the loop
-        )
+        # the open PR `next_anchor` chose to land, which the loop takes
+        self.landing = None
         self.tries = []  # the failed tries of the bundle in flight, for its hand-over
         # `(repo, head sha)` whose failed checks were re-run: once each per drain
         self.reran = set()
@@ -121,7 +120,7 @@ def next_anchor(ctx, prog):
             if n not in prog.told:  # every exit names them, once
                 prog.told.add(n)
                 drain_shell.say(f"stranded: #{n}, {why}")
-        prog.landing = drain_landing.find(ctx, queue, prog.ended, prog.told)
+        prog.landing = drain_landing.find(ctx, queue, prog.ended, prog.want)
         if prog.landing:
             return prog.landing.anchor, drain_config.TICKET, True, []
         unread = bool(candidates) and all(c[0] in prog.skipped for c in candidates)

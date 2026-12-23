@@ -143,7 +143,7 @@ def _seed_mixed_clump(sb, anchor, owner):
         )
 
 
-def _push_open_pr(sb, anchor):
+def push_open_pr(sb, anchor):
     wt = sb.worktree(anchor)
     sb.git(
         sb.repo, "worktree", "add", "-q", "-b", f"implement-{anchor}", wt, "origin/main"
@@ -204,7 +204,7 @@ def test_mixed_backend_inflight_with_open_pr_merges_and_cleans_up_3018(
         comments=[["1", "drain anchor: implement-1"]],
     )
     _seed_mixed_clump(sb, 1, owner)
-    _push_open_pr(sb, 1)
+    push_open_pr(sb, 1)
     r = sb.drain("--backend", runner, "--once", env={"HERDR_STATUS": "working"})
     assert r.returncode == 0, r.stdout + r.stderr
     assert sb.dispatch_runs() == []
@@ -223,7 +223,7 @@ def test_mixed_backend_open_pr_failure_hands_over_without_cross_backend_nudge_30
         comments=[["1", "drain anchor: implement-1"]],
     )
     _seed_mixed_clump(sb, 1, "claude")
-    _push_open_pr(sb, 1)
+    push_open_pr(sb, 1)
     sb.set_seam("false")
     r = sb.drain("--backend", "agy", "--once")
     assert r.returncode == 0, r.stdout + r.stderr
@@ -297,7 +297,7 @@ def test_mixed_backend_open_pr_that_disappears_mid_wait_passes_over_without_hand
         comments=[["1", "drain anchor: implement-1"]],
     )
     _seed_mixed_clump(sb, 1, "claude")
-    _push_open_pr(sb, 1)
+    push_open_pr(sb, 1)
     calls = {"n": 0}
     real_open_pr = drain_shell.open_pr
 

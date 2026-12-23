@@ -23,35 +23,49 @@ from scratch_run import one_line
 Landing = collections.namedtuple("Landing", "anchor branch url tickets")
 
 
-def _held_by(ctx, closes):
-    """`(open tickets of closes, the first of them that is human-held or None)`."""
-    open_, held = [], None
-    for m in sorted(closes):
+def _held_by(ctx, anchor, closes):
+    """`(the bundle, the first ticket of closes that is human-held or None)`: the anchor and
+    each other open ticket the PR closes that is ready, as drain's own hand-over left it. A
+    claimed or otherwise held ticket is no part of it, so a failed landing never takes it."""
+    bundle, held = [anchor], None
+    for m in sorted(closes - {anchor}):
         view = drain_shell.issue_view(ctx, m, "state,labels")
+        labels = drain_shell.labels_of(view)
         if view["state"].lower() != "open":
             continue
-        open_.append(m)
-        if held is None and drain_config.HUMAN in drain_shell.labels_of(view):
-            held = m
-    return open_, held
+        if drain_config.HUMAN in labels:
+            held = held or m
+        elif drain_config.READY in labels and drain_config.CLAIMED not in labels:
+            bundle.append(m)
+    return bundle, held
 
 
-def find(ctx, queue, ended, told):
-    """The `Landing` of the first queued plain ticket not in `ended` whose kept workspace holds
-    a hand-over and whose branch has an open PR, else `None`. A PR that closes a ticket still
-    `ready-for-human`, or that cannot be read, is not landed: one `kept:` line (`told` holds
-    those said) names why, and it stays."""
+def has_branch(ctx, branch):
+    return bool(
+        drain_shell.git(
+            ["rev-parse", "--verify", "--quiet", f"refs/heads/{branch}"],
+            cwd=ctx.root,
+            ok=(0, 1),
+        )
+    )
+
+
+def find(ctx, queue, ended, want):
+    """The `Landing` of the first queued plain ticket not in `ended` that drain handed to Chris
+    and still holds a build of, whose branch has an open PR, else `None`. With `--anchor`
+    (`want`) only that ticket is looked at. A PR that closes a ticket still `ready-for-human`, or
+    that cannot be read, is not landed: one `kept:` line says why, and it stays."""
     for n, _, kind in queue:
-        if kind != drain_config.TICKET or n in ended:
+        if kind != drain_config.TICKET or n in ended or want not in (None, n):
             continue
         workspace = drain_claims.kept_workspace(ctx, n, kind)
-        if (
-            not workspace
-            or workspace.startswith("(")
-            or not drain_claims.handed_over(ctx, n)
-        ):
+        if workspace and workspace.startswith("("):  # an unreadable run file
             continue
         branch = drain_claims.branch_of(n, kind)
+        if not (workspace or has_branch(ctx, branch)):
+            continue
+        if not drain_claims.handed_over(ctx, n):
+            continue
         try:
             pr = drain_shell.open_pr(ctx, branch)
             if not pr:
@@ -59,18 +73,16 @@ def find(ctx, queue, ended, told):
             refs = drain_shell.asked(
                 ctx.tracker.pr_view, pr["number"], "closingIssuesReferences"
             )
-            tickets, held = _held_by(
-                ctx, {r["number"] for r in refs["closingIssuesReferences"]} | {n}
-            )
+            closes = {r["number"] for r in refs["closingIssuesReferences"]}
+            tickets, held = _held_by(ctx, n, closes)
         except (drain_errors.DrainError, KeyError, TypeError) as exc:
-            why = f"its open PR could not be read: {one_line(exc, 150)}"
+            why = f"{branch} (its open PR could not be checked: {one_line(exc, 150)})"
         else:
+            url = pr.get("url", "no url")
             if not held:
-                return Landing(n, branch, pr.get("url", "no url"), tickets)
-            why = f"has an open PR ({pr.get('url', 'no url')}) and stays: #{held} is still {drain_config.HUMAN}"
-        if (n, why) not in told:
-            told.add((n, why))
-            drain_shell.say(f"kept: #{n} {branch} {why}")
+                return Landing(n, branch, url, tickets)
+            why = f"{branch} has an open PR ({url}) and stays: #{held} is still {drain_config.HUMAN}"
+        drain_claims.say_kept(n, why)
     return None
 
 

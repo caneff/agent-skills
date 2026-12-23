@@ -157,11 +157,8 @@ def say_kept(n, why):
 
 def landable(ctx, issue, labels):
     """Whether the open PR of a handed-over, readied ticket is one `drain_landing` lands: a plain
-    ticket's, not a spec's finish or a slice's (#2632)."""
-    try:
-        return frontier.SPEC_LABEL not in labels and not drain_spec.is_slice(ctx, issue)
-    except drain_errors.DrainError:
-        return False
+    ticket's, not a spec's finish or a slice's (#2632). A failed read raises `DrainError`."""
+    return frontier.SPEC_LABEL not in labels and not drain_spec.is_slice(ctx, issue)
 
 
 def release_handed(ctx, listing):
@@ -209,19 +206,16 @@ def release_handed(ctx, listing):
             has_branch = False
         if not (has_workspace or has_branch or worker) or not handed_over(ctx, n):
             continue
-        try:
+        try:  # a read that fails is never read as no PR: a rebuild goes over it
             pr = drain_shell.open_pr(ctx, branch)
-        except (
-            drain_errors.DrainError
-        ) as exc:  # never read as no PR: a rebuild goes over it
+            keep = bool(pr) and not landable(ctx, issue, labels)
+        except drain_errors.DrainError as exc:
             say_kept(
-                n, f"{branch} (its open PR could not be read: {one_line(exc, 150)})"
+                n, f"{branch} (its open PR could not be checked: {one_line(exc, 150)})"
             )
             continue
         if pr:
-            if not landable(
-                ctx, issue, labels
-            ):  # a plain ticket's PR is `drain_landing`'s
+            if keep:  # a plain ticket's PR is `drain_landing`'s
                 say_kept(
                     n,
                     f"{branch} has an open PR ({pr.get('url', 'no url')}) "
