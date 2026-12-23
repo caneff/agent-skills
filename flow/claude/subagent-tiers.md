@@ -93,5 +93,5 @@ The move is ready once every task is judged and the row is in § Trials.
 
 | Date | Call site | Tiers compared | Wins / losses / ties of the new tier | Moved |
 |---|---|---|---|---|
-| 2026-12-21 | `diff-reviewer` on `agy` (`review_launch.py --review-model`) | `pro` (Hydrogen XHigh) to `inherit` under a Neon XHigh parent | 5 / 0 / 0 (`docs/research/2026-12-21-agy-reviewer-trial.md`) | Ruled yes by Chris 2026-12-21; on hold 2026-12-22: `pro` is now Helium XHigh (#3186) |
-| 2026-12-23 | `diff-reviewer` on `agy` (`review_launch.py --review-model`) | `pro` (Helium XHigh) to Neon XHigh | 2 / 3 / 0 (`docs/research/2026-12-21-agy-reviewer-trial.md`, the Helium rerun) | Not yet: Chris rules on #3186 |
+| 2026-12-21 | `diff-reviewer` on `agy` (`review_launch.py --review-model`) | `pro` (Hydrogen XHigh) to `inherit` under a Neon XHigh parent | 5 / 0 / 0 (`docs/research/2026-12-21-agy-reviewer-trial.md`) | Ruled yes by Chris 2026-12-21; never built: `pro` became Helium XHigh, see the next row |
+| 2026-12-23 | `diff-reviewer` on `agy` (`review_launch.py --review-model`) | `pro` (Helium XHigh) to Neon XHigh | 2 / 3 / 0 (`docs/research/2026-12-21-agy-reviewer-trial.md`, the Helium rerun) | No: ruled by Chris 2026-12-23, `pro` stays (#3186 closed) |
