@@ -301,7 +301,13 @@ each smell beside its nearest negative.
    judging — don't bucket it yet.
 
 5. **Write the findings log and render the summary — the default deliverable.**
-   Every judged Cut/Rewrite/Keep goes in the log (see below). Touch no test.
+   Every Cut and Rewrite goes in the log, and so does any Keep that asks for a
+   decision (see below); a plain Keep does not. Count the tests in scope with
+   a command, never from memory, for the lede's "judged N of M tests"
+   (see Summary): for instance `rg -c -g '*test*' -e '^\s*(async\s+)?def test_'
+   -e '^\s*(it|test)(\.\w+)?\(' <scope> | awk -F: '{n+=$NF} END{print n+0}'`.
+   A kind of test file the command cannot count (`*.test.sh`, say) is counted
+   by files, and the lede says so. Touch no test.
    The mechanical scanners' `file:line: <smell>` candidate list from pass one
    still prints to the terminal — it is a scan, not the log.
 
@@ -312,8 +318,11 @@ write-and-deliver step (the report folder, `findings.jsonl` + `report.html`,
 opening, and the final print). This skill's own bucket names, category
 vocabulary, and metabar:
 
-- **Log** — one JSONL line per judged test. `bucket` is `cut` / `rewrite` /
-  `keep`. `category` is the smell that named it — `duplicate-coverage`,
+- **Log** — one JSONL line per Cut or Rewrite, plus one per test whose row
+  asks for a decision: a `keep` row with category `documented-intent`, or an
+  `unsure` row (`all-audits/harness/AUDIT-RUN.md` § Whether it should exist).
+  A plain Keep is not logged. `bucket` is `cut` / `rewrite` / `keep` /
+  `unsure`. `category` is the smell that named it — `duplicate-coverage`,
   `mystery-guest`, `eager`, `sensitive-equality`, `name-mismatch`,
   `library-default`, `conditional-logic`, `flaky-by-construction`, `tautology`,
   `interaction-only`, `documented-intent`, `prose-assertion`,
@@ -326,8 +335,10 @@ vocabulary, and metabar:
 - **Summary** — the verdict, the `C cut · R rewrite` metabar, and the
   findings grouped by bucket then category with counts. The actionable buckets
   are `cut` and `rewrite`; `keep` is not one (`findings-schema.md`, *Actionable
-  only*). The number of tests judged may appear as coverage wording in the
-  Scope line. No per-test cards. Call out the standouts in a `vt-callout`: the
+  only*). The lede states "judged N of M tests", M being the tests in scope as
+  counted in Run step 5. If N is below M, it names the files not read. This
+  line replaces the Keep rows as the sign that every test was read, so it is
+  required. No per-test cards. Call out the standouts in a `vt-callout`: the
   interaction-only tests that are green today, the highest-value find.
 
 ## Applying the changes (opt-in)

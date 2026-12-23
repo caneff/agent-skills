@@ -431,13 +431,34 @@ def test_under_floor_sample_caps_at_five_not_the_full_count():
     assert len(result["under_floor"]["sample"]) == 5
 
 
-def test_recommend_refactor_when_complexity_alone_meets_or_exceeds_the_gate():
-    """Complexity >= the classic gate (30): no amount of coverage escapes it,
-    since full coverage still leaves CRAP == complexity."""
-    rec = audit._recommend(30)
-    assert rec == {"action": "refactor", "projected_crap": 30.0}
-    rec = audit._recommend(35)
-    assert rec == {"action": "refactor", "projected_crap": 35.0}
+def _action_for(complexity, coverage_pct):
+    row = {
+        "file": "m.py",
+        "name": "f",
+        "line": 1,
+        "complexity": complexity,
+        "statement_coverage": coverage_pct,
+        "branch_coverage": coverage_pct,
+    }
+    (finding,) = audit.score([row])["findings"]
+    return finding["extra"]["recommendation"]["action"]
+
+
+def test_a_well_tested_complex_function_is_told_to_simplify():
+    assert _action_for(20, 100.0) == "simplify"
+
+
+def test_a_well_tested_function_over_the_gate_is_still_only_told_to_simplify():
+    assert _action_for(40, 100.0) == "simplify"
+
+
+def test_a_poorly_tested_function_under_the_gate_is_told_to_write_tests():
+    assert _action_for(12, 0.0) == "write tests"
+
+
+def test_a_poorly_tested_function_at_or_over_the_gate_is_told_both():
+    assert _action_for(40, 0.0) == "write tests and simplify"
+    assert _action_for(30, 0.0) == "write tests and simplify"
 
 
 def test_findings_carry_a_recommendation_in_extra():

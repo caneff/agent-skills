@@ -3,7 +3,8 @@
 Forty test cases across seven files, each tagged with the bucket `test-audit`
 must land it in and the one-line concrete-failure reason. Running the audit
 over `fixtures/` must reproduce this table exactly — every `Cut`/`Rewrite`
-must match, and every `Keep` must be left alone.
+must match, and every `Keep` must be left alone, with no log row of its own
+(a `documented-intent` row aside).
 
 | # | Test | File | Bucket | Smell | Concrete failure |
 |---|------|------|--------|-------|-------------------|
