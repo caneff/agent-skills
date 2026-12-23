@@ -15,6 +15,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import math
+import os
 import re
 import subprocess
 import sys
@@ -34,6 +35,7 @@ def paint(text: str, hex_: str) -> str:
     return f"\x1b[38;2;{r};{g};{b}m{text}\x1b[0m"
 
 
+HERDR_TIMEOUT = 1.0
 CFG = Path(__file__).resolve().parent / "helpers"
 
 
@@ -257,6 +259,48 @@ def write_usage_cache(data: object) -> None:
         )
 
 
+def herdr_json(*args: str) -> dict:
+    """One `herdr` call's `result` object; raises on a failure of any kind."""
+    done = subprocess.run(
+        ["herdr", *args], capture_output=True, text=True, timeout=HERDR_TIMEOUT
+    )
+    if done.returncode:
+        raise RuntimeError(
+            f"herdr {' '.join(args)} exited {done.returncode}: {done.stderr.strip()}"
+        )
+    return json.loads(done.stdout)["result"]
+
+
+def not_main_banner(width: int) -> str | None:
+    """#3214: in a herdr tab that is not the workspace's first, a hot pink line
+    reading `NOT MAIN <tab label>` padded to `width`. The pane's current tab is
+    looked up (HERDR_TAB_ID is stale after a move); the first tab is the first
+    one herdr lists, not the lowest number. None outside herdr and on a failed
+    lookup, which names its cause on stderr."""
+    pane_id = os.environ.get("HERDR_PANE_ID")
+    if not pane_id:
+        return None
+    try:
+        pane = herdr_json("pane", "get", pane_id)["pane"]
+        tabs = herdr_json("tab", "list", "--workspace", pane["workspace_id"])["tabs"]
+        if not tabs or tabs[0]["tab_id"] == pane["tab_id"]:
+            return None
+        label = next(t["label"] for t in tabs if t["tab_id"] == pane["tab_id"])
+    except (
+        OSError,
+        subprocess.SubprocessError,
+        ValueError,
+        KeyError,
+        TypeError,
+        StopIteration,
+        RuntimeError,
+    ) as e:
+        print(f"table-statusline: herdr tab lookup failed: {e!r}", file=sys.stderr)
+        return None
+    text = pad(f" NOT MAIN  {label}", width)
+    return f"\x1b[1;38;2;0;0;0;48;2;255;20;147m{text}\x1b[0m"
+
+
 def main() -> None:
     raw = sys.stdin.buffer.read()
     try:
@@ -349,7 +393,9 @@ def main() -> None:
     ]
     row = [(text, color) for color, build in cells if (text := build())]
 
-    print(table([row], frame))
+    out = table([row], frame)
+    banner = not_main_banner(dwidth(ANSI.sub("", out.split("\n", 1)[0])))
+    print(f"{banner}\n{out}" if banner else out)
 
     # ponytail: graft's own statusline (graph size / stale count) as one extra
     # line under the table, only in repos where `graft init` wired it.
