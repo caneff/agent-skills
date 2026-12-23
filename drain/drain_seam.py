@@ -32,8 +32,10 @@ from selector_check import UNDECLARED
 def run_in_scratch_tree(ctx, cmd, log, head, main):
     """`scratch_run.run_in_scratch_tree` on `main` (current main's sha) with
     `head` merged in, under the worker's wall clock. The command exiting
-    `DEFER_EXIT` is a `Deferred` carrying the log's last line; any other
-    failure there is a `DrainError`."""
+    `DEFER_EXIT` is a `Deferred` carrying the log's last line; a failure
+    with an exit code is a `SeamRed` once the command started (`started`) and a
+    `Hold` before, since no push of the worker's fixes a command that never ran;
+    any other failure is a `DrainError`."""
     try:
         scratch_run.run_in_scratch_tree(
             ctx.root, main, cmd, log, drain_config.WALL_CLOCK_SECONDS, head=head
@@ -41,9 +43,23 @@ def run_in_scratch_tree(ctx, cmd, log, head, main):
     except scratch_run.ScratchError as exc:
         if exc.code == DEFER_EXIT:
             raise drain_errors.Deferred(last_line(log)) from None
-        if exc.code is not None:  # it ran and was red, so main can be asked the same
+        if exc.code is not None and started(log):
+            # it ran and was red, so main can be asked the same
             raise drain_errors.SeamRed(str(exc)) from None
+        if exc.code is not None:
+            # no `RUNNING` line: the command never started (the resolver refused, or
+            # the log is unreadable), so a push of the worker's is not awaited (#3185)
+            raise drain_errors.Hold(str(exc)) from None
         raise drain_errors.DrainError(str(exc)) from None
+
+
+def started(log):
+    """Whether the run's `log` has the `RUNNING` line: the per-change command began."""
+    try:
+        with Path(log).open(errors="replace") as f:
+            return any(x.startswith(RUNNING) for x in f.read().splitlines())
+    except OSError:
+        return False
 
 
 def last_line(log):
@@ -253,7 +269,8 @@ def run_on_merged(ctx, what, cmd, log, head, main):
             f"{said}; {split}" if split else said, *found
         ) from exc
     except drain_errors.DrainError as exc:
-        raise drain_errors.DrainError(
+        hold = isinstance(exc, drain_errors.Hold)
+        raise (drain_errors.Hold if hold else drain_errors.DrainError)(
             f"{what} {kept_failure(exc, log)} on the PR merged into main"
         ) from exc
 

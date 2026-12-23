@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 
 import drain_errors
+import drain_seam
 import drain_shell
 import pytest
 from drain_sandbox import DRAIN, read, write
@@ -349,3 +350,41 @@ def test_a_deferred_run_posts_no_comment_so_its_last_line_stays_the_reason(sb):
         x.startswith("selector:") for x in pr_comments(sb)
     )
     assert any("OBS is streaming" in x for x in pr_comments(sb)), r.stdout
+
+
+def _scratch_fails(monkeypatch, said, code=1):
+    """`scratch_run.run_in_scratch_tree` writing `said` to the log, then failing."""
+
+    def fake(root, main, cmd, log, wall, head=None):
+        Path(log).write_text(said)
+        raise drain_seam.scratch_run.ScratchError("failed", code=code)
+
+    monkeypatch.setattr(drain_seam.scratch_run, "run_in_scratch_tree", fake)
+
+
+def _run_scratch(tmp_path):
+    ctx = type("Ctx", (), {"root": "."})()
+    drain_seam.run_in_scratch_tree(ctx, "cmd", str(tmp_path / "l.log"), "h", "m")
+
+
+def test_a_command_that_never_started_is_a_hold_not_a_red_that_awaits_a_push_3185(
+    tmp_path, monkeypatch
+):
+    _scratch_fails(monkeypatch, f"{drain_seam.UNDECLARED}declares nothing\n")
+    with pytest.raises(drain_errors.Hold):
+        _run_scratch(tmp_path)
+
+
+def test_a_command_that_ran_and_was_red_is_still_a_seam_red_3185(tmp_path, monkeypatch):
+    _scratch_fails(monkeypatch, f"{drain_seam.RUNNING}make test\nboom\n")
+    with pytest.raises(drain_errors.SeamRed):
+        _run_scratch(tmp_path)
+
+
+def test_a_hold_from_the_run_keeps_its_type_through_run_on_merged_3185(
+    tmp_path, monkeypatch
+):
+    _scratch_fails(monkeypatch, f"{drain_seam.UNDECLARED}declares nothing\n")
+    ctx = type("Ctx", (), {"root": "."})()
+    with pytest.raises(drain_errors.Hold):
+        drain_seam.run_on_merged(ctx, "seam", "cmd", str(tmp_path / "l.log"), "h", "m")
