@@ -75,7 +75,7 @@ class RenderError(Exception):
 def screenshot(shots, *, grid=False, viewbox=False):
     shots = [(str(s), str(p), list(a)) for s, p, a in shots]
     with open(os.environ["FAKE_RENDER_LOG"], "a") as f:
-        f.write(json.dumps({"grid": grid, "shots": shots}) + "\n")
+        f.write(json.dumps({"grid": grid, "viewbox": viewbox, "shots": shots}) + "\n")
     if os.environ.get("FAKE_RENDER_FAIL"):
         raise RenderError(Path(shots[0][1]), "action vl:x rejected")
     if os.environ.get("FAKE_RENDER_NOTHING"):
@@ -202,6 +202,11 @@ if launch["shots"] != want_shots:
     print("shots (sources, pngs, actions shifted onto the sheet):", launch["shots"])
 if launch["grid"] is not True:
     print("the launch hid SudokuPad's cell grid")
+if launch["viewbox"] is not True:
+    print("the launch did not ask for each board's viewBox")
+board = json.load(open(f"{grids}/board.json"))
+if board != {"top": 1, "left": 1, "cellSize": None}:
+    print("board.json is not the regions' corner with no stated cell size:", board)
 a = scl("aaaa")
 if a.get("regions") != [[[1, 1], [1, 2]], [[2, 1], [2, 2]]]:
     print("the per-grid puzzle lost the original's fields:", a)
@@ -214,7 +219,7 @@ if a.get("overlays") != [{"center": [1.5, 2.5], "width": 0.9, "height": 0.9, "ro
 if "lines" in scl("bbbb") or "overlays" in scl("bbbb"):
     print("a grid with no cosmetics gained some:", scl("bbbb"))
 PY
-)
+) || problems="$problems (the check script crashed)"
 if [ -n "$problems" ]; then echo "FAIL: grid requests were not drawn as asked: $problems"; fail=1; fi
 
 echo v2 > "$g/guide.json"; rm "$g/calls.txt"
@@ -246,9 +251,13 @@ if [ "$rc" -ne 2 ] || [[ "$out" != *zzzz* ]]; then
   echo "FAIL: render_grids.py did not refuse an id grids.json lacks (rc=$rc): $out"; fail=1
 fi
 
-printf 'scl{"regions": [[[0, 0]]], "cells": []}' > "$g/original.scl.txt"
+printf 'scl{"regions": [[[0, 0]]], "cells": [], "cellSize": 50}' > "$g/original.scl.txt"
+touch "$g/grids/old.viewbox"; echo stale > "$g/grids/board.json"
 before=$(launches)
 out=$(run "$g"); rc=$?
+if [ -e "$g/grids/old.viewbox" ] || [ "$(tr -d ' \n' < "$g/grids/board.json")" != '{"top":0,"left":0,"cellSize":50}' ]; then
+  echo "FAIL: a changed original.scl.txt left an old .viewbox, or board.json is not the new corner and stated cell size: $(cat "$g/grids/board.json")"; fail=1
+fi
 drawn=$(tail -n 1 "$log" | python3 -c 'import json, sys; print(" ".join(s[1].rsplit("/", 1)[1] for s in json.load(sys.stdin)["shots"]))')
 if [ "$rc" -ne 0 ] || [ "$(launches)" -ne $((before + 1)) ] || [ "$drawn" != "aaaa.png dddd.png" ]; then
   echo "FAIL: a changed original.scl.txt did not draw every grid again (rc=$rc, drawn=$drawn): $out"; fail=1
@@ -257,10 +266,14 @@ fi
 e6="$tmp/unlisted"
 mkdir -p "$e6/bin"; echo v1 > "$e6/guide.json"; cp "$g/original.scl.txt" "$e6/"
 printf '#!/bin/sh\necho "missing grid images:"\nexit 6\n' > "$e6/bin/solve-guide"; chmod +x "$e6/bin/solve-guide"
+mkdir -p "$e6/grids"; touch "$e6/grids/x.viewbox" "$e6/grids/x.png"; echo stale > "$e6/grids/board.json"
 before=$(launches)
 out=$(PATH="$e6/bin:$tmp/bin:$PATH" SUDOKU_KIT="$kit" SUDOKUPAD_RENDER="$render" PYTHONPATH="$render/src" FAKE_RENDER_LOG="$log" bash "$here/rerender.sh" "$e6" 2>&1); rc=$?
 if [ "$rc" -ne 2 ] || [[ "$out" != *"named no ids"* ]] || [ "$(launches)" -ne "$before" ]; then
   echo "FAIL: an exit 6 listing no ids was not refused before drawing (rc=$rc): $out"; fail=1
+fi
+if [ -e "$e6/grids/x.viewbox" ] || [ -e "$e6/grids/x.png" ] || [ -e "$e6/grids/board.json" ]; then
+  echo "FAIL: a new puzzle or script left an old PNG, .viewbox or board.json in grids/ when nothing was drawn"; fail=1
 fi
 
 m="$tmp/image-grids"
