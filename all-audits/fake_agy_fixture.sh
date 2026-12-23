@@ -9,6 +9,8 @@
 # FAKE_AGY_SLEEP=<s>: sleep s seconds first, then exit 0 (past a short
 # --print-timeout, as agy does when it cancels a turn).
 # FAKE_AGY_QUOTA=1: print a quota refusal and exit 1, writing nothing.
+# FAKE_AGY_QUOTA_FIRST=<n> with FAKE_AGY_COUNTER=<file>: only the first n starts (counted in the
+# file) are refused for quota, the rest run; for the pacer tests (#3199).
 # FAKE_AGY_SAYS=<text>: print it (the JSON answer) after a line of noise, as a
 # real log mixes stderr with the answer; then carry on.
 # FAKE_AGY_STARTS=<file>: every start appends its prompt's first line.
@@ -27,6 +29,13 @@ prompt="" flags=()
 while [ $# -gt 0 ]; do
   if [ "$1" = "-p" ]; then prompt="$2"; shift 2; else flags+=("$1"); shift; fi
 done
+
+# The usage read (`agy -p /usage`, #3199) is no audit start: it answers the file named by
+# FAKE_AGY_USAGE, or a reply with no buckets, which reads as a failed read.
+if [ "$prompt" = "/usage" ]; then
+  if [ -n "${FAKE_AGY_USAGE:-}" ]; then cat "$FAKE_AGY_USAGE"; else echo '{"status": "SUCCESS"}'; fi
+  exit 0
+fi
 
 [ -z "${FAKE_AGY_STARTS:-}" ] || printf '%s\n' "$(printf '%s' "$prompt" | head -1)" >>"$FAKE_AGY_STARTS"
 [ -z "${FAKE_AGY_FLAGS:-}" ] || printf '%s\n' "${flags[*]}" >>"$FAKE_AGY_FLAGS"
@@ -49,6 +58,12 @@ fi
 
 [ -z "${FAKE_AGY_SAYS:-}" ] || { echo "a stderr line"; printf '%s\n' "$FAKE_AGY_SAYS"; }
 [ -z "${FAKE_AGY_SLEEP:-}" ] || { sleep "$FAKE_AGY_SLEEP"; exit 0; }
+if [ -n "${FAKE_AGY_QUOTA_FIRST:-}" ]; then
+  printf 'x' >>"$FAKE_AGY_COUNTER"
+  if [ "$(wc -c <"$FAKE_AGY_COUNTER")" -le "$FAKE_AGY_QUOTA_FIRST" ]; then
+    echo "RESOURCE_EXHAUSTED: quota reached"; exit 1
+  fi
+fi
 [ -z "${FAKE_AGY_QUOTA:-}" ] || { echo "RESOURCE_EXHAUSTED: quota reached"; exit 1; }
 [ -z "${FAKE_AGY_NOOP:-}" ] || exit 0
 

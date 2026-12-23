@@ -23,6 +23,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).absolute().parent / ".." / "common"))
 
 import agy_audit
+import agy_quota
 import agy_session
 from procs import Backend
 
@@ -82,12 +83,19 @@ def backend(timeout):
     return Backend(AGY_DIR, launch, denied_reason, bypass_reason)
 
 
+def quota_stop(reason):
+    """Whether one run's failure `reason` is a quota refusal."""
+    return bool(reason) and reason.startswith(QUOTA_REASON)
+
+
 class Gate:
     """One sweep's `agy` starts: none without a login, read once before any
-    `agy` starts, and none after a quota refusal."""
+    `agy` starts, and none after a quota refusal. With a `pacer` (#3199) a quota
+    refusal ends nothing: `run_paced` waits it out."""
 
-    def __init__(self):
+    def __init__(self, pacer=None):
         self.problem = agy_session.login_problem()
+        self.pacer = pacer
         self._quota = threading.Event()
 
     def refusal(self):
@@ -98,13 +106,39 @@ class Gate:
 
     def note(self, reason):
         """Read one run's failure reason for a quota refusal."""
-        if reason and reason.startswith(QUOTA_REASON):
+        if quota_stop(reason) and not self.pacer:
             self._quota.set()
 
 
-def ask(prompt, repo, timeout, log=None):
+def run_paced(pacer, name, attempt, is_quota, refused):
+    """`attempt()` once the pacer lets `name` start, and again after the reset while
+    `is_quota(result)`, at most `agy_quota.MAX_REPEATS` times more: the last quota stop
+    is the result, the audit's failure. `refused(why)` is the result when the pacer ends
+    the sweep (a weekly quota out for too long)."""
+    for n in range(agy_quota.MAX_REPEATS + 1):
+        if why := pacer.wait(name):
+            return refused(why)
+        result = attempt()
+        if not is_quota(result):
+            return result
+        if n < agy_quota.MAX_REPEATS:
+            print(f"[{name}:agy] stopped on quota; running again after the reset")
+            pacer.requeue(name)
+    return result
+
+
+def ask(prompt, repo, timeout, log=None, pacer=None):
     """One `agy -p` answer to `prompt`: `(text, None)`, or `("", why)`. The
-    run's output goes to `log`, or to a temporary file."""
+    run's output goes to `log`, or to a temporary file. With a `pacer` it waits
+    out the quota as an audit does (#3199)."""
+    if pacer:
+        return run_paced(
+            pacer,
+            "synthesis",
+            lambda: ask(prompt, repo, timeout, log),
+            lambda answer: answer[1] == QUOTA_REASON,
+            lambda why: ("", why),
+        )
     with tempfile.TemporaryDirectory(prefix="agy-ask-") as scratch:
         target = log or str(Path(scratch, "agy.log"))
         if log:
