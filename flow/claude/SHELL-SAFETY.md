@@ -79,10 +79,14 @@ line, and `--wait`, which exits with the job's code, stays a gate (#3091).
 
 `flow/bin/wsl-interop-repoint.sh` (the `BASH_ENV` script) sets `pipefail` in a
 Claude Code Bash call, so a gate piped into `tail` keeps its status there. The
-hook passes such a pipe only once `FLAG_MASKED_EXIT_TRUST_BASH_ENV=1` is set,
-which waits on three days of exit-141 tool-result counts (a producer killed by
-SIGPIPE, `big-output | head`, now exits 141). A trailing command is denied
-either way. Only a shell that is no script and no terminal gets the option
+hook passes such a pipe because `FLAG_MASKED_EXIT_TRUST_BASH_ENV=1` is set in
+`flow/claude/settings.json` `env` (Chris, 2026-12-23). The cost: a producer
+killed by SIGPIPE (`big-output | head`) now exits 141, and `grep x file | head`
+with no match now exits 1 where it used to exit 0. Chris ruled both acceptable;
+the counts are in `docs/research/2026-12-23-pipefail-exit-status-count.md`. A
+trailing command is denied either way, and so is a masked gate in a quoted
+`bash -c` or `sh -c` script. `agy` reads no `flow/claude/settings.json`, so its
+own sessions keep denying the pipe. Only a shell that is no script and no terminal gets the option
 (`$0` is `bash`, as in the tool's `/bin/bash -c`): a hook or a script run by
 path has its own name there, and its `cmd | grep -q x` on text over a pipe's
 64 KB must not read a SIGPIPE as "no match".

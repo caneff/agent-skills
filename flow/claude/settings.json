@@ -13,6 +13,7 @@
     "CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP": "1",
     "CLAUDE_CODE_PLUGIN_DIRS": "/home/caneff/.agents/skills/flow/mods",
     "BASH_ENV": "/home/caneff/.agents/skills/flow/bin/wsl-interop-repoint.sh",
+    "FLAG_MASKED_EXIT_TRUST_BASH_ENV": "1",
     "DISPLAY": ""
   },
   "permissions": {
