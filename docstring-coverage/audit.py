@@ -3,7 +3,8 @@
 
 `parse_findings` pulls one finding row per ruff D1xx hit (private and
 already-documented symbols are naturally absent from that output — ruff's
-own rule semantics do the filtering, no hand-filter here). It never judges document vs skip — that's the judgment pass (SKILL.md)
+own rule semantics do the filtering, no hand-filter here). It never judges
+document vs skip — that's the judgment pass (SKILL.md)
 reading these rows and re-bucketing them.
 """
 

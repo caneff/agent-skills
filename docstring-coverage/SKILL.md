@@ -6,7 +6,8 @@ argument-hint: "[path]"
 ---
 
 Run ruff `D` over the target's public surface, then judge every
-hit: is this a public function or class a caller needs a docstring to use, or something
+hit: is this a public function or class a caller needs a docstring to use,
+or something
 trivial a docstring wouldn't help (a dunder, an obvious one-line property, an
 overload stub)? A plain linter flags every missing docstring the same way —
 the judgment pass here is what tells a load-bearing gap from noise.

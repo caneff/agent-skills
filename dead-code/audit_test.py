@@ -105,8 +105,21 @@ def test_a_broken_file_among_good_ones_does_not_stop_the_rows():
     ]
 
 
-def test_a_line_that_is_neither_a_finding_nor_a_read_failure_is_skipped():
-    assert parse_vulture("Traceback (most recent call last):\n\n") == []
+def test_a_crashed_vulture_is_an_error_not_no_rows():
+    with pytest.raises(ValueError, match="vulture crashed"):
+        parse_vulture("Traceback (most recent call last):\n  File x\n")
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "/abs/warn.py:2: SyntaxWarning: invalid escape sequence '\\d'",
+        "notes.txt:3: something happened",
+        "vulture: a line of log text",
+    ],
+)
+def test_a_line_that_is_not_a_finding_or_a_read_failure_is_skipped(line):
+    assert parse_vulture(line + "\n") == []
 
 
 def _knip_json(**issue):

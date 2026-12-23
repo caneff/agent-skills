@@ -51,8 +51,9 @@ Two more categories are not "unused" findings, and both start `unsure`:
 `unreachable 'else' block` lines: code no path reaches, judged as dead code
 is), and `unreadable-file` (a file vulture could not parse, so nothing in it
 was checked; its summary says so). A deliberately broken fixture is an
-`unreadable-file` row you judge `dynamic` (not actionable), naming the fixture, not an
-actionable finding. These rows never stop the audit, and vulture's exit code
+`unreadable-file` row you bucket `dynamic`, the bucket that is not
+actionable, saying in `failure` that the file is a fixture: it is not dead
+code, and no one is asked to act on it. These rows never stop the audit, and vulture's exit code
 (it can be 3 with one broken file among good ones) is no guide to whether the
 run worked.
 
@@ -85,7 +86,8 @@ run worked.
    `audit.py`'s `parse_vulture(text) -> list[dict]` is the tested seam
    (`~/.agents/skills/dead-code/fixtures/` + `answer-key.md` back it, mirroring
    `~/.agents/skills/test-audit/fixtures/`) — pure, no subprocess inside it, fed vulture's
-   captured text, stdout and stderr together (vulture prints a file it cannot read on stderr). `main()` wraps it: reads a file argument or stdin, prints
+   captured text, stdout and stderr together (vulture prints a file it cannot
+   read on stderr). `main()` wraps it: reads a file argument or stdin, prints
    one JSON row per hit. This is a candidate list, not a verdict — every row
    still needs the judgment pass.
 

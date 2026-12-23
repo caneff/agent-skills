@@ -18,7 +18,8 @@ JavaScript and shell each have their own mechanical pass
 three, and the repo's fail-loud rule is the standard.
 
 **Two passes.** `audit.py` in this skill's directory is pass one for Python —
-mechanical: run ruff, parse its JSON output into findings rows, one per handler.
+mechanical: run ruff, parse its JSON output into findings rows, one per
+handler.
 It never judges justified vs unjustified; every row it emits starts
 `bucket: fix` (a caught-and-dropped exception is a real smell by construction
 — same reasoning `duplication`'s parser uses for a token clone). The judgment
@@ -105,8 +106,9 @@ are not selected. A file ruff cannot parse was not judged: one `unparsed` row,
    rules above, and rewrite `summary` / `failure` to say *why* — "documented
    as an optional best-effort notification at line N" for a `justified`, "no
    comment, no re-raise, no log — a real error goes missing" for a `fix`.
-   Judge each shell row by the rules in § Shell. A Python handler is one row; judge
-   rows that point at the same block together and give them the same verdict.
+   Judge each shell row by the rules in § Shell. A Python handler is one
+   row; judge rows that point at the same block together and give them the
+   same verdict.
 
 4. **Write the findings log and render the summary — the default
    deliverable.** See

@@ -12,7 +12,8 @@ names. Two copies of one behavior are a bug waiting for a fix that only
 lands in one of them.
 
 **Two passes.** `audit.py` in this skill's directory is pass one —
-mechanical: run jscpd twice (code, then JSON alone), parse each JSON report into findings rows. It never
+mechanical: run jscpd twice (code, then JSON alone), parse each JSON report
+into findings rows. It never
 judges consolidate vs keep; every row it emits starts `bucket: consolidate`
 (a token clone is a real clone by construction — jscpd already matched the
 tokens). The judgment pass below reads those rows, may downgrade a row to
@@ -78,9 +79,9 @@ carries jscpd's token count for a `token-clone` or `data-clone` row, and
    (`~/.agents/skills/duplication/fixtures/` + `answer-key.md` back it, mirroring
    `~/.agents/skills/dead-code/fixtures/`) — pure, no subprocess inside it, fed jscpd's
    captured JSON text. `main()` wraps it: reads a file argument or stdin,
-   prints one JSON row per duplicate pair (`--json` before the file selects the
-   JSON run's parser). This is a candidate list, not a
-   verdict — every row still needs the judgment pass.
+   prints one JSON row per duplicate pair (`--json` before the file selects
+   the JSON run's parser). This is a candidate list, not a verdict — every
+   row still needs the judgment pass.
 
 3. **Pass two — judge every token-clone row, then sweep for semantic
    duplicates.**
@@ -113,7 +114,8 @@ carries jscpd's token count for a `token-clone` or `data-clone` row, and
    a duplicate is a separate, opt-in step the user asks for by name. This
    skill's own bucket names and metabar. In a sweep, the manifest also carries
    `"numbers": {"clone_percent": <statistics.total.percentage from
-   the code run's jscpd-report.json>}`; when jscpd did not run, leave `numbers` out.
+   the code run's jscpd-report.json>}`; when jscpd did not run, leave
+   `numbers` out.
    `clone_percent` no longer counts JSON, so it steps once when this run
    lands: a figure from before is not comparable with one after it:
 

@@ -73,6 +73,24 @@ def test_two_handlers_on_one_try_are_two_rows():
     ]
 
 
+def test_a_wrapped_except_is_one_row():
+    """S110 at the `except` line, BLE001 at the name on a later line."""
+    rows = parse_findings(
+        json.dumps([hit("SIM105", 1, end=6), hit("S110", 3, end=6), hit("BLE001", 4)])
+    )
+    assert [(r["line"], r["extra"]["codes"]) for r in rows] == [
+        (3, ["BLE001", "S110", "SIM105"])
+    ]
+
+
+def test_a_raise_without_from_stays_its_own_row():
+    rows = parse_findings(json.dumps([hit("BLE001", 3), hit("B904", 5)]))
+    assert [(r["line"], r["category"]) for r in rows] == [
+        (3, "bare-except"),
+        (5, "raise-without-from"),
+    ]
+
+
 def test_a_bare_except_without_a_type_is_a_bare_except_row():
     rows = parse_findings(json.dumps([hit("E722", 4)]))
     assert [(r["line"], r["category"]) for r in rows] == [(4, "bare-except")]
@@ -127,6 +145,24 @@ def test_an_except_exception_pass_is_one_row_not_three(tmp_path):
     assert [(x["line"], x["extra"]["codes"]) for x in rows] == [
         (3, ["BLE001", "S110", "SIM105"])
     ]
+
+
+def test_a_continue_in_a_handler_is_a_try_except_continue_row(tmp_path):
+    rows = _run_source(
+        tmp_path,
+        "for x in y:\n    try:\n        a()\n    except Exception:\n        continue\n",
+    )
+    assert [(x["line"], x["category"], x["extra"]["codes"]) for x in rows] == [
+        (4, "bare-except", ["BLE001", "S112"])
+    ]
+
+
+def test_a_wrapped_except_runs_to_one_row(tmp_path):
+    rows = _run_source(
+        tmp_path,
+        "try:\n    a()\nexcept (ValueError,\n        Exception,\n        ):\n    pass\n",
+    )
+    assert [x["line"] for x in rows] == [3], rows
 
 
 def test_a_long_message_at_a_raise_is_no_row(tmp_path):
@@ -201,14 +237,21 @@ def test_a_syntax_error_without_a_code_is_a_row():
     ]
 
 
-def test_ruffs_default_excludes_are_skipped_not_prefixes(tmp_path):
-    """`node_modules/` is skipped, `node_modules_x/` and `vendored.py` are read."""
+def test_skipped_trees_are_directory_names_not_prefixes(tmp_path):
+    """`build/`, `vendor/` and `node_modules/` are skipped; `buildtools/` and
+    `vendored.py` are read."""
     swallow = "try:\n    a()\nexcept Exception:\n    pass\n"
-    for name in ("node_modules/x.py", "node_modules_x/y.py", "vendored.py"):
+    for name in (
+        "build/x.py",
+        "vendor/z.py",
+        "node_modules/w.py",
+        "buildtools/y.py",
+        "vendored.py",
+    ):
         (tmp_path / name).parent.mkdir(exist_ok=True)
         (tmp_path / name).write_text(swallow)
     r = _run(AUDIT_PY, tmp_path)
     assert r.returncode == 0, r.stderr
     rows = [json.loads(line) for line in r.stdout.splitlines()]
     read = {Path(x["file"]).relative_to(tmp_path).as_posix() for x in rows}
-    assert read == {"node_modules_x/y.py", "vendored.py"}, rows
+    assert read == {"buildtools/y.py", "vendored.py"}, rows

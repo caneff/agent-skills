@@ -17,8 +17,8 @@ two rows for the two except blocks, each naming every rule that fired.
 produces (path shortened to `sample.py`):
 
 ```json
-{"bucket": "fix", "file": "sample.py", "line": 14, "category": "bare-except", "summary": "bare except at /home/caneff/.agents/skills/.claude/worktrees/agent-af9b71be1d47ff536/error-handling/fixtures/sample.py:14 (BLE001, S110)", "failure": "", "extra": {"codes": ["BLE001", "S110"]}}
-{"bucket": "fix", "file": "sample.py", "line": 25, "category": "bare-except", "summary": "bare except at /home/caneff/.agents/skills/.claude/worktrees/agent-af9b71be1d47ff536/error-handling/fixtures/sample.py:25 (BLE001, S110, SIM105)", "failure": "", "extra": {"codes": ["BLE001", "S110", "SIM105"]}}
+{"bucket": "fix", "file": "sample.py", "line": 14, "category": "bare-except", "summary": "bare except at sample.py:14 (BLE001, S110)", "failure": "", "extra": {"codes": ["BLE001", "S110"]}}
+{"bucket": "fix", "file": "sample.py", "line": 25, "category": "bare-except", "summary": "bare except at sample.py:25 (BLE001, S110, SIM105)", "failure": "", "extra": {"codes": ["BLE001", "S110", "SIM105"]}}
 ```
 
 ## Expected findings table

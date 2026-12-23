@@ -6,7 +6,8 @@ jscpd is JSON-native — `jscpd --reporters json --output <dir> <scope>` writes
 extracts one findings row per duplicate pair; it never judges consolidate vs
 keep — that's the judgment pass (SKILL.md) reading these rows and
 re-bucketing them. `parse_jscpd_json` does the same for the separate
-JSON-only run (`audit.py --json <report>`): one row per pair of different files.
+JSON-only run (`audit.py --json <report>`): one row per pair of different
+files.
 """
 
 import json
@@ -83,6 +84,7 @@ def parse_jscpd_json(json_str):
 
 def main(argv):
     if argv[1:2] == ["--json"]:
+        # run_cli reads the report path from argv[1]: drop the flag so it is.
         auditlib.run_cli(argv[1:], parse_jscpd_json)
         return
     auditlib.run_cli(argv, parse_jscpd)

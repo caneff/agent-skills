@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """Pass one of error-handling for Python: run ruff over a scope and turn its JSON
 output into findings rows, one per handler.
 
@@ -12,7 +13,8 @@ never an empty findings list.
 over a captured file); it never judges justified vs unjustified, which is the
 judgment pass (SKILL.md) reading these rows and re-bucketing them. Ruff
 reports one handler under several rules (BLE001, S110 at the `except` line,
-SIM105 at the `try` line): they merge into one row naming every rule.
+SIM105 at the `try` line): they merge into one row naming every rule. B904
+is a separate finding on the `raise`, so it stays its own row.
 """
 
 import json
@@ -41,26 +43,33 @@ _PRIORITY = [
 ]
 
 
-def _merge_try_lines(hits, spans):
-    """Move each SIM105 hit, reported at its `try` line, onto the handler it
-    covers: the last other hit of the same file inside the `try` statement's
-    span. One with no such hit stays at its own line."""
-    for key in sorted(
-        k for k, fired in hits.items() if any(c == "SIM105" for c, _, _ in fired)
-    ):
-        file, row = key
-        end = spans[key]
-        inside = [
-            (f, r)
-            for (f, r), fired in hits.items()
-            if f == file and row < r <= end and any(c != "SIM105" for c, _, _ in fired)
-        ]
-        if inside:
-            moved = [h for h in hits[key] if h[0] == "SIM105"]
-            hits[key] = [h for h in hits[key] if h[0] != "SIM105"]
-            if not hits[key]:
-                del hits[key]
-            hits[max(inside, key=lambda k: k[1])].extend(moved)
+def _merge_onto_handlers(hits, spans):
+    """Move hits onto the handler they belong to. A handler is anchored by
+    its S110 / S112 hit, whose span covers the `except` clause and its body:
+    a hit that starts inside that span (BLE001 on a name on a later line of a
+    wrapped `except`) joins it, and so does a SIM105, reported at the `try`
+    line, whose span contains the handler. A hit with no anchor stays."""
+    anchors = [
+        k
+        for k, fired in hits.items()
+        if any(c in ("S110", "S112") for c, _, _ in fired)
+    ]
+    for file, row in anchors:
+        end = spans[(file, row)]
+        for key in sorted(k for k in hits if k[0] == file and k != (file, row)):
+            _, other = key
+            inside = row < other <= end
+            try_line = other < row <= spans[key] and any(
+                c == "SIM105" for c, _, _ in hits[key]
+            )
+            if inside or try_line:
+                moved = (
+                    hits[key] if inside else [h for h in hits[key] if h[0] == "SIM105"]
+                )
+                hits[(file, row)].extend(moved)
+                hits[key] = [h for h in hits[key] if h not in moved]
+                if not hits[key]:
+                    del hits[key]
 
 
 def parse_findings(ruff_json):
@@ -94,7 +103,7 @@ def parse_findings(ruff_json):
         spans[key] = max(
             spans.get(key, 0), item.get("end_location", {}).get("row", key[1])
         )
-    _merge_try_lines(hits, spans)
+    _merge_onto_handlers(hits, spans)
 
     rows = []
     for (file, line), fired in sorted(hits.items()):
@@ -162,6 +171,8 @@ def run(scope):
             "--no-cache",
             "--select",
             "BLE001,E722,S110,S112,B904,SIM105",
+            "--extend-exclude",
+            "vendor,build,worktrees,.scratch",
             "--output-format",
             "json",
             str(path),

@@ -34,9 +34,11 @@ _VULTURE_LINE_RE = re.compile(
 _REACHABILITY_LINE_RE = re.compile(
     r"^(?P<file>.+):(?P<line>\d+): (?P<message>(?:unreachable|unsatisfiable|redundant) .+) \((?P<confidence>\d+)% confidence\)$"
 )
-# `<file>:<line>: <syntax error>` or `<file>: invalid source code "<why>"`
+# `<file>:<line>: <syntax error>` or `<file>: invalid source code "<why>"`;
+# a Python warning line (`SyntaxWarning: ...`) is not a read failure.
 _UNREADABLE_RE = re.compile(
-    r"^(?P<file>.+?)(?::(?P<line>\d+))?: (?P<message>invalid source code .+|(?!unused |unreachable |unsatisfiable |redundant ).+)$"
+    r"^(?P<file>.+?)(?::(?P<line>\d+))?: "
+    r"(?P<message>(?!unused |unreachable |unsatisfiable |redundant |\w*Warning: ).+)$"
 )
 
 
@@ -51,6 +53,9 @@ def parse_vulture(text):
     rows = []
     for line in text.splitlines():
         line = line.strip()
+        if line.startswith("Traceback (most recent call last)"):
+            # a crashed vulture is no clean scope, so say so
+            raise ValueError("vulture crashed: " + text[:300])
         r = _REACHABILITY_LINE_RE.match(line)
         if r:
             rows.append(

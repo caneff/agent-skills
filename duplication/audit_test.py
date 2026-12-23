@@ -2,7 +2,7 @@
 
 import json
 
-from audit import parse_jscpd, parse_jscpd_json
+from audit import main, parse_jscpd, parse_jscpd_json
 
 
 def test_one_duplicate_pair_is_one_consolidate_row():
@@ -89,3 +89,11 @@ def test_a_file_pair_with_several_blocks_is_one_row_for_the_largest():
 
 def test_no_json_duplicates_is_no_rows():
     assert parse_jscpd_json(json.dumps({"duplicates": []})) == []
+
+
+def test_main_json_flag_selects_the_json_parser(tmp_path, capsys):
+    report = tmp_path / "jscpd-report.json"
+    report.write_text(json.dumps({"duplicates": [_dup("a.json", "b.json", 60)]}))
+    main(["audit.py", "--json", str(report)])
+    rows = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert [(r["category"], r["owner"]) for r in rows] == [("data-clone", "b.json:1")]

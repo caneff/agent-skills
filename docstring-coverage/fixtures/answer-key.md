@@ -39,5 +39,6 @@ produces:
 | — | `documented_public` | 13 | *(absent)* | *(absent)* | Has a docstring — ruff D103 doesn't fire. Never appears in the parser's output. |
 | — | `_helper` | 18 | *(absent)* | *(absent)* | Leading underscore — not part of the public surface D1xx checks. Never appears in the parser's output. |
 
-Tally: 1 mechanical row (parser, `bucket: document`). Pass two reads `undocumented_public` in context — it's a real public
+Tally: 1 mechanical row (parser, `bucket: document`). Pass two reads
+`undocumented_public` in context — it's a real public
 symbol, not a trivial dunder or obvious one-liner — and keeps it `document`.
