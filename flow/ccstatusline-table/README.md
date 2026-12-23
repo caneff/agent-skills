@@ -76,10 +76,14 @@ Each Claude render also writes the session JSON's `rate_limits` block to
 which `multi-axis-code-review/claude-usage-gate.py` reads before the review axes
 spawn. An absent or malformed block never replaces a good reading.
 
-The same render hands the session JSON to
-`~/src/research-queue/scripts/publish-usage.sh` when that checkout exists
-(#2429). It publishes the usage snapshot, at most hourly, that
-the research-queue cloud drainer gates on.
+In a herdr tab that is not the first of its workspace, one extra line sits
+above the table: bold black on hot pink (`#FF1493`), `NOT MAIN` and the tab's
+label, padded to the table's width (#3214). "First" is the first tab
+`herdr tab list --workspace <id>` prints, never the lowest tab number; the
+pane's tab comes from `herdr pane get $HERDR_PANE_ID`, since `HERDR_TAB_ID` is
+stale after a tab move. Outside herdr (no `HERDR_PANE_ID`) and in the first tab
+the output does not change; a failed or timed-out lookup (1 s) leaves the table
+alone and names the cause on stderr.
 
 Git branch/changes, model names (`O 4.8 (M)` in Claude; variant + effort such
 as `Neon (H)` or `Carbon (M)` in `agy`), and context tokens

@@ -28,6 +28,8 @@ def scrub_git_env(monkeypatch, tmp_path):
         monkeypatch.delenv(k)
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "gitconfig"))
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    # An in-process render must not see the herdr pane the suite runs in (#3214).
+    monkeypatch.delenv("HERDR_PANE_ID", raising=False)
 
 
 def plain(s):

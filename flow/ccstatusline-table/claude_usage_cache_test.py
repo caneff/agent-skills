@@ -131,26 +131,6 @@ def test_a_new_window_replaces_the_old_and_an_older_one_does_not(
     ), "a window older than the cached one replaced it"
 
 
-def test_each_render_feeds_the_session_to_the_usage_snapshot_publisher(
-    tmp_path, limits
-):
-    """#2429: research-queue's publisher, when checked out, gets the session JSON."""
-    scripts = tmp_path / "src/research-queue/scripts"
-    scripts.mkdir(parents=True)
-    (scripts / "publish-usage.sh").write_text('cat > "$HOME/published.json"\n')
-    session = {"rate_limits": limits}
-    render(tmp_path, session)
-    assert json.loads((tmp_path / "published.json").read_text()) == session
-
-
-def test_an_agy_render_publishes_nothing(tmp_path):
-    scripts = tmp_path / "src/research-queue/scripts"
-    scripts.mkdir(parents=True)
-    (scripts / "publish-usage.sh").write_text('cat > "$HOME/published.json"\n')
-    render(tmp_path, {"product": "antigravity"})
-    assert not (tmp_path / "published.json").exists()
-
-
 def session(sid, limits):
     return {"session_id": sid, "rate_limits": limits}
 
