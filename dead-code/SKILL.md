@@ -45,6 +45,17 @@ about how sure *it* is the name is unused, not the triage bucket — a 60%
 `unused function` that turns out to be a `console_scripts` entrypoint is
 still `dynamic`, not `unsure`, once the entrypoint evidence is concrete.
 
+Two more categories are not "unused" findings, and both start `unsure`:
+`unreachable-code` (vulture's `unreachable code after 'return'`,
+`unsatisfiable 'if' condition`, `redundant if-condition` and
+`unreachable 'else' block` lines: code no path reaches, judged as dead code
+is), and `unreadable-file` (a file vulture could not parse, so nothing in it
+was checked; its summary says so). A deliberately broken fixture is an
+`unreadable-file` row you judge `dynamic` (not actionable), naming the fixture, not an
+actionable finding. These rows never stop the audit, and vulture's exit code
+(it can be 3 with one broken file among good ones) is no guide to whether the
+run worked.
+
 ## Run
 
 0. **Python and JavaScript only.** First run
@@ -68,13 +79,13 @@ still `dynamic`, not `unsure`, once the entrypoint evidence is concrete.
    test -x ~/.agents/skills/.venv/bin/vulture || { echo "vulture missing: run uv sync in ~/.agents/skills" >&2; exit 1; }
    ~/.agents/skills/.venv/bin/vulture <scope> \
      --exclude "*/node_modules/*,*/.venv/*,*/dist/*,*/vendor/*,*/.git/*,*/build/*,*/worktrees/*,*/.scratch/*" \
-     > .scratch/dead-code/vulture-out.txt
+     > .scratch/dead-code/vulture-out.txt 2>&1
    python3 ~/.agents/skills/dead-code/audit.py .scratch/dead-code/vulture-out.txt
    ```
    `audit.py`'s `parse_vulture(text) -> list[dict]` is the tested seam
    (`~/.agents/skills/dead-code/fixtures/` + `answer-key.md` back it, mirroring
    `~/.agents/skills/test-audit/fixtures/`) — pure, no subprocess inside it, fed vulture's
-   captured text. `main()` wraps it: reads a file argument or stdin, prints
+   captured text, stdout and stderr together (vulture prints a file it cannot read on stderr). `main()` wraps it: reads a file argument or stdin, prints
    one JSON row per hit. This is a candidate list, not a verdict — every row
    still needs the judgment pass.
 

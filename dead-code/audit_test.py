@@ -34,11 +34,79 @@ def test_parse_vulture_rows():
     assert "helper" in rows[0]["summary"] and "os" in rows[1]["summary"]
 
 
-def test_parse_vulture_skips_lines_outside_the_contract():
-    assert (
-        parse_vulture("foo.py:1: unreachable code after 'return' (100% confidence)\n")
-        == []
+@pytest.mark.parametrize(
+    ("line", "file", "lineno", "needle"),
+    [
+        (
+            "x.py:3: unreachable code after 'return' (100% confidence)",
+            "x.py",
+            3,
+            "return",
+        ),
+        (
+            "x.py:7: unsatisfiable 'if' condition (100% confidence)",
+            "x.py",
+            7,
+            "unsatisfiable",
+        ),
+        ("x.py:5: redundant if-condition (100% confidence)", "x.py", 5, "redundant"),
+        ("y.py:4: unreachable 'else' block (100% confidence)", "y.py", 4, "else"),
+    ],
+)
+def test_unreachable_code_lines_are_unsure_rows(line, file, lineno, needle):
+    rows = parse_vulture(line + "\n")
+    assert len(rows) == 1, rows
+    row = rows[0]
+    assert (row["file"], row["line"], row["category"], row["bucket"]) == (
+        file,
+        lineno,
+        "unreachable-code",
+        "unsure",
     )
+    assert row["extra"]["confidence"] == 100
+    assert needle in row["summary"]
+
+
+def test_a_file_vulture_could_not_read_is_an_unreadable_file_row():
+    rows = parse_vulture('z.py:1: invalid syntax at "def g(:"\n')
+    assert len(rows) == 1, rows
+    row = rows[0]
+    assert (row["file"], row["line"], row["category"], row["bucket"]) == (
+        "z.py",
+        1,
+        "unreadable-file",
+        "unsure",
+    )
+    assert "not checked" in row["summary"]
+    assert "invalid syntax" in row["summary"]
+
+
+def test_a_source_vulture_cannot_decode_is_an_unreadable_file_row():
+    rows = parse_vulture(
+        'n.py: invalid source code "source code string cannot contain null bytes"\n'
+    )
+    assert [(r["file"], r["line"], r["category"]) for r in rows] == [
+        ("n.py", 1, "unreadable-file")
+    ]
+
+
+def test_a_broken_file_among_good_ones_does_not_stop_the_rows():
+    text = "\n".join(
+        [
+            'z.py:2: invalid syntax at "def g(:"',
+            "x.py:1: unused function 'f' (60% confidence)",
+            "x.py:3: unreachable code after 'return' (100% confidence)",
+        ]
+    )
+    assert [r["category"] for r in parse_vulture(text)] == [
+        "unreadable-file",
+        "unused-function",
+        "unreachable-code",
+    ]
+
+
+def test_a_line_that_is_neither_a_finding_nor_a_read_failure_is_skipped():
+    assert parse_vulture("Traceback (most recent call last):\n\n") == []
 
 
 def _knip_json(**issue):
