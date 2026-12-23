@@ -120,6 +120,7 @@ def test_a_second_record_at_the_same_commit_carries_every_audits_findings_again(
     only = ("--only", "domain-drift,duplication", "--out", out)
     first = _multi([a], env, *only, **_record_env(tmp, [_finding(1)]))
     assert first.returncode == 1, first.stdout + first.stderr
+    assert first.stderr == "", first.stderr
     Path(tmp, "bodies.log").write_text("")
     time.sleep(1.1)  # the sweep id is a second-resolution timestamp
     second = _multi(

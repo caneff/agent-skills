@@ -16,7 +16,6 @@ def _model(**kw):
         "clean": "yes",
         "stored_path": "p",
         "ran": ["x"],
-        "skipped": {},
         "failed": {},
         "findings": {},
         "no_log": {},

@@ -169,7 +169,7 @@ def test_each_mode_refuses_a_flag_it_does_not_take_through_argparse(
         (
             ["sweep", "/r", "--short"],
             "sweep",
-            (("/r", None, None, True, False, False), {}),
+            (("/r", None, None, True, False), {}),
         ),
         (
             ["mutation", "/r", "--modules", "a.py,b.py", "--out", "/o"],
