@@ -30,6 +30,12 @@ def tab(tab_id, label, number):
     return {"tab_id": tab_id, "label": label, "number": number, "workspace_id": "wD"}
 
 
+class Herdr:
+    def __init__(self, dir, set_tabs):
+        self.dir = dir
+        self.set_tabs = set_tabs
+
+
 @pytest.fixture
 def herdr(env, tmp_path):
     """A fake herdr: the pane sits in `wD:t8`, the listing is `set_tabs`."""
@@ -53,27 +59,24 @@ def herdr(env, tmp_path):
         (d / "tabs.json").write_text(json.dumps({"result": {"tabs": list(tabs)}}))
 
     set_tabs(tab("wD:t1", "1", 1), tab("wD:t8", "host", 8))
-    env["dir"] = d  # not an env var: popped by `go`
-    return set_tabs
+    return Herdr(d, set_tabs)
 
 
-def go(env, repo):
-    env = dict(env)
-    d = env.pop("dir")
+def go(env, repo, session=None):
     p = subprocess.run(
         [sys.executable, str(LINE)],
-        input=json.dumps({"cwd": str(repo)}),
+        input=json.dumps(session or {"cwd": str(repo)}),
         env=env,
         capture_output=True,
         text=True,
         cwd=repo,
     )
     assert p.returncode == 0, p.stderr
-    return plain(p.stdout), p.stderr, d
+    return plain(p.stdout), p.stderr
 
 
 def test_a_tab_that_is_not_first_gets_the_banner_above_the_table(env, repo, herdr):
-    out, _, _ = go(env, repo)
+    out, _ = go(env, repo)
     lines = out.splitlines()
     assert "NOT MAIN" in lines[0] and "host" in lines[0]
     assert lines[1].startswith("╭")
@@ -81,67 +84,77 @@ def test_a_tab_that_is_not_first_gets_the_banner_above_the_table(env, repo, herd
 
 
 def test_the_banner_is_hot_pink_with_bold_black_text(env, repo, herdr):
-    raw = render_raw({**{k: v for k, v in env.items() if k != "dir"}}, "{}", repo)
+    raw = render_raw(env, "{}", repo)
     assert "\x1b[1;38;2;0;0;0;48;2;255;20;147m" in raw
 
 
 def test_the_first_listed_tab_gets_no_banner(env, repo, herdr):
-    herdr(tab("wD:t8", "host", 8), tab("wD:t9", "triage", 9))
-    out, err, _ = go(env, repo)
+    herdr.set_tabs(tab("wD:t8", "host", 8), tab("wD:t9", "triage", 9))
+    out, err = go(env, repo)
     assert out.splitlines()[0].startswith("╭"), out
     assert err == ""
 
 
 def test_first_means_first_listed_not_the_lowest_number(env, repo, herdr):
-    herdr(tab("wD:t8", "main", 8), tab("wD:t1", "host", 1))
-    out, _, _ = go(env, repo)
+    herdr.set_tabs(tab("wD:t8", "main", 8), tab("wD:t1", "host", 1))
+    out, _ = go(env, repo)
     assert out.splitlines()[0].startswith("╭"), "tab number was used for order"
 
 
 def test_the_pane_is_looked_up_not_the_start_time_tab_id(env, repo, herdr):
-    _, _, d = go(env, repo)
-    assert "pane get wD:pQ" in (d / "calls").read_text()
+    go(env, repo)
+    assert "pane get wD:pQ" in (herdr.dir / "calls").read_text()
 
 
 def test_outside_herdr_the_table_is_unchanged(env, repo, herdr):
     del env["HERDR_PANE_ID"]
-    out, err, d = go(env, repo)
+    out, err = go(env, repo)
     assert out.splitlines()[0].startswith("╭")
     assert err == "", "a lookup was attempted outside herdr"
-    assert not (d / "calls").exists(), "herdr was called outside herdr"
+    assert not (herdr.dir / "calls").exists(), "herdr was called outside herdr"
 
 
 def test_a_failed_lookup_prints_no_banner_and_names_the_cause(env, repo, herdr):
-    _, _, d = go(env, repo)  # baseline has a banner
-    (d / "fail").write_text("")
-    out, err, _ = go(env, repo)
+    (herdr.dir / "fail").write_text("")
+    out, err = go(env, repo)
     assert out.splitlines()[0].startswith("╭")
     assert "herdr" in err and "boom" in err
 
 
 def test_a_hanging_lookup_times_out_to_the_plain_table(env, repo, herdr):
-    (env["dir"] / "hang").write_text("")
-    out, err, _ = go(env, repo)
+    (herdr.dir / "hang").write_text("")
+    out, err = go(env, repo)
     assert out.splitlines()[0].startswith("╭")
     assert "herdr" in err
 
 
 def test_an_unparseable_listing_prints_no_banner(env, repo, herdr):
-    (env["dir"] / "tabs.json").write_text("not json")
-    out, err, _ = go(env, repo)
+    (herdr.dir / "tabs.json").write_text("not json")
+    out, err = go(env, repo)
     assert out.splitlines()[0].startswith("╭")
     assert "herdr" in err
 
 
 def test_agy_gets_the_banner_too(env, repo, herdr):
-    env = dict(env)
-    d = env.pop("dir")
-    p = subprocess.run(
-        [sys.executable, str(LINE)],
-        input=json.dumps({"product": "antigravity", "cwd": str(repo)}),
-        env=env,
-        capture_output=True,
-        text=True,
-        cwd=repo,
-    )
-    assert "NOT MAIN" in plain(p.stdout).splitlines()[0], (p.stderr, d)
+    out, _ = go(env, repo, {"product": "antigravity", "cwd": str(repo)})
+    assert "NOT MAIN" in out.splitlines()[0]
+
+
+def test_an_empty_listing_is_a_failed_lookup_not_a_first_tab(env, repo, herdr):
+    herdr.set_tabs()
+    out, err = go(env, repo)
+    assert out.splitlines()[0].startswith("╭")
+    assert "listed no tabs" in err
+
+
+def test_a_pane_tab_missing_from_the_listing_names_the_cause(env, repo, herdr):
+    herdr.set_tabs(tab("wD:t1", "1", 1), tab("wD:t9", "triage", 9))
+    out, err = go(env, repo)
+    assert out.splitlines()[0].startswith("╭")
+    assert "wD:t8 is not in the listing" in err
+
+
+def test_a_label_with_control_characters_stays_on_one_line(env, repo, herdr):
+    herdr.set_tabs(tab("wD:t1", "1", 1), tab("wD:t8", "a\nb\x1b[31mc", 8))
+    out, _ = go(env, repo)
+    assert out.splitlines()[1].startswith("╭"), out
