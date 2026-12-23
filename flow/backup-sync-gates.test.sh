@@ -265,6 +265,7 @@ printf '{"env":{"CHANGED":true}}\n' > "$c/claude/settings.json"
 before_sha=$(git -C "$c" rev-parse HEAD)
 HOME="$tmp/died-home" bash "$c/backup-sync.sh" --commit >/dev/null 2>&1
 for _ in $(seq 50); do [ -s "$c/.suite-pid" ] && break; sleep 0.1; done
+[ -s "$c/.suite-pid" ] || { echo "FAIL the suite of the run never started"; fails=1; }
 suite_pid=$(cat "$c/.suite-pid" 2>/dev/null)
 run_pid=$(ps -eo pid,args --no-headers | awk -v c="$c/backup-sync.sh --commit-run" 'index($0, c) { print $1; exit }')
 # The run and the suite it started: timeout puts the suite in a group of its own.

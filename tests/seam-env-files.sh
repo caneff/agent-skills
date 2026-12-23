@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Sourced by a fixture that runs a copy of tests/all.sh in a throwaway repo:
 # all.sh reads the settings.json env block through flow/settings-env-names.sh
 # (#3207), so the copy needs both.
