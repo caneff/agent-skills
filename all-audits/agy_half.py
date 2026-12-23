@@ -90,12 +90,11 @@ def quota_stop(reason):
 
 class Gate:
     """One sweep's `agy` starts: none without a login, read once before any
-    `agy` starts, and none after a quota refusal. With a `pacer` (#3199) a quota
-    refusal ends nothing: `run_paced` waits it out."""
+    `agy` starts, and none after a quota refusal. A paced sweep (#3199) never calls
+    `note`: `run_paced` waits a quota refusal out."""
 
-    def __init__(self, pacer=None):
+    def __init__(self):
         self.problem = agy_session.login_problem()
-        self.pacer = pacer
         self._quota = threading.Event()
 
     def refusal(self):
@@ -106,7 +105,7 @@ class Gate:
 
     def note(self, reason):
         """Read one run's failure reason for a quota refusal."""
-        if quota_stop(reason) and not self.pacer:
+        if quota_stop(reason):
             self._quota.set()
 
 
@@ -123,7 +122,7 @@ def run_paced(pacer, name, attempt, is_quota, refused):
             return result
         if n < agy_quota.MAX_REPEATS:
             print(f"[{name}:agy] stopped on quota; running again after the reset")
-            pacer.requeue(name)
+            pacer.stopped()
     return result
 
 
@@ -136,7 +135,7 @@ def ask(prompt, repo, timeout, log=None, pacer=None):
             pacer,
             "synthesis",
             lambda: ask(prompt, repo, timeout, log),
-            lambda answer: answer[1] == QUOTA_REASON,
+            lambda answer: quota_stop(answer[1]),
             lambda why: ("", why),
         )
     with tempfile.TemporaryDirectory(prefix="agy-ask-") as scratch:

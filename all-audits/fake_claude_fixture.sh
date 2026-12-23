@@ -24,8 +24,9 @@
 # FAKE_CLAUDE_SUPPRESSED=<n>: dead-code's manifest carries "suppressed": <n>.
 # FAKE_CLAUDE_KNIP_SCOPE=<dir>: dead-code runs its real JavaScript pass over
 # <dir> with its report folder, as the skill does.
-# FAKE_OPEN_PAGELIB=<pagelib.py>: dead-code runs `pagelib.py open` on its report after the
-# manifest, as an audit told not to open its page might (#3196); a refusal is ignored.
+# FAKE_OPEN_PAGELIB=<pagelib.py>: dead-code runs `pagelib.py open` on its
+# report after the manifest, as an audit told not to open its page might
+# (#3196); a refusal is ignored.
 # FAKE_CLAUDE_GUARD=1: every audit prints the model-invocation guard's
 # refusal and exits, as a rejected `-p` slash invocation does.
 # FAKE_CLAUDE_SNAPSHOT=<dir>: every start copies each multi-repo index under

@@ -201,14 +201,13 @@ def _write_plan(run, plan):
     )
 
 
-def _execute_agy(repo, plan, run, jobs, timeout, pacer=None):
+def _execute_agy(repo, plan, run, jobs, timeout, pacer):
     """The planned audits on `agy` alone (#2932): `{audit: why it failed}`.
     No smoke test, whose guard is Claude's. The `pacer` (#3199) holds every
     start while the quota is low and reruns an audit a quota stop cut off."""
     _write_plan(run, plan)
-    pacer = pacer or agy_quota.QuotaPacer()
     pacer.expect(n for n in plan.to_run if n not in plan.not_applicable)
-    gate, backend = agy_half.Gate(pacer), agy_half.backend(timeout)
+    gate, backend = agy_half.Gate(), agy_half.backend(timeout)
 
     def refused(name, refusal):
         # an earlier sweep's manifest must not stand for this one

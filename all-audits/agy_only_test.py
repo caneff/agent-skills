@@ -53,6 +53,7 @@ class Box:
             "XDG_DATA_HOME": str(tmp_path / "data"),
             "AUDITS_NO_OPEN": "1",
             "AUDITS_NO_SYNTH": "1",
+            "SWEEP_AGY_QUOTA_BACKOFF": "0",  # no real half hour after a quota stop
             "FAKE_AGY_STARTS": str(self.starts),
         }
 
@@ -255,6 +256,7 @@ def _multi_box(tmp_path):
         "PATH": f"{box.bin}:{os.environ['PATH']}",
         "HOME": box.env["HOME"],
         "FAKE_AGY_STARTS": str(box.starts),
+        "SWEEP_AGY_QUOTA_BACKOFF": "0",
         "FAKE_GH_BODIES": str(tmp_path / "bodies.log"),
     }
     return box, repo, env

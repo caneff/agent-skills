@@ -11,6 +11,7 @@ import agy_quota
 import agy_session
 import sweep
 
+PACER = agy_quota.QuotaPacer  # the real class, before a test replaces it
 HERE = Path(__file__).absolute().parent
 HOUR = 3600
 T0 = 1_800_000_000
@@ -24,6 +25,8 @@ class Clock:
         return self.now
 
     def sleep(self, seconds):
+        # a pause that never ends fails here, not by running out of memory
+        assert len(self.slept) < 5000 and self.now < T0 + 50 * HOUR, "pause never ended"
         self.on_sleep()
         self.slept.append(seconds)
         self.now += seconds
@@ -61,14 +64,12 @@ class Box:
         return self.windows(self.clock.now)
 
     def pacer(self, read=None):
-        return agy_quota.QuotaPacer(
-            read or self.read, self.clock, self.clock.sleep, self.said.append
-        )
+        return PACER(read or self.read, self.clock, self.clock.sleep, self.said.append)
 
-    def sweep(self, names, pacer=None):
+    def sweep(self, names, pacer=None, jobs=1):
         run = sweep.RunDir.create(str(Path(self.tmp, "out")))
         plan = sweep.Plan(to_run=list(names))
-        return sweep._execute_agy(self.tmp, plan, run, 1, 60, pacer or self.pacer())
+        return sweep._execute_agy(self.tmp, plan, run, jobs, 60, pacer or self.pacer())
 
 
 def low_until_reset(used=80.0):
@@ -104,11 +105,37 @@ def test_a_window_at_the_floor_pauses_nothing(tmp_path, monkeypatch):
     assert box.clock.slept == [] and box.said == []
 
 
-def test_an_audit_stopped_on_quota_runs_again_and_the_sweep_has_no_failure(
-    tmp_path, monkeypatch
-):
+def test_an_audit_stopped_on_quota_runs_again_only_after_a_hold(tmp_path, monkeypatch):
     box = Box(tmp_path, monkeypatch, FAKE_AGY_QUOTA_FIRST="1")
     assert box.sweep(["dead-code"]) == {}
+    assert len(box.starts_seen()) == 2
+    # the window reads healthy, so nothing names a reset: the backoff holds the rerun
+    assert box.at_sleep and set(box.at_sleep) == {1}
+    assert sum(box.clock.slept) >= agy_quota.STOP_BACKOFF
+
+
+def test_a_rerun_waits_for_the_reset_the_window_names(tmp_path, monkeypatch):
+    box = Box(tmp_path, monkeypatch, FAKE_AGY_QUOTA_FIRST="1")
+
+    def windows(now):  # healthy until the stop, then drawn down until its reset
+        if len(box.starts_seen()) and now < T0 + 3 * HOUR:
+            return (0.0, T0 + 100 * HOUR), (100.0, T0 + 3 * HOUR)
+        return (0.0, T0 + 100 * HOUR), (10.0, T0 + 5 * HOUR)
+
+    box.windows = windows
+    assert box.sweep(["dead-code"]) == {}
+    assert sum(box.clock.slept) >= 3 * HOUR
+    assert box.said[-1] == "agy resumed"
+
+
+def test_a_failed_read_after_a_quota_stop_still_holds_the_rerun(tmp_path, monkeypatch):
+    box = Box(tmp_path, monkeypatch, FAKE_AGY_QUOTA_FIRST="1")
+
+    def broken():
+        raise agy_session.UsageUnread("`agy -p /usage` exited 1")
+
+    assert box.sweep(["dead-code"], box.pacer(broken)) == {}
+    assert sum(box.clock.slept) >= agy_quota.STOP_BACKOFF
     assert len(box.starts_seen()) == 2
 
 
@@ -117,7 +144,17 @@ def test_a_third_quota_stop_fails_only_that_audit(tmp_path, monkeypatch):
     failed = box.sweep(["dead-code", "mechanism-audit"])
     assert list(failed) == ["dead-code"]
     assert failed["dead-code"].startswith(agy_half.QUOTA_REASON)
-    assert len(box.starts_seen()) == 4  # three for the first, one for the second
+    names = [line.split()[0] for line in box.starts_seen()]
+    assert names == ["/dead-code"] * 3 + ["/mechanism-audit"]
+
+
+def test_a_pause_holds_every_other_start_not_just_the_caller(tmp_path, monkeypatch):
+    box = Box(tmp_path, monkeypatch)
+    box.windows = low_until_reset(80.0)
+    assert box.sweep(["dead-code", "mechanism-audit", "orphan-files"], jobs=3) == {}
+    paused = [s for s in box.said if s.startswith("agy paused")]
+    assert len(paused) == 1 and set(box.at_sleep) == {0}
+    assert len(box.starts_seen()) == 3
 
 
 def test_a_weekly_quota_out_for_more_than_six_hours_ends_the_sweep_unwaited(
@@ -157,6 +194,14 @@ def test_a_failed_usage_read_is_said_and_stalls_nothing(tmp_path, monkeypatch):
     assert "usage read failed" in box.said[0] and "exited 1" in box.said[0]
 
 
+def test_a_window_with_no_five_hour_reading_is_said_and_starts(tmp_path, monkeypatch):
+    box = Box(tmp_path, monkeypatch)
+    box.windows = lambda now: ((0.0, T0 + 100 * HOUR), None)
+    assert box.sweep(["dead-code"]) == {}
+    assert box.clock.slept == [] and len(box.starts_seen()) == 1
+    assert "5-hour reading missing" in box.said[0]
+
+
 def test_the_closing_synthesis_waits_the_same_way(tmp_path, monkeypatch):
     box = Box(tmp_path, monkeypatch, FAKE_AGY_RESPONSE="all well")
     box.windows = low_until_reset(90.0)
@@ -170,3 +215,23 @@ def test_the_live_reader_is_the_usage_gates(tmp_path):
     """The pacer's default read is `implement/gemini-usage-gate.py`'s `live_windows`."""
     assert agy_quota.GATE.is_file()
     assert "def live_windows" in agy_quota.GATE.read_text()
+
+
+def test_a_whole_sweep_paces_its_closing_synthesis_too(tmp_path, monkeypatch):
+    """Through `sweep.sweep`: the synthesis `collect` asks of `agy` waits for the
+    pacer, so a quota stop on it is run again and the lede is the answer."""
+    box = Box(
+        tmp_path,
+        monkeypatch,
+        FAKE_AGY_RESPONSE="All is well here.",
+        FAKE_AGY_QUOTA_FIRST="1",
+        FAKE_AGY_QUOTA_MATCH="sentence synthesis",
+        AUDITS_NO_SYNTH="0",
+        AUDITS_NO_OPEN="1",
+    )
+    monkeypatch.setattr(agy_quota, "QuotaPacer", box.pacer)
+    out = Path(box.tmp, "out")
+    sweep.sweep(box.tmp, str(out), ["dead-code"], False, True, backend="agy")
+    assert (out / "collection" / "synthesis.txt").read_text() == "All is well here."
+    assert set(box.at_sleep) == {2}  # held after the stopped synthesis, the 2nd start
+    assert len(box.starts_seen()) == 3
