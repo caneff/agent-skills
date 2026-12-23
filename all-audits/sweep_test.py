@@ -6,7 +6,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-import audits_data
 import records
 import sweep
 from driver_testlib import (
@@ -135,7 +134,6 @@ def test_stale_manifest_from_an_earlier_run_does_not_count_as_success(tmp_path):
         cache_dir,
         bin_dir,
         "dead-code",
-        extra_args=("--force",),
         FAKE_CLAUDE_NOOP="1",
     )
     assert again.returncode != 0, again.stdout + again.stderr
@@ -199,33 +197,25 @@ def test_mutation_run_dir_prunes_old_runs_and_makes_worktrees(tmp_path):
     assert Path(run_dir, "collection", "assets", "base", "base.css").is_file()
 
 
-def test_plan_reuses_the_cached_report_and_runs_the_rest(tmp_path):
-    """The plan step decides alone — cache in, lists out. No audit process
-    is spawned, so it needs a tmp dir and no fake `claude`."""
+def test_plan_runs_every_audit_asked_for_whatever_an_earlier_sweep_left(tmp_path):
+    """The plan step decides alone: no audit process is spawned, so it needs a
+    tmp dir and no fake `claude`. A record an earlier sweep wrote beside the
+    repo's mutation stamps skips nothing."""
     repo, cache_dir = _mkdirs(tmp_path, "repo", "cache_dir")
     _init_git_repo(repo)
     report_dir = str(Path(cache_dir, "domain-drift-report"))
     Path(report_dir).mkdir(parents=True)
-    records.update_cache(repo, "domain-drift", report_dir, base=cache_dir)
-
-    plan = sweep.plan_sweep(
-        repo, ["domain-drift", "dead-code"], force=False, base=cache_dir
+    records.save_record(
+        records._record_file(repo, cache_dir),
+        {
+            "domain-drift": {
+                "last_sha": records.head_sha(repo),
+                "timestamp": records.now_iso(),
+                "report_dir": report_dir,
+            }
+        },
     )
-    assert plan.to_run == ["dead-code"], plan
-    assert plan.reused == {"domain-drift": report_dir}, plan
-    assert plan.skip_note["domain-drift"].startswith("unchanged since"), plan
 
-    forced = sweep.plan_sweep(
-        repo, ["domain-drift", "dead-code"], force=True, base=cache_dir
-    )
-    assert forced.to_run == ["domain-drift", "dead-code"], forced
-    assert forced.reused == {} and forced.skip_note == {}, forced
-
-
-def test_domain_drift_is_gated_on_the_glossary_file():
-    assert "GLOSSARY.md" in audits_data.GATED["domain-drift"], audits_data.GATED[
-        "domain-drift"
-    ]
-    assert "CONTEXT.md" not in audits_data.GATED["domain-drift"], audits_data.GATED[
-        "domain-drift"
-    ]
+    plan = sweep.plan_sweep(repo, ["domain-drift", "type-tightness", "dead-code"])
+    assert plan.to_run == ["domain-drift", "type-tightness", "dead-code"], plan
+    assert plan.skip_note == {}, plan

@@ -116,18 +116,16 @@ def test_mechanism_audit_is_in_the_default_sweep_and_not_the_short_one(tmp_path)
     from audits_data import AUDITS, SHORT_SET
 
     entry = next(a for a in AUDITS if a["name"] == "mechanism-audit")
-    assert (entry["gated"], entry["short"], entry["languages"]) == (False, False, [])
+    assert (entry["short"], entry["languages"]) == (False, [])
     assert not any("python_only" in a for a in AUDITS)
     assert "mechanism-audit" not in SHORT_SET
 
-    repo, cache_dir = _mkdirs(tmp_path, "repo", "cache_dir")
+    (repo,) = _mkdirs(tmp_path, "repo")
     env = procs.scrubbed_env()
     subprocess.run(["git", "-C", repo, "init", "-q"], check=True, env=env)
     Path(repo, "app.js").write_text("export const a = 1;\n")
     subprocess.run(["git", "-C", repo, "add", "."], check=True, env=env)
-    plan = sweep.plan_sweep(
-        repo, list(audits_data.AUDIT_NAMES), force=False, base=cache_dir
-    )
+    plan = sweep.plan_sweep(repo, list(audits_data.AUDIT_NAMES))
     assert "docstring-coverage" in plan.not_applicable, "setup: this repo has no Python"
     assert not {"dead-code", "type-tightness", "error-handling"} & set(
         plan.not_applicable
@@ -138,9 +136,7 @@ def test_mechanism_audit_is_in_the_default_sweep_and_not_the_short_one(tmp_path)
     subprocess.run(["git", "init", "-q", py_repo], check=True, env=env)
     Path(py_repo, "app.py").write_text("A = 1\n")
     subprocess.run(["git", "-C", py_repo, "add", "."], check=True, env=env)
-    py_plan = sweep.plan_sweep(
-        py_repo, list(audits_data.AUDIT_NAMES), force=True, base=cache_dir
-    )
+    py_plan = sweep.plan_sweep(py_repo, list(audits_data.AUDIT_NAMES))
     assert set(py_plan.not_applicable) <= {"polish-audit"}, (
         "a Python repo is in every listed audit's languages; polish-audit is "
         "ruled by repo name (#2082), and this fixture has no origin"
@@ -283,17 +279,16 @@ def test_polish_audit_is_planned_on_a_named_repo_and_not_applicable_elsewhere(tm
     with no origin is never planned on a guess, and says git could not read
     one rather than naming a cause nobody checked. The checkout's own
     directory name is not what matches (a sweep runs in a scratch worktree)."""
-    (cache_dir,) = _mkdirs(tmp_path, "cache_dir")
     for name in POLISH_REPOS:
         repo = _origin_repo(tmp_path, f"wt-{name}", name)
-        plan = sweep.plan_sweep(repo, ["polish-audit"], force=True, base=cache_dir)
+        plan = sweep.plan_sweep(repo, ["polish-audit"])
         assert plan.to_run == ["polish-audit"] and plan.not_applicable == {}, name
     other = _origin_repo(tmp_path, "penpa-edit-copy", "agent-skills")
-    plan = sweep.plan_sweep(other, ["polish-audit"], force=True, base=cache_dir)
+    plan = sweep.plan_sweep(other, ["polish-audit"])
     assert "agent-skills" in plan.not_applicable["polish-audit"], plan
     (bare,) = _mkdirs(tmp_path, "penpa-edit")
     _git_init_tracking(bare, "app.js")
-    plan = sweep.plan_sweep(bare, ["polish-audit"], force=True, base=cache_dir)
+    plan = sweep.plan_sweep(bare, ["polish-audit"])
     assert "could not read" in plan.not_applicable["polish-audit"], plan
 
 

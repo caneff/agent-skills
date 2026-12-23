@@ -7,7 +7,6 @@ import os
 import re
 import shutil
 import sys
-from functools import partial
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -26,12 +25,11 @@ from audits_data import (
     AUDIT_LANGUAGES,
     AUDIT_NAMES,
     AUDIT_REPOS,
-    GATED,
     SHORT_SET,
 )
 from index import collect, open_index
-from procs import AGY, CLAUDE, cache_entry
-from records import _abspath, cache_base, decide
+from procs import AGY, CLAUDE
+from records import _abspath, cache_base
 from stored_sweeps import prune_closed_sweeps, write_json
 
 PLAN_FILE = "plan.json"  # <run>/plan.json: the audits a sweep starts
@@ -90,52 +88,23 @@ class RunDir:
 
 @dataclasses.dataclass
 class Plan:
-    """What the sweep will do before it does anything: which audits run,
-    which reuse a cached report, and the note the index prints for each skip.
-    Deciding this spawns no audit."""
+    """What the sweep will do before it does anything: which audits run, and
+    the note the index prints beside an audit. Deciding this spawns no audit."""
 
     to_run: list = dataclasses.field(default_factory=list)
     agy_to_run: list = dataclasses.field(default_factory=list)  # second opinion (#2479)
-    agy_reused: dict = dataclasses.field(
-        default_factory=dict
-    )  # {audit: (dir, sha)} (#2480)
-    reused: dict = dataclasses.field(default_factory=dict)
     skip_note: dict = dataclasses.field(default_factory=dict)
-    skip_sha: dict = dataclasses.field(default_factory=dict)
     not_applicable: dict = dataclasses.field(
         default_factory=dict
     )  # {audit: language} (#1751)
 
 
-def plan_sweep(
-    repo, selected, force, base=None, key=None, second_opinion=False, backend=CLAUDE
-):
-    """Ask the staleness cache which of `selected` still needs a run, and
-    which of those list languages (`audits_data`) the repo holds none of, or
-    need a repo name it lacks."""
-    base = base or cache_base()
-    plan = Plan()
-    entry = cache_entry(backend)
-    for name in selected:
-        if name in GATED and not force:
-            d = decide(repo, name, GATED[name], base=base, key=key, backend=entry)
-            if not d.run:
-                if d.report_dir and Path(d.report_dir).is_dir():
-                    plan.reused[name] = d.report_dir
-                    plan.skip_note[name] = f"unchanged since {d.sha[:8]}"
-                    plan.skip_sha[name] = d.sha
-                    print(
-                        f"[{name}] skipped (unchanged since {d.sha[:8]}), reusing cached report"
-                    )
-                    continue
-                print(
-                    f"[{name}] cache says skip but cached report is gone — running fresh"
-                )
-        plan.to_run.append(name)
+def plan_sweep(repo, selected, second_opinion=False):
+    """Plan every audit asked for, then mark which of them list languages
+    (`audits_data`) the repo holds none of, or need a repo name it lacks."""
+    plan = Plan(to_run=list(selected))
     if second_opinion:
-        agy_half.plan(
-            plan, selected, force, GATED, partial(decide, repo, base=base, key=key)
-        )
+        plan.agy_to_run = list(selected)
     either = list(
         dict.fromkeys([*plan.to_run, *plan.agy_to_run])
     )  # what a backend runs
@@ -339,9 +308,7 @@ def run_sweep(
     out,
     only,
     short,
-    force,
     ignore,
-    key=None,
     standalone=True,
     stored_name=None,
     sweep_id=None,
@@ -360,9 +327,7 @@ def run_sweep(
     _announce(run, repo)
     for error in ignore.errors:
         print(f"{ignore_match.IGNORE_FILE} {error}: drops nothing")
-    plan = plan_sweep(
-        repo, selected, force, key=key, second_opinion=second_opinion, backend=backend
-    )
+    plan = plan_sweep(repo, selected, second_opinion=second_opinion)
     reasons, second, pacer = {}, {}, None
     if backend == AGY:
         print("backend: agy")
@@ -375,7 +340,6 @@ def run_sweep(
         run,
         repo,
         plan,
-        key=key,
         index_label="index" if standalone else "repo index",
         failed=failed,
         stored_name=stored_name,
@@ -393,7 +357,7 @@ def run_sweep(
     return SweepResult(run, plan, failed, second, backend, reasons)
 
 
-def sweep(repo, out, only, short, force, second_opinion=False, backend=CLAUDE):
+def sweep(repo, out, only, short, second_opinion=False, backend=CLAUDE):
     prune_closed_sweeps(RUN_TTL_DAYS)
     ignore = load_ignore(_abspath(repo))
     failed = run_sweep(
@@ -401,7 +365,6 @@ def sweep(repo, out, only, short, force, second_opinion=False, backend=CLAUDE):
         out,
         only,
         short,
-        force,
         ignore,
         second_opinion=second_opinion,
         backend=backend,

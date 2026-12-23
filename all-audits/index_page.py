@@ -78,9 +78,8 @@ def _second_cell(second, name, comparisons=None):
     note = (
         second_opinion.render(comparisons[name]) if name in (comparisons or {}) else ""
     )
-    if link:  # a reused report says so beside its link (#2480)
-        said = f" ({html.escape(status)})" if status else ""
-        return f'<td><a href="{link}">open report</a>{said}{note}</td>'
+    if link:
+        return f'<td><a href="{link}">open report</a>{note}</td>'
     return f"<td>{html.escape(status)}{note}</td>"
 
 

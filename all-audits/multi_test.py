@@ -301,23 +301,22 @@ def test_two_checkouts_of_one_repo_share_its_stored_sweeps(tmp_path):
     ), r.stdout
 
 
-def test_multi_reuses_the_staleness_cache_across_sweeps_with_no_out(tmp_path):
+def test_multi_reruns_every_audit_at_an_unchanged_commit(tmp_path):
     tmp = str(tmp_path)
     (a,), env = _multi_fixture(tmp, ["alpha"])
     only = ("--only", "domain-drift")
     assert _multi([a], env, *only, **_record_env(tmp, [_finding(1)])).returncode == 0
     time.sleep(1.1)
     Path(tmp, "bodies.log").write_text("")
+    Path(env["FAKE_CLAUDE_STARTS"]).write_text("")
     second = _multi(
         [a], env, *only, **_record_env(tmp, [_finding(1)], FAKE_GH_ISSUE_STATE="CLOSED")
     )
     assert second.returncode == 0, second.stdout + second.stderr
     starts = Path(env["FAKE_CLAUDE_STARTS"]).read_text().splitlines()
     assert len(starts) == 1, starts
-    assert "[domain-drift] skipped (unchanged since" in second.stdout, second.stdout
-    assert "alpha: swept -> " in second.stdout and "no audit record" in second.stdout, (
-        second.stdout
-    )
+    assert "unchanged since" not in second.stdout, second.stdout
+    assert "alpha: swept -> " in second.stdout, second.stdout
 
 
 def test_load_keeps_the_sweeps_failure_notes_and_its_synthesis_and_runs_no_claude(

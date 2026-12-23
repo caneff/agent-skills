@@ -86,7 +86,7 @@ its mode does not take. `driver.py --help` lists the modes, from the module
 docstring, and `driver.py <mode> --help` is that mode's flag reference; this doc
 doesn't restate them, so they can't drift apart. Stored sweeps and their audit
 records on GitHub belong to `stored_sweeps.py`. A sweep is three steps:
-`plan_sweep` asks the staleness cache what still needs running, `execute` spawns
+`plan_sweep` lists the audits to run and the ones that do not apply, `execute` spawns
 the audits (the only step that does), and `collect` assembles the collection
 and renders the index — the `index` mode calls `collect` alone.
 `audits_data.py` holds the audit set — adding an audit is one entry there.
@@ -104,18 +104,6 @@ on a default sweep (never with `--only` or `--short`) and not when the 1-minute
 load is above `performance/perf_base.py`'s `MAX_LOAD`; that load is shown beside
 the seconds. `index` and `load` show the stored numbers, recompute none.
 Nothing is gated on them.
-
-**Staleness cache.** The two expensive LLM passes — `domain-drift` and
-`type-tightness` — are gated: while the repo is materially unchanged since their
-last run, they are skipped and their cached report is reused in the index, marked
-"unchanged since `<sha>`". `should_run()` in `staleness.py` owns the skip/run
-decision; `records.decide`/`update_cache` gather git state, read/write the
-per-repo record at `~/.cache/all-audits/<repo-key>.json`, and persist each gated
-report where it survives the run-dir TTL prune (`RunDir` owns that folder layout
-and the 3-day prune, for the sweep and mutation mode). Skip holds only when the
-tree is clean, fewer than `N` files (default 10) changed since the last-run SHA,
-no change touched `domain-drift`'s ground-truth (`GLOSSARY.md`, `docs/adr/`),
-and the last run is within the time backstop (default 30 days).
 
 **Ignore file.** A repo can carry `.audit-ignore.md` at its root to suppress
 findings it has reviewed and rejected: every audit gets the file on its prompt,
@@ -164,7 +152,7 @@ pass (#1751). The rule, stated once here:
   language. Every index built over the collection (a sweep, `index --out`,
   `load`) reads that file, so the Status column says `NOT APPLICABLE:
   <language>` beside "open report", never an empty Status that reads as a
-  clean pass, and the report is never cached as a clean result. The smoke
+  clean pass. The smoke
   test is the first audit that starts `claude`; with none, there is none and
   the sweep says so.
 
@@ -193,7 +181,7 @@ A sweep runs on one of two backends, `claude` or `agy`
 Code** (agy, or any other agent), add `--backend agy` to every `driver.py` line
 in this file, and run no `claude` command.
 
-From a terminal, run `driver.py` directly for its flags and the cache. A
+From a terminal, run `driver.py` directly for its flags. A
 terminal with no agent defaults to `agy`, so name the backend:
 `python3 ~/.agents/skills/all-audits/driver.py sweep --backend claude <repo>`,
 or `--backend agy`. `--second-opinion` needs `--backend claude` there.
@@ -299,8 +287,7 @@ each repo finishes): <path>`, and last, as `index: <path>`.
    repo is reported as failed, never as swept.
    `triage pending (<issue link>)` means the repo's last audit record is still
    open, so nothing was swept; say so and give the link. Only when the user
-   asks, re-run that repo with `--force`: it bypasses the staleness cache too
-   and the new record links the open one. A pass with no page (started before
+   asks, re-run that repo with `--force`: the new record links the open one. A pass with no page (started before
    the page existed, or deleted) gets one from `driver.py multi-index
    <sweep-id>`, which runs no `claude` and prints `index: <path>`.
 

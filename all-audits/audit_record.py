@@ -37,8 +37,6 @@ class RecordModel:
     clean: str  # "yes" or "no (...)"
     stored_path: str
     ran: list  # audits the sweep ran this time, in order
-    # audit -> the earlier sha its cached report was made at
-    skipped: dict
     failed: dict  # audit -> error tail
     # audit -> list of parsed rows (dict) or raw lines (str)
     findings: dict
@@ -51,8 +49,6 @@ class RecordModel:
     synthesis: str
     # url of an earlier record still open when this sweep was forced
     open_record: str = ""
-    # url of the newest earlier record, where skipped audits' findings went
-    earlier_record: str = ""
     # sweep_numbers.rows: (label, value, change or None); empty when none
     # were gathered
     numbers: list = dataclasses.field(default_factory=list)
@@ -164,18 +160,6 @@ def _blocks(model):
         out[0] += f"\n- Backend: {model.backend}"
     if model.open_record:
         out[0] += f"\n- Earlier open audit record: {model.open_record}"
-    if model.skipped:
-        out.append(
-            "## Skipped as unchanged\n\nTheir findings are not copied in: they were recorded when the earlier report was made.\n\n"
-            + "\n".join(
-                f"- {n}: unchanged since {sha}" for n, sha in model.skipped.items()
-            )
-            + (
-                f"\n\nEarlier audit record: {model.earlier_record}"
-                if model.earlier_record
-                else ""
-            )
-        )
     if model.failed:
         out.append(
             "## Failed audits\n\n"

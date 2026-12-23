@@ -1,6 +1,5 @@
 """Tests for the sweep driver: records."""
 
-import datetime as _dt
 import json
 import subprocess
 from pathlib import Path
@@ -74,12 +73,10 @@ def test_init_git_repo_ignores_leaked_git_dir(tmp_path):
     )
 
 
-def test_decide_and_head_sha_ignore_leaked_git_dir(tmp_path):
-    """The driver's own git calls must read the repo they were handed.
-    Under a leaked GIT_DIR pointing at a dirty repo, decide() on a clean,
-    freshly-cached repo returned run=True "dirty working tree" and
-    head_sha() returned the other repo's SHA."""
-    victim, repo, cache_dir = _mkdirs(tmp_path, "victim", "repo", "cache_dir")
+def test_head_sha_ignores_leaked_git_dir(tmp_path):
+    """The driver's own git calls must read the repo they were handed:
+    under a leaked GIT_DIR, head_sha() returned the other repo's SHA."""
+    victim, repo = _mkdirs(tmp_path, "victim", "repo")
     _init_git_repo(victim)
     # a second commit, so the victim's HEAD can never coincide with the
     # audited repo's (both repos hold the same tree otherwise)
@@ -92,87 +89,21 @@ def test_decide_and_head_sha_ignore_leaked_git_dir(tmp_path):
     Path(victim, "untracked.py").write_text("x = 2\n")  # victim reads dirty
     _init_git_repo(repo)
     sha = records.head_sha(repo)
-    report_dir = str(Path(cache_dir, "report"))
-    Path(report_dir).mkdir(parents=True)
-    records.update_cache(repo, "domain-drift", report_dir, base=cache_dir)
 
     with _leaked_git_env(victim):
         leaked_sha = records.head_sha(repo)
-        d = records.decide(repo, "domain-drift", ["GLOSSARY.md"], base=cache_dir)
 
     assert leaked_sha == sha, (
         "head_sha must read the repo it was handed, not the leaked GIT_DIR"
     )
-    assert d.run is False, d
-    assert d.report_dir == report_dir, d
 
 
-def test_cache_decision_bad_sha_forces_run(tmp_path):
-    """AC: a bad/unknown last-run SHA on a real temp git repo must yield
-    RUN — `git diff` against a SHA that doesn't exist can't prove the repo
-    is unchanged, so it must never read as SKIP. The timestamp here is
-    fresh (regression witness: an old timestamp would trip the backstop
-    and pass even if the bad-SHA path itself silently read as unchanged —
-    that's exactly the bug this test caught)."""
-    repo, cache_dir = _mkdirs(tmp_path, "repo", "cache_dir")
-    _init_git_repo(repo)
-    record_path = records._record_file(repo, cache_dir)
-    records.save_record(
-        record_path,
-        {
-            "domain-drift": {
-                "last_sha": "0" * 40,  # a SHA that was never a real commit
-                "timestamp": _dt.datetime.now(_dt.UTC).isoformat(),
-                "report_dir": str(Path(cache_dir, "nope")),
-            }
-        },
-    )
-    d = records.decide(repo, "domain-drift", ["GLOSSARY.md"], base=cache_dir)
-    assert d.run is True, d
-
-
-def test_cache_decision_clean_recent_repo_skips(tmp_path):
-    repo, cache_dir = _mkdirs(tmp_path, "repo", "cache_dir")
-    _init_git_repo(repo)
-    report_dir = str(Path(cache_dir, "report"))
-    Path(report_dir).mkdir(parents=True)
-    records.update_cache(repo, "domain-drift", report_dir, base=cache_dir)
-    d = records.decide(repo, "domain-drift", ["GLOSSARY.md"], base=cache_dir)
-    assert d.run is False, d
-    assert d.report_dir == report_dir
-
-
-def test_corrupt_cache_record_forces_run(tmp_path):
-    """A truncated/corrupt record file must read as "no cached run", never
-    crash the sweep — matches the old bash cache.py, whose crashing
-    subprocess printed nothing, failed the `= "SKIP"` check, and let the
-    audit run."""
-    repo, cache_dir = _mkdirs(tmp_path, "repo", "cache_dir")
-    _init_git_repo(repo)
-    record_path = records._record_file(repo, cache_dir)
-    Path(record_path).parent.mkdir(parents=True, exist_ok=True)
-    with Path(record_path).open("w") as f:
-        f.write('{"domain-drift": {"last_s')  # truncated mid-write
-    d = records.decide(repo, "domain-drift", ["GLOSSARY.md"], base=cache_dir)
-    assert d.run is True, d
-
-
-def test_legacy_cache_entry_missing_report_dir_forces_run(tmp_path):
-    repo, cache_dir = _mkdirs(tmp_path, "repo", "cache_dir")
-    _init_git_repo(repo)
-    sha = records.head_sha(repo)
-    records.save_record(
-        records._record_file(repo, cache_dir),
-        {
-            "domain-drift": {
-                "last_sha": sha,
-                "timestamp": _dt.datetime.now(_dt.UTC).isoformat(),
-                # no "report_dir" — a legacy/incomplete entry
-            }
-        },
-    )
-    d = records.decide(repo, "domain-drift", ["GLOSSARY.md"], base=cache_dir)
-    assert d.run is True, d
+def test_a_corrupt_record_file_loads_as_empty_never_crashes(tmp_path):
+    """A truncated record file (an interrupted mutation-mode write) must read
+    as "no record", never crash the run."""
+    path = str(Path(tmp_path, "record.json"))
+    Path(path).write_text('{"mutation_modules": {"a.py": {"s')
+    assert records.load_record(path) == {}
 
 
 def test_save_record_is_atomic_a_failed_write_keeps_the_prior_record(
@@ -191,24 +122,16 @@ def test_save_record_is_atomic_a_failed_write_keeps_the_prior_record(
     assert json.loads(Path(path).read_text()) == {"a": 1}
 
 
-def test_record_mutation_sits_beside_audit_records(tmp_path):
+def test_record_mutation_keeps_the_other_entries_of_the_record_file(tmp_path):
     repo, cache = _mkdirs(tmp_path, "repo", "cache")
     _init_git_repo(repo)
-    records.update_cache(repo, "dead-code", "/r", base=cache)
+    records.save_record(records._record_file(repo, cache), {"other": {"x": 1}})
     records.record_mutation(repo, "a.py", base=cache)
     rec = records.load_record(records._record_file(repo, cache))
-    assert rec["dead-code"]["report_dir"] == "/r"
+    assert rec["other"] == {"x": 1}
     assert rec[mutation_run.MUTATION_KEY]["a.py"]["sha"] == records.head_sha(repo)
     assert rec[mutation_run.MUTATION_KEY]["a.py"]["date"]
 
 
 def test_load_record_in_an_unreadable_directory_is_no_cached_run(_unreadable_dir):  # noqa: F811
     assert records.load_record(str(_unreadable_dir / "record.json")) == {}
-
-
-def test_git_state_of_a_non_repo_is_dirty_never_clean(tmp_path):
-    """#1778: a `git status` that failed is no answer; it must force a run, not read as clean."""
-    assert records.git_state(str(tmp_path), None) == {
-        "dirty": True,
-        "changed_files": [],
-    }

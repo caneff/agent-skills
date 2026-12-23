@@ -111,7 +111,7 @@ def test_record_shows_a_failed_audit_with_its_error_tail_and_files_for_that_alon
     ), r.stdout
 
 
-def test_record_lists_an_unchanged_audit_with_the_earlier_sha_and_copies_none_of_its_findings(
+def test_a_second_record_at_the_same_commit_carries_every_audits_findings_again(
     tmp_path,
 ):
     tmp = str(tmp_path)
@@ -120,8 +120,6 @@ def test_record_lists_an_unchanged_audit_with_the_earlier_sha_and_copies_none_of
     only = ("--only", "domain-drift,duplication", "--out", out)
     first = _multi([a], env, *only, **_record_env(tmp, [_finding(1)]))
     assert first.returncode == 1, first.stdout + first.stderr
-    assert first.stderr == "", first.stderr
-    assert "unused helper number 1" in _bodies(env).split("### domain-drift", 1)[1]
     Path(tmp, "bodies.log").write_text("")
     time.sleep(1.1)  # the sweep id is a second-resolution timestamp
     second = _multi(
@@ -129,13 +127,8 @@ def test_record_lists_an_unchanged_audit_with_the_earlier_sha_and_copies_none_of
     )  # triaged since
     assert len(_gh_calls(env, "issue create")) == 2, second.stdout + second.stderr
     body = _bodies(env)
-    sha = _git_out(a, "rev-parse", "origin/main")
-    skipped = body.split("Skipped as unchanged", 1)[1].split("\n## ", 1)[0]
-    assert "domain-drift" in skipped and sha in skipped, skipped
-    assert "Earlier audit record: https://github.com/caneff/fake/issues/1" in skipped, (
-        skipped
-    )
-    assert "unused helper number" not in body
+    assert "Skipped as unchanged" not in body, body[:600]
+    assert "unused helper number 1" in body.split("### domain-drift", 1)[1]
 
 
 def test_record_not_filed_for_a_repo_with_no_findings_and_no_failure(tmp_path):

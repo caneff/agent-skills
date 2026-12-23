@@ -6,14 +6,12 @@ import re
 import shutil
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 from driver_testlib import (
     DRIVER,
     _fake_openers,
     _finding,
-    _git_out,
     _multi,
     _multi_fixture,
     _multi_page_dirs,
@@ -236,24 +234,6 @@ def test_a_repo_named_multi_is_refused_before_any_claude_starts(tmp_path):
         r.stdout + r.stderr
     )
     assert not Path(env["FAKE_CLAUDE_STARTS"]).exists()
-
-
-def test_multi_page_marks_an_audit_reused_as_unchanged_with_its_sha(tmp_path):
-    tmp = str(tmp_path)
-    (a,), env = _multi_fixture(tmp, ["alpha"])
-    only = ("--only", "domain-drift", "--out", str(Path(tmp, "out")))
-    assert _multi([a], env, *only, **_record_env(tmp, [_finding(1)])).returncode == 0
-    time.sleep(1.1)  # the sweep id is a second-resolution timestamp
-    r = _multi(
-        [a], env, *only, **_record_env(tmp, [_finding(1)], FAKE_GH_ISSUE_STATE="CLOSED")
-    )
-    assert r.returncode == 0, r.stdout + r.stderr
-    _, second = _multi_page_dirs(tmp)
-    _, row = _page_rows(Path(second, "index.html").read_text())["alpha"]
-    sha = _git_out(a, "rev-parse", "origin/main")[:8]
-    assert re.search(
-        rf'>domain-drift</a> <em class="mark-unchanged">unchanged since {sha}</em>', row
-    ), row
 
 
 def _rebuild_without_state(tmp, env):

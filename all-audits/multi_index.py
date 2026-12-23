@@ -106,15 +106,15 @@ def state_rows(state_path):
 
 
 def sweep_marks(stored):
-    """(failed, skip_note, why) from a stored sweep's sweep-state.json; `why`
+    """(failed, why) from a stored sweep's sweep-state.json; `why`
     names a file missing or unreadable, whose marks are then unknown."""
     path = str(Path(stored, SWEEP_STATE_FILE))
     if not Path(path).is_file():
-        return {}, {}, "sweep stopped before collecting"
+        return {}, "sweep stopped before collecting"
     data, why = read_json(path)
     if why or not isinstance(data, dict):
-        return {}, {}, f"{SWEEP_STATE_FILE} unreadable"
-    return data.get("failed") or {}, data.get("skip_note") or {}, None
+        return {}, f"{SWEEP_STATE_FILE} unreadable"
+    return data.get("failed") or {}, None
 
 
 def stored_record(stored):
@@ -147,7 +147,7 @@ def rows_from_stored_sweeps(sweep_id):
     triage-pending repos left nothing."""
     rows = []
     for stored in repo_sweep_dirs(sweep_id=sweep_id):
-        failed, _, marks_why = sweep_marks(stored)
+        failed, marks_why = sweep_marks(stored)
         url, record_why = stored_record(stored)
         audits_why = (
             f"{len(failed)} audit(s) failed: {', '.join(failed)}" if failed else None
@@ -173,14 +173,14 @@ _MUTED = '<span style="color:var(--vt-muted)">{}</span>'
 
 
 def _row_reports(stored, page_dir):
-    """The reports cell: a link per audit report, each failed or unchanged
+    """The reports cell: a link per audit report, each failed
     audit marked with the note its stored sweep recorded."""
     collection = str(Path(stored, "collection"))
-    failed, skipped, why = sweep_marks(stored)
+    failed, why = sweep_marks(stored)
     links, agy = report_links(collection), agy_half.report_links(collection)
     items = []
     for name in AUDIT_NAMES:
-        if not (links[name] or name in failed or name in skipped or name in agy):
+        if not (links[name] or name in failed or name in agy):
             continue
         item = (
             _link(os.path.relpath(str(Path(collection, links[name])), page_dir), name)
@@ -191,10 +191,6 @@ def _row_reports(stored, page_dir):
             item += agy_record.link(collection, agy[name], page_dir)
         if name in failed:
             item += f' <strong class="mark-failed">FAILED: {html.escape(str(failed[name]))}</strong>'
-        if name in skipped:
-            item += (
-                f' <em class="mark-unchanged">{html.escape(str(skipped[name]))}</em>'
-            )
         items.append(f"<li>{item}</li>")
     note = (
         f"<p>{_MUTED.format('marks unknown: ' + html.escape(why))}</p>" if why else ""

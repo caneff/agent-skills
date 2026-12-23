@@ -8,7 +8,7 @@ slash invocation gets past the guard — a subagent fan-out would silently
 lose them), collects the report folders under one `collection/` dir, and
 builds `index.html`.
 
-A sweep is three steps: plan (ask the staleness cache what still needs a run),
+A sweep is three steps: plan (which audits run, and which of them do not apply),
 execute (the only step that spawns audits), collect (assemble the collection
 and render the index). The `index` mode calls collect alone.
 
@@ -106,18 +106,12 @@ def _parser():
         help="repo to audit (default: the current directory)",
     )
     _sweep_flags(m)
-    m.add_argument(
-        "--force",
-        action="store_true",
-        help="bypass the staleness cache, run everything",
-    )
     m.set_defaults(
         run=lambda a: sweep(
             a.repo,
             a.out,
             a.only,
             a.short,
-            a.force,
             a.second_opinion,
             **_backend(a),
         )
@@ -155,8 +149,8 @@ def _parser():
     m.add_argument(
         "--force",
         action="store_true",
-        help="bypass the staleness cache, run everything, and sweep a repo whose earlier audit record "
-        "is still open (the new record links the open one) (#1681)",
+        help="sweep a repo whose earlier audit record is still open "
+        "(the new record links the open one) (#1681)",
     )
     m.set_defaults(
         run=lambda a: multi_mode(

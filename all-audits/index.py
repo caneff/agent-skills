@@ -7,7 +7,6 @@ import json
 import os
 import shutil
 import sys
-from functools import partial
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -29,11 +28,11 @@ from audit_run import (
     inconclusive_reason,
     mark_backend,
 )
-from audits_data import AUDIT_NAMES, GATED
+from audits_data import AUDIT_NAMES
 from index_page import _INDEX_CSS, IndexModel, build_index
-from procs import AGY, CLAUDE, CLAUDE_FLAGS, cache_entry, claude_env
+from procs import AGY, CLAUDE, CLAUDE_FLAGS, claude_env
 from procs import run as _run
-from records import _html_files, cache_base, replace_dir, repo_key, update_cache
+from records import _html_files
 
 
 def build_mutation_subindex(
@@ -227,8 +226,6 @@ def collect(
     run,
     repo,
     plan,
-    base=None,
-    key=None,
     reuse_synthesis=False,
     index_label="index",
     failed=(),
@@ -245,9 +242,8 @@ def collect(
 ):
     """Assemble the collection from what is on disk and render the index.
 
-    Reports arrive through each audit's manifest, or copied from the cache for
-    a skipped one; this is the only step that reads either. Returns the index
-    path. `index` calls it over an existing collection: an empty `Plan`
+    Reports arrive through each audit's manifest; this is the only step that
+    reads them. Returns the index path. `index` calls it over an existing collection: an empty `Plan`
     collects a finished folder just as well.
 
     The sweep's numbers (#2081) are gathered here unless `recompute_numbers`
@@ -258,20 +254,14 @@ def collect(
     `agy` is the second opinion's outcomes from `execute`: None for `load` and
     `index` (and a sweep without the flag), which show what is stored.
     With `backend` agy (#2932) the plan's audits ran on `agy` alone:
-    `reasons` says why each failed one failed, their cache entries are agy's,
-    and the synthesis is asked of `agy`, within `synth_timeout` seconds, after the
+    `reasons` says why each failed one failed, and the synthesis is asked of `agy`, within `synth_timeout` seconds, after the
     `pacer` (`agy_quota.QuotaPacer`, #3199) lets it start.
     """
-    base = base or cache_base()
     collection = run.collection
-    for name, cached in plan.reused.items():
-        replace_dir(cached, str(Path(collection, name)))
-
-    stable = str(Path(base, repo_key(key or repo), "reports"))
     reasons = reasons or {}
     manifest_note = {}
     for name in plan.to_run:
-        if name in reasons:  # a failed agy run collects and caches nothing
+        if name in reasons:  # a failed agy run collects nothing
             manifest_note[name] = f"FAILED: {html.escape(reasons[name])}"
             shutil.rmtree(Path(collection, name), ignore_errors=True)
             continue
@@ -281,18 +271,8 @@ def collect(
             continue
         if reason:
             manifest_note[name] = reason
-            continue
-        if collected_not_applicable(collection, name):  # never cached as a clean result
-            continue
-        if name in GATED:
-            Path(stable).mkdir(parents=True, exist_ok=True)
-            entry = cache_entry(backend)
-            dest = str(Path(stable, entry or "", name))
-            Path(dest).parent.mkdir(parents=True, exist_ok=True)
-            replace_dir(str(Path(collection, name)), dest)
-            update_cache(repo, name, dest, base=base, key=key, backend=entry)
     if backend == AGY:
-        for name in [*plan.to_run, *plan.reused]:
+        for name in plan.to_run:
             if not collected_not_applicable(collection, name):  # nothing ran
                 mark_backend(collection, name)
 
@@ -307,20 +287,11 @@ def collect(
     }
     report_link = report_links(collection)
     mut = scan_mutation(collection)
-    if agy is not None and (agy or plan.agy_reused or plan.agy_to_run):
+    if agy is not None and (agy or plan.agy_to_run):
         outcomes = agy  # a second-opinion sweep with something to show
         second = agy_half.collect(
-            run.manifests, collection, outcomes, collect_from_manifest, plan.agy_reused
+            run.manifests, collection, outcomes, collect_from_manifest
         )
-        if outcomes:
-            agy_half.cache(
-                outcomes,
-                collection,
-                stable,
-                GATED,
-                partial(update_cache, repo, base=base, key=key),
-                replace_dir,
-            )
     else:  # `load`, `index`, or no second opinion: as stored
         outcomes, second = agy_half.stored(collection)
 
@@ -364,9 +335,9 @@ def collect(
             with Path(synthesis_path).open("w", encoding="utf-8") as f:
                 f.write(synthesis)
 
-    # After the gated cache copy (it stays unfiltered), before the numbers and
-    # the comparison. `index`/`load` pass no matches: already filtered.
-    drop_ignored(matches, collection, [*plan.to_run, *plan.reused])
+    # Before the numbers and the comparison. `index`/`load` pass no matches:
+    # already filtered.
+    drop_ignored(matches, collection, plan.to_run)
     compared = second_opinion.compare_collection(collection, outcomes, matches)
 
     numbers = sweep_numbers_of(

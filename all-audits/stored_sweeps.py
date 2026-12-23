@@ -199,20 +199,6 @@ def resume_unposted(name):
     return None
 
 
-def latest_record_url(name):
-    """The newest audit record ever filed for `name`, open or closed, or "":
-    where a skipped-as-unchanged audit's findings went. Read from the repo's
-    record history, which outlives the stored sweeps closing deletes."""
-    path = Path(record_history(name))
-    urls = []
-    for line in path.read_text(encoding="utf-8").splitlines() if path.is_file() else []:
-        try:
-            urls.append(str(json.loads(line)["url"]))
-        except (ValueError, KeyError, TypeError):
-            continue
-    return urls[-1] if urls else ""
-
-
 SPEC_LIST_LIMIT = 1000
 
 
