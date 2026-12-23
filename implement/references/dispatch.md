@@ -21,7 +21,7 @@ exits 69 is at a cap and only waiting clears it:
 
 `sonnet` for an ordinary ticket, `opus` for a subtle seam. On `--backend agy` (auto-selected when
 `ANTIGRAVITY_AGENT` is non-empty), `--model` takes `flash`, `pro`, or `inherit`
-(default `flash`; `sonnet` and `opus` are refused), checks
+(default `pro`; `sonnet` and `opus` are refused), checks
 `gemini-usage-gate.py --percent`, and the dispatch is a subagent one like every other. Plain
 mode refuses an issue labelled `spec`, naming `drain --repo <checkout> --anchor <n>` as
 the way to run it. For
@@ -53,7 +53,7 @@ order:
      `Workspace: "share"`, `Model: <model>` (matching the model named in
      `prepared ...`, e.g. `flash`, `pro`, or `inherit`), a distinct `Role`
      (e.g., `Worker <n>`), and `Prompt` set to the `worker prompt:` line
-     verbatim (which carries `review_launch.py --review-model pro|inherit` for
+     verbatim (which carries `review_launch.py --review-model pro` for
      non-slice `agy` runs). Its first step switches from its initial
      `subagent-*` branch to `implement-<n>`.
 4. **Register.**

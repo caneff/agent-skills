@@ -14,7 +14,7 @@ exists; any failure stops `drain` (`DrainStop`) before claiming a ticket.
 
 The host starts via `herdr agent start <host> --kind agy --pane <pane> -- --mode
 accept-edits --model <host-model> --settings '{"trustedWorkspaces":["<root>"]}'` (default
-`gemini-4-hydrogen-high`, overridable via `DRAIN_AGY_HOST_MODEL`), skipping the folder-trust
+`gemini-helium-high`, overridable via `DRAIN_AGY_HOST_MODEL`), skipping the folder-trust
 prompt without editing `flow/agy/settings.json` or `~/.gemini/antigravity-cli/settings.json`.
 Its session id is recorded beside `<repo-short>-host`'s in `host-<owner>__<repo>-agy.session`;
 a lost host is resumed once per bundle wait with `--conversation <id>`, falling back to a fresh
@@ -22,8 +22,9 @@ session in the same pane when resume fails (`drain/CONTRACT.md` § After a crash
 
 ## Subagent dispatch and cleanup
 
-`drain --backend agy` dispatches plain bundles with `implement-dispatch --backend agy --subagent
---run drain-<repo>-<anchor>` (without `--model`, so every drained ticket runs `flash`) and prompts
+`drain --backend agy` dispatches plain bundles with `implement-dispatch --backend agy --model inherit
+--subagent --run drain-<repo>-<anchor>` (the worker spawns with `Model: "inherit"`,
+so every drained ticket runs the host's own model) and prompts
 `<repo-short>-host-agy` to spawn the worker via `invoke_subagent(TypeName="self",
 Workspace="share", Model=<tier>)` and register `conversationId`, `workspaceUris[0]`, the
 initial `subagent-*` branch, and `--backend agy` in `runfile.py clump`. Nudges, idle resumes,
@@ -45,7 +46,7 @@ cleans unlocked `agy` `share` worktrees and their recorded `subagent-*` branches
   with `/proc/<pid>/cwd` inside the worker's worktree and age at most `BACKGROUND_SHELL_SECONDS`,
   ignoring `comm`/`argv[0]` exec-optimization.
 - **Headless judges:** the bundle chooser, extra-runs judge, and visual judge run via
-  `common/agy_audit.py` (`agy -p`, `--model gemini-4-hydrogen-high`, `--mode accept-edits`)
+  `common/agy_audit.py` (`agy -p`, `--model gemini-helium-high`, `--mode accept-edits`)
   with `HERDR_*` scrubbed and user settings merged cleanly into session-only `--settings`.
 - **Spec-parent pass-over:** spec parents are passed over on `--backend agy` (`spec runs are not
   supported on --backend agy`) both in the ready queue (including `--anchor`) and on resume.

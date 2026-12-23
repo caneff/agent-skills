@@ -34,7 +34,7 @@ pub(crate) enum Backend {
 impl Backend {
     pub(crate) fn default_model(self) -> &'static str {
         match self {
-            Backend::Agy => "flash",
+            Backend::Agy => "pro",
             Backend::Claude => "sonnet",
         }
     }

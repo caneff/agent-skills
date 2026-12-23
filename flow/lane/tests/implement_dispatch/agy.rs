@@ -116,7 +116,7 @@ fn agy_subagent(args: &[&str], extra: &[(&'static str, &'static str)]) -> (Fixtu
 }
 
 #[test]
-fn agy_subagent_defaults_to_flash_claims_ticket_creates_nothing_and_sets_review_model_pro() {
+fn agy_subagent_defaults_to_pro_claims_ticket_creates_nothing_and_sets_review_model_pro() {
     let (f, repo, out) = agy_subagent(&["395"], &[]);
     assert!(out.status.success(), "{}", out_text(&out));
     assert!(
@@ -126,7 +126,7 @@ fn agy_subagent_defaults_to_flash_claims_ticket_creates_nothing_and_sets_review_
     );
     let out_s = support::stdout(&out);
     let prepared = out_s.lines().find(|l| l.starts_with("prepared ")).unwrap_or("");
-    assert!(prepared.contains("prepared #395 (flash, heavy tier"), "{prepared}");
+    assert!(prepared.contains("prepared #395 (pro, heavy tier"), "{prepared}");
     let prompt = printed_prompt(&out);
     assert!(prompt.starts_with("/implement 395 --tier heavy --controller subagent --run run-1"), "{prompt}");
     assert!(prompt.contains("review_launch.py --review-model pro"), "{prompt}");
@@ -178,7 +178,7 @@ fn agy_subagent_slice_omits_review_model_note() {
 }
 
 #[test]
-fn agy_subagent_model_tiers_map_review_model_and_accept_clump() {
+fn agy_subagent_model_tiers_all_get_review_model_pro_and_accept_clump() {
     let (_f, _repo, pro_out) = agy_subagent(&["--model", "pro", "--clump", "396", "395"], &[]);
     assert!(pro_out.status.success(), "{}", out_text(&pro_out));
     let pro_s = support::stdout(&pro_out);
@@ -194,7 +194,7 @@ fn agy_subagent_model_tiers_map_review_model_and_accept_clump() {
     let inh_prepared = inh_s.lines().find(|l| l.starts_with("prepared ")).unwrap_or("");
     assert!(inh_prepared.contains("prepared #395 (inherit, heavy tier"), "{inh_prepared}");
     let inh_prompt = printed_prompt(&inh_out);
-    assert!(inh_prompt.contains("review_launch.py --review-model inherit"), "{inh_prompt}");
+    assert!(inh_prompt.contains("review_launch.py --review-model pro"), "{inh_prompt}");
 }
 
 #[test]

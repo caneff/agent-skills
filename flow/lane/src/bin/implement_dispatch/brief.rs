@@ -13,11 +13,10 @@ under `<scratchpad>/{lowest}/`, <scratchpad> being the directory your environmen
     )
 }
 
-/// Review tier an `agy` subagent worker passes to `review_launch.py`, derived
-/// from its own `--model` tier (`pro` for `flash`/`pro`, `inherit` for
-/// `inherit`).
-pub(crate) fn review_model_note(review_model: &str) -> String {
-    format!(" -- Review wave: pass review_launch.py --review-model {review_model} (required on agy).")
+/// Review tier an `agy` subagent worker passes to `review_launch.py`: always
+/// `pro` (Helium XHigh), whatever the worker's own `--model` tier.
+pub(crate) fn review_model_note() -> String {
+    " -- Review wave: pass review_launch.py --review-model pro (required on agy).".to_string()
 }
 
 /// Whether git ignores `path` in the checkout at `primary`. `check-ignore`

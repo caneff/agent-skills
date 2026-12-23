@@ -460,11 +460,11 @@ def test_ask_passes_custom_model_and_reads_multiline_json_response(home, on_path
     log = home / "ask.log"
     log.write_text("header\n")
     code, text = agy_audit.ask(
-        "choose", str(home), str(log), 5, model="gemini-4-hydrogen-high"
+        "choose", str(home), str(log), 5, model="gemini-helium-high"
     )
     assert (code, text) == (0, "done")
     argv = json.loads((home / "seen").read_text())["argv"]
-    assert argv[argv.index("--model") + 1] == "gemini-4-hydrogen-high"
+    assert argv[argv.index("--model") + 1] == "gemini-helium-high"
     assert "header\n" in log.read_text() and "noise on stderr" in log.read_text()
 
 

@@ -281,7 +281,7 @@ def test_visual_judge_prompt_names_read_file_and_runs_via_agy_with_zero_claude(s
     assert [m[0] for m in sb.state()["merged"]] == [[1]]
     assert not sb.claude_calls()
     (call,) = sb.agy_calls()
-    assert call[call.index("--model") + 1] == "gemini-4-hydrogen-high"
+    assert call[call.index("--model") + 1] == "gemini-helium-high"
     assert call[call.index("--mode") + 1] == "accept-edits"
     assert call[call.index("--output-format") + 1] == "json"
     (run,) = judge_runs(sb)
@@ -341,6 +341,6 @@ def test_extra_runs_judge_on_agy_runs_via_agy_with_zero_claude(sb):
     assert sb.seam_runs() == ["run", "extra"]
     assert not sb.claude_calls()
     (call,) = sb.agy_calls()
-    assert call[call.index("--model") + 1] == "gemini-4-hydrogen-high"
+    assert call[call.index("--model") + 1] == "gemini-helium-high"
     assert call[call.index("--mode") + 1] == "accept-edits"
     assert Path(sb.tmp, "extra-judge.log").exists()

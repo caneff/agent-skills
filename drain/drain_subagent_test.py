@@ -176,7 +176,7 @@ def test_an_unreadable_run_file_is_a_failed_look_not_a_quiet_worker(ctx, monkeyp
         drain_worker.host_status(ctx, "repo-host", [1])
 
 
-def test_agy_dispatch_runs_flash_and_prompts_host_agy_and_skips_unlock_agent(sb):
+def test_agy_dispatch_runs_inherit_and_prompts_host_agy_and_skips_unlock_agent(sb):
     sb.write_state({1: {}})
     r = sb.drain("--backend", "agy", "--once")
     assert r.returncode == 0, r.stdout + r.stderr
@@ -185,16 +185,17 @@ def test_agy_dispatch_runs_flash_and_prompts_host_agy_and_skips_unlock_agent(sb)
         sb.repo,
         "--backend",
         "agy",
+        "--model",
+        "inherit",
         "--subagent",
         "--run",
         "drain-me__repo-1",
         "1",
     ]
-    assert "--model" not in sb.dispatch_runs()[0]["argv"]
     (hand,) = sb.hands()
     assert hand[2] == "repo-host-agy"
     assert (
-        'invoke_subagent` with `TypeName: "self"`, `Workspace: "share"`, `Model: "flash"`'
+        'invoke_subagent` with `TypeName: "self"`, `Workspace: "share"`, `Model: "inherit"`'
         in hand[3]
     )
     assert "conversationId" in hand[3] and "workspaceUris[0]" in hand[3]

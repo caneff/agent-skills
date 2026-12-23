@@ -47,7 +47,7 @@ def restart_text(ctx, anchor, kind=drain_config.TICKET):
             else:
                 again = (
                     " A worker that does not answer died with the old session. Start it again with "
-                    f'`invoke_subagent` (`TypeName: "self"`, `Workspace: "inherit"`, `Model: "flash"`, '
+                    f'`invoke_subagent` (`TypeName: "self"`, `Workspace: "inherit"`, `Model: "inherit"`, '
                     f'`Role: "Worker {anchor}"`), its `Prompt` this line followed by the prompt below: '
                     f"`Your workspace is {tree}, already on {branch} with the last worker's commits: "
                     "work only there, and skip your brief's step that creates the branch.` Then run "
