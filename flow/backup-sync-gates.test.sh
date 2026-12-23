@@ -234,6 +234,27 @@ else
   echo "FAIL refusal outlived the change: [$gone] $(ls "$c/.git/backup-sync/refused")"; fails=1
 fi
 
+# The commit is pushed from main only: the commit went onto whatever HEAD is.
+for branch in main feature; do
+  c="$tmp/push-$branch"; scratch_repo "$c"
+  git init -q --bare "$tmp/push-$branch.git"
+  git -C "$c" branch -M main
+  git -C "$c" remote add origin "$tmp/push-$branch.git"; git -C "$c" push -q origin main
+  [ "$branch" = main ] || git -C "$c" switch -q -c feature
+  printf '{"env":{"CHANGED":true}}\n' > "$c/claude/settings.json"
+  HOME="$tmp/push-home" commit_wait "$c" >/dev/null
+  remote=$(git -C "$tmp/push-$branch.git" rev-parse main)
+  log=$(cat "$c/.git/backup-sync/last-run.log")
+  if [ "$branch" = main ] && [ "$remote" = "$(git -C "$c" rev-parse HEAD)" ]; then
+    echo "PASS the background run pushes a commit made on main"
+  elif [ "$branch" = feature ] && [ "$remote" != "$(git -C "$c" rev-parse HEAD)" ] \
+       && grep -q 'not pushed: HEAD is not main' <<<"$log"; then
+    echo "PASS the background run does not push from another branch"
+  else
+    echo "FAIL push from $branch: remote=$remote head=$(git -C "$c" rev-parse HEAD) log=[$log]"; fails=1
+  fi
+done
+
 # A run killed before it finished is a refusal, not a success.
 c="$tmp/died"; scratch_repo "$c"
 printf 'echo $$ > "$(dirname "$0")/.suite-pid"; exec sleep 300\n' > "$c/settings-lint.test.sh"
