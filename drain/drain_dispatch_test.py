@@ -8,6 +8,7 @@ import drain_config
 import drain_dispatch
 import drain_shell
 import drain_work
+import drain_worker
 import pytest
 from drain_sandbox import read
 from drain_testlib import mem_issue
@@ -148,18 +149,18 @@ def test_the_nudge_and_the_resume_prompt_say_a_step_the_ticket_asks_for_means_no
 ):
     sent = []
     monkeypatch.setattr(
-        drain_work, "prompt_agent", lambda ctx, agent, text: sent.append(text)
+        drain_worker, "prompt_agent", lambda ctx, agent, text: sent.append(text)
     )
     monkeypatch.setattr(drain_shell, "say", lambda *a, **k: None)
     for kind in (drain_config.TICKET, drain_config.SPEC):
         sent.clear()
-        drain_work.resume(None, "agent", kind)
+        drain_worker.resume(None, "agent", kind)
         texts = [drain_work.nudge_text("why.", False, kind), *sent]
         assert len(texts) == 2, kind
         for text in texts:
-            assert drain_work.NO_PR_STEP in text, (kind, text)
+            assert drain_worker.NO_PR_STEP in text, (kind, text)
             assert text.count("put no PR up") == 1, (kind, text)
-    assert "no PR up: commit what you have" in drain_work.NO_PR_STEP
+    assert "no PR up: commit what you have" in drain_worker.NO_PR_STEP
 
 
 def test_a_candidate_with_no_body_and_no_comments_is_listed_as_empty_not_blank(sb):

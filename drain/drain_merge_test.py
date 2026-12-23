@@ -270,7 +270,9 @@ def test_an_integration_pr_closes_its_spec_and_only_its_slices_past_bundle_max(
     monkeypatch.setattr(drain_merge, "check_merge", lambda *a: None)
     monkeypatch.setattr(drain_merge, "visual_check", lambda *a: None)
     try:
-        got = drain_merge.verify_pr(ctx, "spec-1", 1, drain_config.SPEC)["closes"]
+        got = drain_merge.verify_pr(ctx, "spec-1", 1, drain_config.SPEC, set())[
+            "closes"
+        ]
     except drain_errors.DrainError as exc:
         got = str(exc)
     assert got == closes if why is None else why in got

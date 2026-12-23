@@ -18,12 +18,9 @@ import drain_dispatch
 import drain_errors
 import drain_shell
 import drain_spec
-import drain_worker
 import frontier
 import runfile
 from scratch_run import one_line
-
-LAST_MIXED = {}
 
 
 def branch_of(n, kind):
@@ -198,7 +195,7 @@ def release_handed(ctx, listing):
             has_branch = False
         if not (has_workspace or has_branch or worker) or not handed_over(ctx, n):
             continue
-        pr = drain_worker.open_pr(ctx, branch)
+        pr = drain_shell.open_pr(ctx, branch)
         if pr:
             if n not in _KEPT_SAID:
                 _KEPT_SAID.add(n)
@@ -363,20 +360,20 @@ def claimed_issues(ctx):
 
 
 def resumable(ctx, ended):
-    """`(number, kind)` of the lowest open in-progress ticket or spec whose
-    latest drain comment is its anchor note, or `None`. A worker
+    """`(taken, mixed)`: `taken` is `(number, kind)` of the lowest open in-progress
+    ticket or spec whose latest drain comment is its anchor note, or `None`. A worker
     `implement-dispatch` started has none, a ticket drain handed to Chris
     ends in `HANDED_NOTE`, and an anchor whose dispatch claimed nothing ends in
     `WITHDRAWN_NOTE`, so none of them is taken.
     When a ticket's `drain-<repo>-<anchor>` clump belongs to another backend, it is
     resumed only when its PR is already open; otherwise (or when its run file
-    cannot be read) it is passed over (`LAST_MIXED` records it so it is
-    announced once). A slice is never returned: its spec is, and
+    cannot be read) it is passed over, and `mixed` maps it to why (the caller
+    keeps that so it is announced once). A slice is never returned: its spec is, and
     `drain_spec.next_bundle` resumes the slice (a landed one is still in progress).
     The open list can still carry a ticket just closed, so each candidate's
     state and labels are read again, and an anchor in `ended` (taken up by
     this drain and not since released as deferred) is never taken twice."""
-    LAST_MIXED.clear()
+    mixed_tickets = {}
     for issue in claimed_issues(ctx):
         if issue["number"] in ended:
             continue
@@ -402,15 +399,15 @@ def resumable(ctx, ended):
             except runfile.RunFileError as exc:
                 reason = f"run file unreadable ({one_line(exc, 150)})"
                 drain_shell.say(f"passed over: #{issue['number']} {reason}")
-                LAST_MIXED[issue["number"]] = reason
+                mixed_tickets[issue["number"]] = reason
                 continue
-            if mixed and not drain_worker.open_pr(ctx, branch):
+            if mixed and not drain_shell.open_pr(ctx, branch):
                 reason = f"in-progress under --backend {mixed[0]} with no open PR"
                 drain_shell.say(f"passed over: #{issue['number']} {reason}")
-                LAST_MIXED[issue["number"]] = reason
+                mixed_tickets[issue["number"]] = reason
                 continue
-        return issue["number"], kind
-    return None
+        return (issue["number"], kind), mixed_tickets
+    return None, mixed_tickets
 
 
 def bundle_notes(ctx, anchor):

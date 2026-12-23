@@ -443,3 +443,17 @@ def await_slot(ctx):
             f"implement-dispatch --await-slot failed: {one_line(out.stderr or out.stdout, 250)}"
         )
     return out.returncode
+
+
+def run_judge(ctx, prompt, log, hold=drain_errors.VisualHold, what=""):
+    """A headless judge's answer, its prompt and output kept in `log`. A judge
+    that fails or times out raises `hold`, its reason opened with `what`."""
+    with Path(log).open("w") as out:
+        out.write(prompt + "\n\n--- judge output ---\n")
+    try:
+        code, text = ask_backend(ctx, prompt, log)
+    except drain_errors.DrainError as exc:
+        raise hold(f"{what}the judge did not answer: {one_line(exc, 150)}") from exc
+    if code:
+        raise hold(f"{what}the judge exited {code} (log {log})")
+    return text

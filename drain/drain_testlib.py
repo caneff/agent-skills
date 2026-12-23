@@ -179,7 +179,7 @@ class ResumeRig:
             ],
         )
         monkeypatch.setattr(
-            drain_worker,
+            drain_shell,
             "open_pr",
             lambda ctx, branch: (
                 {"number": 1}

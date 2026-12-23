@@ -16,8 +16,8 @@ for _dir in ("drain", "implement-spec", "implement", "common"):
     sys.path.insert(0, str(Path(__file__).absolute().parent / ".." / _dir))
 
 import drain_config
+import drain_dispatch
 import drain_errors
-import drain_merge
 import drain_shell
 import extra_runs
 import main_red
@@ -327,7 +327,9 @@ def extra_runs_owed(ctx, main, head, body, log):
         ["diff", "--name-status", f"{main}...{head}"], cwd=ctx.root
     )
     prompt = extra_runs.judge_prompt(section, main, head, changed)
-    answer = drain_merge.run_judge(ctx, prompt, log, drain_errors.Hold, "extra runs: ")
+    answer = drain_dispatch.run_judge(
+        ctx, prompt, log, drain_errors.Hold, "extra runs: "
+    )
     commands, why = extra_runs.triggered(answer, section)
     if why:
         raise drain_errors.Hold(

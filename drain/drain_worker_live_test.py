@@ -14,6 +14,7 @@ import drain_config
 import drain_dispatch
 import drain_errors
 import drain_proc
+import drain_shell
 import drain_worker
 import pytest
 from drain_testlib import SHELL, SNAPSHOT, ResumeRig, session, wait_outcome
@@ -136,7 +137,7 @@ def test_the_wait_asks_for_the_jobs_of_the_workers_own_workspace(d, ctx, monkeyp
     monkeypatch.setattr(drain_config, "WALL_CLOCK_SECONDS", 0.2)
     monkeypatch.setattr(drain_dispatch, "agent_status", lambda name: "idle")
     monkeypatch.setattr(drain_worker, "live_job", lambda ws: asked.append(ws) or "j")
-    monkeypatch.setattr(drain_worker, "open_pr", lambda ctx, branch: None)
+    monkeypatch.setattr(drain_shell, "open_pr", lambda ctx, branch: None)
     with pytest.raises(drain_errors.DrainError):
         drain_worker.wait_for_worker(ctx, "implement-1", "repo-1", [1])
     assert set(asked) == {"/x/repo/.claude/worktrees/implement-1"}
@@ -146,7 +147,7 @@ def test_a_blocked_worker_is_not_held_by_a_live_job(d, ctx, monkeypatch):
     monkeypatch.setattr(drain_config, "IDLE_GRACE_SECONDS", 0.2)
     monkeypatch.setattr(drain_dispatch, "agent_status", lambda name: "blocked")
     monkeypatch.setattr(drain_worker, "live_job", lambda ws: "j")
-    monkeypatch.setattr(drain_worker, "open_pr", lambda ctx, branch: None)
+    monkeypatch.setattr(drain_shell, "open_pr", lambda ctx, branch: None)
     with pytest.raises(drain_errors.DrainError) as caught:
         drain_worker.wait_for_worker(ctx, "implement-1", "repo-1", [1])
     assert "is blocked with no PR" in str(caught.value)
@@ -169,7 +170,7 @@ def test_a_live_job_does_not_outlast_the_wall_clock(d, ctx, monkeypatch):
     monkeypatch.setattr(drain_config, "WALL_CLOCK_SECONDS", 0.3)
     monkeypatch.setattr(drain_dispatch, "agent_status", lambda name: "idle")
     monkeypatch.setattr(drain_worker, "live_job", lambda ws: "sweep-1")
-    monkeypatch.setattr(drain_worker, "open_pr", lambda ctx, branch: None)
+    monkeypatch.setattr(drain_shell, "open_pr", lambda ctx, branch: None)
     with pytest.raises(drain_errors.DrainError) as caught:
         drain_worker.wait_for_worker(ctx, "implement-1", "repo-1", [1])
     assert "passed the 0.3s wall clock" in str(caught.value)

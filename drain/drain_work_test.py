@@ -88,7 +88,7 @@ def test_a_plain_worker_idle_with_no_pr_is_prompted_and_not_handed_off_yet_2151(
 def test_a_host_gone_in_a_conflicts_fix_round_ends_the_wait_3072(d, ctx, monkeypatch):
     rig = ResumeRig(d, ctx, monkeypatch, pr_at=0)
     monkeypatch.setattr(drain_dispatch, "agent_status", lambda name: None)
-    monkeypatch.setattr(drain_worker, "pr_head", lambda ctx, branch: "a" * 40)
+    monkeypatch.setattr(drain_shell, "pr_head", lambda ctx, branch: "a" * 40)
     try:
         ended = drain_worker.wait_for_worker(
             ctx, "implement-1", "repo-host", [1], unmoved="a" * 40
@@ -106,7 +106,7 @@ def test_a_push_ends_the_wait_on_an_unmoved_head_and_not_the_grace_3143(
     )
     rig = ResumeRig(d, ctx, monkeypatch, grace=50, pr_at=0)
     monkeypatch.setattr(
-        drain_worker,
+        drain_shell,
         "pr_head",
         lambda ctx, branch: ("a" if rig.clock.tick < 5 else "b") * 40,
     )
@@ -172,7 +172,9 @@ def test_work_hands_a_finish_over_after_the_resume_without_a_second_try(d, monke
     monkeypatch.setattr(drain_claims, "noted", lambda *a: set())
     monkeypatch.setattr(drain_work, "nudge", lambda *a: calls.append("nudge"))
     started = []
-    results, reason = drain_work.work(ctx, 1, [], False, started, drain_config.SPEC)
+    results, reason = drain_work.work(
+        ctx, 1, [], False, started, drain_config.SPEC, set()
+    )
     assert results is None and "resume prompt did not help" in reason
     assert calls == [drain_config.SPEC], (
         "one wait, no nudge: the resume was the second try"
@@ -204,7 +206,7 @@ def test_resume_of_a_gone_worker_is_a_worker_gone_not_a_prompt(d, ctx, monkeypat
     rig = ResumeRig(d, ctx, monkeypatch)
     monkeypatch.setattr(drain_dispatch, "agent_status", lambda name: None)
     with pytest.raises(drain_errors.WorkerGone):
-        drain_work.resume(ctx, "repo-host", drain_config.SPEC)
+        drain_worker.resume(ctx, "repo-host", drain_config.SPEC)
     assert rig.prompts == []
 
 
