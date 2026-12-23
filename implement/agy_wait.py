@@ -4,10 +4,11 @@ non-polling event-driven wait for an Antigravity (`agy`) pane.
 
 Designed to run under `job-run --name wait-<agent> -- python3 ~/.agents/skills/implement/agy_wait.py ...`.
 Blocks on `herdr agent wait <agent> --until idle --until done --until blocked`:
-- On `done` or `blocked`: prints the pane tail and state, then exits 0 immediately.
-- On `idle`: checks whether a `job-run` job or `agy` command shell (#3019 P2) is live in
+- On `blocked`: prints the pane tail and state, then exits 0 immediately.
+- On `idle` or `done` (herdr answers `done` for a turn that ended unwatched, even with a
+  background job still running): checks whether a `job-run` job or `agy` command shell (#3019 P2) is live in
   `--worktree`; if so, waits event-driven and, after a bounded transition window for `agy` to
-  resume `working`, loops back to `herdr agent wait`. Otherwise exits 0 on `--done-file`
+  resume `working`, loops back to `herdr agent wait`. Otherwise exits 0 on `done` (state=done), `--done-file`
   (newer than launch), open PR for `--branch` (`idle_pr` / `idle_no_pr`), or `idle` with pane tail.
 """
 
@@ -267,8 +268,10 @@ def _terminate_proc(proc):
 
 
 def wait_for_shell(agent, shell_pid, proc_dir, deadline=None):
-    """Wait event-driven for `shell_pid` to exit (returns None) or `herdr` status (`working`/`done`/`blocked`)."""
-    until = ("working", "done", "blocked")
+    """Wait for `shell_pid` to exit (returns None) or a `herdr` status (`working`/`blocked`)."""
+    # Not `done`: herdr answers it at once while the pane stays done, so it would
+    # spin; the shell's exit is what ends this wait.
+    until = ("working", "blocked")
     try:
         pidfd = os.pidfd_open(shell_pid)
     except ProcessLookupError:
@@ -279,7 +282,17 @@ def wait_for_shell(agent, shell_pid, proc_dir, deadline=None):
         pidfd = None
 
     if pidfd is None:
-        return herdr_wait(agent, until, deadline=deadline)
+        # No pidfd: bound each herdr wait so the shell's exit is still noticed when
+        # the pane never turns `working` or `blocked`.
+        while True:
+            try:
+                return herdr_wait(
+                    agent, until, deadline=deadline, timeout_cap=TRANSITION_SECONDS
+                )
+            except TimeoutWaitError:
+                remaining_seconds(deadline)
+                if not (proc_dir / str(shell_pid)).exists():
+                    return None
 
     sel = selectors.DefaultSelector()
     proc = None
@@ -436,6 +449,9 @@ def run_wait(args):
     jobs_dir = Path.home() / ".cache" / "agent-jobs"
     ancestors = own_ancestors()
     waited_for_work = False
+    # A `done` status seen already and not yet checked for live work.
+    pending = None
+    settled = "idle"
     while True:
         if waited_for_work:
             found = completion_outcome(args, launch_ns)
@@ -443,12 +459,14 @@ def run_wait(args):
                 print_result(args.agent, *found)
                 return 0
         else:
-            status = herdr_wait(
+            status = pending or herdr_wait(
                 args.agent, ("idle", "done", "blocked"), deadline=deadline
             )
-            if status in ("done", "blocked"):
+            pending = None
+            if status == "blocked":
                 print_result(args.agent, status)
                 return 0
+            settled = status
 
         job = live_job(args.worktree, proc_dir, jobs_dir, ancestors)
         if job is not None:
@@ -460,7 +478,7 @@ def run_wait(args):
             shell_status = wait_for_shell(
                 args.agent, shell_pid, proc_dir, deadline=deadline
             )
-            if shell_status in ("done", "blocked"):
+            if shell_status == "blocked":
                 print_result(args.agent, shell_status)
                 return 0
             waited_for_work = shell_status is None
@@ -468,13 +486,21 @@ def run_wait(args):
 
         if waited_for_work:
             next_status = await_transition(args.agent, deadline)
-            if next_status in ("done", "blocked"):
+            if next_status == "blocked":
                 print_result(args.agent, next_status)
                 return 0
             if next_status == "working":
                 waited_for_work = False
                 continue
+            if next_status == "done":
+                # `done` is no proof the work ended: look for live work again.
+                pending = "done"
+                waited_for_work = False
+                continue
 
+        if settled == "done":
+            print_result(args.agent, "done")
+            return 0
         found = completion_outcome(args, launch_ns)
         if found is not None:
             print_result(args.agent, *found)

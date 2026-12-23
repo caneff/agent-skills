@@ -141,8 +141,10 @@ integration, the host terminal, toast clicks): read `herdr-config.md`.
 - **Waiting on an ad-hoc `agy` pane** (#3015): never poll or block on raw
   `herdr agent wait --until idle` (wakes early on background shells). Run
   `job-run --name wait-<agent> -- python3 ~/.agents/skills/implement/agy_wait.py <agent> --worktree <path> [--branch <branch>] [--done-file <path>] [--timeout <seconds>]`.
-  Exits on `done`/`blocked`, `--done-file`/PR, `idle`/`idle_no_pr`, or waits
-  event-driven on live `job-run` / `agy` command shells (#3019 P2).
+  Exits at once on `blocked`. `idle` and `done` alike wait out live `job-run` /
+  `agy` command shells (#3019 P2) first, since herdr answers `done` for a turn
+  that ended in an unwatched tab (#3184); then it exits on `--done-file`/PR,
+  `idle`/`idle_no_pr`, or `done`.
 - A worker that stops without reporting is a subagent whose return wakes the
   controller. Why: in the #781 trial two workers finished without reporting
   and the run stalled ~4 h unseen (#820). The registered `SubagentStop` hook
