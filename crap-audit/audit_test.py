@@ -448,6 +448,10 @@ def test_a_well_tested_complex_function_is_told_to_simplify():
     assert _action_for(20, 100.0) == "simplify"
 
 
+def test_a_well_tested_function_over_the_gate_is_still_only_told_to_simplify():
+    assert _action_for(40, 100.0) == "simplify"
+
+
 def test_a_poorly_tested_function_under_the_gate_is_told_to_write_tests():
     assert _action_for(12, 0.0) == "write tests"
 

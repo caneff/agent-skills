@@ -254,7 +254,8 @@ vocabulary, and metabar:
   grouped by category with counts (the shape a reader wants: "80 restatement,
   21 banner, 11 citation"). Within the cuts, list `stale` first (comments
   that are out of date or contradict the code), ahead of every other category;
-  what is judged and cut does not change. The actionable buckets are `cut` and `excuse`;
+  what is judged and cut does not change. The actionable buckets are `cut`
+  and `excuse`;
   `keep` and `load-bearing` are not (`findings-schema.md`, *Actionable only*).
   The number of comments judged may appear as coverage wording. No per-comment
   cards. Close with a `vt-callout` for the load-bearing lines left untouched

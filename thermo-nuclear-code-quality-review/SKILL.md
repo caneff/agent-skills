@@ -28,7 +28,7 @@ Apply the baseline prompt above, plus these explicit review rules:
    - Do not stop at "this could be a bit cleaner."
    - Look for opportunities to reframe the code so that whole branches, helpers, modes, conditionals, or layers disappear entirely.
    - Prefer the solution that makes the code feel inevitable in hindsight.
-   - Assume there is often a "code judo" move available: a re-organization that uses the existing architecture more effectively and makes the change dramatically simpler and more elegant.
+   - Assume there is often a "code judo" move available: a re-organization that uses the existing architecture more effectively and makes the code dramatically simpler and more elegant.
    - If you see a path to delete complexity rather than rearrange it, push hard for that path.
 
 1. **Question any source or test file over 1,000 lines, whether or not it grew recently.**
@@ -41,7 +41,7 @@ Apply the baseline prompt above, plus these explicit review rules:
    - Be highly suspicious of ad-hoc conditionals, scattered special cases, or one-off branches inserted into unrelated flows.
    - If the code has "weird if statements in random places", treat that as a design problem, not a stylistic nit.
    - Prefer pushing the logic into a dedicated abstraction, helper, state machine, policy object, or separate module instead of tangling an existing path.
-   - Call out code that makes the surrounding code harder to reason about, even if they technically work.
+   - Call out code that makes the surrounding code harder to reason about, even if it technically works.
    - Treat "temporary" branching as permanent debt unless its removal is scheduled.
 
 3. **Bias toward cleaning the design, not just accepting working code.**

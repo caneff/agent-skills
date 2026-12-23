@@ -206,7 +206,8 @@ suite isn't watching it at all.
      follows the category: `low-coverage` is `"write tests"`,
      `high-complexity` is `"simplify"`, and a `low-coverage` finding whose
      complexity is 30 or more is `"write tests and simplify"`, because full
-     coverage still leaves its score at or above the classic gate. On the TypeScript path the tool reports only the
+     coverage still leaves its score at or above the classic gate.
+     On the TypeScript path the tool reports only the
      lower of the two axes, so **the unmeasured one is `null` here** —
      never the synthetic `100.0` `normalize_ts` uses internally to keep
      `min()` honest. Read `extra.coverage` for the effective figure.
@@ -238,8 +239,8 @@ suite isn't watching it at all.
        5-10 is plenty) each as one line built from
        `extra.recommendation`: **write tests** — `"write tests for <name> —
        full coverage drops CRAP from <crap> to <projected_crap>"`;
-       **simplify** — `"simplify <name> — complexity drives the score, which stays at
-       <projected_crap>"`, adding "above the gate" when `projected_crap >=
+       **simplify** — `"simplify <name> — complexity drives the score,
+       which stays at <projected_crap>"`, adding "above the gate" when `projected_crap >=
        gates.classic`; **write tests and simplify** — `"write tests for and
        simplify <name> — full coverage still leaves CRAP at
        <projected_crap>, above the gate"`. This is

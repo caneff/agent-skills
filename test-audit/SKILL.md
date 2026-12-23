@@ -305,7 +305,7 @@ each smell beside its nearest negative.
    decision (see below); a plain Keep does not. Count the tests in scope with
    a command, never from memory, for the lede's "judged N of M tests"
    (see Summary): for instance `rg -c -g '*test*' -e '^\s*(async\s+)?def test_'
-   -e '^\s*(it|test)(\.\w+)?\(' <scope> | awk -F: '{n+=$NF} END{print n}'`.
+   -e '^\s*(it|test)(\.\w+)?\(' <scope> | awk -F: '{n+=$NF} END{print n+0}'`.
    A kind of test file the command cannot count (`*.test.sh`, say) is counted
    by files, and the lede says so. Touch no test.
    The mechanical scanners' `file:line: <smell>` candidate list from pass one

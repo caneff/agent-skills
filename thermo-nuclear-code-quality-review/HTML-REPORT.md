@@ -18,14 +18,15 @@ Render the page with `pagelib.page()` and deliver its assets with
 ## Scaffold
 
 Fills the harness's page shell with: `{{title}}` = `Code quality review — {{repo name}}`,
-`{{kicker}}` = `Thermo-nuclear code quality review`, `{{h1}}` = `{{repo}}`, verdict = the honest state of the code in one sentence.
+`{{kicker}}` = `Thermo-nuclear code quality review`, `{{h1}}` = `{{repo}}`,
+verdict = the honest state of the code in one sentence.
 Components: `callout`, `chip`, `code`, `diagram` — plus Prism grammars
 (before `base.js`/`code.js`) and the `mermaid.js` bridge when the report
 has a mermaid diagram.
 
 ## Header
 
-Repo name, date, and a one-line **verdict** — the honest state of the code in a sentence (e.g. "Clean repo; one change removes the row layout from three files and resolves four findings, plus a real reliability fix"). Use `vt-kicker` for the skill label, `<h1>` for the repo, `vt-lede` for the verdict, and a `vt-metabar` for date / files-changed / finding count. Then a compact legend of the severity badges. No throat-clearing paragraph — straight into the headline.
+Repo name, date, and a one-line **verdict** — the honest state of the code in a sentence (e.g. "Clean repo; one change removes the row layout from three files and resolves four findings, plus a real reliability fix"). Use `vt-kicker` for the skill label, `<h1>` for the repo, `vt-lede` for the verdict, and a `vt-metabar` for date / files-reviewed / finding count. Then a compact legend of the severity badges. No throat-clearing paragraph — straight into the headline.
 
 ## Severity badges
 

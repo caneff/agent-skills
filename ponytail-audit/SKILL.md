@@ -92,7 +92,8 @@ the deliberate redundancy, each with the reason it stays
 
 Rank **biggest cut first.** The header shows the total,
 `net: -<N> lines, -<M> deps possible`, counting only cuts whose card passed all
-three checks in **Hunt**; each card carries its own line count. Nothing to cut: a one-card report whose verdict is `Lean already.
+three checks in **Hunt**; each card carries its own line count. Nothing to
+cut: a one-card report whose verdict is `Lean already.
 Ship.`
 
 See `~/.agents/skills/ponytail-audit/HTML-REPORT.md` for the card anatomy and
