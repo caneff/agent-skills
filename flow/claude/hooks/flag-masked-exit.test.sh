@@ -8,8 +8,9 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=teach-testlib.sh
 . "$here/teach-testlib.sh"
 hook="$here/flag-masked-exit.sh"
-# A session may export the pipefail switch (#3120) and a BASH_ENV script; every case
-# that wants either sets it on its own call, so none leaks in from the caller (#3200).
+# A session may export the pipefail switch (#3120) and a BASH_ENV script.
+# Every case that wants either sets it on its own call, so none leaks in
+# from the caller (#3200).
 unset FLAG_MASKED_EXIT_TRUST_BASH_ENV BASH_ENV
 
 # rawout <hook> <session id> <command> -> the hook's whole stdout. A hook that

@@ -7,6 +7,7 @@
 set -uo pipefail
 # shellcheck source=flow/bin/job-run-testlib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/job-run-testlib.sh" || exit 1
+unset JOB_RUN_LOAD_LIMIT # a caller's value is not these cases' input
 
 # --await-memory <seconds>: a run admission would refuse waits and rechecks
 # instead, every JOB_RUN_AWAIT_INTERVAL seconds (15 unless a suite shortens it).

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Contract test for job-run: the memory cap and admission (the --await-memory waits are job-run-await.test.sh).
+# Contract test for job-run: the memory cap and admission. The --await-memory
+# cases are in job-run-await.test.sh.
 # Run: bash flow/bin/job-run-admit.test.sh
 set -uo pipefail
 # shellcheck source=flow/bin/job-run-testlib.sh
