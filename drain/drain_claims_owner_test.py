@@ -5,6 +5,7 @@
 import drain_claims
 import drain_config
 import drain_errors
+import drain_landing
 import drain_queue
 import drain_shell
 import drain_work
@@ -137,6 +138,7 @@ def test_a_wanted_anchor_claimed_since_the_pick_stops_the_drain_2301(monkeypatch
         ),
     )
     monkeypatch.setattr(drain_claims, "note_anchor", lambda ctx, anchor, kind: False)
+    monkeypatch.setattr(drain_landing, "find", lambda *args: None)
     prog = drain.Progress(2)
     with pytest.raises(
         drain_errors.DrainStop, match="--anchor #2 could not be claimed"

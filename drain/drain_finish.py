@@ -278,3 +278,18 @@ def say_deploy(result):
         if deploy["why"]
         else None
     )
+
+
+def drop_settled_deferred(ctx, prog):
+    """Forget each deferred PR that is no longer open (merged or closed by hand
+    mid-drain), so the summary lists only PRs still waiting. A PR whose state
+    cannot be read stays listed: an unread answer is never "settled"."""
+    for anchor, result in list(prog.deferred.items()):
+        try:
+            state = drain_shell.asked(ctx.tracker.pr_view, result["pr"], "state")[
+                "state"
+            ]
+        except (drain_errors.DrainError, KeyError, TypeError):
+            continue
+        if str(state).upper() != "OPEN":
+            del prog.deferred[anchor]

@@ -73,7 +73,7 @@ class Progress:
         self.mixed = {}
         self.failures, self.done, self.want = 0, 0, want
         self.preflight = False  # the `unresolved at start:` lines are out
-        # the open PR `next_anchor` chose to land, which the loop takes
+        # the PR `next_anchor` chose to land
         self.landing = None
         self.tries = []  # the failed tries of the bundle in flight, for its hand-over
         # `(repo, head sha)` whose failed checks were re-run: once each per drain
@@ -260,7 +260,7 @@ def drain(ctx, limit, limit_name):
                             )
                         continue
                 prog.ended.add(anchor)
-                if landing:  # no worker: the PR Chris handed back is checked and merged
+                if landing:  # no worker
                     results, reason = drain_landing.land(
                         bundle_ctx, landing, prog.started, prog.reran, prog.tries
                     )
@@ -334,7 +334,7 @@ def drain(ctx, limit, limit_name):
         )
     if stop:
         prog.cause = "stopped"
-    drop_settled_deferred(ctx, prog)
+    drain_finish.drop_settled_deferred(ctx, prog)
     return drain_work.Result(
         prog.merged,
         prog.closed,
@@ -345,21 +345,6 @@ def drain(ctx, limit, limit_name):
         *passed_at_exit(ctx, prog),
         prog.specs,
     )
-
-
-def drop_settled_deferred(ctx, prog):
-    """Forget each deferred PR that is no longer open (merged or closed by hand
-    mid-drain), so the summary lists only PRs still waiting. A PR whose state
-    cannot be read stays listed: an unread answer is never "settled"."""
-    for anchor, result in list(prog.deferred.items()):
-        try:
-            state = drain_shell.asked(ctx.tracker.pr_view, result["pr"], "state")[
-                "state"
-            ]
-        except (drain_errors.DrainError, KeyError, TypeError):
-            continue
-        if str(state).upper() != "OPEN":
-            del prog.deferred[anchor]
 
 
 def passed_at_exit(ctx, prog):

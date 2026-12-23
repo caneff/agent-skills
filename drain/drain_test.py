@@ -472,7 +472,7 @@ def test_a_deferred_pr_merged_by_hand_is_dropped_from_the_summary_2303(d, ctx):
             "outcome": drain_finish.DEFERRED,
         },
     }
-    drain.drop_settled_deferred(ctx, prog)
+    drain_finish.drop_settled_deferred(ctx, prog)
     assert sorted(prog.deferred) == [2, 3], (
         "merged is dropped; open and unreadable stay"
     )
