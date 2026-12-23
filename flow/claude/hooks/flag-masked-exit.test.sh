@@ -110,9 +110,9 @@ expect_lacks "switch on: the pipe is not what it is denied for" "$got" "set -o p
 expect_has "switch on: a sh -c script gets no relaxation (sh reads no BASH_ENV)" \
   "$(FLAG_MASKED_EXIT_TRUST_BASH_ENV=1 BASH_ENV="$tmp/be-pipefail.sh" denial "$hook" c1 "sh -c 'pytest | tail -5'")" "${pipe[@]}"
 
-# The settings' own env (#3120): the switch is on and BASH_ENV is the repo script.
-set_env=$(jq -r '.env | "\(.FLAG_MASKED_EXIT_TRUST_BASH_ENV)\n\(.BASH_ENV)"' "$here/../settings.json")
-sw=${set_env%%$'\n'*}; be=${set_env#*$'\n'}
+# The settings' own switch (#3120), run against this tree's own BASH_ENV script.
+sw=$(jq -r '.env.FLAG_MASKED_EXIT_TRUST_BASH_ENV' "$here/../settings.json")
+be="$here/../../bin/wsl-interop-repoint.sh" # this tree's script, not settings.json's primary-checkout path
 expect_has "settings.json env turns the switch on" "switch=$sw" "switch=1"
 expect_none "settings env: a gate pipe passes" \
   "$(FLAG_MASKED_EXIT_TRUST_BASH_ENV="$sw" BASH_ENV="$be" rawout "$hook" c2 "uv run pytest -q 2>&1 | tail -5")"

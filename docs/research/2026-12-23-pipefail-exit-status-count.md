@@ -27,11 +27,13 @@ exit-1 row keeps calls whose last statement holds a pipe. The hook-denial row
 counts hook denials whose reason is the pipe alone. The figures come from the
 triage count in the #3120 brief.
 
-A quick cross-check in this run (every tool result starting `Exit code 141`,
-not only Bash, up to 2026-12-23T11:43Z) gave 56 after and 8 before. The figures
-differ because that check counted all tool results, not Bash alone; the
-direction is the same: exit 141 appears only once the pipe runs under
-`pipefail`.
+A quick cross-check in this run counted every tool result starting `Exit code
+141`, not only Bash results, up to 2026-12-23T11:43Z: 56 after, 8 before. It
+disagrees with the table (61 after, 0 before) and was not reconciled: it used
+a different filter and window end, and nobody ran the two side by side. Both
+agree that exit 141 is rare before the landing and common after it. The table
+is the triage count Chris ruled on; the ruling does not depend on the exact
+figure.
 
 ## Reading
 

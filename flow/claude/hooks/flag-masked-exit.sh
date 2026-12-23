@@ -115,8 +115,8 @@ DENY_REASON=""
 FIX_FORM="Keep the output short without touching the status: redirect the gate's output to a file (\`<gate> > out.log 2>&1; rc=\$?\`), read the status, then \`tail out.log\` in a later step or before \`exit \$rc\`."
 deny_add() { DENY_REASON+="${DENY_REASON:+$'\n\n'}Masked exit status (#2628, #2135): $1"; }
 
-# C1 (#3091, #3120), on when FLAG_MASKED_EXIT_TRUST_BASH_ENV=1 (settings.json env): when the
-# `BASH_ENV` script sets `pipefail`, the call's own pipes pass. A `-c` script is
+# C1 (#3091, #3120), on when settings.json `env` sets FLAG_MASKED_EXIT_TRUST_BASH_ENV=1:
+# when the `BASH_ENV` script sets `pipefail`, the call's own pipes pass. A `-c` script is
 # not relaxed (`sh` reads no BASH_ENV). The policy is in flow/claude/SHELL-SAFETY.md § Reading
 # a gate exit status.
 bash_env_pipefail() {
