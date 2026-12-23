@@ -241,6 +241,7 @@ def collect(
     backend=CLAUDE,
     reasons=None,
     synth_timeout=None,
+    pacer=None,
 ):
     """Assemble the collection from what is on disk and render the index.
 
@@ -258,7 +259,8 @@ def collect(
     `index` (and a sweep without the flag), which show what is stored.
     With `backend` agy (#2932) the plan's audits ran on `agy` alone:
     `reasons` says why each failed one failed, their cache entries are agy's,
-    and the synthesis is asked of `agy`, within `synth_timeout` seconds.
+    and the synthesis is asked of `agy`, within `synth_timeout` seconds, after the
+    `pacer` (`agy_quota.QuotaPacer`, #3199) lets it start.
     """
     base = base or cache_base()
     collection = run.collection
@@ -346,7 +348,11 @@ def collect(
         )
         if backend == AGY:
             synthesis, why = agy_half.ask(
-                prompt, collection, synth_timeout, str(Path(run.logs, "synthesis.log"))
+                prompt,
+                collection,
+                synth_timeout,
+                str(Path(run.logs, "synthesis.log")),
+                pacer,
             )
             if why:
                 no_synthesis = f"No synthesis: {why}"

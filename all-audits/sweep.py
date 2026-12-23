@@ -13,6 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, str(Path(__file__).parent / "harness"))
 import agy_half
+import agy_quota
 import auditlib
 import ignore_match
 from audit_run import (
@@ -200,31 +201,44 @@ def _write_plan(run, plan):
     )
 
 
-def _execute_agy(repo, plan, run, jobs, timeout):
+def _execute_agy(repo, plan, run, jobs, timeout, pacer):
     """The planned audits on `agy` alone (#2932): `{audit: why it failed}`.
-    No smoke test, whose guard is Claude's."""
+    No smoke test, whose guard is Claude's. The `pacer` (#3199) holds every
+    start while the quota is low and reruns an audit a quota stop cut off."""
     _write_plan(run, plan)
+    pacer.expect(n for n in plan.to_run if n not in plan.not_applicable)
     gate, backend = agy_half.Gate(), agy_half.backend(timeout)
 
-    def one(name):
-        not_applicable = plan.not_applicable.get(name)
-        refusal = None if not_applicable else gate.refusal()
-        if refusal:  # an earlier sweep's manifest must not stand for this one
-            clear_manifest(manifest_path_for(run.manifests, name))
-            log = Path(run.logs, f"{name}.log")
-            log.write_text(f"{refusal}\n", encoding="utf-8")
-            report_failure(f"{name}:{backend.name}", refusal, log)
-            return refusal
+    def refused(name, refusal):
+        # an earlier sweep's manifest must not stand for this one
+        clear_manifest(manifest_path_for(run.manifests, name))
+        log = Path(run.logs, f"{name}.log")
+        log.write_text(f"{refusal}\n", encoding="utf-8")
+        report_failure(f"{name}:{backend.name}", refusal, log)
+        return refusal
+
+    def attempt(name, not_applicable):
         try:
-            reason = run_one(
-                name, repo, run.logs, run.manifests, not_applicable, backend
-            )
+            return run_one(name, repo, run.logs, run.manifests, not_applicable, backend)
         except Exception as e:  # that audit's failure; the rest still run
             reason = f"crashed: {type(e).__name__}: {e}"
             log = Path(run.logs, f"{name}.log")
             report_failure(f"{name}:{backend.name}", reason, log)
-        gate.note(reason)
-        return reason
+            return reason
+
+    def one(name):
+        not_applicable = plan.not_applicable.get(name)
+        if not_applicable:
+            return attempt(name, not_applicable)
+        if refusal := gate.refusal():
+            return refused(name, refusal)
+        return agy_half.run_paced(
+            pacer,
+            name,
+            lambda: attempt(name, None),
+            agy_half.quota_stop,
+            lambda why: refused(name, why),
+        )
 
     if not plan.to_run:
         return {}
@@ -349,10 +363,11 @@ def run_sweep(
     plan = plan_sweep(
         repo, selected, force, key=key, second_opinion=second_opinion, backend=backend
     )
-    reasons, second = {}, {}
+    reasons, second, pacer = {}, {}, None
     if backend == AGY:
         print("backend: agy")
-        reasons = _execute_agy(repo, plan, run, jobs, timeout)
+        pacer = agy_quota.QuotaPacer()
+        reasons = _execute_agy(repo, plan, run, jobs, timeout, pacer)
         failed = list(reasons)
     else:
         failed, second = execute(repo, plan, run, jobs, agy)
@@ -371,6 +386,7 @@ def run_sweep(
         backend=backend,
         reasons=reasons,
         synth_timeout=timeout,
+        pacer=pacer,
     )
     if standalone:
         open_index(index)

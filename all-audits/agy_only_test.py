@@ -53,6 +53,7 @@ class Box:
             "XDG_DATA_HOME": str(tmp_path / "data"),
             "AUDITS_NO_OPEN": "1",
             "AUDITS_NO_SYNTH": "1",
+            "SWEEP_AGY_QUOTA_BACKOFF": "0",  # no real half hour after a quota stop
             "FAKE_AGY_STARTS": str(self.starts),
         }
 
@@ -130,10 +131,11 @@ def test_an_agy_that_cannot_run_fails_the_sweep_with_why(tmp_path, token, env, r
     assert r.returncode == 1 and not box.called.exists(), r.stdout + r.stderr
     assert "FAILED audits: dead-code" in r.stderr
     assert reason in r.stdout and reason in box.index(), r.stdout
-    assert box.agy_starts() == ([f"/dead-code {box.tmp}"] if token else [])
+    # a quota stop is run again, twice, before it is the audit's failure (#3199)
+    assert box.agy_starts() == ([f"/dead-code {box.tmp}"] * 3 if token else [])
 
 
-def test_a_quota_refusal_starts_no_further_audit(tmp_path):
+def test_a_third_quota_stop_fails_each_audit_and_skips_none(tmp_path):
     box = Box(tmp_path)
     r = box.sweep(
         "dead-code,mechanism-audit,orphan-files",
@@ -143,8 +145,23 @@ def test_a_quota_refusal_starts_no_further_audit(tmp_path):
         SWEEP_JOBS="1",
     )
     assert r.returncode == 1 and "Traceback" not in r.stderr, r.stdout + r.stderr
-    assert box.agy_starts() == [f"/dead-code {box.tmp}"]
-    assert "skipped: agy quota reached" in box.index()
+    assert len(box.agy_starts()) == 9  # three starts each, none skipped
+    assert "skipped: agy quota reached" not in box.index()
+    assert "FAILED audits: dead-code, mechanism-audit, orphan-files" in r.stderr
+
+
+def test_an_audit_stopped_once_on_quota_runs_again_and_the_sweep_exits_0(tmp_path):
+    box = Box(tmp_path)
+    r = box.sweep(
+        "dead-code",
+        "--backend",
+        "agy",
+        FAKE_AGY_QUOTA_FIRST="1",
+        FAKE_AGY_COUNTER=str(tmp_path / "counter"),
+    )
+    _ok(r, box)
+    assert box.agy_starts() == [f"/dead-code {box.tmp}"] * 2
+    assert 'href="dead-code/report.html"' in box.index()
 
 
 def test_a_failed_audit_does_not_keep_an_earlier_report_as_its_own(tmp_path):
@@ -239,6 +256,7 @@ def _multi_box(tmp_path):
         "PATH": f"{box.bin}:{os.environ['PATH']}",
         "HOME": box.env["HOME"],
         "FAKE_AGY_STARTS": str(box.starts),
+        "SWEEP_AGY_QUOTA_BACKOFF": "0",
         "FAKE_GH_BODIES": str(tmp_path / "bodies.log"),
     }
     return box, repo, env
