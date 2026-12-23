@@ -346,7 +346,7 @@ def test_backend_agy_runs_bundle_chooser_via_agy_with_zero_claude(sb):
     assert sb.dispatch_runs()[0]["tickets"] == ["1", "2"]
     assert not sb.claude_calls()
     (call,) = sb.agy_calls()
-    assert call[call.index("--model") + 1] == "gemini-4-hydrogen-high"
+    assert call[call.index("--model") + 1] == "gemini-helium-high"
     assert call[call.index("--mode") + 1] == "accept-edits"
     assert call[call.index("--output-format") + 1] == "json"
     assert "-p" in call

@@ -127,7 +127,7 @@ def test_agy_host_is_started_with_trust_settings_and_reused_and_leaves_settings_
     (start,) = starts(sb)
     assert start[2:6] == ["repo-host-agy", "--kind", "agy", "--pane"]
     tail = start[start.index("--") + 1 :]
-    assert tail[:4] == ["--mode", "accept-edits", "--model", "gemini-4-hydrogen-high"]
+    assert tail[:4] == ["--mode", "accept-edits", "--model", "gemini-helium-high"]
     assert tail[4] == "--settings"
     assert json.loads(tail[5]) == {"trustedWorkspaces": [os.path.realpath(sb.repo)]}
     assert " " not in tail[5], (
@@ -275,7 +275,7 @@ def test_agy_host_model_blank_env_falls_back_to_default(sb):
         assert r.returncode == 0, r.stdout + r.stderr
         start = starts(sb)[-1]
         tail = start[start.index("--") + 1 :]
-        assert tail[tail.index("--model") + 1] == "gemini-4-hydrogen-high"
+        assert tail[tail.index("--model") + 1] == "gemini-helium-high"
 
 
 def mcp_config(start):

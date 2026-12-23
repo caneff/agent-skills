@@ -194,7 +194,7 @@ def test_agy_dispatch_runs_flash_and_prompts_host_agy_and_skips_unlock_agent(sb)
     (hand,) = sb.hands()
     assert hand[2] == "repo-host-agy"
     assert (
-        'invoke_subagent` with `TypeName: "self"`, `Workspace: "share"`, `Model: "flash"`'
+        'invoke_subagent` with `TypeName: "self"`, `Workspace: "share"`, `Model: "inherit"`'
         in hand[3]
     )
     assert "conversationId" in hand[3] and "workspaceUris[0]" in hand[3]

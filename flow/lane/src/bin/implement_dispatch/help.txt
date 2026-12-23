@@ -41,9 +41,8 @@ its run file.
 
 Backend (--backend claude|agy): when omitted, non-empty ANTIGRAVITY_AGENT
 selects agy; everywhere else defaults to claude. On --backend agy --model
-accepts flash|pro|inherit (default flash; sonnet and opus are refused), the
-brief names `review_launch.py --review-model pro` (or `inherit` for an inherit
-worker), and dispatch gates before claiming on
+accepts flash|pro|inherit (default pro; sonnet and opus are refused), the
+brief names `review_launch.py --review-model pro` whatever the worker tier, and dispatch gates before claiming on
 implement/gemini-usage-gate.py --percent against
 multi-axis-code-review/claude-usage-gate.py's BLOCK_PERCENT and lift file (an
 `unknown` reading refuses too).

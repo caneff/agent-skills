@@ -115,9 +115,9 @@ STALLED = ("blocked",)
 LOOK_ERRORS = 5
 CLAUDE, AGY = "claude", "agy"
 BACKENDS = (CLAUDE, AGY)
-AGY_JUDGE_MODEL = "gemini-4-hydrogen-high"
+AGY_JUDGE_MODEL = "gemini-helium-high"
 AGY_HOST_MODEL = (
-    os.environ.get("DRAIN_AGY_HOST_MODEL", "").strip() or "gemini-4-hydrogen-high"
+    os.environ.get("DRAIN_AGY_HOST_MODEL", "").strip() or "gemini-helium-high"
 )
 
 
