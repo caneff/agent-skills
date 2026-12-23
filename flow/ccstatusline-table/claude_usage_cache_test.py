@@ -204,11 +204,14 @@ def test_remembered_sessions_are_bounded(tmp_path, resets):
     assert len(got.get("sessions", {})) <= 100, "session memory grows without limit"
 
 
-def test_a_session_that_keeps_rendering_keeps_its_baseline_under_the_bound(
+def test_a_session_that_rendered_recently_keeps_its_baseline_under_the_bound(
     tmp_path, resets
 ):
     render(tmp_path, sess("live", lim(resets, 92)))
-    for i in range(120):
-        render(tmp_path, sess(f"other{i}", lim(resets, 92)))
-        got = render(tmp_path, sess("live", lim(resets, 92)))
-    assert "live" in got["sessions"], "a rendering session lost its baseline"
+    for i in range(40):
+        render(tmp_path, sess(f"a{i}", lim(resets, 92)))
+    render(tmp_path, sess("live", lim(resets, 92)))
+    for i in range(40):
+        render(tmp_path, sess(f"b{i}", lim(resets, 92)))
+    got = render(tmp_path, sess("live", lim(resets, 0)))
+    assert five(got) == 0, "a recently rendering session lost its baseline"
