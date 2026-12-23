@@ -16,6 +16,9 @@ for `caneff/grid-hunts` (that repo's #748), so one copy serves every repo.
   refuses to start above a 1-minute load of 24 unless `--force-load` is given,
   so a hunt built on that protocol and launched with no `--workers` at all is
   already box-safe.
+- `job-run --await-memory <s>` also waits, up to `<s>` seconds, while the
+  1-minute load is at or above 3/4 of the cores (`JOB_RUN_LOAD_LIMIT` sets
+  another number); put it on a seam or browser run's launch line (#3193).
 - Long runs go under `job-run --name <n> --timeout <s>` (a run past one hour
   needs it or `--timeout 0`, else the default limit kills it; one that needs
   more than the default memory cap takes `--memory <n>G`, and the browsers a

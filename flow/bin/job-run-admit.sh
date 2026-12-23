@@ -237,7 +237,37 @@ memory_status() { # memory_status <argc>
 
 admit_fits() { [ $((cap + reserved)) -le "$free" ]; }
 
+# --await-memory also holds a launch while the box is busy (#3193): the 1-minute
+# load average at or above the limit, which is 3/4 of `nproc` unless
+# JOB_RUN_LOAD_LIMIT says another whole number. Without --await-memory the load
+# is not looked at. An unreadable load average stops the launch, never reads as idle.
+load_limit() {
+  local l=${JOB_RUN_LOAD_LIMIT:-}
+  case "$l" in ''|*[!0-9]*) l=$(( $(nproc) * 3 / 4 )) ;; esac
+  [ "$l" -ge 1 ] || l=1
+  echo "$l"
+}
+load_now() { # the 1-minute load average, whole part
+  local l
+  read -r l _ < "${JOB_RUN_LOADAVG:-/proc/loadavg}" 2>/dev/null
+  l=${l%%.*}
+  case "$l" in ''|*[!0-9]*) return 1 ;; esac
+  echo "$l"
+}
+load_busy() {
+  local now
+  now=$(load_now) || die "cannot read the load average (${JOB_RUN_LOADAVG:-/proc/loadavg}); --await-memory cannot tell whether the box is busy"
+  [ "$now" -ge "$(load_limit)" ]
+}
+# Whether a launch may start now: it fits in memory and, under --await-memory,
+# the box is not busy.
+admit_ok() { admit_fits && { [ -z "$await" ] || ! load_busy; }; }
+
 admit_refusal() {
+  if admit_fits; then
+    echo "box too busy: the 1-minute load average is $(load_now) and a launch waits below $(load_limit) (3/4 of the cores, or JOB_RUN_LOAD_LIMIT). Retry later, or pass a longer --await-memory"
+    return
+  fi
   echo "not enough free memory: this job's cap $memory ($((cap >> 20))M) plus $((reserved >> 20))M still claimable by live runs (${held:- none}) exceeds $((free >> 20))M free. Wait for a run to end (job-run --wait <name>), or pass a smaller --memory"
 }
 
@@ -293,7 +323,7 @@ wait_lock() {
 await_admit() {
   local free reserved held started deadline left
   admit_measure
-  admit_fits && return 0
+  admit_ok && return 0
   [ -n "$await" ] || die "$(admit_refusal)"
   mkdir -p "$dir" || die "cannot create $dir"
   reset_record
@@ -304,7 +334,7 @@ await_admit() {
   trap 'wait_exit' EXIT
   trap 'wait_cause=interrupted wait_text=interrupted; exit 143' TERM
   trap 'wait_cause=interrupted wait_text=interrupted; exit 130' INT
-  wait_line "memory wait started: up to ${await}s for $((cap >> 20))M; $(admit_refusal)"
+  wait_line "memory wait started: up to ${await}s for $((cap >> 20))M and a load below $(load_limit); $(admit_refusal)"
   while :; do
     left=$((deadline - $(now)))
     if [ "$left" -le 0 ]; then
@@ -315,7 +345,7 @@ await_admit() {
     wait_pause "$((left < AWAIT_INTERVAL ? left : AWAIT_INTERVAL))"
     wait_lock
     admit_measure
-    admit_fits && break
+    admit_ok && break
     wait_write
   done
   trap - EXIT TERM INT

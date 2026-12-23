@@ -308,5 +308,45 @@ refuse "cannot be combined with --serve" --await-memory 5 --serve 8123 --name sr
 out=$("$job_run" --name okwait --await-memory 7200 -- echo ran 2>&1)
 [ "$out" = ran ] && ok "--await-memory 7200 is accepted, and a run that fits starts at once" || no "--await-memory 7200 is accepted, and a run that fits starts at once" "$out"
 
+# #3193: under --await-memory a launch also waits while the 1-minute load is at
+# or above the limit; without the flag the load is not looked at.
+mem 1000
+busy() { printf '%s 5.00 5.00 1/100 1\n' "$1" > "$tmp/loadavg"; }
+busy 30.50
+export JOB_RUN_LOAD_LIMIT=24
+out=$(admit --name load-noflag --memory 100M -- echo ran); rc=$?
+[ "$rc" = 0 ] && [ "$out" = ran ] \
+  && ok "a busy box does not hold a launch that passes no --await-memory" \
+  || no "a busy box does not hold a launch that passes no --await-memory" "rc=$rc out=$out"
+out=$(admit --name load-giveup --await-memory 1 --memory 100M -- echo ran); rc=$?
+[ "$rc" = 1 ] && [[ "$out" == *"box too busy"* ]] && [[ "$out" != *"ran"$'\n'* ]] && grep -q '^cause=refused$' "$jobs_dir/load-giveup/exit" \
+  && ok "--await-memory refuses with the load message once the seconds run out on a busy box" \
+  || no "--await-memory refuses with the load message once the seconds run out on a busy box" "rc=$rc out=$out"
+admit --name load-waiter --await-memory 30 --memory 100M -- echo ran >"$tmp/lw.out" 2>&1 &
+lpid=$!
+sleep 1.5
+if kill -0 "$lpid" 2>/dev/null && [ ! -s "$tmp/lw.out" ]; then ok "a launch waits while the load is at the limit"
+else no "a launch waits while the load is at the limit" "$(cat "$tmp/lw.out")"; fi
+busy 3.00
+wait "$lpid"; rc=$?
+[ "$rc" = 0 ] && [ "$(cat "$tmp/lw.out")" = ran ] \
+  && ok "the waiting launch starts once the load drops" \
+  || no "the waiting launch starts once the load drops" "rc=$rc out=$(cat "$tmp/lw.out")"
+busy 23.99
+out=$(admit --name load-below --await-memory 1 --memory 100M -- echo ran); rc=$?
+[ "$rc" = 0 ] && [ "$out" = ran ] && ok "a load just under the limit is admitted" || no "a load just under the limit is admitted" "rc=$rc out=$out"
+unset JOB_RUN_LOAD_LIMIT
+busy 24.00
+want=$(( $(nproc) * 3 / 4 )); [ "$want" -ge 1 ] || want=1
+busy "$want"
+out=$(admit --name load-default --await-memory 1 --memory 100M -- echo ran); rc=$?
+[ "$rc" = 1 ] && [[ "$out" == *"below $want"* ]] \
+  && ok "the default limit is 3/4 of nproc" || no "the default limit is 3/4 of nproc" "rc=$rc out=$out"
+rm -f "$tmp/loadavg"
+out=$(admit --name load-unreadable --await-memory 1 --memory 100M -- echo ran); rc=$?
+[ "$rc" = 1 ] && [[ "$out" == *"cannot read the load average"* ]] \
+  && ok "an unreadable load average stops the launch" || no "an unreadable load average stops the launch" "rc=$rc out=$out"
+echo "0.10 0.10 0.10 1/100 1" > "$tmp/loadavg"
+
 [ "$fails" = 0 ] && echo "ALL PASS"
 exit "$fails"
