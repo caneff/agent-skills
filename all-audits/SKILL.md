@@ -52,8 +52,7 @@ no log file:
 - `ci-downloads` — CI steps and local gates that download a tool on every run.
 - `polish-audit` — what a person sees and uses in a shipped product; planned only on the repos in its `repos` field in `audits_data.py`, "not applicable" elsewhere. Its read-only lenses run in the sweep; its driven lens (clicks every control) and its designer lens (uses the product as a new user and gives opinions, #2230) are opt-in by name, never in a sweep (#2082).
 
-`skill-audit` is **not** in the set (it scans the global skills directory, not
-this repo), nor is `mutation-audit` (opt-in, one module); invoke it by name, or run
+`mutation-audit` is **not** in the set (opt-in, one module); invoke it by name, or run
 `driver.py mutation <repo> --modules a.py,b.py` for the scripted per-module
 form. The whole repo is a separate explicit ask, never part of this sweep:
 `driver.py mutation <repo> --all` (`mutation-audit/SKILL.md` § Whole-repo mode).

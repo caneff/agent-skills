@@ -33,7 +33,7 @@ HOOK_DIR = "flow/claude/hooks"
 BIN_DIR = "flow/bin"
 GATE_CHURN = 5  # plain commits that list a gate suite with no fix and no friction
 UNNAMED = "(hook not named)"
-EXTRA_AUDITS = ["mutation-audit", "skill-audit"]
+EXTRA_AUDITS = ["mutation-audit"]
 TOP_REASONS = 5
 COLUMNS = (
     "component",
