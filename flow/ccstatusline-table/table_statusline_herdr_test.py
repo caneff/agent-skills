@@ -105,8 +105,9 @@ def test_the_pane_is_looked_up_not_the_start_time_tab_id(env, repo, herdr):
 
 def test_outside_herdr_the_table_is_unchanged(env, repo, herdr):
     del env["HERDR_PANE_ID"]
-    out, _, d = go(env, repo)
+    out, err, d = go(env, repo)
     assert out.splitlines()[0].startswith("╭")
+    assert err == "", "a lookup was attempted outside herdr"
     assert not (d / "calls").exists(), "herdr was called outside herdr"
 
 
