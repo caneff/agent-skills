@@ -286,17 +286,11 @@ def test_an_integration_pr_with_no_door_line_of_its_own_is_held():
 
 def test_a_two_way_integration_pr_over_two_way_slices_merges():
     two = {"spec-7": [{"number": 11, "body": "Door: two-way: nothing"}]}
-    exc, calls, _ = merge_with(
-        [(0, "")],
-        views=[spec_view(head="spec-7", body="Door: two-way: nothing")],
-        merged=two,
-    )
+    exc, calls, _ = merge_integration(two)
     assert exc is None and calls == [SHA]
 
 
 def test_a_one_way_integration_pr_is_held_on_its_own_line():
-    exc, calls, _ = merge_with(
-        [(0, "")], views=[spec_view(head="spec-7")], merged=SLICES
-    )
+    exc, calls, _ = merge_integration(SLICES, body=ONE_WAY_BODY)
     assert isinstance(exc, pr_settle.OneWayError) and calls == []
     assert "a version published" in str(exc) and "#12" not in str(exc)
