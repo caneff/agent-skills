@@ -211,6 +211,20 @@ refusal (the audits not yet started are skipped), a timeout or a missing report
 is that audit's named status; the exit status and numbers read Claude alone.
 The `agy` backend refuses the flag.
 
+On `--backend agy` a sweep waits out the Gemini quota (`agy_quota.py`, whose named
+constants hold every figure). Before each audit it reads the live 5-hour window
+(`implement/gemini-usage-gate.py`); under `LOW_PERCENT` left it starts nothing new
+until the window's reset, printing one `agy paused:` line (percent left, reset time,
+audits still to run) and one `agy resumed`; audits already running finish. An audit
+`agy` stops on quota runs again from the start, held past the exhausted window's
+reset (`STOP_BACKOFF`, or `SWEEP_AGY_QUOTA_BACKOFF` seconds, when no reading names one), `MAX_REPEATS` more times at most;
+a stop after that fails the audit with `agy quota reached`. The closing synthesis
+waits the same way. A weekly quota that is out and resets more than `MAX_WAIT` away
+ends the sweep: finished reports are kept and each audit not run is named with the
+reset time. A usage read that fails, or a window with no 5-hour reading, is printed
+and the audit starts. Every audit child, either backend, runs with `AUDITS_NO_OPEN=1`,
+so only the driver's final index opens.
+
 When you are invoked in-session as `/all-audits [path]`:
 
 1. **Resolve the repo.** Use `$ARGUMENTS` if given, else the current directory. If
