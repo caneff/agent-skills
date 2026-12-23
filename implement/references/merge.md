@@ -95,8 +95,9 @@ closed.
    stands, never wrapped in a wait loop of your own (#2139). **Exit 4 is a
    one-way door** (#2424): the PR body has no bare `Door: two-way` line, or
    has a `Door:` line of any other value (a line in a list, fence, quote or
-   comment does not count), or a two-way spec integration PR whose slice PRs
-   were not all two-way (the refusal names them), and nothing merged. A slice
+   comment does not count), or a two-way spec integration PR over a slice PR
+   whose `Door:` line is not two-way (the refusal names them; a slice with no
+   `Door:` line holds nothing), and nothing merged. A slice
    PR into `spec-<p>` never exits 4 for its door (#2503). It is not a failure: hand Chris the lines of the
    exception below, with the refusal's own words, and never edit the body to
    get past it. `--head` is required: the match binds the merge to the

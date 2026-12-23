@@ -247,19 +247,41 @@ SLICES = {
         {"number": 11, "body": "Door: two-way: nothing"},
         {"number": 12, "body": ONE_WAY_BODY},
         {"number": 13, "body": "Closes #3"},
+        {"number": 14, "body": "Door: two-wayish"},
+        {"number": 15, "body": "Door: two-way: nothing\nDoor: one-way: money spent"},
     ]
 }
 
 
-def test_a_two_way_integration_pr_is_refused_naming_the_one_way_slices():
-    exc, calls, _ = merge_with(
-        [(0, "")],
-        views=[spec_view(head="spec-7", body="Door: two-way: nothing")],
-        merged=SLICES,
+def merge_integration(merged, body="Door: two-way: nothing"):
+    return merge_with(
+        [(0, "")], views=[spec_view(head="spec-7", body=body)], merged=merged
     )
+
+
+def test_a_two_way_integration_pr_is_refused_naming_the_one_way_slices():
+    exc, calls, _ = merge_integration(SLICES)
     assert isinstance(exc, pr_settle.OneWayError), exc
     assert str(exc).startswith(pr_door.ONE_WAY) and calls == []
-    assert "#12" in str(exc) and "#13" in str(exc) and "#11" not in str(exc)
+    assert "slice PR #12, #14, #15 merged" in str(exc)
+
+
+def test_a_slice_with_no_door_line_does_not_hold_the_integration_pr():
+    silent = {
+        "spec-7": [
+            {"number": 11, "body": "Closes #3"},
+            {"number": 12, "body": None},
+            {"number": 13, "body": "<!--\nDoor: one-way: money spent\n-->"},
+        ]
+    }
+    exc, calls, _ = merge_integration(silent)
+    assert exc is None and calls == [SHA]
+
+
+def test_an_integration_pr_with_no_door_line_of_its_own_is_held():
+    exc, calls, _ = merge_integration({}, body="Closes #3")
+    assert isinstance(exc, pr_settle.OneWayError) and calls == []
+    assert "no `Door:` line" in str(exc)
 
 
 def test_a_two_way_integration_pr_over_two_way_slices_merges():

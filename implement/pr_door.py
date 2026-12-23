@@ -41,15 +41,20 @@ def door_refusal(body):
 def merge_refusal(view, merged_prs):
     """Why the settled `view` is not merged by this process, else `None`: its door
     (`door_refusal`), unless its base is a spec integration branch, and, for the
-    integration PR itself (head `spec-<p>`), a two-way line over a slice PR that
-    was not two-way (#2503)."""
+    integration PR itself (head `spec-<p>`), a two-way line over a slice PR whose
+    `Door:` line is not two-way (#2503). A slice with no `Door:` line holds
+    nothing: the integration PR's own line covers every slice (#3229)."""
     if SPEC_BRANCH.fullmatch(view.get("baseRefName") or ""):
         return None
     refused = door_refusal(view["body"])
     branch = view.get("headRefName") or ""
     if refused or not SPEC_BRANCH.fullmatch(branch):
         return refused
-    held = [p["number"] for p in merged_prs(branch) if door_refusal(p["body"])]
+    held = [
+        p["number"]
+        for p in merged_prs(branch)
+        if door_values(p["body"]) and door_refusal(p["body"])
+    ]
     if held:
         slices = ", ".join(f"#{n}" for n in held)
         return (
