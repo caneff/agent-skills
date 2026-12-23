@@ -41,9 +41,8 @@ def run_in_scratch_tree(ctx, cmd, log, head, main):
     except scratch_run.ScratchError as exc:
         if exc.code == DEFER_EXIT:
             raise drain_errors.Deferred(last_line(log)) from None
-        if exc.code is not None and started(
-            log
-        ):  # it ran and was red, so main can be asked the same
+        if exc.code is not None and started(log):
+            # it ran and was red, so main can be asked the same
             raise drain_errors.SeamRed(str(exc)) from None
         if exc.code is not None:
             # the resolver failed before the command ran: no push of the worker's

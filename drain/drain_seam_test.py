@@ -379,3 +379,12 @@ def test_a_command_that_ran_and_was_red_is_still_a_seam_red_3185(tmp_path, monke
     _scratch_fails(monkeypatch, f"{drain_seam.RUNNING}make test\nboom\n")
     with pytest.raises(drain_errors.SeamRed):
         _run_scratch(tmp_path)
+
+
+def test_a_hold_from_the_run_keeps_its_type_through_run_on_merged_3185(
+    tmp_path, monkeypatch
+):
+    _scratch_fails(monkeypatch, f"{drain_seam.UNDECLARED}declares nothing\n")
+    ctx = type("Ctx", (), {"root": "."})()
+    with pytest.raises(drain_errors.Hold):
+        drain_seam.run_on_merged(ctx, "seam", "cmd", str(tmp_path / "l.log"), "h", "m")
