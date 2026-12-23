@@ -31,7 +31,7 @@ run_suite() {
   # sweep after job-run's launch, is not counted as the suite's time.
   rm -f "$root/started"
   printf 'date +%%s >%q\nexec >>%q 2>&1\n%s\n' "$root/started" "$to" "$test_cmd" >"$root/covering" || exit 1
-  ( cd "$witness" && exec env -u CLAUDE_CODE_SESSION_ID "$job_run" --name "$name" --memory "$memory" \
+  ( cd "$witness" && exec env -u CLAUDE_CODE_SESSION_ID JOB_RUN_LOAD_LIMIT=0 "$job_run" --name "$name" --memory "$memory" \
       --await-memory "$await" --timeout "$(( limit + 30 ))" -- env DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent \
       CARGO_TARGET_DIR="$witness/target" timeout -k 5 "$limit" bash -o pipefail "$root/covering" \
       </dev/null >"$to" 2>&1 {slot_fd}>&- ) &

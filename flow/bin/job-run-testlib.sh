@@ -47,6 +47,9 @@ no() { echo "FAIL $1"; [ $# -gt 1 ] && printf '  %s\n' "$2"; fails=1; }
 
 # The admission suites fake free memory, in MiB, through their own meminfo file.
 mem() { printf 'MemAvailable:   %s kB\n' "$(($1 * 1024))" > "$tmp/meminfo"; }
+# Free memory and load are faked so a busy real box never holds a test's launch.
+echo "0.10 0.10 0.10 1/100 1" > "$tmp/loadavg"
+export JOB_RUN_LOADAVG="$tmp/loadavg"
 admit() { JOB_RUN_MEMINFO="$tmp/meminfo" "$job_run" "$@" 2>&1; }
 
 # A suite ends in one summary and one exit. A second pair partway down ends the

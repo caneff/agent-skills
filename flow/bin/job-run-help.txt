@@ -188,6 +188,16 @@ INT is rc 143 or 130, cause `interrupted`; a timeout or any other refusal is
 rc 1, cause `refused`. It cannot be combined with `--serve`.
 Without the flag the refusal is immediate.
 
+The same flag also holds a launch while the box is busy (#3193): the 1-minute
+load average (/proc/loadavg) at or above the limit, 3/4 of `nproc` unless
+JOB_RUN_LOAD_LIMIT sets a whole number, waits like a short memory does, up to
+the same seconds, and then refuses with "box too busy" and exit status 1.
+JOB_RUN_LOAD_LIMIT=0 turns the load wait off (the witness check sets it: a
+mutant waits for memory only); any other value that is not a whole number
+refuses the launch. Without --await-memory the load is not looked at. An
+unreadable load average refuses the launch. While a run waits, --status adds
+`load=<n> load_limit=<n>` after the memory figures.
+
 A shell run as `sh|bash|dash|zsh|ksh -c '<script>'` whose script ends in a
 top-level `&` is refused: the wrapper waits on its direct child only, so that
 child returns at once and the wake fires before the work ends (#1901). Drop the
