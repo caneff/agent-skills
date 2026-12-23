@@ -10,6 +10,11 @@ triage counts, its drain, the bundle in flight, the tickets done this drain,
 and Needs you on top.
 `drain-board/board_state.py` decides everything the page shows;
 `board_server.py` serves it on `127.0.0.1:4790` (`DRAIN_BOARD_PORT` overrides).
+A repo is one row with one status: `running`, `stalled` (its stated deadline
+passed, or no line for 30 minutes when it stated none), `failed`, `queued`
+(waiting in Drain all for memory), `finished`, `idle` (no drain in three days)
+or `unknown` (job-run did not answer; it may be running, so Drain stays
+hidden). The server decides the status; the page only draws it.
 
 1. **Is it alive?** `job-run --status board`. A first word of `alive` skips step 2.
 2. **Start it** with the Bash tool's `run_in_background`:

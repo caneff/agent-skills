@@ -1,6 +1,6 @@
 # Every worker is a background subagent; the pane path is deleted
 
-Status: accepted (spec #2583, deleted by #2912; Chris waived live checks 2 to 5 of #2583 on 2026-12-20, checks 1 and 6 have evidence from the overnight drains)
+Status: accepted (spec #2583, built by #2912; Chris waived live checks 2 to 5 of #2583 on 2026-12-20, checks 1 and 6 have evidence from the overnight drains)
 
 ## Context
 
@@ -39,7 +39,8 @@ The pane path is deleted, with the layer that kept it working:
 
 - `resolve-controller`, `controller-adopt`, `controller-restore`, and the
   `<pid>.workers.jsonl` record they read;
-- pane mode, `--spec` dispatch, `--resume`, `--slots` and `--controller` in
+- pane mode, pane-mode `--spec` dispatch (`--spec` survives only with
+  `--branch-only` and `--await-slot`), `--resume`, `--slots` and `--controller` in
   `implement-dispatch`, and the `herdr` calls, `herdr.rs`, `sessions.rs`,
   `workers.rs` and `restore.rs` behind them;
 - the five worker hooks above and their libraries, and the SessionStart

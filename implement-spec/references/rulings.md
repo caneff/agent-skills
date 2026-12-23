@@ -19,6 +19,19 @@ refuses, and no command withdraws a waiver.
 
 ## Before a controller rules
 
+A controller escalates only six things to Chris, and rules on everything else
+itself:
+
+- a spec-ruling change;
+- a new dependency;
+- an irreversible deletion;
+- a repo Chris does not own;
+- a spec gap: the spec is silent on something the user needs;
+- a lane-mandated step the harness refuses, the one case where the controller
+  cannot act at all.
+
+Two checks before it rules:
+
 1. A ruling about **runtime behaviour** is checked against **the thing that
    ships**. A headless bundle, a unit harness or a build artifact is a proxy,
    and green on one is not green in the app (#367).

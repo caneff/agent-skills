@@ -17,13 +17,12 @@ neither door: say so and stop.
 ## The brief
 
 The worker starts with `/implement <n> [<n>...] --tier light|heavy
---controller "<name>" [--run <run-id>]`, plus `--chris-merges` on a
+--controller subagent --run <run-id>`, plus `--chris-merges` on a
 `ready-for-human` ticket. `--subagent` briefs append `-- First step, before
 anything else: git switch -c <branch> origin/<from>`, and non-slice `agy`
 briefs also carry `-- Review wave: pass review_launch.py --review-model
-pro|inherit (required on agy).`. `--run <run-id>` names the run
-file you are recorded in, where § Control's job record goes; its absence means
-there is none.
+pro|inherit (required on agy).`. `--run <run-id>` is always there: it
+names the run file you are recorded in, where § Control's job record goes.
 Every ticket named is `in-progress` and assigned to you already (a
 `ready-for-human` ticket keeps its `ready-for-human` label too); build them
 all. Several numbers are one clump: one workspace, one branch named for the
@@ -125,7 +124,8 @@ Your controller is the session that typed `/implement <n>` and spawned you; the
 brief's `--controller` is always `subagent`. A brief whose `--run` id starts
 `drain-` has none: an unattended `drain` had its host session spawn you, and
 nobody there rules on a question. What a controller rules on and what it
-escalates is its entry in `~/.agents/skills/GLOSSARY.md`. It takes no message:
+escalates is `~/.agents/skills/implement-spec/references/rulings.md` § Before a
+controller rules. It takes no message:
 no name to resolve and no `SendMessage` to send. An ordinary call you make
 yourself, under an assumption you state, and list under Decisions made. Read
 `references/controller-variants.md` § Controller variants, before you ask,
@@ -163,8 +163,7 @@ statement of everything you launched.
 
 If `runfile.py` refuses (the clump is not registered yet, or the lock times
 out), do not launch: end your turn with the refusal and the job's core count,
-and launch when the controller resumes you. A brief with no `--run <run-id>`
-has no run file: launch.
+and launch when the controller resumes you.
 
 ## Light tier
 

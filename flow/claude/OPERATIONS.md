@@ -106,7 +106,9 @@ integration, the host terminal, toast clicks): read `herdr-config.md`.
   background or hook-rewritten launch, four sessions, digest 2026-12-06).
 - The dispatching session is the worker's **controller**: what passes
   between them is `implement/SKILL.md` § Control, and what the controller
-  escalates to me is its entry in `~/.agents/skills/GLOSSARY.md`.
+  escalates to me is
+  `~/.agents/skills/implement-spec/references/rulings.md` § Before a controller
+  rules.
 - A subagent or teammate sends its final report with `SendMessage` to the
   agent that sent the brief, by that agent's name, as the last act of its
   turn — never to team-lead or main by default. If that agent has exited,
