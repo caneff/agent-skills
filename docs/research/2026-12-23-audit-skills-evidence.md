@@ -38,6 +38,28 @@ This report gives evidence and a recommendation. Nothing in a skill changes unti
 | `mutation-audit` | No change now | Never in the sweep; not in the trial |
 | `skill-audit` | Compare once with `/skill-doctor`, then rule | A built-in may cover it; untested |
 
+## Rulings
+
+Chris ruled on each change on 2026-12-23, after each was checked again against the history and the current code. **Where a
+ruling and a recommendation in this report differ, the ruling stands.** Several recommendations did not survive the check.
+
+| Subject | Ruling | Ticket |
+|---|---|---|
+| `comment-audit` | List stale and false comments first; every other cut stays | #3208 |
+| `crap-audit` | Keep every finding; tell well-tested complex functions to simplify, not to add tests | #3209 |
+| `error-handling` | Fix the rule list, drop bandit, one row per handler | #3211 |
+| `ci-downloads` | Leave as it is | none |
+| `docstring-coverage` | Keep. None of its landed fixes was in a typed package, so ruff `D1` there would have missed them all. Drop interrogate | #3212 |
+| `duplication` | Keep checking JSON, one row per file pair. No `--similarity`, no short list | #3215 |
+| `dead-code` | Pass the dropped lines through as rows; never stop the audit on them | #3216 |
+| `test-audit` | Stop logging Keep rows and state the number judged. No proof step for duplicates: 45 landed, 3 rejected | #3217 |
+| `thermo` | Word it for a whole repo, keep the 1,000-line rule, drop the Approval Bar | #3218 |
+| `ponytail-audit` | Keep its oversized-function pass; its total counts only cuts that passed their checks | #3218 |
+| Sweep | Remove the skip-if-unchanged cache. The smallest gap between past audit dates was 11 changed files, above its limit | #3219 |
+| Two-phase `ponytail-audit` | Stays parked behind the gate set on 2026-12-20 | #3084 |
+| `skill-audit` | Retire; `/skill-doctor` covers more, though not use in `agy` | #3221 |
+| `audit-instructions` | Keep; no comparison with `/doctor prompt-audit` | none |
+
 ## What we did
 
 - **History:** traced findings from past sweeps in eight repos to what became of them. Some repos are private, so this
