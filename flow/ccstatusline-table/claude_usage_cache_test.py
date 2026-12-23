@@ -145,3 +145,60 @@ def test_an_agy_render_publishes_nothing(tmp_path):
     (scripts / "publish-usage.sh").write_text('cat > "$HOME/published.json"\n')
     render(tmp_path, {"product": "antigravity"})
     assert not (tmp_path / "published.json").exists()
+
+
+def lim(resets, five, seven=42):
+    return {
+        "five_hour": {"used_percentage": five, "resets_at": resets},
+        "seven_day": {"used_percentage": seven, "resets_at": resets + 86400},
+    }
+
+
+def sess(sid, limits):
+    return {"session_id": sid, "rate_limits": limits}
+
+
+def five(got):
+    return got["rate_limits"]["five_hour"]["used_percentage"]
+
+
+def test_a_session_whose_reading_drops_on_the_same_reset_time_lowers_the_cache(
+    tmp_path, resets
+):
+    render(tmp_path, sess("a", lim(resets, 92)))
+    got = render(tmp_path, sess("a", lim(resets, 0)))
+    assert five(got) == 0, "a mid-week usage reset never reached the cache"
+
+
+def test_an_idle_session_repeating_its_old_reading_leaves_the_reset_in_place(
+    tmp_path, resets
+):
+    render(tmp_path, sess("idle", lim(resets, 92)))
+    render(tmp_path, sess("live", lim(resets, 92)))
+    render(tmp_path, sess("live", lim(resets, 0)))
+    got = render(tmp_path, sess("idle", lim(resets, 92)))
+    assert five(got) == 0, "an idle session's repeat undid the reset"
+
+
+def test_an_idle_session_repeating_a_lower_number_does_not_lower_a_higher_one(
+    tmp_path, resets
+):
+    render(tmp_path, sess("idle", lim(resets, 50)))
+    render(tmp_path, sess("live", lim(resets, 50)))
+    render(tmp_path, sess("live", lim(resets, 92)))
+    got = render(tmp_path, sess("idle", lim(resets, 50)))
+    assert five(got) == 92, "an idle session lowered a newer, higher reading"
+
+
+def test_a_first_seen_session_does_not_replace_an_existing_reading(tmp_path, resets):
+    render(tmp_path, sess("a", lim(resets, 92)))
+    got = render(tmp_path, sess("b", lim(resets, 10)))
+    assert five(got) == 92, "a first-seen session replaced the cached reading"
+    got = render(tmp_path, sess("b", lim(resets, 11)))
+    assert five(got) == 11, "the session's baseline was not kept for its next change"
+
+
+def test_remembered_sessions_are_bounded(tmp_path, resets):
+    for i in range(300):
+        got = render(tmp_path, sess(f"s{i}", lim(resets, 5)))
+    assert len(got.get("sessions", {})) <= 100, "session memory grows without limit"
