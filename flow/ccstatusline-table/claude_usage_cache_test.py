@@ -192,7 +192,9 @@ def test_a_first_seen_session_does_not_replace_an_existing_reading(tmp_path, res
     got = render(tmp_path, session("b", block(resets, 10)))
     assert five_hour_pct(got) == 92, "a first-seen session replaced the cached reading"
     got = render(tmp_path, session("b", block(resets, 11)))
-    assert five_hour_pct(got) == 11, "the session's baseline was not kept for its next change"
+    assert five_hour_pct(got) == 11, (
+        "the session's baseline was not kept for its next change"
+    )
 
 
 def test_remembered_sessions_are_bounded(tmp_path, resets):
