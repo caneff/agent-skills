@@ -41,7 +41,7 @@ no log file:
 - `dead-code` — functions, classes, imports (and JS files, exports) nobody calls.
 - `duplication` — one behavior with two homes, token clones and same-data-two-ways.
 - `error-handling` — swallowed errors against the repo's fail-loud rule.
-- `docstring-coverage` — undocumented public API on a `py.typed` surface.
+- `docstring-coverage` — undocumented public functions and classes in a Python repo.
 - `domain-drift` — code vocabulary that drifts from the project's domain terms.
 - `type-tightness` — loose `Any` (and JS `any` in JSDoc), fake boundaries, and any suppression with no reason.
 - `crap-audit` — per-function CRAP score (complexity² × uncovered fraction³ + complexity), real risk hotspots.
@@ -126,8 +126,8 @@ question an entry only with new evidence. Opt-in per repo — see
 
 ## Pinned tools
 
-An audit runs ruff, bandit, mutmut, radon, import-linter, vulture, interrogate,
-ty, ESLint, knip, tsc, Stryker and jscpd from this
+An audit runs ruff, mutmut, radon, import-linter, vulture, ty, ESLint, knip,
+tsc, Stryker and jscpd from this
 repo's own installs (`~/.agents/skills/.venv/bin`,
 `~/.agents/skills/node_modules/.bin`), pinned by `uv.lock` and
 `package-lock.json`, and never fetches them. A missing one is a failed audit:

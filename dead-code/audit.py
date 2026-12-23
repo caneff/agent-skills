@@ -7,10 +7,13 @@ vulture has no JSON output — its text format is the stable contract:
 decides dead vs dynamically-reached — that's the judgment pass (SKILL.md)
 reading these rows and re-bucketing them.
 
-ponytail: only the `unused <kind> '<name>' (<NN>% confidence)` line shape is
-parsed — vulture's other line shape (`unreachable code after 'return' (100%
-confidence)`, no quoted name) isn't in the stable-format contract and is out
-of scope here.
+Three more line shapes become rows, all `unsure`: vulture's reachability
+lines (`unreachable code after 'return'`, `unsatisfiable 'if' condition`,
+`redundant if-condition`, `unreachable 'else' block`, category
+`unreachable-code`), and the line vulture prints, on stderr, for a file it
+could not read (`x.py:1: invalid syntax at "def g(:"`, category
+`unreadable-file`): nothing in that file was checked. A broken file never
+stops the audit, and vulture's exit code is no guide to one.
 """
 
 import json
@@ -28,6 +31,15 @@ import auditlib
 _VULTURE_LINE_RE = re.compile(
     r"^(?P<file>.+):(?P<line>\d+): unused (?P<kind>[\w ]+) '(?P<name>[^']+)' \((?P<confidence>\d+)% confidence\)$"
 )
+_REACHABILITY_LINE_RE = re.compile(
+    r"^(?P<file>.+):(?P<line>\d+): (?P<message>(?:unreachable|unsatisfiable|redundant) .+) \((?P<confidence>\d+)% confidence\)$"
+)
+# `<file>:<line>: <syntax error>` or `<file>: invalid source code "<why>"`;
+# a Python warning line (`SyntaxWarning: ...`) is not a read failure.
+_UNREADABLE_RE = re.compile(
+    r"^(?P<file>.+?)(?::(?P<line>\d+))?: "
+    r"(?P<message>(?!unused |unreachable |unsatisfiable |redundant |\w*Warning: ).+)$"
+)
 
 
 def parse_vulture(text):
@@ -40,8 +52,36 @@ def parse_vulture(text):
     """
     rows = []
     for line in text.splitlines():
-        m = _VULTURE_LINE_RE.match(line.strip())
+        line = line.strip()
+        if line.startswith("Traceback (most recent call last)"):
+            # a crashed vulture is no clean scope, so say so
+            raise ValueError("vulture crashed: " + text[:300])
+        r = _REACHABILITY_LINE_RE.match(line)
+        if r:
+            rows.append(
+                auditlib.finding(
+                    "unsure",
+                    r.group("file"),
+                    int(r.group("line")),
+                    "unreachable-code",
+                    r.group("message"),
+                    confidence=int(r.group("confidence")),
+                )
+            )
+            continue
+        m = _VULTURE_LINE_RE.match(line)
         if not m:
+            u = _UNREADABLE_RE.match(line)
+            if u and u.group("file").endswith((".py", ".pyi", ".pyw")):
+                rows.append(
+                    auditlib.finding(
+                        "unsure",
+                        u.group("file"),
+                        int(u.group("line") or 1),
+                        "unreadable-file",
+                        f"this file was not checked, vulture could not read it: {u.group('message')}",
+                    )
+                )
             continue
         kind = m.group("kind").strip()
         name = m.group("name")

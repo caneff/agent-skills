@@ -1,6 +1,6 @@
 """Fixture for error-handling: one unjustified swallow, one justified one.
 
-Both are flagged by ruff/bandit — a plain linter treats them the same. The
+Both are flagged by ruff — a plain linter treats them the same. The
 point of this fixture is that pass two (the semantic judgment pass) must
 tell them apart by reading each in context, not that the tools already can.
 """

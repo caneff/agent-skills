@@ -112,7 +112,7 @@ it. Skip any name below that has no report in this run:
 7. `error-handling` — swallowed errors against the fail-loud rule.
 8. `type-tightness` — loose `Any`, unexplained `# type: ignore`, fake boundaries.
 9. `domain-drift` — code vocabulary that drifts from the project's domain terms.
-10. `docstring-coverage` — undocumented public API on a `py.typed` surface.
+10. `docstring-coverage` — undocumented public functions and classes in a Python repo.
 11. `test-audit` — tests that prove nothing or check the wrong thing.
 12. `comment-audit` — comments that do not earn their place.
 13. `audit-instructions` — instruction files against Anthropic's current guidance.

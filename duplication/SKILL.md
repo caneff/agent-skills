@@ -12,7 +12,8 @@ names. Two copies of one behavior are a bug waiting for a fix that only
 lands in one of them.
 
 **Two passes.** `audit.py` in this skill's directory is pass one —
-mechanical: run jscpd, parse its JSON output into findings rows. It never
+mechanical: run jscpd twice (code, then JSON alone), parse each JSON report
+into findings rows. It never
 judges consolidate vs keep; every row it emits starts `bucket: consolidate`
 (a token clone is a real clone by construction — jscpd already matched the
 tokens). The judgment pass below reads those rows, may downgrade a row to
@@ -31,10 +32,12 @@ find at all.
 - **`unsure`** — a clone or a suspected semantic pair where neither verdict
   is clean — genuinely ambiguous whether the two homes are meant to diverge.
 
-`category` is `token-clone` (from jscpd, pass one) or `semantic-duplicate`
+`category` is `token-clone` (from jscpd, pass one), `data-clone` (a pair of
+JSON files from the JSON-only run, pass one) or `semantic-duplicate`
 (from the pass-two sweep, never mechanically detected). `extra.clone_tokens`
-carries jscpd's token count for a `token-clone` row; omit `extra` for
-`semantic-duplicate` rows since there's no token count to report.
+carries jscpd's token count for a `token-clone` or `data-clone` row, and
+`extra.clone_lines` the largest shared block of a `data-clone` pair; omit
+`extra` for `semantic-duplicate` rows since there's no token count to report.
 
 ## Run
 
@@ -48,24 +51,37 @@ carries jscpd's token count for a `token-clone` row; omit `extra` for
    mkdir -p .scratch/duplication
    test -x ~/.agents/skills/node_modules/.bin/jscpd || { echo "jscpd missing: run npm ci in ~/.agents/skills" >&2; exit 1; }
    ~/.agents/skills/node_modules/.bin/jscpd --reporters json --output .scratch/duplication/jscpd-out --min-tokens 20 -s \
-     --ignore "**/node_modules/**,**/.venv/**,**/dist/**,**/vendor/**,**/.git/**,**/build/**,**/worktrees/**,**/.scratch/**" \
+     --ignore "**/node_modules/**,**/.venv/**,**/dist/**,**/vendor/**,**/.git/**,**/build/**,**/worktrees/**,**/.scratch/**,**/*.json" \
      <scope>
    python3 ~/.agents/skills/duplication/audit.py .scratch/duplication/jscpd-out/jscpd-report.json
+   ~/.agents/skills/node_modules/.bin/jscpd -f json --reporters json --output .scratch/duplication/jscpd-json-out --min-tokens 20 --min-lines 50 --max-lines 100000 -s \
+     --ignore "**/node_modules/**,**/.venv/**,**/dist/**,**/vendor/**,**/.git/**,**/build/**,**/worktrees/**,**/.scratch/**,**/package-lock.json,**/docs/research/**,**/archive/**" \
+     <scope>
+   python3 ~/.agents/skills/duplication/audit.py --json .scratch/duplication/jscpd-json-out/jscpd-report.json
    ```
    `-s` silences jscpd's progress/promo footer so it doesn't share stdout
    with the JSON report. `--min-tokens 20` lowers jscpd's default floor
    (50) so it catches fixture-sized clones — tune it up for a large repo
    if 20 is too noisy.
 
+   JSON gets its own run because small JSON matches are noise: the code run
+   leaves it out (`**/*.json`), and the second run reports only blocks of 50
+   lines or more, skipping lockfiles, `docs/research` and `archive`.
+   `parse_jscpd_json` drops a match inside one file and keeps one row per
+   pair of different files, with the pair's largest shared block. Judge a
+   `data-clone` pair like a code clone; shared empty grid cells are a `keep`.
+
    A missing jscpd stops the audit, per
    `~/.agents/skills/all-audits/SKILL.md` § Pinned tools.
 
-   `audit.py`'s `parse_jscpd(json_str) -> list[dict]` is the tested seam
+   `audit.py`'s `parse_jscpd(json_str) -> list[dict]` and
+   `parse_jscpd_json(json_str)` (the JSON run, `--json`) are the tested seams
    (`~/.agents/skills/duplication/fixtures/` + `answer-key.md` back it, mirroring
    `~/.agents/skills/dead-code/fixtures/`) — pure, no subprocess inside it, fed jscpd's
    captured JSON text. `main()` wraps it: reads a file argument or stdin,
-   prints one JSON row per duplicate pair. This is a candidate list, not a
-   verdict — every row still needs the judgment pass.
+   prints one JSON row per duplicate pair (`--json` before the file selects
+   the JSON run's parser). This is a candidate list, not a verdict — every
+   row still needs the judgment pass.
 
 3. **Pass two — judge every token-clone row, then sweep for semantic
    duplicates.**
@@ -98,12 +114,15 @@ carries jscpd's token count for a `token-clone` row; omit `extra` for
    a duplicate is a separate, opt-in step the user asks for by name. This
    skill's own bucket names and metabar. In a sweep, the manifest also carries
    `"numbers": {"clone_percent": <statistics.total.percentage from
-   jscpd-report.json>}`; when jscpd did not run, leave `numbers` out:
+   the code run's jscpd-report.json>}`; when jscpd did not run, leave
+   `numbers` out.
+   `clone_percent` no longer counts JSON, so it steps once when this run
+   lands: a figure from before is not comparable with one after it:
 
    - **Log** — one JSONL line per clone pair or semantic-duplicate pair.
      `bucket` is `consolidate` / `keep` / `unsure`. `category` is
-     `token-clone` or `semantic-duplicate`. `extra.clone_tokens` carries
-     jscpd's token count for `token-clone` rows.
+     `token-clone`, `data-clone` or `semantic-duplicate`. `extra.clone_tokens`
+     carries jscpd's token count for `token-clone` and `data-clone` rows.
    - **Summary** — the verdict, the `C consolidate · U unsure` metabar, the
      actionable findings grouped by bucket then category with counts; `keep`
      is not actionable (`findings-schema.md`, *Actionable only*).

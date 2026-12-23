@@ -2,14 +2,10 @@
 
 import json
 
-from audit import parse_coverage
-
-INTERROGATE = (
-    "---------------- RESULT: FAILED (minimum: 80.0%, actual: 50.0%) ----------------"
-)
+from audit import parse_findings
 
 
-def test_d103_row_carries_the_interrogate_coverage():
+def test_d103_hit_is_a_document_row():
     ruff_json = json.dumps(
         [
             {
@@ -20,7 +16,7 @@ def test_d103_row_carries_the_interrogate_coverage():
             }
         ]
     )
-    rows = parse_coverage(ruff_json, INTERROGATE)
+    rows = parse_findings(ruff_json)
     assert len(rows) == 1, rows
     row = rows[0]
     assert (row["bucket"], row["file"], row["line"], row["category"]) == (
@@ -29,10 +25,10 @@ def test_d103_row_carries_the_interrogate_coverage():
         9,
         "missing-function-docstring",
     )
-    assert row["extra"]["coverage"] == 50.0
+    assert "extra" not in row
     assert row["summary"] == "missing function docstring at sample.py:9"
     assert row["failure"] == ""
 
 
 def test_no_ruff_hits_is_no_rows():
-    assert parse_coverage(json.dumps([]), INTERROGATE) == []
+    assert parse_findings(json.dumps([])) == []
