@@ -140,7 +140,9 @@ then the summary:
   `drain/CONTRACT.md` § A spec parent). The next drain takes an
   unfinished one up again. A `moved aside:` progress line is a handed-over
   ticket readied again: its old workspace (when there is one) and branch were
-  renamed `attempt-<n>-<k>` and it was built afresh. A `kept:` line is the same ticket with an open PR, left alone.
+  renamed `attempt-<n>-<k>` and it was built afresh. A `landing:` line is the same ticket with an open PR, which drain checked and merged with no
+  worker (`drain/CONTRACT.md` § When it hands over to Chris). A `kept:` line is a PR drain left alone: it also closes a
+  ticket still `ready-for-human`, it could not be read, or it is a spec's finish or a slice's.
 - **stopped**: the reason, when drain printed one.
 - **ended**: the closing `ended: <cause>` line, as printed (its causes are
   in `drain/CONTRACT.md`), then each `passed over:` ticket with

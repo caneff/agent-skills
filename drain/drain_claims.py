@@ -146,9 +146,22 @@ def free_attempt(ctx, n):
         k += 1
 
 
-_KEPT_SAID = (
-    set()
-)  # tickets whose open-PR `kept:` line is out, so a re-read says nothing twice
+_KEPT_SAID = set()  # tickets whose `kept:` line is out, so a re-read says nothing twice
+
+
+def say_kept(n, why):
+    if n not in _KEPT_SAID:
+        _KEPT_SAID.add(n)
+        drain_shell.say(f"kept: #{n} {why}")
+
+
+def landable(ctx, issue, labels):
+    """Whether the open PR of a handed-over, readied ticket is one `drain_landing` lands: a plain
+    ticket's, not a spec's finish or a slice's (#2632)."""
+    try:
+        return frontier.SPEC_LABEL not in labels and not drain_spec.is_slice(ctx, issue)
+    except drain_errors.DrainError:
+        return False
 
 
 def release_handed(ctx, listing):
@@ -157,7 +170,8 @@ def release_handed(ctx, listing):
     `implement-dispatch` refuses to start where either exists, and a removed workspace leaves
     its branch behind. The branch is renamed `attempt-<n>-<k>` and the workspace, when there is
     one, moved with it; a progress line says so. A ticket whose branch has an open PR is not
-    moved: its build exists, and a `kept:` line names the PR. A move that fails is rolled back
+    moved: its build exists. A plain ticket's is landed (`drain_landing`); a spec's or slice's
+    gets a `kept:` line naming the PR. A move that fails is rolled back
     and said, and the ticket stays kept (`workspace kept` in the passed-over list). `listing`
     is `read_queue`'s one READY read, so the move adds none."""
     for issue in listing:
@@ -195,13 +209,23 @@ def release_handed(ctx, listing):
             has_branch = False
         if not (has_workspace or has_branch or worker) or not handed_over(ctx, n):
             continue
-        pr = drain_shell.open_pr(ctx, branch)
+        try:
+            pr = drain_shell.open_pr(ctx, branch)
+        except (
+            drain_errors.DrainError
+        ) as exc:  # never read as no PR: a rebuild goes over it
+            say_kept(
+                n, f"{branch} (its open PR could not be read: {one_line(exc, 150)})"
+            )
+            continue
         if pr:
-            if n not in _KEPT_SAID:
-                _KEPT_SAID.add(n)
-                drain_shell.say(
-                    f"kept: #{n} {branch} has an open PR ({pr.get('url', 'no url')}) "
-                    "and stays: merge or close it first"
+            if not landable(
+                ctx, issue, labels
+            ):  # a plain ticket's PR is `drain_landing`'s
+                say_kept(
+                    n,
+                    f"{branch} has an open PR ({pr.get('url', 'no url')}) "
+                    "and stays: merge or close it first",
                 )
             continue
         attempt = free_attempt(ctx, n)

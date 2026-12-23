@@ -72,12 +72,12 @@ def test_a_second_hand_over_moves_aside_to_the_next_free_attempt_name_2317(sb):
     assert "implement-1 -> attempt-1-2" in r.stdout
 
 
-def test_a_handed_over_ticket_with_an_open_pr_is_kept_and_said_2317(sb):
+def test_a_specs_open_finish_pr_is_still_kept_and_said_2632(sb):
     sb.write_state(
-        {1: {}},
+        {1: {"labels": ["ready-for-agent", "spec"]}},
         comments=HANDED,
         prs={
-            "implement-1": {
+            "spec-1": {
                 "number": 101,
                 "url": "https://example.test/pull/101",
                 "head": "x",
@@ -87,12 +87,11 @@ def test_a_handed_over_ticket_with_an_open_pr_is_kept_and_said_2317(sb):
             }
         },
     )
-    add_worktree(sb)
+    sb.git(sb.repo, "branch", "spec-1", "origin/main")
     r = sb.drain("--once")
     assert "moved aside" not in r.stdout
-    assert "kept: #1 implement-1 has an open PR" in r.stdout
-    assert sb.dispatch_runs() == []
-    assert "implement-1" in sb.git(sb.repo, "branch", "--list")
+    assert "kept: #1 spec-1 has an open PR" in r.stdout
+    assert "spec-1" in sb.git(sb.repo, "branch", "--list")
 
 
 @pytest.mark.parametrize("label", ["in-progress", "ready-for-human"])
