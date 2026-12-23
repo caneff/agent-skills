@@ -18,9 +18,15 @@ quiet (`docs/research/2026-11-16-home-repo-pattern.md`).
 - lmd-archive: `~/src/lmd-archive`. Backup of ChinStrap's Logic Masters puzzles: holds the LMD archive code and its output.
 - visual-teach: `~/src/visual-teach`. Interactive teaching lessons from a block format.
 - research-queue: `~/src/research-queue`. Research briefs and the cloud drainer for leftover weekly quota.
-- career-ops: `~/src/career-ops`. Job-search tooling (offer evaluation, tailored CVs).
 - mediawiki-analytics: `~/src/mediawiki-analytics`. dbt + duckdb analytics for MediaWiki data.
 - drills: `~/src/drills`. Interview practice drills (SQL, analytics engineering, recruiter screens).
+
+## Not active
+
+- career-ops: `~/src/career-ops`. Job-search tooling. Not one of the active
+  repos, whatever its commit dates say (Chris, 2026-12-23). Leave it out of
+  every drain, audit, sweep and cross-repo plan; touch it only when Chris
+  names it for that task.
 
 ## Archived repos
 
