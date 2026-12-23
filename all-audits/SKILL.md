@@ -52,8 +52,8 @@ no log file:
 - `ci-downloads` — CI steps and local gates that download a tool on every run.
 - `polish-audit` — what a person sees and uses in a shipped product; planned only on the repos in its `repos` field in `audits_data.py`, "not applicable" elsewhere. Its read-only lenses run in the sweep; its driven lens (clicks every control) and its designer lens (uses the product as a new user and gives opinions, #2230) are opt-in by name, never in a sweep (#2082).
 
-`mutation-audit` is **not** in the set (opt-in, one module); invoke it by name, or run
-`driver.py mutation <repo> --modules a.py,b.py` for the scripted per-module
+`mutation-audit` is **not** in the set (opt-in, one module); invoke it by
+name, or run `driver.py mutation <repo> --modules a.py,b.py` for the scripted per-module
 form. The whole repo is a separate explicit ask, never part of this sweep:
 `driver.py mutation <repo> --all` (`mutation-audit/SKILL.md` § Whole-repo mode).
 Mutation mode runs up to `MUTATION_JOBS` modules at once (default 4), each in
@@ -86,8 +86,8 @@ its mode does not take. `driver.py --help` lists the modes, from the module
 docstring, and `driver.py <mode> --help` is that mode's flag reference; this doc
 doesn't restate them, so they can't drift apart. Stored sweeps and their audit
 records on GitHub belong to `stored_sweeps.py`. A sweep is three steps:
-`plan_sweep` lists the audits to run and the ones that do not apply, `execute` spawns
-the audits (the only step that does), and `collect` assembles the collection
+`plan_sweep` lists the audits to run and the ones that do not apply,
+`execute` spawns the audits (the only step that does), and `collect` assembles the collection
 and renders the index — the `index` mode calls `collect` alone.
 `audits_data.py` holds the audit set — adding an audit is one entry there.
 
@@ -287,9 +287,9 @@ each repo finishes): <path>`, and last, as `index: <path>`.
    repo is reported as failed, never as swept.
    `triage pending (<issue link>)` means the repo's last audit record is still
    open, so nothing was swept; say so and give the link. Only when the user
-   asks, re-run that repo with `--force`: the new record links the open one. A pass with no page (started before
-   the page existed, or deleted) gets one from `driver.py multi-index
-   <sweep-id>`, which runs no `claude` and prints `index: <path>`.
+   asks, re-run that repo with `--force`: the new record links the open one.
+   A pass with no page (started before the page existed, or deleted) gets one
+   from `driver.py multi-index <sweep-id>`, which runs no `claude` and prints `index: <path>`.
 
 ## Triage — `/all-audits triage <issue>`
 

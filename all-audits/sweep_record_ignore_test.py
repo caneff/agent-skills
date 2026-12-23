@@ -181,9 +181,8 @@ def test_a_corrupt_log_line_survives_a_drop(tmp_path):
 
 
 def test_a_report_collected_under_a_match_line_is_filtered(tmp_path):
-    """A `match` line drops its rows from the collected report: no cached copy
-    stays behind to offer them again."""
-    repo, cache = _mkdirs(tmp_path, "repo", "cache")
+    """A `match` line drops its rows from the collected report."""
+    (repo,) = _mkdirs(tmp_path, "repo")
     _init_git_repo(repo)
     Path(repo, ".audit-ignore.md").write_text("### x\n- match: domain-drift unused\n")
     run = sweep.RunDir.create(str(Path(tmp_path, "run")))
@@ -202,7 +201,6 @@ def test_a_report_collected_under_a_match_line_is_filtered(tmp_path):
     plan = sweep.Plan(to_run=["domain-drift"])
     index.collect(run, repo, plan, matches=matches)
     assert log.read_text() == ""
-    assert not list(Path(cache).rglob("findings.jsonl")), "no cached copy"
 
 
 @pytest.mark.parametrize(

@@ -133,5 +133,5 @@ def test_record_mutation_keeps_the_other_entries_of_the_record_file(tmp_path):
     assert rec[mutation_run.MUTATION_KEY]["a.py"]["date"]
 
 
-def test_load_record_in_an_unreadable_directory_is_no_cached_run(_unreadable_dir):  # noqa: F811
+def test_load_record_in_an_unreadable_directory_is_no_record(_unreadable_dir):  # noqa: F811
     assert records.load_record(str(_unreadable_dir / "record.json")) == {}

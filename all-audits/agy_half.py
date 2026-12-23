@@ -31,6 +31,9 @@ AGY_DIR = "agy"
 OUTCOMES_FILE = "outcomes.json"
 PRINT_TIMEOUT_DEFAULT = "3000"  # seconds; SWEEP_AGY_TIMEOUT overrides
 DONE, FAILED = "done", "failed"
+# A status earlier sweeps wrote for a cached report: still read, never written (#3219).
+LEGACY_REUSED = "reused"
+HAS_REPORT = (DONE, LEGACY_REUSED)
 SKIPPED, NOT_APPLICABLE = "skipped", "not applicable"
 QUOTA_REASON = "agy quota reached"
 SKIPPED_QUOTA = "skipped: agy quota reached"
@@ -253,7 +256,7 @@ def _cells(root, outcomes):
     for name, outcome in outcomes.items():
         htmls = (
             sorted(p.name for p in (root / name).glob("*.html"))
-            if outcome["status"] == DONE
+            if outcome["status"] in HAS_REPORT
             else []
         )
         cells[name] = (

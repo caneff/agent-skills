@@ -60,7 +60,7 @@ def repo_key(repo_path):
 
 def load_record(path):
     """An unreadable or corrupt record is "no cached run", never a crash that
-    stops the sweep: the audit simply runs."""
+    stops mutation mode: it simply starts from no record."""
     if not _probe(Path.exists, path):
         return {}
     try:

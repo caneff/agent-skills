@@ -111,7 +111,7 @@ def _load_module(name, path):
 
 
 def test_mechanism_audit_is_in_the_default_sweep_and_not_the_short_one(tmp_path):
-    """A default sweep plans mechanism-audit ungated and unconditionally, on
+    """A default sweep plans mechanism-audit unconditionally, on
     a repo with no Python too; `--short` leaves it out (#1364)."""
     from audits_data import AUDITS, SHORT_SET
 

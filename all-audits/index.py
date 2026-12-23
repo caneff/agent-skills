@@ -243,8 +243,8 @@ def collect(
     """Assemble the collection from what is on disk and render the index.
 
     Reports arrive through each audit's manifest; this is the only step that
-    reads them. Returns the index path. `index` calls it over an existing collection: an empty `Plan`
-    collects a finished folder just as well.
+    reads them. Returns the index path. `index` calls it over an existing
+    collection: an empty `Plan` collects a finished folder just as well.
 
     The sweep's numbers (#2081) are gathered here unless `recompute_numbers`
     is False (`index`, `load`): then the collection's own `sweep-numbers.json`
@@ -254,8 +254,9 @@ def collect(
     `agy` is the second opinion's outcomes from `execute`: None for `load` and
     `index` (and a sweep without the flag), which show what is stored.
     With `backend` agy (#2932) the plan's audits ran on `agy` alone:
-    `reasons` says why each failed one failed, and the synthesis is asked of `agy`, within `synth_timeout` seconds, after the
-    `pacer` (`agy_quota.QuotaPacer`, #3199) lets it start.
+    `reasons` says why each failed one failed, and the synthesis is asked of
+    `agy`, within `synth_timeout` seconds, after the `pacer`
+    (`agy_quota.QuotaPacer`, #3199) lets it start.
     """
     collection = run.collection
     reasons = reasons or {}

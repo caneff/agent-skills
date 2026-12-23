@@ -6,7 +6,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-import records
 import sweep
 from driver_testlib import (
     DRIVER,
@@ -197,25 +196,10 @@ def test_mutation_run_dir_prunes_old_runs_and_makes_worktrees(tmp_path):
     assert Path(run_dir, "collection", "assets", "base", "base.css").is_file()
 
 
-def test_plan_runs_every_audit_asked_for_whatever_an_earlier_sweep_left(tmp_path):
-    """The plan step decides alone: no audit process is spawned, so it needs a
-    tmp dir and no fake `claude`. A record an earlier sweep wrote beside the
-    repo's mutation stamps skips nothing."""
-    repo, cache_dir = _mkdirs(tmp_path, "repo", "cache_dir")
-    _init_git_repo(repo)
-    report_dir = str(Path(cache_dir, "domain-drift-report"))
-    Path(report_dir).mkdir(parents=True)
-    records.save_record(
-        records._record_file(repo, cache_dir),
-        {
-            "domain-drift": {
-                "last_sha": records.head_sha(repo),
-                "timestamp": records.now_iso(),
-                "report_dir": report_dir,
-            }
-        },
-    )
-
-    plan = sweep.plan_sweep(repo, ["domain-drift", "type-tightness", "dead-code"])
+def test_plan_runs_every_audit_asked_for():
+    """The plan step decides alone: no audit process is spawned, so it needs
+    no fake `claude`. `domain-drift` and `type-tightness` were once skipped
+    on an unchanged repo (#3219)."""
+    plan = sweep.plan_sweep("/r", ["domain-drift", "type-tightness", "dead-code"])
     assert plan.to_run == ["domain-drift", "type-tightness", "dead-code"], plan
     assert plan.skip_note == {}, plan

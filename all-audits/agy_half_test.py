@@ -380,3 +380,14 @@ def test_a_run_whose_agy_never_started_says_nothing_about_a_bypass(tmp_path):
     assert _lines(starts) == []
     reason = _outcomes(out)["dead-code"]["reason"]
     assert reason.startswith("cannot read ") and "bypass" not in reason, reason
+
+
+def test_a_stored_legacy_reused_outcome_still_links_its_report(tmp_path):
+    """An `outcomes.json` an earlier sweep wrote says `reused` for a cached
+    report: it stays readable though nothing writes it any more (#3219)."""
+    root = tmp_path / "agy"
+    (root / "domain-drift").mkdir(parents=True)
+    (root / "domain-drift" / "report.html").write_text("<html></html>")
+    outcome = {"status": "reused", "reason": "unchanged since abcd1234"}
+    cells = agy_half._cells(root, {"domain-drift": outcome})
+    assert cells["domain-drift"][0] == "agy/domain-drift/report.html"
