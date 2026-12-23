@@ -39,3 +39,13 @@ Running `python3 duplication/audit.py` over the full captured JSON
 Tally: 1 token-clone (jscpd, pass one), 1 semantic-duplicate (pass two, not
 mechanically detectable — confirmed jscpd's JSON above contains only the
 `validate_order`/`validate_shipment` pair, nothing for the age functions).
+
+## JSON run
+
+The JSON-only run (`jscpd -f json --min-tokens 20 --min-lines 50`) is not
+backed by files in `fixtures/`: two near-identical JSON files there would be
+clones of each other in every sweep of this repo. `audit_test.py` feeds
+`parse_jscpd_json` the captured report shape instead: two near-identical files
+give one `data-clone` row (`a.json:35` / `b.json:35`, 370 lines), a pair with
+several blocks gives one row for the largest, and a file repeating itself gives
+none.

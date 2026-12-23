@@ -5,7 +5,8 @@ jscpd is JSON-native — `jscpd --reporters json --output <dir> <scope>` writes
 `<dir>/jscpd-report.json` with a `.duplicates[]` array. `parse_jscpd`
 extracts one findings row per duplicate pair; it never judges consolidate vs
 keep — that's the judgment pass (SKILL.md) reading these rows and
-re-bucketing them.
+re-bucketing them. `parse_jscpd_json` does the same for the separate
+JSON-only run (`audit.py --json <report>`): one row per pair of different files.
 """
 
 import json
@@ -46,7 +47,44 @@ def parse_jscpd(json_str):
     return rows
 
 
+def parse_jscpd_json(json_str):
+    """Parse the JSON-only jscpd run into one row per pair of different files.
+
+    Pure, like `parse_jscpd`. The run reports every match, so a pair of files
+    sharing several blocks is several duplicates and a file repeating itself is
+    some more: the repeats inside one file are dropped, and each pair keeps
+    its largest block, the row's `extra.clone_lines`.
+    """
+    largest = {}  # frozenset of the two file names -> the biggest duplicate
+    for dup in json.loads(json_str).get("duplicates", []):
+        first, second = dup["firstFile"]["name"], dup["secondFile"]["name"]
+        if first == second:
+            continue
+        pair = frozenset((first, second))
+        if pair not in largest or dup["lines"] > largest[pair]["lines"]:
+            largest[pair] = dup
+    rows = []
+    for dup in largest.values():
+        first, second = dup["firstFile"], dup["secondFile"]
+        row = auditlib.finding(
+            "consolidate",
+            first["name"],
+            first["start"],
+            "data-clone",
+            f"{first['name']}:{first['start']} shares {dup['lines']} lines of JSON with "
+            f"{second['name']}:{second['start']}",
+            clone_lines=dup["lines"],
+            clone_tokens=dup["tokens"],
+        )
+        row["owner"] = f"{second['name']}:{second['start']}"
+        rows.append(row)
+    return sorted(rows, key=lambda r: (r["file"], r["line"]))
+
+
 def main(argv):
+    if argv[1:2] == ["--json"]:
+        auditlib.run_cli(argv[1:], parse_jscpd_json)
+        return
     auditlib.run_cli(argv, parse_jscpd)
 
 
