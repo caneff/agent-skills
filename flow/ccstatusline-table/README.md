@@ -76,11 +76,6 @@ Each Claude render also writes the session JSON's `rate_limits` block to
 which `multi-axis-code-review/claude-usage-gate.py` reads before the review axes
 spawn. An absent or malformed block never replaces a good reading.
 
-The same render hands the session JSON to
-`~/src/research-queue/scripts/publish-usage.sh` when that checkout exists
-(#2429). It publishes the usage snapshot, at most hourly, that
-the research-queue cloud drainer gates on.
-
 Git branch/changes, model names (`O 4.8 (M)` in Claude; variant + effort such
 as `Neon (H)` or `Carbon (M)` in `agy`), and context tokens
 (`context_window.current_usage` when present on stdin, else `transcript_path`)

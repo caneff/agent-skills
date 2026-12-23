@@ -257,31 +257,6 @@ def write_usage_cache(data: object) -> None:
         )
 
 
-def publish_usage(raw: bytes) -> None:
-    """Hand the session JSON to research-queue's snapshot publisher, when checked
-    out (#2429). The cloud drainer gates on that snapshot.
-    The script throttles itself and forks its upload, so it returns at once."""
-    script = Path.home() / "src/research-queue/scripts/publish-usage.sh"
-    if not script.is_file():
-        return
-    try:
-        done = subprocess.run(
-            ["bash", str(script)],
-            input=raw,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            timeout=5,
-        )
-        failure = f"exit {done.returncode}" if done.returncode else ""
-    except (OSError, subprocess.TimeoutExpired) as e:
-        failure = repr(e)
-    if failure:
-        print(
-            f"table-statusline: usage snapshot not published: {failure}",
-            file=sys.stderr,
-        )
-
-
 def main() -> None:
     raw = sys.stdin.buffer.read()
     try:
@@ -294,7 +269,6 @@ def main() -> None:
     is_agy = data.get("product") == "antigravity"
     if not is_agy:
         write_usage_cache(data)
-        publish_usage(raw)
 
     model_obj = data.get("model")
     raw_model = model_obj.get("display_name", "") if isinstance(model_obj, dict) else ""
