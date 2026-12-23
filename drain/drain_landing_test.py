@@ -96,3 +96,23 @@ def test_an_open_pr_that_cannot_be_read_neither_merges_nor_moves_the_branch(sb):
     assert "moved aside" not in r.stdout
     assert "implement-1" in sb.git(sb.repo, "branch", "--list")
     assert sb.dispatch_runs() == []
+
+
+def test_door_held_landings_hand_chris_his_lines_and_do_not_stop_the_loop(sb):
+    sb.write_state(
+        {1: {}, 2: {}},
+        comments=[*HANDED, ["2", "drain anchor: implement-2"], ["2", HANDED[1][1]]],
+    )
+    _push_open_pr(sb, 1)
+    _push_open_pr(sb, 2)
+    st = sb.state()
+    for pr in st["prs"].values():
+        pr["body"] = pr["body"].replace(
+            "two-way: nothing", "one-way: a version published"
+        )
+    sb.save(st)
+    r = sb.drain()
+    assert "bundles in a row" not in r.stdout, r.stdout
+    assert r.stdout.count("handed to Chris: https://") == 2, r.stdout
+    assert not sb.state().get("merged")
+    assert any("! gh pr merge 101 --repo " in c for c in sb.handed_comment(1))
