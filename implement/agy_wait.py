@@ -268,7 +268,7 @@ def _terminate_proc(proc):
 
 
 def wait_for_shell(agent, shell_pid, proc_dir, deadline=None):
-    """Wait event-driven for `shell_pid` to exit (returns None) or `herdr` status (`working`/`blocked`)."""
+    """Wait for `shell_pid` to exit (returns None) or a `herdr` status (`working`/`blocked`)."""
     # Not `done`: herdr answers it at once while the pane stays done, so it would
     # spin; the shell's exit is what ends this wait.
     until = ("working", "blocked")
@@ -282,7 +282,17 @@ def wait_for_shell(agent, shell_pid, proc_dir, deadline=None):
         pidfd = None
 
     if pidfd is None:
-        return herdr_wait(agent, until, deadline=deadline)
+        # No pidfd: bound each herdr wait so the shell's exit is still noticed when
+        # the pane never turns `working` or `blocked`.
+        while True:
+            try:
+                return herdr_wait(
+                    agent, until, deadline=deadline, timeout_cap=TRANSITION_SECONDS
+                )
+            except TimeoutWaitError:
+                remaining_seconds(deadline)
+                if not (proc_dir / str(shell_pid)).exists():
+                    return None
 
     sel = selectors.DefaultSelector()
     proc = None
@@ -439,9 +449,8 @@ def run_wait(args):
     jobs_dir = Path.home() / ".cache" / "agent-jobs"
     ancestors = own_ancestors()
     waited_for_work = False
-    pending = (
-        None  # a `done`/`idle` status already seen and not yet checked for live work
-    )
+    # A `done` status seen already and not yet checked for live work.
+    pending = None
     settled = "idle"
     while True:
         if waited_for_work:
@@ -485,7 +494,6 @@ def run_wait(args):
                 continue
             if next_status == "done":
                 # `done` is no proof the work ended: look for live work again.
-                settled = "done"
                 pending = "done"
                 waited_for_work = False
                 continue

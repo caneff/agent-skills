@@ -218,8 +218,7 @@ def test_idle_waits_for_agy_shell_via_herdr_status(wait_env, status):
         wait_working={"rc": 0, "status": status},
     )
     assert r.returncode == 0, r.stderr
-    expected = "blocked"
-    assert f"state={expected}" in r.stdout
+    assert "state=blocked" in r.stdout
     assert st["wait_working_calls"] == 1
 
 
@@ -550,3 +549,25 @@ def test_done_after_transition_wait_still_waits_for_live_job(
     assert agy_wait.run_wait(args) == 0
     assert waited == ["first", "second"]
     assert "state=done" in capsys.readouterr().out
+
+
+def test_wait_for_shell_without_pidfd_notices_shell_exit_when_pane_stays_done(
+    tmp_path, monkeypatch
+):
+    """#3184 C1: no pidfd and a pane that never turns working must not hang."""
+    proc_dir = tmp_path / "proc"
+    (proc_dir / "777").mkdir(parents=True)
+    calls = []
+
+    def fake_herdr_wait(agent, until, deadline=None, timeout_cap=None):
+        calls.append(timeout_cap)
+        if len(calls) == 2:
+            (proc_dir / "777").rmdir()
+        raise agy_wait.TimeoutWaitError("timed out")
+
+    monkeypatch.setattr(agy_wait, "herdr_wait", fake_herdr_wait)
+    monkeypatch.setattr(
+        agy_wait.os, "pidfd_open", lambda pid: (_ for _ in ()).throw(OSError("x"))
+    )
+    assert agy_wait.wait_for_shell("agy-pane", 777, proc_dir, deadline=None) is None
+    assert calls == [agy_wait.TRANSITION_SECONDS] * 2
