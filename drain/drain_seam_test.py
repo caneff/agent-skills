@@ -353,7 +353,7 @@ def test_a_deferred_run_posts_no_comment_so_its_last_line_stays_the_reason(sb):
 
 
 def _scratch_fails(monkeypatch, said, code=1):
-    """`scratch_run.run_in_scratch_tree` writing `said` to the log, then failing with `code`."""
+    """`scratch_run.run_in_scratch_tree` writing `said` to the log, then failing."""
 
     def fake(root, main, cmd, log, wall, head=None):
         Path(log).write_text(said)

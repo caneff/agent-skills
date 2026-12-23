@@ -233,9 +233,11 @@ def test_a_seam_section_that_declares_no_command_merges_nothing_even_with_the_li
     )
     sb.git(sb.repo, "commit", "-qam", "no command")
     sb.git(sb.repo, "push", "-q", "origin", "main")
-    sb.drain("--once", env={"SEAM_AT": AT_HEAD})
+    r = sb.drain("--once", env={"SEAM_AT": AT_HEAD})
     assert "merged" not in sb.state()
     assert "declares no per-change command" in sb.handed_comment(1)[0]
+    # no command ran, so no push of the worker's can fix it: no wait (#3185)
+    assert "(idle grace, then check again)" not in r.stdout
 
 
 def test_main_moving_during_the_one_run_is_not_run_again(sb):
