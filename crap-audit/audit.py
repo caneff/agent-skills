@@ -203,17 +203,21 @@ def _bucket(crap):
     return "critical" if crap >= CLASSIC_GATE else "hotspot"
 
 
-def _recommend(complexity):
-    """Per-finding remediation leverage: 'write tests' when full coverage
-    would drop CRAP under the classic gate (testing alone gets there), else
-    'refactor' (complexity itself already meets/exceeds the gate, so no
-    coverage improvement escapes it — the fix has to shrink complexity).
+def _recommend(complexity, category):
+    """The advice follows the finding's category. `low-coverage`: write tests,
+    and also simplify when complexity alone meets the classic gate, since
+    full coverage still leaves CRAP at or above it. `high-complexity`:
+    simplify.
 
     CRAP at coverage=1.0 collapses to bare complexity — the (1-cov)^3
-    penalty term vanishes — so the projection is just `complexity` itself."""
-    projected = complexity
-    action = "write tests" if projected < CLASSIC_GATE else "refactor"
-    return {"action": action, "projected_crap": projected}
+    penalty term vanishes — so `projected_crap` is just `complexity`."""
+    if category == "high-complexity":
+        action = "simplify"
+    elif complexity >= CLASSIC_GATE:
+        action = "write tests and simplify"
+    else:
+        action = "write tests"
+    return {"action": action, "projected_crap": complexity}
 
 
 def score(rows, floor=FLOOR):
@@ -253,12 +257,13 @@ def score(rows, floor=FLOOR):
     under_floor = []
     for r in ranking:
         if r["crap"] >= floor:
+            category = _category(r["complexity"], r["coverage"])
             findings.append(
                 auditlib.finding(
                     _bucket(r["crap"]),
                     r["file"],
                     r["line"],
-                    _category(r["complexity"], r["coverage"]),
+                    category,
                     f"{r['name']} scores CRAP {r['crap']:.1f} "
                     f"(complexity {r['complexity']}, coverage {r['coverage'] * 100:.0f}%)",
                     f"a change to {r['name']} is both likely to break "
@@ -268,7 +273,7 @@ def score(rows, floor=FLOOR):
                     branch_coverage=r["branch_coverage"],
                     coverage=r["coverage"],
                     crap=r["crap"],
-                    recommendation=_recommend(r["complexity"]),
+                    recommendation=_recommend(r["complexity"], category),
                 )
             )
         else:

@@ -200,11 +200,13 @@ suite isn't watching it at all.
      the required `bucket`/`file`/`line`/`category`/`summary`/`failure`
      fields plus `extra.{complexity,statement_coverage,branch_coverage,
      coverage,crap,recommendation}` — `recommendation` is `{action:
-     "write tests"|"refactor", projected_crap}`, the CRAP the function
-     would have at full coverage (coverage's penalty term vanishes at
-     `cov=1`, so this is just `complexity`); `action` is `"write tests"`
-     when that projection clears the classic gate, `"refactor"` when
-     complexity alone already meets or exceeds it. On the TypeScript path the tool reports only the
+     "write tests"|"simplify"|"write tests and simplify", projected_crap}`,
+     the CRAP the function would have at full coverage (coverage's penalty
+     term vanishes at `cov=1`, so this is just `complexity`); `action`
+     follows the category: `low-coverage` is `"write tests"`,
+     `high-complexity` is `"simplify"`, and a `low-coverage` finding whose
+     complexity is 30 or more is `"write tests and simplify"`, because full
+     coverage still leaves its score at or above the classic gate. On the TypeScript path the tool reports only the
      lower of the two axes, so **the unmeasured one is `null` here** —
      never the synthetic `100.0` `normalize_ts` uses internally to keep
      `min()` honest. Read `extra.coverage` for the effective figure.
@@ -234,13 +236,13 @@ suite isn't watching it at all.
      - **What to fix first**, right after the lede — the top offenders
        (findings sorted by CRAP descending, same order as `ranking.jsonl`;
        5-10 is plenty) each as one line built from
-       `extra.recommendation`: **`low-coverage`/write-tests** — `"write
-       tests for <name> — full coverage drops CRAP from <crap> to
-       <projected_crap>"`; **`high-complexity`/refactor** — `"refactor
-       <name> — even full coverage leaves CRAP at <projected_crap>, above
-       the gate"` (or "below the gate" if `projected_crap < gates.classic` —
-       a refactor recommendation with `projected_crap` under the classic
-       gate still means shrinking complexity, just not urgently). This is
+       `extra.recommendation`: **write tests** — `"write tests for <name> —
+       full coverage drops CRAP from <crap> to <projected_crap>"`;
+       **simplify** — `"simplify <name> — complexity drives the score, which stays at
+       <projected_crap>"`, adding "above the gate" when `projected_crap >=
+       gates.classic`; **write tests and simplify** — `"write tests for and
+       simplify <name> — full coverage still leaves CRAP at
+       <projected_crap>, above the gate"`. This is
        the action list; the grouped overview and standouts below it are the
        supporting detail, not the other way around.
      - **Gate values, named explicitly in the lede or a `vt-callout`** —
