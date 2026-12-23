@@ -73,6 +73,11 @@ def test_two_handlers_on_one_try_are_two_rows():
     ]
 
 
+def test_a_bare_except_without_a_type_is_a_bare_except_row():
+    rows = parse_findings(json.dumps([hit("E722", 4)]))
+    assert [(r["line"], r["category"]) for r in rows] == [(4, "bare-except")]
+
+
 def test_empty_input_is_no_rows():
     assert parse_findings(json.dumps([])) == []
 
