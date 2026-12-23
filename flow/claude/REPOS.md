@@ -17,7 +17,6 @@ quiet (`docs/research/2026-11-16-home-repo-pattern.md`).
 - grid-hunts: `~/src/grid-hunts`. One-off CP-SAT grid finders for puzzle rules.
 - lmd-archive: `~/src/lmd-archive`. Backup of ChinStrap's Logic Masters puzzles: holds the LMD archive code and its output.
 - visual-teach: `~/src/visual-teach`. Interactive teaching lessons from a block format.
-- research-queue: `~/src/research-queue`. Research briefs and the cloud drainer for leftover weekly quota.
 - drills: `~/src/drills`. Interview practice drills (SQL, analytics engineering, recruiter screens).
 
 ## Not active
@@ -53,6 +52,9 @@ once planned new per-rule CP-SAT code with this repo's layers already written.
 - brain: `~/src/brain`, archived 2026-12-21. First vault (June 2026), replaced
   by second-brain-v2. Still holds six research reports in `inbox/` and three
   tool specs in `tools/`, which research-queue links to.
+- research-queue: `~/src/research-queue`, archived 2026-12-23. Research briefs
+  and the weekly cloud drainer for leftover quota, retired with it. Its closed
+  issues hold the rulings that `Ref: caneff/research-queue#<n>` lines cite.
 - second-brain: GitHub only, no checkout, archived 2026-12-21. The vault before
   second-brain-v2 (July to August 2026): its memory pipeline, daily notes and
   memory-framework research in `docs/research/`.
