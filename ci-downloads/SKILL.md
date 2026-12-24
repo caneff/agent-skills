@@ -35,11 +35,37 @@ and hook scripts (`*.sh` directly under a `hooks/` folder, and the `.githooks`
 and `.husky` scripts). Fixtures, installed packages, build output and worktrees
 are left out.
 
-A local gate has five of the findings below: `npm ci`, `uvx <tool>` (`uv tool run`
-alike), the `npx` family and `pnpm dlx`/`yarn dlx`, `pip install`, and
-`curl … | sh`; a bare `# ci-download-ok` too. The rest pass there, since a
-setup recipe may install a browser or a binary once. A CI step has every
-finding but `uvx` and `npm ci`.
+**The declared seam.** A repo's own gate is the one its `AGENTS.md` § End-to-end
+seam names, wherever it sits. The audit reads each script the `Seam`, `Narrowed`
+and `Slice` commands run (`node run-tests.mjs`, `bash x.sh`, `./x.sh`,
+`uv run x.py`, and `npm run <name>` / `npm test` followed into `package.json`'s
+`scripts`; `yarn <name>` and `pnpm <name>` alike), and the test files by name:
+`*.test.*` and `*.spec.*` in JavaScript or TypeScript, `*_test.py`, `test_*.py`
+and `*.sandbox.*`, anywhere in the repo. That is an approximation of "the test
+files the runner runs": a runner whose tests are named otherwise has those
+files unread, and nothing says so. In a script or test
+file a download is an argument list, so each list that is a program and its
+arguments is read as the command it spells (`execFileSync('uv', ['run',
+'--with', 'pillow'])`, `subprocess.run(["uvx", "ruff"])`), a `...NAME` spread of
+an array the same file defines spelled out. A list whose program arguments
+come from a variable the file does not define (`['...BASE_FROM_ELSEWHERE',
+...]`, `spawn('npx', [pkg])`) is a `check-by-eye` row, `quoted-command`.
+A `// ci-download-ok: <reason>` or `# ci-download-ok: <reason>` marks one.
+A seam command the audit cannot follow to a file (`make
+check`, a missing file, an `npm run` script `package.json` lacks, a language it
+does not read), or an `AGENTS.md` it cannot read, is a `check-by-eye` row,
+`seam-unread`, `not checked: <what>` (the checker alone prints them under `not
+checked (declared seam):`): never "not applicable", never clean. The
+`warn-ci-download.sh` hook does not follow the seam: it keeps `is_gate`'s paths,
+since reading `AGENTS.md` on every edit of every code file costs more than the
+sweep's catch of a seam file the hook never saw.
+
+A local gate has six of the findings below: `npm ci`, `uvx <tool>` (`uv tool
+run` alike), `uv run --with <package>`, the `npx` family and
+`pnpm dlx`/`yarn dlx`, `pip install`, and `curl … | sh`; a bare
+`# ci-download-ok` too. The rest pass there, since a setup recipe may install a
+browser or a binary once. A CI step has every finding but `uvx`, `uv run
+--with` and `npm ci`.
 
 **A finding:**
 
@@ -49,6 +75,9 @@ finding but `uvx` and `npm ci`.
   `$(curl …)` or `<(curl …)`
 - `wget`
 - `uvx <tool>` and `uv tool run <tool>` without `--offline` (local gates only)
+- `uv run --with <package>` (`--with-requirements` alike) without `--offline`
+  among uv's flags, or `UV_OFFLINE=1` before it (local gates only): with a stale
+  cached index it asks PyPI, and with an empty cache it downloads the package
 - `pip install`, `go install`, `cargo install`
 - `npm install <package>`, `-g` included
 - `npm ci` (local gates only): it empties `node_modules` and installs it again.
@@ -96,19 +125,20 @@ fix the gate or mark the line `# ci-download-ok: <reason>`.
 ## Buckets & categories
 
 - **`check-by-eye`** (not actionable until read) — a quoted string that begins
-  with a download command. `category`: `quoted-command`.
+  with a download command (`category`: `quoted-command`), or a part of the
+  declared seam that was not checked (`category`: `seam-unread`).
 
 - **`unguarded`** (actionable) — every row. `category`: `playwright-install`,
   `playwright-install-deps`, `curl-pipe-shell`, `wget`, `pip-install`,
   `go-install`, `cargo-install`, `npm-install`, `npm-ci`, `npx-fetch`, `uvx-fetch`,
-  `bare-allow-marker`.
+  `uv-run-with`, `bare-allow-marker`.
 
 ## Run
 
 0. **Applicable?** Step 2 answers it: exit 3 prints `not applicable: no
-   .github/ or local gate file`. Stop there, write no findings log, and report
-   that line as the headline with a manifest
-   `"not_applicable": "no .github/ or local gate file"` (count 0).
+   .github/ or local gate file`: no CI, no gate file and no declared seam.
+   Stop there, write no findings log, and report that line as the headline
+   with a manifest `"not_applicable": "no .github/ or local gate file"` (count 0).
 
 1. **Scope.** The repo `$ARGUMENTS` names, else per
    `~/.agents/skills/all-audits/SKILL.md`'s Scope section. The repo root is the

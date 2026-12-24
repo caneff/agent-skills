@@ -13,6 +13,12 @@ KEYWORDS = {
     "if", "then", "else", "elif", "do", "while", "until", "!", "{",
     "time", "exec", "command", "nohup", "builtin",
 }  # fmt: skip
+# Programs whose argument list, first in an array literal of a test file, may
+# download (argvscan.py).
+ARGV_PROGRAMS = {
+    "uv", "uvx", "npx", "bunx", "npm", "pnpm", "yarn", "pip", "pip3", "wget",
+    "playwright", "go", "cargo",
+}  # fmt: skip
 RUNNERS = {"uv", "poetry", "pdm", "pipenv", "pnpm", "yarn"}
 VALUE_FLAGS = {
     "-u", "-g", "--with", "--python", "-p", "--project", "--group",
@@ -27,7 +33,7 @@ NPM_VALUE_FLAGS = {
 # well install a browser or a binary once, which a CI step must not do on every
 # run. A CI step has every finding but `uvx` and `npm ci`, which starts from
 # nothing there.
-LOCAL_ONLY_FINDINGS = {"uvx-fetch", "npm-ci"}
+LOCAL_ONLY_FINDINGS = {"uvx-fetch", "npm-ci", "uv-run-with"}
 LOCAL_FINDINGS = LOCAL_ONLY_FINDINGS | {
     "npx-fetch", "pip-install", "curl-pipe-shell",
 }  # fmt: skip
@@ -252,7 +258,7 @@ def _scan(s, i, line, in_substitution, found):
     return i, line
 
 
-def _skip_flags(words, valued):
+def skip_flags(words, valued):
     while words and words[0].startswith("-"):
         flag = words.pop(0)
         if flag in valued and words:
@@ -270,14 +276,14 @@ def command(words):
             words.pop(0)
         elif head in ("sudo", "env"):
             words.pop(0)
-            _skip_flags(words, VALUE_FLAGS)
+            skip_flags(words, VALUE_FLAGS)
         elif head == "timeout":
             words.pop(0)
-            _skip_flags(words, TIMEOUT_FLAGS)
+            skip_flags(words, TIMEOUT_FLAGS)
             del words[:1]  # the duration
         elif head in RUNNERS and words[1:2] in (["run"], ["exec"]):
             del words[:2]
-            _skip_flags(words, VALUE_FLAGS)
+            skip_flags(words, VALUE_FLAGS)
         elif (head == "uv" and words[1:2] == ["pip"]) or (
             head in ("pnpm", "yarn") and words[1:2] == ["playwright"]
         ):
@@ -293,6 +299,61 @@ def command(words):
         else:
             return head, words[1:]
     return "", []
+
+
+def leading(words):
+    """`(popped, rest)`: the assignments, shell keywords, `sudo` and `env` that
+    come before a command's program."""
+    words, popped = list(words), []
+    while words and (
+        re.match(r"[A-Za-z_]\w*\+?=", words[0])
+        or words[0] in KEYWORDS
+        or Path(words[0]).name in ("sudo", "env")
+    ):
+        popped.append(words.pop(0))
+    return popped, words
+
+
+def _take_flags(words):
+    """Pop the leading flags (and the values of valued ones) off `words`."""
+    flags = []
+    while words and words[0].startswith("-"):
+        flags.append(words.pop(0))
+        if flags[-1] in VALUE_FLAGS | UVX_VALUE_FLAGS and words:
+            del words[0]
+    return flags
+
+
+def _uv_run_with(words):
+    """The finding for `uv run --with <package>` with no `--offline` among uv's
+    own flags, or None: it asks the index whenever its cached copy is stale and
+    downloads the package when the cache is empty. `command()` drops those
+    flags with `uv run`, so it is read from the words."""
+    popped, words = leading(words)
+    if any(re.fullmatch(r"UV_OFFLINE=(1|true|yes|on)", w) for w in popped):
+        return None
+    if not words or Path(words[0]).name != "uv":
+        return None
+    del words[0]
+    flags = _take_flags(words)  # before `run`
+    if words[:1] != ["run"]:
+        return None
+    del words[0]
+    flags += _take_flags(words)  # before the program
+    if "--offline" in flags or not any(f.startswith("--with") for f in flags):
+        return None
+    return (
+        "uv-run-with",
+        "`uv run --with <package>` without `--offline` asks the index when its"
+        " cache is stale and downloads the package when it is empty",
+    )
+
+
+def _found(words, listed):
+    """Every finding of one command: its `uv run --with`, which `command()`
+    strips, and the download of the program it then runs."""
+    found = [_uv_run_with(words), _download(*command(words), listed)]
+    return [f for f in found if f]
 
 
 def _subcommand(args):
@@ -398,7 +459,7 @@ def _download(name, args, listed):
         return f"playwright-{sub}", f"`playwright {sub}` downloads on every run"
     if name == "uv":
         rest = list(args)
-        _skip_flags(rest, VALUE_FLAGS)
+        skip_flags(rest, VALUE_FLAGS)
         if rest[:2] == ["tool", "run"]:
             name, args = "uvx", rest[2:]
     if name == "uvx":
@@ -432,8 +493,7 @@ def downloads(script, listed):
                 fetch = None
             if name in EVALUATORS and any(CURL_INSIDE in a for a in args):
                 yield line, *piped
-            found = _download(name, args, listed)
-            if found:
+            for found in _found(words, listed):
                 yield line, *found
 
 
@@ -445,10 +505,10 @@ def quoted_commands(script, listed):
     that is itself that download is `downloads`' finding, not repeated."""
     for pipeline in pipelines(script):
         for words, _ in pipeline:
-            own = _download(*command(words), listed)
+            own = {f[0] for f in _found(words, listed)}
             for word in words:
                 if not isinstance(word, Quoted):
                     continue
-                found = _download(*command(word.string.split()), listed)
-                if found and not (own and own[0] == found[0]):
-                    yield word.line, found[0], word.string
+                for found in _found(word.string.split(), listed):
+                    if found[0] not in own:
+                        yield word.line, found[0], word.string
