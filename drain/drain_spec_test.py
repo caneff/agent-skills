@@ -304,7 +304,7 @@ def test_a_drain_run_again_after_the_first_slice_merged_starts_the_second(sb, ar
 def test_a_drain_that_stopped_with_a_slice_in_flight_resumes_that_slice(sb, spec):
     sb.write_state({spec: SPEC, 2: {"parent": spec}, 3: {"parent": spec}})
     # the look at the worker fails until the drain gives up: the slice's PR is left open
-    r = sb.drain("--anchor", str(spec), env={"FAIL_PR_LIST": "1"})
+    r = sb.drain("--anchor", str(spec), env={"FAIL_PR_LIST": "dispatched"})
     assert merged_into(sb) == [], r.stdout
     st = sb.raw_state()
     st["issues"]["2"]["labels"] = ["in-progress"]
