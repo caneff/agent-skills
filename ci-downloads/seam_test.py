@@ -142,6 +142,10 @@ def test_spec_files_are_read_by_name(tmp_path):
         ("./e2e.sh", {"e2e.sh": "uvx ruff\n"}),
         ("bash scripts/check.sh --fast", {"scripts__check.sh": "uvx ruff\n"}),
         ("node run-tests.mjs -p 4", {"run-tests.mjs": "spawn('uvx', ['ruff'])\n"}),
+        (
+            "node --enable-source-maps -r ./pre.cjs run-tests.mjs",
+            {"run-tests.mjs": "spawn('uvx', ['ruff'])\n", "pre.cjs": ""},
+        ),
         ("uv run check.py", {"check.py": "run(['uvx', 'ruff'])\n"}),
         ("bun run-tests.ts", {"run-tests.ts": "spawn('uvx', ['ruff'])\n"}),
         (
