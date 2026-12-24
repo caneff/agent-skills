@@ -60,8 +60,8 @@ bash "$w" "$shadow/a/Cargo.toml" -- bash -c 'exit 3'; [ $? = 3 ] || no "locked p
 
 # 6. all.sh sends a discovered Cargo.toml suite through the wrapper.
 repo="$shadow/repo"; mkdir -p "$repo/tests" "$repo/c/src"
-cp "$root/tests/all.sh" "$root/tests/suite-edges.py" "$root/tests/edge_sources.py" "$w" "$repo/tests/"
-. "$root/tests/seam-env-files.sh" && copy_seam_env_files "$root" "$repo" || exit 1
+cp "$w" "$repo/tests/"
+. "$root/tests/seam-env-files.sh" && copy_seam_files "$root" "$repo" || exit 1
 printf '[package]\nname = "c"\nversion = "0.1.0"\nedition = "2021"\n' >"$repo/c/Cargo.toml"
 printf '#[test]\nfn t() { assert!(std::env::var("CARGO_TARGET_DIR").unwrap().ends_with("agent-skills/cargo-target")); }\n' >"$repo/c/src/lib.rs"
 git -C "$repo" init -q

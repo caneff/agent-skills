@@ -49,6 +49,50 @@ revalidate scopes and so counted twice; not checked.
   install suites run only when their own directory or edges change: up to about 25%. (c) full runs only in a backstop,
   never a worker's run. Estimates from the sample, not measured savings.
 
+### After #3244 (measured 2026-12-24)
+
+Both selectors replayed over the same commits, each at its own tree and against its parent. The count above says 23
+full sets where this replay finds 21: the 143-commit window ends at another commit.
+
+| over 143 first-parent commits ending at `95931026` | before | after |
+|---|--:|--:|
+| verdict `full` | 21 | 7 |
+| verdict `dirs` | 118 | 131 |
+| verdict `prose` | 4 | 5 |
+| verdict `wide` | 0 | 0 |
+| verdict `NOANSWER` | 0 | 0 |
+| suites selected, summed | 27186 | 23869 |
+| runs of `flow/lane/Cargo.toml` | 96 | 57 |
+| runs of `drain/drain_spec_test.py` | 14 | 13 |
+| runs of `flow/install.test.sh` | 112 | 101 |
+
+| commit | before | after | why full before | why full after |
+|---|--:|--:|---|---|
+| 084e71b7 | 394 | 218 | `.audit-ignore.md` |  |
+| bff6b7ec | 395 | 395 | `pyproject.toml` | `pyproject.toml` |
+| 6b422210 | 395 | 395 | `tests/all.sh` | `tests/all.sh` |
+| d3b923e7 | 389 | 279 | `GLOSSARY.md` |  |
+| 2620aafc | 389 | 389 | `tests/edge_sources.py` | `tests/edge_sources.py` |
+| a647d660 | 389 | 389 | `AGENTS.md` | `tests/suite-edges.py` |
+| 614bb529 | 406 | 406 | `package-lock.json` | `package-lock.json` |
+| 5159fb46 | 407 | 407 | `AGENTS.md` | `tests/all.sh` |
+| eddf4fff | 407 | 192 | `tests/all.sh` |  |
+| f9c7220e | 407 | 199 | `GLOSSARY.md` |  |
+| dcdd635b | 416 | 281 | `.audit-ignore.md` |  |
+| ca4dbd80 | 435 | 435 | `tests/all.sh` | `tests/all.sh` |
+| 4e1307ed | 434 | 204 | `flow/bin/nvbroadcast-mcp-wait` |  |
+| 00576d0d | 432 | 203 | `flow/bin/job-run` |  |
+| 9b124f4f | 428 | 33 | `GLOSSARY.md` |  |
+| 549ca036 | 428 | 336 | `.audit-ignore.md` |  |
+| 130c45e1 | 439 | 173 | `flow/bin/nvbroadcast-mcp-wait` |  |
+| 0aea49aa | 429 | 160 | `flow/bin/issue-counts` |  |
+| 08621f33 | 429 | 170 | `flow/bin/job-run` |  |
+| 2c4f837f | 426 | 183 | `GLOSSARY.md` |  |
+| 94b6ad0a | 414 | 85 | `GLOSSARY.md` |  |
+
+A change under `drain/` now also selects 12 `flow/` suites, `flow/install.test.sh` among them: `flow/bin/drain`, which
+the old selector could not read, runs `drain/`, and `flow/install.sh` names it.
+
 ## sudokupad-scripts
 
 - Seam: `npm test && npm run test:live:changed -- --changed origin/dev`; selection is reach in `live/changed.mjs`
