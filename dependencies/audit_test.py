@@ -288,7 +288,11 @@ def test_cli_exits_non_zero_with_no_stdout_when_a_tool_is_missing(tmp_path):
         [sys.executable, str(HERE / "audit.py"), "--run", str(tmp_path)],
         capture_output=True,
         text=True,
-        env={**os.environ, "PATH": str(tmp_path / "empty")},
+        env={
+            **os.environ,
+            "PATH": str(tmp_path / "empty"),
+            "DEPTRY_BIN": str(tmp_path / "empty" / "deptry"),
+        },
     )
     assert r.returncode == 2 and r.stdout == "", r.stdout + r.stderr
     assert "deptry" in r.stderr

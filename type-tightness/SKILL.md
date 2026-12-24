@@ -186,7 +186,7 @@ value = external_api.fetch()  # type: ignore[no-any-return]  # boundary — SDK 
 3c. **JavaScript.** When the scope holds JavaScript, run
    `python3 ~/.agents/skills/type-tightness/audit.py --js <scope>`. It runs the
    tsc that the skills repo's `package.json` and `package-lock.json` pin (installed
-   already; a missing tool is reported per all-audits § Pinned tools, never
+   already; a missing tool is reported per `~/.agents/skills/all-audits/SKILL.md` § Pinned tools, never
    installed mid-audit, never `npx`) in check-JS mode with no emit and a
    throwaway config outside the swept repo, which gains no file. Rows, all
    `unsure` until judged: `explicit-any` (an `any` in a JSDoc `{type}`; the

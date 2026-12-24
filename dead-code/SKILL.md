@@ -94,7 +94,7 @@ run worked.
    **JavaScript.** When the scope holds JavaScript, pass one is knip, the
    tool `package.json` and `package-lock.json` at the skills repo root pin
    (`knip` and `typescript`; already installed there, a missing one is reported
-   per all-audits § Pinned tools — never `npx`, which downloads at run time):
+   per `~/.agents/skills/all-audits/SKILL.md` § Pinned tools; never `npx`, which downloads at run time):
    ```sh
    python3 ~/.agents/skills/dead-code/audit.py --knip <scope> --report-dir <report-dir> > .scratch/dead-code/knip-rows.jsonl
    ```

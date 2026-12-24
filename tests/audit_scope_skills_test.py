@@ -50,12 +50,19 @@ def folders(tmp_path):
     return target, cwd
 
 
-@pytest.mark.parametrize("skill", ["docstring-coverage", "error-handling", "mechanism-audit"])
+@pytest.mark.parametrize(
+    "skill", ["docstring-coverage", "error-handling", "mechanism-audit"]
+)
 def test_skill_text_never_reads_arguments_in_the_shell(skill):
     text = (ROOT / skill / "SKILL.md").read_text(encoding="utf-8")
-    assert not re.search(r"\$\{?ARGUMENTS", "\n".join(
-        ln for ln in text.splitlines() if "realpath" in ln or ln.startswith("   scope=")
-    ))
+    assert not re.search(
+        r"\$\{?ARGUMENTS",
+        "\n".join(
+            ln
+            for ln in text.splitlines()
+            if "realpath" in ln or ln.startswith("   scope=")
+        ),
+    )
 
 
 def test_docstring_coverage_scans_the_named_folder(folders):
@@ -69,7 +76,9 @@ def test_docstring_coverage_scans_the_named_folder(folders):
 
 def test_error_handling_scans_the_named_folder(folders):
     target, cwd = folders
-    (target / "elsewhere_mod.py").write_text("try:\n    1\nexcept Exception:\n    pass\n")
+    (target / "elsewhere_mod.py").write_text(
+        "try:\n    1\nexcept Exception:\n    pass\n"
+    )
     (cwd / "here_mod.py").write_text("try:\n    1\nexcept Exception:\n    pass\n")
     done = _run(_command("error-handling", "audit.py --run"), target, cwd)
     assert done.returncode == 0, done.stderr
