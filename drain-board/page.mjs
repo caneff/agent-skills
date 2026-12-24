@@ -75,8 +75,16 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
     }
     flashing = new Set();
   };
+  // A board served on the view host carries no token: the page reads, and has no action controls.
+  const viewOnly = () => !doc.querySelector('meta[name="board-token"]')?.content;
+  const ACTION_CONTROLS = "#toolbar button, #clear-all, button[data-drain], button[data-triage], button[data-dismiss]";
+  // Draw the state, then take the action controls off a view-only page.
   const render = () => {
     if (!state) return;
+    drawState();
+    if (viewOnly()) doc.querySelectorAll(ACTION_CONTROLS).forEach((el) => el.remove());
+  };
+  const drawState = () => {
     doc.title = tabTitle(state);
     doc.querySelector("#needs-you").innerHTML = state.needs_you.length
       ? `<h2>Needs you · ${state.needs_you.length} <button id="clear-all">Clear all</button></h2><div class="ny">${state.needs_you.map((c) => renderCard(c)).join("")}</div>`
@@ -181,6 +189,7 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
   // or a network error puts the row back and says why. An accepted Drain keeps the word until the
   // state shows the drain, or PENDING_MS passes.
   const post = async (url, repo, word, keepUntilState = false) => {
+    if (viewOnly()) return; // a view-only page sends nothing
     const mine = { text: word, before: state?.rows.find((r) => r.path === repo)?.view.status };
     const marked = repo !== undefined && word !== null;
     if (marked) {

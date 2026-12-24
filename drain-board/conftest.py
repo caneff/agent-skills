@@ -37,6 +37,9 @@ print(open(os.path.join(os.environ["FAKE_STATUS_DIR"], sys.argv[2])).read().stri
 
 @pytest.fixture
 def world(tmp_path, monkeypatch):
+    monkeypatch.delenv(
+        "DRAIN_BOARD_VIEW_HOST", raising=False
+    )  # the shell's own never leaks in
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     for name, body in (("gh", FAKE_GH), ("job-run", FAKE_JOB_RUN)):

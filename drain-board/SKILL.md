@@ -33,3 +33,34 @@ hidden). The server decides the status; the page only draws it.
    ```
 
    Exit 0 means the page is in front; report any other exit as it stands.
+
+## Reading the board from the phone
+
+View only: the phone sees the page and its live updates, and cannot drain,
+triage or dismiss. The server still binds `127.0.0.1` only; the Windows
+`tailscale.exe` forwards a tailnet-only HTTPS port to it. Never
+`tailscale funnel`: it is public.
+
+1. **Name the host.** Start the board with `DRAIN_BOARD_VIEW_HOST` set to the
+   exact `Host` the phone's browser sends: the machine's tailnet name and the
+   port, e.g. `desktop.example.ts.net:8443` (`tailscale serve` passes the
+   `Host` through as the browser sent it). The real name goes in your
+   environment, never in a tracked file. Unset, the board answers only
+   `127.0.0.1` and `localhost`.
+2. **Forward once**, in the Windows `tailscale.exe`:
+
+   ```
+   tailscale.exe serve --bg --https=8443 http://127.0.0.1:4790
+   ```
+
+   Port 443 is in use by another service on this machine: leave its mapping
+   alone and use 8443.
+3. A `403 foreign Host` on the phone means the variable and the `Host` differ:
+   compare them character for character.
+
+A GET on that host reads; a POST on it is refused 403 whatever its Origin or
+token, and the page it gets carries no token and no action buttons. So does any
+request carrying `X-Forwarded-For`, which `tailscale serve` sets on every
+request it relays (the board reads it from Tailscale's docs and issue
+tracker, not from a run against Tailscale): a tailnet client that sends a
+local `Host` still gets a read-only board.
