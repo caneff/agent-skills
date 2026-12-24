@@ -102,19 +102,28 @@ pub(crate) fn run_gh(args: &[String]) -> ExitCode {
         // label or login can hold a space but never a tab.
         println!("{row}");
     }
-    // `api repos/<o>/<r>/issues/<n>/dependencies/blocked_by`: the open
-    // blockers' numbers, one per line, from GH_BLOCKED_BY_<n> (space-
-    // separated); GH_BLOCKED_BY_FAIL_<n> fails the read.
+    // `api --paginate --slurp repos/<o>/<r>/issues/<n>/dependencies/blocked_by?per_page=100`:
+    // one row per space-separated entry of GH_BLOCKED_BY_<n>, a number for this
+    // repo or `owner/repo#<n>` for another, open unless it ends in `:closed`;
+    // GH_BLOCKED_BY_FAIL_<n> fails the read.
     let api_path = args.iter().skip(1).find(|a| a.starts_with("repos/")).map(String::as_str).unwrap_or("");
-    let blockers_of = if a0 == "api" { api_path.strip_suffix("/dependencies/blocked_by").and_then(|p| p.rsplit('/').next()) } else { None };
+    let blockers_of = if a0 == "api" { api_path.strip_suffix("/dependencies/blocked_by?per_page=100").and_then(|p| p.rsplit('/').next()) } else { None };
     if let Some(n) = blockers_of {
         if env::var(format!("GH_BLOCKED_BY_FAIL_{n}")).is_ok() {
             eprintln!("gh: Server Error (HTTP 502)");
             return ExitCode::FAILURE;
         }
-        for b in env::var(format!("GH_BLOCKED_BY_{n}")).unwrap_or_default().split_whitespace() {
-            println!("{b}");
-        }
+        let here = api_path.trim_start_matches("repos/").split("/issues/").next().unwrap_or("");
+        let rows: Vec<String> = env::var(format!("GH_BLOCKED_BY_{n}"))
+            .unwrap_or_default()
+            .split_whitespace()
+            .map(|b| {
+                let (name, state) = b.split_once(':').unwrap_or((b, "open"));
+                let (repo, number) = name.split_once('#').unwrap_or((here, name));
+                format!(r#"{{"number":{number},"state":"{state}","repository_url":"https://api.github.com/repos/{repo}"}}"#)
+            })
+            .collect();
+        println!("[[{}]]", rows.join(","));
         return ExitCode::SUCCESS;
     }
     // `api --paginate --slurp repos/<o>/<r>/issues/<n>/sub_issues`:

@@ -64,10 +64,9 @@ guess and do not create an issue until the target is confirmed.
   finding, whenever that build has to land before this one can start.
   A blocker in another repo is written `owner/repo#NNN` in full, never a
   bare `#NNN` (the reader would resolve that against this repo and gate
-  the ticket on an unrelated issue). The grammar refuses the full form on
-  purpose, so the section alone leaves the ticket **unresolved** until the
-  native edge below exists; that is the true answer, and the edge is what
-  carries the gate.
+  the ticket on an unrelated issue). The reader answers the full form from
+  the native edge below, and from nothing else: open blocks, closed frees.
+  Until that edge exists the ticket is **unresolved**.
   The grammar and what each answer means:
   `~/.agents/skills/implement-spec/references/frontier.md`.
 

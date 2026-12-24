@@ -20,6 +20,7 @@ from tracker_core import (
     add_edges,
     blocker_refs,
     edge_target,
+    open_blockers,
     read_text,
     with_blocked_by,
 )
@@ -122,11 +123,12 @@ class GhTracker(PullRequests):
             raise TrackerError("the parent endpoint answered with no issue")
         return answer
 
-    def native_blockers(self, ticket):
-        """Open native blockers: an in-repo one as its number, one in another repo as
-        `owner/repo#N` (a bare number there would name an issue here). A closed blocker in any
-        repo is met. A bad entry, or a foreign one whose repo cannot be read, raises."""
-        out = []
+    def native_edges(self, ticket):
+        """`{blocker: "open" | "closed"}` over every native blocker: an in-repo one as its number,
+        one in another repo as `owner/repo#N` (a bare number there would name an issue here). A
+        closed blocker whose repo cannot be read is left out, being met wherever it lives. A bad
+        entry, or an open one whose repo cannot be read, raises."""
+        out = {}
         for b in self._pages(
             self._path(
                 f"issues/{int(ticket['number'])}/dependencies/blocked_by?per_page=100"
@@ -135,20 +137,28 @@ class GhTracker(PullRequests):
         ):
             if not isinstance(b, dict) or not isinstance(b.get("number"), int):
                 raise TrackerError("a native blocker came back malformed")
-            if b.get("state") == "closed":  # met, in any repo
-                continue
+            state = b.get("state")
+            if state not in ("open", "closed"):
+                raise TrackerError(
+                    f"native blocker #{b['number']} has no readable state: {state!r}"
+                )
             url = str(b.get("repository_url") or "")
             if url.endswith(f"/repos/{self.repo}"):
                 name = b["number"]
             elif found := re.search(r"/repos/([\w.-]+/[\w.-]+)$", url):
                 name = f"{found.group(1)}#{b['number']}"
+            elif state == "closed":
+                continue
             else:
                 raise TrackerError(
                     f"native blocker #{b['number']} has no readable repo: {url!r}"
                 )
-            if b.get("state") == "open":
-                out.append(name)
+            out[name] = state
         return out
+
+    def native_blockers(self, ticket):
+        """The open blockers of `native_edges`, as a list."""
+        return open_blockers(self.native_edges(ticket))
 
     def _view(self, kind, number, fields):
         answer = self._json(

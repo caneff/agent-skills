@@ -123,10 +123,10 @@ not an answer, and the reader falls through to the section. Native edges and
 the section are a **union** (#3102): a ticket is blocked while any open
 blocker appears in either, so a closed native edge never hides an open body
 blocker, and removing a blocker means clearing both the edge and the body
-line. A section that is not a list of refs (`TBD`) or whose only content is
-`owner/repo#N`, reads as unresolved (a foreign ref beside local ones is carried
-by its native edge, which `GhTracker` files with it), never as unblocked, in this reader and in
-`implement-dispatch` alike.
+line. A section that is not a list of refs (`TBD`) reads as unresolved, never as
+unblocked, in this reader and in `implement-dispatch` alike. A cross-repo
+`owner/repo#N` in the section is answered by the native edge to that same issue
+(#3269, stated in the grammar below), so it needs no clearing by hand.
 
 **2. A stated `Blocked by`**, for a repo whose tickets carry the
 relationship as prose. The reader parses the grammar below and nothing else.
@@ -160,7 +160,7 @@ whose blocker landed on another spec's branch. A ticket whose open blockers
 **all** landed on other specs' branches is its own state, `upstream` (#2485):
 still not freed, and its entry names each blocker and the branch. Native
 blockers are listed, every page, from `issues/<n>/dependencies/blocked_by`;
-an unclosed one outside this repo, or a malformed entry, is a list that
+an open one whose repo cannot be read, or a malformed entry, is a list that
 cannot be read. A closed one is met wherever it lives (#2485). Every lookup
 fails closed: a call that did not answer leaves the ticket `blocked`, its
 entry saying `landing lookup failed`.
@@ -209,7 +209,7 @@ outside it is read as an edge.
   quoted text is never read as that ticket's answer, neither a `#NNN` in it
   nor the template's own `None — can start immediately.`. A fence that never
   closes quotes everything after it, a real section included.
-- **A blocker** is a bare `#NNN` reference to an issue in the same repo,
+- **A blocker in this repo** is a bare `#NNN` reference to an issue in the same repo,
   anywhere in the section — one per list item is the house form. A ticket is
   blocked when any referenced issue is open, and unblocked when every one of
   them is closed.
@@ -218,10 +218,16 @@ outside it is read as an edge.
   and it reads as unblocked.
 - **Anything else is unresolved.** An empty section, or an inline line
   with nothing after it, states nothing. Prose
-  naming no `#NNN` ("the database work, probably") states nothing this
-  grammar can read. A cross-repo `owner/repo#NNN` is outside the grammar —
-  the reader will not read its tail as a local `#NNN`, because gating a
-  ticket on an unrelated local issue is worse than admitting it cannot tell.
+  naming no issue ("the database work, probably") states nothing this
+  grammar can read.
+- **A cross-repo `owner/repo#NNN`** is answered by the ticket's native edge
+  to that same issue, owner and repo matched without regard to case: a closed
+  edge meets it, an open one blocks. One with no matching edge, or whose edges
+  could not be read, is unresolved, whatever else the section names. Its tail
+  is never read as a local `#NNN`, because gating a ticket on an unrelated
+  local issue is worse than admitting it cannot tell.
+  `implement-spec/foreign_blocker_cases.json` is the case table both readers'
+  tests run.
 - **A blocker whose state cannot be read** — a number that names nothing in
   this repo, or a `gh` call that fails — is unresolved too. A blocker that
   cannot be found is not a closed blocker.

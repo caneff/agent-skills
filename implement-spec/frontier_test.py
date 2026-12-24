@@ -87,12 +87,6 @@ def test_native_closed_with_tbd_body_is_unresolved():
     assert numbers(got["unresolved"]) == [1], got
 
 
-def test_native_closed_with_cross_repo_body_ref_is_unresolved():
-    body = "## Blocked by\n\n- other/repo#7\n"
-    got = read([issue(1, body=body, blocked_by=0, total_blocked_by=1)])
-    assert numbers(got["unresolved"]) == [1], got
-
-
 def test_native_open_with_no_body_is_blocked():
     got = read([issue(1, body="", blocked_by=1, total_blocked_by=1)])
     assert numbers(got["blocked"]) == [1], got
@@ -148,8 +142,8 @@ def test_heading_match_ignores_case_and_level():
 
 
 def test_a_reference_to_another_repo_is_not_a_bare_reference():
-    # `owner/repo#7` is outside the grammar: the reader must not read its
-    # tail as a local `#7`, and prose it cannot read is unresolved.
+    # The reader must not read the tail of `owner/repo#7` as a local `#7`,
+    # and with no native edge to answer it the ref is unresolved.
     got = read(
         [issue(1, body="## Blocked by\n\n- caneff/other#7\n")], states={7: "closed"}
     )

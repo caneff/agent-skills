@@ -211,7 +211,7 @@ def test_filed_blockers_are_listed_and_get_a_native_edge_each(tmp_path, by_file)
     created = next(c for c in calls if c[:2] == ["issue", "create"])
     body = created[created.index("--body") + 1]
     assert body.endswith("## Blocked by\n\n- #7\n- o/other#3\n"), body
-    assert read_by_frontier(body)[0] == [7]
+    assert read_by_frontier(body)[0] == [7, "o/other#3"]
     edges = [c for c in calls if "--add-blocked-by" in c]
     assert edges == [
         ["issue", "edit", "9", "--repo", "o/r", "--add-blocked-by", "7"],

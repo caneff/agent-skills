@@ -65,8 +65,8 @@ def read(issues, states=None, parents=None, landed=None, native=None, asked=None
 
     `landed` maps a `spec-<p>` branch to the ticket numbers whose PR merged
     into it (an exception for a lookup that fails); `native` maps a ticket
-    number to its native blocker numbers (an exception for a list that could
-    not be read). `asked` collects the integration branches looked up."""
+    number to its open native blockers, or to `{blocker: state}` to name closed
+    ones too (an exception for a list that could not be read). `asked` collects the integration branches looked up."""
     broken, stored = {}, {}
     for number, state in (states or {}).items():
         stored[number] = {"number": number, "state": state, "labels": []}
@@ -181,6 +181,16 @@ def blocker(number, state="open", repo="owner/repo"):
         "state": state,
         "repository_url": f"https://api.github.com/repos/{repo}",
     }
+
+
+def native_run(*pages):
+    """A `gh_json` stand-in answering the native blocker list with `pages`."""
+
+    def run(args):
+        assert "--paginate" in args and "--slurp" in args, args
+        return list(pages)
+
+    return run
 
 
 def ticket(number, **kw):

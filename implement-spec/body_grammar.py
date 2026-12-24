@@ -40,10 +40,15 @@ _INLINE = re.compile(
 )
 
 
-# A bare `#NNN`. The lookbehind keeps `owner/repo#7` and `abc#7` out: a
-# cross-repo reference is outside the grammar, and reading its tail as a
-# local number would gate a ticket on an unrelated issue.
+# A bare `#NNN`. The lookbehind keeps `owner/repo#7` and `abc#7` out:
+# reading a cross-repo reference's tail as a local number would gate a ticket
+# on an unrelated issue.
 _REFERENCE = re.compile(r"(?<![0-9A-Za-z_/#-])#(\d+)")
+
+
+# Another repo's issue. Only the ticket's native edge to it can answer it, so
+# the reader is handed the whole name and never the bare number.
+_FOREIGN = re.compile(r"[0-9A-Za-z_.-]+/[0-9A-Za-z_.-]+#[0-9]+")
 
 
 # "None", however it is dressed: `None`, `- None`, `None — can start
@@ -211,13 +216,15 @@ def blocked_by_section(body):
 
 
 def section_blockers(section):
-    """`(references, why)` for one section's text: the `#NNN` numbers it
-    names, or `None` references plus the reason when the section says
+    """`(references, why)` for one section's text: each `#NNN` it names as a
+    number, then each cross-repo `owner/repo#NNN` as written (the two forms
+    `tracker_core.is_foreign_blocker` tells apart), or `None` references plus the reason when the section says
     nothing this grammar can read. `flow/lane/src/ticket_body.rs`
     `section_blockers` ports it; a change to one is a change to both."""
     if not section:
         return None, "the ticket's `Blocked by` states nothing"
     references = [int(n) for n in _REFERENCE.findall(section)]
+    references += _FOREIGN.findall(section)
     if references:
         return list(dict.fromkeys(references)), None
     if _NONE.match(section):

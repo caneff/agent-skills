@@ -18,6 +18,7 @@ from frontier_testlib import (
     blocker,
     gh_tracker,
     issue,
+    native_run,
     numbers,
     ticket,
 )
@@ -87,14 +88,6 @@ def test_fetch_landed_lets_a_failed_lookup_raise():
 def test_fetch_landed_refuses_an_answer_that_is_not_a_list():
     with pytest.raises(tracker_core.TrackerError):
         F.fetch_landed(gh_tracker(lambda a: {"message": "x"}), "spec-483")
-
-
-def native_run(*pages):
-    def run(args):
-        assert "--paginate" in args and "--slurp" in args, args
-        return list(pages)
-
-    return run
 
 
 def test_fetch_native_blockers_lists_only_open_blocker_numbers():

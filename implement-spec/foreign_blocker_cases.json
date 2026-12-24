@@ -1,0 +1,14 @@
+[
+  {"name": "closed matching edge", "body": "- other/repo#7", "edges": {"other/repo#7": "closed"}, "want": "unblocked"},
+  {"name": "open matching edge", "body": "- other/repo#7", "edges": {"other/repo#7": "open"}, "want": "blocked"},
+  {"name": "no edge", "body": "- other/repo#7", "edges": {}, "want": "unresolved"},
+  {"name": "only an edge to a different number", "body": "- other/repo#7", "edges": {"other/repo#8": "closed"}, "want": "unresolved"},
+  {"name": "only an edge to the same number in a different repo", "body": "- other/repo#7", "edges": {"other/kit#7": "closed"}, "want": "unresolved"},
+  {"name": "only an edge to the same number in this repo", "body": "- other/repo#77", "edges": {"77": "closed"}, "want": "unresolved"},
+  {"name": "owner and repo in another case", "body": "- Other/Repo#7", "edges": {"other/repo#7": "closed"}, "want": "unblocked"},
+  {"name": "one of two refs has no edge", "body": "- other/repo#7\n- other/repo#8", "edges": {"other/repo#7": "closed"}, "want": "unresolved"},
+  {"name": "closed edge beside an open local ref", "body": "- other/repo#7\n- #77", "edges": {"other/repo#7": "closed"}, "local": "open", "want": "blocked"},
+  {"name": "closed edge beside a closed local ref", "body": "- other/repo#7\n- #77", "edges": {"other/repo#7": "closed"}, "local": "closed", "want": "unblocked"},
+  {"name": "no edge beside a closed local ref", "body": "- #77\n- other/repo#7", "edges": {}, "local": "closed", "want": "unresolved"},
+  {"name": "prose beside a closed edge", "body": "TBD", "edges": {"other/repo#7": "closed"}, "want": "unresolved"}
+]

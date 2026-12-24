@@ -37,6 +37,11 @@ def is_foreign_blocker(blocker):
     )
 
 
+def open_blockers(edges):
+    """The open ones of a tracker's `native_edges` answer."""
+    return [blocker for blocker, state in edges.items() if state == "open"]
+
+
 def blocker_name(blocker):
     """A native blocker as written to a reader: `#7`, or `owner/repo#3` for a foreign one."""
     return blocker if is_foreign_blocker(blocker) else f"#{blocker}"

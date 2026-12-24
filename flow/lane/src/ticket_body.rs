@@ -111,10 +111,34 @@ pub fn bare_refs(text: &str) -> Vec<String> {
     refs
 }
 
+/// The cross-repo `owner/repo#<n>` references in a declaration's text, as
+/// written. A port of `body_grammar.py`'s `_FOREIGN`.
+fn foreign_refs(text: &str) -> Vec<String> {
+    let name = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-');
+    let mut refs: Vec<String> = Vec::new();
+    let mut from = 0; // past the last reference: one never overlaps the next
+    for (hash, _) in text.match_indices('#') {
+        let before = &text[from..hash];
+        let Some((left, repo)) = before.rsplit_once('/') else { continue };
+        let owner = &left[left.trim_end_matches(name).len()..];
+        let digits = text[hash + 1..].chars().take_while(char::is_ascii_digit).count();
+        if owner.is_empty() || repo.is_empty() || !repo.chars().all(name) || digits == 0 {
+            continue;
+        }
+        from = hash + 1 + digits;
+        let found = format!("{owner}/{repo}{}", &text[hash..from]);
+        if !refs.contains(&found) {
+            refs.push(found);
+        }
+    }
+    refs
+}
+
 /// What a `Blocked by` declaration's text says, as `body_grammar.py`'s
-/// `section_blockers` answers it: the references it names, none, or nothing
-/// this grammar can read (empty, prose such as `TBD`, or only another repo's
-/// `owner/repo#<n>`). A change to one is a change to both.
+/// `section_blockers` answers it: the references it names (each bare `#<n>` as
+/// `<n>`, then each cross-repo `owner/repo#<n>` as written), none, or nothing
+/// this grammar can read (empty, or prose such as `TBD`). A change to one is a
+/// change to both.
 #[derive(Debug, PartialEq)]
 pub enum SectionBlockers {
     Refs(Vec<String>),
@@ -126,7 +150,8 @@ pub fn section_blockers(text: &str) -> SectionBlockers {
     if text.is_empty() {
         return SectionBlockers::Unreadable("its `Blocked by` states nothing");
     }
-    let refs = bare_refs(text);
+    let mut refs = bare_refs(text);
+    refs.extend(foreign_refs(text));
     if !refs.is_empty() {
         return SectionBlockers::Refs(refs);
     }
@@ -149,9 +174,12 @@ mod section_tests {
         assert_eq!(section_blockers("- #7\n- #8"), SectionBlockers::Refs(vec!["7".into(), "8".into()]));
         assert_eq!(section_blockers("- None \u{2014} can start immediately."), SectionBlockers::None);
         assert!(matches!(section_blockers("TBD"), SectionBlockers::Unreadable(_)));
-        assert!(matches!(section_blockers("- other/repo#7"), SectionBlockers::Unreadable(_)));
-        // A foreign ref beside a local one is a native edge's job (`tracker_write_test.py`).
-        assert_eq!(section_blockers("- #7\n- other/repo#8"), SectionBlockers::Refs(vec!["7".into()]));
+        let refs = |text: &str, want: &[&str]| assert_eq!(section_blockers(text), SectionBlockers::Refs(want.iter().map(|r| r.to_string()).collect()), "{text}");
+        refs("- other/repo#7", &["other/repo#7"]);
+        refs("- other/repo#8\n- #7", &["7", "other/repo#8"]);
+        refs("- o/r#7, o/r#7 and o.x/r-2_y#8.", &["o/r#7", "o.x/r-2_y#8"]);
+        refs("see github.com/o/r#7", &["o/r#7"]);
+        assert!(matches!(section_blockers("- repo#7, /r#7, o/#7, o/r#x"), SectionBlockers::Unreadable(_)));
         assert!(matches!(section_blockers(""), SectionBlockers::Unreadable(_)));
         assert!(matches!(section_blockers("Nonexistent"), SectionBlockers::Unreadable(_)));
     }

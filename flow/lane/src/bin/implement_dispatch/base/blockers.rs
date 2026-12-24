@@ -126,25 +126,45 @@ pub(crate) fn landed_on(slug: &str, spec: &str) -> Result<Vec<String>, String> {
     Ok(bodies.lines().flat_map(closed_numbers).collect())
 }
 
-/// The open issues that block `n`: GitHub's own dependency edges (open
-/// blockers only, every page), and each `#<m>` its declared `Blocked by`
-/// names that is open now. A blocker that is another ticket of this clump, or
+/// GitHub's own dependency edges of `n`, open and closed, every page:
+/// `(blocker, is open)`, the blocker `<n>` in this repo and `owner/name#<n>` in
+/// another. A closed blocker whose repo cannot be read is met and left out; any
+/// other row that cannot be read is an `Err`. `common/tracker.py`'s
+/// `native_edges` answers the same.
+fn native_edges(slug: &str, n: &str) -> Result<Vec<(String, bool)>, String> {
+    let bad = |why: String| format!("could not read #{n}'s blockers from GitHub{why}");
+    let path = format!("repos/{slug}/issues/{n}/dependencies/blocked_by?per_page=100");
+    let text = quiet_stdout_bounded("gh", &["api", "--paginate", "--slurp", &path], gh_query_timeout())?.ok_or_else(|| bad(String::new()))?;
+    let pages: Vec<Vec<Value>> = serde_json::from_str(&text).map_err(|e| bad(format!(": {e}")))?;
+    let mut edges = Vec::new();
+    for row in pages.iter().flatten() {
+        let number = row["number"].as_u64().ok_or_else(|| bad(": a row has no number".to_string()))?;
+        let open = match row["state"].as_str() {
+            Some("open") => true,
+            Some("closed") => false,
+            _ => return Err(bad(format!(": #{number} has no readable state"))),
+        };
+        match row["repository_url"].as_str().and_then(|u| u.split_once("/repos/")) {
+            Some((_, repo)) if repo == slug => edges.push((number.to_string(), open)),
+            Some((_, repo)) if repo.split('/').filter(|p| !p.is_empty()).count() == 2 => edges.push((format!("{repo}#{number}"), open)),
+            _ if !open => {}
+            _ => return Err(bad(format!(": #{number} has no readable repo"))),
+        }
+    }
+    Ok(edges)
+}
+
+/// The open issues that block `n`: GitHub's own dependency edges, and each
+/// `#<m>` its declared `Blocked by` names that is open now. A cross-repo
+/// `owner/repo#<m>` there is answered by the native edge to that same issue,
+/// and one no edge answers is unresolved. A blocker that is another ticket of this clump, or
 /// that landed on the slice's integration branch, is met. Any read that fails
 /// is an `Err`, and so is a declaration that cannot be told apart from
 /// another: a blocker nobody could read is not "none". A blocker in another
 /// repo is returned as `owner/name#<n>`, never matched against a bare number.
 pub(crate) fn open_blockers(slug: &str, n: &str, body: Option<&str>, clump: &[String], landed: &[String]) -> Result<Vec<String>, Refusal> {
-    let jq = format!(
-        ".[] | select(.state == \"open\") | if (.repository_url | endswith(\"/repos/{slug}\")) then (.number | tostring) else ((.repository_url | sub(\".*/repos/\"; \"\")) + \"#\" + (.number | tostring)) end"
-    );
-    let native = quiet_stdout_bounded(
-        "gh",
-        &["api", "--paginate", &format!("repos/{slug}/issues/{n}/dependencies/blocked_by"), "--jq", &jq],
-        gh_query_timeout(),
-    )
-    .map_err(Refusal::read)?
-    .ok_or_else(|| Refusal::read(format!("could not read #{n}'s blockers from GitHub")))?;
-    let mut open: Vec<String> = native.split_whitespace().map(str::to_string).collect();
+    let edges = native_edges(slug, n).map_err(Refusal::read)?;
+    let mut open: Vec<String> = edges.iter().filter(|(_, is_open)| *is_open).map(|(b, _)| b.clone()).collect();
     let refs = match body.map(declared_blockers) {
         Some(Declared::Text(t)) => match section_blockers(&t) {
             SectionBlockers::Refs(r) => r,
@@ -157,6 +177,14 @@ pub(crate) fn open_blockers(slug: &str, n: &str, body: Option<&str>, clump: &[St
         Some(Declared::Silent) | None => Vec::new(),
     };
     for r in refs {
+        if r.contains('#') {
+            // An open edge is in `open` already, and a closed one is met.
+            // GitHub's owner and repo names ignore case.
+            if !edges.iter().any(|(b, _)| b.eq_ignore_ascii_case(&r)) {
+                return Err(Refusal::answer(format!("#{n}: its `Blocked by` names {r} with no native edge to answer it, so its blockers are unresolved, not none")));
+            }
+            continue;
+        }
         if open.contains(&r) || landed.contains(&r) {
             continue;
         }
