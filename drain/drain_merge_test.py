@@ -4,6 +4,7 @@
 
 from pathlib import Path
 
+import drain_bundles
 import drain_config
 import drain_errors
 import drain_merge
@@ -13,8 +14,6 @@ import pr_settle
 import pytest
 import run_hold
 from drain_testlib import mem_issue
-
-import drain
 
 
 def test_a_pr_that_does_not_close_the_anchor_is_a_failed_build(sb):
@@ -305,11 +304,17 @@ def test_a_door_hold_ends_the_run_of_failures_and_its_words_alone_do_not_2424(
     monkeypatch.setattr(drain_shell, "say", lambda text: None)
     monkeypatch.setattr(drain_work, "hand_to_chris", lambda ctx, anchor, *_: [anchor])
     ctx = type("Ctx", (), {"log_dir": "/logs"})()
-    prog = drain.Progress(None)
+    prog = drain_bundles.Progress(None)
     prog.failures = 1
     door = drain_errors.DoorReason("one-way door: money spent")
-    assert drain.record_bundle(ctx, prog, 1, drain_config.TICKET, None, door) is None
+    assert (
+        drain_bundles.record_bundle(ctx, prog, 1, drain_config.TICKET, None, door)
+        is None
+    )
     assert prog.failures == 0
     said = "visual check: the page reads one-way door:"
-    assert drain.record_bundle(ctx, prog, 2, drain_config.TICKET, None, said) is None
+    assert (
+        drain_bundles.record_bundle(ctx, prog, 2, drain_config.TICKET, None, said)
+        is None
+    )
     assert prog.failures == 1

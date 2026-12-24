@@ -2,6 +2,7 @@
 (#2301, #2302). The seam and the sandbox: `drain/drain_sandbox.py`.
 """
 
+import drain_bundles
 import drain_claims
 import drain_config
 import drain_errors
@@ -19,8 +20,6 @@ from drain_testlib import (
     mem_issue,
     rendered,
 )
-
-import drain
 
 # --- #2301: tickets drain never claimed, and the order drain/CONTRACT.md promises -----------------
 
@@ -140,11 +139,11 @@ def test_a_wanted_anchor_claimed_since_the_pick_stops_the_drain_2301(monkeypatch
     monkeypatch.setattr(drain_claims, "note_anchor", lambda ctx, anchor, kind: False)
     monkeypatch.setattr(drain_claims, "kept_for_pr", lambda ctx, n, kind: None)
     monkeypatch.setattr(drain_landing, "find", lambda *args: None)
-    prog = drain.Progress(2)
+    prog = drain_bundles.Progress(2)
     with pytest.raises(
         drain_errors.DrainStop, match="--anchor #2 could not be claimed"
     ):
-        drain.next_anchor(None, prog)
+        drain_bundles.next_anchor(None, prog)
 
 
 def test_a_transient_parent_read_failure_stops_the_drain_but_a_malformed_parent_is_skipped_2301(

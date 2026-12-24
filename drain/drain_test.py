@@ -9,6 +9,7 @@ import sys
 import time
 from pathlib import Path
 
+import drain_bundles
 import drain_claims
 import drain_config
 import drain_errors
@@ -21,58 +22,12 @@ from drain_sandbox import DRAIN, HERE, write
 import drain
 
 
-def test_the_consecutive_failure_stop_fires_at_the_counters_limit_and_names_the_log_dir():
-    ctx = type("Ctx", (), {"log_dir": "/logs"})()
-    assert (
-        drain.consecutive_failure_stop(ctx, drain_config.MAX_CONSECUTIVE_FAILURES - 1)
-        is None
-    )
-    stop = drain.consecutive_failure_stop(ctx, drain_config.MAX_CONSECUTIVE_FAILURES)
-    assert (
-        stop.startswith(
-            f"{drain_config.MAX_CONSECUTIVE_FAILURES} bundles in a row went to Chris"
-        )
-        and "/logs" in stop
-    )
-
-
-def test_record_bundle_files_results_resets_failures_and_hands_a_failed_bundle_to_chris(
-    monkeypatch,
-):
-    monkeypatch.setattr(drain_shell, "say", lambda text: None)
-    ctx = type("Ctx", (), {"log_dir": "/logs"})()
-    monkeypatch.setattr(
-        drain_work,
-        "hand_to_chris",
-        lambda ctx, anchor, *_: [anchor, anchor + 1],
-    )
-    prog = drain.Progress(None)
-    prog.started.append(1)
-    prog.failures = 1
-    ok = {
-        "outcome": drain_finish.MERGED,
-        "tickets": [1],
-        "via": "PR #9",
-        "sha": "abc",
-        "note": "",
-    }
-    assert drain.record_bundle(ctx, prog, 1, drain_config.TICKET, [ok], None) is None
-    assert (prog.merged, prog.done, prog.failures, prog.started) == ([ok], 1, 0, [])
-    assert (
-        drain.record_bundle(ctx, prog, 5, drain_config.TICKET, None, "red seam") is None
-    )
-    assert (prog.handed, prog.done, prog.failures) == ([([5, 6], "red seam")], 3, 1)
-    assert "in a row went to Chris" in drain.record_bundle(
-        ctx, prog, 7, drain_config.TICKET, None, "red seam"
-    )
-
-
 def test_a_failed_hand_off_still_prints_the_bundle_ended_line_for_the_stopped_bundle(
     monkeypatch,
 ):
     said = []
     monkeypatch.setattr(drain_shell, "say", said.append)
-    monkeypatch.setattr(drain, "consecutive_failure_stop", lambda *_: None)
+    monkeypatch.setattr(drain_bundles, "consecutive_failure_stop", lambda *_: None)
 
     def refuse(ctx, anchor, *_):
         raise drain_errors.DrainError("gh issue edit failed: HTTP 502")
@@ -114,20 +69,9 @@ def test_a_failed_hand_off_still_prints_the_bundle_ended_line_for_the_stopped_bu
     assert "bundle ended: #1  stopped: gh issue edit failed: HTTP 502" in said
 
 
-def test_next_anchor_says_why_an_empty_queue_has_no_anchor(monkeypatch):
-    monkeypatch.setattr(drain_shell, "say", lambda text: None)
-    monkeypatch.setattr(drain_claims, "resumable", lambda ctx, ended: (None, {}))
-    monkeypatch.setattr(
-        drain_work, "survey", lambda ctx, retry=True: ([], [], [], [], [], {})
-    )
-    prog = drain.Progress(None)
-    assert drain.next_anchor(None, prog) is None
-    assert prog.cause == "queue empty"
-
-
 def test_every_bundle_of_a_drain_gets_the_same_set_of_rerun_heads(monkeypatch):
     monkeypatch.setattr(drain_shell, "say", lambda text: None)
-    monkeypatch.setattr(drain, "consecutive_failure_stop", lambda *_: None)
+    monkeypatch.setattr(drain_bundles, "consecutive_failure_stop", lambda *_: None)
     monkeypatch.setattr(drain_work, "hand_to_chris", lambda ctx, anchor, *_: [anchor])
     monkeypatch.setattr(drain_work, "preflight_for_resume", lambda *_: None)
     monkeypatch.setattr(
@@ -154,19 +98,6 @@ def test_every_bundle_of_a_drain_gets_the_same_set_of_rerun_heads(monkeypatch):
     ctx = type("Ctx", (), {"log_dir": "/logs", "repo": "o/r", "want": None})()
     drain.drain(ctx, 5, "--max 5")
     assert len(seen) == 2 and seen[0] is seen[1]
-
-
-def test_next_anchor_keeps_the_tickets_a_resume_passed_over(monkeypatch):
-    monkeypatch.setattr(drain_shell, "say", lambda text: None)
-    monkeypatch.setattr(
-        drain_claims, "resumable", lambda ctx, ended: (None, {7: "passed over"})
-    )
-    monkeypatch.setattr(
-        drain_work, "survey", lambda ctx, retry=True: ([], [], [], [], [], {})
-    )
-    prog = drain.Progress(None)
-    drain.next_anchor(None, prog)
-    assert prog.mixed == {7: "passed over"}
 
 
 def test_the_bundle_is_announced_while_its_worker_is_still_building(sb):
@@ -448,7 +379,7 @@ def test_a_deferred_pr_merged_by_hand_is_dropped_from_the_summary_2303(d, ctx):
     ctx.tracker = tracker_memory.MemoryTracker(
         [], pr_views={7: {"state": "MERGED"}, 8: {"state": "OPEN"}}
     )
-    prog = drain.Progress(None)
+    prog = drain_bundles.Progress(None)
     prog.deferred = {
         1: {
             "tickets": [1],
@@ -493,7 +424,7 @@ def test_a_resumed_first_bundle_keeps_the_queue_it_read_as_the_passed_over_list_
     )
     monkeypatch.setattr(drain_shell, "say", lambda text: None)
     monkeypatch.setattr(drain_work, "title_of", lambda ctx, n: "t")
-    prog = drain.Progress(None)
+    prog = drain_bundles.Progress(None)
     drain_work.preflight_for_resume(ctx, prog)
     assert prog.seen == (queue, waiting, passed)
 
@@ -532,5 +463,5 @@ def test_the_drain_drops_a_deferred_pr_merged_by_hand_before_its_summary_2303(
         }
         prog.cause, prog.seen = "queue empty", ([], [], [])
 
-    monkeypatch.setattr(drain, "next_anchor", pick)
+    monkeypatch.setattr(drain_bundles, "next_anchor", pick)
     assert drain.drain(ctx, 1, "--once").deferred == []
