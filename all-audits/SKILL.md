@@ -113,23 +113,23 @@ question an entry only with new evidence. Opt-in per repo — see
 
 ## Pinned tools
 
-An audit runs ruff, mutmut, radon, import-linter, vulture, ty, ESLint, knip,
-tsc, Stryker and jscpd from this
+An audit runs ruff, mutmut, radon, import-linter, vulture, ty, deptry,
+pip-audit, ESLint, knip, tsc, Stryker, jscpd, crap-typescript and
+istanbul-lib-instrument from this
 repo's own installs (`~/.agents/skills/.venv/bin`,
 `~/.agents/skills/node_modules/.bin`), pinned by `uv.lock` and
 `package-lock.json`, and never fetches them. A missing one is a failed audit:
 report it, naming `uv sync` or `npm ci` in `~/.agents/skills`, and stop.
 Never run the install yourself mid-audit or borrow another copy. The same holds
 for `test-audit`'s `@babel/parser` (locked in `test-audit/package-lock.json`):
-name `npm ci` in `~/.agents/skills/test-audit`. `crap-audit`'s `crap-typescript` and `istanbul-lib-instrument` are pinned
-in the same `package.json`, so they follow this rule too.
+name `npm ci` in `~/.agents/skills/test-audit`.
 
 ## Not applicable
 
 Each audit lists the languages it can judge (`languages` in `audits_data.py`,
 empty for an audit that reads any): `docstring-coverage` Python alone,
-`dead-code` and `dependencies` Python and JavaScript, `error-handling` and `type-tightness`
-Python, JavaScript and Shell. On a repo with none of them, "nothing found" is
+`dead-code` and `dependencies` Python and JavaScript, `error-handling` and
+`type-tightness` Python, JavaScript and Shell. On a repo with none of them, "nothing found" is
 also what the audit not running produces, so a clean report would be a false
 pass (#1751). The rule, stated once here:
 

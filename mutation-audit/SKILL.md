@@ -329,18 +329,3 @@ though, so a tool cache written there lands in the checkout
 survivors as information, never as a gate. Read
 [`references/diff-mode.md`](references/diff-mode.md) and follow it; it also
 says how this differs from single-diff witness mode.
-
-## Verify against the fixture
-
-`~/.agents/skills/mutation-audit/fixtures/sample.py` + `test_sample.py` is a real mutmut run
-(not a hand-built guess), covering all three buckets: `is_adult` is tested at
-and around its boundary (both mutants die), `clamp` is only tested in-range
-(both boundary mutants `survived` → `rewrite`), and `scale` has no test at
-all (its mutant is `no tests` → `no-coverage`).
-`~/.agents/skills/mutation-audit/fixtures/mutmut-results.txt` has the captured
-`mutmut results --all true` output;
-`~/.agents/skills/mutation-audit/fixtures/answer-key.md` has the expected
-pass-one candidate rows and the pass-two finalized findings.
-Running this skill over `~/.agents/skills/mutation-audit/fixtures/sample.py` should reproduce that table.
-`fixtures/js/` is the same three regimes for StrykerJS: `isAdult` killed,
-`clamp` weakly tested, `scale` untested.

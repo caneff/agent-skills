@@ -88,12 +88,3 @@ dependencies are `dependencies`'; this audit reports neither.
    `reached` is not actionable
    (`findings-schema.md`, *Actionable only*); a callout for each
    `reached` row, the ones a naive index read would have told Chris to delete.
-
-## Verify against the fixture
-
-`fixtures/repo/` is a small tracked repo and `fixtures/answer-key.json` is the
-key: the mechanical rows `audit.py --run` gives (an unreferenced script, an
-unreferenced doc, a fixture whose test was deleted, an env var read and never
-set, a config key set and never read), the files and variables it must not
-report, and the verdict per row. `audit_test.py` copies the fixture to a
-temporary git repo and compares the rows with the key.

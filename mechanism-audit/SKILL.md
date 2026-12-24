@@ -43,9 +43,10 @@ class 3 stay with `error-handling`, `test-audit` and `mutation-audit`.
    python3 ~/.agents/skills/mechanism-audit/audit.py candidates <scope>
    ```
    `<scope>` is the absolute path step 1 resolved, written into the command.
-   One JSON row per line that states a rule: every imperative line in an
-   instruction file (`SKILL.md`, `AGENTS.md`, `CLAUDE.md`, a `.md` under
-   `flow/claude/`), and the comment or docstring lines in source carrying a
+   One JSON row per line that states a rule: each line of an instruction
+   file (`SKILL.md`, `AGENTS.md`, `CLAUDE.md`, `RULES.md`, a `.md` under
+   `flow/claude/`) that matches a short list of imperative words (a word
+   match, so an imperative without one is not listed), and the comment or docstring lines in source carrying a
    trigger word ("otherwise", "falls back to", "if absent", "every … must",
    "refuses"). It is a candidate list, not a verdict: many rows are not rules
    (a description of what a thing is) and are dropped in pass two. Never widen
@@ -96,9 +97,3 @@ class 3 stay with `error-handling`, `test-audit` and `mutation-audit`.
      never-reached`), findings grouped by category with counts. `carried` is
      not actionable and has no tile. Close with a `vt-callout` naming the
      standouts by `file:line`.
-
-## Verify against the fixture
-
-`fixtures/answer-key.md` is the spec: `fixtures/sample/` holds three rules and
-`fixtures/findings.jsonl` the verdicts. `audit_test.py` checks that pass one
-finds all three and that the log validates.

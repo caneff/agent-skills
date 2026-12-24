@@ -32,7 +32,8 @@ that no longer holds is.
 
 ## Gate-red is not this audit's business — subtract it first
 
-Anything ruff `ANN` (except `ANN401`, below) or the project's type-checker already flags red is
+Anything ruff `ANN` (except `ANN401`, below) or the project's type-checker
+already flags red is
 **excluded**, unconditionally. Re-reporting a gate failure as "noise" this
 audit found teaches the reader to distrust both tools. ruff here is the
 pinned copy (`~/.agents/skills/all-audits/SKILL.md` § Pinned tools).
@@ -127,9 +128,10 @@ built and used — and sort into:
 ## The audit, worked
 
 ```python
-def parse_config(raw: Any) -> Any:          # (1)
+def parse_config(raw: Any) -> Any:  # (1)
     data = json.loads(raw)
-    return data["settings"]                  # (2)
+    return data["settings"]  # (2)
+
 
 result = risky_call()  # type: ignore        # (3)
 
@@ -165,9 +167,9 @@ value = external_api.fetch()  # type: ignore[no-any-return]  # boundary — SDK 
    has its own pass (step 3c).
 
 2. **Run the gate and subtract.** `~/.agents/skills/.venv/bin/ruff check --select ANN
-   --ignore ANN401 --output-format json <scope>` plus the repo's type-checker (`ty`/mypy/
-   pyright — use whichever the repo already has configured; fall back
-   through the list above if none is declared). Collect every `file:line`
+   --ignore ANN401 --output-format json <scope>` plus the repo's type-checker
+   (`ty`/mypy/pyright — use whichever the repo already has configured; with
+   none declared, run `ty`, which is always installed). Collect every `file:line`
    either tool flags. Any grep candidate on one of those lines is dropped
    before triage — it is the gate's finding, not this audit's.
 
@@ -185,9 +187,10 @@ value = external_api.fetch()  # type: ignore[no-any-return]  # boundary — SDK 
 
 3c. **JavaScript.** When the scope holds JavaScript, run
    `python3 ~/.agents/skills/type-tightness/audit.py --js <scope>`. It runs the
-   tsc that the skills repo's `package.json` and `package-lock.json` pin (installed
-   already; a missing tool is reported per `~/.agents/skills/all-audits/SKILL.md` § Pinned tools, never
-   installed mid-audit, never `npx`) in check-JS mode with no emit and a
+   tsc that the skills repo's `package.json` and `package-lock.json` pin
+   (installed already; a missing tool is reported per
+   `~/.agents/skills/all-audits/SKILL.md` § Pinned tools, never installed
+   mid-audit, never `npx`) in check-JS mode with no emit and a
    throwaway config outside the swept repo, which gains no file. Rows, all
    `unsure` until judged: `explicit-any` (an `any` in a JSDoc `{type}`; the
    compiler accepts it, so the script reads the JSDoc) and `implicit-any` (a

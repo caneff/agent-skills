@@ -72,8 +72,8 @@ are not selected. A file ruff cannot parse was not judged: one `unparsed` row,
    ```
    `<scope>` is the absolute path step 1 resolved, written into every command
    (a shell variable does not survive to the next Bash call, and the shell
-   has no `ARGUMENTS`). ruff is the copy `uv.lock` pins, run from the skills repo's
-   `.venv`; nothing is fetched. **A non-zero exit is a failed audit** (exit 3
+   has no `ARGUMENTS`). ruff is the copy `uv.lock` pins, run from the skills
+   repo's `.venv`; nothing is fetched. **A non-zero exit is a failed audit** (exit 3
    prints `INCONCLUSIVE: <why>`, with `uv sync` in `~/.agents/skills` when a
    tool is not installed): report it failed and stop, never "no findings".
 
@@ -192,14 +192,3 @@ whose failure leaves the script running on a missing file); `no-set-e` and
 (a sourced library, a script that checks `$?` itself). Pass the resolved scope as
 `<root>`. Every row obeys the swept repo's `.audit-ignore.md`
 (`all-audits/harness/IGNORE-FILE.md`); the audit reports and changes no file.
-
-## Verify against the fixture
-
-`~/.agents/skills/error-handling/fixtures/answer-key.md` is the fixture's spec — the captured
-ruff output, the parser's mechanical rows, and the pass-two verdict
-for each. Running this skill over `~/.agents/skills/error-handling/fixtures/` must reproduce
-it exactly; the shell fixture is `fixtures/sample.sh`, its key the
-`## Shell` section of `answer-key.md`, and `shell_audit_test.py` checks the
-key against the real pinned shellcheck. The JavaScript fixture is
-`fixtures/sample.mjs`, its key the `## JavaScript` section, checked by
-`js_audit_test.py` against the real pinned ESLint.

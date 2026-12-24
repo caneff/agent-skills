@@ -259,6 +259,11 @@ def run_tool(name, args, cwd, ok, path=None):
     Absent from PATH, unable to start, or an exit outside `ok` raises
     `ToolFailed` naming the tool."""
     found = shutil.which(name, path=path)
+    if not found and Path(name).is_absolute():
+        raise ToolFailed(
+            f"{name} is not installed; run `uv sync` in ~/.agents/skills "
+            "(this audit never downloads it)"
+        )
     if not found:
         raise ToolFailed(
             f"{name} is not on PATH; install it (this audit never downloads it)"

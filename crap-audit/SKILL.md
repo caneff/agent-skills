@@ -8,10 +8,11 @@ argument-hint: "[path]"
 Run the repo's own test suite fresh with branch coverage, measure
 complexity, and join the two into a per-function CRAP score:
 `complexity² × (1 − coverage)³ + complexity`, `coverage = min(statement%,
-branch%) / 100`. High CRAP means a function is both likely to break on a
-change and unlikely to be caught by a test — the two properties multiply,
-not add, so a function needs to be *both* complex *and* undertested to rank
-high. `audit.py`'s `score` does this math for every language this skill
+branch%) / 100`. High CRAP means a function is likely to break on a
+change and unlikely to be caught by a test. The score is a sum, so a fully
+tested function still scores its complexity: complexity 30 or more is
+`critical` even at full coverage, and a partly tested function can be
+`low-coverage` or `high-complexity`, whichever term is larger. `audit.py`'s `score` does this math for every language this skill
 supports; only the input side (`normalize` for Python, `normalize_ts` for
 TypeScript) differs — the work here is getting real, fresh tool output and
 turning the ranking into a report.
@@ -19,7 +20,8 @@ turning the ranking into a report.
 **Python** repos: radon (`cc -j`) + coverage.py (`coverage json`), joined by
 `audit.py`'s `normalize`. **TypeScript** repos (Vitest or Jest): a single
 tool, `@barney-media/crap-typescript-core`, via the CLI the skills repo's
-`package.json` pins (`@barney-media/crap-typescript`), read by `audit.py`'s `normalize_ts`. Its
+`package.json` pins (`@barney-media/crap-typescript`), read by `audit.py`'s
+`normalize_ts`. Its
 coverage rule was verified to match this skill's exactly (see
 [`references/typescript.md`](references/typescript.md)), so both languages
 feed the same unmodified `score()`.
@@ -63,7 +65,7 @@ suite isn't watching it at all.
 
 2. **Detect the language, then discover the test command by judgment.**
    TypeScript if the scope has a `package.json` plus a `tsconfig.json` or
-   `.ts`/`.tsx` source files and no Python project marker takes priority;
+   `.ts`/`.tsx` source files and no Python project marker (a repo with both audits both, below);
    a JavaScript-only repo (`package.json`, `.js`/`.mjs` sources, tests on
    `node --test`) takes
    [`references/plain-node.md`](references/plain-node.md); Python
@@ -273,29 +275,3 @@ suite isn't watching it at all.
    names a manifest path in its prompt to write to (see
    `~/.agents/skills/all-audits/harness/AUDIT-RUN.md#the-manifest`)
    and says not to open anything.
-
-## Verify against the fixtures
-
-**Python** — `~/.agents/skills/crap-audit/fixtures/sample_project/` (`radon.json` +
-`coverage.json`, real captured tool output) plus
-`~/.agents/skills/crap-audit/fixtures/sample_project/answer-key.md` (the worked-by-hand CRAP arithmetic) is
-the acceptance fixture: `inner` at 32.244 (`critical`), `uncovered_fn` at
-20.0 (`hotspot`), three functions under the floor (`entirely_uncovered`,
-`outer`, `branchless_fn`), gates `classic=30` / `above_current_max=33`.
-
-**TypeScript** — `~/.agents/skills/crap-audit/fixtures/ts_sample_project/`
-(`crap_typescript.json`, real captured `crap-typescript` `--format json`
-output, plus the small Vitest project it was captured from) and
-`~/.agents/skills/crap-audit/fixtures/ts_sample_project/answer-key.md`: `inner` (nested,
-radon-closures-equivalent) at 24.432 and `uncoveredFn` at 20.0, both
-`hotspot`; `arrowFn` (the arrow-function attribution case) at 2.0, under
-floor along with `entirelyUncovered`/`outer`/`branchlessFn`; gates
-`classic=30` / `above_current_max=25`.
-
-Running this skill's steps 5–6 directly against either fixture's captured
-JSON (skipping the test-run/tool-run steps, since it's already captured)
-should reproduce its table exactly — `audit_test.py` (Python path) and
-`audit_ts_test.py` (TypeScript path), both in `~/.agents/skills/crap-audit/`,
-already assert this programmatically; this skill's own dry
-run confirms the report-writing step reproduces the same numbers end to
-end.

@@ -101,14 +101,3 @@ The judgment pass below reads those rows and reassigns the real bucket.
      *Actionable only*). No per-hit cards. Call out the `skip` finds in a
      `vt-callout` — the ones a naive tool-only read would have wrongly told
      the user to document.
-
-## Verify against the fixture
-
-`~/.agents/skills/docstring-coverage/fixtures/sample.py` carries one undocumented public
-function (`undocumented_public`, no docstring — ruff D103 flags it), one
-documented public function (`documented_public` — not flagged), and one
-private function (`_helper`, no docstring but not public — not flagged by
-D1xx). `~/.agents/skills/docstring-coverage/fixtures/answer-key.md` has the captured ruff
-output and the expected finding. Running this skill over
-`~/.agents/skills/docstring-coverage/fixtures/` should reproduce that table: one row,
-`undocumented_public` at line 9, `bucket: document`.

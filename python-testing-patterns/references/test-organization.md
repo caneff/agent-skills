@@ -62,15 +62,18 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
+
 @pytest.fixture(scope="session")
 def database_url():
     """Provide test database URL."""
     return "postgresql://localhost/test_db"
 
+
 @pytest.fixture(scope="session")
 def database_engine(database_url):
     """Create database engine."""
     return create_engine(database_url)
+
 
 @pytest.fixture
 def database_session(database_engine):
@@ -81,14 +84,12 @@ def database_session(database_engine):
     session.rollback()
     session.close()
 
+
 @pytest.fixture
 def sample_user():
     """Sample user data for tests."""
-    return {
-        "id": 1,
-        "name": "Test User",
-        "email": "test@example.com"
-    }
+    return {"id": 1, "name": "Test User", "email": "test@example.com"}
+
 
 @pytest.fixture(autouse=True)
 def reset_state():
@@ -106,11 +107,13 @@ def reset_state():
 import pytest
 from myapp import create_app
 
+
 @pytest.fixture
 def app():
     """Create test app instance."""
     app = create_app(testing=True)
     yield app
+
 
 @pytest.fixture
 def client(app):
@@ -137,10 +140,12 @@ markers =
 ```python
 import pytest
 
+
 @pytest.mark.unit
 def test_pure_function():
     """Fast unit test."""
     assert add(2, 3) == 5
+
 
 @pytest.mark.integration
 @pytest.mark.database
@@ -150,6 +155,7 @@ def test_database_operation(database_session):
     database_session.add(user)
     database_session.commit()
     assert user.id is not None
+
 
 @pytest.mark.e2e
 @pytest.mark.slow
@@ -167,15 +173,19 @@ def test_complete_workflow(client):
 def test_user_creation_with_valid_data():
     pass
 
+
 def test_email_validation_rejects_invalid_format():
     pass
+
 
 def test_api_returns_404_for_missing_user():
     pass
 
+
 # Bad: Unclear purpose
 def test_user():
     pass
+
 
 def test_1():
     pass
@@ -195,6 +205,7 @@ class TestUserModel:
     def test_user_validation(self):
         with pytest.raises(ValueError):
             User(name="")
+
 
 class TestUserService:
     """Tests for User service."""

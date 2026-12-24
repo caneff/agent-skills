@@ -12,13 +12,16 @@ function, class or object is a mock and comes from `mocker`
 import os
 import pytest
 
+
 def get_api_key() -> str:
     return os.environ.get("API_KEY", "default-key")
+
 
 def test_api_key_from_env(monkeypatch):
     """Test with custom environment variable."""
     monkeypatch.setenv("API_KEY", "test-key-123")
     assert get_api_key() == "test-key-123"
+
 
 def test_api_key_default(monkeypatch):
     """Test default value."""
@@ -33,6 +36,7 @@ def test_api_key_default(monkeypatch):
 class Config:
     debug = False
     timeout = 30
+
 
 def test_monkeypatch_attribute(monkeypatch):
     """Modify object attributes."""
@@ -49,6 +53,7 @@ def test_monkeypatch_attribute(monkeypatch):
 **Replace module-level constants:**
 ```python
 import module
+
 
 def test_monkeypatch_constant(monkeypatch):
     """Replace module constant."""
@@ -69,6 +74,7 @@ def test_monkeypatch_dict(monkeypatch):
     assert config["key"] == "modified"
     assert config["new_key"] == "value"
 
+
 def test_delete_dict_item(monkeypatch):
     """Delete dictionary items."""
     config = {"key": "value", "delete_me": "gone"}
@@ -82,6 +88,7 @@ def test_delete_dict_item(monkeypatch):
 **Modify sys.path:**
 ```python
 import sys
+
 
 def test_monkeypatch_syspath(monkeypatch):
     """Add to sys.path temporarily."""

@@ -296,6 +296,7 @@ def test_cli_exits_non_zero_with_no_stdout_when_a_tool_is_missing(tmp_path):
     )
     assert r.returncode == 2 and r.stdout == "", r.stdout + r.stderr
     assert "deptry" in r.stderr
+    assert "uv sync" in r.stderr
 
 
 @pytest.mark.parametrize(
@@ -335,3 +336,23 @@ def test_python_tools_default_to_the_skills_pinned_copies(monkeypatch):
         found = audit._pinned(name, var, None)
         assert found.endswith(f"/.venv/bin/{name}")
         assert audit._pinned(name, var, "/x") == name
+
+
+def test_run_python_starts_the_pinned_deptry_and_pip_audit(tmp_path, monkeypatch):
+    """The call site, not just `_pinned`: with no `path`, `_run_python` hands
+    `run_tool` the skills repo's `.venv/bin` copies (#3270)."""
+    import audit
+
+    monkeypatch.delenv("DEPTRY_BIN", raising=False)
+    monkeypatch.delenv("PIP_AUDIT_BIN", raising=False)
+    started = []
+
+    def stop(name, *_args, **_kw):
+        started.append(name)
+        raise ToolFailed("stop")
+
+    monkeypatch.setattr(audit, "run_tool", stop)
+    (tmp_path / "pyproject.toml").write_text("[project]\nname='x'\n")
+    with pytest.raises(ToolFailed):
+        audit._run_python(str(tmp_path), None)
+    assert started and started[0].endswith("/.venv/bin/deptry")
