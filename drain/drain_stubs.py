@@ -114,7 +114,9 @@ if env.get("GEMINI_QUOTA_REFUSE") and "--backend" in argv and argv[argv.index("-
 branch = "implement-" + n
 wt = os.path.join(repo, ".claude", "worktrees", branch)
 if os.path.exists(wt):
-    sys.stderr.write("implement-dispatch: %s already exists\n" % wt); sys.exit(1)
+    sys.stderr.write("implement-dispatch: %s already exists\n" % wt); sys.exit(65)
+if subprocess.run(["git", "show-ref", "-q", "--verify", "refs/heads/" + branch], cwd=repo).returncode == 0:
+    sys.stderr.write("implement-dispatch: branch %s already exists\n" % branch); sys.exit(65)
 if env.get("READ_FAIL_TICKETS") and n in env["READ_FAIL_TICKETS"].split():
     left = int(env.get("READ_FAIL_TIMES", "99"))
     seen = open(env["DISPATCH_LOG"]).read().count('"n": "%s"' % n)

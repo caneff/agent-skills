@@ -126,6 +126,9 @@ def _start_bundle(ctx, anchor, branch, others, kind, bundle):
             drain_spec.dispatch_finish(ctx, anchor)
         else:
             drain_dispatch.dispatch(ctx, bundle)
+    except drain_errors.TicketRefused:
+        drain_claims.withdraw_anchor(ctx, anchor, refused=True)
+        raise
     except (drain_errors.ReadFailed, drain_errors.DrainStop, drain_errors.DrainError):
         drain_claims.withdraw_anchor(ctx, anchor)
         raise

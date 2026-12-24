@@ -64,31 +64,31 @@ pub(super) fn tickets(request: &Request, site: &Site) -> Result<(Vec<Ticket>, Bo
     for n in ns {
         let issue = match lane::issue_state::read_timeout(&slug, n, gh_query_timeout()) {
             Ok(Some(issue)) => issue,
-            Ok(None) => return Err(die(format!("#{n} is not an open issue"))),
+            Ok(None) => return Err(die_ticket(format!("#{n} is not an open issue"))),
             Err(e) => return Err(die_read_failed(e)),
         };
         if issue.state != "OPEN" {
-            return Err(die(format!("#{n} is not an open issue")));
+            return Err(die_ticket(format!("#{n} is not an open issue")));
         }
         // The held label first: a ticket a run has claimed carries
         // in-progress beside (or instead of) its ready label, and "not
         // labelled ready" would hide that someone is already on it (#2142).
         if issue.has_label("in-progress") {
-            return Err(die(format!("#{n} is labelled in-progress")));
+            return Err(die_ticket(format!("#{n} is labelled in-progress")));
         }
         // The ready label the claim swaps for in-progress. A ready-for-human
         // ticket is built the same way, but its brief says Chris merges it.
         let (ready, chris_merges) = match (issue.has_label("ready-for-agent"), issue.has_label("ready-for-human")) {
             (true, false) => ("ready-for-agent", false),
             (false, true) => ("ready-for-human", true),
-            (true, true) => return Err(die(format!("#{n} is labelled both ready-for-agent and ready-for-human"))),
-            (false, false) => return Err(die(format!("#{n} is not labelled ready-for-agent or ready-for-human"))),
+            (true, true) => return Err(die_ticket(format!("#{n} is labelled both ready-for-agent and ready-for-human"))),
+            (false, false) => return Err(die_ticket(format!("#{n} is not labelled ready-for-agent or ready-for-human"))),
         };
         if issue.has_label("needs-info") {
-            return Err(die(format!("#{n} is labelled needs-info")));
+            return Err(die_ticket(format!("#{n} is labelled needs-info")));
         }
         if issue.has_label("spec") {
-            return Err(die(format!("#{n} is labelled spec; run it with `drain --repo <checkout> --anchor {n}`")));
+            return Err(die_ticket(format!("#{n} is labelled spec; run it with `drain --repo <checkout> --anchor {n}`")));
         }
         // A `documentation` label is a filer's claim; the body's targets are
         // the evidence. An unreadable body cannot show the ticket is prose, so

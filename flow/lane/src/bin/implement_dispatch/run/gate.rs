@@ -24,10 +24,10 @@ pub(super) fn check(args: &Args, request: &Request, site: &Site, tickets: &[Tick
     let branch_exists = quiet_ok_bounded("git", &["-C", &primary, "show-ref", "-q", "--verify", &format!("refs/heads/{branch}")], git_query_timeout())
         .map_err(die)?;
     if wt.exists() || registered_worktree {
-        return Err(die(format!("{} already exists", wt.display())));
+        return Err(die_ticket(format!("{} already exists", wt.display())));
     }
     if branch_exists {
-        return Err(die(format!("branch {branch} already exists")));
+        return Err(die_ticket(format!("branch {branch} already exists")));
     }
     let default = git_origin::default_branch_timeout(Path::new(&primary), git_query_timeout()).map_err(die)?;
     if !remote_branch_exists(&primary, &default).map_err(die)? {
@@ -42,7 +42,7 @@ pub(super) fn check(args: &Args, request: &Request, site: &Site, tickets: &[Tick
     }
     // Where the workspace branches from, settled before the claim so a
     // refusal here still leaves nothing claimed.
-    let base = slice_base(&primary, &slug, &ns).map_err(die)?;
+    let base = slice_base(&primary, &slug, &ns).map_err(die_refusal)?;
     // Blockers, now that the base is known: on a slice, a blocker that landed
     // on the integration branch is met though its issue stays open.
     let landed = match &base {
@@ -60,7 +60,7 @@ pub(super) fn check(args: &Args, request: &Request, site: &Site, tickets: &[Tick
                 None => None,
             };
             let Some(reason) = waiver else {
-                return Err(die(format!("#{t} is blocked by open {}", each.join(", "))));
+                return Err(die_ticket(format!("#{t} is blocked by open {}", each.join(", "))));
             };
             waived_lines.push(format!("waived: #{t} dispatched past open {} ({reason})", each.join(", ")));
             waived_note.push_str(&format!(" -- Waived: #{t} is dispatched ahead of open {} by ruling: {reason}. Do not park on it.", each.join(", ")));

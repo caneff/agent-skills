@@ -234,7 +234,7 @@ pub(crate) fn without_links(line: &str) -> String {
 /// integration branch on origin, `Default` when none does, refused when the
 /// clump is split between bases. No `origin/spec-*` at all means no ticket
 /// can be a slice of one, so the parent is never asked for.
-pub(crate) fn slice_base(primary: &str, slug: &str, ns: &[String]) -> Result<Base, String> {
+pub(crate) fn slice_base(primary: &str, slug: &str, ns: &[String]) -> Result<Base, Refusal> {
     let refs = stdout_bounded("git", &["-C", primary, "for-each-ref", "--format=%(refname:strip=3)", "refs/remotes/origin/spec-*"], git_query_timeout())?;
     let integration: Vec<&str> = refs.lines().collect();
     if integration.is_empty() {
@@ -251,9 +251,9 @@ pub(crate) fn slice_base(primary: &str, slug: &str, ns: &[String]) -> Result<Bas
                 let body = lane::issue_state::body_timeout(slug, n, gh_query_timeout())?
                     .ok_or_else(|| format!("cannot read the body of #{n} to check it names no parent"))?;
                 if !matches!(body_parent(&body, slug), BodyParent::Absent) {
-                    return Err(format!(
+                    return Err(Refusal::answer(format!(
                         "#{n} names a parent in its body but has no sub-issue link; link it (gh issue edit <parent> --repo {slug} --add-sub-issue {n}) and dispatch again"
-                    ));
+                    )));
                 }
                 None
             }
@@ -263,7 +263,7 @@ pub(crate) fn slice_base(primary: &str, slug: &str, ns: &[String]) -> Result<Bas
     if bases.windows(2).any(|w| w[0] != w[1]) {
         let each: Vec<String> =
             ns.iter().zip(&bases).map(|(n, b)| format!("#{n} on {}", b.as_ref().map_or("the default branch".to_string(), |p| format!("spec-{p}")))).collect();
-        return Err(format!("a clump builds on one base: {}", each.join(", ")));
+        return Err(Refusal::answer(format!("a clump builds on one base: {}", each.join(", "))));
     }
     Ok(match bases.into_iter().next().flatten() {
         Some(spec) => Base::Slice { spec },

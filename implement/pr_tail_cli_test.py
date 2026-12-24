@@ -10,10 +10,12 @@ import pytest
 from one_call_testlib import sh, world  # noqa: F401
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "implement-spec"))
+import frontier_fetch
 import runfile
 
 SCRIPT = Path(__file__).resolve().parent / "pr_tail.py"
 BODY = "Closes #7\n\nDoor: two-way: nothing\n"
+MID_LINE = "Slice of #5. Closes #7\n\nDoor: two-way: nothing\n"
 
 
 def tail(world, *extra, body=BODY):
@@ -102,7 +104,13 @@ def test_a_stale_reference_stops_unless_it_is_acknowledged(world):
     assert "notes.md:1" in got.stdout
 
 
-@pytest.mark.parametrize("body", [None, "no closing line\n", "`Closes #7`\n"])
+def test_a_slice_body_the_call_accepts_reads_back_as_landed_3210():
+    assert frontier_fetch.closed_numbers(BODY) == {7}
+    # what a drain read as no landing, and rebuilt: refused below
+    assert frontier_fetch.closed_numbers(MID_LINE) == set()
+
+
+@pytest.mark.parametrize("body", [None, "no closing line\n", "`Closes #7`\n", MID_LINE])
 def test_a_body_that_closes_nothing_is_refused_before_the_push(world, body):
     got = tail(world, body=body)
     assert got.returncode == 1 and "preflight  FAIL:" in got.stdout, got.stdout

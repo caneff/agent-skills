@@ -17,7 +17,11 @@ owned-owners list (`common/owners.py`).
   alone. The issue carries a `drain anchor:` and a `drain bundle:` comment.
 - `--max` stops after that many tickets, `--once` after one bundle.
 - **Passed over:** a ticket that is human-held, claimed, blocked or has a kept workspace, and a
-  spec with an open slice labelled `ready-for-human` or `needs-info`.
+  spec with an open slice labelled `ready-for-human` or `needs-info`. So is a ticket whose branch
+  has an open PR, whatever its notes say, bar the one drain lands (§ When it hands over to Chris),
+  and one `implement-dispatch` refuses (exit 65), each once per drain with its reason. A slice's
+  refusal holds its spec. Any other refusal stops the drain, as does one of the ticket `--anchor`
+  names.
 - A ready ticket whose `Blocked by` cannot be read is named at the start and passed over. One with
   no `Blocked by` reads as unblocked.
 
@@ -58,8 +62,10 @@ into the summary as `deploy: <line>`.
 A run that exits 75 (`drain/SKILL.md` § The seam's exit codes) defers the PR, as does a PR that
 changes the lane's own scripts while another drain is alive (`implement/run_hold.py`). The PR, its
 worker and its claims stay as they are, and the PR gets a `deferred:` comment. Drain checks it again
-after each later bundle, and the next drain takes it up. A deferral is no failure and counts toward
-neither `--max` nor `--once`.
+when nothing else is startable, if another bundle has ended in anything but a deferral since. The
+lowest goes first, and a ticket its merge unblocks is worked before the next. A drain that ends on a
+limit or a stop checks none again, and the next drain takes them up. A deferral is no failure and
+counts toward neither `--max` nor `--once`.
 
 ## When it hands over to Chris
 
@@ -80,7 +86,8 @@ neither `--max` nor `--once`.
   reason, and the PR, branch and workspace stay. A deferred seam or a busy merge is `deferred`; a
   door hold hands Chris his merge lines. A PR that closes a ticket still `ready-for-human`, or an
   open PR that cannot be read, is not landed and not built over: a `kept:` line names why.
-  A spec's finish PR and a slice's keep the `kept:` line.
+  A spec's finish PR, a slice's, and that of a ticket drain never handed over keep the `kept:`
+  line. A dispatch refused since the hand-over changes none of this.
 - Two bundles in a row handed over as failures stop the drain.
 
 ## After a crash or a stop

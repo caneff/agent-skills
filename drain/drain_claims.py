@@ -112,23 +112,32 @@ def anchors(ctx, queue):
     return [t for t in queue if kept_workspace(ctx, t[0], t[2]) is None]
 
 
-def last_mark(view):
-    """Drain's latest note among the comments of issue view `view`: an anchor, its withdrawal
-    or a hand-over, `""` when there is none."""
+def marks(view):
+    """Drain's anchor, withdrawal and hand-over notes on issue view `view`, oldest first."""
     notes = (
         drain_config.ANCHOR_NOTE,
         drain_config.WITHDRAWN_NOTE,
         drain_config.HANDED_NOTE,
     )
-    marks = [c["body"] for c in view["comments"] if c["body"].startswith(notes)]
-    return marks[-1] if marks else ""
+    return [c["body"] for c in view["comments"] if c["body"].startswith(notes)]
+
+
+def last_mark(view):
+    """The latest of `marks`, `""` when there is none."""
+    return (marks(view) or [""])[-1]
 
 
 def handed_over(ctx, n):
-    """Whether drain's latest note on ticket `n` is its hand-over note: the ticket was
-    relabelled after it."""
-    view = drain_shell.issue_view(ctx, n, "comments")
-    return last_mark(view).startswith(drain_config.HANDED_NOTE)
+    """Whether drain's latest note on ticket `n` is its hand-over, not counting an anchor whose
+    dispatch claimed nothing (#3210): the ticket was relabelled after it."""
+    standing = []
+    for note in marks(drain_shell.issue_view(ctx, n, "comments")):
+        if note.startswith(drain_config.WITHDRAWN_NOTE):
+            if standing and standing[-1].startswith(drain_config.ANCHOR_NOTE):
+                standing.pop()
+        else:
+            standing.append(note)
+    return bool(standing) and standing[-1].startswith(drain_config.HANDED_NOTE)
 
 
 def free_attempt(ctx, n):
@@ -155,6 +164,28 @@ def say_kept(n, why):
         drain_shell.say(f"kept: #{n} {why}")
 
 
+def open_pr_why(branch, pr):
+    url = pr.get("url", "no url")
+    return f"{branch} has an open PR ({url}) and stays: merge or close it first"
+
+
+def kept_for_pr(ctx, n, kind):
+    """Why ticket `n` is not started, or `None`: its branch, here or only on origin, has an open
+    PR, whatever its notes say (#3210). A read that fails is `ReadFailed`, never no PR."""
+    branch = branch_of(n, kind)
+    try:
+        pr = drain_shell.open_pr(ctx, branch)
+    except drain_errors.DrainError as exc:
+        raise drain_errors.ReadFailed(
+            f"{branch}'s open PR could not be checked: {one_line(exc, 150)}"
+        ) from exc
+    if not pr:
+        return None
+    why = open_pr_why(branch, pr)
+    say_kept(n, why)
+    return why
+
+
 def landable(ctx, issue, labels):
     """Whether the open PR of a handed-over, readied ticket is one `drain_landing` lands: a plain
     ticket's, not a spec's finish or a slice's (#2632). A failed read raises `DrainError`."""
@@ -166,11 +197,10 @@ def release_handed(ctx, listing):
     Chris relabelled `ready-for-agent`, so the next build starts fresh (#2317):
     `implement-dispatch` refuses to start where either exists, and a removed workspace leaves
     its branch behind. The branch is renamed `attempt-<n>-<k>` and the workspace, when there is
-    one, moved with it; a progress line says so. A ticket whose branch has an open PR is not
-    moved: its build exists. A plain ticket's is landed (`drain_landing`); a spec's or slice's
-    gets a `kept:` line naming the PR. A move that fails is rolled back
-    and said, and the ticket stays kept (`workspace kept` in the passed-over list). `listing`
-    is `read_queue`'s one READY read, so the move adds none."""
+    one, moved with it. A ticket whose branch has an open PR is not moved: its build exists. A
+    handed-over plain ticket's is landed (`drain_landing`); any other, whatever its notes say,
+    gets a `kept:` line naming the PR. A move that fails is rolled back and said, and the ticket
+    stays kept. `listing` is `read_queue`'s one READY read, so the move adds none."""
     for issue in listing:
         n, labels = issue["number"], drain_shell.labels_of(issue)
         if (
@@ -204,11 +234,12 @@ def release_handed(ctx, listing):
             drain_errors.DrainError
         ):  # no readable repo: nothing to move, and the dispatch says why
             has_branch = False
-        if not (has_workspace or has_branch or worker) or not handed_over(ctx, n):
+        if not (has_workspace or has_branch or worker):
             continue
+        handed = handed_over(ctx, n)
         try:  # a read that fails is never read as no PR: a rebuild goes over it
             pr = drain_shell.open_pr(ctx, branch)
-            keep = bool(pr) and not landable(ctx, issue, labels)
+            keep = bool(pr) and not (handed and landable(ctx, issue, labels))
         except drain_errors.DrainError as exc:
             say_kept(
                 n, f"{branch} (its open PR could not be checked: {one_line(exc, 150)})"
@@ -216,11 +247,9 @@ def release_handed(ctx, listing):
             continue
         if pr:
             if keep:  # a plain ticket's PR is `drain_landing`'s
-                say_kept(
-                    n,
-                    f"{branch} has an open PR ({pr.get('url', 'no url')}) "
-                    "and stays: merge or close it first",
-                )
+                say_kept(n, open_pr_why(branch, pr))
+            continue
+        if not handed:
             continue
         attempt = free_attempt(ctx, n)
         try:
@@ -338,17 +367,16 @@ def note_anchor(ctx, anchor, kind):
     return True
 
 
-def withdraw_anchor(ctx, anchor):
-    """Say the anchor's note is no claim of drain's, when its dispatch claimed nothing: the
-    note is then the last drain mark on a ready ticket, and a hand dispatch that claims it
-    later would read as drain's to resume (#2301). A ticket the dispatch did claim keeps its
-    note. The claim is read under the lock `implement-dispatch` claims under. A note that
-    cannot be posted is said, never a reason to fail the bundle: the dispatch's own outcome is
-    the one reported. A drain killed before it gets here leaves the note `note_anchor`
-    documents."""
+def withdraw_anchor(ctx, anchor, refused=False):
+    """Say the anchor's note is no claim of drain's, when its dispatch claimed nothing: a hand
+    dispatch that claims the ticket later would else read as drain's to resume (#2301). A ticket
+    the dispatch did claim keeps its note; after a `refused` one, a claim is another session's.
+    The claim is read under the lock `implement-dispatch` claims under. A note that cannot be
+    posted is said, never a reason to fail the bundle: the dispatch's own outcome is the one
+    reported. A drain killed before it gets here leaves the note `note_anchor` documents."""
     try:
         with claim_lock(ctx):
-            if drain_config.CLAIMED not in drain_shell.labels_of(
+            if refused or drain_config.CLAIMED not in drain_shell.labels_of(
                 drain_shell.issue_view(ctx, anchor, "labels")
             ):
                 note = drain_config.status(

@@ -33,6 +33,7 @@ fn refuses_an_origin_that_names_no_github_owner_name() {
         .unwrap();
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
     assert!(refused(&out, &f.calls(), &repo, "395", "owner/name"), "{}", out_text(&out));
+    assert_eq!(out.status.code(), Some(1), "not about the ticket: {}", out_text(&out));
     assert!(!f.calls().lines().any(|l| l.starts_with("gh ")), "gh was called without an owner/name: {}", f.calls());
 }
 
@@ -104,6 +105,7 @@ fn refuses_when_the_workspace_path_exists() {
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
     std::fs::create_dir_all(repo.join(".claude/worktrees/implement-395")).unwrap();
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+    assert_eq!(out.status.code(), Some(65), "{}", out_text(&out));
     assert!(refused(&out, &f.calls(), &repo, "395", "already exists"), "{}", out_text(&out));
 }
 
@@ -129,6 +131,7 @@ fn refuses_when_the_branch_exists() {
     std::process::Command::new("git").args(["-C", repo.to_str().unwrap(), "branch", "implement-396", "main"]).status().unwrap();
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "396"], &default_scenario());
     assert!(!out.status.success());
+    assert_eq!(out.status.code(), Some(65), "an answer about this ticket: {}", out_text(&out));
     assert!(out_text(&out).contains("already exists"), "{}", out_text(&out));
     assert!(!repo.join(".claude/worktrees/implement-396").exists());
     assert!(!f.calls().contains("issue edit"));
