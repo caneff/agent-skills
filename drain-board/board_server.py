@@ -208,6 +208,10 @@ def make_handler(cache, tickets):
                 if name == "page.html":
                     token = b"" if view else self.server.token.encode()
                     body = body.replace(b"__BOARD_TOKEN__", token)
+                    # Only the view host's own page gets the dismiss-all token: a forwarded
+                    # request with a local Host stays read-only.
+                    mine = self.server.view_token.encode() if self.on_view_host() else b""
+                    body = body.replace(b"__VIEW_TOKEN__", mine)
                     if view:  # the toolbar's three action buttons never reach the phone
                         body = re.sub(
                             rb"<button id=\"[a-z-]+\"[^>]*>[^<]*</button> ?", b"", body
@@ -264,14 +268,24 @@ def make_handler(cache, tickets):
             return self.send(404, "not found", "text/plain")
 
         def do_POST(self):
-            if self.forwarded():
-                return self.send(403, "forwarded request", "text/plain")
-            if self.foreign_host():
-                return self.send(403, "foreign Host", "text/plain")
-            port = self.server.server_address[1]
-            why = board_actions.refusal(self.headers, port, self.server.token)
-            if why:
-                return self.send(403, why, "text/plain")
+            if self.on_view_host():
+                why = board_actions.view_refusal(
+                    self.path,
+                    self.headers,
+                    board_actions.view_host(),
+                    self.server.view_token,
+                )
+                if why:
+                    return self.send(403, why, "text/plain")
+            else:
+                if self.forwarded():
+                    return self.send(403, "forwarded request", "text/plain")
+                if self.foreign_host():
+                    return self.send(403, "foreign Host", "text/plain")
+                port = self.server.server_address[1]
+                why = board_actions.refusal(self.headers, port, self.server.token)
+                if why:
+                    return self.send(403, why, "text/plain")
             length = int(self.headers.get("Content-Length") or 0)
             code, text = board_actions.handle(
                 self.path,
@@ -302,6 +316,7 @@ def make_server(
     server.tickets, server.counts = tickets, cache
     server.triage = board_triage.TriageQueue(cache, triage_poll)
     server.token = secrets.token_urlsafe(24)  # put into the page; a POST must echo it
+    server.view_token = secrets.token_urlsafe(24)  # the view host's page: dismiss-all only
     keep_queue_moving(server)
     return server
 

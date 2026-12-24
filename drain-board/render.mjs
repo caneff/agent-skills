@@ -274,8 +274,9 @@ export const cardKind = (card) => (card.kind === "failed" ? "failed" : card.merg
 
 // One row of the Needs-you panel: an edge coloured by kind, the repo and tickets, a one-line reason
 // (the whole text in its title), the age, and the actions. The merge, deploy and cleanup lines are
-// not printed: each is a Copy button that copies the line exactly.
-export function renderCard(card, nowSeconds = Date.now() / 1000) {
+// not printed: each is a Copy button that copies the line exactly. `open` marks a card the phone
+// shows whole (its reason is cut to two lines otherwise).
+export function renderCard(card, nowSeconds = Date.now() / 1000, open = false) {
   const kind = cardKind(card);
   const kinds = ["merge", "deploy", "cleanup"].filter((k) => card[k]);
   const tickets = card.tickets.length ? ` <span class="muted">${refs(card.tickets, card.repo)}</span>` : "";
@@ -287,7 +288,7 @@ export function renderCard(card, nowSeconds = Date.now() / 1000) {
   const files = card.links.map(link).join(" ");
   const dismiss = card.key ? `<button class="dismiss" data-dismiss="${escapeHtml(card.key)}">Dismiss</button>` : "";
   return (
-    `<div class="card ${kind}" data-kind="${escapeHtml(card.kind)}"><i class="sev"></i>` +
+    `<div class="card ${kind}${open ? " open" : ""}" data-kind="${escapeHtml(card.kind)}" data-key="${escapeHtml(card.key ?? "")}"><i class="sev"></i>` +
     `<div class="repo"><strong>${escapeHtml(card.repo_name)}</strong>${what}${tickets}</div>` +
     `<div class="reason" title="${escapeHtml(bareReason(card.reason, printed))}">${linkifyReason(card.reason, printed)}</div>` +
     `<span class="age">${age}</span>` +
