@@ -39,8 +39,9 @@ def consecutive_failure_stop(ctx, failures, handed=()):
 
 
 class Progress:
-    """What one drain has done and seen so far: the state `next_anchor` and
-    `record_bundle` read and write, so the loop body holds none of it."""
+    """What one drain has done and seen so far: one record the whole run shares. `next_anchor`,
+    `pass_over` and `record_bundle` keep it here; the loop in `drain.py` and the steps it calls
+    (`drain_spec`, `drain_work`, `drain_finish`) read and write it too."""
 
     def __init__(self, want):
         self.merged, self.closed, self.handed = [], [], []
