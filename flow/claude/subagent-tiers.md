@@ -6,8 +6,8 @@ already names (§ Moving a call site).
 
 ## Fire-and-return vs. named-background
 
-- **Fire-and-return work** (the common case): no `name`. The agent runs in the
-  background, its completion wakes you with the report, and the slot is freed.
+- **Fire-and-return work** (the common case): no `name`. The agent runs, reports, and
+  the slot is freed.
 - **Named + background** creates a persistent teammate that parks idle between
   turns. Only use this when you actually intend to check back in on a
   long-running agent later — not as the default for a quick fan-out task.

@@ -17,7 +17,6 @@ this doc covers the parts a linter can't.
   helpers, test functions, and test helpers all carry annotations too. `ANN`
   runs on `*_test.py` as well (only `S101`, the assert rule, is relaxed there),
   so a bare `def test_...():` is a lint failure — write `def test_...() -> None:`.
-
 - Prefer precise types over `Any`. Reach for `Any` only at genuine boundaries,
   and say why.
 - `X` (capital) is allowed for feature matrices — that's why `N803`/`N806` are

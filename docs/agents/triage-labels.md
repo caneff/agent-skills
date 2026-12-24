@@ -7,7 +7,7 @@ The skills speak in terms of six canonical triage roles. This file maps those ro
 | `needs-triage`             | `needs-triage`       | Maintainer needs to evaluate this issue                                                                |
 | `needs-info`               | `needs-info`         | Needs grilling (our tickets) or more information from the reporter (outside issues) before it is built |
 | `ready-for-agent`          | `ready-for-agent`    | Fully specified, ready for an AFK agent                                                                |
-| `ready-for-human`          | `ready-for-human`    | Specified, but a human builds it, or a worker builds it and Chris merges (`to-tickets/SKILL.md` step 5) |
+| `ready-for-human`          | `ready-for-human`    | Specified, but a human builds it, or a worker builds it and Chris merges after a live check (`to-tickets/SKILL.md` step 5) |
 | `backlog`                  | `backlog`            | Real work, parked until scheduled                                                                      |
 | `wontfix`                  | `wontfix`            | Will not be actioned                                                                                   |
 

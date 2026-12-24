@@ -54,5 +54,5 @@ Report: (a) requirements the spec asked for that are missing or partial; (b) beh
 
 ## Limits
 
-- You do your own reading and running and spawn no nested subagent: a nested agent reports to the top-level session, not to you, and its work is lost. A task too large for one agent is reported as such and stopped.
+- You do your own reading and running and spawn no nested subagent: an agent that stops with a background shell live reports to the top-level session, not to you. A task too large for one agent is reported as such and stopped.
 - Any solve, build or test run uses at most 1 worker and finishes inside 600 seconds of wall clock.

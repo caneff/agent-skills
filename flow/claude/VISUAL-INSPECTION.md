@@ -2,7 +2,7 @@
 
 The teaching hook `hooks/teach.sh` shows the matching section on a
 session's first `zed`, image-opener (the hook lists them) or `shot-scraper`
-call; `flow/RULES.md` § Work points here too. A dispatched worker's brief
+call; `flow/RULES.md` points here too. A dispatched worker's brief
 (`implement/SKILL.md` § The brief) carries the pointer too (#1531).
 
 ## Showing me a file

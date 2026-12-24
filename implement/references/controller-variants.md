@@ -42,7 +42,7 @@ question and for the final `"PR up"` block before ending your turn — text
 outside `send_message` is not delivered to the caller. The brief's `--run
 <run-id>` goes on your seam run, which declares and closes its own job record
 (`review.md` § Review step 3); any other parallel job you declare by hand, and
-a refusal is handled, as `implement/SKILL.md` § Control says.
+a refusal is handled, as the Control section of `implement/SKILL.md` says.
 
 **Whoever spawned a subagent worker forwards its stray reports** (#3001). A
 reviewer or other nested subagent the worker started reports to the spawner,

@@ -29,7 +29,7 @@ When filing a ticket, route it to whoever acts on it next, using two questions.
 **2. If it does not need grilling, can the AFK agent build it end to end?**
 
 - **Yes** — fully specified, mechanical, no human judgment or hands needed (a boundary move, reusing an existing helper, a refactor): label it `ready-for-agent`. This is the default for tracer-bullet work.
-- **No** — specified, but it needs a human touch (a delicate change, a taste call, credentials or secrets, something you want to write yourself): label it `ready-for-human`. A plain ticket a worker can build whose proof needs a live session or Chris's eye is `ready-for-human` too: the worker builds it and Chris merges (`to-tickets/SKILL.md` step 5).
+- **No** — specified, but it needs a human touch (a delicate change, a taste call, credentials or secrets, something you want to write yourself): label it `ready-for-human`. A ticket a worker can build whose proof needs a live check is `ready-for-human` too: the worker builds it and Chris merges (`to-tickets/SKILL.md` step 5, which says which tickets).
 
 So `ready-for-human` is for a specified ticket a human builds or merges, and `needs-info` is for a standalone ticket that needs grilling first. `ready-for-agent` is only for work the agent can take unattended.
 

@@ -77,8 +77,6 @@ A slice of a multi-slice spec whose only human part is a live check is `ready-fo
 
 A `ready-for-human` slice is one a human builds, and it holds its whole spec out of `drain`: the spec is passed over while that slice is open (#2006).
 
-
-
 When the source was a tracker issue — a spec or plan these tickets now decompose — keep its `ready-for-agent` label and add `spec`. The `spec` label marks the issue as a parent reference that `drain` works slice by slice; plain `implement-dispatch` refuses a `spec`-labelled issue, so the label does not send an ordinary agent to build it unsliced. Leave the issue open as the tickets' parent reference; don't otherwise edit its contents.
 
 **While any slice is `needs-info`, the parent is not `ready-for-agent`.** Give it `spec` and `needs-info`, and remove `ready-for-agent` (`gh issue edit <n> --repo <owner>/<repo> --add-label spec,needs-info --remove-label ready-for-agent`; a local `spec.md`'s `Status:` line reads `needs-info`). Once every slice is settled, swap the parent back to `ready-for-agent`. Why: `drain` passes the whole spec over while a slice is `needs-info` (#2333).

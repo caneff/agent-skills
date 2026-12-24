@@ -43,8 +43,8 @@ guess and do not create an issue until the target is confirmed.
   the user to run `/setup-matt-pocock-skills`. Give the ticket
   exactly one of three roles: `ready-for-agent` when it is fully specified
   and an agent can build it unattended; `ready-for-human` when it is
-  specified but a human builds it or merges it (the meaning is
-  `to-tickets/SKILL.md` step 5's); `needs-info` when it needs grilling
+  specified but a human builds it, or a worker builds it and Chris
+  merges after a live check (`to-tickets/SKILL.md` step 5); `needs-info` when it needs grilling
   first. A ticket genuinely too unclear to call is `needs-info`, with the
   body saying what is unclear. Never `needs-triage` — that role is for
   issues outside people open. Why: the filer already knows the ticket's

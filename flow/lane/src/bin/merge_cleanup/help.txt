@@ -154,10 +154,9 @@ merged only into some spec-* branch is refused.
 
 The ancestor test never counts a branch still at its fork point (#1464): a
 fresh workspace is an ancestor of any base that moved past it, and has landed
-nothing. The fork point is `git config branch.<branch>.forkpoint` when that key is
-set (implement-dispatch no longer sets it), else the oldest entry of the
-branch's reflog. With neither,
-the branch is not merged.
+nothing. The fork point is `git config branch.<branch>.forkpoint` when that
+key is set (implement-dispatch no longer sets it), else the oldest entry of
+the branch's reflog. With neither, the branch is not merged.
 
 Nor does it count a branch with no commit of its own (#1470): a worker that
 syncs onto a moved base before its first commit fast-forwards off the fork
