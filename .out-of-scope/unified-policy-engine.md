@@ -29,6 +29,10 @@ misfires come from one quote-blind splitter, which a shared tokenizer fixes.
 Revisit if misfires still appear after the hooks share the tokenizer, or when
 hook time shows up in a measured session.
 
+**One exception (Chris, 2026-12-24).** Misfires did continue, all in the git
+guard, so that guard alone becomes one Python program (#3276). The other hooks
+and the settings rules stay separate pieces.
+
 ## Prior requests
 
 - #2847 — "Evaluate unifying hooks and settings.json globs into one Rust AST policy engine (flow-guard)" (2026-12-15, Chris: engine rejected; reopened, narrowed to the git guard's quote-blind `cd` check)
