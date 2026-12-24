@@ -48,6 +48,7 @@ def refs(sb):
 def assert_refused(sb, r, reason=WHY):
     """Drain refused before it claimed, moved or dispatched anything."""
     assert r.returncode != 0, r.stdout
+    assert r.stderr.startswith("drain.py: held"), r.stderr
     assert reason in r.stderr, r.stderr
     assert "--resume" in r.stderr, r.stderr
     assert "Traceback" not in r.stderr, r.stderr
@@ -272,7 +273,9 @@ def test_a_live_drain_that_records_no_repo_is_reported_not_signalled(sb):
             fcntl.flock(file, fcntl.LOCK_EX)
             r = cli(sb, "--stop", "--repo", sb.repo, "--reason", WHY)
             assert r.returncode == 1, r.stdout
-            assert f"pid {holder.pid}" in r.stderr, r.stderr
+            assert r.stderr.startswith(
+                f"drain.py: a live drain (pid {holder.pid}) records no repo"
+            ), r.stderr
             assert holder.poll() is None
             assert list(holds(sb).iterdir())
             # `--all` needs no repo to signal it
