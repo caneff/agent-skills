@@ -28,16 +28,15 @@ s=$(cat "$jobs_dir/peaks/slice" 2>/dev/null)
 # launch can stop a slice a case below is watching (#3245). Those slices hold a
 # process, which keeps outside sweeps off them, and only this suite's launch is
 # told otherwise, through a stub.
+is_held() { # is_held <slice> ; whether a process is in it
+  local cg; cg=$(systemctl --user show -p ControlGroup --value "$1")
+  [ -n "$cg" ] && grep -qsx 'populated 1' "/sys/fs/cgroup$cg/cgroup.events"
+}
 fill_slice() { # fill_slice <slice> ; sets filled to the pid of a process in it
-  local cg
   systemd-run --user --scope --quiet --slice="$1" -- sleep 30 &
   filled=$!
-  for _ in $(seq 1 100); do
-    cg=$(systemctl --user show -p ControlGroup --value "$1")
-    [ -n "$cg" ] && grep -qsx 'populated 1' "/sys/fs/cgroup$cg/cgroup.events" && return 0
-    sleep 0.05
-  done
-  no "$1 never held a process, so the sweep has nothing to read"
+  for _ in $(seq 1 100); do is_held "$1" && break; sleep 0.05; done
+  is_held "$1" || no "$1 never held a process, so the sweep has nothing to read"
 }
 sweep_reading() { # sweep_reading <control group> <slice>... ; a launch that reads each slice's group as that one
   local group=$1 stub="$tmp/stub-group" s; shift
