@@ -40,24 +40,13 @@ def test_clear_all_on_the_view_host_hides_the_cards_and_they_stay_hidden(
     monkeypatch.setenv("DRAIN_BOARD_VIEW_HOST", VIEW)
     handed_world(world)
     (card,) = get()["needs_you"]
-    sent = json.dumps({"keys": [card["key"]]})
-    code, text = request(
-        get.port,
-        "/api/dismiss-all",
-        VIEW,
-        method="POST",
-        headers={
-            "X-Forwarded-For": "100.64.0.9",
-            "Origin": f"https://{VIEW}",
-            "X-View-Token": view_token(get.port),
-            "Content-Length": str(len(sent)),
-        },
-        body=sent,
+    code, text = view_post(
+        get.port, "/api/dismiss-all", body={"keys": [card["key"]]}
     )
     assert (code, text) == (200, "dismissed 1")
     assert get()["needs_you"] == []
-    assert request(get.port, "/api/state", VIEW)[0] == 200
-    assert json.loads(request(get.port, "/api/state", VIEW)[1])["needs_you"] == []
+    code, state = request(get.port, "/api/state", VIEW)
+    assert code == 200 and json.loads(state)["needs_you"] == []
 
 
 def test_a_view_dismiss_with_a_bad_token_or_origin_dismisses_nothing(

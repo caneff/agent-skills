@@ -37,9 +37,9 @@ hidden). The server decides the status; the page only draws it.
 ## Reading the board from the phone
 
 View only: the phone sees the page and its live updates, and cannot drain or
-triage; its one action is Clear all. The server still binds `127.0.0.1` only; the Windows
-`tailscale.exe` forwards a tailnet-only HTTPS port to it. Never
-`tailscale funnel`: it is public.
+triage; its one action is Clear all. The server still binds `127.0.0.1`
+only; the Windows `tailscale.exe` forwards a tailnet-only HTTPS port to it.
+Never `tailscale funnel`: it is public.
 
 1. **Name the host.** Start the board with `DRAIN_BOARD_VIEW_HOST` set to the
    exact `Host` the phone's browser sends: the machine's tailnet name and the

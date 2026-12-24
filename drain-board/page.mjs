@@ -87,7 +87,7 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
     drawState();
     if (viewOnly()) {
       doc.querySelectorAll(ACTION_CONTROLS).forEach((el) => el.remove());
-      if (!viewToken()) doc.querySelectorAll("#clear-all").forEach((el) => el.remove());
+      if (!viewToken()) doc.querySelector("#clear-all")?.remove();
     }
   };
   const drawState = () => {
@@ -256,12 +256,12 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
     const all = event.target.closest?.("#clear-all");
     if (!one && !all) {
       if (event.target.closest?.("a, button")) return;
+      if (doc.defaultView.getSelection?.().toString()) return; // a drag-select is not a tap
       const key = event.target.closest?.(".card")?.dataset.key;
       if (key === undefined) return;
       if (!openCards.delete(key)) openCards.add(key);
       return render();
     }
-    if (viewOnly() && !all) return; // the view host takes Clear all only
     const answer = await (one ? attempt("/api/dismiss", undefined, { key: one.dataset.dismiss }) : attempt("/api/dismiss-all", undefined, { keys: state.needs_you.map((c) => c.key) }));
     if (!answer.ok) return say(answer.text);
     state.needs_you = one ? state.needs_you.filter((c) => c.key !== one.dataset.dismiss) : [];

@@ -1,5 +1,6 @@
 """The board's view host: the one extra `Host` (`DRAIN_BOARD_VIEW_HOST`, a phone reaching the
-board through `tailscale serve`) a GET answers to and a POST does only for Clear all (`board_view_dismiss_test.py`).
+board through `tailscale serve`) a GET answers to; a POST does only for Clear all
+(`board_view_dismiss_test.py`).
 
 Blind to Tailscale itself: that `serve` passes the tailnet name as `Host` is its docs' word."""
 

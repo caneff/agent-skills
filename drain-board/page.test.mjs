@@ -322,3 +322,17 @@ test("tapping a Needs-you card opens it, tapping again closes it, an update keep
   doc.querySelector("#needs-you .card .reason").click();
   assert.deepEqual(opened(), []);
 });
+
+test("a tap that ends a text selection does not toggle the card", () => {
+  streams.length = 0;
+  const doc = page().window.document;
+  mount(doc, noFetch, { EventSourceCtor: StubSource, setTimer: () => {} });
+  streams[0].emit({ summary: EMPTY_SUMMARY, rows: [row("a", 1)], needs_you: [{ ...card, key: "k1" }] });
+  const reason = doc.querySelector("#needs-you .card .reason");
+  doc.defaultView.getSelection().selectAllChildren(reason);
+  reason.click();
+  assert.equal(doc.querySelectorAll("#needs-you .card.open").length, 0);
+  doc.defaultView.getSelection().removeAllRanges();
+  reason.click();
+  assert.equal(doc.querySelectorAll("#needs-you .card.open").length, 1);
+});
