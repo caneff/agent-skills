@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>drain board</title>
 <meta name="board-token" content="__BOARD_TOKEN__">
+<meta name="view-token" content="__VIEW_TOKEN__">
 <style>
   :root { color-scheme: dark;
     --bg: #0f1216; --panel: #161b21; --panel2: #1c222a; --line: #262e38; --text: #e7eaee; --dim: #8b96a3; --faint: #566170;
@@ -104,25 +105,56 @@
   #repos tr.saved-counts td:nth-child(2), #repos tr.saved-counts td:nth-child(3), #repos tr.saved-counts td:nth-child(4) { color: var(--faint); }
   tr.flash td { animation: flash 1.2s ease-out 1; }
   @keyframes flash { from { background: #26402e; } to { background: transparent; } }
-  /* A phone: the page fits its width. Fewer columns, wrapping cards, a smaller gutter. */
+  /* A phone: the page fits its width. Each repo is a block, a card's reason is cut to two lines until tapped. */
   @media (max-width: 700px) {
     body { padding: 12px 12px 40px; }
-    header { gap: 10px; }
-    #summary { flex-wrap: wrap; }
-    #cores, #memory { margin: 0; }
+    header { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; margin-bottom: 0; }
+    h1, #summary, #toolbar { grid-column: 1 / -1; }
+    #toolbar:not(:has(button:not([hidden]))) { display: none; }
+    #summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; gap: 6px; }
+    .stat { flex-direction: column; align-items: center; gap: 0; padding: 6px 4px; }
+    .stat b { font-size: 20px; }
+    .stat span { font-size: 11px; white-space: nowrap; }
+    #cores, #memory { width: auto; margin: 0; }
     .ny { display: block; }
-    .card { grid-template-columns: 4px minmax(0, 1fr); column-gap: 10px; row-gap: 4px; padding: 9px 10px 9px 0; }
+    .card { grid-template-columns: 4px minmax(0, 1fr); column-gap: 10px; row-gap: 4px; padding: 9px 10px 9px 0; cursor: pointer; }
     .card .sev { grid-row: 1 / span 3; }
     .card .repo, .card .reason, .card .acts { grid-column: 2; }
-    .card .repo, .card .reason { white-space: normal; overflow-wrap: anywhere; }
+    .card .repo { white-space: normal; overflow-wrap: anywhere; }
+    .card .reason { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 13px; }
+    .card.open .reason { display: block; -webkit-line-clamp: unset; overflow: visible; }
     .card .age { display: none; }
     .card .acts { flex-wrap: wrap; }
-    #repos th:nth-child(n+3):nth-child(-n+4), #repos th:nth-child(n+7),
-    #repos tr.row td:nth-child(n+3):nth-child(-n+4), #repos tr.row td:nth-child(n+7) { display: none; }
+    .acts a.button, .acts button { padding: 8px 14px; font-size: 13px; min-height: 36px; display: inline-flex; align-items: center; }
+    h2 button { min-height: 36px; padding: 0 8px; }
+    #repos, #repos tbody { display: block; }
+    #repos thead { display: none; }
+    #repos tr.row { display: flex; flex-wrap: wrap; align-items: center; column-gap: 14px; row-gap: 3px; padding: 11px 12px; border-top: 1px solid var(--line); white-space: normal; }
+    #repos tbody tr:first-child { border-top: 0; }
+    #repos tr.row td, #repos tr.row td:nth-child(n) { display: block; padding: 0; border: 0; width: auto; min-width: 0; max-width: none; text-align: left; font-size: 12px; color: var(--dim); }
+    #repos tr.row td:nth-child(1) { order: 1; flex: 1 1 0; min-width: 8em; overflow-wrap: anywhere; font-size: 15px; font-weight: 600; box-shadow: none; }
+    #repos tr.row td:nth-child(5) { order: 2; flex: none; margin-left: auto; }
+    #repos tr.row td.flight { order: 3; flex: 1 0 100%; font-size: 14px; color: var(--text); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+    #repos tr.row td:nth-child(7) { order: 4; }
+    #repos tr.row td:nth-child(2) { order: 5; }
+    #repos tr.row td:nth-child(3) { order: 6; }
+    #repos tr.row td:nth-child(4) { order: 7; }
+    #repos tr.row td:nth-child(8) { order: 8; }
+    #repos tr.row td:empty, #repos tr.row td.num0 { display: none; }
+    #repos tr.row td:nth-child(2)::after { content: " ready"; }
+    #repos tr.row td:nth-child(3)::after { content: " for you"; }
+    #repos tr.row td:nth-child(4)::after { content: " triage"; }
+    #repos tr.row td:nth-child(8)::after { content: " done"; }
+    #repos tr.row td.n a { display: inline-block; padding: 8px 0; margin: -8px 0; }
+    #repos tr.live { box-shadow: inset 3px 0 0 var(--green); }
+    #repos tr.bad { box-shadow: inset 3px 0 0 var(--red); }
+    #repos tr.need { box-shadow: inset 3px 0 0 var(--amber); }
+    #repos tr.sep, #repos tr.sep td, #repos tr.detail, #repos tr.detail td { display: block; }
+    #repos tr.detail td { padding: 10px 12px; }
     .steps { display: none; }
-    tr.row td:first-child { white-space: normal; overflow-wrap: anywhere; min-width: 8.5em; }
-    td, th { padding-left: 8px; padding-right: 8px; }
-    tr.detail td { padding-left: 8px; white-space: normal; }
+    .done { white-space: normal; overflow-wrap: anywhere; max-width: none; padding: 4px 0; }
+    .done a { display: inline-block; padding: 8px 2px; margin: -8px 0; }
+    #repos tr.detail button { min-height: 36px; padding: 8px 14px; }
     .strip { flex-wrap: wrap; }
     #hovercard { max-width: calc(100vw - 24px); }
   }

@@ -77,17 +77,23 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
   };
   // A board served on the view host carries no token: the page reads, and has no action controls.
   const viewOnly = () => !doc.querySelector('meta[name="board-token"]')?.content;
-  const ACTION_CONTROLS = "#toolbar button, #clear-all, button[data-drain], button[data-triage], button[data-dismiss]";
+  // The view host's own page also carries a token good for Clear all alone, so that one control stays.
+  const viewToken = () => doc.querySelector('meta[name="view-token"]')?.content;
+  const ACTION_CONTROLS = "#toolbar button, button[data-drain], button[data-triage], button[data-dismiss]";
+  const openCards = new Set(); // keys of the Needs-you cards the phone shows whole
   // Draw the state, then take the action controls off a view-only page.
   const render = () => {
     if (!state) return;
     drawState();
-    if (viewOnly()) doc.querySelectorAll(ACTION_CONTROLS).forEach((el) => el.remove());
+    if (viewOnly()) {
+      doc.querySelectorAll(ACTION_CONTROLS).forEach((el) => el.remove());
+      if (!viewToken()) doc.querySelector("#clear-all")?.remove();
+    }
   };
   const drawState = () => {
     doc.title = tabTitle(state);
     doc.querySelector("#needs-you").innerHTML = state.needs_you.length
-      ? `<h2>Needs you · ${state.needs_you.length} <button id="clear-all">Clear all</button></h2><div class="ny">${state.needs_you.map((c) => renderCard(c)).join("")}</div>`
+      ? `<h2>Needs you · ${state.needs_you.length} <button id="clear-all">Clear all</button></h2><div class="ny">${state.needs_you.map((c) => renderCard(c, undefined, openCards.has(c.key))).join("")}</div>`
       : "";
     const saved = state.rows.map((r) => r.counts_saved_at).filter((t) => t !== null && t !== undefined);
     const note = countsAgeNote(saved.length ? Math.min(...saved) : null, Date.now() / 1000);
@@ -168,7 +174,7 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
   const send = async (url, repo, extra = {}) => {
     const response = await fetchFn(url, {
       method: "POST",
-      headers: { "X-Board-Token": doc.querySelector('meta[name="board-token"]').content, "Content-Type": "application/json" },
+      headers: { ...(viewOnly() ? { "X-View-Token": viewToken() } : { "X-Board-Token": doc.querySelector('meta[name="board-token"]').content }), "Content-Type": "application/json" },
       body: JSON.stringify({ repo, ...extra }),
     });
     return { ok: response.ok, text: await response.text() };
@@ -248,7 +254,14 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
     }
     const one = event.target.closest?.("button[data-dismiss]");
     const all = event.target.closest?.("#clear-all");
-    if (!one && !all) return;
+    if (!one && !all) {
+      if (event.target.closest?.("a, button")) return;
+      if (doc.defaultView.getSelection?.().toString()) return; // a drag-select is not a tap
+      const key = event.target.closest?.(".card")?.dataset.key;
+      if (key === undefined) return;
+      if (!openCards.delete(key)) openCards.add(key);
+      return render();
+    }
     const answer = await (one ? attempt("/api/dismiss", undefined, { key: one.dataset.dismiss }) : attempt("/api/dismiss-all", undefined, { keys: state.needs_you.map((c) => c.key) }));
     if (!answer.ok) return say(answer.text);
     state.needs_you = one ? state.needs_you.filter((c) => c.key !== one.dataset.dismiss) : [];

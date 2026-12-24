@@ -263,6 +263,7 @@ test("a page with no board token shows no action control, on the first state and
   streams.length = 0;
   const doc = page().window.document;
   doc.querySelector('meta[name="board-token"]').content = "";
+  doc.querySelector('meta[name="view-token"]').content = "";
   const posts = [];
   mount(doc, async (url) => { posts.push(url); return { ok: true, text: async () => "" }; }, { EventSourceCtor: StubSource, setTimer: () => {} });
   // Every button but Copy is an action, and Clear all is one too.
@@ -280,4 +281,58 @@ test("a page with no board token shows no action control, on the first state and
   doc.querySelector('a[data-focus="/r/a"]').click();
   await tick();
   assert.deepEqual(posts, [], "a tab link sends nothing from a view-only page");
+});
+
+test("a view-host page with a view token keeps only Clear all, and posts it with that token alone", async () => {
+  streams.length = 0;
+  const doc = page().window.document;
+  doc.querySelector('meta[name="board-token"]').content = "";
+  doc.querySelector('meta[name="view-token"]').content = "vtok";
+  const calls = [];
+  const fetchFn = async (url, init) => { calls.push({ url, headers: init.headers, body: JSON.parse(init.body) }); return { ok: true, text: async () => "dismissed 2" }; };
+  mount(doc, fetchFn, { EventSourceCtor: StubSource, setTimer: () => {} });
+  streams[0].emit({ summary: EMPTY_SUMMARY, rows: [row("a", 1)], needs_you: [{ ...card, key: "k1" }, { ...card, key: "k2" }] });
+  assert.equal(doc.querySelectorAll("button:not([data-copy])").length, 1);
+  assert.ok(doc.querySelector("#clear-all"));
+  doc.querySelector("#clear-all").click();
+  await tick();
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, "/api/dismiss-all");
+  assert.equal(calls[0].headers["X-View-Token"], "vtok");
+  assert.equal(calls[0].headers["X-Board-Token"], undefined);
+  assert.deepEqual(calls[0].body.keys, ["k1", "k2"]);
+  assert.equal(doc.querySelectorAll("#needs-you .card").length, 0);
+});
+
+test("tapping a Needs-you card opens it, tapping again closes it, an update keeps it open, and links and buttons stay themselves", async () => {
+  streams.length = 0;
+  const doc = page().window.document;
+  mount(doc, noFetch, { EventSourceCtor: StubSource, setTimer: () => {}, writeClipboard: async () => {} });
+  const state = { summary: EMPTY_SUMMARY, rows: [row("a", 1)], needs_you: [{ ...card, key: "k1", pr: { number: 9, url: "https://x/pull/9" } }, { ...card, key: "k2" }] };
+  streams[0].emit(state);
+  const opened = () => [...doc.querySelectorAll("#needs-you .card.open")].map((c) => c.querySelector("[data-dismiss]").dataset.dismiss);
+  doc.querySelector("#needs-you .card .reason").click();
+  assert.deepEqual(opened(), ["k1"]);
+  streams[0].emit({ ...state, rows: [row("a", 2)] });
+  assert.deepEqual(opened(), ["k1"], "an update does not close an opened card");
+  doc.querySelector('#needs-you .card a.pr').addEventListener("click", (e) => e.preventDefault());
+  doc.querySelector("#needs-you .card a.pr").click();
+  doc.querySelector('button[data-copy="merge"]').click();
+  assert.deepEqual(opened(), ["k1"], "a link or button does not toggle the card");
+  doc.querySelector("#needs-you .card .reason").click();
+  assert.deepEqual(opened(), []);
+});
+
+test("a tap that ends a text selection does not toggle the card", () => {
+  streams.length = 0;
+  const doc = page().window.document;
+  mount(doc, noFetch, { EventSourceCtor: StubSource, setTimer: () => {} });
+  streams[0].emit({ summary: EMPTY_SUMMARY, rows: [row("a", 1)], needs_you: [{ ...card, key: "k1" }] });
+  const reason = doc.querySelector("#needs-you .card .reason");
+  doc.defaultView.getSelection().selectAllChildren(reason);
+  reason.click();
+  assert.equal(doc.querySelectorAll("#needs-you .card.open").length, 0);
+  doc.defaultView.getSelection().removeAllRanges();
+  reason.click();
+  assert.equal(doc.querySelectorAll("#needs-you .card.open").length, 1);
 });

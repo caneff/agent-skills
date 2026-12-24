@@ -1,5 +1,6 @@
 """The board's view host: the one extra `Host` (`DRAIN_BOARD_VIEW_HOST`, a phone reaching the
-board through `tailscale serve`) a GET answers to and a POST never does.
+board through `tailscale serve`) a GET answers to; a POST does only for Clear all
+(`board_view_dismiss_test.py`).
 
 Blind to Tailscale itself: that `serve` passes the tailnet name as `Host` is its docs' word."""
 
@@ -14,7 +15,7 @@ from board_testlib import page_token
 VIEW = "board.example.ts.net:8443"
 
 
-def request(port, path, host, method="GET", headers=None):
+def request(port, path, host, method="GET", headers=None, body=None):
     """`(status, body)` of a request carrying exactly this `Host`; an event stream is read to
     its first bytes only."""
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
@@ -22,7 +23,7 @@ def request(port, path, host, method="GET", headers=None):
     conn.putheader("Host", host)
     for k, v in (headers or {}).items():
         conn.putheader(k, v)
-    conn.endheaders()
+    conn.endheaders(body.encode() if body else None)
     response = conn.getresponse()
     body = response.read(200 if path == "/api/events" else None)
     conn.close()
@@ -66,9 +67,9 @@ def test_a_post_on_the_view_host_is_refused_with_a_valid_token_and_starts_nothin
             "Content-Length": "0",
         },
     )
-    assert (code, body) == (403, "foreign Host")
+    assert (code, body) == (403, "not available on the view host")
     code, text = post(get, world.repos["alpha"], headers={"Host": VIEW})
-    assert (code, text) == (403, "foreign Host")
+    assert (code, text) == (403, "not available on the view host")
     assert recorder.lines() == []
 
 

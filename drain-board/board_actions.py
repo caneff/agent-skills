@@ -22,6 +22,8 @@ RATE_LIMIT = re.compile(
     r"API rate limit (already )?exceeded|secondary rate limit", re.I
 )
 TOKEN_HEADER = "X-Board-Token"
+VIEW_TOKEN_HEADER = "X-View-Token"
+VIEW_PATH = "/api/dismiss-all"  # the one POST the view host accepts
 
 
 def local_hosts(port):
@@ -31,7 +33,7 @@ def local_hosts(port):
 
 def view_host():
     """The one extra `Host` a GET answers to (the phone's tailnet name, port included), named
-    by `DRAIN_BOARD_VIEW_HOST`; None when unset or empty. A POST never answers to it."""
+    by `DRAIN_BOARD_VIEW_HOST`; None when unset or empty. Its one POST is `VIEW_PATH`."""
     return os.environ.get("DRAIN_BOARD_VIEW_HOST") or None
 
 
@@ -40,6 +42,19 @@ def refusal(headers, port, token):
     if headers.get("Origin") not in {f"http://{h}" for h in local_hosts(port)}:
         return "foreign Origin"
     if not hmac.compare_digest(headers.get(TOKEN_HEADER) or "", token):
+        return "missing or wrong token"
+    return None
+
+
+def view_refusal(path, headers, host, token):
+    """Why a POST on the view host must not run, or None: only `VIEW_PATH`, from the view
+    host's own `https://` Origin (`tailscale serve` terminates TLS), with the view token the
+    page carries, which is not the board token and opens nothing else."""
+    if path != VIEW_PATH:
+        return "not available on the view host"
+    if headers.get("Origin") != f"https://{host}":
+        return "foreign Origin"
+    if not hmac.compare_digest(headers.get(VIEW_TOKEN_HEADER) or "", token):
         return "missing or wrong token"
     return None
 

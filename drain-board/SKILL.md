@@ -36,10 +36,10 @@ hidden). The server decides the status; the page only draws it.
 
 ## Reading the board from the phone
 
-View only: the phone sees the page and its live updates, and cannot drain,
-triage or dismiss. The server still binds `127.0.0.1` only; the Windows
-`tailscale.exe` forwards a tailnet-only HTTPS port to it. Never
-`tailscale funnel`: it is public.
+View only: the phone sees the page and its live updates, and cannot drain or
+triage; its one action is Clear all. The server still binds `127.0.0.1`
+only; the Windows `tailscale.exe` forwards a tailnet-only HTTPS port to it.
+Never `tailscale funnel`: it is public.
 
 1. **Name the host.** Start the board with `DRAIN_BOARD_VIEW_HOST` set to the
    exact `Host` the phone's browser sends: the machine's tailnet name and the
@@ -58,9 +58,15 @@ triage or dismiss. The server still binds `127.0.0.1` only; the Windows
 3. A `403 foreign Host` on the phone means the variable and the `Host` differ:
    compare them character for character.
 
-A GET on that host reads; a POST on it is refused 403 whatever its Origin or
-token, and the page it gets carries no token and no action buttons. So does any
-request carrying `X-Forwarded-For`, which `tailscale serve` sets on every
-request it relays (the board reads it from Tailscale's docs and issue
-tracker, not from a run against Tailscale): a tailnet client that sends a
-local `Host` still gets a read-only board.
+A GET on that host reads. The one POST it accepts is `/api/dismiss-all` (Clear
+all, which hides the cards the page shows, by their keys): it needs the view
+host's own `https://` Origin and the view token put in that page, which is
+separate from the board token and good for that path alone. Every other POST
+there is 403 with either token. The page it gets carries no board token and no
+other action button. Any request carrying `X-Forwarded-For` with a local `Host`
+gets the same read-only page with no view token and no POST: `tailscale serve`
+sets that header on every request it relays (the board reads it from
+Tailscale's docs and issue tracker, not from a run against Tailscale), so a
+tailnet client that sends a local `Host` still gets a read-only board. At 700 px
+and under the page lays each repo out as a block and cuts a Needs-you reason to
+two lines until the card is tapped; above that it is unchanged.
