@@ -34,9 +34,7 @@ def _read(path):
     except FileNotFoundError:
         return None
     except (OSError, ValueError, KeyError, TypeError) as exc:
-        return (
-            f"held: {path} cannot be read ({type(exc).__name__}), which counts as a hold"
-        )
+        return f"held: {path} cannot be read ({type(exc).__name__}), which counts as a hold"
 
 
 def held(repo, root):

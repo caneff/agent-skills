@@ -22,6 +22,7 @@ def cli(sb, *argv):
         [sys.executable, DRAIN, *argv],
         capture_output=True,
         text=True,
+        cwd=sb.repo,
         env=sb.drain_env(),
     )
 
