@@ -26,7 +26,8 @@ SEARCH_LIMIT = 1000  # `gh search` returns at most 1000 results
 
 def recent_pr_repos():
     """Sorted `owner/name`s of owned repos where the user authored a PR in the
-    last `SUGGEST_DAYS` days. Raises RuntimeError on any `gh` failure, and on a
+    last `SUGGEST_DAYS` days. Raises RuntimeError on any `gh` failure, on an
+    unreadable owner list (only the list decides, no login), and on a
     reply that hit the result limit: an empty or short list must mean "no
     more PRs", never "the search broke" or "the search was cut off"."""
     since = (_dt.datetime.now(_dt.UTC) - _dt.timedelta(days=SUGGEST_DAYS)).strftime(

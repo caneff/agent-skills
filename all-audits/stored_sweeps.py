@@ -47,9 +47,9 @@ def stored_sweeps_base():
 
 
 def repo_identity(repo):
-    """(`owner/name` on GitHub, None) when `gh` reports an owner on the shared owner list
-    (`common/owned-owners.txt`) for the repo,
-    else (None, why it is refused). The GitHub name, never the checkout's
+    """(`owner/name` on GitHub, None) when `gh` reports an owner on the shared
+    owner list (`common/owned-owners.txt`) for the repo, else (None, why it is
+    refused). The empty login passed to `is_owned` means only the list decides. The GitHub name, never the checkout's
     directory, keys the stored sweeps, so two checkouts of one repo share
     them. Anything `gh` cannot answer is a refusal, never a pass."""
     # `not repo`: Path("") is ".", a directory; os.path.isdir("") is False.
