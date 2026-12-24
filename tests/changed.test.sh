@@ -20,11 +20,29 @@ check "a diff in two directories lists both" "$(has a/a.test.sh && has b/b.test.
 fresh; change tests/all.sh; list
 check "a diff touching tests/all.sh lists everything" "$(has a/a.test.sh && has b/b.test.sh && has tests/t.test.sh; echo $?)"
 
-fresh; change README.md; list
+fresh; change root.toml; list
 check "a root file no suite directory owns lists everything" "$(has a/a.test.sh && has b/b.test.sh; echo $?)"
 
 fresh; change c/note.txt; list
-check "a non-Markdown file in a directory with no suites lists everything" "$(has a/a.test.sh && has b/b.test.sh; echo $?)"
+check "a file in a directory with no suites, and no suite marked repo-wide, lists everything, never nothing" "$(has a/a.test.sh && has b/b.test.sh; echo $?)"
+wide_fresh() { # a repo-wide suite in b/, and a prose check beside tests/'s plain one
+  fresh; printf '#!/usr/bin/env bash\n# all.sh: repo-wide (reads the tree)\nexit 0\n' >"$shadow/repo/b/w.test.sh"
+  printf '#!/usr/bin/env bash\n# all.sh: prose-check (reads Markdown)\nexit 0\n' >"$shadow/repo/tests/p.test.sh"
+  mkdir -p "$shadow/repo/flow/lane"; echo '# a crate' >"$shadow/repo/flow/lane/Cargo.toml"
+  printf '#!/usr/bin/env bash\nexit 0\n' >"$shadow/repo/flow/f.test.sh"
+  printf '# old\nx=1\n' >"$shadow/repo/a/x.sh"
+  git -C "$shadow/repo" add -A; git -C "$shadow/repo" commit -qm wide; base=$(git -C "$shadow/repo" rev-parse HEAD)
+}
+suites_listed() { grep -E '(\.test\.sh|Cargo\.toml)$' <<<"$out" | sort | tr '\n' ' '; }
+wide_fresh; change c/note.txt; list
+check "a file in a directory with no suites lists the repo-wide suites alone" "$([ "$(suites_listed)" = "b/w.test.sh " ]; echo $?)"
+wide_fresh; printf '# new\nx=1\n' >"$shadow/repo/a/x.sh"; git -C "$shadow/repo" commit -qam comment; list
+check "a comment-only change lists the repo-wide suites alone" "$([ "$(suites_listed)" = "b/w.test.sh " ]; echo $?)"
+wide_fresh; change README.md; list
+check "root Markdown lists the prose checks and the repo-wide suites alone" "$([ "$(suites_listed)" = "b/w.test.sh tests/p.test.sh " ]; echo $?)"
+wide_fresh; change flow/x.txt; list
+check "a slow suite is held back from a change beside its folder" "$(has flow/f.test.sh && ! has flow/lane/Cargo.toml; echo $?)"
+check "...and the scope line counts it" "$(grep -qF 'changed suites: flow - 1 slow + tests' <<<"$out"; echo $?)"
 fresh; change a/pic.png; list
 check "a file type the selector does not know, in a directory with suites, lists everything" "$(has b/b.test.sh; echo $?)"
 fresh; change a/noext; list
@@ -41,7 +59,7 @@ prose_fresh; change c/note.md; list
 check "Markdown only in a directory with no suites lists the prose checks" "$(has tests/p.test.sh; echo $?)"
 check "...and not the other suites, under tests/ or elsewhere" "$(! has tests/t.test.sh && ! has a/a.test.sh && ! has b/b.test.sh; echo $?)"
 out=$(cd "$shadow/repo" && bash tests/all.sh --changed "$base" 2>&1)
-check "...and says it narrowed to the prose checks" "$(grep -q 'changed suites: Markdown only, in directories with no suites: the prose checks' <<<"$out"; echo $?)"
+check "...and says it narrowed to the prose checks" "$(grep -q 'changed suites: Markdown, and nothing in a directory with suites: the prose checks' <<<"$out"; echo $?)"
 prose_fresh; printf '#!/usr/bin/env bash\n# all.sh: repo-wide (reads the tree)\nexit 0\n' >"$shadow/repo/tests/w.test.sh"
 git -C "$shadow/repo" add -A; git -C "$shadow/repo" commit -qm wide; base=$(git -C "$shadow/repo" rev-parse HEAD); change c/note.md; list
 check "...and a repo-wide suite is kept beside them" "$(has tests/w.test.sh && has tests/p.test.sh; echo $?)"
@@ -78,7 +96,7 @@ check "a narrowed run's last line says N of M and what it narrowed to" "$(grep -
 fresh
 out=$(cd "$shadow/repo" && bash tests/all.sh 2>&1); rc=$?
 check "a full run keeps the plain '3 suites passed' line" "$([ "$rc" = 0 ] && grep -qxF '3 suites passed' <<<"$out"; echo $?)"
-fresh; echo "# touched" >>"$shadow/repo/tests/all.sh"; git -C "$shadow/repo" commit -qam touch
+fresh; echo ": touched" >>"$shadow/repo/tests/all.sh"; git -C "$shadow/repo" commit -qam touch
 out=$(cd "$shadow/repo" && bash tests/all.sh --changed "$base" 2>&1); rc=$?
 check "a --changed run that widened to the full suite prints the plain line" "$([ "$rc" = 0 ] && grep -qxF '3 suites passed' <<<"$out"; echo $?)"
 

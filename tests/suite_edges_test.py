@@ -397,16 +397,17 @@ def test_a_quoted_root_variable_reaches_the_path_after_it(tmp_path, monkeypatch)
         (["tests/all.sh"], "tests/all.sh itself changed"),
         (["tests/suite-edges.py"], "tests/suite-edges.py itself changed"),
         (["tests/edge_sources.py"], "tests/edge_sources.py itself changed"),
-        (["README.md"], "repo root"),
+        (["tests/comment_only.py"], "tests/comment_only.py itself changed"),
+        (["package-lock.json"], "repo root"),
         (["a/pic.png"], "does not know"),
         (["a/Makefile"], "does not know"),
-        (["c/tool.py"], "holds no suite"),
     ],
 )
 def test_what_the_selector_cannot_place_runs_the_full_seam(
     tmp_path, monkeypatch, changed, why
 ):
-    verdict, _, notes = select(tmp_path, monkeypatch, CHAIN, changed)
+    files = {**CHAIN, **dict.fromkeys(changed, "x")}
+    verdict, _, notes = select(tmp_path, monkeypatch, files, changed)
     assert verdict == "full"
     assert why in notes[0]
 
@@ -415,6 +416,29 @@ def test_markdown_only_in_a_directory_with_no_suites_is_prose_mode(
     tmp_path, monkeypatch
 ):
     assert select(tmp_path, monkeypatch, CHAIN, ["c/note.md"])[:2] == ("prose", [])
+
+
+@pytest.mark.parametrize("path", ["GLOSSARY.md", "AGENTS.md", ".audit-ignore.md"])
+def test_root_markdown_alone_is_prose_mode(tmp_path, monkeypatch, path):
+    files = {**CHAIN, path: "p"}
+    assert select(tmp_path, monkeypatch, files, [path])[:2] == ("prose", [])
+
+
+@pytest.mark.parametrize("path", ["c/tool.py", "c/pic.png", "c/LICENSE"])
+def test_a_directory_with_no_suites_selects_what_reaches_the_file_alone(
+    tmp_path, monkeypatch, path
+):
+    assert select(tmp_path, monkeypatch, CHAIN, [path])[:2] == ("wide", [])
+    files = {**CHAIN, "b/apart_test.py": f'P = ROOT / "c" / "{path[2:]}"\n'}
+    got = select(tmp_path, monkeypatch, files, [path])[:2]
+    assert got == ("wide", ["b/apart_test.py"])
+
+
+def test_markdown_beside_another_file_with_no_suites_keeps_the_prose_checks(
+    tmp_path, monkeypatch
+):
+    changed = ["c/tool.py", "GLOSSARY.md"]
+    assert select(tmp_path, monkeypatch, CHAIN, changed)[:2] == ("prose", [])
 
 
 def test_prose_mode_keeps_the_suites_that_reach_the_markdown(tmp_path, monkeypatch):

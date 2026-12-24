@@ -1,13 +1,18 @@
 """What a source file says, per language, for `tests/suite-edges.py`: its
-lines with comments, docstrings and commit messages blanked (`source_lines`), and
-the modules its Python imports (`imported_modules`, `shell_imports`). Text in,
-answers out: it reads no file and knows nothing of the tree."""
+lines with comments, docstrings and commit messages blanked (`source_lines`), the
+language of a file with no extension (`language`), and the modules its Python
+imports (`imported_modules`, `shell_imports`). Text in, answers out: it reads no
+file and knows nothing of the tree."""
 
 import ast
 import io
 import re
 import tokenize
+from pathlib import PurePosixPath
 
+C_LIKE = (".js", ".mjs", ".cjs", ".ts", ".tsx")
+INTERPRETERS = {"bash": ".sh", "sh": ".sh", "python": ".py", "node": ".js"}
+SHEBANG = re.compile(r"#!.*[/ ](bash|sh|python|node)[\d.]*(?:\s|$)")
 NAME = r"[\w.]+(?:[ ]+as[ ]+\w+)?"
 SHELL_IMPORT = re.compile(
     rf"\b(?:from[ ]+([\w.]+)[ ]+)?import[ ]+({NAME}(?:[ ]*,[ ]*{NAME})*)"
@@ -15,6 +20,16 @@ SHELL_IMPORT = re.compile(
 COMMIT_LINE = re.compile(
     r"\bcommit\b.*\s[\"']?-\w*m\b"
 )  # a `git commit -m` line: its message is prose
+
+
+def language(path, text):
+    """The suffix that names what `path` is written in: its own, or for a file
+    with none, its `#!` line's (`` when that names no language read here)."""
+    suffix = PurePosixPath(path).suffix
+    if suffix:
+        return suffix
+    ran = SHEBANG.match(text)
+    return INTERPRETERS[ran[1]] if ran else ""
 
 
 def _strip_line_comment(line, markers):
@@ -85,9 +100,10 @@ def _c_like_lines(text):
 def source_lines(path, text):
     """The lines of `text` that are code: a comment, a docstring and a line that
     commits with `-m` are blanked, keeping every line number."""
-    if path.endswith(".py"):
+    kind = language(path, text)
+    if kind == ".py":
         lines = _python_lines(text)
-    elif path.endswith(".sh"):
+    elif kind == ".sh":
         lines = [_strip_line_comment(l, ("#",)) for l in text.splitlines()]
     else:
         lines = _c_like_lines(text)

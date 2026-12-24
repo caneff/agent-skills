@@ -116,6 +116,10 @@ _Avoid_: engine, provider
 The one interactive session per repo and **Backend** that hosts `drain`'s background **Worker**s.
 _Avoid_: host pane, drain host, wrapper session
 
+**Stop hold**:
+The record `drain --stop` leaves for one repo, or for all: while it is there no `drain` starts on it, until `drain --resume` lifts it on Chris's word. `drain/CONTRACT.md` § A held stop.
+_Avoid_: pause, drain hold (the drain board's rate-limit pause), merge hold
+
 **Second opinion**:
 Every selected audit run a second time on `agy`, its report and status shown beside Claude's on the sweep index. It never fails the **Sweep**: the failed list, the exit status and the sweep numbers read Claude alone.
 _Avoid_: agy sweep, shadow run, backup audit

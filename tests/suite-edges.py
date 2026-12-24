@@ -1,29 +1,37 @@
 #!/usr/bin/env python3
 """Which suites `tests/all.sh --changed` keeps, from the files a diff changed.
 
-    suite-edges.py --select --suites "<label> ..."   changed paths on stdin
-    suite-edges.py --edges                           every file edge, with its source line
+    suite-edges.py --select --suites "<label> ..." [--base <rev>]
+                             changed paths on stdin
+    suite-edges.py --edges   every file edge, with its source line
 
 `--select` reads the changed paths from stdin (NUL- or newline-separated) and
 prints exactly one line, a verdict word, a tab and a list whose words are a
-top-level directory (every suite under it) or one suite's label:
+top-level directory (every suite under it), one suite's label, or a label after a
+`-`, which its directory does not bring in:
 
     full<TAB>               run the whole seam; the reason is on stderr
     dirs<TAB>a b/x_test.py  run those (+ tests/ + repo-wide)
-    prose<TAB>b/x_test.py   a Markdown-only diff in directories with no suites:
-                            run the prose checks and those
+    prose<TAB>b/x_test.py   Markdown, and nothing in a directory with suites:
+                            run the prose checks and those (+ repo-wide)
+    wide<TAB>b/x_test.py    the same with no Markdown: run those (+ repo-wide)
 
 The verdict word is the answer. An empty list after `dirs` means an
 empty diff, so a caller that gets no verdict line, a word it does not know, or
 a non-zero exit has no answer and must run the full seam (`all.sh` does).
 
 The seam widens to `full` when the diff cannot be pinned to what owns it: the
-runner (`tests/all.sh`), this file or `tests/edge_sources.py` changed, a file
-at the repo root, a file type this finder does not know, or a non-Markdown file
-in a directory with no suites.
+runner changed (`RUNNER`: `tests/all.sh`, this file and the modules it loads), a
+file at the repo root that is not Markdown, or, in a directory with suites, a file
+type this finder does not know. A file with no extension is known by its `#!`
+line, and a deleted file of any type is placed by what names it.
+
+With `--base <rev>`, a file whose change in `<rev>...HEAD` is comment lines alone
+(`tests/comment_only.py`) counts as unchanged; a diff of nothing else is `wide`
+with an empty list. The suites in `SLOW` are held to their own folder and edges.
 
 **Edges are between files, not directories.** An edge `F -> T` means tracked
-source file `F` (`.py`, `.sh`, `.rs`, `.js`, `.mjs`, `.cjs`, `.ts`, `.tsx`) has
+source file `F` (`SCANNED`, or a `#!` line naming one of those languages) has
 a line, with comments, docstrings and commit-message lines removed, that
 reaches tracked file `T` in another directory: a `sys.path`, `..`, `parent`,
 `__file__`, `source` / `.`, `pardir`, `include_str`, `importlib` or
@@ -56,6 +64,7 @@ over-match by design: an extra edge only widens the run, a missing one is the
 miss this exists to close.
 """
 
+import os
 import posixpath
 import re
 import subprocess
@@ -64,7 +73,14 @@ import tomllib
 from collections import Counter
 from pathlib import Path
 
-from edge_sources import imported_modules, shell_imports, source_lines
+from comment_only import comment_only
+from edge_sources import (
+    C_LIKE,
+    imported_modules,
+    language,
+    shell_imports,
+    source_lines,
+)
 
 # A directory is reached as a path segment (`X/`, or `../X"` ending a path) or as
 # a quoted word that is a component of a path built in code (`"..", "X"`,
@@ -78,10 +94,10 @@ BUILT_MORE = re.compile(r"\s*[,/]\s*[\"']([^\"']*)[\"']")
 HINT = re.compile(
     r"sys\.path|pardir|\.\.|\bparents?\b(?!=)|__file__|include_str|importlib|\bsource\b|^\s*\.\s|ROOT|root\b"
 )
-SCANNED = (".py", ".sh", ".rs", ".js", ".mjs", ".cjs", ".ts", ".tsx")
+SCANNED = (".py", ".sh", ".rs", *C_LIKE)
 # Types this finder knows: the scanned sources, prose and data. Anything else
-# (an image, a binary, a file with no extension) cannot be placed, so it runs
-# the full seam.
+# (an image, a binary, a file with neither an extension nor a `#!` line)
+# cannot be placed, so in a directory with suites it runs the full seam.
 KNOWN = (
     *SCANNED,
     ".md",
@@ -100,11 +116,24 @@ KNOWN = (
 # The script `tests/all.sh` runs a suite of this name through.
 LANES = {".test.mjs": "tests/lane-node.sh", "/Cargo.toml": "tests/lane-cargo.sh"}
 SPAN = 3  # a hint line and the two after it (a call split over lines)
-RUNNER = ("tests/all.sh", "tests/suite-edges.py", "tests/edge_sources.py")
+RUNNER = (
+    "tests/all.sh",
+    "tests/suite-edges.py",
+    "tests/edge_sources.py",
+    "tests/comment_only.py",
+)
+# The costliest suites (#3244): each runs only for a change in its own folder or on
+# its edges, never for its top-level directory or a chain passing through `tests/`.
+SLOW = (
+    "flow/lane/Cargo.toml",
+    "drain/drain_spec_test.py",
+    "flow/install.test.sh",
+)
 CREATES = re.compile(
     r"\bmkdir|makedirs|mktemp"
 )  # a line that makes the directory it names is building a fixture
 WORD = re.compile(r"[\w.\-]+\.[A-Za-z]\w*")  # a file name as it is written in source
+SCRIPT = re.compile(r"[/\"']([\w\-]+)")  # where source names a file with no extension
 TAIL = re.compile(r"[^\s\"'`),;:(<>|&]*")
 VARIABLE = re.compile(r"[$*{%?]")
 
@@ -118,6 +147,25 @@ def tracked():
         ["git", "ls-files", "-z"], capture_output=True, check=True
     ).stdout
     return [p for p in out.decode().split("\0") if p]
+
+
+def script_language(path):
+    """The language of a file with no extension, from its `#!` line; `` for one
+    without, and for a path that is no file (deleted, a dangling link)."""
+    if posixpath.splitext(path)[1] or not Path(path).is_file():
+        return ""
+    try:
+        with Path(path).open(encoding="utf-8", errors="replace") as f:
+            return language(path, f.readline())
+    except OSError as exc:
+        raise ScanError(f"cannot read {path}: {exc}") from exc
+
+
+def placeable(path):
+    """Of a type this finder knows, or deleted: only what still names a deleted
+    file can miss it."""
+    known = path.endswith(KNOWN) or script_language(path)
+    return bool(known) or not os.path.lexists(path)
 
 
 # ---- what a reaching line names ---------------------------------------------
@@ -203,6 +251,7 @@ def scan(files, gone=()):
     by_name = {}
     for p in known:
         by_name.setdefault(p.rsplit("/", 1)[-1], []).append(p)
+    scripts = {p: kind for p in files if (kind := script_language(p))}
     edges, unnamed = {}, set()
     on_pytest_path = pytest_pythonpath()
 
@@ -219,8 +268,9 @@ def scan(files, gone=()):
         for suffix, lane in LANES.items():
             if path.endswith(suffix) and lane in known_set:
                 add(path, lane, f"{path}: tests/all.sh runs it through {lane}")
-        if not path.endswith(SCANNED):
+        if not path.endswith(SCANNED) and path not in scripts:
             continue
+        kind = scripts.get(path) or posixpath.splitext(path)[1]
         home = path.split("/", 1)[0] if "/" in path else ""
         try:
             with Path(path).open(encoding="utf-8", errors="replace") as f:
@@ -231,9 +281,9 @@ def scan(files, gone=()):
         here = path.rsplit("/", 1)[0] + "/" if home else ""
         bases = [here, *(on_pytest_path if is_test_file(path) else ())]
         imports = set()
-        if path.endswith(".py"):
+        if kind == ".py":
             imports = imported_modules(text) or set()
-        elif path.endswith(".sh"):
+        elif kind == ".sh":
             imports = shell_imports("\n".join(lines))
         for mod in imports:
             stem = mod.replace(".", "/")
@@ -257,9 +307,14 @@ def scan(files, gone=()):
         if home:
             # A file named in source is read or run by it: any of that name under
             # the same top-level directory, wherever a variable puts the folder.
-            words = set(WORD.findall("\n".join(lines)))
-            for word in words:
-                for cand in by_name.get(word, ()):
+            code = "\n".join(lines)
+            named = [(w, by_name.get(w, ())) for w in set(WORD.findall(code))]
+            named += [
+                (w, [p for p in by_name.get(w, ()) if p in scripts or p in gone])
+                for w in set(SCRIPT.findall(code))
+            ]
+            for word, cands in named:
+                for cand in cands:
                     if cand.startswith(f"{home}/") and cand != path:
                         add(path, cand, f"{path}: names {word}")
         for i, line in enumerate(lines):
@@ -292,14 +347,16 @@ def scan(files, gone=()):
 # ---- selection --------------------------------------------------------------
 
 
-def closure(changed, back, unnamed, suites):
+def closure(changed, back, unnamed, suites, barred=()):
     """The changed files plus every file that transitively reaches one, not
-    passing through a suite reached only as part of a directory. `back` is the
-    edges reversed."""
+    passing through a suite reached only as part of a directory, nor through an
+    unchanged file under a `barred` prefix. `back` is the edges reversed."""
     kept = set(changed)
     work = list(kept)
     while work:
         f = work.pop()
+        if barred and f not in changed and f.startswith(barred):
+            continue
         for src in back.get(f, ()):
             if src in kept or (
                 f in suites and f not in changed and (src, f) in unnamed
@@ -318,10 +375,10 @@ def suites_in(kept, suites):
 
 
 def select(paths, suites, edges, unnamed):
-    """`(verdict, words, notes)` for the changed `paths`; a word is a directory
-    or a suite's label."""
+    """`(verdict, words, notes)` for the changed `paths`; the words are the module
+    docstring's: a directory, a suite's label, or `-` and a held-back one."""
     suite_dirs = {s.split("/", 1)[0] for s in suites if "/" in s}
-    notes, direct, prose_only = [], set(), True
+    notes, direct = [], set()
     for p in paths:
         top = p.split("/", 1)[0]
         if p in RUNNER:
@@ -332,19 +389,15 @@ def select(paths, suites, edges, unnamed):
                     f"{p} itself changed (the runner and the edge finder pick every other selection)"
                 ],
             )
-        if "/" not in p:
+        if "/" not in p and not p.endswith(".md"):
             return (
                 "full",
                 [],
                 [f"{p} is at the repo root, which no directory of suites owns"],
             )
-        if not p.endswith(KNOWN):
-            return "full", [], [f"{p} is a file type the selector does not know"]
-        if top not in suite_dirs:
-            if not p.endswith(".md"):
-                return "full", [], [f"{top}/ holds no suite ({p})"]
-        else:
-            prose_only = False
+        if top in suite_dirs:
+            if not placeable(p):
+                return "full", [], [f"{p} is a file type the selector does not know"]
             direct.add(top)
     if not paths:
         return "dirs", [], notes
@@ -361,8 +414,16 @@ def select(paths, suites, edges, unnamed):
         own = {s for s in suites if s.startswith(f"{top}/")}
         if not suites_in(closure([f], back, unnamed, suites), own):
             beyond |= own
-    if prose_only:
-        return "prose", sorted(beyond), notes
+    near = suites_in(closure(paths, back, unnamed, suites, ("tests/",)), suites)
+    idle = {
+        s
+        for s in suites.intersection(SLOW) - near
+        if not any(p.startswith(f"{posixpath.dirname(s)}/") for p in paths)
+    }
+    beyond -= idle
+    if not direct:
+        prose = any(p.endswith(".md") for p in paths)
+        return "prose" if prose else "wide", sorted(beyond), notes
     # A `dirs` run keeps every suite under tests/ anyway.
     beyond = {s for s in beyond if s.split("/", 1)[0] not in direct | {"tests"}}
     if beyond:
@@ -371,7 +432,8 @@ def select(paths, suites, edges, unnamed):
             f"cross-directory edges widen {' '.join(sorted(direct)) or 'nothing'} to: "
             + ", ".join(f"{d} ({n})" for d, n in sorted(per_dir.items()))
         )
-    return "dirs", sorted(direct | beyond), notes
+    held = {f"-{s}" for s in idle if s.split("/", 1)[0] in direct}
+    return "dirs", sorted(direct | beyond | held), notes
 
 
 def read_paths(data):
@@ -387,8 +449,21 @@ def main(argv):
                 for t, why in sorted(edges[src].items()):
                     print(f"{src} -> {t}\t{why}")
             return 0
-        if argv[:1] == ["--select"] and len(argv) == 3 and argv[1] == "--suites":
+        if argv[:2] == ["--select", "--suites"] and (
+            len(argv) == 3 or (len(argv) == 5 and argv[3] == "--base")
+        ):
             paths, files = read_paths(sys.stdin.read()), tracked()
+            if len(argv) == 5 and paths:
+                comments = comment_only(argv[4], paths)
+                paths = [p for p in paths if p not in comments]
+                if comments:
+                    print(
+                        f"only comments changed: {' '.join(sorted(comments))}",
+                        file=sys.stderr,
+                    )
+                if not paths:
+                    print("wide\t")
+                    return 0
             edges, unnamed = scan(files, sorted(set(paths) - set(files)))
             verdict, words, notes = select(paths, set(argv[2].split()), edges, unnamed)
             for note in notes:
