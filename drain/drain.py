@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """`drain.py [--repo <path>] [--once] [--max <n>] [--bundle-max <k>]
 [--anchor <n>]`: work the `ready-for-agent` queue unattended, serially, one PR
-at a time. The contract is `drain/CONTRACT.md`; this file is the CLI and the
-top loop, and the steps are the `drain_*.py` modules beside it."""
+at a time. The contract is `drain/CONTRACT.md`; this file is the entry point and
+the top loop, the command line is `drain_cli.py`'s (`--stop` and `--resume`
+included), and the steps are the `drain_*.py` modules beside it."""
 
-import argparse
 import os
 import signal
 import sys
@@ -14,9 +14,11 @@ for _dir in ("drain", "implement-spec", "implement", "common"):
     sys.path.insert(0, str(Path(__file__).absolute().parent / ".." / _dir))
 
 import drain_claims
+import drain_cli
 import drain_config
 import drain_errors
 import drain_finish
+import drain_hold
 import drain_landing
 import drain_shell
 import drain_spec
@@ -394,32 +396,10 @@ def passed_at_exit(ctx, prog):
     ], None
 
 
-def positive(text):
-    if int(text) < 1:
-        raise argparse.ArgumentTypeError("must be at least 1")
-    return int(text)
-
-
 def main(argv):
-    parser = argparse.ArgumentParser(
-        description="work the ready-for-agent queue, one bundle at a time"
-    )
-    parser.add_argument("--repo", default=".", help="the repo's primary checkout")
-    parser.add_argument("--once", action="store_true", help="one bundle, then stop")
-    parser.add_argument(
-        "--max", type=positive, default=None, help="stop after this many tickets"
-    )
-    parser.add_argument("--bundle-max", type=positive, default=drain_config.BUNDLE_MAX)
-    parser.add_argument(
-        "--anchor",
-        type=positive,
-        default=None,
-        help="start the first bundle from this ticket, not the oldest ready one",
-    )
-    parser.add_argument(
-        "--backend", choices=drain_config.BACKENDS, default=None, help="claude or agy"
-    )
-    args = parser.parse_args(argv)
+    args = drain_cli.parse(argv)
+    if args.all:  # names no checkout
+        return drain_hold.command(args, None, None)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     try:
         # The primary checkout, even when --repo is a linked worktree: workers,
@@ -429,6 +409,8 @@ def main(argv):
         )
         root = str(Path(common).parent)
         repo = drain_shell.origin_slug(root)
+        if args.stop or args.resume:
+            return drain_hold.command(args, repo, root)
         issues = run_hold.Tracker(
             repo
         )  # `GhTracker` and the PR-files read the hold makes
@@ -454,7 +436,8 @@ def main(argv):
         return 1
     limit = 1 if args.once else (args.max or sys.maxsize)
     limit_name = "--once" if args.once else f"--max {args.max}"
-    with run_hold.drain_mark():  # a machinery merge elsewhere waits on this drain
+
+    def run():
         run_ = drain(
             drain_config.Ctx(
                 root,
@@ -469,8 +452,10 @@ def main(argv):
             limit,
             limit_name,
         )
-    drain_shell.say(drain_summary.summary(run_))
-    return 1 if run_.stop else 0
+        drain_shell.say(drain_summary.summary(run_))
+        return 1 if run_.stop else 0
+
+    return drain_hold.guarded(repo, root, run)
 
 
 if __name__ == "__main__":
