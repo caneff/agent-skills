@@ -240,5 +240,22 @@ else
   echo "FAIL a failed mask was not reported (rc=$rc): $out"; fails=1
 fi
 
+# A failed lane build (#3263) is the last step: it fails the install, yet the
+# units and the install check all ran before it.
+lane_repo="$tmp/lane-repo"
+scratch_repo "$lane_repo"
+printf '#!/usr/bin/env bash\ntouch "%s"\nexit 0\n' "$tmp/check-ran" > "$lane_repo/flow/install-check.sh"
+printf '#!/usr/bin/env bash\necho lane-build-broke >&2\nexit 1\n' > "$lane_repo/flow/lane-install.sh"
+lane_home="$tmp/lane-home"
+out=$(HOME="$lane_home" bash "$lane_repo/flow/install.sh" 2>&1); rc=$?
+if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -q "lane-build-broke" \
+   && [ -f "$lane_home/.config/systemd/user/backstop.timer" ] \
+   && [ -f "$lane_home/.config/systemd/user/gemini-usage-refresh.timer" ] \
+   && [ -f "$tmp/check-ran" ]; then
+  echo "PASS a failed lane build fails the install after the units are written"
+else
+  echo "FAIL a failed lane build skipped the rest of the install or exited 0 (rc=$rc): $out"; fails=1
+fi
+
 [ "$fails" = 0 ] && echo "ALL PASS"
 exit "$fails"

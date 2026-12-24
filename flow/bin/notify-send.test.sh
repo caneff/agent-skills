@@ -57,5 +57,14 @@ for flag in "${flags[@]}"; do
   esac
 done
 
+# A launcher that cannot start is not a sent toast (#3261): exit non-zero and say so.
+out=$(NOTIFY_SEND_WSCRIPT="$tmp/no-such-wscript" HERDR_TOAST_PANE=test-pane timeout 5 bash "$script" hi there 2>&1)
+rc=$?
+if [ "$rc" -eq 1 ] && printf '%s' "$out" | grep -q "no-such-wscript"; then
+  echo "PASS a missing wscript exits 1 and names it"
+else
+  echo "FAIL a missing wscript exited $rc: $out"; fails=1
+fi
+
 [ "$fails" = 0 ] && echo "ALL PASS"
 exit "$fails"
