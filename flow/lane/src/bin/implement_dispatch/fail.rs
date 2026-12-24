@@ -16,17 +16,15 @@ pub(crate) const READ_FAILED_EXIT: u8 = 75;
 /// The exit status of a refusal that is an answer about a named ticket (its
 /// labels, its blockers, its branch or workspace already there), sysexits.h's
 /// `EX_DATAERR`: nothing was claimed, and it says nothing about another ticket,
-/// so `drain` passes this one over and goes on (#3210). Every refusal that is
-/// not about a ticket exits 1.
+/// so `drain` passes this one over and goes on (#3210).
 pub(crate) const TICKET_REFUSED_EXIT: u8 = 65;
 
 pub(crate) fn die_ticket(msg: impl Into<String>) -> ExitCode {
     die_refusal(Refusal::answer(msg))
 }
 
-pub(crate) fn die_read_failed(msg: impl AsRef<str>) -> ExitCode {
-    eprintln!("implement-dispatch: {}", msg.as_ref());
-    ExitCode::from(READ_FAILED_EXIT)
+pub(crate) fn die_read_failed(msg: impl Into<String>) -> ExitCode {
+    die_refusal(Refusal::read(msg))
 }
 
 /// Why a check of a ticket refused: an answer about the ticket, a read that

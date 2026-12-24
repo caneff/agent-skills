@@ -438,8 +438,8 @@ def test_a_queue_emptied_only_by_dispatch_read_failures_does_not_end_as_a_bare_n
     assert "no startable ticket" not in r.stdout, r.stdout
     assert "nothing to drain" not in r.stdout, r.stdout
     assert r.returncode == 1, r.stdout
-    assert "stopped: every ready ticket's dispatch could not read GitHub" in r.stdout
-    assert "#1 dispatch could not read GitHub for it" in r.stdout
+    assert "stopped: GitHub could not be read for any ready ticket" in r.stdout
+    assert "#1 GitHub could not be read for it" in r.stdout
 
 
 def test_a_deferred_pr_merged_by_hand_is_dropped_from_the_summary_2303(d, ctx):

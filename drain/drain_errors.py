@@ -92,8 +92,8 @@ class ReadFailed(Exception):
 
 class TicketRefused(Exception):
     """A ticket drain does not start, for a reason that says nothing about the next one:
-    `implement-dispatch` refused it (exit `TICKET_REFUSED_EXIT`), having claimed nothing. It is
-    passed over for the rest of the drain (#3210)."""
+    `implement-dispatch` refused it (exit `TICKET_REFUSED_EXIT`), having claimed nothing, or
+    drain found an open PR on its branch. It is passed over for the rest of the drain (#3210)."""
 
 
 class WorkerGone(DrainError):

@@ -73,13 +73,13 @@ pub(crate) fn fetch_origin(primary: &str) -> Result<(), ExitCode> {
 }
 
 /// The slice count of spec `#<n>`, never zero.
-pub(crate) fn required_slice_count(slug: &str, n: &str) -> Result<u64, String> {
-    match slice_count(slug, n)? {
+pub(crate) fn required_slice_count(slug: &str, n: &str) -> Result<u64, Refusal> {
+    match slice_count(slug, n).map_err(Refusal::read)? {
         // A spec is labelled when /to-tickets slices it, so no sub-issue
         // means slices it never linked, not a spec with none.
-        0 => Err(format!(
+        0 => Err(Refusal::answer(format!(
             "#{n} has no sub-issues; run /to-tickets to slice it, or link slices already filed (gh issue edit {n} --repo {slug} --add-sub-issue <slice>), and dispatch again"
-        )),
+        ))),
         slices => Ok(slices),
     }
 }
@@ -120,13 +120,13 @@ pub(crate) fn branch_step(repo: &str, n: &str) -> Result<(), ExitCode> {
     let slug = github_slug(&primary)?;
     let issue = match lane::issue_state::read_timeout(&slug, n, gh_query_timeout()) {
         Ok(Some(issue)) if issue.state == "OPEN" => issue,
-        Ok(_) => return Err(die(format!("#{n} is not an open issue"))),
+        Ok(_) => return Err(die_ticket(format!("#{n} is not an open issue"))),
         Err(e) => return Err(die_read_failed(e)),
     };
     if !issue.has_label("spec") {
-        return Err(die(format!("#{n} is not labelled spec")));
+        return Err(die_ticket(format!("#{n} is not labelled spec")));
     }
-    let slices = required_slice_count(&slug, n).map_err(die)?;
+    let slices = required_slice_count(&slug, n).map_err(die_refusal)?;
     fetch_origin(&primary)?;
     let branch = format!("spec-{n}");
     let base = integration_base(&primary, &branch, slices).map_err(die)?;

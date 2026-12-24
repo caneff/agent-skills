@@ -86,6 +86,8 @@ def integration_branch(ctx, spec):
     said = one_line(out.stderr or out.stdout, 250)
     if out.returncode == drain_dispatch.READ_FAILED_EXIT:
         raise drain_errors.ReadFailed(said)
+    if out.returncode == drain_dispatch.TICKET_REFUSED_EXIT:
+        raise drain_errors.TicketRefused(said)
     if out.returncode:
         raise drain_errors.DrainStop(
             f"implement-dispatch --branch-only refused: {said}"
@@ -120,7 +122,12 @@ def begin(ctx, spec, resumed):
         branch = integration_branch(ctx, spec)
         if not resumed:
             claim(ctx, spec)
-    except (drain_errors.ReadFailed, drain_errors.DrainStop, drain_errors.DrainError):
+    except (
+        drain_errors.ReadFailed,
+        drain_errors.TicketRefused,
+        drain_errors.DrainStop,
+        drain_errors.DrainError,
+    ):
         if not resumed:
             drain_claims.withdraw_anchor(ctx, spec)
         raise

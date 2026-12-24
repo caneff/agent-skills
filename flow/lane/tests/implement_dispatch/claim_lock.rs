@@ -83,6 +83,7 @@ fn a_ticket_claimed_between_the_read_and_the_edit_is_refused_and_never_released(
         &[("GH_CLAIM_DIR", claims.to_str().unwrap()), ("GH_ISSUE_602", "OPEN\tenhancement,ready-for-agent\t"), ("GH_CLAIM_HIDE_UNTIL_EDIT", "602")],
     );
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "--clump", "601", "602"], &scenario);
+    assert_eq!(out.status.code(), Some(65), "{}", out_text(&out));
     assert!(!out.status.success(), "{}", out_text(&out));
     let calls = f.calls();
     assert_eq!(claim_edits(&calls, "602"), 0, "{calls}");

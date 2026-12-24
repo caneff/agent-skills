@@ -7,9 +7,7 @@ import pytest
 from drain_testlib import mem_issue
 from drain_work_handoff_test import HANDED, add_worktree, push_open_pr
 
-import drain
-
-WITHDRAWN = "drain anchor withdrawn: no claim followed"
+WITHDRAWN = "drain anchor withdrawn: its dispatch claimed nothing"
 
 
 def after_a_failed_run(n):
@@ -73,16 +71,80 @@ def test_a_readied_tickets_old_build_is_moved_aside_after_a_failed_runs_notes(sb
     assert [m[0] for m in sb.state()["merged"]] == [[1]]
 
 
-def test_a_ticket_drain_never_handed_over_is_not_built_over_its_open_pr(sb):
+@pytest.mark.parametrize("workspace", [True, False])
+def test_a_ticket_drain_never_handed_over_is_not_built_over_its_open_pr(sb, workspace):
     sb.write_state({1: {}, 2: {}})
     push_open_pr(sb, 1)
-    sb.git(sb.repo, "worktree", "remove", "--force", sb.worktree(1))
+    if not workspace:
+        sb.git(sb.repo, "worktree", "remove", "--force", sb.worktree(1))
     r = sb.drain()
     assert r.returncode == 0, r.stdout + r.stderr
     assert "kept: #1 implement-1 has an open PR" in r.stdout
     assert [c["n"] for c in sb.dispatch_runs()] == ["2"]
     assert [m[0] for m in sb.state()["merged"]] == [[2]]
-    assert "implement-1 has an open PR" in passed_over_at_exit(r, 1)
+    why = "workspace kept" if workspace else "implement-1 has an open PR"
+    assert why in passed_over_at_exit(r, 1)
+
+
+@pytest.mark.parametrize("env", [{}, {"FAIL_PR_LIST": "implement-2"}])
+def test_a_ticket_with_an_open_pr_is_not_built_in_another_tickets_bundle(sb, env):
+    sb.write_state({1: {}, 2: {}, 3: {}})
+    push_open_pr(sb, 2)
+    sb.git(sb.repo, "worktree", "remove", "--force", sb.worktree(2))
+    r = sb.drain("--once", env={"TAKE": "2 3", **env})
+    assert [c["tickets"] for c in sb.dispatch_runs()] == [["1", "3"]], r.stdout
+    assert [m[0] for m in sb.state()["merged"]] == [[1, 3]]
+    assert sb.labels(2) == ["ready-for-agent"]
+
+
+def test_a_refusal_about_a_bundled_ticket_starts_the_anchor_alone(sb):
+    sb.write_state({1: {}, 2: {}, 3: {}})
+    r = sb.drain(env={"TAKE": "3", "REFUSE_TICKETS": "3"})
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert [c["tickets"] for c in sb.dispatch_runs()] == [
+        ["1", "3"],
+        ["1"],
+        ["2", "3"],
+        ["2"],
+        ["3"],
+    ]
+    assert [m[0] for m in sb.state()["merged"]] == [[1], [2]], r.stdout
+    assert "bundle started: #1 ticket 1  host" in r.stdout, "#3 is not in the bundle"
+    assert "#3 is labelled needs-info" in passed_over_at_exit(r, 3)
+
+
+def test_a_deferred_landings_tickets_are_not_built_while_its_pr_waits(sb):
+    sb.write_state(
+        {1: {}, 2: {}, 3: {}},
+        comments=[*HANDED[:1], ["1", "drain bundle: 1 2 (of 2 candidates)"], HANDED[1]],
+    )
+    push_open_pr(sb, 1)
+    sb.git(sb.repo, "worktree", "remove", "--force", sb.worktree(1))
+    st = sb.raw_state()
+    st["prs"]["implement-1"]["closes"] = [1, 2]
+    sb.save(st)
+    sb.set_seam("test -e work-3.txt || { echo busy; exit 75; }")
+    r = sb.drain()
+    assert [c["n"] for c in sb.dispatch_runs()] == ["3"], r.stdout
+    assert [m[0] for m in sb.state()["merged"]] == [[3]]
+    assert "kept: #1" not in r.stdout, "deferred, not kept"
+
+
+def test_a_refused_spec_is_passed_over_and_the_run_goes_on(sb):
+    sb.spec_state(extra={5: {}})
+    r = sb.drain(env={"BRANCH_REFUSE": "1"})
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert [m[0] for m in sb.state()["merged"]] == [[5]]
+    assert "specs:\n  #1  not started: implement-dispatch: #1 has no sub" in r.stdout
+
+
+def test_a_refused_spec_already_in_progress_is_asked_for_once(sb):
+    sb.spec_state(extra={5: {}})
+    sb.drain("--anchor", "1", "--once")
+    r = sb.drain(env={"BRANCH_REFUSE": "1"})
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert r.stdout.count("passed over: #1 implement-dispatch: #1 has no") == 1
+    assert [m[0] for m in sb.state()["merged"]] == [[5]]
 
 
 def test_an_anchor_with_an_open_pr_stops_the_drain_and_is_not_swapped(sb):
@@ -100,7 +162,10 @@ def test_a_ticket_whose_open_pr_cannot_be_read_is_not_dispatched(sb):
     sb.write_state({1: {}})
     r = sb.drain(env={"FAIL_PR_LIST": "1"})
     assert sb.dispatch_runs() == []
-    assert "stopped: every ready ticket's dispatch could not read GitHub" in r.stdout
+    assert (
+        "stopped: GitHub could not be read for any ready ticket: #1 implement-1's"
+        in r.stdout
+    )
 
 
 def test_a_refused_ticket_is_passed_over_once_and_the_rest_of_the_queue_is_worked(sb):
@@ -157,4 +222,3 @@ def test_a_ticket_another_session_took_before_its_dispatch_is_not_drains_to_resu
     with pytest.raises(drain_errors.TicketRefused):
         drain_work._start_bundle(ctx, 5, "implement-5", [], drain_config.TICKET, [5])
     assert drain_claims.resumable(ctx, set()) == (None, {})
-    assert drain.Progress(None).refused == {}

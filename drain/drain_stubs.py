@@ -62,7 +62,7 @@ sys.exit(code)
 # ticket named, makes the worktree and branch (refusing, like the real one, when
 # either exists), then builds and opens the PR. Knobs: FAIL_TICKETS (the lead
 # ticket gets a worker that never opens a PR), LIGHT (it lands directly: tickets
-# closed, no PR), DISPATCH_REFUSE, DRAFT_TICKETS, STATUS (merge state),
+# closed, no PR), DISPATCH_REFUSE, REFUSE_TICKETS (each refused as an answer about it), DRAFT_TICKETS, STATUS (merge state),
 # NO_ANCHOR / UNCLOSED (what the PR's closing keywords leave out), EXTRA_CLOSE
 # (tickets the PR closes that were never in the bundle), RESET_TO_OLD (build on
 # the commit before main's tip), PR_AGENTS (the `AGENTS.md` the PR
@@ -77,7 +77,7 @@ env, argv = os.environ, sys.argv[1:]
 repo = argv[argv.index("--repo") + 1]
 if "--branch-only" in argv:  # a spec's integration branch alone: its slices are dispatched one by one
     if env.get("BRANCH_REFUSE"):
-        sys.stderr.write("implement-dispatch: #1 has no sub-issue\n"); sys.exit(1)
+        sys.stderr.write("implement-dispatch: #1 has no sub-issue\n"); sys.exit(65)
     if env.get("BRANCH_READ_FAIL"):
         sys.stderr.write("implement-dispatch: could not read #1's sub-issues: timed out\n"); sys.exit(75)
     ib = "spec-%s" % argv[argv.index("--spec") + 1]
@@ -111,6 +111,9 @@ if env.get("DISPATCH_REFUSE"):
     sys.stderr.write("implement-dispatch: no herdr server is running (herdr status)\n"); sys.exit(1)
 if env.get("GEMINI_QUOTA_REFUSE") and "--backend" in argv and argv[argv.index("--backend") + 1] == "agy":
     sys.stderr.write("implement-dispatch: gemini weekly usage is 95% (at or above 80%, reset 1700000000); refusing without claiming\n"); sys.exit(1)
+for t in tickets:
+    if t in env.get("REFUSE_TICKETS", "").split():
+        sys.stderr.write("implement-dispatch: #%s is labelled needs-info\n" % t); sys.exit(65)
 branch = "implement-" + n
 wt = os.path.join(repo, ".claude", "worktrees", branch)
 if os.path.exists(wt):

@@ -144,7 +144,8 @@ then the summary:
   same ticket with an open PR, which drain checked and merged with no worker
   (`drain/CONTRACT.md` § When it hands over to Chris). A `kept:` line is a PR
   drain left alone: it also closes a ticket still `ready-for-human`, it could
-  not be checked, it is a spec's finish or a slice's, or drain never handed its ticket over.
+  not be checked, it is a spec's finish or a slice's, drain never handed its
+  ticket over, or its branch is not in this checkout.
 - **stopped**: the reason, when drain printed one.
 - **ended**: the closing `ended: <cause>` line, as printed (its causes are
   in `drain/CONTRACT.md`), then each `passed over:` ticket with

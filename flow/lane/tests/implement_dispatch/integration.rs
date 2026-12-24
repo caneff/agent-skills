@@ -133,6 +133,7 @@ fn a_clump_mixing_a_slice_with_a_lone_ticket_is_refused() {
     let scenario = with(&default_scenario(), &[("GH_PARENT_395", "500")]);
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "--clump", "395", "396"], &scenario);
     assert!(refused(&out, &f.calls(), &repo, "395", "one base"), "{}", out_text(&out));
+    assert_eq!(out.status.code(), Some(65), "{}", out_text(&out));
 }
 
 #[test]

@@ -18,10 +18,12 @@ owned-owners list (`common/owners.py`).
 - `--max` stops after that many tickets, `--once` after one bundle.
 - **Passed over:** a ticket that is human-held, claimed, blocked or has a kept workspace, and a
   spec with an open slice labelled `ready-for-human` or `needs-info`. So is a ticket whose branch
-  has an open PR, whatever its notes say, bar the one drain lands (§ When it hands over to Chris),
-  and one `implement-dispatch` refuses (exit 65), each once per drain with its reason. A slice's
-  refusal holds its spec. Any other refusal stops the drain, as does one of the ticket `--anchor`
-  names.
+  has an open PR, whatever its notes say, bar the one drain lands (§ When it hands over to Chris);
+  it joins no other ticket's bundle either. A ticket `implement-dispatch` refuses (exit 65) is
+  passed over once per drain with its reason, a bundle being asked for again as its anchor alone,
+  and a slice's refusal holds its spec. One GitHub could not be read for (exit 75) is tried again
+  after the next bundle, and a cap (exit 69) is waited out. Any other refusal stops the drain, as
+  does 65 or 75 on the ticket `--anchor` names.
 - A ready ticket whose `Blocked by` cannot be read is named at the start and passed over. One with
   no `Blocked by` reads as unblocked.
 
@@ -77,17 +79,17 @@ counts toward neither `--max` nor `--once`.
   failure and, under `What was tried:`, one line per try. The worktree is kept, and the ticket is
   not picked again until that is removed. Readied again after a hand-over, its branch is moved aside
   as `attempt-<n>-<k>` and it is built afresh.
-- **Readied again with an open PR** (the relabel is Chris's consent, so no flag): drain lands the PR
-  and builds nothing. A `landing:` line opens it and no worker is started or prompted. It gets
+- **Readied again with an open PR** (the relabel is Chris's consent, so no flag): drain lands the
+  PR and builds nothing. A `landing:` line opens it and no worker is started or prompted. It gets
   the checks a built PR gets (not a draft, `CLEAN` once settled, closes the anchor, the per-change
-  command on the PR merged into current main, the visual step, the door) and the same merge,
-  deploy and cleanup; the PR's own tickets are the bundle and it counts as one toward `--once`. A
-  failed check is not tried again: every ticket of the PR goes back to `ready-for-human` with the
-  reason, and the PR, branch and workspace stay. A deferred seam or a busy merge is `deferred`; a
-  door hold hands Chris his merge lines. A PR that closes a ticket still `ready-for-human`, or an
-  open PR that cannot be read, is not landed and not built over: a `kept:` line names why.
-  A spec's finish PR, a slice's, and that of a ticket drain never handed over keep the `kept:`
-  line. A dispatch refused since the hand-over changes none of this.
+  command on the PR merged into current main, the visual step, the door) and the same merge, deploy
+  and cleanup; the PR's own tickets are the bundle and it counts as one toward `--once`. A failed
+  check is not tried again: every ticket of the PR goes back to `ready-for-human` with the reason,
+  and the PR, branch and workspace stay. A deferred seam or a busy merge is `deferred`; a door hold
+  hands Chris his merge lines. A PR that closes a ticket still `ready-for-human`, or an open PR
+  that cannot be read, is not landed and not built over: a `kept:` line names why. A spec's finish
+  PR, a slice's, that of a ticket drain never handed over and one whose branch is not in this
+  checkout keep the `kept:` line. A dispatch refused since the hand-over changes none of this.
 - Two bundles in a row handed over as failures stop the drain.
 
 ## After a crash or a stop
@@ -147,7 +149,7 @@ ended: <cause>
 
 A ticket closed with no PR ends as `(landed on main, no PR)` with its commit, `moot (closed, no PR)`,
 or an unverified close with the reason. The summary comes before the `passed over:` lines. The
-causes are `queue empty`, `no startable ticket`, `dispatch could not read GitHub`, `--once reached`,
+causes are `queue empty`, `no startable ticket`, `GitHub could not be read`, `--once reached`,
 `--max <n> reached` and `stopped`, which sits beside a `stopped:` line and exit 1.
 
 Where drain is and what it waits for:

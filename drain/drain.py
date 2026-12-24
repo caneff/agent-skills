@@ -67,7 +67,7 @@ class Progress:
         # the deferred anchors owed a recheck: another bundle has ended, in anything but a
         # deferral, since each was last deferred
         self.recheck = set()
-        # anchor -> why `implement-dispatch` could not read GitHub for it: left out of the pick
+        # anchor -> why GitHub could not be read for it: left out of the pick
         # until another bundle has ended, so a ticket the read failed on is tried again later
         # in the run, never in a loop (#2133)
         self.skipped = {}
@@ -98,8 +98,8 @@ class Progress:
 
 
 # The cause a drain ends on when every startable ticket was passed over because
-# `implement-dispatch` could not read GitHub for it: none of them was judged.
-READ_FAILED_CAUSE = "dispatch could not read GitHub"
+# GitHub could not be read for it: none of them was judged.
+READ_FAILED_CAUSE = "GitHub could not be read"
 
 
 def release_deferred(prog):
@@ -137,11 +137,10 @@ def next_anchor(ctx, prog):
         queue, waiting, stranded, candidates, passed, _ = drain_work.survey(ctx)
         prog.seen = (queue, waiting, passed)
         drain_work.say_unresolved(ctx, prog, passed)
-        # a deferred landing keeps its ready label, and its workspace may be gone
+        # a deferred landing's tickets keep their ready label
+        waits = {n for r in prog.deferred.values() for n in r["tickets"]}
         candidates = [
-            c
-            for c in candidates
-            if c[0] not in prog.refused and c[0] not in prog.deferred
+            c for c in candidates if c[0] not in prog.refused and c[0] not in waits
         ]
         startable = {
             c[0] for c in candidates
@@ -205,8 +204,9 @@ def pass_over(prog, anchor, exc, spec=None):
     the drain, a `ReadFailed` until another bundle has ended. `spec` is the spec whose slice it
     is. The ticket `--anchor` names is not swapped for another (#2301): the drain stops."""
     refused = isinstance(exc, drain_errors.TicketRefused)
-    if spec and not refused:
-        prog.specs[spec] = f"dispatch could not read GitHub: {exc}"
+    if spec:
+        what = "not started" if refused else READ_FAILED_CAUSE
+        prog.specs[spec] = f"{what}: {exc}"
     if prog.want and prog.want in (anchor, spec):
         at = f"slice #{anchor}: " if anchor != prog.want else ""
         raise drain_errors.DrainStop(
@@ -366,9 +366,8 @@ def drain(ctx, limit, limit_name):
         if prog.cause == READ_FAILED_CAUSE and not (
             prog.merged or prog.closed or prog.handed or prog.deferred
         ):  # nothing was judged or built: not an empty queue
-            stop = (
-                "every ready ticket's dispatch could not read GitHub for it: "
-                + "; ".join(f"#{n} {why}" for n, why in prog.skipped.items())
+            stop = f"{READ_FAILED_CAUSE} for any ready ticket: " + "; ".join(
+                f"#{n} {why}" for n, why in prog.skipped.items()
             )
     except (
         drain_errors.DrainStop,
@@ -434,7 +433,7 @@ def passed_at_exit(ctx, prog):
     return passed + [
         (
             n,
-            f"dispatch could not read GitHub for it: {skipped[n]}"
+            f"{READ_FAILED_CAUSE} for it: {skipped[n]}"
             if n in skipped
             else prog.refused.get(n, f"ready, not started ({cause})"),
         )

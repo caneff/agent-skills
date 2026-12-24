@@ -123,7 +123,7 @@ def marks(view):
 
 
 def last_mark(view):
-    """The latest of `marks`, `""` when there is none."""
+    """The latest of `marks`, else `""`."""
     return (marks(view) or [""])[-1]
 
 
@@ -164,15 +164,9 @@ def say_kept(n, why):
         drain_shell.say(f"kept: #{n} {why}")
 
 
-def open_pr_why(branch, pr):
-    url = pr.get("url", "no url")
-    return f"{branch} has an open PR ({url}) and stays: merge or close it first"
-
-
-def kept_for_pr(ctx, n, kind):
-    """Why ticket `n` is not started, or `None`: its branch, here or only on origin, has an open
-    PR, whatever its notes say (#3210). A read that fails is `ReadFailed`, never no PR."""
-    branch = branch_of(n, kind)
+def pr_kept_for(ctx, branch):
+    """`(pr, why)`: the open PR of `branch` and why its ticket is kept for it, else
+    `(None, None)`. A read that fails is `ReadFailed`, never no PR."""
     try:
         pr = drain_shell.open_pr(ctx, branch)
     except drain_errors.DrainError as exc:
@@ -180,9 +174,17 @@ def kept_for_pr(ctx, n, kind):
             f"{branch}'s open PR could not be checked: {one_line(exc, 150)}"
         ) from exc
     if not pr:
-        return None
-    why = open_pr_why(branch, pr)
-    say_kept(n, why)
+        return None, None
+    url = pr.get("url", "no url")
+    return pr, f"{branch} has an open PR ({url}) and stays: merge or close it first"
+
+
+def kept_for_pr(ctx, n, kind):
+    """Why ticket `n` is not started, or `None`: its branch, here or only on origin, has an open
+    PR, whatever its notes say (#3210)."""
+    _, why = pr_kept_for(ctx, branch_of(n, kind))
+    if why:
+        say_kept(n, why)
     return why
 
 
@@ -238,16 +240,14 @@ def release_handed(ctx, listing):
             continue
         handed = handed_over(ctx, n)
         try:  # a read that fails is never read as no PR: a rebuild goes over it
-            pr = drain_shell.open_pr(ctx, branch)
-            keep = bool(pr) and not (handed and landable(ctx, issue, labels))
-        except drain_errors.DrainError as exc:
-            say_kept(
-                n, f"{branch} (its open PR could not be checked: {one_line(exc, 150)})"
-            )
+            pr, why = pr_kept_for(ctx, branch)
+            lands = bool(pr) and handed and landable(ctx, issue, labels)
+        except (drain_errors.ReadFailed, drain_errors.DrainError) as exc:
+            say_kept(n, one_line(exc, 200))
             continue
         if pr:
-            if keep:  # a plain ticket's PR is `drain_landing`'s
-                say_kept(n, open_pr_why(branch, pr))
+            if not lands:
+                say_kept(n, why)
             continue
         if not handed:
             continue
@@ -380,7 +380,7 @@ def withdraw_anchor(ctx, anchor, refused=False):
                 drain_shell.issue_view(ctx, anchor, "labels")
             ):
                 note = drain_config.status(
-                    f"{drain_config.WITHDRAWN_NOTE} no claim followed"
+                    f"{drain_config.WITHDRAWN_NOTE} its dispatch claimed nothing"
                 )
                 drain_shell.asked(ctx.tracker.comment, anchor, note)
     except drain_errors.DrainError as exc:
