@@ -216,9 +216,20 @@ commit_run() { # commit_run <rel>...
   done
   # An empty list would hand git no pathspec, which commits everything staged.
   [ ${#rels[@]} -gt 0 ] || return 0
-  git -C "$here" add -- "${rels[@]}" 2>/dev/null || true
+  local err
+  if ! err=$(git -C "$here" add -- "${rels[@]}" 2>&1); then
+    for rel in "${rels[@]}"; do
+      refuse "$rel" "NOT committed: $rel, git add failed: ${err%%$'\n'*}"
+    done
+    return 0
+  fi
   if ! git -C "$here" diff --cached --quiet -- "${rels[@]}" 2>/dev/null; then
-    git -C "$here" commit -q -m "$SUBJECT" -- "${rels[@]}"
+    if ! err=$(git -C "$here" commit -q -m "$SUBJECT" -- "${rels[@]}" 2>&1); then
+      for rel in "${rels[@]}"; do
+        refuse "$rel" "NOT committed: $rel, git commit failed: ${err%%$'\n'*}"
+      done
+      return 0
+    fi
     echo "committed backup snapshot" >&2
     # A commit that never leaves the machine is not a backup, and it leaves main
     # ahead of origin, which is what makes the next push refuse to
