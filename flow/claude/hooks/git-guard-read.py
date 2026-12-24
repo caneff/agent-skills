@@ -48,12 +48,13 @@ OTHER_DASH_R = {
 
 # Per verb, the short flag that takes a value (the rest of its group, else the
 # next word) and the long ones that take the next word.
-VALUE_SHORT = {"clean": "e", "branch": "u", "push": "o"}
+VALUE_SHORT = {"clean": "e", "branch": "u", "push": "o", "reset": ""}
 READ_VERBS = VALUE_SHORT.keys()
 VALUE_LONG = {
     "clean": {"--exclude"},
     "branch": {"--set-upstream-to"},
     "push": {"--repo", "--push-option", "--receive-pack", "--exec"},
+    "reset": set(),
 }
 
 
@@ -151,8 +152,8 @@ def branch_deletes(words):
 
 
 def destroys(words, skip_branch=False):
-    """`clean`, `branch` or `push` when `words` run git to destroy work or to
-    force a push, else None."""
+    """`clean`, `branch`, `reset` or `push` when `words` run git to destroy
+    work or to force a push, else None."""
     call = git_call(words)
     if not call or call[1] not in READ_VERBS or (skip_branch and call[1] == "branch"):
         return None
@@ -163,6 +164,8 @@ def destroys(words, skip_branch=False):
         return verb if force and not dry else None
     if verb == "branch":
         return verb if forced_delete(short, long) else None
+    if verb == "reset":
+        return verb if has_long(long, "--hard") else None
     lease = any(o.startswith("--force-w") for o in long)
     plus = any(o.startswith("+") for o in operands)
     # `--force` exactly: git calls a shorter `--forc` ambiguous.
