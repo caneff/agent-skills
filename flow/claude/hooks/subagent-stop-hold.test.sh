@@ -123,6 +123,17 @@ run ag1 $'PR up: https://x/pull/951\nLast reviewed sha: n/a — slice of spec-25
 expect_pass "a slice PR up with no seam line in a repo whose CI runs the seam goes through"
 [ "$(recorded_pr)" = 951 ] && pass "that slice's PR is recorded" || { out=$(recorded_pr); fail "slice pr_up not recorded"; }
 
+# A crash of the Python judge is kept in ~/.claude/subagent-stop-hold.log; the
+# stop still goes through with no output.
+crashbin="$tmp/crashbin"; mkdir -p "$crashbin"
+printf '#!/usr/bin/env bash\necho "hold boom" >&2\nexit 1\n' > "$crashbin/python3"; chmod +x "$crashbin/python3"
+fresh_home '{}'
+out=$(jq -nc '{hook_event_name:"SubagentStop", agent_id:"ag1"}' \
+      | env -u SPEC_RUN_CACHE_DIR HOME="$home" PATH="$crashbin:$PATH" bash "$hook" 2>&1); rc=$?
+expect_pass "a crashing judge lets the stop through"
+grep -q "hold boom" "$home/.claude/subagent-stop-hold.log" 2>/dev/null \
+  && pass "a judge crash is logged" || fail "a judge crash left no line in subagent-stop-hold.log"
+
 # The wiring (#2583, review C9): settings.json runs this hook on SubagentStop.
 out=$(jq -r '.hooks.SubagentStop[].hooks[].command' "$here/../settings.json" 2>&1); rc=$?
 [[ "$out" == *"/flow/claude/hooks/subagent-stop-hold.sh" ]] \

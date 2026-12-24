@@ -89,4 +89,20 @@ else
   echo "FAIL: the hook ran '$gen', want '$want'"; fails=1
 fi
 
+# A crash of generate.py is kept in ~/.claude/refresh-landed.log, not sent to
+# /dev/null.
+crashbin="$tmp/crashbin"; mkdir -p "$crashbin" "$tmp/crashhome"
+printf '#!/usr/bin/env bash\necho "generate boom" >&2\nexit 1\n' > "$crashbin/python3"; chmod +x "$crashbin/python3"
+printf '%s' "git push" | jq -Rs '{tool_name:"Bash",tool_input:{command:.}}' \
+  | HOME="$tmp/crashhome" PATH="$crashbin:$PATH" bash "$hook" >/dev/null 2>&1
+for _ in $(seq 100); do  # poll-fallthrough: the if below fails the case when no line arrives
+  grep -q "generate boom" "$tmp/crashhome/.claude/refresh-landed.log" 2>/dev/null && break
+  sleep 0.1
+done
+if grep -q "generate boom" "$tmp/crashhome/.claude/refresh-landed.log" 2>/dev/null; then
+  echo "PASS: a generate.py crash is logged"
+else
+  echo "FAIL: a generate.py crash left no line in refresh-landed.log"; fails=1
+fi
+
 [ "$fails" = 0 ] && echo "ALL PASS" || { echo "FAILURES"; exit 1; }

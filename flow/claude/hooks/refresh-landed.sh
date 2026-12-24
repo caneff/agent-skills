@@ -31,6 +31,9 @@ else
 fi
 
 # Any push: refresh the landed review page in the background (~1s, 0 tokens).
-python3 "$repo_root/landed/generate.py" >/dev/null 2>&1 &
+# A crash lands in ~/.claude/refresh-landed.log, not /dev/null.
+log="$HOME/.claude/refresh-landed.log"
+mkdir -p "${log%/*}" 2>/dev/null
+python3 "$repo_root/landed/generate.py" >/dev/null 2>>"$log" &
 
 exit 0
