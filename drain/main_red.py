@@ -22,7 +22,8 @@ from scratch_run import one_line
 
 # `FAIL <name>` / `PASS <name>`: what `tests/all.sh`, a `node --test` reporter and a scenario
 # report print. The name ends before a ` — <detail>` and before a trailing `(<time> ...)`.
-_RESULT = re.compile(r"^(FAIL|PASS):?[ \t]+(.+?)[ \t]*$", re.MULTILINE)
+# The two spaces are `tests/all.sh`'s indent of a failing suite's output: a case there is a name.
+_RESULT = re.compile(r"^(?:  )?(FAIL|PASS):?[ \t]+(.+?)[ \t]*$", re.MULTILINE)
 _TIMING = re.compile(r"\s*\([^()]*\d(?:\.\d+)?m?s\b[^()]*\)$")
 NAMES_SHOWN = 8
 # the shell's "cannot execute" and "not found": the command did not run

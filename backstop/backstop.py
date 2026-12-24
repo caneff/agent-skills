@@ -51,7 +51,8 @@ without a push), and yesterday's result is not tonight's.
 A red night files one `bug` + `ready-for-agent` ticket in the repo, naming the
 failing suites, the merges since the last green sha (the first-parent commits
 on `<default>` since it that carry a PR number, as a squash merge does) and,
-under their own heading, the direct commits since it (those that name no PR),
+under their own heading, the direct commits since it (those that name no PR, or
+end in a number GitHub says is no PR),
 and notifies. Each failing suite carries its selector verdict, read from the
 last `selector:` comment on each merge's PR, which the worker's green run left
 there (`implement/pr_tail.py`), or the merge's own run when it made one:

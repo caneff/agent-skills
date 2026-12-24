@@ -422,7 +422,8 @@ need_tool claude '^claude plugin test ' "a tracked mod"
 failure_signature='^(FAIL|Traceback|ERROR)'
 
 # A failure reports the same way in every branch: the label, an optional note,
-# the suite's whole output. `report_failure` ends the run with exit 1; a suite
+# the suite's whole output, indented so that only the label opens a `FAIL` line
+# (`implement/seam_listing.py` reads those as the failed suites). `report_failure` ends the run with exit 1; a suite
 # failure in a narrowed run uses `print_failure` alone and the run goes on.
 print_failure() { # <label> <output> [<note>...]: the failure's report, no exit
   local label=$1 output=$2 note
@@ -435,7 +436,8 @@ print_failure() { # <label> <output> [<note>...]: the failure's report, no exit
   for note in "$@"; do
     [ -n "$note" ] && printf '%s\n' "$note"
   done
-  printf '%s\n' "$output"
+  # builtins only, since a suite can fail on a bare PATH; a loop, since `${//}` is quadratic
+  while IFS= read -r note; do printf '  %s\n' "$note"; done <<<"$output"
 }
 report_failure() { # <label> <output> [<note>...]: the run's last word
   print_wall

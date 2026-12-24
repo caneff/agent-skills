@@ -64,6 +64,8 @@ elif args[:2] == ["run", "view"]:
     print(log)
 elif args[:2] == ["pr", "view"]:
     assert opt("--repo") == state["repo"] and opt("--json") == "comments", args
+    if args[2] in state.get("no_pr", []):  # what gh says of an issue's number
+        sys.stderr.write("GraphQL: Could not resolve to a PullRequest with the number of %s. (repository.pullRequest)\n" % args[2]); sys.exit(1)
     if args[2] in state.get("pr_errors", []):
         sys.stderr.write("fake gh: pr view failed\n"); sys.exit(1)
     print(json.dumps({"comments": [{"body": b} for b in state.get("prs", {}).get(args[2], [])]}))

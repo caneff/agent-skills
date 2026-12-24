@@ -363,6 +363,24 @@ def test_direct_commits_do_not_make_a_suite_unknown_and_are_listed(sb):
     assert sb.misses() == ["b/b.test.sh"]
 
 
+def test_a_commit_citing_an_issue_is_a_direct_commit_not_a_merge(sb):
+    """A direct commit's subject may end in an issue number: GitHub says it is
+    no pull request, so it is not judged and nothing is left unchecked (#3248)."""
+    red_night(sb)
+    cites = sb.commit("friction: a note (#2967)", {"n.md": "x\n"})
+    sb.set(
+        prs={"7": [listed("a/a_test.py")], "8": [listed("a/a_test.py")]},
+        no_pr=["2967"],
+    )
+    failed_night(sb)
+    body = sb.tickets()[0]["body"]
+    assert verdict_lines(body) == ["- `b/b.test.sh`: miss, selected by none of #7, #8"]
+    merged = body.split("## Merges since", 1)[1].split("##", 1)[0]
+    direct = body.split("## Direct commits", 1)[1].split("##", 1)[0]
+    assert cites in direct and cites not in merged, body
+    assert "Cache reuse not checked" not in body and "#2967's comments" not in body
+
+
 def test_only_direct_commits_since_green_make_the_suite_unknown(sb):
     assert sb.run("green").returncode == 0
     sb.commit("friction: a note", {"n.md": "x\n"})

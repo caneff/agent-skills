@@ -67,10 +67,15 @@ def commits_since(ctx, last, tip):
 
 def last_selector(ctx, number):
     """`(body, None)`, the PR's last `selector:` comment ("" when it has none),
-    or `(None, why)` when its comments cannot be read."""
+    or `(None, why)` when its comments cannot be read, or None when GitHub says
+    `number` is no pull request: a subject may end in an issue's number."""
     try:
         bodies = asked(ctx.tracker.pr_comments, int(number))
     except BackstopError as exc:
+        if f"Could not resolve to a PullRequest with the number of {number}." in str(
+            exc
+        ):
+            return None
         return None, f"#{number}'s comments could not be read ({one_line(exc, 100)})"
     return next((b for b in reversed(bodies) if b.startswith("selector:")), ""), None
 
@@ -85,9 +90,18 @@ def listing_of(number, body):
 
 
 def merge_comments(ctx, since):
-    """`{number: last_selector(...)}` over the PR merges in `since`."""
-    numbers = [_PR.search(line).group(1) for line in since.merges]
-    return {n: last_selector(ctx, n) for n in numbers}
+    """`(since, {number: last_selector(...)})` over the PR merges in `since`,
+    the returned `since` holding as direct commits those whose number is no PR."""
+    merges, direct, comments = [], list(since.direct), {}
+    for line in since.merges:
+        number = _PR.search(line).group(1)
+        selector = last_selector(ctx, number)
+        if selector is None:
+            direct.append(line)
+        else:
+            merges.append(line)
+            comments[number] = selector
+    return since._replace(merges=merges, direct=direct), comments
 
 
 def address_of(suite):
@@ -216,7 +230,7 @@ def ticket_body(ctx, tip, last, failed, judged, ref, since, comments=None):
             "",
             "## Direct commits since the last green sha",
             "",
-            "Commits naming no PR: the non-code lane, which runs no narrowed command and owes no listing.",
+            "Commits naming no PR (an issue number is not one): the non-code lane, which runs no narrowed command and owes no listing.",
             "",
         ]
         lines += [f"- {x}" for x in since.direct]
@@ -268,7 +282,7 @@ def _file_or_name(ctx, red, last, failing):
             f"#{n}" for n in held
         )
     since = commits_since(ctx, last, tip)
-    comments = merge_comments(ctx, since)
+    since, comments = merge_comments(ctx, since)
     judged = verdicts(ctx, last, since, failed, comments)
     text = ticket_body(ctx, tip, last, failed, judged, red.ref, since, comments)
     url = file_ticket(ctx, tip, failed, text)
