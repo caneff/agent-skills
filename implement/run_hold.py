@@ -6,7 +6,8 @@ answer, read by `pr_settle.py --merge` (the lane) and drain (`drain/drain_merge.
 seam, `drain/drain_work.py` at the merge), which both turn it into their exit-75 deferral.
 
 A drain is alive while a process holds the lock on its `drain_mark` file under `DRAIN_DIR`, so a
-killed drain stops counting by dying. A merging drain's own lock never holds it.
+killed drain stops counting by dying. A merging drain's own lock never holds it. The file holds the
+drain's `owner/name`, which `drain --stop` reads (`drain/drain_hold.py`).
 
 An answer that cannot be read holds the merge, never passes it.
 """
@@ -62,11 +63,13 @@ def _drain_dir():
 
 
 @contextlib.contextmanager
-def drain_mark(pid=None):
-    """Held by `drain.py` for as long as it runs."""
+def drain_mark(pid=None, repo=""):
+    """Held by `drain.py` for as long as it runs, on `repo`."""
     path = _drain_dir() / f"{pid or os.getpid()}.lock"
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w") as file:
+        file.write(repo)  # before the lock: a mark seen locked already names its repo
+        file.flush()
         fcntl.flock(file, fcntl.LOCK_EX)
         try:
             yield
@@ -74,9 +77,10 @@ def drain_mark(pid=None):
             path.unlink(missing_ok=True)
 
 
-def _live_drains():
-    """The pid of every drain whose mark somebody holds locked."""
-    live = set()
+def live_drains():
+    """`{pid: repo}` of every drain whose mark somebody holds locked; `repo` is "" on a mark that
+    records none."""
+    live = {}
     try:
         paths = list(_drain_dir().iterdir())
     except FileNotFoundError:
@@ -87,7 +91,7 @@ def _live_drains():
                 try:
                     fcntl.flock(file, fcntl.LOCK_SH | fcntl.LOCK_NB)
                 except BlockingIOError:
-                    live.add(path.stem)
+                    live[path.stem] = file.read().strip()
         except FileNotFoundError:
             continue  # its drain ended between the listing and the look
     return live
@@ -111,7 +115,7 @@ def reason(pr, repo, tracker=None):
         )
         if not touched:
             return None
-        alive = _live_drains() - {str(os.getpid())}
+        alive = set(live_drains()) - {str(os.getpid())}
     except (
         shellcmd.CmdError,
         tracker_core.TrackerError,

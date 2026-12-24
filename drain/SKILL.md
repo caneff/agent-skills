@@ -110,7 +110,19 @@ Read the progress file
 A drain that is not alive has no batch to list: say so, quoting
 `job-run --status`.
 
+## Stopping a drain
+
+Stop a drain with `drain --stop --repo <repo> --reason "<why>"` (`--all` for
+every repo), never with a bare kill: the hold it leaves is the record that the
+stop was asked for. Never restart a drain whose repo is held, and run
+`drain --resume --repo <repo>` (or `--all`) only on Chris's word. What a hold
+does: `drain/CONTRACT.md` § A held stop.
+
 ## On completion
+
+A run ended by `drain --stop` prints no summary and no `ended:` line: its last
+progress line is `stopped: held since ...`. Report that line, say the stop was
+asked for, and do not restart it (§ Stopping a drain).
 
 Run `job-run --status drain-<repo-short>`. A line beginning `killed` means the
 run died with no record: say so and quote its last progress line. Otherwise
