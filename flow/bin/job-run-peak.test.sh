@@ -36,6 +36,19 @@ kill "$(cat "$tmp/leftover.pid")" 2>/dev/null; sleep 0.5
 slice_is inactive "$s" \
   && ok "a later launch stops an emptied slice" || no "a later launch stops an emptied slice" "slice=$s"
 
+# Start a process in a slice and wait until the slice reads as holding it.
+fill_slice() { # fill_slice <slice> ; sets filled to the process's pid
+  local cg
+  systemd-run --user --scope --quiet --slice="$1" -- sleep 30 &
+  filled=$!
+  for _ in $(seq 1 100); do
+    cg=$(systemctl --user show -p ControlGroup --value "$1")
+    [ -n "$cg" ] && grep -qsx 'populated 1' "/sys/fs/cgroup$cg/cgroup.events" && return 0
+    sleep 0.05
+  done
+  no "$1 never held a process, so the sweep has nothing to leave alone"
+}
+
 # A slice whose wrapper is gone is stopped whether or not a run directory here
 # recorded it (#3028): a temp HOME's records are deleted with it, so a sweep
 # that asked for one left its slices active for good. 999999998 and 999999999
@@ -44,10 +57,7 @@ orphans=("app-jobrun999999998_$$.slice" "app-jobrun999999999_$$.slice")
 mine="app-jobrun$$_$$.slice"
 busy="app-jobrun999999997_$$.slice"
 systemctl --user start "${orphans[@]}" "$mine"
-systemd-run --user --scope --quiet --slice="$busy" -- sleep 30 &
-bpid=$!
-for _ in $(seq 1 100); do slice_is active "$busy" && break; sleep 0.05; done
-slice_is active "$busy" || no "the busy slice never became active, so the sweep has nothing to leave alone"
+fill_slice "$busy"; bpid=$filled
 "$job_run" --name sweeper -- true >/dev/null 2>&1
 slice_is inactive "${orphans[0]}" && slice_is inactive "${orphans[1]}" \
   && ok "dead wrappers' empty slices are stopped though no run here recorded them" \
@@ -60,17 +70,21 @@ kill "$bpid" 2>/dev/null; wait "$bpid" 2>/dev/null
 systemctl --user stop "${orphans[@]}" "$mine" "$busy" 2>/dev/null
 
 # Only a slice read as empty is stopped: an events file that cannot be read is
-# not a slice with nothing in it.
+# not a slice with nothing in it. The stub reaches this suite's launch alone, and
+# any other job-run on the box sweeps dead wrappers' slices too (#3245): the
+# process in the slice keeps those off it. It would also keep off a launch that
+# missed the stub, so the stub leaves a file to show it answered.
 blind="app-jobrun999999996_$$.slice"
 mkdir -p "$tmp/blind"
-printf '#!/bin/sh\ncase "$*" in *"-p ControlGroup"*%s*) echo /no-such-group; exit 0 ;; esac\nexec %s "$@"\n' \
-  "$blind" "$(type -P systemctl)" > "$tmp/blind/systemctl"
+printf '#!/bin/sh\ncase "$*" in *"-p ControlGroup"*%s*) : > %s; echo /no-such-group; exit 0 ;; esac\nexec %s "$@"\n' \
+  "$blind" "$tmp/blind/asked" "$(type -P systemctl)" > "$tmp/blind/systemctl"
 chmod +x "$tmp/blind/systemctl"
-systemctl --user start "$blind"
+fill_slice "$blind"
 PATH="$tmp/blind:$PATH" "$job_run" --name sweeper -- true >/dev/null 2>&1
-slice_is active "$blind" \
+[ -e "$tmp/blind/asked" ] && slice_is active "$blind" && kill -0 "$filled" 2>/dev/null \
   && ok "a slice whose events cannot be read is left alone" || no "a slice whose events cannot be read is left alone"
-systemctl --user stop "$blind"
+kill "$filled" 2>/dev/null; wait "$filled" 2>/dev/null
+systemctl --user stop "$blind" 2>/dev/null
 
 # A wrapper that is still alive has not read its peak yet: held here between
 # the job's end and the read, another launch leaves its slice.
