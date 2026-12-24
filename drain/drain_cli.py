@@ -38,7 +38,7 @@ def parse(argv):
     parser.add_argument(
         "--max", type=positive, default=None, help="stop after this many tickets"
     )
-    parser.add_argument("--bundle-max", type=positive, default=drain_config.BUNDLE_MAX)
+    parser.add_argument("--bundle-max", type=positive, default=None)
     parser.add_argument(
         "--anchor",
         type=positive,
@@ -55,5 +55,9 @@ def parse(argv):
         parser.error('--stop needs --reason "<why>"')
     if args.reason is not None and not args.stop:
         parser.error("--reason goes with --stop")
+    run_flags = (args.once, args.max, args.anchor, args.bundle_max, args.backend)
+    if (args.stop or args.resume) and any(run_flags):
+        parser.error("--stop and --resume take no flag of a run")
+    args.bundle_max = args.bundle_max or drain_config.BUNDLE_MAX
     args.repo = args.repo or "."
     return args

@@ -37,34 +37,38 @@ def _read(path):
         return f"held: {path} cannot be read ({type(exc).__name__}), which counts as a hold"
 
 
-def held(repo, root):
-    """Every hold on `repo`, whose primary checkout is `root`, with the command that lifts it,
-    one line; None when it is not held."""
+def held(repo, root=None):
+    """Every hold on `repo`, one line; None when it is not held. With `root`, the repo's primary
+    checkout, each names the command that lifts it."""
     found = []
-    for scope, lift in ((repo, f"--repo {shlex.quote(root)}"), (None, "--all")):
+    for scope, lift in ((repo, "--repo"), (None, "--all")):
         what = _read(_path(scope))
         if what:
-            found.append(f"{what} (lift it with `drain --resume {lift}`)")
+            if root:
+                if scope:
+                    lift = f"{lift} {shlex.quote(root)}"
+                what += f" (lift it with `drain --resume {lift}`)"
+            found.append(what)
     return "; ".join(found) or None
 
 
 def guarded(repo, root, run):
     """`run()` under drain's mark, and its exit code. A held `repo` is refused first. The mark
     is taken before the hold is read, and `--stop` writes the hold before it reads the marks, so
-    a drain starting during a stop is either refused or signalled. A SIGTERM under a hold ends
-    on a line that says so."""
-    with run_hold.drain_mark(repo=repo):  # a machinery merge elsewhere waits on it
-        why = held(repo, root)
-        if why:
-            print(f"drain.py: {why}", file=sys.stderr)
-            return 1
-        try:
-            return run()
-        except SystemExit:
+    a drain starting during a stop is either refused or signalled. A SIGTERM under a hold, from
+    the moment the mark is taken, ends on a line with the hold's time and reason."""
+    try:
+        with run_hold.drain_mark(repo=repo):  # a machinery merge elsewhere waits on it
             why = held(repo, root)
             if why:
-                drain_shell.say(f"stopped: {why}")
-            raise
+                print(f"drain.py: {why}", file=sys.stderr)
+                return 1
+            return run()
+    except SystemExit:
+        why = held(repo)
+        if why:
+            drain_shell.say(f"stopped: {why}")
+        raise
 
 
 def command(args, repo, root):
@@ -87,25 +91,28 @@ def _stop(repo, reason):
     new = path.with_suffix(f".{os.getpid()}.tmp")
     new.write_text(json.dumps({"at": at, "reason": reason}))
     new.replace(path)  # a drain never reads half a hold
-    drain_shell.say(f"held {repo or 'every repo'}: {reason}")
-    missed, signalled = False, False
+    said, missed, signalled = [], [], False
     for pid, theirs in sorted(run_hold.live_drains().items()):
         if repo and not theirs:
-            print(
+            missed.append(
                 f"drain.py: a live drain (pid {pid}) records no repo, so it was not "
-                "signalled; if it is this repo's, `drain --stop --all` ends it",
-                file=sys.stderr,
+                "signalled; if it is this repo's, `drain --stop --all` ends it"
             )
-            missed = True
         elif not repo or theirs.casefold() == repo.casefold():
             try:
                 os.kill(int(pid), signal.SIGTERM)
             except ProcessLookupError:
                 continue  # it ended by itself
             signalled = True
-            drain_shell.say(f"sent SIGTERM to drain (pid {pid})")
+            said.append(f"sent SIGTERM to drain (pid {pid})")
+    # said after every signal: a print that fails (a closed pipe) must leave no drain running
+    drain_shell.say(f"held {repo or 'every repo'}: {reason}")
+    for line in missed:
+        print(line, file=sys.stderr)
     if not (signalled or missed):
-        drain_shell.say("no live drain to signal")
+        said.append("no live drain to signal")
+    for line in said:
+        drain_shell.say(line)
     return 1 if missed else 0
 
 
@@ -124,6 +131,6 @@ def _resume(repo, root):
     else:
         for left in sorted(_dir().glob("*.json")):
             drain_shell.say(
-                f"still held: {left.stem.replace('__', '/')} (its own `drain --resume`)"
+                f"still held: {left.stem.replace('__', '/', 1)} (its own `drain --resume`)"
             )
     return 0

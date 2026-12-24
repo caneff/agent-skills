@@ -4,13 +4,17 @@ command line, `drain.py`, in the sandbox of `drain/drain_sandbox.py`.
 
 import fcntl
 import json
+import os
 import re
 import subprocess
 import sys
 import time
+import types
 from pathlib import Path
 
+import drain_hold
 import pytest
+import run_hold
 from drain_sandbox import DRAIN
 
 WHY = "Chris: let the skills PRs merge"
@@ -37,6 +41,10 @@ def holds(sb):
     return Path(sb.home, ".cache", "drain", "holds")
 
 
+def refs(sb):
+    return sb.git(sb.repo, "for-each-ref")
+
+
 def assert_refused(sb, r, reason=WHY):
     """Drain refused before it claimed, moved or dispatched anything."""
     assert r.returncode != 0, r.stdout
@@ -50,10 +58,17 @@ def assert_refused(sb, r, reason=WHY):
 
 
 def test_a_held_repo_refuses_before_any_claim_or_dispatch(sb):
-    sb.write_state({1: {}})
+    # a handed-over ticket readied again, which an unheld drain moves aside and rebuilds
+    sb.write_state({1: {}}, comments=[["1", "drain could not land this ticket (x)"]])
+    sb.git(sb.repo, "branch", "implement-1", "origin/main")
+    before = refs(sb)
     stop(sb)
     r = sb.drain("--once")
-    assert_refused(sb, r)
+    assert r.returncode != 0, r.stdout
+    assert WHY in r.stderr and "Traceback" not in r.stderr, r.stderr
+    assert sb.dispatch_runs() == [] and sb.herdr_calls() == []
+    assert sb.labels(1) == ["ready-for-agent"]
+    assert refs(sb) == before
     assert re.search(r"held since \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", r.stderr), r.stderr
     assert f"drain --resume --repo {sb.repo}" in r.stderr
 
@@ -123,6 +138,11 @@ def test_resume_of_one_repo_says_an_all_hold_still_stands(sb):
         ("--reason", "x"),
         ("--resume", "--reason", "x"),
         ("--stop", "--all", "--repo", ".", "--reason", "x"),
+        ("--stop", "--reason", "x", "--once"),
+        ("--resume", "--max", "1"),
+        ("--resume", "--anchor", "1"),
+        ("--resume", "--bundle-max", "1"),
+        ("--resume", "--backend", "agy"),
     ],
 )
 def test_a_malformed_stop_or_resume_is_refused_and_holds_nothing(sb, argv):
@@ -131,56 +151,107 @@ def test_a_malformed_stop_or_resume_is_refused_and_holds_nothing(sb, argv):
     assert not holds(sb).exists()
 
 
-def start(sb):
-    """A drain whose worker stays `working`, once its bundle has started: the process and the
-    lines it printed so far."""
+@pytest.fixture
+def live(sb):
+    """A drain whose worker stays `working`, its bundle started."""
+    sb.write_state({1: {}})
     proc = sb.drain_live("--once", env={"HERDR_WORKING_POLLS": "1000000"})
-    seen = []
-    for line in proc.stdout:
-        seen.append(line)
-        if line.startswith("worker: working"):
-            return proc, seen
-    raise AssertionError("drain ended early: " + "".join(seen) + proc.stderr.read())
-
-
-def test_stop_ends_the_live_drain_and_its_last_line_carries_the_reason(sb):
-    sb.write_state({1: {}})
-    proc, _ = start(sb)
     try:
-        r = stop(sb)
-        out, err = proc.communicate(timeout=30)
-    finally:
-        proc.kill()
-    assert f"pid {proc.pid}" in r.stdout, r.stdout
-    assert proc.returncode == 143, out + err
-    last = out.splitlines()[-1]
-    assert last.startswith("stopped: held since ") and WHY in last, out
-
-
-def test_a_kill_with_no_hold_adds_no_held_line(sb):
-    sb.write_state({1: {}})
-    proc, _ = start(sb)
-    try:
-        proc.terminate()
-        out, _ = proc.communicate(timeout=30)
-    finally:
-        proc.kill()
-    assert proc.returncode == 143
-    assert "held since" not in out
-
-
-def test_stop_leaves_another_repos_live_drain_alone(sb):
-    sb.write_state({1: {}})
-    proc, _ = start(sb)
-    try:
-        sb.set_origin("me/other")
-        r = stop(sb)
-        time.sleep(0.5)
-        assert proc.poll() is None, r.stdout
-        assert "no live drain" in r.stdout, r.stdout
+        seen = []
+        for line in proc.stdout:
+            seen.append(line)
+            if line.startswith("worker: working"):
+                break
+        else:
+            raise AssertionError(
+                "drain ended early: " + "".join(seen) + proc.stderr.read()
+            )
+        yield proc
     finally:
         proc.kill()
         proc.communicate()
+
+
+def test_stop_ends_the_live_drain_and_its_last_line_carries_the_reason(sb, live):
+    r = stop(sb)
+    out, err = live.communicate(timeout=30)
+    assert f"pid {live.pid}" in r.stdout, r.stdout
+    assert live.returncode == 143, out + err
+    last = out.splitlines()[-1]
+    assert last.startswith("stopped: held since ") and last.endswith(WHY), out
+
+
+def test_a_kill_with_no_hold_adds_no_held_line(live):
+    live.terminate()
+    out, _ = live.communicate(timeout=30)
+    assert live.returncode == 143
+    assert "held since" not in out
+
+
+def test_stop_leaves_another_repos_live_drain_alone(sb, live):
+    sb.set_origin("me/other")
+    r = stop(sb)
+    time.sleep(0.5)
+    assert live.poll() is None, r.stdout
+    assert "no live drain" in r.stdout, r.stdout
+
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    """This process under an empty HOME, for the in-process tests."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    return tmp_path
+
+
+def stop_args():
+    return types.SimpleNamespace(stop=True, reason=WHY)
+
+
+def test_the_hold_is_written_before_the_signal(home, monkeypatch):
+    held_at_signal = []
+    monkeypatch.setattr(run_hold, "live_drains", lambda: {"4242": "me/repo"})
+    monkeypatch.setattr(
+        os, "kill", lambda *_: held_at_signal.append(drain_hold.held("me/repo"))
+    )
+    assert drain_hold.command(stop_args(), "me/repo", "/x") == 0
+    assert len(held_at_signal) == 1 and WHY in (held_at_signal[0] or "")
+
+
+def test_a_print_that_fails_still_leaves_no_drain_running(home, monkeypatch):
+    signalled = []
+    monkeypatch.setattr(run_hold, "live_drains", lambda: {"4242": "me/repo"})
+    monkeypatch.setattr(os, "kill", lambda pid, _: signalled.append(pid))
+
+    def closed(_text):
+        raise BrokenPipeError
+
+    monkeypatch.setattr(drain_hold.drain_shell, "say", closed)
+    drain_hold.command(stop_args(), "me/repo", "/x")
+    assert signalled == [4242]
+
+
+def test_a_stop_during_start_up_still_ends_on_the_held_line(home, monkeypatch, capsys):
+    drain_hold.command(stop_args(), "me/repo", "/x")
+    real, reads = drain_hold.held, []
+
+    def signalled_on_first_read(repo, root=None):
+        reads.append(repo)
+        if len(reads) == 1:
+            raise SystemExit(143)
+        return real(repo, root)
+
+    monkeypatch.setattr(drain_hold, "held", signalled_on_first_read)
+    with pytest.raises(SystemExit):
+        drain_hold.guarded("me/repo", "/x", lambda: 0)
+    last = capsys.readouterr().out.splitlines()[-1]
+    assert last.startswith("stopped: held since ") and last.endswith(WHY)
+
+
+def test_resume_all_names_each_repo_still_held(home, capsys):
+    drain_hold.command(stop_args(), "me/a__b", "/x")
+    args = types.SimpleNamespace(stop=False, reason=None)
+    drain_hold.command(args, None, None)
+    assert "still held: me/a__b " in capsys.readouterr().out
 
 
 def test_stop_with_no_live_drain_still_leaves_the_hold(sb):

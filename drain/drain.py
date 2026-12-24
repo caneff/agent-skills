@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """`drain.py [--repo <path>] [--once] [--max <n>] [--bundle-max <k>]
-[--anchor <n>]`, or `--stop`/`--resume` (`drain_cli.py`): work the `ready-for-agent` queue unattended, serially, one PR
-at a time. The contract is `drain/CONTRACT.md`; this file is the CLI and the
-top loop, and the steps are the `drain_*.py` modules beside it."""
+[--anchor <n>]`: work the `ready-for-agent` queue unattended, serially, one PR
+at a time. The contract is `drain/CONTRACT.md`; this file is the entry point and
+the top loop, the command line is `drain_cli.py`'s (`--stop` and `--resume`
+included), and the steps are the `drain_*.py` modules beside it."""
 
 import os
 import signal

@@ -103,8 +103,8 @@ Logs are in `DRAIN_LOG_DIR`, else `~/.cache/drain`: `<branch>-seam.log` for the 
 in place of `--repo` holds every repo and signals every live drain. It leaves workers, worktrees
 and claims as they are. A drain refuses a held repo, or any repo under an `--all` hold, before it
 claims, moves or resumes anything, and exits 1 naming when it was stopped, the reason and the
-command that lifts the hold. A drain ended by SIGTERM under a hold writes the same as its last
-line, opening `stopped:`. A hold file that is there but cannot be read counts as a hold.
+command that lifts the hold. A drain ended by SIGTERM under a hold writes the hold's time and
+reason as its last line, opening `stopped:`. A hold file that is there but cannot be read counts as a hold.
 `drain --resume --repo <checkout>` (or `--all`) removes that one hold and starts nothing; an
 `--all` hold and a repo's own are lifted separately. A live drain whose mark records no repo
 (started before holds) is named and not signalled by `--stop --repo`, which then exits 1.

@@ -120,6 +120,10 @@ does: `drain/CONTRACT.md` § A held stop.
 
 ## On completion
 
+A run ended by `drain --stop` prints no summary and no `ended:` line: its last
+progress line is `stopped: held since ...`. Report that line, say the stop was
+asked for, and do not restart it (§ Stopping a drain).
+
 Run `job-run --status drain-<repo-short>`. A line beginning `killed` means the
 run died with no record: say so and quote its last progress line. Otherwise
 read the background command's own output: a refusal (`already live`, an
