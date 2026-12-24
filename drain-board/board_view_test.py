@@ -98,7 +98,9 @@ def test_a_forwarded_request_is_read_only_whatever_its_host(world, get, recorder
     """`tailscale serve` relays a tailnet client's own `Host`, so a client sending a local one
     must still get no token and no POST."""
     local = f"127.0.0.1:{get.port}"
-    code, page = request(get.port, "/", local, headers={"X-Forwarded-For": "100.64.0.9"})
+    code, page = request(
+        get.port, "/", local, headers={"X-Forwarded-For": "100.64.0.9"}
+    )
     assert code == 200 and 'name="board-token" content=""' in page
     code, body = request(
         get.port,

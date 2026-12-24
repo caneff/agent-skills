@@ -209,7 +209,9 @@ def make_handler(cache, tickets):
                     token = b"" if view else self.server.token.encode()
                     body = body.replace(b"__BOARD_TOKEN__", token)
                     if view:  # the toolbar's three action buttons never reach the phone
-                        body = re.sub(rb"<button id=\"[a-z-]+\"[^>]*>[^<]*</button> ?", b"", body)
+                        body = re.sub(
+                            rb"<button id=\"[a-z-]+\"[^>]*>[^<]*</button> ?", b"", body
+                        )
                     first = json.dumps(
                         snapshot_state(cache, self.server.triage, tickets)
                     )
