@@ -1,6 +1,6 @@
 """The frontier reader's tracker reads: the listing and its second read, a
-ticket's parent, the landed PRs and the edges behind a cross-repo ref. `frontier.py` re-exports what other
-modules import. Reads only.
+ticket's parent, the landed PRs and the edges behind a cross-repo ref.
+`frontier.py` re-exports what other modules import. Reads only.
 """
 
 import os
