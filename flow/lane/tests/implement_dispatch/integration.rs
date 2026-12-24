@@ -133,6 +133,7 @@ fn a_clump_mixing_a_slice_with_a_lone_ticket_is_refused() {
     let scenario = with(&default_scenario(), &[("GH_PARENT_395", "500")]);
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "--clump", "395", "396"], &scenario);
     assert!(refused(&out, &f.calls(), &repo, "395", "one base"), "{}", out_text(&out));
+    assert_eq!(out.status.code(), Some(65), "{}", out_text(&out));
 }
 
 #[test]
@@ -173,6 +174,7 @@ fn a_ticket_whose_body_names_a_parent_with_no_sub_issue_link_is_refused() {
         let scenario = with(&default_scenario(), &[("GH_BODY_395", body)]);
         let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &scenario);
         assert!(refused(&out, &f.calls(), &repo, "395", "no sub-issue link"), "{body:?}: {}", out_text(&out));
+        assert_eq!(out.status.code(), Some(65), "{body:?}: {}", out_text(&out));
     }
 }
 

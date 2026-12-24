@@ -83,9 +83,11 @@ have applied: the ticket is read back and, when its claim is on, released too.
 
 A refusal whose cause is a failed read of the named tickets or their blockers
 (a timeout or a transport error, never an answer about the ticket) exits 75, `EX_TEMPFAIL`, and names the
-failure; a refusal at a cap exits 69 (below); every other refusal exits 1. A
-ticket's body read is tried 3 times before it refuses, so one slow read passes
-(#2133).
+failure; a refusal at a cap exits 69 (below). A refusal that is an answer about
+a named ticket (its state, labels, blockers or parent, or its workspace or
+branch already there) exits 65, `EX_DATAERR`, so `drain` passes that ticket
+over and goes on; every other refusal exits 1. A ticket's body read is tried 3
+times before it refuses, so one slow read passes (#2133).
 
 Dispatches of one repository serialize on a lock held from the first ticket
 read to the last claim edit (~/.implement-dispatch-claim-<owner>__<name>.lock,

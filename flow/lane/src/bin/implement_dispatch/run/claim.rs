@@ -27,14 +27,14 @@ pub(super) fn take(claim_set: &[Ticket], slug: &str) -> Result<(), ExitCode> {
         };
         let refusal = match reread {
             Some(i) if i.state != "OPEN" || i.has_label("in-progress") => {
-                Some(format!("#{} is labelled in-progress or no longer open; another dispatch took it", t.n))
+                Some(Refusal::answer(format!("#{} is labelled in-progress or no longer open; another dispatch took it", t.n)))
             }
             Some(_) => None,
-            None => Some(format!("could not re-read #{} before claiming it (gh failed)", t.n)),
+            None => Some(Refusal::read(format!("could not re-read #{} before claiming it (gh failed)", t.n))),
         };
         if let Some(refusal) = refusal {
             release_claimed(&claimed, &slug);
-            return Err(die(refusal));
+            return Err(die_refusal(refusal));
         }
         let mut claim_args: Vec<&str> = vec!["issue", "edit", &t.n, "--repo", &slug];
         if !t.chris_merges {

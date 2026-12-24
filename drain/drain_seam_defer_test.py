@@ -26,27 +26,99 @@ def test_a_red_seam_is_a_failed_build(sb):
     assert "seam `false` failed" in sb.handed_comment(1)[0]
 
 
-def test_a_deferred_seam_leaves_the_pr_open_and_the_drain_merges_it_after_the_next_bundle(
+def test_a_deferred_seam_leaves_the_pr_open_and_the_drain_merges_it_once_the_queue_is_empty(
     sb,
 ):
     sb.write_state({1: {}, 2: {}, 3: {}})
-    defer_seam(sb, "streaming", "recording")
+    defer_seam(sb, "streaming")
     r = sb.drain("--max", "9")
     assert r.returncode == 0, r.stderr
-    # #1 is retried after each other bundle: it defers again after #2, and merges after #3.
     assert [m[0] for m in sb.state()["merged"]] == [[2], [3], [1]], r.stdout
     assert [c["n"] for c in sb.dispatch_runs()] == ["1", "2", "3"]
     assert sb.handed_comment(1) == [] and "ready-for-human" not in sb.labels(1)
     assert not sb.prompts()
-    assert deferred_notes(sb) == ["deferred: obs: recording"]
+    assert deferred_notes(sb) == ["deferred: obs: streaming"]
     assert (
         "\ndeferred:\n" not in r.stdout
     )  # merged since: the summary lists no deferred PR
-    assert sb.ended_lines(r)[:3] == [
-        "bundle ended: #1  deferred: obs: streaming",
-        f"bundle ended: #2  merged  https://example.test/pull/102  m{sb.state()['merged'][0][1]}",
-        "bundle ended: #1  deferred: obs: recording",
+    assert ended(sb, r) == ["#1  deferred:", "#2  merged", "#3  merged", "#1  merged"]
+
+
+def ended(sb, r):
+    """Each `bundle ended:` line cut to its tickets and its outcome."""
+    return [
+        " ".join(x.removeprefix("bundle ended: ").split(" ")[:3])
+        for x in sb.ended_lines(r)
     ]
+
+
+def defer_trees(sb, *tickets, cleared_by_3=None):
+    """A seam that defers every PR whose tree holds a file `work-<n>.txt` of `tickets` for as
+    long as `<tmp>/hold-<n>` exists; the run on #3's PR ends the hold on `cleared_by_3`."""
+    holds = {n: Path(sb.tmp, f"hold-{n}") for n in tickets}
+    for hold in holds.values():
+        hold.touch()
+    steps = [
+        f"if test -e work-{n}.txt && test -e {hold}; then echo busy {n}; exit 75; fi"
+        for n, hold in holds.items()
+    ]
+    if cleared_by_3:
+        steps.append(f"if test -e work-3.txt; then rm {holds[cleared_by_3]}; fi")
+    sb.set_seam("; ".join(steps))
+
+
+def test_a_deferred_pr_is_rechecked_once_after_the_queue_and_not_per_bundle_3243(sb):
+    sb.write_state({1: {}, 2: {}, 3: {}})
+    defer_seam(sb, "streaming", "recording", "a third")
+    r = sb.drain()
+    assert r.returncode == 0, r.stderr
+    assert ended(sb, r) == [
+        "#1  deferred:",
+        "#2  merged",
+        "#3  merged",
+        "#1  deferred:",
+    ]
+    assert "deferred:\n  #1  https://example.test/pull/101  obs: recording" in r.stdout
+    assert deferred_notes(sb) == ["deferred: obs: recording"], "one note, brought up"
+
+
+def test_with_only_deferrals_no_pr_is_rechecked_3243(sb):
+    sb.write_state({1: {}, 2: {}})
+    defer_trees(sb, 1, 2)
+    r = sb.drain()
+    assert ended(sb, r) == ["#1  deferred:", "#2  deferred:"]
+    assert "deferred:\n  #1 " in r.stdout and "\n  #2 " in r.stdout
+
+
+def test_a_recheck_that_merges_owes_the_deferred_prs_left_one_more_3243(sb):
+    sb.write_state({1: {}, 2: {}, 3: {}})
+    defer_trees(sb, 1, 2, cleared_by_3=2)
+    r = sb.drain()
+    assert ended(sb, r) == [
+        "#1  deferred:",
+        "#2  deferred:",
+        "#3  merged",
+        "#1  deferred:",
+        "#2  merged",
+        "#1  deferred:",
+    ], r.stdout
+
+
+def test_a_ticket_a_recheck_unblocks_is_worked_before_the_next_recheck_3243(sb):
+    # #4 waits on #1; #1 and #2 defer, and #3's merge clears #1's cause alone.
+    sb.write_state(
+        {1: {}, 2: {}, 3: {}, 4: {"body": "## Blocked by\n\n- #1\n"}},
+    )
+    defer_trees(sb, 1, 2, cleared_by_3=1)
+    r = sb.drain()
+    assert ended(sb, r) == [
+        "#1  deferred:",
+        "#2  deferred:",
+        "#3  merged",
+        "#1  merged",
+        "#4  merged",
+        "#2  deferred:",
+    ], r.stdout
 
 
 def test_a_drain_left_with_only_a_deferred_pr_ends_naming_it_and_the_next_drain_merges_it(

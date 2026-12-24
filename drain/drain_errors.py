@@ -90,6 +90,12 @@ class ReadFailed(Exception):
     over and tried again once another bundle has ended (#2133)."""
 
 
+class TicketRefused(Exception):
+    """A ticket drain does not start, for a reason that says nothing about the next one:
+    `implement-dispatch` refused it (exit `TICKET_REFUSED_EXIT`), having claimed nothing, or
+    drain found an open PR on its branch. It is passed over for the rest of the drain (#3210)."""
+
+
 class WorkerGone(DrainError):
     """The worker's herdr agent is gone and its build has no PR."""
 

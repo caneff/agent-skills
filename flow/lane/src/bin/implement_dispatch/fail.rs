@@ -9,33 +9,49 @@ pub(crate) fn die(msg: impl AsRef<str>) -> ExitCode {
 
 /// The exit status of a refusal whose cause is a GitHub read that failed (a
 /// timeout, a transport error), sysexits.h's `EX_TEMPFAIL`: the ticket was
-/// never judged, so a caller may try it again later. Every other refusal is an
-/// answer and exits 1. `drain` reads this status, never the message (#2133).
+/// never judged, so a caller may try it again later. `drain` reads this
+/// status, never the message (#2133).
 pub(crate) const READ_FAILED_EXIT: u8 = 75;
 
-pub(crate) fn die_read_failed(msg: impl AsRef<str>) -> ExitCode {
-    eprintln!("implement-dispatch: {}", msg.as_ref());
-    ExitCode::from(READ_FAILED_EXIT)
+/// The exit status of a refusal that is an answer about a named ticket (its
+/// labels, its blockers, its branch or workspace already there), sysexits.h's
+/// `EX_DATAERR`: nothing was claimed, and it says nothing about another ticket,
+/// so `drain` passes this one over and goes on (#3210).
+pub(crate) const TICKET_REFUSED_EXIT: u8 = 65;
+
+pub(crate) fn die_ticket(msg: impl Into<String>) -> ExitCode {
+    die_refusal(Refusal::answer(msg))
 }
 
-/// Why a blocker check refused: an answer about the ticket, or a read that
-/// failed and said nothing about it.
+pub(crate) fn die_read_failed(msg: impl Into<String>) -> ExitCode {
+    die_refusal(Refusal::read(msg))
+}
+
+/// Why a check of a ticket refused: an answer about the ticket, a read that
+/// failed and said nothing about it, or (from a bare `String`) neither.
 pub(crate) struct Refusal {
     pub(crate) msg: String,
-    pub(crate) read_failed: bool,
+    exit: u8,
 }
 
 impl Refusal {
     pub(crate) fn answer(msg: impl Into<String>) -> Self {
-        Refusal { msg: msg.into(), read_failed: false }
+        Refusal { msg: msg.into(), exit: TICKET_REFUSED_EXIT }
     }
     pub(crate) fn read(msg: impl Into<String>) -> Self {
-        Refusal { msg: msg.into(), read_failed: true }
+        Refusal { msg: msg.into(), exit: READ_FAILED_EXIT }
+    }
+}
+
+impl From<String> for Refusal {
+    fn from(msg: String) -> Self {
+        Refusal { msg, exit: 1 }
     }
 }
 
 pub(crate) fn die_refusal(r: Refusal) -> ExitCode {
-    if r.read_failed { die_read_failed(r.msg) } else { die(r.msg) }
+    eprintln!("implement-dispatch: {}", r.msg);
+    ExitCode::from(r.exit)
 }
 
 /// How many times a ticket's body is read before a failed read refuses.

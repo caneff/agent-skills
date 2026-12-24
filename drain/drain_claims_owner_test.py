@@ -138,6 +138,7 @@ def test_a_wanted_anchor_claimed_since_the_pick_stops_the_drain_2301(monkeypatch
         ),
     )
     monkeypatch.setattr(drain_claims, "note_anchor", lambda ctx, anchor, kind: False)
+    monkeypatch.setattr(drain_claims, "kept_for_pr", lambda ctx, n, kind: None)
     monkeypatch.setattr(drain_landing, "find", lambda *args: None)
     prog = drain.Progress(2)
     with pytest.raises(

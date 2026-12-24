@@ -111,9 +111,10 @@ def test_once_drains_a_ticket_through_the_in_memory_tracker_with_no_gh(
         "baseRefName": "main",
         "headRefName": branch,
     }
+    pr = {"number": 101, "url": view["url"], "head": "unopened"}  # `dispatch` opens it
     mem = tracker_memory.MemoryTracker(
         [mem_issue(1, ["ready-for-agent"], body="## Blocked by\n\nNone\n")],
-        prs=[{"number": 101, "url": view["url"], "head": branch}],
+        prs=[pr],
         pr_views={branch: view, 101: view},
         repo="me/repo",
     )
@@ -133,6 +134,7 @@ def test_once_drains_a_ticket_through_the_in_memory_tracker_with_no_gh(
         sb.git(wt, "push", "-q", "origin", f"HEAD:{branch}")
         head = sb.git(wt, "rev-parse", "HEAD")
         view.update(headRefOid=head, mergeCommit={"oid": "m" + head})
+        pr["head"] = branch
 
     monkeypatch.setattr(drain_dispatch, "dispatch", dispatch)
 

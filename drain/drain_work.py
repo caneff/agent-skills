@@ -92,6 +92,27 @@ def chris_lines(ctx, branch, view):
     )
 
 
+def has_open_pr(ctx, n):
+    """Whether ticket `n`, chosen for another's bundle, is left out of it: its branch has an
+    open PR, or that could not be read."""
+    try:
+        return bool(drain_claims.kept_for_pr(ctx, n, drain_config.TICKET))
+    except drain_errors.ReadFailed as exc:
+        drain_shell.say(f"left out of the bundle: #{n} {exc}")
+        return True
+
+
+def note_bundle(ctx, bundle, others):
+    numbers = " ".join(str(n) for n in bundle)
+    drain_shell.asked(
+        ctx.tracker.comment,
+        bundle[0],
+        drain_config.status(
+            f"{drain_config.BUNDLE_NOTE} {numbers} {drain_config.count_note(len(others))}"
+        ),
+    )
+
+
 def _start_bundle(ctx, anchor, branch, others, kind, bundle):
     """Choose a bundle (for a ticket) and dispatch it, withdrawing the anchor note on failure."""
     try:
@@ -104,7 +125,8 @@ def _start_bundle(ctx, anchor, branch, others, kind, bundle):
             log = str(
                 Path(ctx.log_dir, f"{drain_merge.repo_slug(ctx)}-{branch}-choose.log")
             )
-            bundle[:], why = drain_dispatch.choose_bundle(ctx, anchor, others, log)
+            chosen, why = drain_dispatch.choose_bundle(ctx, anchor, others, log)
+            bundle[:] = [anchor, *(n for n in chosen[1:] if not has_open_pr(ctx, n))]
             if why:
                 drain_shell.asked(
                     ctx.tracker.comment,
@@ -113,19 +135,29 @@ def _start_bundle(ctx, anchor, branch, others, kind, bundle):
                         f"{drain_config.CHOOSER_NOTE} #{anchor} alone: {why}"
                     ),
                 )
-            drain_shell.asked(
-                ctx.tracker.comment,
-                anchor,
-                drain_config.status(
-                    f"{drain_config.BUNDLE_NOTE} {' '.join(str(n) for n in bundle)} {drain_config.count_note(len(others))}"
-                ),
-            )
+            note_bundle(ctx, bundle, others)
         if ctx.spec and not drain_config.into_spec(ctx):
             drain_spec.post_closing_check(ctx, anchor)
         if kind == drain_config.SPEC:
             drain_spec.dispatch_finish(ctx, anchor)
         else:
-            drain_dispatch.dispatch(ctx, bundle)
+            try:
+                drain_dispatch.dispatch(ctx, bundle)
+            except drain_errors.TicketRefused as exc:
+                if len(bundle) == 1:
+                    raise
+                # it may be about another ticket of the bundle: ask for the anchor alone. A new
+                # anchor note, since `noted` reads every bundle note after the latest one
+                drain_shell.say(f"refused: {drain_shell.refs(bundle)} {exc}")
+                drain_claims.withdraw_anchor(ctx, anchor, refused=True)
+                if not drain_claims.note_anchor(ctx, anchor, kind):
+                    raise
+                bundle[:] = [anchor]
+                note_bundle(ctx, bundle, others)
+                drain_dispatch.dispatch(ctx, bundle)
+    except drain_errors.TicketRefused:
+        drain_claims.withdraw_anchor(ctx, anchor, refused=True)
+        raise
     except (drain_errors.ReadFailed, drain_errors.DrainStop, drain_errors.DrainError):
         drain_claims.withdraw_anchor(ctx, anchor)
         raise

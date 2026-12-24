@@ -36,7 +36,7 @@ def test_a_ticket_whose_read_keeps_failing_is_tried_once_per_round_and_never_sto
     assert [c["n"] for c in sb.dispatch_runs()] == ["1", "2", "1"]
     assert "stopped:" not in r.stdout
     assert sb.labels(1) == ["ready-for-agent"]
-    assert "#1 dispatch could not read GitHub for it" in r.stdout
+    assert "#1 GitHub could not be read for it" in r.stdout
 
 
 def test_a_dispatch_refusal_stops_the_drain_and_leaves_the_ticket_ready(sb):

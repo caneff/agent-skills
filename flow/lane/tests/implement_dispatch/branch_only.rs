@@ -33,7 +33,8 @@ fn branch_only_refuses(extra: &[(&str, &str)], want: &str) {
     let repo = f.mkfixture(BRANCH_REPO, "main");
     let out = branch_only(&f, &repo, extra);
     let text = out_text(&out);
-    assert!(!out.status.success() && text.contains(want), "{want}: {text}");
+    assert!(text.contains(want), "{want}: {text}");
+    assert_eq!(out.status.code(), Some(65), "an answer about the spec: {text}");
     assert!(!text.contains("integration branch:"), "a refusal reads as success: {text}");
     assert_eq!(origin_spec_head(&f), "");
     assert_started_nothing(&f, &repo);

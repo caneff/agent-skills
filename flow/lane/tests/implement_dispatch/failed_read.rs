@@ -1,4 +1,4 @@
-//! A failed read exits 75, an answer exits 1.
+//! A failed read exits 75, an answer about the ticket exits 65.
 
 use super::*;
 
@@ -34,13 +34,13 @@ fn a_body_read_that_keeps_failing_refuses_with_its_reason_and_the_failed_read_ex
 }
 
 #[test]
-fn an_answer_refusal_keeps_exit_1_not_the_failed_read_exit_2133() {
+fn an_answer_refusal_exits_65_not_the_failed_read_exit_3210() {
     let f = Fixture::new();
     f.reset_home(true);
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
     let scenario = with(&default_scenario(), &[("GH_LABELS", "in-progress")]);
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &scenario);
-    assert_eq!(out.status.code(), Some(1), "{}", out_text(&out));
+    assert_eq!(out.status.code(), Some(65), "{}", out_text(&out));
 }
 
 #[test]
@@ -66,14 +66,14 @@ fn a_named_blocker_that_cannot_be_read_exits_as_a_failed_read_2133() {
 }
 
 #[test]
-fn a_blocked_ticket_is_an_answer_and_keeps_exit_1_2133() {
+fn a_blocked_ticket_is_an_answer_and_exits_65_3210() {
     let f = Fixture::new();
     f.reset_home(true);
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
     let scenario = with(&default_scenario(), &[("GH_BLOCKED_BY_395", "500")]);
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &scenario);
     assert!(refused(&out, &f.calls(), &repo, "395", "blocked by open #500"), "{}", out_text(&out));
-    assert_eq!(out.status.code(), Some(1), "{}", out_text(&out));
+    assert_eq!(out.status.code(), Some(65), "{}", out_text(&out));
 }
 
 // #2152: one shared cap on live implement sessions, spec runs and workers alike.

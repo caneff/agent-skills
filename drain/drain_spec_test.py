@@ -304,7 +304,7 @@ def test_a_drain_run_again_after_the_first_slice_merged_starts_the_second(sb, ar
 def test_a_drain_that_stopped_with_a_slice_in_flight_resumes_that_slice(sb, spec):
     sb.write_state({spec: SPEC, 2: {"parent": spec}, 3: {"parent": spec}})
     # the look at the worker fails until the drain gives up: the slice's PR is left open
-    r = sb.drain("--anchor", str(spec), env={"FAIL_PR_LIST": "1"})
+    r = sb.drain("--anchor", str(spec), env={"FAIL_PR_LIST": "dispatched"})
     assert merged_into(sb) == [], r.stdout
     st = sb.raw_state()
     st["issues"]["2"]["labels"] = ["in-progress"]
@@ -508,7 +508,7 @@ def test_a_slice_whose_dispatch_could_not_read_github_does_not_loop_or_skip_ahea
     r = sb.drain(env={"READ_FAIL_TICKETS": "2"})
     assert [c["tickets"] for c in sb.dispatch_runs()] == [["2"]]
     assert r.returncode == 1
-    assert "stopped: every ready ticket's dispatch could not read GitHub" in r.stdout
+    assert "stopped: GitHub could not be read for any ready ticket" in r.stdout
     assert "nothing to drain" not in r.stdout
 
 
@@ -523,7 +523,7 @@ def test_a_claimed_spec_branch_refusal_claims_nothing(sb):
     sb.spec_state()
     r = sb.drain("--anchor", "1", env={"BRANCH_REFUSE": "1"})
     assert r.returncode == 1
-    assert "stopped: implement-dispatch --branch-only refused:" in r.stdout
+    assert "stopped: --anchor #1 could not be dispatched: implement-" in r.stdout
     assert sb.labels(1) == ["ready-for-agent", "spec"]
     assert any(
         "drain anchor withdrawn" in b for n, b in sb.state()["comments"] if n == "1"

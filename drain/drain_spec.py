@@ -86,6 +86,8 @@ def integration_branch(ctx, spec):
     said = one_line(out.stderr or out.stdout, 250)
     if out.returncode == drain_dispatch.READ_FAILED_EXIT:
         raise drain_errors.ReadFailed(said)
+    if out.returncode == drain_dispatch.TICKET_REFUSED_EXIT:
+        raise drain_errors.TicketRefused(said)
     if out.returncode:
         raise drain_errors.DrainStop(
             f"implement-dispatch --branch-only refused: {said}"
@@ -120,7 +122,12 @@ def begin(ctx, spec, resumed):
         branch = integration_branch(ctx, spec)
         if not resumed:
             claim(ctx, spec)
-    except (drain_errors.ReadFailed, drain_errors.DrainStop, drain_errors.DrainError):
+    except (
+        drain_errors.ReadFailed,
+        drain_errors.TicketRefused,
+        drain_errors.DrainStop,
+        drain_errors.DrainError,
+    ):
         if not resumed:
             drain_claims.withdraw_anchor(ctx, spec)
         raise
@@ -152,13 +159,14 @@ def unlanded(ctx, spec):
     }, landed
 
 
-def next_bundle(ctx, spec, resumed, ended):
+def next_bundle(ctx, spec, resumed, ended, refused):
     """The `Step` of `spec`: the slice a drain left in flight, else its lowest ready one, else
     its finish once every slice has landed, else none with the reason. Slices are serial, so
     an unlanded slice nobody but Chris or another session can move (`ready-for-human`,
     `needs-info`, claimed elsewhere, deferred: it is in `ended`) starts none past it. A slice
     has landed when a PR merged into the integration branch closes it: its ticket stays open
-    until the integration PR."""
+    until the integration PR. `refused` is why each ticket this drain passed over was not
+    started."""
     plain, ctx = ctx, begin(ctx, spec, resumed)
     left, landed = unlanded(ctx, spec)
 
@@ -191,10 +199,10 @@ def next_bundle(ctx, spec, resumed, ended):
     ]
     if held:
         return no("; ".join(held))
-    return ready_slice(ctx, spec, left, no)
+    return ready_slice(ctx, spec, left, no, refused)
 
 
-def ready_slice(ctx, spec, left, no):
+def ready_slice(ctx, spec, left, no, refused):
     """The lowest slice of `left` the frontier calls ready, its anchor note left on it; else
     `no(why)`. The ready listing is what `release_handed` moves a readied slice's old workspace
     aside from."""
@@ -211,8 +219,13 @@ def ready_slice(ctx, spec, left, no):
     ready = [t["number"] for t in buckets["slice"] if t["number"] in left]
     if ready:
         n = ready[0]
+        if n in refused:
+            return no(f"slice #{n}: {refused[n]}")
         if drain_claims.kept_workspace(ctx, n, drain_config.TICKET):
             return no(f"slice #{n}'s workspace is kept")
+        why = drain_claims.kept_for_pr(ctx, n, drain_config.TICKET)
+        if why:
+            return no(f"slice #{n}: {why}")
         if not drain_claims.note_anchor(ctx, n, drain_config.TICKET):
             return no(f"slice #{n} was taken, closed or unreadied before it started")
         return Step(n, drain_config.TICKET, False, ctx, "")
@@ -287,7 +300,7 @@ def take(ctx, prog, spec, resumed):
     """The `Step` of `spec`. With nothing to work now, the spec is parked until
     another bundle has ended, since one may free a slice, and its line is said when it
     changed. `prog` is the drain's `Progress`."""
-    step = next_bundle(ctx, spec, resumed, prog.ended)
+    step = next_bundle(ctx, spec, resumed, prog.ended, prog.refused)
     if step.number is None:
         prog.parked.add(spec)
         if prog.specs.get(spec) != step.why:

@@ -112,7 +112,12 @@ elif args[:2] == ["pr", "list"] and opt("--base"):
     # the PRs merged into an integration branch: state["merged_prs"] maps a branch to their bodies
     out([dict(number=100 + i, body=b) for i, b in enumerate(state.get("merged_prs", {}).get(opt("--base"), []))])
 elif args[:2] == ["pr", "list"]:
-    if os.environ.get("FAIL_PR_LIST"):
+    # FAIL_PR_LIST: every read fails, or with `dispatched` those after the first dispatch, or
+    # with a branch that branch's
+    fails = os.environ.get("FAIL_PR_LIST")
+    if fails == "dispatched" and not os.path.exists(os.environ["DISPATCH_LOG"]):
+        fails = None
+    if fails in ("1", "dispatched", opt("--head")):
         sys.stderr.write("fake gh: pr list failed\n"); sys.exit(1)
     pr = state["prs"].get(opt("--head"))
     out([dict(number=pr["number"], url=pr["url"])] if pr and not pr.get("merged") else [])

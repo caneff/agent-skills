@@ -317,6 +317,8 @@ def choose_bundle(ctx, anchor, others, log):
 
 # `implement-dispatch`'s exit for a refusal whose cause is a failed GitHub read (EX_TEMPFAIL).
 READ_FAILED_EXIT = 75
+# Its exit for a refusal that is an answer about a ticket it was given (EX_DATAERR, #3210).
+TICKET_REFUSED_EXIT = 65
 # Its exit for a refusal only waiting clears: the session cap or the repo's
 # worker cap (EX_UNAVAILABLE).
 AT_CAP_EXIT = 69
@@ -350,16 +352,17 @@ def ensure_run(ctx, anchor):
 
 def dispatch(ctx, bundle):
     """Start a plain bundle's worker through `implement-dispatch`, the one dispatch path:
-    claim, then the worker's prompt, which the repo's host session starts as its subagent (a spec's slice
-    is one too: `implement-dispatch` reads its base off its parent). A refusal claims and
-    creates nothing, so it is the environment's (herdr down, onboarding) and stops the drain
-    rather than looping over one ticket. A failure after the claim leaves the claim in place:
-    that is this bundle's failed build, not the environment's. A refusal whose cause is a
-    failed GitHub read (exit `READ_FAILED_EXIT`) is `ReadFailed`: the ticket was never judged,
-    so it is passed over, not a stop. A refusal at a cap (exit `AT_CAP_EXIT`) is neither: drain
-    says `waiting:`, waits in `implement-dispatch --await-slot` and dispatches again; a wait
-    that fails stops the drain. Several numbers are one clump only when the caller says so
-    (#1701)."""
+    claim, then the worker's prompt, which the repo's host session starts as its subagent (a
+    spec's slice is one too: `implement-dispatch` reads its base off its parent). A refusal
+    claims and creates nothing. One about a ticket (exit `TICKET_REFUSED_EXIT`) is
+    `TicketRefused`: that bundle is passed over. Any other is the environment's (a cap that
+    cannot be counted, the quota gate) and stops the drain rather than looping over the queue.
+    A failure after the claim leaves the claim in place: that is this bundle's failed build,
+    not the environment's. A refusal whose cause is a failed GitHub read (exit
+    `READ_FAILED_EXIT`) is `ReadFailed`: the ticket was never judged, so it is passed over, not
+    a stop. A refusal at a cap (exit `AT_CAP_EXIT`) is neither: drain says `waiting:`, waits in
+    `implement-dispatch --await-slot` and dispatches again; a wait that fails stops the drain.
+    Several numbers are one clump only when the caller says so (#1701)."""
     which = (["--clump"] if len(bundle) > 1 else []) + [str(n) for n in bundle]
     host = ensure_host(ctx)  # before the claim: a host that cannot start claims nothing
     run = ensure_run(ctx, min(bundle))
@@ -396,6 +399,8 @@ def dispatch(ctx, bundle):
         reason = "implement-dispatch failed: " + one_line(out.stderr or out.stdout, 250)
         if out.returncode == READ_FAILED_EXIT:
             raise drain_errors.ReadFailed(one_line(out.stderr or out.stdout, 250))
+        if out.returncode == TICKET_REFUSED_EXIT:
+            raise drain_errors.TicketRefused(one_line(out.stderr or out.stdout, 250))
         view = drain_shell.issue_view(ctx, bundle[0], "labels")
         if drain_config.CLAIMED in drain_shell.labels_of(view):
             raise drain_errors.DrainError(reason)
