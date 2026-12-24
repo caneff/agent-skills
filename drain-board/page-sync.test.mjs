@@ -103,11 +103,11 @@ test("a click on an idle repo's name opens its tab and says nothing is starting"
   assert.equal(doc.querySelector("#action-message").textContent, "opened x");
 });
 
-test("the page runs a header of title, summary, toolbar and memory, then notes, cards, table, footer, and the notes line keeps its height", () => {
+test("the page runs a header of title, summary, toolbar, cores and memory, then notes, cards, table, footer, and the notes line keeps its height", () => {
   const { window } = page();
   const ids = [...window.document.body.children].map((el) => el.id || el.tagName).slice(0, 5);
   assert.deepEqual(ids, ["HEADER", "notes", "needs-you", "repos", "idle-footer"]);
-  assert.deepEqual([...window.document.querySelector("header").children].map((el) => el.id || el.tagName), ["H1", "summary", "toolbar", "memory"]);
+  assert.deepEqual([...window.document.querySelector("header").children].map((el) => el.id || el.tagName), ["H1", "summary", "toolbar", "cores", "memory"]);
   const notes = window.document.querySelector("#notes");
   assert.deepEqual([...notes.children].map((el) => el.id), ["counts-age", "action-message"]);
   const style = window.getComputedStyle(notes);

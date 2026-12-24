@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { JSDOM } from "jsdom";
-import { cardKind, drainAllMessage, issuesLink, nextSort, renderCard, renderMemory, renderRow, renderStrip, renderSummary, renderTicket, sortRows, tabTitle } from "./render.mjs";
+import { cardKind, drainAllMessage, issuesLink, nextSort, renderCard, renderCores, renderMemory, renderRow, renderStrip, renderSummary, renderTicket, sortRows, tabTitle } from "./render.mjs";
 import { BUSY_SUMMARY, bundle, card, row, running, view } from "./fixtures.mjs";
 
 test("sorting by Ready goes by number, either direction, with unread counts last", () => {
@@ -145,6 +145,16 @@ test("the summary line shows each count and the memory, with unknown only when t
   assert.equal(text(renderMemory(BUSY_SUMMARY.memory)), "memory 10.0 / 16.0 G");
   assert.match(renderMemory(BUSY_SUMMARY.memory), /width:63%/);
   assert.equal(text(renderMemory(null)), "memory ?");
+});
+
+test("the cores figure is load over cores with a bar, ? and an empty bar when unread, and a load above the cores shows its real number with a full bar", () => {
+  const text = (h) => h.replace(/<[^>]+>/g, "");
+  assert.equal(text(renderCores({ used: 13.7, total: 32 })), "cores 13.7 / 32");
+  assert.match(renderCores({ used: 13.7, total: 32 }), /width:43%/);
+  assert.equal(text(renderCores({ used: 40.2, total: 32 })), "cores 40.2 / 32");
+  assert.match(renderCores({ used: 40.2, total: 32 }), /width:100%/);
+  assert.equal(text(renderCores(null)), "cores ?");
+  assert.match(renderCores(null), /width:0/);
 });
 
 test("a card row holds repo, tickets, reason, age and actions; the PR number is a button-link and no raw URL shows", () => {
