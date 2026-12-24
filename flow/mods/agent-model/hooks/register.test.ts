@@ -1,3 +1,4 @@
+import type { FsEntry } from 'claude-code'
 import { test, expect, mock } from 'claude-code/testing'
 
 const AGENTS = '/home/test/.claude/agents'
@@ -31,8 +32,10 @@ const call = async ($: any, on: any, input: Record<string, unknown>, files: Reco
         return kd === dir || (!dir.startsWith('/home/test/') && dir.endsWith(`/${kd}`))
       })
       .map(k => k.slice(k.lastIndexOf('/') + 1))
+    // The shape the engine sends: FsEntry objects, never bare names.
+    const entries: FsEntry[] = names.map(name => ({ name, kind: 'file', size: 0, mtimeMs: 0, isLink: false }))
     if (names.length === 0) return { deny: `ENOENT ${e.path}` }
-    return { value: names }
+    return { value: entries }
   })
   let seen: any
   on('tool.call', { tool: 'Agent' }, (_$: any, e: any) => {
