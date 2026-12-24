@@ -245,7 +245,7 @@ def test_a_helper_the_script_cannot_load_is_named_on_stderr(env, tmp_path):
 
 
 def test_an_unwritable_usage_cache_is_named_on_stderr(monkeypatch, tmp_path, capsys):
-    """write_cache no longer swallows an OSError: the caller reports it."""
+    """An OSError from the cache write reaches the caller, which names it."""
     (tmp_path / ".cache").write_text("a file where the cache directory goes")
     monkeypatch.setenv("HOME", str(tmp_path))
     block = {"used_percentage": 1, "resets_at": int(time.time()) + 7200}

@@ -181,6 +181,10 @@ refuse() { # refuse <rel> <line>...: save what the next --commit prints
   local rel=$1; shift
   mkdir -p "$refused" && printf '%s\n' "$@" >>"$(refusal_file "$rel")"
 }
+refuse_all() { # refuse_all <why> <rel>...: the same refusal for each path
+  local why=$1 rel; shift
+  for rel in "$@"; do refuse "$rel" "NOT committed: $rel, $why"; done
+}
 has_change() { # has_change <rel>: something to commit (a failed status counts)
   local changed
   ! changed=$(git -C "$here" status --porcelain -- "$1") || [ -n "$changed" ]
@@ -218,16 +222,12 @@ commit_run() { # commit_run <rel>...
   [ ${#rels[@]} -gt 0 ] || return 0
   local err
   if ! err=$(git -C "$here" add -- "${rels[@]}" 2>&1); then
-    for rel in "${rels[@]}"; do
-      refuse "$rel" "NOT committed: $rel, git add failed: ${err%%$'\n'*}"
-    done
+    refuse_all "git add failed: ${err%%$'\n'*}" "${rels[@]}"
     return 0
   fi
   if ! git -C "$here" diff --cached --quiet -- "${rels[@]}" 2>/dev/null; then
     if ! err=$(git -C "$here" commit -q -m "$SUBJECT" -- "${rels[@]}" 2>&1); then
-      for rel in "${rels[@]}"; do
-        refuse "$rel" "NOT committed: $rel, git commit failed: ${err%%$'\n'*}"
-      done
+      refuse_all "git commit failed: ${err%%$'\n'*}" "${rels[@]}"
       return 0
     fi
     echo "committed backup snapshot" >&2

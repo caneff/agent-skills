@@ -43,8 +43,9 @@ command_words() {
   CI=0
   while [ "$CI" -lt "${#CW[@]}" ]; do
     x=${CW[CI]}
-    # `env -u NAME` and `-C dir` (also `sudo -u user`) take the next word as an argument.
-    if [[ "$x" == -u || "$x" == -C ]] && [ "$CI" -gt 0 ]; then
+    # `env -u NAME` takes the next word as its argument; `bash -u` and
+    # `python3 -u` take none, so only an `env` stage skips it.
+    if [[ "$x" == -u ]] && [ "$CI" -gt 0 ] && [[ "${CW[CI-1]}" == env ]]; then
       CI=$((CI + 2)); continue
     fi
     if [[ "$x" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || [[ "$WRAPPERS" == *" $x "* ]] \

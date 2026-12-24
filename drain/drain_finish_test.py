@@ -3,13 +3,14 @@ sandbox: `drain/drain_sandbox.py`.
 """
 
 import os
-import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 
 import drain_errors
 import drain_finish
 import drain_merge
 import drain_shell
+import fixture_identity
 import pytest
 from drain_sandbox import read
 
@@ -240,20 +241,21 @@ def test_a_landing_not_verified_after_a_failed_fetch_is_never_recorded_as_moot_2
         "Resolved",
         "Resolve",
         "Fix:",
+        "Fixes ",  # two spaces before the number
     ],
 )
 def test_every_github_closing_keyword_in_a_commit_on_main_reads_as_closing(
     tmp_path, keyword
 ):
-    git = ["git", "-c", "user.name=t", "-c", "user.email=t@e", "-C", str(tmp_path)]
-    subprocess.run([*git, "init", "-q", "-b", "main"], check=True)
-    subprocess.run(
-        [*git, "commit", "-q", "--allow-empty", "-m", f"work\n\n{keyword} #12"],
-        check=True,
+    root = tmp_path / "repo"
+    root.mkdir()
+    drain_shell.git(["init", "-q", "-b", "main"], cwd=root)
+    fixture_identity.configure(str(root), str(tmp_path))
+    drain_shell.git(
+        ["commit", "-q", "--allow-empty", "-m", f"work\n\n{keyword} #12"],
+        cwd=root,
     )
-    sha = subprocess.run(
-        [*git, "rev-parse", "HEAD"], capture_output=True, text=True, check=True
-    ).stdout.strip()
-    ctx = type("Ctx", (), {"default": "main", "root": str(tmp_path)})()
+    sha = drain_shell.git(["rev-parse", "HEAD"], cwd=root)
+    ctx = SimpleNamespace(default="main", root=str(root))
     assert drain_finish.closes_commit(ctx, 12) == sha
     assert drain_finish.closes_commit(ctx, 1) is None  # #12 is not #1

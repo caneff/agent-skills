@@ -135,6 +135,8 @@ expect_has "gate under stdbuf -oL" "$(denial "$hook" g1 "stdbuf -oL bash tests/a
 expect_has "gate under env -u NAME" "$(denial "$hook" g1 "env -u FOO bash tests/all.sh | tail -3")" "${pipe[@]}"
 expect_has "masker behind stdbuf" "$(denial "$hook" g1 "bash tests/all.sh | stdbuf -o0 tail -3")" "${pipe[@]}"
 expect_has "masker behind env -u NAME" "$(denial "$hook" g1 "bash tests/all.sh | env -u FOO tail -3")" "${pipe[@]}"
+expect_has "bash -u keeps the gate word" "$(denial "$hook" g1 "bash -u tests/all.sh | tail -3")" "${pipe[@]}"
+expect_has "python3 -u keeps the gate word" "$(denial "$hook" g1 "python3 -u tests/run.test.sh | tail -3")" "${pipe[@]}"
 expect_has "make -C sub test" "$(denial "$hook" g1 "make -C sub test | tail -3")" "${pipe[@]}"
 expect_has "just check-full" "$(denial "$hook" g1 "just check-full | tail -3")" "${pipe[@]}"
 expect_has "cargo test" "$(denial "$hook" g1 "cargo test 2>&1 | tail -3")" "${pipe[@]}"

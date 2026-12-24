@@ -2,18 +2,18 @@
 # Stop hook (#2715): a session may not report HEAD's sha over a dirty tree.
 #
 # Contract: read the Stop event JSON on stdin. When its `last_assistant_message`
-# contains a 7-40 hex token that is a prefix of the cwd's
-# `git rev-parse HEAD`, and `git status --porcelain` in the cwd is non-empty,
-# print {"decision":"block","reason":...} listing the dirty paths, so the
-# session commits them or says which are not its own work.
+# contains a 7-40 hex token that is a prefix of the cwd's `git rev-parse HEAD`,
+# and `git status --porcelain` in the cwd is non-empty, print
+# {"decision":"block","reason":...} listing the dirty paths, so the session
+# commits them or says which are not its own work.
 # A background subagent worker's stop is judged by subagent-stop-hold.py (a
 # subagent never fires this hook); every top-level session, `drain`'s hosted
 # spec run included, is judged here.
 # Passes silently for: a cwd that is not a git repo, a clean tree, a reply
 # naming no HEAD sha.
 # Blocks once: a stop already continued by a hook (`stop_hook_active`) passes,
-# and is logged when the tree is still dirty. A missing jq, or an event with no
-# `last_assistant_message`, also passes but is logged to
+# and is logged when the tree is still dirty. A missing jq, or an event whose
+# `last_assistant_message` is not a string, also passes but is logged to
 # ~/.claude/dirty-sha-stop.log, never silent.
 set -u
 log="$HOME/.claude/dirty-sha-stop.log"
@@ -28,7 +28,7 @@ reply="$(jq -r '.last_assistant_message // ""' <<<"$event" 2>/dev/null)" || {
   note "event-unreadable" "the Stop event was not JSON; every stop on it passes unchecked"
   exit 0
 }
-if ! jq -e 'has("last_assistant_message")' >/dev/null 2>&1 <<<"$event"; then
+if ! jq -e '.last_assistant_message | type == "string"' >/dev/null 2>&1 <<<"$event"; then
   note "no-last-message" "$cwd: the Stop event has no last_assistant_message; this stop passes unchecked"
   exit 0
 fi

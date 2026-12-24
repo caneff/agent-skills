@@ -8,7 +8,7 @@ tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/home/.local/bin"; bin="$tmp/home/.local/bin"  # the script sets PATH from $HOME
 printf '#!/usr/bin/env bash\necho "herdr boom: $*" >&2\nexit 1\n' > "$bin/herdr"
 chmod +x "$bin/herdr"
-for c in jq; do ln -s "$(command -v "$c")" "$bin/$c"; done
+ln -s "$(command -v jq)" "$bin/jq"
 fails=0
 HOME="$tmp/home" bash "$here/herdr-focus-latest" w1:p1 >/dev/null 2>&1
 rc=$?

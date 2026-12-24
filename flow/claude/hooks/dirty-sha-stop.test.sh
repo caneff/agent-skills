@@ -72,7 +72,7 @@ grep -q status-failed "$HOME/.claude/dirty-sha-stop.log" 2>/dev/null \
 
 # An event with no last_assistant_message is logged, not read as "no reply".
 rm -f "$HOME/.claude/dirty-sha-stop.log"
-out=$(jq -nc --arg c "$repo" '{cwd:$c}' | bash "$hook" 2>&1); rc=$?
+out=$(jq -nc --arg c "$repo" '{cwd:$c, last_assistant_message:null}' | bash "$hook" 2>&1); rc=$?
 { [ "$rc" = 0 ] && [ -z "$out" ]; } && echo "PASS an event without the reply passes silently on stdout" || { echo "FAIL no-reply event: rc=$rc $out"; fails=1; }
 grep -q no-last-message "$HOME/.claude/dirty-sha-stop.log" 2>/dev/null   && echo "PASS an event without the reply is logged" || { echo "FAIL no no-last-message log line"; fails=1; }
 
