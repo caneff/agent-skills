@@ -126,7 +126,7 @@ def test_a_change_to_comment_lines_alone_selects_nothing(tmp_path, name, old, ne
         ("a/x.py", "# a\nx = 1\n", "# type: ignore\nx = 1\n"),
         ("a/x.js", "/* a */\n", "/* eslint-disable */\n"),
         ("a/x.js", "f('\\\n// old\n');\n", "f('\\\n// new\n');\n"),
-        ("a/x.js", "f(); /*\n*/ g(`\n// old\n`);\n", "f(); /*\n*/ g(`\n// new\n`);\n"),
+        ("a/x.js", "f(); /*\n// */ g();\n", "f(); /*\n// */ h();\n"),
         ("a/x.js", "f(`${g(`\n// old\n`)}`);\n", "f(`${g(`\n// new\n`)}`);\n"),
         ("a/x.tsx", "<p>\n// old\n</p>\n", "<p>\n// new\n</p>\n"),
         ("a/x.rs", 'f(r"\\", "\n// old\n");\n', 'f(r"\\", "\n// new\n");\n'),
@@ -260,10 +260,14 @@ def test_a_script_with_no_extension_is_placed_by_its_edges(tmp_path):
 
 
 def test_a_deleted_script_with_no_extension_is_placed_by_what_names_it(tmp_path):
-    repo = Repo(tmp_path, SCRIPTS)
+    chained = {
+        "flow/run.sh": 'bash "$here/bin/tool"\n',
+        "d/d_test.py": 'run(ROOT / "flow" / "run.sh")\n',
+    }
+    repo = Repo(tmp_path, {**SCRIPTS, **chained})
     (repo.path / "flow/bin/tool").unlink()
     repo.commit({})
-    assert repo.select() == ("dirs", ["c/c_test.py", "flow"])
+    assert repo.select() == ("dirs", ["c/c_test.py", "d/d_test.py", "flow"])
 
 
 def test_a_script_with_no_extension_carries_a_change_to_what_runs_it(tmp_path):
