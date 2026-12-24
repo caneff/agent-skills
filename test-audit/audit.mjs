@@ -83,7 +83,8 @@ const GATE_SMELLS = new Map([
 // repo's build.
 const EXIT_UNABLE = 2;
 
-/** A fixture is a deliberate specimen of the smell, so the gate never counts one; the report still does. */
+/** A fixture is a deliberate specimen of the smell, so the gate never counts one; the
+ * report still does. */
 function underFixtures(path) {
   return path.split(/[\\/]/).includes("fixtures");
 }

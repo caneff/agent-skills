@@ -14,17 +14,18 @@ block-dangerous-git.sh.
    its timeout (a controller sat mid-merge about 6 hours). The script `BASH_ENV` names
    defines an `rg` function that gives the real rg /dev/null, so a plain `rg` in a bash
    that reads `BASH_ENV` passes. Refused, when `rg` has no path operand and nothing
-   supplies its stdin (a pipe into it, `<`, `<<<`, a heredoc): another program starts it (`xargs`, `env`, `timeout`, `job-run`),
-   it is a path (`/usr/bin/rg`), its shell reads no `BASH_ENV` (`sh -c`, `bash -p`,
-   `env -i bash`, or after `unset BASH_ENV` or a `POSIXLY_CORRECT=`), or this harness's
-   `BASH_ENV` defines no such function (Antigravity). `--files` and the version/help flags
-   never read stdin, so they pass.
+   supplies its stdin (a pipe into it, `<`, `<<<`, a heredoc): another program starts it
+   (`xargs`, `env`, `timeout`, `job-run`), it is a path (`/usr/bin/rg`), its shell reads
+   no `BASH_ENV` (`sh -c`, `bash -p`, `env -i bash`, or after `unset BASH_ENV` or a
+   `POSIXLY_CORRECT=`), or this harness's `BASH_ENV` defines no such function
+   (Antigravity). `--files` and the version/help flags never read stdin, so they pass.
 
 2. A truncate-then-read `open()`. `open(p,'w').write(open(p).read())` empties p when the
-   first `open` runs, before the read. Refused when a write-mode `open(P, ...)` is followed
-   in the same statement (a `with` header's statement includes its body) by a reading `open(P ...)` of the same literal argument. A read
-   of a differently spelled path, or after the statement ends, is not seen: this guard
-   stops a drifting agent, not a determined one.
+   first `open` runs, before the read. Refused when a write-mode `open(P, ...)` is
+   followed in the same statement (a `with` header's statement includes its body) by a
+   reading `open(P ...)` of the same literal argument. A read of a differently spelled
+   path, or after the statement ends, is not seen: this guard stops a drifting agent,
+   not a determined one.
 
 3. A backtick command substitution. Claude Code's built-in safety check cannot parse the
    legacy form, so it refuses the whole call as a possible dangerous `rm` even when

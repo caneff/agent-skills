@@ -1,5 +1,5 @@
 if True:
-    from unittest.mock import patch
+    from unittest.mock import(patch)
 
 
 def test_passes():

@@ -468,7 +468,8 @@ run_suite() {
   after=$(identity_snapshot)
   printf '%s' "$out" >"$tmp/$1.out"
   [ "$after" = "$identity_before" ] || printf '%s' "$after" >"$tmp/$1.ident"
-  # Stop new suites now, not when the reporter reaches this one; a narrowed run keeps starting them.
+  # Stop new suites now, not when the reporter reaches this one; a narrowed run keeps
+  # starting them.
   [ "$status" -eq 0 ] || [ -n "$changed_base" ] || touch "$tmp/stop"
   echo "$status" >"$tmp/$1.rc.tmp" && mv "$tmp/$1.rc.tmp" "$tmp/$1.rc"
 }

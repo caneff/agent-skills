@@ -3,8 +3,8 @@
 PR to read CLEAN, then optionally squash-merge it.
 
 Prints `draft=<bool> state=<mergeStateStatus> head=<sha>` (the last view read,
-on a failure too; none when no view was read) and, after a merge, `merged=<sha>` (`merged=unread`, still
-exit 0, when GitHub gives none).
+on a failure too; none when no view was read) and, after a merge, `merged=<sha>`
+(`merged=unread`, still exit 0, when GitHub gives none).
 
 Exit 0: not a draft, CLEAN, and (with `--head`) still at that head; with
 `--merge`, merged.
@@ -28,9 +28,9 @@ What it waits for:
   workflow that runs on `pull_request`: the checks wait below; if none
   registers by its end it fails, never passes. A repo with no such workflow
   accepts CLEAN at once. A workflow lookup that fails counts as "has CI" and
-  is asked again each 60 s of the wait. A workflow whose `pull_request` trigger filters out this
-  PR (`paths:`, `branches:`) registers no check, so that PR fails at the limit:
-  the ruled behaviour, not a bug to route around.
+  is asked again each 60 s of the wait. A workflow whose `pull_request` trigger
+  filters out this PR (`paths:`, `branches:`) registers no check, so that PR fails
+  at the limit: the ruled behaviour, not a bug to route around.
 - `UNSTABLE` or `BLOCKED` with a check still running: up to `--checks-seconds`
   (default `CHECKS_SECONDS`, which covers a 22-minute CI).
 - A "Base branch was modified" refusal at `gh pr merge`: re-settled and

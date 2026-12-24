@@ -197,7 +197,8 @@ def test_disposition_line_rejects_a_number_command():
 
 
 def test_disposition_line_rejects_a_string_ticket():
-    # implement/SKILL.md writes `"ticket": <n>` unquoted, so a quoted number is rejected, not str()'d through.
+    # implement/SKILL.md writes `"ticket": <n>` unquoted, so a quoted number is rejected,
+    # not str()'d through.
     bad = json.dumps({"id": "S3", "outcome": "filed", "ticket": "900"})
     assert records.parse_disposition_line(bad) is None
 

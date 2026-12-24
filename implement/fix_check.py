@@ -35,9 +35,9 @@ A slice of a spec run runs no review wave. The check reads that from
 `git config branch.implement-<ticket>.base` naming `spec-<p>`, never from a
 missing dispositions file (defect class 1), and then looks for no review file.
 `origin/spec-<p>` must exist but need not be an ancestor of the branch, since
-another slice landing moves it past a slice already built. An open PR from `implement-<ticket>` must
-target `spec-<p>`: a slice PR into the default branch would land unreviewed.
-No open PR yet passes and says so.
+another slice landing moves it past a slice already built. An open PR from
+`implement-<ticket>` must target `spec-<p>`: a slice PR into the default
+branch would land unreviewed. No open PR yet passes and says so.
 
 A spec's own review is keyed on the spec number: `<ticket>` is the spec and the
 branch is `spec-<ticket>`. A finding `moved` onto a slice the integration PR

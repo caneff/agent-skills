@@ -6,8 +6,8 @@ Prints JSON {title, author, rules, dropped_rules, solution, layout} to stdout; e
 fetch/decode fails. `solution` is the embedded solution string (row-major digits) or null.
 `rules` leaves out paragraphs about solution checking; `dropped_rules` lists them.
 
-SudokuMaker exports are JSON with the fields under "metadata"; legacy SudokuPad blobs are a JS object literal (unquoted
-keys, `t`/`f` bools), so those are string-sliced, not parsed."""
+SudokuMaker exports are JSON with the fields under "metadata"; legacy SudokuPad blobs are a JS
+object literal (unquoted keys, `t`/`f` bools), so those are string-sliced, not parsed."""
 
 import json
 import re

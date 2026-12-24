@@ -295,9 +295,11 @@ def against_main(ctx, log, head, main):
 
 
 def extra_runs_owed(ctx, main, head, body, log):
-    """The extra-run commands the PR owes: those a headless judge reads its diff as triggering in `main`'s seam section
-    (`extra_runs.py`), and those the PR `body` reports; `[]` with no judge asked when the section names none. An unreadable
-    section, or a judge that fails or answers unreadably, is a `Hold`, never "none triggered"."""
+    """The extra-run commands the PR owes: those a headless judge reads its diff as
+    triggering in `main`'s seam section (`extra_runs.py`), and those the PR `body`
+    reports; `[]` with no judge asked when the section names none. An unreadable
+    section, or a judge that fails or answers unreadably, is a `Hold`, never "none
+    triggered"."""
     text, why = seam_declaration.agents_text(ctx.root, main)
     section = None if why else seam_gate.seam_section(text)
     if section is None:

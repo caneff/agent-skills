@@ -287,7 +287,8 @@ def work(ctx, anchor, others, resumed, started, kind, reran, tries=None):
                     one_line(reason, drain_config.REASON_CHARS),
                 )
             )
-            if not started:  # a dispatch that failed after its claim never announced: the bundle was still worked
+            # a dispatch that failed after its claim never announced: the bundle was still worked
+            if not started:
                 announce(ctx, anchor, bundle)
                 started[:] = bundle
             # no second try for an `IdleAfterResume` (the resume was one, or a dialog blocks the

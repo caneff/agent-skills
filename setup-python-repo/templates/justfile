@@ -1,4 +1,3 @@
-
 # CONTRACT: `check`, `lint` and `typecheck` are called by name outside this file: setup-sandcastle
 # asserts all three at install, and its prompts call `just lint` and `just typecheck`.
 # Renaming one breaks every installed adopter: add an alias instead.

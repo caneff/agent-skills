@@ -17,9 +17,9 @@ autoMode edit.
 
 The write goes through open(path, "w"), which follows the symlink; a tmp file renamed over
 ~/.claude/settings.json would replace it. The serialized text is parsed back and encoded
-before the file is opened, so a refusal leaves it unchanged. When the read-back or the commit fails after the
-write, the change stays uncommitted and the dirty-file refusal stops the next run until it
-is resolved by hand.
+before the file is opened, so a refusal leaves it unchanged. When the read-back or the
+commit fails after the write, the change stays uncommitted and the dirty-file refusal
+stops the next run until it is resolved by hand.
 """
 
 import difflib

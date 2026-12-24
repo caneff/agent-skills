@@ -104,8 +104,9 @@ def _tokens_arg(text: str | None, row_type: str) -> dict:
 
 
 def with_mutation_fields(row: dict) -> dict:
-    """A mutation row with `target`, `failing_test` and `disposition` present: one written before them
-    reads each as `unknown`, never empty or zero. A worker green with no disposition recorded reads `unknown`."""
+    """A mutation row with `target`, `failing_test` and `disposition` present: one
+    written before them reads each as `unknown`, never empty or zero. A worker green
+    with no disposition recorded reads `unknown`."""
     if row.get("type") not in MUTATION_TYPES:
         return row
     row = dict(row)

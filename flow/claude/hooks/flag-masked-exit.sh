@@ -38,7 +38,8 @@ command_words() {
   done
 }
 
-# A stage running a `-c` script that holds a gate (its `__script<id>__` is in GATE_SCRIPTS) is a gate itself.
+# A stage running a `-c` script that holds a gate (its `__script<id>__` is in
+# GATE_SCRIPTS) is a gate itself.
 gate_word() {
   local found
   found=$(named_gate "$1")

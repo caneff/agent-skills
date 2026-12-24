@@ -76,7 +76,8 @@ def parse_disposition_sidecar_filename(filename: str) -> int | None:
 
 
 def parse_finding_line(raw: str) -> Finding | None:
-    """Never raises: a malformed or incomplete line returns None, so a partial write costs one line, not the file."""
+    """Parse one findings-*.jsonl line. Never raises: a malformed or incomplete line
+    returns None, so a partial write costs one line, not the file."""
     try:
         obj = json.loads(raw)
     except json.JSONDecodeError:
@@ -98,7 +99,8 @@ def parse_finding_line(raw: str) -> Finding | None:
 
 
 def parse_disposition_line(raw: str) -> Disposition | None:
-    """Never raises, for the reason `parse_finding_line` gives."""
+    """Parse one dispositions-*.jsonl line. Never raises, for the reason
+    `parse_finding_line` gives."""
     try:
         obj = json.loads(raw)
     except json.JSONDecodeError:

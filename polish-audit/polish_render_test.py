@@ -5,7 +5,8 @@ import pytest
 
 
 class _Page(HTMLParser):
-    """Cell text split by whether a reader sees it before clicking: outside `<details>`, or in its `<summary>`."""
+    """Cell text split by whether a reader sees it before clicking: outside `<details>`,
+    or in its `<summary>`."""
 
     def __init__(self, text):
         super().__init__()

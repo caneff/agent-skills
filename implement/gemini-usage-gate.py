@@ -10,8 +10,8 @@ shows; exit 0 refreshed, 30 with the reason. This file is
 the cache's only writer.
 
 `--percent` reads live, ignoring the cache, and prints the weekly percent used and its reset
-time (`12.5 1790000000`), or `unknown` with exit 30; it is always 0 or 30. The reset time names the window, so two
-readings of different windows are never subtracted.
+time (`12.5 1790000000`), or `unknown` with exit 30; it is always 0 or 30. The reset
+time names the window, so two readings of different windows are never subtracted.
 
 Any other argument list, none included, is 30 with a usage line.
 
@@ -21,7 +21,8 @@ A live reading that fails raises `agy_session.UsageUnread` naming the case, for
 
 A missing, stale or malformed weekly reading is no reading, never headroom: a missing
 `gemini-weekly` bucket, a missing fraction, a `1970-01-01` reset. The exception is the unused
-week: a fraction of exactly 1 with that reset is 0% used (`gemini-usage.py` § docstring), `--percent` reading `0 0`.
+week: a fraction of exactly 1 with that reset is 0% used (`gemini-usage.py` §
+docstring), `--percent` reading `0 0`.
 
 With no refresh token in `~/.gemini/antigravity-cli/antigravity-oauth-token` nothing starts
 `agy`, and `--refresh` says `agy not logged in: ...`.

@@ -24,7 +24,8 @@ public repo of that repo's owner:
                       Archived repos and repos with PRs turned off are skipped
 
 It lists and never deletes: a deletion it would propose is printed as a `! <command>`
-line, with what it would remove, for Chris to run or not. Dependency advisories belong to the `dependencies` audit.
+line, with what it would remove, for Chris to run or not. Dependency advisories
+belong to the `dependencies` audit.
 
 A check that cannot run prints `did not run: <why>` under its heading, never `none`, and
 the exit status is 3. Exit 0 means every check ran, findings or not; exit 2 is a usage

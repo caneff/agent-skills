@@ -41,8 +41,9 @@ class TestCostReport:
         assert self.report(env, dearer)["standards"]["dollars"] == 105.75
 
     def test_value_per_dollar_uses_only_rows_with_known_cost_and_findings(self, env):
-        # A (3) + its over-engineering E (1) + B (1) over 60.75. C (unknown cost) and D (unpriced) are out, with their
-        # OE rows E3 and E4: OE cost is inside the standards dollars, so OE value counts only when that row does.
+        # A (3) + its over-engineering E (1) + B (1) over 60.75. C (unknown cost) and D
+        # (unpriced) are out, with their OE rows E3 and E4: OE cost is inside the
+        # standards dollars, so OE value counts only when that row does.
         assert self.report(env)["standards"]["value_per_dollar"] == round(5 / 60.75, 4)
         # F: 3 / k=2 = 1.5 over 18 dollars; G has no cost, and H has cost but unknown findings.
         assert self.report(env)["spec"]["value_per_dollar"] == round(1.5 / 18, 4)

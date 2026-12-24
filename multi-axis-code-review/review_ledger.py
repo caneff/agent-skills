@@ -89,7 +89,8 @@ def cmd_cache_dir(args) -> int:
 
 
 def parse_append(argv: list[str]) -> argparse.Namespace:
-    """`append`'s arguments, parsed by the parser of the one type `--type` names; a flag of another family is refused."""
+    """`append`'s arguments, parsed by the parser of the one type `--type` names; a flag
+    of another family is refused."""
     pre = argparse.ArgumentParser(prog="review_ledger.py append", add_help=False)
     pre.add_argument("--type", choices=APPEND_CHOICES, required=True)
     row_type = pre.parse_known_args(argv)[0].type

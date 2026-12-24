@@ -61,7 +61,8 @@ class Repo(Env):
         assert r.returncode == 0, r.stderr
 
     def history_skip(self, ticket, rtype, reason):
-        """Hand-written because the type is retired: no `append` writes this skip row now, and the ledger still reads it."""
+        """Hand-written because the type is retired: no `append` writes this skip row
+        now, and the ledger still reads it."""
         unknown = {
             "reason": "not in the sidecars or the transcripts",
             "status": "unknown",

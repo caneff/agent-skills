@@ -90,7 +90,8 @@ def test_blockquoted_evidence_heading_does_not_speak_for_the_ticket():
 
 
 def test_bare_evidence_heading_makes_the_ticket_ambiguous():
-    # Two visible declarations, so neither is read as the ticket's own: what the skill's quoting rule exists to stop.
+    # Two visible declarations, so neither is read as the ticket's own: what the skill's
+    # quoting rule exists to stop.
     bare = filed(BODY + "\n\nThe ticket it came from says:\n\n## Blocked by\n\n- #906")
     assert classify(bare, {906: "open"}) == "unresolved"
 

@@ -211,7 +211,8 @@ function assertBindings(tree) {
   walk(tree, (n) => {
     if (n.type !== "ImportDeclaration" || !ASSERT_MODULES.has(n.source.value)) return;
     for (const spec of n.specifiers) {
-      // `strict` and `default` carry the whole matcher set: called as `<local>.<matcher>(...)`, not bare.
+      // `strict` and `default` carry the whole matcher set: called as
+      // `<local>.<matcher>(...)`, not bare.
       const imported = importedName(spec);
       if (imported === null || imported === "strict" || imported === "default") {
         roots.add(spec.local.name);
