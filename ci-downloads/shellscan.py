@@ -314,6 +314,16 @@ def leading(words):
     return popped, words
 
 
+def _take_flags(words):
+    """Pop the leading flags (and the values of valued ones) off `words`."""
+    flags = []
+    while words and words[0].startswith("-"):
+        flags.append(words.pop(0))
+        if flags[-1] in VALUE_FLAGS | UVX_VALUE_FLAGS and words:
+            del words[0]
+    return flags
+
+
 def _uv_run_with(words):
     """The finding for `uv run --with <package>` with no `--offline` among uv's
     own flags, or None: it asks the index whenever its cached copy is stale and
@@ -325,16 +335,11 @@ def _uv_run_with(words):
     if not words or Path(words[0]).name != "uv":
         return None
     del words[0]
-    flags = []
-    for _ in range(2):  # the flags before `run`, then those before the program
-        while words and words[0].startswith("-"):
-            flags.append(words.pop(0))
-            if flags[-1] in VALUE_FLAGS | UVX_VALUE_FLAGS and words:
-                del words[0]
-        if _ == 0:
-            if words[:1] != ["run"]:
-                return None
-            del words[0]
+    flags = _take_flags(words)  # before `run`
+    if words[:1] != ["run"]:
+        return None
+    del words[0]
+    flags += _take_flags(words)  # before the program
     if "--offline" in flags or not any(f.startswith("--with") for f in flags):
         return None
     return (
