@@ -15,7 +15,7 @@ mod git_timeouts;
 mod hooks;
 mod hooks_foreign;
 mod hooks_push;
-mod husky;
+mod hooks_husky;
 mod integration;
 mod pre_commit;
 mod refusals;
