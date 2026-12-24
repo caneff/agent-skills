@@ -1,5 +1,6 @@
-"""The memory figure the board shows: job-run's own `--memory-status` reading, kept fresh
-in a background thread so a state read never waits on it."""
+"""The machine gauges the board shows. The memory figure is job-run's own `--memory-status`
+reading, kept fresh in a background thread so a state read never waits on it; the cores
+figure is the load average over the core count, read inline because both calls answer at once."""
 
 import os
 import re

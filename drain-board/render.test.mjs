@@ -151,6 +151,7 @@ test("the cores figure is load over cores with a bar, ? and an empty bar when un
   const text = (h) => h.replace(/<[^>]+>/g, "");
   assert.equal(text(renderCores({ used: 13.7, total: 32 })), "cores 13.7 / 32");
   assert.match(renderCores({ used: 13.7, total: 32 }), /width:43%/);
+  assert.equal(text(renderCores({ used: 14, total: 32 })), "cores 14.0 / 32");
   assert.equal(text(renderCores({ used: 40.2, total: 32 })), "cores 40.2 / 32");
   assert.match(renderCores({ used: 40.2, total: 32 }), /width:100%/);
   assert.equal(text(renderCores(null)), "cores ?");

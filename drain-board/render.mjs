@@ -84,7 +84,7 @@ export function renderMemory(memory) {
 
 // Cores as the 1-minute load over the core count; a load above the cores shows as it is, the bar full.
 export function renderCores(cores) {
-  return renderGauge("cores", cores, cores && `${cores.used} / ${cores.total}`);
+  return renderGauge("cores", cores, cores && `${cores.used.toFixed(1)} / ${cores.total}`);
 }
 
 // The folded line for repos with no drain and nothing for Chris, and the list it expands to.
