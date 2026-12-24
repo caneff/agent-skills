@@ -39,25 +39,33 @@ are left out.
 seam names, wherever it sits. The audit reads each script the `Seam`, `Narrowed`
 and `Slice` commands run (`node run-tests.mjs`, `bash x.sh`, `./x.sh`,
 `uv run x.py`, and `npm run <name>` / `npm test` followed into `package.json`'s
-`scripts`), and the test files by name: `*.test.{mjs,cjs,js,ts}`, `*_test.py`,
-`test_*.py` and `*.sandbox.{mjs,js}`, anywhere in the repo. In a script or test
+`scripts`; `yarn <name>` and `pnpm <name>` alike), and the test files by name:
+`*.test.*` and `*.spec.*` in JavaScript or TypeScript, `*_test.py`, `test_*.py`
+and `*.sandbox.*`, anywhere in the repo. That is an approximation of "the test
+files the runner runs": a runner whose tests are named otherwise has those
+files unread, and nothing says so. In a script or test
 file a download is an argument list, so each list that is a program and its
 arguments is read as the command it spells (`execFileSync('uv', ['run',
-'--with', 'pillow'])`, `subprocess.run(["uvx", "ruff"])`); a package named by a
-variable is not read. A `// ci-download-ok: <reason>` or `# ci-download-ok:
-<reason>` marks one. A seam command the audit cannot follow to a file (`make
+'--with', 'pillow'])`, `subprocess.run(["uvx", "ruff"])`), a `...NAME` spread of
+an array the same file defines spelled out. A list whose program arguments
+come from a variable the file does not define (`['...BASE_FROM_ELSEWHERE',
+...]`, `spawn('npx', [pkg])`) is a `check-by-eye` row, `quoted-command`.
+A `// ci-download-ok: <reason>` or `# ci-download-ok: <reason>` marks one.
+A seam command the audit cannot follow to a file (`make
 check`, a missing file, an `npm run` script `package.json` lacks, a language it
 does not read), or an `AGENTS.md` it cannot read, is a `check-by-eye` row,
-`seam-unread`, `not checked: <what>`: never "not applicable", never clean. The
+`seam-unread`, `not checked: <what>` (the checker alone prints them under `not
+checked (declared seam):`): never "not applicable", never clean. The
 `warn-ci-download.sh` hook does not follow the seam: it keeps `is_gate`'s paths,
 since reading `AGENTS.md` on every edit of every code file costs more than the
 sweep's catch of a seam file the hook never saw.
 
-A local gate has six of the findings below: `npm ci`, `uvx <tool>` (`uv tool run`
-alike), `uv run --with <package>`, the `npx` family and `pnpm dlx`/`yarn dlx`,
-`pip install`, and `curl … | sh`; a bare `# ci-download-ok` too. The rest pass there, since a
-setup recipe may install a browser or a binary once. A CI step has every
-finding but `uvx` and `npm ci`.
+A local gate has six of the findings below: `npm ci`, `uvx <tool>` (`uv tool
+run` alike), `uv run --with <package>`, the `npx` family and
+`pnpm dlx`/`yarn dlx`, `pip install`, and `curl … | sh`; a bare
+`# ci-download-ok` too. The rest pass there, since a setup recipe may install a
+browser or a binary once. A CI step has every finding but `uvx`, `uv run
+--with` and `npm ci`.
 
 **A finding:**
 
@@ -128,9 +136,9 @@ fix the gate or mark the line `# ci-download-ok: <reason>`.
 ## Run
 
 0. **Applicable?** Step 2 answers it: exit 3 prints `not applicable: no
-   .github/ or local gate file`: no CI, no gate file and no declared seam. Stop there, write no findings log, and report
-   that line as the headline with a manifest
-   `"not_applicable": "no .github/ or local gate file"` (count 0).
+   .github/ or local gate file`: no CI, no gate file and no declared seam.
+   Stop there, write no findings log, and report that line as the headline
+   with a manifest `"not_applicable": "no .github/ or local gate file"` (count 0).
 
 1. **Scope.** The repo `$ARGUMENTS` names, else per
    `~/.agents/skills/all-audits/SKILL.md`'s Scope section. The repo root is the

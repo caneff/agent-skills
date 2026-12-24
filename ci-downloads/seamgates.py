@@ -4,7 +4,6 @@ files by name. `gatefiles.is_gate` knows only the folders a gate usually sits
 in; a repo whose gate is `node run-tests.mjs` has none of them (#3225)."""
 
 import json
-import re
 import sys
 from collections import namedtuple
 from pathlib import Path
@@ -21,29 +20,43 @@ import shellscan
 # `declared`: the repo has a seam section; `files`: what to read; `unread`:
 # what the section names that could not be read, one sentence each.
 Seam = namedtuple("Seam", "declared files unread")
-INTERPRETERS = {"node", "python", "python3", "bash", "sh", "zsh", "tsx", "bun", "deno"}
+INTERPRETERS = {"node", "python", "python3", "bash", "sh", "zsh", "tsx", "deno"}
+# Flags that run code or a module, with no script file named.
 INLINE = {"-c", "-e", "-p", "-m", "--eval", "--print"}
+# Interpreter flags whose value is the next word, not the script.
+VALUED = {"-r", "--require", "--import", "--loader", "--experimental-loader"}
 PACKAGE_RUNNERS = {"npm", "pnpm", "yarn", "bun"}
+# What a package runner does that is no `package.json` script.
+BUILTINS = {
+    "ci", "clean-install", "install", "i", "add", "remove", "rm", "update", "up",
+    "exec", "x", "dlx", "init", "link", "pack", "publish", "audit", "outdated",
+    "prune", "rebuild", "cache", "config", "install-test", "it", "dedupe",
+}  # fmt: skip
 # Commands that name no script file of the repo's own.
 TOOLS = {
     "pytest", "cargo", "go", "jest", "vitest", "mocha", "tsc", "eslint", "ruff",
     "mypy", "cd", "echo", "true", "false", "exit", "export", "set", "test", "[",
     "printf", "git",
 }  # fmt: skip
-READABLE = argvscan.CODE_SUFFIXES | {".sh", ".bash"}
-DEPTH = 4
+READABLE = argvscan.CODE_SUFFIXES | set(gatefiles.SHELL_SUFFIXES)
 
 
 def read(repo):
     """The `Seam` of `repo`, never a guess: a section that cannot be read or
     names no command is `declared` with an `unread` line."""
     repo = Path(repo)
-    keys, why = seam_declaration.section_keys(repo)
-    if keys is None:
-        # No AGENTS.md at all, or none with a seam section: nothing declared.
-        # One that exists but cannot be read is not "nothing".
-        if (repo / "AGENTS.md").exists() and "no `## End-to-end seam`" not in why:
+    try:
+        text, why = seam_declaration.agents_text(repo)
+    except ValueError as e:  # not UTF-8: agents_text catches only OSError
+        text, why = None, f"not read ({' '.join(str(e).split())[:80]})"
+    if text is None:
+        # No AGENTS.md is nothing declared; one that exists but cannot be
+        # read is not "nothing".
+        if (repo / "AGENTS.md").exists():
             return Seam(True, [], [f"AGENTS.md: {why}"])
+        return Seam(False, [], [])
+    keys = seam_declaration.declaration(text)
+    if keys is None:
         return Seam(False, [], [])
     files, unread = set(), []
     commands = [
@@ -53,68 +66,75 @@ def read(repo):
     ]
     commands = [c for c in commands if c]
     if not commands:
-        unread.append("AGENTS.md § End-to-end seam: no `Seam` or `Narrowed` command")
+        unread.append(
+            "AGENTS.md § End-to-end seam: no `Seam`, `Narrowed` or `Slice` command"
+        )
     for command in commands:
-        _command(repo, command, 0, files, unread)
+        _command(repo, command, (), files, unread)
     files |= set(gatefiles.walk(repo, gatefiles.is_test_file))
     return Seam(True, sorted(files), list(dict.fromkeys(unread)))
 
 
-def _command(repo, text, depth, files, unread):
+def _command(repo, text, seen, files, unread):
     for pipeline in shellscan.pipelines(text):
         for words, _ in pipeline:
-            _words(repo, [str(w) for w in words], depth, files, unread)
+            _words(repo, [str(w) for w in words], seen, files, unread)
 
 
-def _words(repo, words, depth, files, unread):
-    while words and (
-        re.match(r"[A-Za-z_]\w*\+?=", words[0]) or words[0] in shellscan.KEYWORDS
-    ):
-        words = words[1:]
+def _words(repo, words, seen, files, unread):
+    _, words = shellscan.leading(words)
     if not words:
         return
     name = Path(words[0]).name
-    if name == "env":
-        _words(repo, words[1:], depth, files, unread)
-        return
     if name == "uv" and words[1:2] == ["run"]:
         rest = words[2:]
-        shellscan._skip_flags(rest, shellscan.VALUE_FLAGS)
-        _words(repo, rest, depth, files, unread)
+        shellscan.skip_flags(rest, shellscan.VALUE_FLAGS)
+        _words(repo, rest, seen, files, unread)
         return
-    operands = [w for w in words[1:] if not w.startswith("-")]
-    if name in PACKAGE_RUNNERS and operands[:1] in (
-        ["run"],
-        ["run-script"],
-        ["test"],
-        ["t"],
-    ):
-        script = "test" if operands[0] in ("test", "t") else (operands[1:2] or [""])[0]
-        _package_script(repo, name, script, depth, files, unread)
-        return
-    if name in PACKAGE_RUNNERS:
-        return  # npm ci, npm install: no script to read
-    if name in INTERPRETERS:
-        if INLINE & set(words[1:]):
-            return  # inline code or a module: no file named
-        _file(repo, operands[:1], f"`{name}` names no script", files, unread)
-        return
-    if "/" in words[0]:
+    rest = list(words[1:])
+    inline = False
+    while rest and rest[0].startswith("-"):
+        flag = rest.pop(0)
+        inline = inline or flag in INLINE
+        if flag in VALUED and rest:
+            del rest[0]
+    operands = rest  # from the first non-flag word on
+    if name == "bun" and operands[:1] and Path(operands[0]).suffix in READABLE:
+        _file(repo, operands[:1], "", files, unread)
+    elif name in PACKAGE_RUNNERS:
+        _package_runner(repo, name, operands, seen, files, unread)
+    elif name in INTERPRETERS:
+        if not inline:  # inline code or a module names no file
+            _file(repo, operands[:1], f"`{name}` names no script", files, unread)
+    elif "/" in words[0] or Path(words[0]).suffix in READABLE:
         _file(repo, [words[0]], "", files, unread)
-        return
-    if name in TOOLS:
-        return
-    unread.append(f"`{name}`: a command of the seam that names no script file")
+    elif name not in TOOLS:
+        unread.append(f"`{name}`: a command of the seam that names no script file")
 
 
-def _package_script(repo, runner, script, depth, files, unread):
-    label = f"`{runner} run {script}`" if script != "test" else f"`{runner} test`"
-    if depth >= DEPTH:
-        unread.append(f"{label}: scripts nest deeper than {DEPTH}")
+def _package_runner(repo, runner, operands, seen, files, unread):
+    """`npm run x`, `npm test`, `yarn x`: follow the script into package.json."""
+    operands = [w for w in operands if not w.startswith("-")]
+    head = operands[0] if operands else ""
+    if head in ("run", "run-script"):
+        script = operands[1] if len(operands) > 1 else ""
+    elif head in ("test", "t"):
+        script = "test"
+    elif head in BUILTINS or runner in ("npm", "bun") or not head:
+        return  # npm ci, npm install: no script to read
+    else:
+        script = head  # `yarn lint`, `pnpm lint`
+    _package_script(repo, runner, script, seen, files, unread)
+
+
+def _package_script(repo, runner, script, seen, files, unread):
+    label = f"`{runner} {script}`"
+    if script in seen:
         return
     manifest = repo / "package.json"
     try:
-        scripts = json.loads(manifest.read_text(encoding="utf-8")).get("scripts")
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+        scripts = data.get("scripts") if isinstance(data, dict) else None
         if not isinstance(scripts, dict):
             raise ValueError("no `scripts` object")
     except (OSError, ValueError) as e:
@@ -122,12 +142,11 @@ def _package_script(repo, runner, script, depth, files, unread):
             f"{label}: package.json not read ({' '.join(str(e).split())[:80]})"
         )
         return
-    names = [n for n in (f"pre{script}", script, f"post{script}") if n in scripts]
     if script not in scripts:
         unread.append(f"{label}: no such script in package.json")
-    for n in names:
-        if isinstance(scripts[n], str):
-            _command(repo, scripts[n], depth + 1, files, unread)
+    for n in (f"pre{script}", script, f"post{script}"):
+        if isinstance(scripts.get(n), str):
+            _command(repo, scripts[n], (*seen, script), files, unread)
 
 
 def _file(repo, operands, why, files, unread):

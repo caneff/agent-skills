@@ -20,7 +20,7 @@ _PAIRS = {"[": "]", "(": ")", "{": "}"}
 def _literal(element):
     """The string an element is, or None for a variable, a call, a spread or a
     template with `${`."""
-    element = element.strip()
+    element = re.sub(r"(?m)^\s*(?://|#).*$", "", element).strip()
     if re.fullmatch(_LITERAL, element) and not (element[0] == "`" and "${" in element):
         return element[1:-1]
     return None
@@ -40,6 +40,10 @@ def _elements(text, start):
                 quote = None
         elif c in "'\"`":
             quote = c
+        elif c == "#" or text.startswith("//", i):
+            i = text.find("\n", i)
+            if i < 0:
+                return None
         elif c in _PAIRS:
             depth += 1
         elif c in "]})":
@@ -58,20 +62,47 @@ def _script(words):
     return " ".join(shlex.quote(w) if w != PLACEHOLDER else w for w in words)
 
 
+_CONSTANT = re.compile(r"(?:\b(?:const|let|var)\s+)?(\w+)\s*=\s*\[")
+
+
+def _constants(text):
+    """`{name: [element, ...]}` for each `NAME = [...]` array literal in `text`:
+    a shared base of arguments (`...BASE_ARGS`) is spelled out where it is used."""
+    return {
+        m.group(1): parsed[0]
+        for m in _CONSTANT.finditer(text)
+        if (parsed := _elements(text, m.end() - 1))
+    }
+
+
+def _spread(elements, constants, depth=0):
+    """`elements` with each `...NAME` (JavaScript) or `*NAME` (Python) of a
+    constant array of this file replaced by that array's elements."""
+    out = []
+    for element in elements:
+        m = re.fullmatch(r"\s*(?:\.\.\.|\*)(\w+)\s*", element)
+        if m and m.group(1) in constants and depth < 4:
+            out.extend(_spread(constants[m.group(1)], constants, depth + 1))
+        else:
+            out.append(element)
+    return out
+
+
 def commands(text):
     """`(1-based line, shell script)` for each argument list in `text` that is
     a program name and its arguments."""
+    constants = _constants(text)
     found = {}
     for call in _CALL.finditer(text):
         name = _literal(call.group(1))
         parsed = _elements(text, call.end() - 1)
         if name is not None and parsed:
-            found[call.start()] = [call.group(1), *parsed[0]]
+            found[call.start()] = [call.group(1), *_spread(parsed[0], constants)]
     for array in _ARRAY.finditer(text):
         parsed = _elements(text, array.start())
         first = _literal(parsed[0][0]) if parsed else None
         if first is not None and first.rsplit("/", 1)[-1] in ARGV_PROGRAMS:
-            found.setdefault(array.start(), parsed[0])
+            found.setdefault(array.start(), _spread(parsed[0], constants))
     for pos, elements in sorted(found.items()):
         words = [_literal(e) for e in elements]
         words = [PLACEHOLDER if w is None else w for w in words]
