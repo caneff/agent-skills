@@ -75,8 +75,15 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
     }
     flashing = new Set();
   };
+  // A board served on the view host carries no token: the page reads, and has no action controls.
+  const viewOnly = () => !doc.querySelector('meta[name="board-token"]')?.content;
+  const ACTIONS = "#toolbar button, #clear-all, button[data-drain], button[data-triage], button[data-dismiss]";
   const render = () => {
     if (!state) return;
+    renderAll();
+    if (viewOnly()) doc.querySelectorAll(ACTIONS).forEach((el) => el.remove());
+  };
+  const renderAll = () => {
     doc.title = tabTitle(state);
     doc.querySelector("#needs-you").innerHTML = state.needs_you.length
       ? `<h2>Needs you · ${state.needs_you.length} <button id="clear-all">Clear all</button></h2><div class="ny">${state.needs_you.map((c) => renderCard(c)).join("")}</div>`
@@ -217,6 +224,7 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
     const tab = event.target.closest?.("a[data-focus]");
     if (tab) {
       event.preventDefault();
+      if (viewOnly()) return;
       return post("/api/focus", tab.dataset.focus, null);
     }
     if (event.target.closest?.("a, button, .ticket")) return;

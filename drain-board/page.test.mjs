@@ -258,3 +258,20 @@ test("the quiet separator sits before the trailing quiet rows, and rows keep the
   m.source.emit({ summary: EMPTY_SUMMARY, rows: [row("q", 1)], needs_you: [] });
   assert.deepEqual(kinds(), ["q"], "no separator with nothing live above it");
 });
+
+test("a page with no board token shows no action control, on the first state and after an update", () => {
+  streams.length = 0;
+  const doc = page().window.document;
+  doc.querySelector('meta[name="board-token"]').content = "";
+  mount(doc, noFetch, { EventSourceCtor: StubSource, setTimer: () => {} });
+  const actions = () => doc.querySelectorAll("#toolbar button, #clear-all, button[data-drain], button[data-triage], button[data-dismiss]").length;
+  const state = { summary: EMPTY_SUMMARY, rows: [row("a", 1)], needs_you: [{ ...card, key: "k1" }], triage_queue: { running: null, pending: [{ name: "b" }] } };
+  streams[0].emit(state);
+  open(doc, "/r/a");
+  assert.equal(doc.querySelectorAll("#needs-you .card").length, 1);
+  assert.ok(doc.querySelectorAll("button[data-copy]").length > 0); // Copy is not an action on the board
+  assert.equal(actions(), 0);
+  streams[0].emit({ ...state, rows: [row("a", 2)] });
+  open(doc, "/r/a");
+  assert.equal(actions(), 0);
+});

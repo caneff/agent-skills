@@ -5,6 +5,7 @@ board's own address. Either failing refuses the request before anything starts."
 import contextlib
 import hmac
 import json
+import os
 import re
 import subprocess
 import tempfile
@@ -26,6 +27,12 @@ TOKEN_HEADER = "X-Board-Token"
 def local_hosts(port):
     """The `Host` values the board answers to; its `Origin` is `http://` and one of these."""
     return (f"127.0.0.1:{port}", f"localhost:{port}")
+
+
+def view_host():
+    """The one extra `Host` a GET answers to (the phone's tailnet name, port included), named
+    by `DRAIN_BOARD_VIEW_HOST`; None when unset or empty. A POST never answers to it."""
+    return os.environ.get("DRAIN_BOARD_VIEW_HOST") or None
 
 
 def refusal(headers, port, token):

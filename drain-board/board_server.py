@@ -185,15 +185,24 @@ def make_handler(cache, tickets):
             port = self.server.server_address[1]
             return self.headers.get("Host") not in board_actions.local_hosts(port)
 
+        def view_only(self):
+            """Whether this GET came in on the view host: read-only, no board token."""
+            host = board_actions.view_host()
+            return host is not None and self.headers.get("Host") == host
+
         def do_GET(self):
-            if self.foreign_host():
+            view = self.view_only()
+            if not view and self.foreign_host():
                 return self.send(403, "foreign Host", "text/plain")
             route, _, query = self.path.partition("?")
             if route in PAGES:
                 name, kind = PAGES[route]
                 body = (HERE / name).read_bytes()
                 if name == "page.html":
-                    body = body.replace(b"__BOARD_TOKEN__", self.server.token.encode())
+                    token = b"" if view else self.server.token.encode()
+                    body = body.replace(b"__BOARD_TOKEN__", token)
+                    if view:  # the toolbar's three action buttons never reach the phone
+                        body = re.sub(rb"<button id=\"[a-z-]+\"[^>]*>[^<]*</button> ?", b"", body)
                     first = json.dumps(
                         snapshot_state(cache, self.server.triage, tickets)
                     )

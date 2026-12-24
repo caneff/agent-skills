@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>drain board</title>
 <meta name="board-token" content="__BOARD_TOKEN__">
 <style>
@@ -103,6 +104,28 @@
   #repos tr.saved-counts td:nth-child(2), #repos tr.saved-counts td:nth-child(3), #repos tr.saved-counts td:nth-child(4) { color: var(--faint); }
   tr.flash td { animation: flash 1.2s ease-out 1; }
   @keyframes flash { from { background: #26402e; } to { background: transparent; } }
+  /* A phone: the page fits its width. Fewer columns, wrapping cards, a smaller gutter. */
+  @media (max-width: 700px) {
+    body { padding: 12px 12px 40px; }
+    header { gap: 10px; }
+    #summary { flex-wrap: wrap; }
+    #cores, #memory { margin: 0; }
+    .ny { display: block; }
+    .card { grid-template-columns: 4px minmax(0, 1fr); column-gap: 10px; row-gap: 4px; padding: 9px 10px 9px 0; }
+    .card .sev { grid-row: 1 / span 3; }
+    .card .repo, .card .reason, .card .acts { grid-column: 2; }
+    .card .repo, .card .reason { white-space: normal; overflow-wrap: anywhere; }
+    .card .age { display: none; }
+    .card .acts { flex-wrap: wrap; }
+    #repos th:nth-child(n+3):nth-child(-n+4), #repos th:nth-child(n+7),
+    #repos tr.row td:nth-child(n+3):nth-child(-n+4), #repos tr.row td:nth-child(n+7) { display: none; }
+    .steps { display: none; }
+    tr.row td:first-child { white-space: normal; overflow-wrap: anywhere; min-width: 8.5em; }
+    td, th { padding-left: 8px; padding-right: 8px; }
+    tr.detail td { padding-left: 8px; white-space: normal; }
+    .strip { flex-wrap: wrap; }
+    #hovercard { max-width: calc(100vw - 24px); }
+  }
 </style>
 </head>
 <body>
