@@ -40,11 +40,11 @@ fn dispatch_installs_the_identity_guard_and_a_worktree_commit_is_refused() {
     assert!(good.status.success(), "configured identity refused: {}", out_text(&good));
 }
 
-/// A relative `core.hooksPath` resolves per worktree, so the subagent's
-/// worktree would not run the guard installed under the primary's: the
-/// dispatch refuses before the claim (#2421, #2499).
+/// A relative `core.hooksPath` resolves per worktree. One naming no directory
+/// inside the primary cannot be made absolute, so the dispatch refuses before
+/// the claim (#2421, #2499, #3228).
 #[test]
-fn a_relative_hooks_path_is_refused_because_the_worktree_would_not_run_the_guard() {
+fn a_relative_hooks_path_naming_no_directory_is_refused() {
     let f = Fixture::new();
     f.reset_home(true);
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");

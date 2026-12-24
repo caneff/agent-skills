@@ -41,15 +41,7 @@ fn a_husky_repo_dispatches_and_a_worktree_commit_runs_the_guard_and_the_repos_ow
     assert_eq!(hooks_path(&repo), repo.join(".husky/_").to_str().unwrap());
 
     let wt = repo.join(".claude/worktrees/implement-395");
-    let git = |args: &[&str]| std::process::Command::new("git").arg("-C").arg(&wt).args(args).output().unwrap();
-    std::fs::write(wt.join("g"), "x\n").unwrap();
-    git(&["add", "g"]);
-    let bad = git(&["-c", "user.email=real@gmail.com", "commit", "-qm", "x"]);
-    assert!(!bad.status.success(), "a foreign email committed: {}", out_text(&bad));
-    assert!(String::from_utf8_lossy(&bad.stderr).contains("commit-identity guard"), "{}", out_text(&bad));
-
-    let good = git(&["commit", "-qm", "x"]);
-    assert!(good.status.success(), "configured identity refused: {}", out_text(&good));
+    refuses_a_foreign_email_commit(&repo, "395");
     let ran = std::fs::read_to_string(wt.join("husky-ran")).expect(".husky/pre-commit did not run");
     assert_eq!(std::path::Path::new(ran.trim()).canonicalize().unwrap(), wt.canonicalize().unwrap());
 }
@@ -94,6 +86,37 @@ fn a_relative_path_to_a_missing_directory_is_still_refused_and_not_created() {
     assert!(refused(&out, &f.calls(), &repo, "395", "core.hooksPath is relative (.husky/_)"), "{}", out_text(&out));
     assert!(!repo.join(".husky").exists(), "dispatch created the missing hooks dir");
     assert_eq!(hooks_path(&repo), ".husky/_");
+}
+
+#[test]
+fn a_relative_path_naming_the_primary_itself_or_a_file_is_refused() {
+    for (value, file) in [(".", false), ("afile", true)] {
+        let f = Fixture::new();
+        f.reset_home(true);
+        let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+        if file {
+            std::fs::write(repo.join("afile"), "x").unwrap();
+        }
+        set_local_hooks_path(std::path::Path::new(value), &repo);
+        let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+        assert!(refused(&out, &f.calls(), &repo, "395", &format!("core.hooksPath is relative ({value})")), "{value}: {}", out_text(&out));
+        assert_eq!(hooks_path(&repo), value);
+    }
+}
+
+#[test]
+fn a_rewrite_git_does_not_read_back_is_refused() {
+    let f = Fixture::new();
+    let repo = husky_repo(&f);
+    // An include after `[core]` sets the relative value again and wins.
+    let inc = repo.join(".git/again");
+    std::fs::write(&inc, "[core]\n\thooksPath = .husky/_\n").unwrap();
+    let cfg = repo.join(".git/config");
+    let mut text = std::fs::read_to_string(&cfg).unwrap();
+    text.push_str(&format!("[include]\n\tpath = {}\n", inc.display()));
+    std::fs::write(&cfg, text).unwrap();
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
+    assert!(refused(&out, &f.calls(), &repo, "395", "git still reads"), "{}", out_text(&out));
 }
 
 #[test]

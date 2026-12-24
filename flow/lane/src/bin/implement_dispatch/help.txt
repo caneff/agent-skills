@@ -141,5 +141,5 @@ without --clump, --clump names one, it has an open blocker, a cap above is
 reached, it carries the spec label, --subagent or --run is missing or --run
 names no run id, core.hooksPath is relative and names no directory inside the
 primary checkout (a relative one that does is rewritten there as its absolute
-path, so the subagent's worktree runs the primary's guarded hooks), or the workspace path or branch already
-exists.
+path, so the subagent's worktree runs the primary's guarded hooks), or the
+workspace path or branch already exists.

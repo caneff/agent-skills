@@ -204,6 +204,12 @@ pub(crate) fn absolutize_hooks_path(primary: &str) -> Result<(), String> {
     if !quiet_ok_bounded("git", &["-C", primary, "config", "--local", "core.hooksPath", &abs], git_query_timeout())? {
         return Err(format!("cannot rewrite core.hooksPath ({value}) in {primary}'s local config"));
     }
+    // A write that git does not read back (an include after `[core]` that
+    // sets the relative value again) would leave the worktree unguarded.
+    let effective = quiet_stdout_bounded("git", &["-C", primary, "config", "--get", "core.hooksPath"], git_query_timeout())?;
+    if effective.as_deref().map(str::trim) != Some(abs.as_str()) {
+        return Err(format!("core.hooksPath was rewritten to {abs} but git still reads {effective:?} (was {value}); something later in the config sets it again"));
+    }
     Ok(())
 }
 

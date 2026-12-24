@@ -52,7 +52,8 @@ defines them.
   primary (husky's `.husky/_`) as that directory's absolute path in the
   primary's shared config, then installs the guard there; husky's `npm
   install` sets the relative value again and the next dispatch corrects it
-  (#3228). A relative path naming no such directory refuses.
+  (#3228). A relative path naming no such directory refuses. Every worktree
+  then runs the primary's copy of a husky hook script, not its own branch's.
   `block-dangerous-git.sh` refuses the
   flags that skip hooks.
 - **The agent-model guard.** A bare Agent call inherits the session's model,
