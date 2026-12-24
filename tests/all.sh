@@ -409,7 +409,8 @@ need_tool claude '^claude plugin test ' "a tracked mod"
 # The anchor doubles as the escape hatch, so no opt-out mechanism is needed: a
 # suite that must reprint a child's `FAIL` line while passing indents it,
 # which is also how a reader tells a quoted failure from this suite's own
-# verdict.
+# verdict. `print_failure` indents a failing suite's output by two more spaces,
+# and `drain/main_red.py` reads that one level as the suite's own cases.
 #
 # Known limit: Python's `logging.error()` writes `ERROR:root:<msg>` at column
 # 0, and `2>&1` folds stderr into what is scanned here, so a green `*_test.py`
@@ -423,10 +424,11 @@ failure_signature='^(FAIL|Traceback|ERROR)'
 
 # A failure reports the same way in every branch: the label, an optional note,
 # the suite's whole output, indented so that only the label opens a `FAIL` line
-# (`implement/seam_listing.py` reads those as the failed suites). `report_failure` ends the run with exit 1; a suite
-# failure in a narrowed run uses `print_failure` alone and the run goes on.
+# (`implement/seam_listing.py` reads those as the failed suites).
+# `report_failure` ends the run with exit 1; a suite failure in a narrowed run
+# uses `print_failure` alone and the run goes on.
 print_failure() { # <label> <output> [<note>...]: the failure's report, no exit
-  local label=$1 output=$2 note
+  local label=$1 output=$2 note line
   shift 2
   outcome=fail
   record_result "$label" fail
@@ -436,8 +438,9 @@ print_failure() { # <label> <output> [<note>...]: the failure's report, no exit
   for note in "$@"; do
     [ -n "$note" ] && printf '%s\n' "$note"
   done
-  # builtins only, since a suite can fail on a bare PATH; a loop, since `${//}` is quadratic
-  while IFS= read -r note; do printf '  %s\n' "$note"; done <<<"$output"
+  # Builtins only, since a suite can fail on a bare PATH. A loop, since `${//}`
+  # is quadratic. A pipe, since a here-string needs room in the temp dir.
+  while IFS= read -r line; do printf '  %s\n' "$line"; done < <(printf '%s\n' "$output")
 }
 report_failure() { # <label> <output> [<note>...]: the run's last word
   print_wall
