@@ -131,6 +131,44 @@ def _start_bundle(ctx, anchor, branch, others, kind, bundle):
         raise
 
 
+def verify_and_merge(ctx, branch, anchor, kind, reran):
+    """The settled, verified and merged PR's view of `branch`, with `before` (main's sha just
+    before the merge, for the deploy, #1726). A merge refused to a one-way door is a `DoorHold`
+    carrying Chris's lines."""
+    view = drain_merge.verify_pr(ctx, branch, anchor, kind, reran)
+    # `{before}` of the deploy (#1726): main may have moved during the checks
+    drain_shell.git(["fetch", "-q", "origin"], cwd=ctx.root)
+    view["before"] = drain_finish.main_sha(ctx)
+    drain_shell.say_where("step", "merge", branch)
+    try:
+        drain_merge.merge(ctx, view)
+    except pr_settle.OneWayError as exc:
+        raise drain_errors.DoorHold(
+            f"{view['url']} {exc}. {chris_lines(ctx, branch, view)}"
+        ) from exc
+    except pr_settle.SettleError as exc:
+        raise drain_merge.unsettled(exc, view["url"]) from exc
+    return view
+
+
+def failure_reason(exc):
+    """The one-line reason of a failed try: a `SeamReason` for a red seam."""
+    reason = one_line(
+        exc,
+        drain_config.VISUAL_REASON_CHARS
+        if isinstance(
+            exc,
+            (drain_errors.VisualHold, drain_errors.DoorHold, drain_errors.SeamRed),
+        )
+        else drain_config.REASON_CHARS,
+    )
+    return (
+        drain_errors.SeamReason(reason, exc)
+        if isinstance(exc, drain_errors.SeamRed)
+        else reason
+    )
+
+
 def work(ctx, anchor, others, resumed, started, kind, reran, tries=None):
     """`([result, ...], None)` or `(None, the last failure's one-line reason)`;
     appends the bundle's tickets to `started` once its worker exists.
@@ -201,37 +239,11 @@ def work(ctx, anchor, others, resumed, started, kind, reran, tries=None):
             ):
                 return drain_finish.finish_closed(ctx, branch, tickets), None
             conflict = unmoved = None  # the worker pushed, or its grace is over
-            view = drain_merge.verify_pr(ctx, branch, anchor, kind, reran)
-            # `{before}` of the deploy (#1726): main may have moved during the checks
-            drain_shell.git(["fetch", "-q", "origin"], cwd=ctx.root)
-            view["before"] = drain_finish.main_sha(ctx)
-            drain_shell.say_where("step", "merge", branch)
-            try:
-                drain_merge.merge(ctx, view)
-            except pr_settle.OneWayError as exc:
-                raise drain_errors.DoorHold(
-                    f"{view['url']} {exc}. {chris_lines(ctx, branch, view)}"
-                ) from exc
-            except pr_settle.SettleError as exc:
-                raise drain_merge.unsettled(exc, view["url"]) from exc
+            view = verify_and_merge(ctx, branch, anchor, kind, reran)
         except drain_errors.Deferred as exc:
             return [defer(ctx, tickets, exc)], None
         except drain_errors.DrainError as exc:
-            reason = one_line(
-                exc,
-                drain_config.VISUAL_REASON_CHARS
-                if isinstance(
-                    exc,
-                    (
-                        drain_errors.VisualHold,
-                        drain_errors.DoorHold,
-                        drain_errors.SeamRed,
-                    ),
-                )
-                else drain_config.REASON_CHARS,
-            )
-            if isinstance(exc, drain_errors.SeamRed):
-                reason = drain_errors.SeamReason(reason, exc)
+            reason = failure_reason(exc)
             also = []
             if len(resumed_agents) > prompted:
                 also.append("prompted it to continue while idle with no PR")
@@ -302,12 +314,16 @@ def defer(ctx, tickets, exc):
     }
 
 
-def hand_to_chris(ctx, anchor, reason, kind, tries=()):
-    branch = drain_claims.branch_of(anchor, kind)
-    bundle = drain_claims.bundle_of(ctx, anchor)
+def hand_to_chris(ctx, anchor, reason, kind, tries=(), bundle=None):
+    """Hand `bundle` (default: `bundle_of` the anchor) to Chris. A landing passes the PR's own
+    tickets: none of them is claimed, so `bundle_of` would name the anchor alone."""
+    branch, landed = drain_claims.branch_of(anchor, kind), bundle is not None
+    bundle = bundle or drain_claims.bundle_of(ctx, anchor)
     worker = (
         "its worker is a subagent of the repo's host session's, which stays up: "
         "check it by hand"
+        if not landed
+        else "no worker ran: drain only checked and tried to merge its open PR"
     )
     kept = drain_claims.kept_workspace(ctx, anchor, kind)
     kept = Path(kept).name if kept and not kept.startswith("(") else branch

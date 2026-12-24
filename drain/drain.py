@@ -17,6 +17,7 @@ import drain_claims
 import drain_config
 import drain_errors
 import drain_finish
+import drain_landing
 import drain_shell
 import drain_spec
 import drain_summary
@@ -72,6 +73,8 @@ class Progress:
         self.mixed = {}
         self.failures, self.done, self.want = 0, 0, want
         self.preflight = False  # the `unresolved at start:` lines are out
+        # the PR `next_anchor` chose to land
+        self.landing = None
         self.tries = []  # the failed tries of the bundle in flight, for its hand-over
         # `(repo, head sha)` whose failed checks were re-run: once each per drain
         self.reran = set()
@@ -117,6 +120,9 @@ def next_anchor(ctx, prog):
             if n not in prog.told:  # every exit names them, once
                 prog.told.add(n)
                 drain_shell.say(f"stranded: #{n}, {why}")
+        prog.landing = drain_landing.find(ctx, queue, prog.ended, prog.want)
+        if prog.landing:
+            return prog.landing.anchor, drain_config.TICKET, True, []
         unread = bool(candidates) and all(c[0] in prog.skipped for c in candidates)
         candidates = [c for c in candidates if c[0] not in prog.skipped]
         if not candidates:
@@ -154,12 +160,12 @@ def next_anchor(ctx, prog):
             )
 
 
-def record_bundle(ctx, prog, anchor, kind, results, reason):
+def record_bundle(ctx, prog, anchor, kind, results, reason, bundle=None):
     """Say how the bundle ended and file it: its results as merged or closed, or,
     when it failed, hand it to Chris. Returns the stop reason when the failures
     in a row reach the limit, else `None`. A deferred bundle counts toward no
     limit and leaves the failure count alone; any other outcome releases every
-    deferred PR to be tried again."""
+    deferred PR to be tried again. `bundle` is the tickets of a landing, handed over whole."""
     if results and results[0]["outcome"] == drain_finish.DEFERRED:
         result = results[0]
         drain_shell.say(
@@ -198,7 +204,7 @@ def record_bundle(ctx, prog, anchor, kind, results, reason):
         # A failed deploy stops the run after the merges already made (#1726).
         stops = [drain_finish.say_deploy(result) for result in results]
         return next((stop for stop in stops if stop), None)
-    bundle = drain_work.hand_to_chris(ctx, anchor, reason, kind, prog.tries)
+    bundle = drain_work.hand_to_chris(ctx, anchor, reason, kind, prog.tries, bundle)
     drain_shell.say(
         f"bundle ended: {drain_shell.refs(bundle)}  handed to Chris: {reason}"
     )
@@ -238,6 +244,7 @@ def drain(ctx, limit, limit_name):
             if pick is None:
                 break
             anchor, kind, resumed, others = pick
+            landing, prog.landing = prog.landing, None
             prog.tries.clear()
             wanted, spec, bundle_ctx = anchor == prog.want, None, ctx
             try:
@@ -253,16 +260,21 @@ def drain(ctx, limit, limit_name):
                             )
                         continue
                 prog.ended.add(anchor)
-                results, reason = drain_work.work(
-                    bundle_ctx,
-                    anchor,
-                    others,
-                    resumed,
-                    prog.started,
-                    kind,
-                    prog.reran,
-                    prog.tries,
-                )
+                if landing:  # no worker
+                    results, reason = drain_landing.land(
+                        bundle_ctx, landing, prog.started, prog.reran, prog.tries
+                    )
+                else:
+                    results, reason = drain_work.work(
+                        bundle_ctx,
+                        anchor,
+                        others,
+                        resumed,
+                        prog.started,
+                        kind,
+                        prog.reran,
+                        prog.tries,
+                    )
             except drain_errors.MixedBackend as exc:
                 prog.mixed[anchor] = str(exc)
                 prog.started.clear()
@@ -287,7 +299,15 @@ def drain(ctx, limit, limit_name):
             prog.skipped.clear()
             if wanted:  # dispatched: it is the first bundle `--anchor` asked for
                 prog.want = None
-            stop = record_bundle(bundle_ctx, prog, anchor, kind, results, reason)
+            stop = record_bundle(
+                bundle_ctx,
+                prog,
+                anchor,
+                kind,
+                results,
+                reason,
+                landing and landing.tickets,
+            )
             if spec:
                 prog.specs[spec] = drain_spec.after_bundle(spec, anchor, results)
             if stop:
@@ -314,7 +334,7 @@ def drain(ctx, limit, limit_name):
         )
     if stop:
         prog.cause = "stopped"
-    drop_settled_deferred(ctx, prog)
+    drain_finish.drop_settled_deferred(ctx, prog)
     return drain_work.Result(
         prog.merged,
         prog.closed,
@@ -325,21 +345,6 @@ def drain(ctx, limit, limit_name):
         *passed_at_exit(ctx, prog),
         prog.specs,
     )
-
-
-def drop_settled_deferred(ctx, prog):
-    """Forget each deferred PR that is no longer open (merged or closed by hand
-    mid-drain), so the summary lists only PRs still waiting. A PR whose state
-    cannot be read stays listed: an unread answer is never "settled"."""
-    for anchor, result in list(prog.deferred.items()):
-        try:
-            state = drain_shell.asked(ctx.tracker.pr_view, result["pr"], "state")[
-                "state"
-            ]
-        except (drain_errors.DrainError, KeyError, TypeError):
-            continue
-        if str(state).upper() != "OPEN":
-            del prog.deferred[anchor]
 
 
 def passed_at_exit(ctx, prog):

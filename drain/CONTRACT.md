@@ -71,6 +71,16 @@ neither `--max` nor `--once`.
   failure and, under `What was tried:`, one line per try. The worktree is kept, and the ticket is
   not picked again until that is removed. Readied again after a hand-over, its branch is moved aside
   as `attempt-<n>-<k>` and it is built afresh.
+- **Readied again with an open PR** (the relabel is Chris's consent, so no flag): drain lands the PR
+  and builds nothing. A `landing:` line opens it and no worker is started or prompted. It gets
+  the checks a built PR gets (not a draft, `CLEAN` once settled, closes the anchor, the per-change
+  command on the PR merged into current main, the visual step, the door) and the same merge,
+  deploy and cleanup; the PR's own tickets are the bundle and it counts as one toward `--once`. A
+  failed check is not tried again: every ticket of the PR goes back to `ready-for-human` with the
+  reason, and the PR, branch and workspace stay. A deferred seam or a busy merge is `deferred`; a
+  door hold hands Chris his merge lines. A PR that closes a ticket still `ready-for-human`, or an
+  open PR that cannot be read, is not landed and not built over: a `kept:` line names why.
+  A spec's finish PR and a slice's keep the `kept:` line.
 - Two bundles in a row handed over as failures stop the drain.
 
 ## After a crash or a stop
@@ -118,6 +128,7 @@ drain board and `/drain status` parse them. In order:
 ```
 unresolved at start: #<n> <title>  <why>
 bundle started: #<n> <title>; ...  host session <repo-short>-host
+landing: #<n> ...  <pr> (handed back by Chris)
 bundle ended: #<n> ...  merged  <pr>  <sha>
 bundle ended: #<n> ...  handed to Chris: <reason>
 bundle ended: #<n> ...  deferred: <line>
