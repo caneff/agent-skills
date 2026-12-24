@@ -1,4 +1,4 @@
-import type { Register } from 'claude-code'
+import type { FsEntry, Register } from 'claude-code'
 
 const DENY =
   "agent-model: this Agent call has no 'model'. Pass one — explore/lookup work uses sonnet, review/diagnosis work uses opus. (subagent_type: \"fork\" is exempt: it always inherits the parent model.)"
@@ -17,9 +17,6 @@ const agentName = (text: string): string | undefined => {
   return key === null ? undefined : key[1]
 }
 
-const entryName = (entry: unknown): string | undefined =>
-  typeof entry === 'string' ? entry : (entry as { name?: unknown } | null)?.name as string | undefined
-
 // Reads and parses a JSON object; undefined for anything unreadable or not an object.
 const readJson = async ($: any, path: string): Promise<Record<string, any> | undefined> => {
   const text = await $.fs.read(path).catch(() => undefined)
@@ -37,7 +34,7 @@ const findIn = async ($: any, dir: string, name: string): Promise<string | undef
   const entries = await $.fs.list(dir).catch(() => undefined)
   if (!Array.isArray(entries)) return undefined
   for (const entry of entries) {
-    const file = entryName(entry)
+    const file = (entry as FsEntry | null)?.name
     if (typeof file !== 'string' || !file.endsWith('.md')) continue
     const text = await $.fs.read(`${dir}/${file}`).catch(() => undefined)
     if (typeof text === 'string' && agentName(text) === name) return text
