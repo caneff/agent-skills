@@ -6,7 +6,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+import owners
 import procs
+import pytest
 import suggest
 from driver_testlib import DRIVER, _unreadable_dir  # noqa: F401
 
@@ -217,3 +219,35 @@ def test_suggest_refuses_a_search_cut_off_at_its_limit(tmp_path):
     r = _suggest(roots, env, FAKE_GH_PRS=_prs(*["caneff/x"] * suggest.SEARCH_LIMIT))
     assert r.returncode != 0 and "cut off" in r.stderr, r.stdout + r.stderr
     assert "Traceback" not in r.stderr, r.stderr
+
+
+def test_suggest_lists_repos_of_every_owner_on_the_list(tmp_path):
+    tmp = str(tmp_path)
+    roots, env = _suggest_fixture(
+        tmp,
+        {
+            "alpha": "https://github.com/caneff/alpha.git",
+            "beta": "https://github.com/chinstrap45/beta.git",
+            "theirs": "https://github.com/other/theirs.git",
+        },
+    )
+    r = _suggest(
+        roots,
+        env,
+        FAKE_GH_PRS=_prs("caneff/alpha", "chinstrap45/beta", "other/theirs"),
+    )
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert _suggested(r) == [str(Path(roots, "alpha")), str(Path(roots, "beta"))]
+
+
+def test_recent_pr_repos_raises_when_the_owner_list_is_unreadable(
+    monkeypatch, tmp_path
+):
+    class T:
+        def search_prs(self, since, limit):
+            return [{"repository": {"nameWithOwner": "caneff/alpha"}}]
+
+    monkeypatch.setattr(suggest.tracker, "GhTracker", T)
+    monkeypatch.setattr(owners, "OWNERS_FILE", str(tmp_path / "missing"))
+    with pytest.raises(RuntimeError, match="owner list unreadable"):
+        suggest.recent_pr_repos()

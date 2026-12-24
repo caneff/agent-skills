@@ -7,11 +7,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, str(Path(__file__).parent / "harness"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
+import owners
 import shellcmd
 import tracker
 import tracker_core
 from records import _abspath, _probe
-from stored_sweeps import OWNER
 
 SUGGEST_DAYS = 14
 
@@ -46,7 +46,10 @@ def recent_pr_repos():
         raise RuntimeError(
             f"gh search prs returned {len(rows)} PRs, its limit: the list may be cut off"
         )
-    return sorted(n for n in names if n.startswith(OWNER + "/"))
+    try:
+        return sorted(n for n in names if owners.is_owned(n.split("/", 1)[0], ""))
+    except owners.OwnersError as e:
+        raise RuntimeError(f"owner list unreadable ({e})") from e
 
 
 def local_checkouts(roots):

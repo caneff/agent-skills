@@ -20,6 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).absolute().parent / ".." / "common"))
 
+import owners
 import records
 import tracker
 import tracker_core
@@ -27,7 +28,6 @@ import tracker_core
 MULTI_DIR = (
     "multi"  # under stored_sweeps_base(): one folder per sweep id, never a repo's
 )
-OWNER = "caneff"
 
 
 def new_tracker(slug=None):
@@ -47,7 +47,8 @@ def stored_sweeps_base():
 
 
 def repo_identity(repo):
-    """(`owner/name` on GitHub, None) when `gh` reports `caneff` owns the repo,
+    """(`owner/name` on GitHub, None) when `gh` reports an owner on the shared owner list
+    (`common/owned-owners.txt`) for the repo,
     else (None, why it is refused). The GitHub name, never the checkout's
     directory, keys the stored sweeps, so two checkouts of one repo share
     them. Anything `gh` cannot answer is a refusal, never a pass."""
@@ -62,8 +63,12 @@ def repo_identity(repo):
         owner, name = new_tracker().repo_identity(repo)
     except tracker_core.TrackerError as e:
         return None, f"owner check failed ({e})"
-    if owner != OWNER:
-        return None, f"owner is {owner}, not {OWNER}"
+    try:
+        owned = owners.is_owned(owner, "")
+    except owners.OwnersError as e:
+        return None, f"owner list unreadable ({e})"
+    if not owned:
+        return None, f"owner is {owner}, not on the owned-owners list"
     return f"{owner}/{name}", None
 
 
@@ -137,7 +142,7 @@ def record_repo(sweep, rec):
     """The GitHub repo a record was filed in. A record written before it held
     `owner/name` falls back to its directory's name."""
     slug = str(rec.get("repo", ""))
-    return slug if "/" in slug else f"{OWNER}/{Path(sweep).parent.name}"
+    return slug if "/" in slug else f"caneff/{Path(sweep).parent.name}"
 
 
 def issue_state(number, slug):
