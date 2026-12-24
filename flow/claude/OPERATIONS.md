@@ -54,8 +54,7 @@ defines them.
   install` sets the relative value again and the next dispatch corrects it
   (#3228). A relative path naming no such directory refuses. Every worktree
   then runs the primary's copy of a husky hook script, not its own branch's.
-  `block-dangerous-git.sh` refuses the
-  flags that skip hooks.
+  `block-dangerous-git.sh` refuses the flags that skip hooks.
 - **The agent-model guard.** A bare Agent call inherits the session's model,
   so explore/lookup passes `sonnet` and review/diagnosis `opus`. The guard is
   the `agent-model` mod (`flow/mods/agent-model/`): it rewrites a bare or non-`sonnet`/`haiku` Explore
