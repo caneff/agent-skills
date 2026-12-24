@@ -210,7 +210,9 @@ def make_handler(cache, tickets):
                     body = body.replace(b"__BOARD_TOKEN__", token)
                     # Only the view host's own page gets the dismiss-all token: a forwarded
                     # request with a local Host stays read-only.
-                    mine = self.server.view_token.encode() if self.on_view_host() else b""
+                    mine = (
+                        self.server.view_token.encode() if self.on_view_host() else b""
+                    )
                     body = body.replace(b"__VIEW_TOKEN__", mine)
                     if view:  # the toolbar's three action buttons never reach the phone
                         body = re.sub(
@@ -316,7 +318,9 @@ def make_server(
     server.tickets, server.counts = tickets, cache
     server.triage = board_triage.TriageQueue(cache, triage_poll)
     server.token = secrets.token_urlsafe(24)  # put into the page; a POST must echo it
-    server.view_token = secrets.token_urlsafe(24)  # the view host's page: dismiss-all only
+    server.view_token = secrets.token_urlsafe(
+        24
+    )  # the view host's page: dismiss-all only
     keep_queue_moving(server)
     return server
 

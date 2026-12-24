@@ -40,9 +40,7 @@ def test_clear_all_on_the_view_host_hides_the_cards_and_they_stay_hidden(
     monkeypatch.setenv("DRAIN_BOARD_VIEW_HOST", VIEW)
     handed_world(world)
     (card,) = get()["needs_you"]
-    code, text = view_post(
-        get.port, "/api/dismiss-all", body={"keys": [card["key"]]}
-    )
+    code, text = view_post(get.port, "/api/dismiss-all", body={"keys": [card["key"]]})
     assert (code, text) == (200, "dismissed 1")
     assert get()["needs_you"] == []
     code, state = request(get.port, "/api/state", VIEW)
@@ -69,7 +67,10 @@ def test_a_view_dismiss_with_a_bad_token_or_origin_dismisses_nothing(
 
 
 def test_every_other_view_post_is_refused_with_either_token(
-    world, get, recorder, monkeypatch  # noqa: F811
+    world,
+    get,
+    recorder,  # noqa: F811
+    monkeypatch,
 ):
     monkeypatch.setenv("DRAIN_BOARD_VIEW_HOST", VIEW)
     handed_world(world)
