@@ -5,7 +5,7 @@ deciding on each problem, files what they accept, and closes the record.
 
 1. **Load.** Run `driver.py load <issue> [repo-name]`. It finds the stored
    sweep whose `audit-record.json` names that issue, rebuilds its collection
-   and `index.html` as it was swept (failed and unchanged audits keep their
+   and `index.html` as it was swept (failed audits keep their
    notes, and no `claude` runs), and prints `stored: <dir>`, `repo:
    <owner/name>`, `checkout: <local path>` and `index: <path>`. Give the
    repo name only when the verb says two repos share the number. A non-zero

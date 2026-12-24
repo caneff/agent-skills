@@ -189,15 +189,3 @@ says in one row when there is no Python to read.
    (`findings-schema.md`, *Actionable only*); test cost, tool latency, shipped
    runtime and code patterns as sections, the load shown at the top of the
    first; a callout for the slowest sole-cover tests.
-
-## Verify against the fixture
-
-`fixtures/repo/` is a small repo, `fixtures/durations.json` a recorded run and
-`fixtures/answer-key.json` the key: the slow tests in rank order with what each
-alone covers, the suite sum, the test that has no measurement and so no row,
-the five pattern rows with their lines, the `tool_latency` rows (median and
-worst) for `fixtures/tools.json` and the `shipped_runtime` rows against
-`fixtures/baseline/perf-baseline.json`. `fixtures/contexts/` is a captured
-coverage.py run with per-test contexts (`coveragerc` names the command) and
-its JUnit file. `audit_test.py` and `audit_record_test.py` run the pass over
-them; no duration they assert on comes from timing a project's suite.

@@ -151,7 +151,7 @@ def _write_page_or_say(sweep_id, rows):
 
 def load_mode(issue, repo_name):
     """`load ISSUE [REPO]`: rebuild the stored sweep's index so it can be
-    triaged, with the failed and unchanged audits' notes it was swept with and
+    triaged, with the failed audits' notes it was swept with and
     its stored synthesis; no `claude` runs. Prints `stored:`, `checkout:` and
     `index:`; exits 1 naming the issue and the path when the sweep or its
     collection is missing."""

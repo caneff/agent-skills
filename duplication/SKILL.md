@@ -129,15 +129,3 @@ carries jscpd's token count for a `token-clone` or `data-clone` row, and
      No per-hit cards. Call out the `semantic-duplicate` finds in a
      `vt-callout` — the pairs a naive jscpd-only read would have missed
      entirely.
-
-## Verify against the fixture
-
-`~/.agents/skills/duplication/fixtures/sample_a.py` and `sample_b.py` carry one copy-pasted
-validation block (`validate_order` / `validate_shipment`, byte-identical)
-and one semantic duplicate (`user_age_years` / `user_age_in_years` — same
-`birth_date` field decoded into an age two different ways: plain year
-subtraction vs. `dateutil.relativedelta`). `~/.agents/skills/duplication/fixtures/answer-key.md`
-has the captured jscpd JSON and the expected row for each. Running this
-skill over `~/.agents/skills/duplication/fixtures/` should reproduce that table: pass one
-catches the validation clone as `token-clone`, pass two's semantic sweep
-catches the age-decode pair as `semantic-duplicate`.
