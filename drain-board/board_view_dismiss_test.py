@@ -19,10 +19,11 @@ def view_token(port):
 
 
 def view_post(port, path, token="from-page", origin=f"https://{VIEW}", body=None):
+    sent = json.dumps(body or {})
     headers = {
         "X-Forwarded-For": "100.64.0.9",
         "Content-Type": "application/json",
-        "Content-Length": str(len(json.dumps(body or {}))),
+        "Content-Length": str(len(sent)),
     }
     if token == "from-page":
         token = view_token(port)
@@ -30,7 +31,7 @@ def view_post(port, path, token="from-page", origin=f"https://{VIEW}", body=None
         headers["X-View-Token"] = token
     if origin is not None:
         headers["Origin"] = origin
-    return request(port, path, VIEW, method="POST", headers=headers)
+    return request(port, path, VIEW, method="POST", headers=headers, body=sent)
 
 
 def test_clear_all_on_the_view_host_hides_the_cards_and_they_stay_hidden(
