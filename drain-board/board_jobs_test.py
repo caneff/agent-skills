@@ -166,6 +166,19 @@ def test_the_memory_figure_reaches_an_open_page_as_soon_as_it_is_read(
         server.shutdown()
 
 
+def test_the_first_event_carries_the_cores_figure(world, monkeypatch):
+    monkeypatch.setattr(board_memory.os, "getloadavg", lambda: (1.04, 0, 0))
+    monkeypatch.setattr(board_memory.os, "cpu_count", lambda: 8)
+    server = board_server.make_server(port=0, counts_every=1000)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    events = EventStream(server.server_address[1])
+    try:
+        assert events()["summary"]["cores"] == {"used": 1.0, "total": 8}
+    finally:
+        events.close()
+        server.shutdown()
+
+
 def test_a_new_progress_line_reaches_an_open_page_inside_a_second_at_the_default_tick(
     world,
 ):
