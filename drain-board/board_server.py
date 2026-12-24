@@ -185,14 +185,21 @@ def make_handler(cache, tickets):
             port = self.server.server_address[1]
             return self.headers.get("Host") not in board_actions.local_hosts(port)
 
-        def view_only(self):
-            """Whether this GET came in on the view host: read-only, no board token."""
+        def forwarded(self):
+            """Whether a proxy relayed this request: `tailscale serve` sets `X-Forwarded-For`
+            itself, so a tailnet client cannot drop it (or lie its way past with a local
+            `Host`). Nothing local sends it."""
+            return "X-Forwarded-For" in self.headers
+
+        def on_view_host(self):
+            """Whether `Host` is the view host, the one extra host a GET answers to."""
             host = board_actions.view_host()
             return host is not None and self.headers.get("Host") == host
 
         def do_GET(self):
-            view = self.view_only()
-            if not view and self.foreign_host():
+            # Read-only, with no board token: on the view host or through a proxy.
+            view = self.on_view_host() or self.forwarded()
+            if self.foreign_host() and not self.on_view_host():
                 return self.send(403, "foreign Host", "text/plain")
             route, _, query = self.path.partition("?")
             if route in PAGES:
@@ -255,6 +262,8 @@ def make_handler(cache, tickets):
             return self.send(404, "not found", "text/plain")
 
         def do_POST(self):
+            if self.forwarded():
+                return self.send(403, "forwarded request", "text/plain")
             if self.foreign_host():
                 return self.send(403, "foreign Host", "text/plain")
             port = self.server.server_address[1]

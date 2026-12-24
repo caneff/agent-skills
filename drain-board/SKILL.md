@@ -59,4 +59,8 @@ triage or dismiss. The server still binds `127.0.0.1` only; the Windows
    compare them character for character.
 
 A GET on that host reads; a POST on it is refused 403 whatever its Origin or
-token, and the page it gets carries no token and no action buttons.
+token, and the page it gets carries no token and no action buttons. So does any
+request carrying `X-Forwarded-For`, which `tailscale serve` sets on every
+request it relays (the board reads it from Tailscale's docs and issue
+tracker, not from a run against Tailscale): a tailnet client that sends a
+local `Host` still gets a read-only board.

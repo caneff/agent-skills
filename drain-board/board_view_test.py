@@ -92,3 +92,25 @@ def test_the_server_binds_loopback_only(world):
         assert server.server_address[0] == "127.0.0.1"
     finally:
         server.server_close()
+
+
+def test_a_forwarded_request_is_read_only_whatever_its_host(world, get, recorder):  # noqa: F811
+    """`tailscale serve` relays a tailnet client's own `Host`, so a client sending a local one
+    must still get no token and no POST."""
+    local = f"127.0.0.1:{get.port}"
+    code, page = request(get.port, "/", local, headers={"X-Forwarded-For": "100.64.0.9"})
+    assert code == 200 and 'name="board-token" content=""' in page
+    code, body = request(
+        get.port,
+        "/api/drain",
+        local,
+        method="POST",
+        headers={
+            "X-Forwarded-For": "100.64.0.9",
+            "X-Board-Token": page_token(get.port),
+            "Origin": f"http://{local}",
+            "Content-Length": "0",
+        },
+    )
+    assert (code, body) == (403, "forwarded request")
+    assert recorder.lines() == []

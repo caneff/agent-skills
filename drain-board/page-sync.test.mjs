@@ -114,3 +114,14 @@ test("the page runs a header of title, summary, toolbar, cores and memory, then 
   assert.ok(parseFloat(style.height) > 0, "it has a height while empty");
   assert.deepEqual([style.whiteSpace, style.overflow], ["nowrap", "hidden"], "a long message does not wrap");
 });
+
+test("on a page with no board token an idle repo's name opens nothing", async () => {
+  const doc = page().window.document;
+  doc.querySelector('meta[name="board-token"]').content = "";
+  const asked = [];
+  const m = mount(doc, async (url) => { asked.push(url); return { ok: true, text: async () => "opened x" }; }, { EventSourceCtor: StubSource, setTimer: () => {}, setTick: () => {} });
+  emit(m, [row("a", 1), idle("x")]);
+  doc.querySelector('#idle-footer a[data-focus="/r/x"]').click();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(asked, []);
+});
