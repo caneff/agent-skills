@@ -27,7 +27,7 @@ NPM_VALUE_FLAGS = {
 # well install a browser or a binary once, which a CI step must not do on every
 # run. A CI step has every finding but `uvx` and `npm ci`, which starts from
 # nothing there.
-LOCAL_ONLY_FINDINGS = {"uvx-fetch", "npm-ci"}
+LOCAL_ONLY_FINDINGS = {"uvx-fetch", "npm-ci", "uv-run-with"}
 LOCAL_FINDINGS = LOCAL_ONLY_FINDINGS | {
     "npx-fetch", "pip-install", "curl-pipe-shell",
 }  # fmt: skip
@@ -295,6 +295,49 @@ def command(words):
     return "", []
 
 
+def _uv_run_with(words):
+    """The finding for `uv run --with <package>` with no `--offline` among uv's
+    own flags, or None: it asks the index whenever its cached copy is stale and
+    downloads the package when the cache is empty. `command()` drops those
+    flags with `uv run`, so it is read from the words."""
+    words = list(words)
+    while words and (
+        re.match(r"[A-Za-z_]\w*\+?=", words[0])
+        or words[0] in KEYWORDS
+        or Path(words[0]).name in ("sudo", "env")
+    ):
+        if re.fullmatch(r"UV_OFFLINE=(1|true|yes|on)", words[0]):
+            return None
+        words.pop(0)
+    if not words or Path(words[0]).name != "uv":
+        return None
+    words.pop(0)
+    flags = []
+    for stage in ("before run", "before the program"):
+        while words and words[0].startswith("-"):
+            flag = words.pop(0)
+            flags.append(flag)
+            if flag in VALUE_FLAGS | UVX_VALUE_FLAGS and words:
+                words.pop(0)
+        if stage == "before run":
+            if words[:1] != ["run"]:
+                return None
+            words.pop(0)
+    if "--offline" in flags or not any(f.startswith("--with") for f in flags):
+        return None
+    return (
+        "uv-run-with",
+        "`uv run --with <package>` without `--offline` asks the index when its"
+        " cache is stale and downloads the package when it is empty",
+    )
+
+
+def _found(words, listed):
+    """`_download` of a command's words, and the `uv run --with` that
+    `command()` strips."""
+    return _uv_run_with(words) or _download(*command(words), listed)
+
+
 def _subcommand(args):
     return next((a for a in args if not a.startswith(("-", "+"))), None)
 
@@ -432,7 +475,7 @@ def downloads(script, listed):
                 fetch = None
             if name in EVALUATORS and any(CURL_INSIDE in a for a in args):
                 yield line, *piped
-            found = _download(name, args, listed)
+            found = _found(words, listed)
             if found:
                 yield line, *found
 
@@ -445,10 +488,10 @@ def quoted_commands(script, listed):
     that is itself that download is `downloads`' finding, not repeated."""
     for pipeline in pipelines(script):
         for words, _ in pipeline:
-            own = _download(*command(words), listed)
+            own = _found(words, listed)
             for word in words:
                 if not isinstance(word, Quoted):
                     continue
-                found = _download(*command(word.string.split()), listed)
+                found = _found(word.string.split(), listed)
                 if found and not (own and own[0] == found[0]):
                     yield word.line, found[0], word.string

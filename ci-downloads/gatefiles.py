@@ -33,9 +33,20 @@ def is_gate(path):
     )
 
 
-def walk(root):
-    """The gate files under `root`. Test data, installed packages, other
-    worktrees and tool-state dot-folders are pruned."""
+def is_test_file(path):
+    """A file a seam's test runner runs, by name: `*.test.mjs`, `*_test.py`,
+    `test_*.py`, and the `*.sandbox.mjs` scripts a test shells out to."""
+    name = path.name
+    if path.suffix == ".py":
+        return name.endswith("_test.py") or name.startswith("test_")
+    return path.suffix in (".mjs", ".cjs", ".js", ".mts", ".cts", ".ts") and bool(
+        re.search(r"\.(test|sandbox)\.[a-z]+$", name)
+    )
+
+
+def walk(root, match=is_gate):
+    """The files under `root` that `match` accepts. Test data, installed
+    packages, other worktrees and tool-state dot-folders are pruned."""
     keep = auditlib.KEPT_DOT_DIRS | set(GIT_HOOKS)
     skip = auditlib.EXCLUDED_DIRS | {"fixtures"}
     for folder, dirs, files in os.walk(root):
@@ -43,7 +54,7 @@ def walk(root):
             d for d in dirs if d not in skip and (d in keep or not d.startswith("."))
         ]
         yield from (
-            p for name in files if is_gate(p := Path(folder, name)) and p.is_file()
+            p for name in files if match(p := Path(folder, name)) and p.is_file()
         )
 
 

@@ -9,12 +9,14 @@ from the findings: after them under `quoted command, check by eye:`, or as
 `check-by-eye` rows. No exit status follows from one.
 
 A path is a workflow or action YAML file, a local gate file (gatefiles.py:
-justfiles, `tests/*.sh`, hook scripts), or a folder whose `.github/workflows/`,
-`.github/actions/` and local gate files are read. Exit 0 clean, 1 on findings,
+justfiles, `tests/*.sh`, hook scripts), a script or test file (`.sh`, `.py`,
+`.mjs` and kin: argument lists are read), or a folder whose `.github/workflows/`,
+`.github/actions/`, local gate files and declared-seam files (seamgates.py) are
+read. Exit 0 clean, 1 on findings,
 2 on input that cannot be read (a folder with nothing to read included, so
 "nothing read" is never "clean"). `--run` exits 0 with its rows, 2 on
-unreadable input with no rows, 3 on a repo with no `.github/` and no local
-gate file.
+unreadable input with no rows, 3 on a repo with no `.github/`, no local
+gate file and no declared seam.
 
 What is a finding, and what passes, is ci-downloads/SKILL.md's to state.
 """
@@ -25,12 +27,14 @@ import re
 import sys
 from pathlib import Path
 
+import argvscan
 import gatefiles
+import seamgates
 from shellscan import LOCAL_FINDINGS, LOCAL_ONLY_FINDINGS, downloads, quoted_commands
 
 BY_EYE_HEADING = "quoted command, check by eye:"
 PREFIX = "ci-download-ok"
-MARKER = re.compile(rf"#\s*{re.escape(PREFIX)}(?![\w-])(?P<rest>.*)$")
+MARKER = re.compile(rf"(?:#|//)\s*{re.escape(PREFIX)}(?![\w-])(?P<rest>.*)$")
 CACHE_ACTION = re.compile(r"actions/cache(/restore)?@", re.IGNORECASE)
 PLAYWRIGHT_CACHE = "ms-playwright"
 # Bins a listed package provides, for a checkout with no lock file or
@@ -167,7 +171,7 @@ def _markers(lines):
             rest = m.group("rest").strip()
             found[number] = (
                 rest.startswith(":") and bool(rest[1:].strip()),
-                text.lstrip().startswith("#"),
+                text.lstrip().startswith(("#", "//")),
             )
     return found
 
@@ -260,6 +264,26 @@ def _gate_findings(path, scan, bare):
     return sorted(findings)
 
 
+def _code_findings(path, scan, bare):
+    """What `scan` finds in the argument lists of one test or script file
+    (`execFileSync('uv', [...])`). A quoted string is a shell idea: nothing is
+    listed by eye here."""
+    if not bare:
+        return []
+    lines = _read(path).split("\n")
+    markers = _markers(lines)
+    findings = []  # a test quotes the marker as often as it carries one
+    listed = _listed(gatefiles.ancestors(path))
+    for line, script in argvscan.commands("\n".join(lines)):
+        for _, category, reason in scan(script, listed):
+            # A package named by a variable is not read: it is no guess.
+            if argvscan.PLACEHOLDER in reason:
+                continue
+            if category in LOCAL_FINDINGS and not _allowed(markers, line):
+                findings.append((line, category, reason))
+    return sorted(findings)
+
+
 def check_file(path):
     """`[(line, category, reason), ...]` for one file."""
     return _scan_file(path, downloads, True)
@@ -273,8 +297,10 @@ def check_by_eye(path):
 
 def _scan_file(path, scan, bare):
     """What `scan` yields for one file, and its bare markers if `bare`."""
-    if gatefiles.is_gate(path):
+    if gatefiles.is_gate(path) or path.suffix in (".sh", ".bash"):
         return _gate_findings(path, scan, bare)
+    if path.suffix in argvscan.CODE_SUFFIXES:
+        return _code_findings(path, scan, bare)
     if path.suffix not in (".yml", ".yaml"):
         raise Unreadable(f"{path}: not a workflow, action or local gate file")
     root, lines = _parse(path)
@@ -315,7 +341,7 @@ def _files(path):
     if not github.is_dir():
         github = path  # `.github` itself, or a folder under it
     ci = [f for f in github.rglob("*") if f.is_file() and _runs_in_ci(f)]
-    return sorted(set(ci) | set(gatefiles.walk(path)))
+    return sorted(set(ci) | set(gatefiles.walk(path)) | set(seamgates.read(path).files))
 
 
 def targets(path):
@@ -334,9 +360,21 @@ def run_audit(repo):
     rows = []
     try:
         files = _files(repo)
-        if not files and not (repo / ".github").is_dir():
+        seam = seamgates.read(repo)
+        if not files and not seam.declared and not (repo / ".github").is_dir():
             print("not applicable: no .github/ or local gate file")
             return 3
+        for why in seam.unread:
+            rows.append(
+                {
+                    "bucket": "check-by-eye",
+                    "file": "AGENTS.md",
+                    "line": 0,
+                    "category": "seam-unread",
+                    "summary": f"not checked: {why}",
+                    "failure": "a download in what the seam runs is not seen, so no finding is not a clean result",
+                }
+            )
         for path in files:
             for line, category, reason in check_file(path):
                 rows.append(
