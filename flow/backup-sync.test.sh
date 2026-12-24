@@ -78,6 +78,7 @@ printf '{"env":{"CHANGED":2}}\n' > "$bada/claude/settings.json"
 : > "$bada/.git/index.lock"
 out=$(HOME="$tmp/bada-home" commit_wait "$bada")
 if printf '%s' "$out" | grep -q 'NOT committed: claude/settings.json, git add failed' \
+   && ! printf '%s' "$out" | grep -q 'git commit failed' \
    && ! grep -q 'committed backup snapshot' "$bada/.git/backup-sync/last-run.log"; then
   echo "PASS a failing git add is refused, not hidden"
 else
