@@ -72,8 +72,10 @@ def make_pane(run_id, root, *lowest):
     records every worker as a subagent (#3260), so a pane clump exists only as
     a run file written before that."""
     target = runfile.path(run_id, root)
-    run = json.loads(Path(target).read_text())
+    with Path(target).open() as fh:
+        run = json.load(fh)
     for entry in run["clumps"]:
-        if entry["tickets"][0] in lowest:
+        if min(entry["tickets"]) in lowest:
             entry["kind"] = "pane"
-    Path(target).write_text(json.dumps(run))
+    with Path(target).open("w") as fh:
+        json.dump(run, fh)

@@ -188,7 +188,9 @@ and launch when the controller resumes you.
 4. Record the landing, then end your turn with the landed sha:
    `python3 ~/.agents/skills/implement-spec/runfile.py land <run-id> --clump <lowest n> --sha <sha>`.
    Without it the run file still shows you working and `merge-cleanup` refuses
-   the clean-up (a light ticket opens no PR, so no "PR up" is recorded). The
+   the clean-up (a light ticket opens no PR, so no "PR up" is recorded); if
+   `land` is refused, end your turn with the refusal. `<agent id>` is the
+   folder name `agent-<id>` of your worktree. The
    controller runs
    `cd <absolute primary checkout> && merge-cleanup --repo <absolute primary checkout> --unlock-agent <agent id> implement-<n>`
    itself.

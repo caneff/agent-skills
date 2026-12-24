@@ -82,9 +82,7 @@ defines them.
   clumps to the cap. A brief that asks an
   agent to run solves, builds or test gates states the worker count and a
   wall-clock ceiling. Why: three reviewers each defaulting to 8 workers is
-  24 cores for one diff. (`job-run` checks free memory itself; a hand-kept
-  sum of `ulimit -v` caps left five slots idle for up to 85 minutes, so that
-  rule is gone, Chris 2026-12-24.)
+  24 cores for one diff. `job-run` checks free memory itself.
 - One file has one writer per run. With two workers live on one repo the
   controller names who owns each file; a change inside another worker's
   file reaches you as verbatim text the controller hands you to paste, or
@@ -119,7 +117,10 @@ integration, the host terminal, toast clicks): read `herdr-config.md`.
   wakes the agent that spawned it. It sends no `SendMessage` to its spawner.
   A teammate (a named, long-lived session) still reports with `SendMessage`
   to the agent that sent the brief, by that agent's name, as the last act of
-  its turn. Why: a report is never dropped because its addressee died.
+  its turn — never to team-lead or main by default. If that agent has
+  exited, it sends the report to the controller, naming in the first line
+  whose work it is and that the spawner was gone. Why: a report is never
+  dropped because its addressee died.
 - A worker spawns nested subagents only for its review wave (three
   reviewers, `multi-axis-code-review`); any other task too large for one
   agent is reported as such and stopped. A nested agent that stopped with a
@@ -141,8 +142,9 @@ integration, the host terminal, toast clicks): read `herdr-config.md`.
 
 - The controller never polls a worker. Its wait is going idle: a subagent
   worker's return (or a teammate's `SendMessage`) wakes an idle controller as
-  its next turn about a second after it. While the controller is inside a tool call the message is
-  held, unseen, until that call returns, so it never sits in a long tool
+  its next turn about a second after it. While the controller is inside a
+  tool call the message is held, unseen, until that call returns, so it
+  never sits in a long tool
   call (a long sleep, a blocking `TaskOutput`) while workers are out. Why: polling loops
   and "are you done?" messages cost turns and interrupt the worker; measured
   on the socket fan-in prototype (#778).
@@ -269,11 +271,14 @@ two preconditions sit here as well so the teaching hook
   are `implement/SKILL.md`'s alone.
 - The controller follows every merge with
   `merge-cleanup --repo <primary checkout> [--unlock-agent <agent id>] <branch>`
-  (`--unlock-agent` for a subagent's locked worktree; `--help` for PR/URL, `--sweep` and `--reap`). The sweep shows its plan and asks
+  (`--unlock-agent` for a subagent's locked worktree, its id the folder name
+  `agent-<id>`; `--help` for PR/URL, `--sweep` and `--reap`). The sweep
+  shows its plan and asks
   before deleting; `--yes` answers for an unattended run. It removes the
   workspace, deletes the branch local and remote (the tip stays under
   `refs/deleted/<branch>@<short sha>`; `git branch <branch>
-  refs/deleted/<branch>@<short sha>` restores it), and fast-forwards the primary checkout. Its live-worker
+  refs/deleted/<branch>@<short sha>` restores it), and fast-forwards the
+  primary checkout. Its live-worker
   guard reads the run files: a clump with no "PR up" recorded, or a run file
   it cannot read, refuses. Why: nothing else cleans up after a merge, and
   worktrees pile up.
