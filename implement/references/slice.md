@@ -23,7 +23,7 @@ never a narrower one. Then it opens its PR with `pr.md` § The PR's one call,
 which passes `pr.md` § Before the PR step 5's pre-report gate.
 No review wave, no `dispositions-<n>.jsonl`, and no
 review row in the review ledger, not even a skip row: a skip row would read as
-an ablated review in the escape count. Rows typed `worker-mutation`
+an ablated review. Rows typed `worker-mutation`
 (`implement/SKILL.md` § Build)
 are not review rows and are still written. A slice's base is `origin/spec-<p>`
 wherever `review.md` and `pr.md` diff or count from `origin/<default>` or the

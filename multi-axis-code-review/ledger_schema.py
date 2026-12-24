@@ -195,7 +195,7 @@ DISPOSITIONS = ("strengthened", "rewrote", "accepted")
 
 
 def _findings_field(row: dict) -> dict | None:
-    """The row's status record for its findings: `_keep_known`, `summarise` and the escapes count
+    """The row's status record for its findings: `_keep_known`, and `summarise`
     read it by this name."""
     return row["status"]["fields"].get("findings")
 

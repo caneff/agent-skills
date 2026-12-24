@@ -82,7 +82,7 @@ status rows get an `[extra]` tag, and `safe-update.sh` syncs them from their
 github upstream inside the same git buffer, with the same edit protection:
 
 ```json
-{ "prompt-master": { "repo": "nidhinjs/prompt-master", "path": "", "treeSha": "<tree sha of installed upstream version>" } }
+{ "humanizer": { "repo": "blader/humanizer", "path": "", "treeSha": "<tree sha of installed upstream version>" } }
 ```
 
 `path` is the skill's folder inside the repo (`""` = repo root). `treeSha` is

@@ -45,19 +45,11 @@ Delete or rewrite:
 - tests whose name says one behavior but assertions check unrelated fields
 - tests that inspect private implementation unless no public behavior exposes the contract
 
-## Quick Reference
+## Rules of ours
 
-Load detailed references for specific topics:
-
-| Task | Reference File |
-|------|----------------|
-| Fixtures, scopes, setup/teardown, conftest.py | `~/.agents/skills/python-testing-patterns/references/fixtures.md` |
-| Parametrization, multiple test cases | `~/.agents/skills/python-testing-patterns/references/parametrized-tests.md` |
-| Mocking, patching, pytest-mock | `~/.agents/skills/python-testing-patterns/references/mocking.md` |
-| Async tests, pytest-asyncio | `~/.agents/skills/python-testing-patterns/references/async-testing.md` |
-| Property-based testing, Hypothesis, strategies | `~/.agents/skills/python-testing-patterns/references/property-based-testing.md` |
-| Monkeypatch, environment variables, attributes | `~/.agents/skills/python-testing-patterns/references/monkeypatch.md` |
-| Test structure, markers, conftest.py patterns | `~/.agents/skills/python-testing-patterns/references/test-organization.md` |
-| Coverage measurement, reports, thresholds | `~/.agents/skills/python-testing-patterns/references/coverage.md` |
-| Database, API, Redis, message queue testing | `~/.agents/skills/python-testing-patterns/references/integration-testing.md` |
-| Best practices, test quality, fixture design | `~/.agents/skills/python-testing-patterns/references/best-practices.md` |
+- A repo's declared test layout wins over the generic `tests/` tree and
+  `test_*.py` config. Chris's Python repos interleave `src/<pkg>/*_test.py`
+  next to the code (`setup-python-repo/templates/AGENTS.md`).
+- Every replaced function, class or object is a mock and comes from `mocker`.
+  `monkeypatch` sets values and process state only: env vars, attributes and
+  constants, dict items, `sys.path`, the working directory.
