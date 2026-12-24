@@ -32,7 +32,7 @@ that no longer holds is.
 
 ## Gate-red is not this audit's business — subtract it first
 
-Anything ruff `ANN` or the project's type-checker already flags red is
+Anything ruff `ANN` (except `ANN401`, below) or the project's type-checker already flags red is
 **excluded**, unconditionally. Re-reporting a gate failure as "noise" this
 audit found teaches the reader to distrust both tools. ruff here is the
 pinned copy (`~/.agents/skills/all-audits/SKILL.md` § Pinned tools).
@@ -40,8 +40,11 @@ Before triage, run the gate over the same scope and drop every line a hit
 already covers:
 
 ```sh
-~/.agents/skills/.venv/bin/ruff check --select ANN --output-format json <scope>
+~/.agents/skills/.venv/bin/ruff check --select ANN --ignore ANN401 --output-format json <scope>
 ```
+
+`ANN401` is ruff's `Any`-in-a-signature rule, the loose-`Any` finding this
+audit exists for, so it is never subtracted: it stays a candidate.
 
 and whichever checker the repo actually uses. Check for its config first —
 `[tool.ty]`/`[tool.mypy]` in `pyproject.toml`, a `mypy.ini`, or
@@ -62,8 +65,8 @@ an empty gate.
 
 Parse each tool's file:line hits into a set and drop any grep candidate that
 lands on one of those lines before triage starts. A repo with no type-checker
-configured just means the gate output is empty — subtract nothing, triage
-everything the grep found.
+configured still gets `ty` (above), so the gate output is `ty`'s and ruff's
+hits, never an empty gate.
 
 ## Grep candidates
 
@@ -162,7 +165,7 @@ value = external_api.fetch()  # type: ignore[no-any-return]  # boundary — SDK 
    has its own pass (step 3c).
 
 2. **Run the gate and subtract.** `~/.agents/skills/.venv/bin/ruff check --select ANN
-   --output-format json <scope>` plus the repo's type-checker (`ty`/mypy/
+   --ignore ANN401 --output-format json <scope>` plus the repo's type-checker (`ty`/mypy/
    pyright — use whichever the repo already has configured; fall back
    through the list above if none is declared). Collect every `file:line`
    either tool flags. Any grep candidate on one of those lines is dropped
@@ -182,8 +185,9 @@ value = external_api.fetch()  # type: ignore[no-any-return]  # boundary — SDK 
 
 3c. **JavaScript.** When the scope holds JavaScript, run
    `python3 ~/.agents/skills/type-tightness/audit.py --js <scope>`. It runs the
-   tsc that the skills repo's `package.json` and `package-lock.json` pin (run
-   `npm ci` there once, never `npx`) in check-JS mode with no emit and a
+   tsc that the skills repo's `package.json` and `package-lock.json` pin (installed
+   already; a missing tool is reported per all-audits § Pinned tools, never
+   installed mid-audit, never `npx`) in check-JS mode with no emit and a
    throwaway config outside the swept repo, which gains no file. Rows, all
    `unsure` until judged: `explicit-any` (an `any` in a JSDoc `{type}`; the
    compiler accepts it, so the script reads the JSDoc) and `implicit-any` (a

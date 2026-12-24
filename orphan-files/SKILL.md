@@ -73,7 +73,7 @@ dependencies are `dependencies`'; this audit reports neither.
    - **Env var read, never set.** Search for where it is set outside the repo:
      a deployment file, a README that tells the user to export it, a CI secret.
      Documented as the user's to set: `reached`. A read with no default that
-     nothing sets or documents: `orphan` (the read fails the day it runs). A
+     nothing sets or documents: `unsure` (a deployment may set it). A
      read with a default: `reached`, since the default is the setting.
    - **Config key set, never read.** Search the repo for the name under another
      spelling or in a tool's own config (a framework reads `PORT` itself).

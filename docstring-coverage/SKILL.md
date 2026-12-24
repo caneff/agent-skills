@@ -52,12 +52,13 @@ The judgment pass below reads those rows and reassigns the real bucket.
 
 2. **Pass one — run ruff D1xx over the scope, parse it.**
    ```sh
-   scope="$(realpath "${ARGUMENTS:-.}")"
    mkdir -p .scratch/docstring-coverage
-   ~/.agents/skills/.venv/bin/ruff check --select D100,D101,D102,D103,D104,D105,D106,D107 --output-format json "$scope" > .scratch/docstring-coverage/ruff-out.json
+   ~/.agents/skills/.venv/bin/ruff check --select D100,D101,D102,D103,D104,D105,D106,D107 --output-format json <scope> > .scratch/docstring-coverage/ruff-out.json
    python3 ~/.agents/skills/docstring-coverage/audit.py .scratch/docstring-coverage/ruff-out.json
    ```
-   ruff is the pinned copy
+   `<scope>` is the absolute path step 1 resolved (the folder the user named,
+   else the default), written into the command itself: the shell has no
+   `ARGUMENTS` variable. ruff is the pinned copy
    (`~/.agents/skills/all-audits/SKILL.md` § Pinned tools).
 
    Only the D1xx "missing docstring" codes are selected — not the D2xx/D4xx

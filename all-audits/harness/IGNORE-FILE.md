@@ -78,7 +78,7 @@ it can go out of date. An audit may question one only with evidence the ruling
 did not weigh. The finding names the ruling, its date and the new evidence.
 Without new evidence the entry holds and the finding is dropped, so sweeps do
 not raise settled questions again. A `match` line still drops its rows as
-below, new evidence or not.
+the `match` section above says, new evidence or not.
 
 When the user hears the evidence and keeps the ruling, add that evidence to
 the entry's `reason` and move its `date`: it has now been weighed.

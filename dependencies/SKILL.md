@@ -49,9 +49,9 @@ is the judgment pass's alone; no tool reports it).
    the repo's `.venv` (a package more than one major behind). For one with
    `package.json` it runs `knip` (unused, undeclared), `npm audit`
    (advisories) and `npm outdated` (more than one major behind). `knip` is
-   the tool the skills repo's `package-lock.json` pins (`npm ci` there once).
-   `deptry` and `pip-audit` are pinned in this repo's dev group, found on
-   `PATH`, and never downloaded by the audit.
+   the tool the skills repo's `package-lock.json` pins. `deptry` and
+   `pip-audit` are the copies the skills repo's `uv.lock` pins, run from its
+   `.venv/bin`. Nothing is installed or downloaded by the audit.
 
    **A non-zero exit is a failed audit, never "no findings".** A missing tool,
    a tool that crashes, output that is not the tool's report, and a repo with

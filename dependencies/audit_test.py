@@ -318,3 +318,16 @@ def test_an_empty_container_of_the_wrong_kind_is_not_an_empty_report(
 )
 def test_a_report_with_nothing_in_it_is_an_empty_list(parse, text):
     assert parse(text) == []
+
+
+def test_python_tools_default_to_the_skills_pinned_copies(monkeypatch):
+    """With no `path` override deptry and pip-audit are looked up under the
+    skills repo's `.venv/bin`, never on PATH (#3270)."""
+    import audit
+
+    monkeypatch.delenv("DEPTRY_BIN", raising=False)
+    monkeypatch.delenv("PIP_AUDIT_BIN", raising=False)
+    for name, var in (("deptry", "DEPTRY_BIN"), ("pip-audit", "PIP_AUDIT_BIN")):
+        found = audit._pinned(name, var, None)
+        assert found.endswith(f"/.venv/bin/{name}")
+        assert audit._pinned(name, var, "/x") == name

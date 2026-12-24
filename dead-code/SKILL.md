@@ -30,7 +30,7 @@ judgment pass below reads those rows and reassigns the real bucket.
   registered by decorator or string lookup (`@app.route(...)`,
   `getattr(self, f"handle_{kind}")`).
 - **`unsure`** — vulture flagged it, and it isn't a clean fit for either bucket
-  above: a low-confidence hit (see below), or a name that *could* be reached
+  above: a name that *could* be reached
   by something outside the repo (a public library export with unknown
   external callers) but shows no concrete dynamic-dispatch evidence in this
   codebase. Default here when the judgment call isn't clean — false "dead"
@@ -93,8 +93,8 @@ run worked.
 
    **JavaScript.** When the scope holds JavaScript, pass one is knip, the
    tool `package.json` and `package-lock.json` at the skills repo root pin
-   (`knip` and `typescript`; run `npm ci` there once — never `npx`, which
-   downloads at run time):
+   (`knip` and `typescript`; already installed there, a missing one is reported
+   per all-audits § Pinned tools — never `npx`, which downloads at run time):
    ```sh
    python3 ~/.agents/skills/dead-code/audit.py --knip <scope> --report-dir <report-dir> > .scratch/dead-code/knip-rows.jsonl
    ```

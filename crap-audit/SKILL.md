@@ -18,8 +18,8 @@ turning the ranking into a report.
 
 **Python** repos: radon (`cc -j`) + coverage.py (`coverage json`), joined by
 `audit.py`'s `normalize`. **TypeScript** repos (Vitest or Jest): a single
-tool, `@barney-media/crap-typescript-core`, via its `npx`-invoked CLI
-(`@barney-media/crap-typescript`), read by `audit.py`'s `normalize_ts`. Its
+tool, `@barney-media/crap-typescript-core`, via the CLI the skills repo's
+`package.json` pins (`@barney-media/crap-typescript`), read by `audit.py`'s `normalize_ts`. Its
 coverage rule was verified to match this skill's exactly (see
 [`references/typescript.md`](references/typescript.md)), so both languages
 feed the same unmodified `score()`.
@@ -112,8 +112,9 @@ suite isn't watching it at all.
      `coverage.provider: 'istanbul'` in `vitest.config.ts` (its *default*
      provider, `v8`, does not emit the Istanbul-shaped
      `fnMap`/`branchMap`/`statementMap` this whole pipeline depends on — a
-     repo on the `v8` provider needs that one-line config change, or the
-     tool falls back to no coverage and every function scores `cov: null`);
+     repo on the `v8` provider cannot be scored by this path: this audit edits
+     no repo, so use the fallback below, or report every function as `cov:
+     null`);
      Jest's default `coverageProvider: "babel"` already produces this shape,
      nothing to add. If neither config is present and the repo can't be
      changed, use the ESLint/Istanbul fallback in
@@ -166,11 +167,13 @@ suite isn't watching it at all.
    radon is the pinned copy; a missing one stops the audit
    (`~/.agents/skills/all-audits/SKILL.md` § Pinned tools).
 
-   TypeScript — `@barney-media/crap-typescript`, exact-pinned via `npx`
-   (never a bare unpinned `npx crap-typescript`, which floats to whatever
-   `latest` resolves to on the day the audit runs):
+   TypeScript — `@barney-media/crap-typescript`, the copy
+   `package-lock.json` pins in `~/.agents/skills`. Never `npx`: it downloads
+   at run time. A missing binary stops the audit, per
+   `~/.agents/skills/all-audits/SKILL.md` § Pinned tools:
    ```sh
-   npx --yes -p @barney-media/crap-typescript@0.5.1 crap-typescript \
+   test -x ~/.agents/skills/node_modules/.bin/crap-typescript || { echo "crap-typescript missing: run npm ci in ~/.agents/skills" >&2; exit 1; }
+   ~/.agents/skills/node_modules/.bin/crap-typescript \
      --format json --test-runner auto <scope> > <report-dir>/crap_typescript.json
    ```
    Exit code `2` means "CRAP threshold exceeded" (the package's *own* 6.0

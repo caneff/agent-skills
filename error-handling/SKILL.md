@@ -67,11 +67,12 @@ are not selected. A file ruff cannot parse was not judged: one `unparsed` row,
 
 2. **Pass one — run ruff over the scope.**
    ```sh
-   scope="$(realpath "${ARGUMENTS:-.}")"
    mkdir -p .scratch/error-handling
-   python3 ~/.agents/skills/error-handling/audit.py --run "$scope" > .scratch/error-handling/python-rows.jsonl
+   python3 ~/.agents/skills/error-handling/audit.py --run <scope> > .scratch/error-handling/python-rows.jsonl
    ```
-   ruff is the copy `uv.lock` pins, run from the skills repo's
+   `<scope>` is the absolute path step 1 resolved, written into every command
+   (a shell variable does not survive to the next Bash call, and the shell
+   has no `ARGUMENTS`). ruff is the copy `uv.lock` pins, run from the skills repo's
    `.venv`; nothing is fetched. **A non-zero exit is a failed audit** (exit 3
    prints `INCONCLUSIVE: <why>`, with `uv sync` in `~/.agents/skills` when a
    tool is not installed): report it failed and stop, never "no findings".
@@ -86,7 +87,7 @@ are not selected. A file ruff cannot parse was not judged: one `unparsed` row,
    **JavaScript.** When the scope holds JavaScript (`.js`, `.mjs`, `.cjs`,
    `.jsx`), run its pass too, over the same scope:
    ```sh
-   python3 ~/.agents/skills/error-handling/js_audit.py "$scope" > .scratch/error-handling/js-rows.jsonl
+   python3 ~/.agents/skills/error-handling/js_audit.py <scope> > .scratch/error-handling/js-rows.jsonl
    ```
    What it reports: § JavaScript. **A non-zero exit is a failed audit**:
    report it failed and stop, never "no findings".
@@ -94,7 +95,7 @@ are not selected. A file ruff cannot parse was not judged: one `unparsed` row,
    **Shell.** When the scope holds shell (a `.sh`, `.bash` or `.bats` file,
    or a shell shebang), run its pass too, over the same scope:
    ```sh
-   python3 ~/.agents/skills/error-handling/shell_audit.py "$scope" > .scratch/error-handling/shell-rows.jsonl
+   python3 ~/.agents/skills/error-handling/shell_audit.py <scope> > .scratch/error-handling/shell-rows.jsonl
    ```
    What it reports: § Shell. **A non-zero exit is a failed audit**:
    report it failed and stop, never "no findings".
@@ -188,7 +189,7 @@ why the failure is expected and safe (`rm -f "$tmp" 2>/dev/null || true #
 best-effort cleanup`); `fix` is a silence with no reason (a `cp ... || true`
 whose failure leaves the script running on a missing file); `no-set-e` and
 `no-pipefail` are `fix` unless the script says why it runs without them
-(a sourced library, a script that checks `$?` itself). Pass `$ARGUMENTS` as
+(a sourced library, a script that checks `$?` itself). Pass the resolved scope as
 `<root>`. Every row obeys the swept repo's `.audit-ignore.md`
 (`all-audits/harness/IGNORE-FILE.md`); the audit reports and changes no file.
 

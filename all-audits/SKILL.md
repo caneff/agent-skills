@@ -121,14 +121,14 @@ repo's own installs (`~/.agents/skills/.venv/bin`,
 report it, naming `uv sync` or `npm ci` in `~/.agents/skills`, and stop.
 Never run the install yourself mid-audit or borrow another copy. The same holds
 for `test-audit`'s `@babel/parser` (locked in `test-audit/package-lock.json`):
-name `npm ci` in `~/.agents/skills/test-audit`. The one install an audit makes itself is
-`crap-audit`'s `istanbul-lib-instrument` into a scratch tools dir (its `SKILL.md`).
+name `npm ci` in `~/.agents/skills/test-audit`. `crap-audit`'s `crap-typescript` and `istanbul-lib-instrument` are pinned
+in the same `package.json`, so they follow this rule too.
 
 ## Not applicable
 
 Each audit lists the languages it can judge (`languages` in `audits_data.py`,
 empty for an audit that reads any): `docstring-coverage` Python alone,
-`dead-code` Python and JavaScript, `error-handling` and `type-tightness`
+`dead-code` and `dependencies` Python and JavaScript, `error-handling` and `type-tightness`
 Python, JavaScript and Shell. On a repo with none of them, "nothing found" is
 also what the audit not running produces, so a clean report would be a false
 pass (#1751). The rule, stated once here:
@@ -179,7 +179,8 @@ slash invocation the gate honors.
 A sweep runs on one of two backends, `claude` or `agy`
 ([`references/backends.md`](references/backends.md)). **If you are not Claude
 Code** (agy, or any other agent), add `--backend agy` to every `driver.py` line
-in this file, and run no `claude` command.
+in this file that takes it (`sweep`, `index`, `multi`, `mutation`; `suggest`,
+`load` and `multi-index` refuse it), and run no `claude` command.
 
 From a terminal, run `driver.py` directly for its flags. A
 terminal with no agent defaults to `agy`, so name the backend:
@@ -275,7 +276,7 @@ each repo finishes): <path>`, and last, as `index: <path>`.
    `skipped:` repos, and take the user's final list. This is the only
    question of the run.
 3. **Launch it under `job-run`, then end the turn.**
-   `job-run --name all-audits-multi --timeout 0 --memory 12G -- driver.py multi <path> <path>…`.
+   `job-run --name all-audits-multi --timeout 0 --memory 12G -- python3 ~/.agents/skills/all-audits/driver.py multi <path> <path>…`.
    Under any other agent, `driver.py multi --backend agy <path> <path>…`.
    Do not poll or sleep; completion wakes you.
 4. **On wake, report from the page.** Read the pass's `index:` line, the last

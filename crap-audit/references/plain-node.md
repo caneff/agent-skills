@@ -19,10 +19,10 @@ message saying so on an older Node.
 - `merge-hits.cjs <hits-dir>` sums the per-process dumps into one
   `coverage-final.json` on stdout, and exits non-zero when there are none.
 
-1. Install `istanbul-lib-instrument` into a scratch tools dir (not the repo).
+1. `istanbul-lib-instrument` is pinned in the skills repo's `package.json`; use `~/.agents/skills` as the tools dir (never install into the audited repo).
    Write the in-scope source files, repo-root-relative, one per line, to a
    list file.
-2. Export `CRAP_TOOLS` (that dir), `CRAP_ROOT` (repo root), `CRAP_FILES` (the
+2. Export `CRAP_TOOLS` (`~/.agents/skills`), `CRAP_ROOT` (repo root), `CRAP_FILES` (the
    list), `CRAP_HITS` (an empty scratch dir) and
    `NODE_OPTIONS="--require $HOME/.agents/skills/crap-audit/node-coverage-hook.cjs"`.
 3. Run the suite capped, with a low `--test-concurrency` (the cap is per unit,

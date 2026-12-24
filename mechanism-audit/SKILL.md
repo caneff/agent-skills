@@ -40,8 +40,9 @@ class 3 stay with `error-handling`, `test-audit` and `mutation-audit`.
 
 2. **Pass one — list the claims.**
    ```sh
-   python3 ~/.agents/skills/mechanism-audit/audit.py candidates "$(realpath "${ARGUMENTS:-.}")"
+   python3 ~/.agents/skills/mechanism-audit/audit.py candidates <scope>
    ```
+   `<scope>` is the absolute path step 1 resolved, written into the command.
    One JSON row per line that states a rule: every imperative line in an
    instruction file (`SKILL.md`, `AGENTS.md`, `CLAUDE.md`, a `.md` under
    `flow/claude/`), and the comment or docstring lines in source carrying a
