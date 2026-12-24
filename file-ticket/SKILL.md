@@ -39,12 +39,12 @@ guess and do not create an issue until the target is confirmed.
   which swallows the `## Blocked by` section below and reads the ticket
   as **unblocked**, so a blocked ticket is dispatched early.
 - **Label**: the triage-label mapping should have been provided to you —
-  it maps each role below to this repo's label string. Run
-  `/setup-matt-pocock-skills` if it was not. Give the ticket
+  it maps each role below to this repo's label string. If it was not, ask
+  the user to run `/setup-matt-pocock-skills`. Give the ticket
   exactly one of three roles: `ready-for-agent` when it is fully specified
   and an agent can build it unattended; `ready-for-human` when it is
-  specified but a human builds it (a taste call, credentials, something
-  the user wants to write themselves); `needs-info` when it needs grilling
+  specified but a human builds it or merges it (the meaning is
+  `to-tickets/SKILL.md` step 5's); `needs-info` when it needs grilling
   first. A ticket genuinely too unclear to call is `needs-info`, with the
   body saying what is unclear. Never `needs-triage` — that role is for
   issues outside people open. Why: the filer already knows the ticket's
@@ -65,9 +65,10 @@ guess and do not create an issue until the target is confirmed.
   A blocker in another repo is written `owner/repo#NNN` in full, never a
   bare `#NNN` (the reader would resolve that against this repo and gate
   the ticket on an unrelated issue). The grammar refuses the full form on
-  purpose, so the section alone leaves the ticket **unresolved** until the
-  native edge below exists; that is the true answer, and the edge is what
-  carries the gate.
+  purpose, so a section naming only that blocker reads **unresolved** without
+  the native edge below, **blocked** while the edge is open, and
+  **unresolved** again once the blocker closes: say in your reply that the
+  section must then be edited to `None`.
   The grammar and what each answer means:
   `~/.agents/skills/implement-spec/references/frontier.md`.
 
@@ -106,13 +107,11 @@ For a blocker in another repo the edge takes the full issue URL, which
 `gh` accepts (2.95.0): `gh issue edit <n> --repo <owner>/<repo>
 --add-blocked-by https://github.com/<blocker-owner>/<blocker-repo>/issues/<blocker-n>`.
 If that edge fails, the ticket stays **unresolved**: name it as such in
-your reply so the controller resolves it by hand before the wave, as
-`frontier.md` says an unresolved ticket is.
+your reply, since nothing dispatches it until someone resolves it by hand.
 
-In addition to the section, never instead of it: native edges are the live
-gate — closing a blocker moves the count with nobody editing prose — and
-the section is the fallback the reader parses where the tracker holds no
-edges. The edge comes second so that the ticket exists and reads correctly
+In addition to the section, never instead of it: the reader takes the union
+of the two (#3102), so an open blocker in either gates the ticket, and
+removing one means clearing both. The edge comes second so that the ticket exists and reads correctly
 whatever the edge does: an old `gh` without the flag, or a tracker with no
 dependency support, is a reported failure over a filed, readable ticket
 rather than a filing that never happened. (`gh` 2.95.0 has both
