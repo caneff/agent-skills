@@ -68,6 +68,17 @@ case "$got" in
   *) no "a failed job reports rc=7" "$got" ;;
 esac
 
+# A pid file whose number now belongs to some other process (the pid was reused)
+# is not a live run: `alive` reads the command line, as `live_job` does.
+sleep 60 & reused=$!
+mkdir -p "$jobs_dir/reused"; echo "$reused" > "$jobs_dir/reused/pid"
+got=$(status_of reused)
+kill "$reused" 2>/dev/null; wait "$reused" 2>/dev/null
+case "$got" in
+  11\|killed*) ok "a reused pid that is not a job-run wrapper reads as killed, exit 11" ;;
+  *) no "a reused pid that is not a job-run wrapper reads as killed, exit 11" "$got" ;;
+esac
+
 got=$(status_of termed)
 case "$got" in
   0\|finished*cause=TERM*) ok "a SIGTERMed job reports finished with that cause, not killed" ;;
