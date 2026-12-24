@@ -91,6 +91,16 @@ def test_pipe_inside_quotes_or_a_comment_is_no_pipeline():
     assert shell_audit.scan_silences(REL, text) == []
 
 
+def test_an_escaped_quote_in_a_dollar_quoted_string_hides_no_later_pipeline():
+    text = "set -e\necho $'it\\'s'; ls | wc -l\n"
+    assert key(shell_audit.scan_silences(REL, text)) == [(2, "no-pipefail")]
+
+
+def test_a_pipe_inside_a_dollar_quoted_string_is_no_pipeline():
+    text = "set -e\necho $'a | b'\n"
+    assert shell_audit.scan_silences(REL, text) == []
+
+
 def test_or_list_is_no_pipeline():
     text = "set -e\nfoo || bar\n"
     assert shell_audit.scan_silences(REL, text) == []

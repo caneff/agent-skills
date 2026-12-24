@@ -113,6 +113,13 @@ def _code_part(line):
             out.append(" ")
             if ch == "'":
                 stack.pop()
+        elif top == "$":  # inside `$'...'`: a backslash escapes the next character
+            out.append(" ")
+            if ch == "\\":
+                out.append(" ")
+                i += 1
+            elif ch == "'":
+                stack.pop()
         elif top == '"':
             if line.startswith("$(", i):
                 stack.append("(")
@@ -125,6 +132,10 @@ def _code_part(line):
                     i += 1
                 elif ch == '"':
                     stack.pop()
+        elif ch == "$" and line.startswith("$'", i) and line[i - 1 : i] != "$":
+            stack.append("$")
+            out.append("  ")
+            i += 1
         elif ch in "'\"":
             stack.append(ch)
             out.append(" ")
