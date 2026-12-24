@@ -3,6 +3,7 @@ real repository (#3244): which files count as unchanged, and what holds the
 slowest suites back. What is an edge, and the rest of what a path selects, is in
 suite_edges_test.py."""
 
+import importlib.util
 import subprocess
 import sys
 from pathlib import Path
@@ -83,6 +84,7 @@ def changed(tmp_path, name, old, new):
         ("a/x.ts", "/** old\n * a\n */\nf();\n", "/** new\n * b\n */\nf();\n"),
         ("a/x.ts", "f(`a`);\n// old\ng(`b`);\n", "f(`a`);\n// new\ng(`b`);\n"),
         ("a/x.rs", 'f("a");\n// old\ng("b");\n', 'f("a");\n// new\ng("b");\n'),
+        ("a/x.rs", 'f(&\'a x, "b");\n// old\n""\n', 'f(&\'a x, "b");\n""\n'),
         ("a/x.toml", "# old\na = 1\n", "# new\na = 1\n"),
         ("tests/all.sh", "# old\necho\n", "# new\necho\n"),
         ("pyproject.toml", "# old\na = 1\n", "# new\na = 1\n"),
@@ -118,6 +120,18 @@ def test_a_change_to_comment_lines_alone_selects_nothing(tmp_path, name, old, ne
         ("a/x.rs", 'f("\n// old\n");\n', 'f("\n// new\n");\n'),
         ("a/x.rs", "/// old\nfn f() {}\n", "/// new\nfn f() {}\n"),
         ("a/x.toml", 'a = """\n# old\n"""\n', 'a = """\n# new\n"""\n'),
+        ("a/x.py", "#!/usr/bin/python3\n", "# new\n#!/usr/bin/python3\n"),
+        ("a/x.sh", "# all.sh: serial (a)\n", "# n\n" * 20 + "# all.sh: serial (a)\n"),
+        ("a/x.sh", "# a\necho\n", "# shellcheck disable=SC1\necho\n"),
+        ("a/x.py", "# a\nx = 1\n", "# type: ignore\nx = 1\n"),
+        ("a/x.js", "/* a */\n", "/* eslint-disable */\n"),
+        ("a/x.js", "f('\\\n// old\n');\n", "f('\\\n// new\n');\n"),
+        ("a/x.js", "f(); /*\n*/ g(`\n// old\n`);\n", "f(); /*\n*/ g(`\n// new\n`);\n"),
+        ("a/x.js", "f(`${g(`\n// old\n`)}`);\n", "f(`${g(`\n// new\n`)}`);\n"),
+        ("a/x.tsx", "<p>\n// old\n</p>\n", "<p>\n// new\n</p>\n"),
+        ("a/x.rs", 'f(r"\\", "\n// old\n");\n', 'f(r"\\", "\n// new\n");\n'),
+        ("a/x.rs", "f(&'a \"don't\n// old\n\");\n", "f(&'a \"don't\n// new\n\");\n"),
+        ("a/x.toml", 'a = """x" y\n# old\n"""\n', 'a = """x" y\n# new\n"""\n'),
         ("a/x.yaml", "a: |\n  # old\n", "a: |\n  # new\n"),
         ("a/x.md", "# old\n", "# new\n"),
     ],
@@ -130,6 +144,25 @@ def test_a_mode_change_beside_a_comment_is_a_change(tmp_path):
     repo = Repo(tmp_path, {"a/x.sh": "# old\n", "a/a_test.py": ""})
     (repo.path / "a/x.sh").chmod(0o755)
     repo.commit({"a/x.sh": "# new\n"})
+    assert repo.select() == A_SUITES
+
+
+def test_a_file_that_is_not_text_is_a_change(tmp_path):
+    repo = Repo(tmp_path, {"a/x.py": "# old\n", "a/a_test.py": ""})
+    (repo.path / "a/x.py").write_bytes(b"# \xff\n")
+    repo.commit({})
+    assert repo.select() == A_SUITES
+
+
+def test_a_link_pointed_elsewhere_is_a_change(tmp_path):
+    """Its content is the path it names, here one that starts like a comment."""
+    repo = Repo(tmp_path, {"a/a_test.py": "", "a/#old": "", "a/#new": ""})
+    link = repo.path / "a/x.py"
+    link.symlink_to("#old")
+    repo.base = repo.commit({})
+    link.unlink()
+    link.symlink_to("#new")
+    repo.commit({})
     assert repo.select() == A_SUITES
 
 
@@ -193,14 +226,20 @@ def test_a_slow_suite_runs_for_its_own_folder_and_edges_alone(tmp_path, path, wo
     assert repo.select() == ("dirs", words)
 
 
+def slow_suites():
+    spec = importlib.util.spec_from_file_location("suite_edges", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.SLOW
+
+
 def test_the_slow_suites_named_are_suites_of_this_repo():
     """A renamed one would run on every change to its directory again."""
+    named = slow_suites()
     listed = subprocess.run(
-        ["git", "ls-files", "--", *SLOW], cwd=ROOT, capture_output=True, text=True
+        ["git", "ls-files", "--", *named], cwd=ROOT, capture_output=True, text=True
     )
-    assert set(listed.stdout.split()) == set(SLOW)
-    source = SCRIPT.read_text()
-    assert all(f'"{s}",' in source for s in SLOW)
+    assert set(listed.stdout.split()) == set(named) >= set(SLOW)
 
 
 SCRIPTS = {
@@ -217,6 +256,13 @@ SCRIPTS = {
 def test_a_script_with_no_extension_is_placed_by_its_edges(tmp_path):
     repo = Repo(tmp_path, SCRIPTS)
     repo.commit({"flow/bin/tool": "#!/usr/bin/env bash\necho\n"})
+    assert repo.select() == ("dirs", ["c/c_test.py", "flow"])
+
+
+def test_a_deleted_script_with_no_extension_is_placed_by_what_names_it(tmp_path):
+    repo = Repo(tmp_path, SCRIPTS)
+    (repo.path / "flow/bin/tool").unlink()
+    repo.commit({})
     assert repo.select() == ("dirs", ["c/c_test.py", "flow"])
 
 

@@ -406,7 +406,8 @@ def test_a_quoted_root_variable_reaches_the_path_after_it(tmp_path, monkeypatch)
 def test_what_the_selector_cannot_place_runs_the_full_seam(
     tmp_path, monkeypatch, changed, why
 ):
-    verdict, _, notes = select(tmp_path, monkeypatch, CHAIN, changed)
+    files = {**CHAIN, **dict.fromkeys(changed, "x")}
+    verdict, _, notes = select(tmp_path, monkeypatch, files, changed)
     assert verdict == "full"
     assert why in notes[0]
 

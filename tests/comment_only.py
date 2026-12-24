@@ -3,10 +3,14 @@
 
 By whole line, and failing safe: a line is a comment only when it is proven one.
 A line of code with a trailing comment is code, and so are a blank line, a
-docstring, a comment a tool obeys (`DIRECTIVE`), a line that only looks like a
-comment (a `#` line in a here-document or a string), and every line of a file
-whose language is not read here. A file added, deleted or given another mode
-changed in more than comments."""
+docstring, a comment a tool obeys (`DIRECTIVE`, and moving one across a line its
+reader stops at), a line that only looks like a comment (a `#` line in a
+here-document or a string), and every line of a file whose language is not read
+here. A file added, deleted or given another mode changed in more than comments.
+
+`edge_sources.source_lines` also drops comments, and must not be used for this: it
+cuts trailing ones and guesses where it cannot parse, which there costs a spare
+edge and here would skip a suite."""
 
 import difflib
 import io
@@ -18,14 +22,23 @@ import tokenize
 from edge_sources import C_LIKE, language
 
 DIRECTIVE = re.compile(
-    r"\s*(?:#!|///|//!|(?:#|//)\s*(?:all\.sh:|shellcheck\b|ruff:|fmt:|type:|mypy:"
+    r"\s*(?:#!|///|//!|(?:#|//|/\*+)\s*(?:all\.sh:|shellcheck\b|ruff:|fmt:|type:|mypy:"
     r"|pyright:|noqa|pragma|coding|-\*-|@|eslint|prettier|biome))"
 )
 # What opens a string that can run over lines, per language. A Python or shell
 # file is read by its own parser instead.
-MULTILINE = {**dict.fromkeys(C_LIKE, ("`",)), ".rs": ('"',), ".toml": ('"""', "'''")}
-PAIRED = re.compile(r"\"(?:[^\"\\]|\\.)*\"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`")
-RAW_STRING = re.compile(r"\br#*\"")
+# `.tsx` is left out: text between its tags can start with `//`.
+MULTILINE = {
+    **dict.fromkeys(C_LIKE[:-1], ("`",)),
+    ".rs": ('"',),
+    ".toml": ('"""', "'''"),
+}
+DOUBLE = r"\"(?:[^\"\\]|\\.)*\""
+PAIRED_JS = re.compile(rf"{DOUBLE}|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`")
+PAIRED_RUST = re.compile(DOUBLE)
+# The first lines a tool reads for a directive: `#!` on 1, `coding` on 1-2, and
+# `# all.sh:` on 1-20 (`tests/all.sh`).
+HEADS = (1, 2, 20)
 # Two of these in a row are a syntax error wherever bash is reading commands,
 # and mean nothing inside a string or a here-document.
 NOT_SHELL = ";; ;;"
@@ -70,11 +83,17 @@ def _shell(lines, asked):
     }
 
 
-def _closes_what_it_opens(line):
-    """Every string opened on this line ends on it. A `/` left over may be a
-    regular expression holding a quote, so it is no answer."""
-    left = PAIRED.sub("", line)
-    return not RAW_STRING.search(line) and not any(c in left for c in "\"'`/")
+def _closes_what_it_opens(line, kind):
+    """Every string opened on this line ends on it, as far as pairing quotes can
+    tell. What could fool the pairing is no answer: a raw string or a quoted quote
+    in Rust, `${` or a `/` (a regular expression may hold a quote) in JavaScript."""
+    if kind == ".toml":
+        return False
+    if kind == ".rs":
+        odd = re.search(r"\br#*\"|'\\?\"'", line)
+        return not odd and '"' not in PAIRED_RUST.sub("", line)
+    left = PAIRED_JS.sub("", line)
+    return "${" not in line and not any(c in left for c in "\"'`/")
 
 
 def _marked(lines, kind):
@@ -106,21 +125,28 @@ def _marked(lines, kind):
                 continue
         opens = blocks and "/*" in line
         if opens or (
-            any(o in line for o in openers) and not _closes_what_it_opens(line)
+            any(o in line for o in openers) and not _closes_what_it_opens(line, kind)
         ):
             unsure = True
     return found
 
 
 def _code(lines, kind, changed):
-    """`lines` without the ones proven comments."""
+    """`lines` without the ones proven comments; a directive comes with the
+    `HEADS` it stands in."""
     if kind == ".py":
         found = _python(lines)
     elif kind == ".sh":
         found = _shell(lines, changed)
     else:
         found = _marked(lines, kind)
-    return [l for i, l in enumerate(lines) if i not in found or DIRECTIVE.match(l)]
+    code = []
+    for i, line in enumerate(lines):
+        if DIRECTIVE.match(line):
+            code.append((line, [n for n in HEADS if i < n]))
+        elif i not in found:
+            code.append(line)
+    return code
 
 
 def same_code(path, old, new):

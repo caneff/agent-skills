@@ -1,7 +1,8 @@
 """What a source file says, per language, for `tests/suite-edges.py`: its
 lines with comments, docstrings and commit messages blanked (`source_lines`), the
 language of a file with no extension (`language`), and the modules its Python
-imports (`imported_modules`, `shell_imports`). Text in, answers out: it reads no file and knows nothing of the tree."""
+imports (`imported_modules`, `shell_imports`). Text in, answers out: it reads no
+file and knows nothing of the tree."""
 
 import ast
 import io

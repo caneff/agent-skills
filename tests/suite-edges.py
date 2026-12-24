@@ -13,9 +13,8 @@ top-level directory (every suite under it), one suite's label, or a label after 
     full<TAB>               run the whole seam; the reason is on stderr
     dirs<TAB>a b/x_test.py  run those (+ tests/ + repo-wide)
     prose<TAB>b/x_test.py   Markdown, and nothing in a directory with suites:
-                            run the prose checks, those and repo-wide
-    wide<TAB>b/x_test.py    nothing in a directory with suites, no Markdown:
-                            run those and repo-wide
+                            run the prose checks and those (+ repo-wide)
+    wide<TAB>b/x_test.py    the same with no Markdown: run those (+ repo-wide)
 
 The verdict word is the answer. An empty list after `dirs` means an
 empty diff, so a caller that gets no verdict line, a word it does not know, or
@@ -24,7 +23,8 @@ a non-zero exit has no answer and must run the full seam (`all.sh` does).
 The seam widens to `full` when the diff cannot be pinned to what owns it: the
 runner changed (`RUNNER`: `tests/all.sh`, this file and the modules it loads), a
 file at the repo root that is not Markdown, or, in a directory with suites, a file
-type this finder does not know. A file with no extension is known by its `#!` line.
+type this finder does not know. A file with no extension is known by its `#!`
+line, and once deleted needs none.
 
 With `--base <rev>`, a file whose change in `<rev>...HEAD` is comment lines alone
 (`tests/comment_only.py`) counts as unchanged; a diff of nothing else is `wide`
@@ -64,6 +64,7 @@ over-match by design: an extra edge only widens the run, a missing one is the
 miss this exists to close.
 """
 
+import os
 import posixpath
 import re
 import subprocess
@@ -96,7 +97,7 @@ HINT = re.compile(
 SCANNED = (".py", ".sh", ".rs", *C_LIKE)
 # Types this finder knows: the scanned sources, prose and data. Anything else
 # (an image, a binary, a file with neither an extension nor a `#!` line)
-# cannot be placed, so it runs the full seam.
+# cannot be placed, so in a directory with suites it runs the full seam.
 KNOWN = (
     *SCANNED,
     ".md",
@@ -121,10 +122,8 @@ RUNNER = (
     "tests/edge_sources.py",
     "tests/comment_only.py",
 )
-# The suites that cost the most CPU (#3244,
-# docs/research/2026-12-23-test-cost-across-repos.md): each runs only for a change
-# in its own folder or on its edges, never because its top-level directory changed
-# or a chain of edges passed through `tests/`.
+# The costliest suites (#3244): each runs only for a change in its own folder or on
+# its edges, never for its top-level directory or a chain passing through `tests/`.
 SLOW = (
     "flow/lane/Cargo.toml",
     "drain/drain_spec_test.py",
@@ -160,6 +159,13 @@ def script_language(path):
             return language(path, f.readline())
     except OSError as exc:
         raise ScanError(f"cannot read {path}: {exc}") from exc
+
+
+def is_script(path):
+    """A file with no extension that can be placed: a script, or one the change
+    deleted, which only what still names it can miss."""
+    gone = not posixpath.splitext(path)[1] and not os.path.lexists(path)
+    return gone or bool(script_language(path))
 
 
 # ---- what a reaching line names ---------------------------------------------
@@ -304,7 +310,7 @@ def scan(files, gone=()):
             code = "\n".join(lines)
             named = [(w, by_name.get(w, ())) for w in set(WORD.findall(code))]
             named += [
-                (w, [p for p in by_name.get(w, ()) if p in scripts])
+                (w, [p for p in by_name.get(w, ()) if p in scripts or p in gone])
                 for w in set(SCRIPT.findall(code))
             ]
             for word, cands in named:
@@ -369,8 +375,8 @@ def suites_in(kept, suites):
 
 
 def select(paths, suites, edges, unnamed):
-    """`(verdict, words, notes)` for the changed `paths`; a word is a directory
-    or a suite's label."""
+    """`(verdict, words, notes)` for the changed `paths`; the words are the module
+    docstring's: a directory, a suite's label, or `-` and a held-back one."""
     suite_dirs = {s.split("/", 1)[0] for s in suites if "/" in s}
     notes, direct = [], set()
     for p in paths:
@@ -390,7 +396,7 @@ def select(paths, suites, edges, unnamed):
                 [f"{p} is at the repo root, which no directory of suites owns"],
             )
         if top in suite_dirs:
-            if not p.endswith(KNOWN) and not script_language(p):
+            if not p.endswith(KNOWN) and not is_script(p):
                 return "full", [], [f"{p} is a file type the selector does not know"]
             direct.add(top)
     if not paths:
@@ -408,8 +414,6 @@ def select(paths, suites, edges, unnamed):
         own = {s for s in suites if s.startswith(f"{top}/")}
         if not suites_in(closure([f], back, unnamed, suites), own):
             beyond |= own
-    # A slow suite is on the edges of a change that reaches it without passing
-    # through a file under tests/.
     near = suites_in(closure(paths, back, unnamed, suites, ("tests/",)), suites)
     idle = {
         s
