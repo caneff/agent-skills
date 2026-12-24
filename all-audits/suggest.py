@@ -7,11 +7,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, str(Path(__file__).parent / "harness"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
+import owners
 import shellcmd
 import tracker
 import tracker_core
 from records import _abspath, _probe
-from stored_sweeps import OWNER
 
 SUGGEST_DAYS = 14
 
@@ -26,7 +26,8 @@ SEARCH_LIMIT = 1000  # `gh search` returns at most 1000 results
 
 def recent_pr_repos():
     """Sorted `owner/name`s of owned repos where the user authored a PR in the
-    last `SUGGEST_DAYS` days. Raises RuntimeError on any `gh` failure, and on a
+    last `SUGGEST_DAYS` days. Raises RuntimeError on any `gh` failure, on an
+    unreadable owner list (only the list decides, no login), and on a
     reply that hit the result limit: an empty or short list must mean "no
     more PRs", never "the search broke" or "the search was cut off"."""
     since = (_dt.datetime.now(_dt.UTC) - _dt.timedelta(days=SUGGEST_DAYS)).strftime(
@@ -46,7 +47,10 @@ def recent_pr_repos():
         raise RuntimeError(
             f"gh search prs returned {len(rows)} PRs, its limit: the list may be cut off"
         )
-    return sorted(n for n in names if n.startswith(OWNER + "/"))
+    try:
+        return sorted(n for n in names if owners.is_owned(n.split("/", 1)[0], ""))
+    except owners.OwnersError as e:
+        raise RuntimeError(f"owner list unreadable ({e})") from e
 
 
 def local_checkouts(roots):

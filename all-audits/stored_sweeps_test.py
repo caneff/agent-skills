@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 
+import owners
 import stored_sweeps
 import tracker_memory
 
@@ -15,14 +16,23 @@ def mem(monkeypatch, **kw):
     return t
 
 
+def test_repo_identity_refuses_when_the_owner_list_is_unreadable(monkeypatch, tmp_path):
+    mem(monkeypatch, identity=("caneff", "r"))
+    monkeypatch.setattr(owners, "OWNERS_FILE", str(tmp_path / "missing"))
+    slug, why = stored_sweeps.repo_identity(str(tmp_path))
+    assert slug is None and "owner list unreadable" in why
+
+
 def test_repo_identity_accepts_the_owner_and_refuses_another(monkeypatch, tmp_path):
     mem(monkeypatch, identity=("caneff", "r"))
     assert stored_sweeps.repo_identity(str(tmp_path)) == ("caneff/r", None)
     mem(monkeypatch, identity=("someone", "r"))
     assert stored_sweeps.repo_identity(str(tmp_path)) == (
         None,
-        "owner is someone, not caneff",
+        "owner is someone, not on the owned-owners list",
     )
+    mem(monkeypatch, identity=("chinstrap45", "r"))
+    assert stored_sweeps.repo_identity(str(tmp_path)) == ("chinstrap45/r", None)
     mem(monkeypatch, broken={"repo_identity": "gh down"})
     slug, why = stored_sweeps.repo_identity(str(tmp_path))
     assert slug is None and "gh down" in why
