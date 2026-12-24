@@ -7,6 +7,7 @@
 set -uo pipefail
 # shellcheck source=all-fixture.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/all-fixture.sh"
+printed() { has "  $1"; } # a line of a failing suite's output, which tests/all.sh indents
 
 # Concurrency: two suites that each wait for the other's marker finish only if
 # they run at the same time. The same pair under one job is the control that
@@ -26,7 +27,7 @@ out=$(cd "$shadow/repo" && TESTS_JOBS=4 bash tests/all.sh 2>&1); rc=$?
 check "two suites that need each other pass only because they ran concurrently" "$([ "$rc" = 0 ]; echo $?)"
 rm -f "$shadow/mine" "$shadow/theirs"
 out=$(cd "$shadow/repo" && TESTS_JOBS=1 bash tests/all.sh 2>&1); rc=$?
-check "...and the same pair fails under one job (the fixture can go red)" "$([ "$rc" = 1 ] && has never-met; echo $?)"
+check "...and the same pair fails under one job (the fixture can go red)" "$([ "$rc" = 1 ] && printed never-met; echo $?)"
 rm -f "$shadow/mine" "$shadow/theirs"
 
 # A serial suite runs after the concurrent ones: the concurrent suite touches
@@ -41,7 +42,7 @@ check "an 'all.sh: serial' suite runs after the concurrent ones finished" "$([ "
 rm -f "$shadow/done"
 sed -i '/all.sh: serial/d' "$shadow/repo/b/b.test.sh"
 out=$(cd "$shadow/repo" && TESTS_JOBS=4 bash tests/all.sh 2>&1); rc=$?
-check "...and without the marker the same suite starts early and fails (the fixture can go red)" "$([ "$rc" = 1 ] && has ran-before-concurrent; echo $?)"
+check "...and without the marker the same suite starts early and fails (the fixture can go red)" "$([ "$rc" = 1 ] && printed ran-before-concurrent; echo $?)"
 
 # TESTS_JOBS unset (#1808): a linked worktree is a worker's, and an undeclared
 # nproc-wide run there is a parallel job charged at zero, so the default caps at
@@ -68,7 +69,7 @@ mkdir -p "$shadow/bin"; printf '#!/bin/sh\necho 32\n' >"$shadow/bin/nproc"; chmo
 fresh_many 5
 git -C "$shadow/repo" worktree add -q --detach "$shadow/linked" HEAD
 out=$(cd "$shadow/linked" && PATH="$shadow/bin:$PATH" bash tests/all.sh 2>&1); rc=$?
-check "an unset TESTS_JOBS in a linked worktree caps below five at once" "$([ "$rc" = 1 ] && has never-reached-5; echo $?)"
+check "an unset TESTS_JOBS in a linked worktree caps below five at once" "$([ "$rc" = 1 ] && printed never-reached-5; echo $?)"
 check "...and says the cap and the declaration it owes" "$(grep -qE 'TESTS_JOBS unset in a linked worktree: capped at 4' <<<"$out"; echo $?)"
 rm -f "$shadow"/up.*
 out=$(cd "$shadow/linked" && PATH="$shadow/bin:$PATH" TESTS_JOBS=5 bash tests/all.sh 2>&1); rc=$?
@@ -108,6 +109,14 @@ two_failing() {
 }
 two_failing
 check "the full seam with two failing suites stops after the first" "$([ "$rc" = 1 ] && has 'FAIL a/a.test.sh' && ! has 'FAIL b/b.test.sh' && ! grep -q b-output <<<"$out"; echo $?)"
+
+# A failing suite's own `FAIL <case>` line is not a second failing suite to the
+# nightly backstop's reader of the log (#3248).
+fresh
+printf '#!/usr/bin/env bash\necho "FAIL a case in it"; exit 1\n' >"$shadow/repo/a/a.test.sh"
+(cd "$shadow/repo" && bash tests/all.sh >"$shadow/seam.log" 2>&1)
+named=$(python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import seam_listing; print(seam_listing.failing_suites(sys.argv[2])[0])' "$root/implement" "$shadow/seam.log")
+check "a failing suite that prints its own FAIL line is one failing suite" "$([ "$named" = "['a/a.test.sh']" ]; echo $?)"
 two_failing narrowed
 check "a narrowed run with two failing suites exits non-zero" "$([ "$rc" = 1 ]; echo $?)"
 check "...runs both and prints each one's output" "$(grep -q a-output <<<"$out" && grep -q b-output <<<"$out"; echo $?)"
@@ -130,7 +139,7 @@ check "...and keeps its narrowed verdict line" "$(grep -qE '^2 of 3 suites passe
 fresh
 printf '#!/usr/bin/env bash\necho line-one; echo line-two; exit 1\n' >"$shadow/repo/a/a.test.sh"
 out=$(cd "$shadow/repo" && bash tests/all.sh 2>&1); rc=$?
-check "a failing suite fails the run and prints all of its output" "$([ "$rc" = 1 ] && has 'FAIL a/a.test.sh' && has line-one && has line-two; echo $?)"
+check "a failing suite fails the run and prints all of its output" "$([ "$rc" = 1 ] && has 'FAIL a/a.test.sh' && printed line-one && printed line-two; echo $?)"
 
 # The CPU budget (#1606): a suite that burns CPU past it is measured and named
 # on its PASS line, and does not fail the run (load on a shared box inflates CPU

@@ -178,9 +178,10 @@ def record_listing(root, state_path, rev=None, base=None):
 def failing_suites(log_path):
     """`(suites, None)` in first-seen order, or `([], why)`: the suites a seam
     log names as failed, which the nightly backstop reads (`backstop/`). A
-    `FAIL <suite>` is read only at the start of a line, since a passing suite
-    that reprints a child's failure indents it, and names the rest of the
-    line, since a suite is labelled with its whole command."""
+    `FAIL <suite>` is read only at the start of a line, since the runner indents
+    a failing suite's output and a passing suite that reprints a child's failure
+    indents it, and names the rest of the line, since a suite is labelled with
+    its whole command."""
     try:
         with Path(log_path).open(errors="replace") as f:
             found = [m.group(1) for m in (_FAIL.match(x) for x in f) if m]
