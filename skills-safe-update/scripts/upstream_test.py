@@ -469,3 +469,18 @@ def test_main_sync_extras_prints_report(tmp_path, monkeypatch, gh_runner, capsys
 def test_main_without_command_prints_help_and_exits_2(capsys):
     assert upstream.main([]) == 2
     assert "usage:" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "url,want",
+    [
+        ("https://github.com/acme/my.repo", ("acme", "my.repo")),
+        ("https://github.com/acme/my.repo.git", ("acme", "my.repo")),
+        ("git@github.com:acme/skills.git", ("acme", "skills")),
+    ],
+)
+def test_load_items_keeps_a_dot_in_the_repo_name(tmp_path, url, want):
+    lock = tmp_path / "lock.json"
+    lock.write_text(json.dumps({"skills": {"x": {"sourceUrl": url}}}))
+    [item] = upstream.load_items(str(lock), None)
+    assert (item["owner"], item["repo"]) == want
