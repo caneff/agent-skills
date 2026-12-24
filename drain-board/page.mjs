@@ -1,5 +1,5 @@
 // The drain board's page: `mount`, the thin DOM wiring over render.mjs's pure functions.
-import { COLUMNS, countsAgeNote, drainAllMessage, formatElapsed, nextSort, renderCard, renderIdle, renderMemory, renderQueue, renderRow, rowTone, renderSummary, renderTicket, sortRows, stable, tableRows, tabTitle } from "./render.mjs";
+import { COLUMNS, countsAgeNote, drainAllMessage, formatElapsed, nextSort, renderCard, renderCores, renderIdle, renderMemory, renderQueue, renderRow, rowTone, renderSummary, renderTicket, sortRows, stable, tableRows, tabTitle } from "./render.mjs";
 
 const RETRY_MS = 3000;
 // A press the server accepted but whose drain never shows in the state is given up after this.
@@ -95,6 +95,8 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
     doc.querySelector("#summary").innerHTML = renderSummary(state.summary, filter);
     const memory = doc.querySelector("#memory");
     if (memory) memory.innerHTML = renderMemory(state.summary.memory);
+    const cores = doc.querySelector("#cores");
+    if (cores) cores.innerHTML = renderCores(state.summary.cores);
     const nextTriage = state.triage_queue?.pending?.[0];
     const nextButton = doc.querySelector("#triage-next");
     if (nextButton) {

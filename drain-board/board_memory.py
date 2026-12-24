@@ -1,6 +1,8 @@
-"""The memory figure the board shows: job-run's own `--memory-status` reading, kept fresh
-in a background thread so a state read never waits on it."""
+"""The machine gauges the board shows. The memory figure is job-run's own `--memory-status`
+reading, kept fresh in a background thread so a state read never waits on it; the cores
+figure is the load average over the core count, read inline because both calls answer at once."""
 
+import os
 import re
 import subprocess
 import threading
@@ -25,6 +27,17 @@ def read_memory():
         return None
     m = MEMORY_LINE.match(done.stdout.strip()) if done.returncode == 0 else None
     return {"used": int(m.group(1)), "total": int(m.group(2))} if m else None
+
+
+def cores_figure():
+    """`{used, total}`: the 1-minute load average (one decimal) over the core count, or None
+    when either is unread: an unread figure is never zero. Both calls answer at once."""
+    try:
+        load = os.getloadavg()[0]
+    except OSError:
+        return None
+    total = os.cpu_count()
+    return {"used": round(load, 1), "total": total} if total else None
 
 
 def _refresh_memory():

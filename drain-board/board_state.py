@@ -422,9 +422,10 @@ def rank_of(status, needs):
     return {"running": 1, "queued": 2}.get(status, 3)
 
 
-def summary_of(rows, now, memory):
+def summary_of(rows, now, memory, cores=None):
     """The line under the title: how many rows are in each state, the bundles merged on the
-    local day of `now`, and the memory figure (`{used, total}` in MiB, or None when unread)."""
+    local day of `now`, the memory figure (`{used, total}` in MiB) and the cores figure
+    (`{used, total}`, load over cores), each None when unread."""
     states = [r["view"]["status"] for r in rows]
     merged = sum(r["view"]["merged_today"] for r in rows)
     return {
@@ -434,11 +435,20 @@ def summary_of(rows, now, memory):
         "unknown": states.count("unknown"),
         "merged_today": merged,
         "memory": memory,
+        "cores": cores,
     }
 
 
 def build(
-    repos, jobs, counts, now, queue=(), memory=None, merges=None, dismissed=frozenset()
+    repos,
+    jobs,
+    counts,
+    now,
+    queue=(),
+    memory=None,
+    merges=None,
+    dismissed=frozenset(),
+    cores=None,
 ):
     """`{rows, needs_you, summary}`. A row per repo of `repos` (`[(name, path)]`), then one per drain
     whose repo is not listed. `counts` maps a repo path to its counts or None; `queue` is the
@@ -510,5 +520,5 @@ def build(
     return {
         "rows": rows,
         "needs_you": cards,
-        "summary": summary_of(rows, now, memory),
+        "summary": summary_of(rows, now, memory, cores),
     }

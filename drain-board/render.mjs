@@ -69,12 +69,22 @@ export function renderSummary(summary, filter = null) {
   ].join("");
 }
 
+// A gauge: a label and a bar that stops at 100%; a figure that is not there is "<name> ?" with an empty bar.
+function renderGauge(name, figure, label) {
+  if (!figure) return `<span>${name} ?</span><div class="bar"><i style="width:0"></i></div>`;
+  const pct = figure.total > 0 ? Math.min(100, Math.max(0, (100 * figure.used) / figure.total)) : 0;
+  return `<span>${name} ${label}</span><div class="bar"><i style="width:${pct.toFixed(0)}%"></i></div>`;
+}
+
 // Memory as a small used/total bar; "memory ?" with an empty bar when job-run gave none.
 export function renderMemory(memory) {
-  if (!memory) return '<span>memory ?</span><div class="bar"><i style="width:0"></i></div>';
   const gb = (m) => (m / 1024).toFixed(1);
-  const pct = memory.total > 0 ? Math.min(100, Math.max(0, (100 * memory.used) / memory.total)) : 0;
-  return `<span>memory ${gb(memory.used)} / ${gb(memory.total)} G</span><div class="bar"><i style="width:${pct.toFixed(0)}%"></i></div>`;
+  return renderGauge("memory", memory, memory && `${gb(memory.used)} / ${gb(memory.total)} G`);
+}
+
+// Cores as the 1-minute load over the core count; a load above the cores shows as it is, the bar full.
+export function renderCores(cores) {
+  return renderGauge("cores", cores, cores && `${cores.used.toFixed(1)} / ${cores.total}`);
 }
 
 // The folded line for repos with no drain and nothing for Chris, and the list it expands to.

@@ -124,6 +124,20 @@ test("Drain all and Triage all say 'starting…' at once, and a refusal shows it
   assert.match(doc.querySelector("#action-message").textContent, /starting/);
 });
 
+test("a new cores figure fills #cores, leaves #memory as it was, and a redraw keeps an expanded row open", () => {
+  const doc = page().window.document;
+  const m = mount(doc, () => assert.fail("no fetch"), { EventSourceCtor: StubSource, setTimer: () => {}, setTick: () => {} });
+  const summary = (cores) => ({ ...BUSY_SUMMARY, cores });
+  m.source.emit({ summary: summary(null), rows: [row("a", 1)], needs_you: [] });
+  assert.equal(doc.querySelector("#cores").textContent, "cores ?");
+  open(doc, "/r/a");
+  const memory = doc.querySelector("#memory").innerHTML;
+  m.source.emit({ summary: summary({ used: 13.7, total: 32 }), rows: [row("a", 1)], needs_you: [] });
+  assert.equal(doc.querySelector("#cores").textContent, "cores 13.7 / 32");
+  assert.equal(doc.querySelector("#memory").innerHTML, memory);
+  assert.ok(doc.querySelector('tr.detail[data-detail="/r/a"]'), "expanded stays expanded");
+});
+
 test("an update keeps row order and expansion, flashes only the changed row, and issues no request", () => {
   const doc = page().window.document;
   const m = mount(doc, () => assert.fail("no fetch"), { EventSourceCtor: StubSource, setTimer: () => {}, setTick: () => {} });

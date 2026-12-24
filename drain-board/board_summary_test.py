@@ -9,11 +9,11 @@ from board_rows_test import NOW, RUNNING, at, job
 COUNTS = {"ready": 0, "human": 0, "triage": {"total": 0}}
 
 
-def build(entries, jobs=(), queue=(), memory=None):
+def build(entries, jobs=(), queue=(), memory=None, cores=None):
     """`entries` is `[(name, counts)]`; each repo is `/r/<name>`."""
     repos = [(n, f"/r/{n}") for n, _ in entries]
     counts = {f"/r/{n}": c for n, c in entries}
-    return board_state.build(repos, list(jobs), counts, NOW, queue, memory)
+    return board_state.build(repos, list(jobs), counts, NOW, queue, memory, cores=cores)
 
 
 def drain_of(name, lines, status="alive", exit_info=None):
@@ -311,3 +311,29 @@ def test_every_module_the_page_imports_is_served(get):
         )
         assert body
     assert {"/page.mjs", "/render.mjs"} <= seen
+
+
+def test_the_cores_figure_is_carried_and_none_stays_none_never_zero():
+    figure = {"used": 13.7, "total": 32}
+    assert build([("a", COUNTS)], cores=figure)["summary"]["cores"] == figure
+    assert build([("a", COUNTS)])["summary"]["cores"] is None
+
+
+def test_the_cores_figure_is_the_one_minute_load_over_the_core_count_to_one_decimal(
+    monkeypatch,
+):
+    monkeypatch.setattr(board_memory.os, "getloadavg", lambda: (13.7449, 9.0, 4.0))
+    monkeypatch.setattr(board_memory.os, "cpu_count", lambda: 32)
+    assert board_memory.cores_figure() == {"used": 13.7, "total": 32}
+
+
+def test_an_unread_load_or_core_count_is_none_never_zero(monkeypatch):
+    def refuse():
+        raise OSError("no load average here")
+
+    monkeypatch.setattr(board_memory.os, "cpu_count", lambda: 32)
+    monkeypatch.setattr(board_memory.os, "getloadavg", refuse)
+    assert board_memory.cores_figure() is None
+    monkeypatch.setattr(board_memory.os, "getloadavg", lambda: (1.0, 1.0, 1.0))
+    monkeypatch.setattr(board_memory.os, "cpu_count", lambda: None)
+    assert board_memory.cores_figure() is None
