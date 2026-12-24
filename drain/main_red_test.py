@@ -74,8 +74,8 @@ def test_a_non_zero_run_with_no_result_line_says_main_may_be_red(repo, tmp_path)
 def test_a_case_indented_under_its_suite_is_still_a_name(repo, tmp_path):
     # `tests/all.sh` indents a failing suite's output (#3248): a case the PR
     # breaks in a suite already red on main must still be named as the PR's
-    main = "printf 'FAIL s\\n  FAIL old\\n  PASS new\\n'; exit 1"
-    pr_text = "FAIL s\n  FAIL old\n  FAIL new\n    FAIL quoted by a case\n"
+    main = "printf 'FAIL s\\n  FAIL old\\n  PASS new\\n  PASS deeper\\n'; exit 1"
+    pr_text = "FAIL s\n  FAIL old\n  FAIL new\n    FAIL deeper\n"
     _, on_main, only_pr, _ = compare(repo, tmp_path, main, pr_text)
     assert (on_main, only_pr) == (["s", "old"], ["new"])
 
