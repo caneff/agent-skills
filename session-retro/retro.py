@@ -138,8 +138,10 @@ def render(args):
 
 
 def git(repo, *args):
+    # A leaked GIT_DIR (a hook's) would point `-C` at another repo.
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     cmd = ["git", "-C", str(repo), *args]
-    return subprocess.run(cmd, capture_output=True, text=True)
+    return subprocess.run(cmd, capture_output=True, text=True, env=env)
 
 
 def primary_checkout(repo):
