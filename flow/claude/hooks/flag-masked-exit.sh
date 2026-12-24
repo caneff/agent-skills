@@ -27,7 +27,7 @@
 }
 
 # Words that only introduce or wrap a command, skipped to find the command.
-WRAPPERS=" env time sudo nohup exec command if then else elif do while until ! bash sh python3 python uv run node npx timeout nice ionice "
+WRAPPERS=" env time sudo nohup exec command if then else elif do while until ! bash sh python3 python uv run node npx timeout nice ionice stdbuf "
 # Last pipe stages that replace the status with their own.
 MASKERS=" tail head grep egrep fgrep rg sed awk cat wc tee sort uniq cut less more tr nl "
 
@@ -43,6 +43,10 @@ command_words() {
   CI=0
   while [ "$CI" -lt "${#CW[@]}" ]; do
     x=${CW[CI]}
+    # `env -u NAME` and `-C dir` (also `sudo -u user`) take the next word as an argument.
+    if [[ "$x" == -u || "$x" == -C ]] && [ "$CI" -gt 0 ]; then
+      CI=$((CI + 2)); continue
+    fi
     if [[ "$x" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || [[ "$WRAPPERS" == *" $x "* ]] \
        || [[ "$x" == -* ]] || [[ "$x" =~ ^[0-9.]+[smhd]?$ ]]; then
       CI=$((CI + 1)); continue
