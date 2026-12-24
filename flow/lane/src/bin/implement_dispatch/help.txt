@@ -124,7 +124,7 @@ cannot be taken (an unreadable `ps` or pane list).
 
 A repo declares a worker cap in docs/agents/dispatch.md, read from
 origin/<default>: one bullet starting `- **Dispatch cap**` whose text says
-`at most <k> workers`. Plain mode refuses when that many of the repo's workers
+`at most <k> workers`. Every dispatch refuses when that many of the repo's workers
 are live; any other limit the bullet states is the
 controller's own to count. A bullet with no such number, or a second bullet,
 refuses.

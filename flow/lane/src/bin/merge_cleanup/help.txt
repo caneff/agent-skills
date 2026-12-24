@@ -38,8 +38,8 @@ the merged local branches it would clean — each with what proved it merged,
 how many commits sit past that proof (0 is healthy), and the modified,
 untracked, ignored and cache file counts of the worktree holding it — and
 asks before touching anything: --yes answers for you, --dry-run never asks.
-Then it runs the same six steps for each and prints a summary table with the
-same count.
+Then it runs the single-branch cleanup above for each and prints a summary
+table with the same count.
 
 --reap cleans up one repo's own implement-* workspaces — the linked worktrees
 under <repo>/.claude/worktrees/ or agy worktrees under
@@ -154,8 +154,9 @@ merged only into some spec-* branch is refused.
 
 The ancestor test never counts a branch still at its fork point (#1464): a
 fresh workspace is an ancestor of any base that moved past it, and has landed
-nothing. The fork point is `git config branch.<branch>.forkpoint`, recorded by
-implement-dispatch, else the oldest entry of the branch's reflog. With neither,
+nothing. The fork point is `git config branch.<branch>.forkpoint` when that key is
+set (implement-dispatch no longer sets it), else the oldest entry of the
+branch's reflog. With neither,
 the branch is not merged.
 
 Nor does it count a branch with no commit of its own (#1470): a worker that

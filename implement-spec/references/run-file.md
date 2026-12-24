@@ -6,16 +6,16 @@ A run's state lives in **one JSON file per run**, at
 own, and neither keeps state anywhere else.
 
 ```
-python3 implement-spec/runfile.py start    <run-id> --repo <checkout> [--controller <agent>]
-python3 implement-spec/runfile.py clump    <run-id> --tickets 901,902 --workspace <path> --agent <name> [--backend claude|agy] [--subagent-branch <name>]
-python3 implement-spec/runfile.py job      <run-id> --clump 901 --cores 8 | --none | --done
-python3 implement-spec/runfile.py land     <run-id> --clump 901 --sha <sha>
-python3 implement-spec/runfile.py close    <run-id> --clump 901 --reason <text>
-python3 implement-spec/runfile.py pr-up    <run-id> --clump 901 --pr 950 | --clear
-python3 implement-spec/runfile.py waive    <run-id> --ticket 902 --hold open-blocker --reason <text>
-python3 implement-spec/runfile.py show     <run-id>
-python3 implement-spec/runfile.py resume   <run-id> --live a,b [--controller <agent>]
-python3 implement-spec/runfile.py resume   [--repo <checkout>]
+python3 ~/.agents/skills/implement-spec/runfile.py start    <run-id> --repo <checkout> [--controller <agent>]
+python3 ~/.agents/skills/implement-spec/runfile.py clump    <run-id> --tickets 901,902 --workspace <path> --agent <name> [--backend claude|agy] [--subagent-branch <name>]
+python3 ~/.agents/skills/implement-spec/runfile.py job      <run-id> --clump 901 --cores 8 | --none | --done
+python3 ~/.agents/skills/implement-spec/runfile.py land     <run-id> --clump 901 --sha <sha>
+python3 ~/.agents/skills/implement-spec/runfile.py close    <run-id> --clump 901 --reason <text>
+python3 ~/.agents/skills/implement-spec/runfile.py pr-up    <run-id> --clump 901 --pr 950 | --clear
+python3 ~/.agents/skills/implement-spec/runfile.py waive    <run-id> --ticket 902 --hold open-blocker --reason <text>
+python3 ~/.agents/skills/implement-spec/runfile.py show     <run-id>
+python3 ~/.agents/skills/implement-spec/runfile.py resume   <run-id> --live a,b [--controller <agent>]
+python3 ~/.agents/skills/implement-spec/runfile.py resume   [--repo <checkout>]
 ```
 
 `resume` with no run id reads every run file of the repo (the cwd's, or
@@ -95,7 +95,9 @@ ticket holding `in-progress` and an existing `implement-<n>` branch or
 workspace, so first:
 
 1. Move the kept branch and workspace aside, under a name not already taken
-   (`git branch -m implement-<n> kept-implement-<n>` and `git worktree move`).
+   (`git branch -m implement-<n> kept-implement-<n>`, then `git worktree unlock`
+   and `git worktree move`: Claude Code leaves the worktree locked, and git
+   refuses to move a locked one).
    Move a pushed `origin/implement-<n>` the same way and close any open PR from
    it.
 2. Take `in-progress` off every ticket of the clump and put `ready-for-agent`

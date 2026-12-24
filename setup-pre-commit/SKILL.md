@@ -24,7 +24,7 @@ fast checks. Tests and the build run in the merge gate (step 7).
 
 ### 1. Detect package manager
 
-Check for `package-lock.json` (npm), `pnpm-lock.yaml` (pnpm), `yarn.lock` (yarn), `bun.lockb` (bun). Use whichever is present. Default to npm if unclear.
+Check for `package-lock.json` (npm), `pnpm-lock.yaml` (pnpm), `yarn.lock` (yarn), `bun.lock` or the older `bun.lockb` (bun). Use whichever is present. Default to npm if unclear.
 
 ### 2. Install dependencies
 
@@ -101,7 +101,7 @@ A repo with none of the three has nothing to check.
 
 ### 8. Verify
 
-- [ ] `.husky/pre-commit` exists and is executable
+- [ ] `.husky/pre-commit` exists
 - [ ] `.lintstagedrc` exists
 - [ ] `prepare` script in package.json is `"husky"`
 - [ ] `prettier` config exists

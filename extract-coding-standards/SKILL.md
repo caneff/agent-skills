@@ -14,7 +14,7 @@ diffs. Every rule is a **proposal** until the user approves it: the file changes
 only in step 4, and only by what they approved.
 
 `$ARGUMENTS` sets the scope: a number `N` looks at the last N merged PRs (or the
-last N commits if the repo has no PR history), and `all` scans the whole history.
+last N commits if the repo has no PR history), and `all` takes the newest 50, the cap.
 Default when empty: **20**.
 
 ## The core problem: one fix is not a rule
@@ -58,8 +58,8 @@ without any human signal behind it. Surface these to the user so a person can
 promote them by hand. This is the holding pen for doubt — record it, never
 graduate it yourself.
 
-Score conformance by **adherence ratio across the call-sites, not one example**:
-near-100% → clean rule; 60–90% → contested; below that → candidate at most.
+Score conformance by **adherence ratio across the call-sites, not one example**.
+The ratio caps the tier, whichever test passed: near-100% → clean rule; 60–90% → contested; below that → candidate at most.
 
 ## Skip what a tool already enforces
 
@@ -81,9 +81,9 @@ gather, in one read-only sweep — delegate it to a `sonnet` sub-agent (Agent
 tool, `model: sonnet`) so the raw output stays out of your context and you
 keep only the findings:
 
-- **PR review comments** — the richest source; about a third of review comments
-  are about conventions. `gh pr list --state merged --limit N`, then for each PR
-  its review comments and threads (`gh pr view --comments`, or `gh api`). For
+- **PR review comments** — the richest source. `gh pr list --state merged --limit N`, then for each PR
+  its inline review comments (`gh api --paginate repos/{owner}/{repo}/pulls/<n>/comments`)
+  and its conversation (`gh pr view <n> --comments`). For
   each comment that asked for a change, record what was wrong, what was asked
   instead, and **whether a later commit in that PR applied it** (accepted) or not
   (noise).

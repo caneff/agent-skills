@@ -122,22 +122,11 @@ an earlier pass says nothing about focus now.
 
 ## The destination: Windows' own first-party MCP servers
 
-Build `26200.9445` already stages first-party `WindowUnderstanding` and
+Build `26200.9445` staged first-party `WindowUnderstanding` and
 `Windowing` MCP manifests (MIT, Microsoft) declaring `get_window_list`,
 `get_window_ui_context`, `invoke_control`, `invoke_action`, `snap_window`,
 `close_window` — real window inspection and input, no third party. Not
-reachable yet: `odr.exe` is absent, the `WindowsAI` registry key is empty,
-and Microsoft's MCP-host quickstart wants build `26220.7262+`. No first-party
-server covers a browser DOM. Re-check this once the build catches up, and
+reachable on 2026-12-23: the build, now `26300.10253`, meets the MCP-host
+quickstart's `26220.7262+`, but `odr.exe` is still absent. No first-party
+server covers a browser DOM. Re-check when `Get-Command odr.exe` finds it, and
 drop Windows-MCP and Terminator in its favor if it clears the same bar.
-
-## Verifying it's working
-
-A live inspection from WSL, minimal and cheap — no install needed for this
-one, same command as backend 2 above:
-
-```bash
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(wslpath -w ~/.agents/skills/computer-use/inspect-windows.ps1)"
-```
-
-A non-empty list of real window titles is the check.

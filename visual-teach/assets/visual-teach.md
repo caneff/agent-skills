@@ -37,9 +37,9 @@ copied on its own.
 > error unless you inspect the console.
 
 > **Heavy deps:** after copy-all seeding, `./assets/` includes `katex/`, `prism/`,
-> and `mermaid.js`. If none of your lessons use those components (`math`, `code`,
-> `diagram`), you may delete those subdirectories/files — they are unreferenced
-> unless explicitly linked.
+> `mermaid.js` and the 3.5 MB `mermaid.min.js` it loads. If none of your lessons use
+> those components (`math`, `code`, `diagram`), you may delete those
+> subdirectories/files — they are unreferenced unless explicitly linked.
 
 ## Page shell
 

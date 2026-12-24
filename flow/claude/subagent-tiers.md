@@ -6,8 +6,8 @@ already names (§ Moving a call site).
 
 ## Fire-and-return vs. named-background
 
-- **Fire-and-return work** (the common case): no `name`, `run_in_background:
-  false`. The agent runs, reports, and the slot is freed.
+- **Fire-and-return work** (the common case): no `name`. The agent runs in the
+  background, its completion wakes you with the report, and the slot is freed.
 - **Named + background** creates a persistent teammate that parks idle between
   turns. Only use this when you actually intend to check back in on a
   long-running agent later — not as the default for a quick fan-out task.
@@ -17,9 +17,9 @@ already names (§ Moving a call site).
 
 ## Model tier rubric
 
-The interactive session runs on Fable. A subagent with no `model` inherits
-that — so **always pass `model`**, never inherit. Fable is for the live
-conversation; every handoff that makes sense on Opus goes to Opus.
+A subagent with no `model` inherits the session's, whatever
+`flow/claude/settings.json` sets that day — so **always pass `model`**, never
+inherit.
 
 Pick the tier by how much the agent must *do*, not by the topic:
 
@@ -44,19 +44,17 @@ Pick the tier by how much the agent must *do*, not by the topic:
   prose.
   - Example: "Review this migration for concurrency safety" — the value is in
     the judgment call, not in finding the file.
-- **`fable`** — the rung above Opus. Not a subagent tier by default: the
-  session already runs on it. Pass it to a subagent only when Opus has
-  visibly fallen short on that exact task and nothing downstream would catch
-  a wrong answer. Costs about double Opus and a single turn can run many
-  minutes.
+- **`fable`** — the rung above Opus, and not a subagent tier by default. Pass
+  it to a subagent only when Opus has visibly fallen short on that exact task
+  and nothing downstream would catch a wrong answer. Costs about double Opus
+  and a single turn can run many minutes.
 
 The Sonnet/Haiku split is about navigation, not reasoning depth: an Explore
 task that must navigate the repo is Sonnet-tier even when the judgment it
 exercises along the way is nil (pure pattern matching).
 
-**Fable 5.1 at low effort is not a subagent tier here**, despite Anthropic's
-cost-per-task claims: Fable draws from a separate quota, so routing subagent
-work to it spends the budget reserved for the live session.
+**Fable at low effort is not a subagent tier here**, despite Anthropic's
+cost-per-task claims: Fable draws from a separate quota.
 
 **Tie-breaker:** when unsure between two tiers, drop to the cheaper one only if
 a downstream check — a test, a build, or your own review — would catch a
