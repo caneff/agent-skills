@@ -266,6 +266,7 @@ cat >"$tmp/failbin/git" <<FAKE
 #!/usr/bin/env bash
 case "\$*" in
   *"\${FAIL_GIT:-__none__}"*) echo "fatal: simulated failure of git \$*" >&2; exit 128 ;;
+  *"\${WARN_GIT:-__none__}"*) echo "warning: simulated warning" >&2 ;;
 esac
 exec "$realgit" "\$@"
 FAKE
@@ -277,6 +278,15 @@ if [ "$rc" = 2 ] && [[ "$out" == *"simulated failure of git status"* ]] && [[ "$
 else
   echo "FAIL: failed git status — want exit 2 + git's words and no 'clean tree', got $rc: $out"; fails=1
 fi
+# A warning on a git call that succeeds is no file name and no branch name.
+for call in "status --porcelain" "rev-parse --abbrev-ref HEAD"; do
+  out=$(cd "$repo" && PATH="$tmp/failbin:$PATH" WARN_GIT="$call" bash "$gate" "$(git -C "$repo" rev-parse HEAD)" 2>&1); rc=$?
+  if [ "$rc" = 0 ] && [[ "$out" != *"simulated warning"* ]]; then
+    echo "PASS: a warning from a successful git $call is kept out of the verdict"
+  else
+    echo "FAIL: warning from git $call — want exit 0 and no warning text, got $rc: $out"; fails=1
+  fi
+done
 out=$(failing "rev-parse --abbrev-ref HEAD"); rc=$?
 if [ "$rc" = 2 ] && [[ "$out" == *"simulated failure of git rev-parse --abbrev-ref"* ]] && [[ "$out" != *"not implement-<n>"* ]]; then
   echo "PASS: a failed branch lookup is exit 2 with git's words, not 'not an implement branch'"

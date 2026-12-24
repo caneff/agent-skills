@@ -211,7 +211,7 @@ done
 run "hard reset blocked, the cause named" 2 "git reset -q --hard" "a hard 'git reset'"
 run_without_reader "reset blocked when the flag reader cannot run" 2 "git reset -q" "for a destructive git flag"
 # A dot pathspec spelled `./` or `:/` discards the tree as `.` does.
-for cmd in "git checkout -- ./" "git restore ./" "git checkout :/" "git restore :/" "git restore -- :/" "git checkout -- ./."; do
+for cmd in "git checkout -- ./" "git restore ./" "git checkout :/" "git restore :/" "git restore -- :/" "git checkout -- ./." "git restore :(top)"; do
   run "dot discard blocked: $cmd" 2 "$cmd" "discards every uncommitted change"
 done
 

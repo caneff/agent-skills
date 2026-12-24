@@ -26,8 +26,11 @@ tip_sha=$(git rev-parse --verify --quiet "$tip^{commit}") ||
   { echo "pre-report gate: cannot resolve '$tip' to a commit" >&2; exit 2; }
 
 # A failed `git status` is not a clean tree: exit 2 with git's own words.
-dirty=$(git status --porcelain 2>&1) ||
-  { echo "pre-report gate: git status failed: $dirty" >&2; exit 2; }
+# git's stderr is kept apart so a warning on a successful run is no file name.
+errs=$(mktemp) || { echo "pre-report gate: cannot make a temp file" >&2; exit 2; }
+trap 'rm -f "$errs"' EXIT
+dirty=$(git status --porcelain 2>"$errs") ||
+  { echo "pre-report gate: git status failed: $(cat "$errs")" >&2; exit 2; }
 if [ -n "$dirty" ]; then
   echo "pre-report gate: uncommitted or untracked files — commit or remove them:" >&2
   printf '%s\n' "$dirty" >&2
@@ -53,8 +56,8 @@ fi
 # <n> is disposed (fix-check.sh), and on a spec run's spec-<n> every finding
 # of the spec review, keyed on the spec number. Off those branches there
 # is no ticket to look up, and the pass line says so.
-branch=$(git rev-parse --abbrev-ref HEAD 2>&1) ||
-  { echo "pre-report gate: cannot read the branch name: $branch" >&2; exit 2; }
+branch=$(git rev-parse --abbrev-ref HEAD 2>"$errs") ||
+  { echo "pre-report gate: cannot read the branch name: $(cat "$errs")" >&2; exit 2; }
 if [[ "$branch" =~ ^(implement|spec)-([0-9]+)$ ]]; then
   n=${BASH_REMATCH[2]}
   # Light tier never runs this gate.

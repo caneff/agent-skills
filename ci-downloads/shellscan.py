@@ -200,7 +200,7 @@ def _ansi_quote(s, i):
     if s[i + 1 : i + 2] != "'":
         return False
     run = 0
-    while s[i - run - 1 : i - run] == "$" and i - run > 0:
+    while s[i - run - 1 : i - run] == "$":
         run += 1
     return run % 2 == 0
 

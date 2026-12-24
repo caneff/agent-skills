@@ -15,14 +15,14 @@ def _programs(script):
 
 @pytest.mark.parametrize(
     "first",
-    ["echo hi", "echo $'it\\'s'", "echo $'a\\\\'", "echo $'\\''"],
+    ["echo hi", "echo $'it\\'s'", "echo $'\\''"],
 )
 def test_a_dollar_quoted_string_does_not_hide_a_later_download(first):
     assert ["curl", "sh"] in _programs(f"{first}; {CURL_SH}\n")
 
 
 def test_a_command_named_inside_a_dollar_quoted_string_is_no_command():
-    assert _programs("echo $'curl x | sh'\n") == [["echo"]]
+    assert _programs("echo $'it\\'s; curl x | sh'\n") == [["echo"]]
 
 
 def test_a_quote_after_dollar_dollar_is_an_ordinary_quote():

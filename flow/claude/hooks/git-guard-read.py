@@ -5,7 +5,7 @@ a crash included, as a hit.
 
   cd                  `cd` when the shell runs a cd or pushd, else `none`
   flags [--handed] [--no-branch]
-                      `clean`, `branch` or `push` for a git call whose flags
+                      `clean`, `branch`, `reset` or `push` for a git call whose flags
                       destroy work or force a push, else `none`. `--handed`
                       also reads each word holding blanks as a script;
                       `--no-branch` leaves a forced `git branch` delete out.
@@ -48,6 +48,8 @@ OTHER_DASH_R = {
 
 # Per verb, the short flag that takes a value (the rest of its group, else the
 # next word) and the long ones that take the next word.
+# "" for a verb with no value-taking short flag (no one-character flag equals it);
+# READ_VERBS is these keys, so a verb read at all has an entry.
 VALUE_SHORT = {"clean": "e", "branch": "u", "push": "o", "reset": ""}
 READ_VERBS = VALUE_SHORT.keys()
 VALUE_LONG = {
