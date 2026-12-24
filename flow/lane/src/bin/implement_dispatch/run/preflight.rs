@@ -41,7 +41,7 @@ pub(super) fn site(args: &Args, request: &Request) -> Result<(Site, ClaimLock), 
     // serialized here, the second sees the first's wrapper already in place
     // and does nothing, instead of renaming the first dispatch's own install
     // over the user's real hook.
-    if let Err(e) = install_identity_guard(&primary) {
+    if let Err(e) = absolutize_hooks_path(&primary).and_then(|()| install_identity_guard(&primary)) {
         return Err(die(e));
     }
 

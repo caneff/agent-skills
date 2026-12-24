@@ -43,12 +43,6 @@ pub(super) fn check(args: &Args, request: &Request, site: &Site, tickets: &[Tick
     // Where the workspace branches from, settled before the claim so a
     // refusal here still leaves nothing claimed.
     let base = slice_base(&primary, &slug, &ns).map_err(die)?;
-    // The harness makes a subagent's worktree after this run, so there is
-    // nothing to check yet: refuse the one config that would give it other
-    // hooks than the primary's.
-    if let Some(value) = relative_hooks_path(&primary) {
-        return Err(die(format!("core.hooksPath is relative ({value}), so a subagent's worktree would not run the commit-identity guard")));
-    }
     // Blockers, now that the base is known: on a slice, a blocker that landed
     // on the integration branch is met though its issue stays open.
     let landed = match &base {

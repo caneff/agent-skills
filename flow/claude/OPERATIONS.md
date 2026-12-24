@@ -47,8 +47,13 @@ defines them.
   After the workspace is made and before the worker starts, dispatch checks
   that the hooks git runs *there* are these two wrappers and guards, and
   refuses otherwise: a relative `core.hooksPath` resolves per worktree
-  (#2421). A `--subagent` dispatch has no worktree yet, so it refuses a
-  relative `core.hooksPath` instead. `block-dangerous-git.sh` refuses the
+  (#2421). A subagent's worktree does not exist at dispatch, so dispatch
+  rewrites a relative `core.hooksPath` that names a directory inside the
+  primary (husky's `.husky/_`) as that directory's absolute path in the
+  primary's shared config, then installs the guard there; husky's `npm
+  install` sets the relative value again and the next dispatch corrects it
+  (#3228). A relative path naming no such directory refuses.
+  `block-dangerous-git.sh` refuses the
   flags that skip hooks.
 - **The agent-model guard.** A bare Agent call inherits the session's model,
   so explore/lookup passes `sonnet` and review/diagnosis `opus`. The guard is
