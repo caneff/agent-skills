@@ -219,6 +219,21 @@ def test_a_match_line_inside_a_code_fence_is_reported_and_drops_nothing(
     assert "line 3: `- match: dead-code unused` (inside a code fence)" in body, body
 
 
+@pytest.mark.parametrize(
+    "ignore",
+    [
+        "### x\n````\n```\n- match: dead-code unused\n````\n",  # a shorter run
+        "### x\n```\n~~~\n- match: dead-code unused\n```\n",  # another character
+        "### x\n```\n```python\n- match: dead-code unused\n```\n",  # an info string
+    ],
+)
+def test_a_fence_closes_only_on_its_own_character_and_a_run_as_long(tmp_path, ignore):
+    _, env = _sweep_with_ignore(str(tmp_path), ignore, [_finding(1)])
+    body = _bodies(env)
+    assert "unused helper number 1" in body
+    assert "line 4: `- match: dead-code unused` (inside a code fence)" in body, body
+
+
 def test_a_heading_inside_a_fence_does_not_rename_the_entry(tmp_path):
     Path(tmp_path, ".audit-ignore.md").write_text(
         "### real\n```\n# not a heading\n```\n- match: dead-code unused\n"

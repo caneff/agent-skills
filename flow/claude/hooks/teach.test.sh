@@ -77,6 +77,14 @@ printf '## Killing a process\n\nBefore.\n```\n# a shell comment\nps -eo pid,args
 expect_has "extraction: a fenced # line does not end the section" \
   "$(context "$tmp/tree/claude/hooks/teach.sh" f1 "ps aux")" "# a shell comment" "After the fence."
 
+# A longer fence is closed only by a run as long and of its own character: the
+# ``` line inside a ```` fence is quoted text, so the `# ` line after it is too.
+copy_tree
+printf '## Killing a process\n\n````\n```\n# quoted heading\n````\nAfter the long fence.\n\n~~~\n```\n# tilde heading\n~~~\nAfter the tilde fence.\n\n## Editing\n' \
+  > "$tmp/tree/claude/SHELL-SAFETY.md"
+expect_has "extraction: a shorter or other-character run does not close a fence" \
+  "$(context "$tmp/tree/claude/hooks/teach.sh" f2 "ps aux")" "# quoted heading" "After the long fence." "# tilde heading" "After the tilde fence."
+
 # A missing teach-lib.sh, or no jq, is said too, never silence.
 copy_tree
 rm "$tmp/tree/claude/hooks/teach-lib.sh"
