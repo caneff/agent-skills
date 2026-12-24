@@ -14,7 +14,7 @@ fail=0
 check() { if [ "$2" = 0 ]; then echo "ok   $1"; else echo "  FAIL $1"; fail=1; fi; }
 
 mkdir -p "$shadow/repo/tests" "$shadow/repo/a" "$shadow/repo/flow/claude"
-cp "$root/tests/all.sh" "$root/tests/suite-edges.py" "$root/tests/edge_sources.py" "$root/tests/check-always-on.py" "$shadow/repo/tests/"
+cp "$root/tests/all.sh" "$root/tests/suite-edges.py" "$root/tests/edge_sources.py" "$root/tests/comment_only.py" "$root/tests/check-always-on.py" "$shadow/repo/tests/"
 . "$root/tests/seam-env-files.sh" && copy_seam_env_files "$root" "$shadow/repo" || exit 1
 printf '#!/usr/bin/env bash\nexit 0\n' >"$shadow/repo/a/a.test.sh"
 budget=$(sed -n 's/^BUDGET = \([0-9]*\).*/\1/p' "$root/tests/check-always-on.py")

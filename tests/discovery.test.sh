@@ -12,7 +12,7 @@ trap 'rm -rf "$shadow"' EXIT
 
 repo="$shadow/repo"
 mkdir -p "$repo/tests" "$repo/s" "$repo/p" "$repo/cargo" "$repo/flow/mods/m" "$repo/skillplug" "$repo/testedplug"
-cp "$root/tests/all.sh" "$root/tests/suite-edges.py" "$root/tests/edge_sources.py" "$repo/tests/"
+cp "$root/tests/all.sh" "$root/tests/suite-edges.py" "$root/tests/edge_sources.py" "$root/tests/comment_only.py" "$repo/tests/"
 . "$root/tests/seam-env-files.sh" && copy_seam_env_files "$root" "$repo" || exit 1
 echo 'exit 0' >"$repo/s/one.test.sh"
 echo 'def test_x(): pass' >"$repo/p/two_test.py"

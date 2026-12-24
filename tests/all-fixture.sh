@@ -21,7 +21,7 @@ has_pass() { grep -qE "^PASS $1 \(" <<<"$out"; } # a PASS line ends in the suite
 # `base` is the commit before any case's change.
 fresh() {
   rm -rf "$shadow/repo"; mkdir -p "$shadow/repo/tests" "$shadow/repo/a" "$shadow/repo/b" "$shadow/repo/c"
-  cp "$root/tests/all.sh" "$root/tests/suite-edges.py" "$root/tests/edge_sources.py" "$shadow/repo/tests/"
+  cp "$root/tests/all.sh" "$root/tests/suite-edges.py" "$root/tests/edge_sources.py" "$root/tests/comment_only.py" "$shadow/repo/tests/"
   . "$root/tests/seam-env-files.sh" && copy_seam_env_files "$root" "$shadow/repo" || exit 1
   for f in a/a.test.sh b/b.test.sh tests/t.test.sh; do printf '#!/usr/bin/env bash\nexit 0\n' >"$shadow/repo/$f"; done
   echo c >"$shadow/repo/c/note.md"; echo r >"$shadow/repo/README.md"
