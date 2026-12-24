@@ -1,29 +1,25 @@
 #!/usr/bin/env bash
-# Safe wrapper around `npx skills update`: a git buffer makes every update
-# reviewable and reversible, and skills you have edited are three-way merged
-# with upstream instead of being silently overwritten (or silently frozen).
-# Hand-installed skills registered in .extra-skills.json (name -> {repo, path,
-# treeSha}) are synced from their github upstreams in the same run.
-# `sync <skill>` merges one skill on a ticket branch and `record <skill> <sha>`
-# records a hand sync; both leave the live lock for the update run that follows
-# the branch landing (synced.py's header).
-# Sourceable: defining the helpers runs nothing, so tests can call them.
+# Safe wrapper around `npx skills update`: a git buffer makes every update reviewable
+# and reversible, and skills you have edited are three-way merged with upstream instead
+# of being silently overwritten or frozen. Hand-installed skills in .extra-skills.json
+# (name -> {repo, path, treeSha}) are synced from their github upstreams in the same
+# run. `sync <skill>` and `record <skill> <sha>` leave the live lock for the update run
+# that follows the branch landing (synced.py's header). Sourceable: defining the helpers
+# runs nothing, so tests can call them.
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SKILLS="${SKILLS_DIR:-$HOME/.agents/skills}"
-# where npx links each installed skill for Claude Code
 CLAUDE_SKILLS="${CLAUDE_SKILLS_DIR:-$HOME/.claude/skills}"
 
 # shellcheck source=sync-lib.sh
-. "$SCRIPT_DIR/sync-lib.sh"   # lock_path, on_default_branch, sync_skill, record
+. "$SCRIPT_DIR/sync-lib.sh"
 
-# commit_staged <message> — commit what is staged, with the checkout's own
-# identity (no `-c user.*` override: the commit-identity guard refuses one).
-# Returns 0 when it committed, NOTHING_STAGED when nothing was staged, and
-# git's own status when git refused, with its stderr left visible. A refusal
-# must never read as "nothing to commit". An unborn HEAD (a refused baseline
-# commit) is compared against the empty tree, so the next run can still make
-# the root commit.
+# commit_staged <message>: commit what is staged, under the checkout's own identity (the
+# commit-identity guard refuses a `-c user.*` override). Returns 0 when it committed,
+# NOTHING_STAGED when nothing was staged, and git's own status when git refused: a
+# refusal must never read as "nothing to commit". An unborn HEAD (a refused baseline
+# commit) is compared against the empty tree, so the next run can still make the root
+# commit.
 NOTHING_STAGED=3
 commit_staged(){
   local rc=0 ref=HEAD
@@ -33,11 +29,9 @@ commit_staged(){
   git commit -qm "$1" >/dev/null
 }
 
-# resolve_base_tree <tree-sha> — print the merge base, or fail.
-# The base is the upstream version you HAD installed, and the lock's
-# skillFolderHash IS that folder's git tree SHA, so it addresses the base
-# directly — no history to walk, since the object is in the buffer's database
-# exactly when some commit held that version.
+# resolve_base_tree <tree-sha>: print the merge base, or fail. The base is the upstream version
+# you HAD installed; the lock's skillFolderHash IS that folder's git tree SHA, so it addresses the
+# base directly, present in the buffer's object database exactly when some commit held that version.
 resolve_base_tree(){
   local hash=${1:-}
   [ -n "$hash" ] || return 1
@@ -49,12 +43,10 @@ oid(){ git rev-parse -q --verify "$1" 2>/dev/null || true; }
 
 entry_mode(){ git ls-tree "$1" -- "$2" | awk '{print $1}'; }
 
-# put <tree-ish> <path-in-tree> <dest> — write that blob out, mode included.
-# The rm is load-bearing: writing through an existing symlink would follow it
-# and dump the content wherever it points, leaving the link itself untouched.
-# Every step reports its own failure: `set -e` is suppressed inside merge_skill
-# (main tests its status), so a silent write failure would otherwise be reported
-# as a merge result.
+# put <tree-ish> <path-in-tree> <dest>: write that blob out, mode included. The rm is
+# load-bearing: writing through an existing symlink would dump the content wherever it
+# points. Every step reports its own failure: `set -e` is suppressed inside merge_skill,
+# so a silent write failure would otherwise be reported as a merge result.
 put(){
   local mode; mode=$(entry_mode "$1" "$2") || return 1
   mkdir -p "$(dirname "$3")" || return 1
@@ -64,29 +56,25 @@ put(){
   case "$mode" in *755) chmod +x "$3" ;; *) chmod -x "$3" ;; esac
 }
 
-# install_merged <mode-tree> <path> <merged-file> — put the merged text at
-# <path> with the mode <mode-tree> records, by writing that blob for its mode
-# and then overwriting the bytes.
+# install_merged <mode-tree> <path> <merged-file>: put the merged text at <path> with
+# the mode <mode-tree> records.
 install_merged(){ put "$1" "$2" "$2" || return 1; cat "$3" > "$2"; }
 
-# merge_skill <skill> <base-tree> <pre> <post>
-# Three-way merge one protected skill into the working tree, which holds
-# <post> on entry: base = the upstream version you installed, yours = <pre>,
-# theirs = <post>. Prints one "<STATUS>\t<path>" line per file that needed a
-# decision (MERGED / CONFLICT / LOCAL / UPSTREAM); exits 1 if any file
-# conflicted, 0 if none, and >1 if the merge itself failed (the caller must
-# not read that as a clean run). Text conflicts are left in the file as
-# markers, not dropped. Runs as a subshell so its scratch dir is cleaned even
-# when `set -e` aborts it mid-merge.
+# merge_skill <skill> <base-tree> <pre> <post>: three-way merge one protected skill into
+# the working tree, which holds <post> on entry: base = the upstream version you
+# installed, yours = <pre>, theirs = <post>. Prints one "<STATUS>\t<path>" line per file
+# that needed a decision (MERGED / CONFLICT / LOCAL / UPSTREAM). Exits 1 if any file
+# conflicted, 0 if none, and >1 if the merge itself failed, which the caller must not
+# read as a clean run. Text conflicts stay in the file as markers. A subshell, so its
+# scratch dir is cleaned even when `set -e` aborts it mid-merge.
 merge_skill(){ (
   local skill=$1 base=$2 pre=$3 post=$4
   local conflicted=0 f bo lo uo rc st tmp note mode_src bm pm
   tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-  # -z: --name-only alone honours core.quotePath, which mangles a non-ASCII
-  # name into an escaped string that matches nothing — the file would then be
-  # skipped in silence, taking your edits with it.
-  # NUL-separated straight into the loop: a command substitution would drop
-  # the separators, and a variable cannot hold them.
+  # -z: --name-only alone honours core.quotePath, which escapes a non-ASCII name into a
+  # string that matches nothing, so the file would be skipped in silence, taking your
+  # edits with it. Read NUL-separated straight into the loop: a command substitution
+  # would drop the separators.
   while IFS= read -r -d '' f; do
     [ -n "$f" ] || continue
     bo=$(oid "$base:$f"); lo=$(oid "$pre:$skill/$f"); uo=$(oid "$post:$skill/$f")
@@ -122,8 +110,7 @@ merge_skill(){ (
     elif [ "$uo" = "$bo" ]; then st=LOCAL; put "$pre" "$skill/$f" "$skill/$f" || exit 2
     elif [ "$(entry_mode "$pre" "$skill/$f")" = 120000 ] \
       || [ "$(entry_mode "$post" "$skill/$f")" = 120000 ]; then
-      # a symlink has no lines to merge — keep yours and say so, rather than
-      # writing upstream's target string into a regular file.
+      # keep yours: a line merge would write upstream's target string into a regular file.
       st=CONFLICT; conflicted=1; put "$pre" "$skill/$f" "$skill/$f" || exit 2
       note="symlink — not line-mergeable; YOUR version is in the tree"
     else
@@ -156,7 +143,7 @@ merge_skill(){ (
       elif [ "$rc" -lt 128 ]; then                 # rc = number of conflicts
         st=CONFLICT; conflicted=1
         install_merged "$mode_src" "$skill/$f" "$tmp/ours" || exit 2
-      else                                         # unmergeable (binary): keep yours
+      else
         st=CONFLICT; conflicted=1; put "$pre" "$skill/$f" "$skill/$f" || exit 2
         note="not line-mergeable (binary?); YOUR version is in the tree"
       fi
@@ -170,23 +157,17 @@ merge_skill(){ (
 ) }
 
 # protect_skills <pre> <post> <prelock-file>
-# Detect which skills you edited, merge each against the version you had
-# installed, and commit the result — but ONLY when nothing is left conflicted.
-# A conflict ends the run with the markers sitting uncommitted in the working
-# tree, so the hand merge happens on the real files and the commit that follows
-# records the resolution, never the markers.
-# Sets the globals `merged`, `conflicted`, `nobase` and `report`.
-# Every git call below runs on the working tree, so the FIRST thing it does is
-# cd into $SKILLS. main() is already there, but a caller that is not (a test,
-# a sourced shell) would otherwise have the protection loop stage and COMMIT
-# whatever repo it happened to be standing in.
+# Detect which skills you edited, merge each against the version you had installed, and commit
+# the result, but ONLY when nothing is left conflicted: a conflict ends the run with the markers
+# uncommitted in the working tree, so the commit that follows records the resolution, never the
+# markers. Sets the globals `merged`, `conflicted`, `nobase` and `report`.
+# The FIRST thing it does is cd into $SKILLS: a caller standing elsewhere (a test, a sourced
+# shell) would otherwise have the loop stage and COMMIT whatever repo it stood in.
 protect_skills(){
   cd "$SKILLS" || return 1
   local PRE=$1 POST=$2 prelock=$3 s base rc out name hash cur
-  # Protected set = AUTO-DETECTED (pre-update on-disk tree diverged from the
-  # PRE-UPDATE lock hash, i.e. from the upstream version you had installed)
-  # UNION any manual entries in .protected-skills, which force a whole-file keep
-  # (no merge) for the skills they name.
+  # Protected set: skills whose pre-update tree diverged from the pre-update lock hash, plus the
+  # manual entries in .protected-skills, which force a whole-file keep (no merge).
   local -A PROT BASEHASH MANUAL
   if [ -s "$prelock" ]; then
     while IFS=$'\t' read -r name hash; do
@@ -199,15 +180,14 @@ protect_skills(){
   if [ -f .protected-skills ]; then
     while read -r s || [ -n "$s" ]; do   # || : a hand-edited file may lack its final newline
       [[ -z "$s" || "$s" == \#* ]] && continue
-      PROT[$s]=1; MANUAL[$s]=1   # an explicit "keep mine" beats any merge base
+      PROT[$s]=1; MANUAL[$s]=1
     done < .protected-skills
   fi
 
   merged=(); conflicted=(); nobase=(); report=""
   for s in "${!PROT[@]}"; do
     if [ ! -e "$s" ]; then
-      # upstream removed the skill outright. Your edited copy is still in PRE —
-      # restore it rather than letting it disappear, and let the digest rule.
+      # upstream removed the skill outright: restore your edited copy from PRE and let the digest rule.
       if git cat-file -e "$PRE:$s" 2>/dev/null; then
         git checkout "$PRE" -- "$s"; nobase+=("$s")
       fi
@@ -217,7 +197,6 @@ protect_skills(){
     if [ -z "${MANUAL[$s]:-}" ] && base=$(resolve_base_tree "${BASEHASH[$s]:-}"); then
       rc=0; out=$(merge_skill "$s" "$base" "$PRE" "$POST") || rc=$?
       if [ "$rc" -gt 1 ]; then
-        # the merge itself broke — don't pass a half-merged tree off as a result
         echo "merge failed for $s (exit $rc) — keeping your version whole-file" >&2
         git checkout "$PRE" -- "$s"; nobase+=("$s"); continue
       fi
@@ -227,14 +206,12 @@ protect_skills(){
         report+=$(printf '%s\n' "$out" | awk -F'\t' 'NF>=2{printf "  %-9s %s%s\n", $1, $2, ($3 == "" ? "" : "   <- " $3)}')$'\n'
       fi
     else
-      # Either you asked for whole-file protection in .protected-skills, or there
-      # is no base to merge from and guessing one is worse than not merging. Keep
-      # YOUR version; the upstream delta stays one `git diff PRE POST` away.
+      # A manual entry, or no base to merge from (guessing one is worse than not merging): keep YOUR
+      # version; the upstream delta stays one `git diff PRE POST` away.
       git checkout "$PRE" -- "$s"; nobase+=("$s")
     fi
   done
 
-  # The commit gate. Markers in the tree must never reach a commit.
   [ ${#conflicted[@]} -eq 0 ] || return 0
   git add -A
   local crc=0; commit_staged "merge local edits with upstream (three-way)" || crc=$?
@@ -245,15 +222,13 @@ protect_skills(){
   fi
 }
 
-# keep_deleted <pre> <prelock-file>
-# A lock-tracked skill whose folder is absent from <pre> was deleted on purpose,
-# but `npx skills update` reinstalls it (and re-links CLAUDE_SKILLS/<name>) and
-# the extras sync re-extracts it. Remove what came back, so the deletion
-# stands. Touched: a folder under $SKILLS that <pre> lacks (a gitlink counts as
-# present, so a nested repo is never removed), and a symlink at
-# CLAUDE_SKILLS/<name> only when it points into that folder. Sets the global
-# `kept_deleted` to the skills it removed something for, and prints one line
-# each, naming what went. A deleted skill nothing came back for is not listed.
+# keep_deleted <pre> <prelock-file>: a lock-tracked skill whose folder is absent from
+# <pre> was deleted on purpose, but `npx skills update` reinstalls it (and re-links
+# CLAUDE_SKILLS/<name>) and the extras sync re-extracts it; remove what came back.
+# Removed: a folder under $SKILLS that <pre> lacks (a gitlink counts as present, so a
+# nested repo is never removed), and a symlink at CLAUDE_SKILLS/<name> only when it
+# points into that folder. Sets the global `kept_deleted` to the skills it removed
+# something for and prints one line each.
 keep_deleted(){
   local pre=$1 prelock=$2 name dir link root removed
   kept_deleted=()
@@ -291,20 +266,18 @@ if ! git rev-parse --git-dir >/dev/null 2>&1; then
   echo "initialized git buffer in $SKILLS"
 fi
 
-# the live lock sits OUTSIDE this repo (npx writes it to the skills-dir parent),
-# so it isn't backed up by git on its own. Mirror it into the repo at each
-# snapshot — PRE holds the old lock, POST the new — so the remote fully
-# reconstructs a run. Kept as a plain tracked copy (not a symlink: npx's
-# atomic-rename writes would clobber a symlink with a regular file silently).
+# The live lock sits OUTSIDE this repo (npx writes it to the skills-dir parent), so git
+# does not back it up. Mirror it in at each snapshot (PRE holds the old lock, POST the
+# new) so the remote fully reconstructs a run. A plain tracked copy, not a symlink:
+# npx's atomic-rename writes would silently replace a symlink with a regular file.
 LOCK="$(lock_path)"
 # a sync that has landed moves the lock first, so the snapshot, the merge bases
-# and npx all see it (#2547)
+# and npx all see it
 if on_default_branch; then
   python3 "$SCRIPT_DIR/synced.py" apply-synced --lock "$LOCK" --synced "$SKILLS/.skill-sync.json"
 fi
 snap_lock(){ if [ -f "$LOCK" ]; then cp "$LOCK" "$SKILLS/.skill-lock.json"; fi; }
 
-# snapshot current state, so PRE holds your edits
 snap_lock
 git add -A
 rc=0; commit_staged "pre-update snapshot $(date +%F)" || rc=$?
@@ -313,32 +286,26 @@ if [ "$rc" -ne 0 ] && [ "$rc" -ne "$NOTHING_STAGED" ]; then
 fi
 PRE=$(git rev-parse HEAD)
 
-# capture the lock's upstream hashes BEFORE updating. skillFolderHash IS the
-# git tree SHA of the skill folder, so a hash here describes the *installed*
-# upstream version — which is exactly the base of the three-way merge below.
-# Read it AFTER npx (as we used to) and npx has already rewritten it to the
-# NEW upstream — making every updated skill look edited, and destroying the
-# only pointer to the base. hand-installed skills (.extra-skills.json) join
-# the same map: treeSha is their installed-upstream hash, same semantics.
+# capture the lock's upstream hashes BEFORE updating: skillFolderHash IS the git tree SHA of the
+# installed upstream version, the base of the three-way merge below. Read AFTER npx, the lock
+# already holds the NEW upstream: every updated skill looks edited and the only pointer to the base
+# is gone. Hand-installed skills (.extra-skills.json) join the same map: treeSha means the same.
 EXTRA="$SKILLS/.extra-skills.json"
-PRELOCK=$(mktemp); trap 'rm -f "$PRELOCK"' EXIT   # every exit path, a refused commit included
+PRELOCK=$(mktemp); trap 'rm -f "$PRELOCK"' EXIT
 python3 "$SCRIPT_DIR/upstream.py" prelock --lock "$LOCK" --extras "$EXTRA" > "$PRELOCK"
 
 echo "running: npx skills update -g"
 npx -y skills update -g
 
-# 3b. sync hand-installed skills straight from their github upstreams.
-# Runs before the POST commit, so the PRE/POST buffer, protection, and digest
-# cover them exactly like lockfile skills.
+# Before the POST commit, so the PRE/POST buffer, protection and digest cover
+# these exactly like lockfile skills.
 if [ -f "$EXTRA" ]; then
   echo "syncing extra skills (.extra-skills.json)"
   python3 "$SCRIPT_DIR/upstream.py" sync-extras --extras "$EXTRA"
 fi
 
-# a skill you deleted on purpose stays deleted (#2023)
 keep_deleted "$PRE" "$PRELOCK"
 
-# record upstream result: npx rewrote the live lock, so mirror the new one in
 snap_lock
 git add -A
 rc=0; commit_staged "upstream: skills update $(date +%F)" || rc=$?
@@ -352,8 +319,6 @@ POST=$(git rev-parse HEAD)
 protect_skills "$PRE" "$POST" "$PRELOCK"
 rm -f "$PRELOCK"
 
-# Categorize every skill that changed upstream (PRE..POST). Protected ones are
-# reported by name below, so exclude them from the plain "updated" list.
 changed=$(git --no-pager diff --name-only "$PRE" "$POST" | cut -d/ -f1 | sort -u | grep -vE '^\.(skill-lock|extra-skills)\.json$' || true)
 declare -A PROTECTED_SET
 for s in "${merged[@]:-}" "${conflicted[@]:-}" "${nobase[@]:-}"; do if [ -n "$s" ]; then PROTECTED_SET[$s]=1; fi; done
@@ -406,7 +371,6 @@ echo "DIGEST_KEPT=${nobase[*]:-}"
 echo
 echo "undo everything:  git -C $SKILLS reset --hard $PRE"
 
-# A conflict needs a human before these skills are usable — say so in the exit code.
 [ ${#conflicted[@]} -eq 0 ] || exit 1
 }
 

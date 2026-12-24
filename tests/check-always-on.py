@@ -1,26 +1,22 @@
 #!/usr/bin/env python3
 """Always-on budget gate: the global CLAUDE.md plus every file it `@`-imports
-is the text every session loads, so its word count is a cost paid everywhere.
-The total is a reported number, never a failure (#2016): it includes files
-outside this repo (the vault's Memory/RULES.md), so an overrun can arrive with
-no commit here. Fails when an import cannot be read (an unread import is not
-zero words), and when a pointer line names a path that does not exist or names
-no action: those are this repo's own text.
+is the text every session loads. The word total is reported, never a failure:
+it includes files outside this repo (the vault's Memory/RULES.md), so an
+overrun can arrive with no commit here. Fails when an import cannot be read
+(an unread import is not zero words), and when a pointer line names a path
+that does not exist or names no action.
 
-A pointer line is any line, in CLAUDE.md or a file it imports from this
-repo, naming a backticked absolute or `~/` path to a Markdown doc; it must
-read "Before you <action>: read `<path>`". Every backticked absolute or `~/`
-path must exist. `~/.agents/skills/`, spelled so or as `$HOME/.agents/skills/`,
-is this repo, so those paths resolve into the checkout under test (--root): a
-doc a branch adds is found before it merges, and one a branch deletes is
-missed before it merges. Words are counted as `wc -w` counts them.
+A pointer line is any line, in CLAUDE.md or a file it imports from this repo,
+naming a backticked absolute or `~/` path to a Markdown doc; it must read
+"Before you <action>: read `<path>`". `~/.agents/skills/` (or
+`$HOME/.agents/skills/`) is this repo, so those paths resolve into the checkout
+under test (--root): a doc a branch adds is found before it merges.
 
 Usage: check-always-on.py [--root <repo>] [--summary] [<CLAUDE.md>]
 
 `--summary` prints the one `always-on: total <n> words...` line and always
-exits 0, for `tests/all.sh` to print on every run; it prints no `FAIL` line, so
-the nightly backstop never reads it as a failed suite. A count that could not
-read an import says `incomplete` on that line.
+exits 0, for `tests/all.sh` to print on every run. It prints no `FAIL` line, so
+the nightly backstop never reads it as a failed suite.
 """
 
 from __future__ import annotations
@@ -69,8 +65,6 @@ def count(
 
 
 def logical_lines(text: str):
-    """(first line number, text) per bullet or paragraph line, with a wrapped
-    bullet's indented continuation lines joined onto it."""
     out = []
     for n, line in enumerate(text.splitlines(), 1):
         if out and line.startswith("  ") and line.strip():
@@ -112,8 +106,7 @@ def main() -> int:
             + (f", over its budget of {BUDGET}" if total > BUDGET else "")
         )
         return 0
-    # Pointers are checked in this repo's own text: CLAUDE.md and every file it
-    # imports from the checkout (the shared rules, #2411), not the vault's.
+    # Pointers are checked in this repo's own text only, not the vault's.
     root = args.root.resolve()
     for _, _, file in rows:
         if file == claude_md or file.resolve().is_relative_to(root):

@@ -1,6 +1,3 @@
-"""Tests for the sidecar records: the findings and dispositions filename
-and line parsers and the cache walk that lists them."""
-
 import json
 
 import pytest
@@ -50,8 +47,6 @@ def test_parses_a_valid_finding_line():
 
 
 def test_finding_line_rejects_malformed_json_without_raising():
-    # a partial write costs one line, not the file — the parser must
-    # return None, never raise, on a truncated or malformed line.
     assert records.parse_finding_line("{not valid json") is None
 
 
@@ -123,8 +118,6 @@ def test_every_line_of_the_shared_sidecar_fixture_parses(shared_sidecar_fixture)
 
 
 def test_parses_a_moved_disposition_line_and_refuses_one_with_no_ticket_number():
-    # `moved` names the open ticket the finding was added to, an int like
-    # `filed`'s.
     d = records.parse_disposition_line(
         json.dumps({"id": "C1", "outcome": "moved", "ticket": 1234})
     )
@@ -204,15 +197,12 @@ def test_disposition_line_rejects_a_number_command():
 
 
 def test_disposition_line_rejects_a_string_ticket():
-    # implement/SKILL.md writes `"ticket": <n>` unquoted; a quoted ticket
-    # number is not the shape the producer writes, so it's rejected rather
-    # than silently str()'d through.
+    # implement/SKILL.md writes `"ticket": <n>` unquoted, so a quoted number is rejected, not str()'d through.
     bad = json.dumps({"id": "S3", "outcome": "filed", "ticket": "900"})
     assert records.parse_disposition_line(bad) is None
 
 
 def test_disposition_line_rejects_missing_detail_field():
-    # outcome says "fixed" but the sha the outcome requires is absent
     bad = json.dumps({"id": "S1", "outcome": "fixed"})
     assert records.parse_disposition_line(bad) is None
 

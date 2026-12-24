@@ -1,6 +1,3 @@
-"""The single-sweep index: the mutation sub-index and `collect`, which
-assembles the collection and renders the page."""
-
 import collections
 import html
 import json
@@ -127,7 +124,7 @@ MutationScan = collections.namedtuple(
 
 def scan_mutation(collection):
     """What mutation mode left in a collection: its module dirs, their tally and
-    the no-tests probe's answer. `collect` and `mutation_mode` both read it."""
+    the no-tests probe's answer."""
     mutation_modules = []
     for entry in sorted(c.name for c in Path(collection).iterdir()):
         d = str(Path(collection, entry))
@@ -147,9 +144,7 @@ def scan_mutation(collection):
         if inconclusive_reason(collection, base_name) is not None:
             continue
         tally, bad_lines = _mutation_tally(collection, base_name)
-        if (
-            bad_lines
-        ):  # the sub-index shows it CORRUPT: not measured, its survivors not counted
+        if bad_lines:
             corrupt += 1
         elif tally:
             _, _, s, n = tally
@@ -204,7 +199,6 @@ def report_links(collection):
 
 
 def drop_ignored(matches, collection, names):
-    """Apply the ignore file's `matches` to the findings logs of `names`."""
     for name in names:
         count = ignore_match.apply(collection, name, matches)
         if count:
@@ -213,8 +207,8 @@ def drop_ignored(matches, collection, names):
 
 
 def claude_synthesis(prompt):
-    """(synthesis, no_synthesis note) from one `claude` call. A failed run's stdout is its
-    error, never a synthesis: a non-zero exit gives no text and the note."""
+    """(synthesis, no_synthesis note) from one `claude` call. A failed run's
+    stdout is its error, never a synthesis."""
     result = _run(["claude", *CLAUDE_FLAGS, prompt], env=claude_env())
     if result.returncode != 0:
         return "", f"No synthesis: claude exited {result.returncode}"
@@ -240,29 +234,22 @@ def collect(
     synth_timeout=None,
     pacer=None,
 ):
-    """Assemble the collection from what is on disk and render the index.
+    """Assemble the collection from what is on disk and render the index; returns
+    the index path. Reports arrive through each audit's manifest, and this is
+    the only step that reads them. An empty `Plan` collects a finished folder.
 
-    Reports arrive through each audit's manifest; this is the only step that
-    reads them. Returns the index path. `index` calls it over an existing
-    collection: an empty `Plan` collects a finished folder just as well.
-
-    The sweep's numbers (#2081) are gathered here unless `recompute_numbers`
-    is False (`index`, `load`): then the collection's own `sweep-numbers.json`
-    is shown as it was. The full seam is timed only with `time_seam`.
-    `failed` is the audits that failed; `stored_name` and `sweep_id` name the
-    repo's stored sweeps the change is read against, none for a standalone sweep.
-    `agy` is the second opinion's outcomes from `execute`: None for `load` and
-    `index` (and a sweep without the flag), which show what is stored.
-    With `backend` agy (#2932) the plan's audits ran on `agy` alone:
-    `reasons` says why each failed one failed, and the synthesis is asked of
-    `agy`, within `synth_timeout` seconds, after the `pacer`
-    (`agy_quota.QuotaPacer`, #3199) lets it start.
+    With `recompute_numbers` False (`index`, `load`) the collection's own
+    `sweep-numbers.json` is shown as it was. `stored_name` and `sweep_id` name
+    the repo's stored sweeps the change is read against, none for a standalone
+    sweep. `agy` is None for `load`, `index` and a sweep without the flag, which
+    show what is stored. With `backend` agy the synthesis is asked of `agy`,
+    within `synth_timeout` seconds, once the `pacer` lets it start.
     """
     collection = run.collection
     reasons = reasons or {}
     manifest_note = {}
     for name in plan.to_run:
-        if name in reasons:  # a failed agy run collects nothing
+        if name in reasons:
             manifest_note[name] = f"FAILED: {html.escape(reasons[name])}"
             shutil.rmtree(Path(collection, name), ignore_errors=True)
             continue
@@ -274,7 +261,7 @@ def collect(
             manifest_note[name] = reason
     if backend == AGY:
         for name in plan.to_run:
-            if not collected_not_applicable(collection, name):  # nothing ran
+            if not collected_not_applicable(collection, name):
                 mark_backend(collection, name)
 
     # Read from the collection, not the plan: `index --out` and `load` too.
@@ -289,11 +276,11 @@ def collect(
     report_link = report_links(collection)
     mut = scan_mutation(collection)
     if agy is not None and (agy or plan.agy_to_run):
-        outcomes = agy  # a second-opinion sweep with something to show
+        outcomes = agy
         second = agy_half.collect(
             run.manifests, collection, outcomes, collect_from_manifest
         )
-    else:  # `load`, `index`, or no second opinion: as stored
+    else:
         outcomes, second = agy_half.stored(collection)
 
     diagram_note = {
@@ -308,7 +295,7 @@ def collect(
     ]
     synthesis, no_synthesis = "", ""
     synthesis_path = str(Path(collection, SYNTHESIS_FILE))
-    if reuse_synthesis:  # `load`: the stored synthesis as it was, no new `claude` call
+    if reuse_synthesis:
         if Path(synthesis_path).is_file():
             synthesis = Path(synthesis_path).read_text(encoding="utf-8")
     elif os.environ.get("AUDITS_NO_SYNTH", "0") != "1" and report_files:
@@ -401,9 +388,9 @@ def sweep_numbers_of(
     recompute,
     time_seam,
 ):
-    """The sweep-numbers document (#2081), written into `collection`; None
-    when `recompute` is off and the collection holds none (a sweep from
-    before they were recorded)."""
+    """The sweep-numbers document, written into `collection`; None when
+    `recompute` is off and the collection holds none (a sweep from before they
+    were recorded)."""
     if not recompute:
         doc, _ = sweep_numbers.read_numbers(collection)
         return doc
@@ -419,7 +406,7 @@ def sweep_numbers_of(
 
 def open_index(index_path):
     if os.environ.get("AUDITS_NO_OPEN") == "1":
-        return  # asked for, so nothing to say
+        return
     try:
         pagelib.open_report(index_path)
     except RuntimeError as e:  # the sweep is done; an unopened page is not its failure
@@ -427,8 +414,6 @@ def open_index(index_path):
 
 
 def _mutation_tally(collection, module):
-    """(tally, corrupt) for a mutation module's log: `findings_log.tally` of
-    its rows, or None, and its corrupt lines. No log is no tally and no corrupt."""
     path = str(Path(collection, module, findings_log.LOG_FILE))
     if not Path(path).is_file():
         return None, []

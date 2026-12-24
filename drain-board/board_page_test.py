@@ -46,8 +46,8 @@ console.log(JSON.stringify(out));
 @pytest.fixture(scope="module", autouse=True)
 def jsdom_installed():
     """jsdom is in node_modules only once the installer ran. It holds a lock, so a suite
-    installing at the same time is waited for, not read half-finished (#3149). Module
-    scope runs it before `world` narrows PATH, so npm is still found."""
+    installing at the same time is waited for, not read half-finished. Module scope runs
+    it before `world` narrows PATH, so npm is still found."""
     scratch_run.install_node_deps(REPO, 900)
 
 
@@ -110,5 +110,5 @@ def test_the_page_draws_the_servers_own_state_with_no_request(world, get):
         "PR #12 · #2 Second thing (handed)",
         "PR #11 · #1 First thing",
     ]
-    assert drawn["detail"]["buttons"] == ["Triage"]  # a running drain offers no Drain
+    assert drawn["detail"]["buttons"] == ["Triage"]
     assert drawn["asked"] == 0

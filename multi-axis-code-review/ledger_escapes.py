@@ -1,5 +1,3 @@
-"""`escapes`: bugs fixed on the default branch on lines a reviewed PR wrote."""
-
 from __future__ import annotations
 
 import functools
@@ -15,10 +13,9 @@ from ledger_schema import GATE_TYPE, REVIEWER_TYPES, _findings_state
 from ledger_store import read_ledger
 from review_cache import CacheDirError, repo_for_checkout
 
-# --- Escapes (#1401, docs/agents/ablations.md) -------------------------------------------------------
-# What ablation asks of the ledger: after a review component is switched off, did a bug it would
-# have been placed to catch reach the default branch? An escape is a fix commit, within DAYS of a
-# reviewed PR's landing, whose diff changes a line that PR wrote.
+# What ablation asks of the ledger (docs/agents/ablations.md): after a review component is switched
+# off, did a bug it would have been placed to catch reach the default branch? An escape is a fix
+# commit, within ESCAPE_DAYS of a reviewed PR's landing, whose diff changes a line that PR wrote.
 ESCAPE_DAYS = 14
 
 
@@ -49,10 +46,10 @@ def _git(repo_dir: Path, *args: str, ok: tuple[int, ...] = (0,)) -> str:
 
 @functools.cache
 def _old_ranges(repo_dir: Path, fix: str) -> dict[str, list[tuple[int, int]]]:
-    """The lines a commit changes, removes or inserts beside, as (first, last) in its parent, per
-    file. File names come from `--name-only -z`, never from a patch header, so a space, a quoted
-    non-ASCII name or `diff.noprefix` cannot misread one; only `@@` hunk headers are parsed from the
-    patch, and no content line starts with `@@`. An insertion names the two parent lines around it."""
+    """The lines a commit changes, removes or inserts beside, as (first, last) in its
+    parent, per file. File names come from `--name-only -z`, never a patch header,
+    so a space, a quoted non-ASCII name or `diff.noprefix` cannot misread one. An
+    insertion names the two parent lines around it."""
     names = _git(repo_dir, "diff", "--name-only", "-z", "--no-renames", f"{fix}^", fix)
     out: dict[str, list[tuple[int, int]]] = {}
     for path in filter(None, names.split("\0")):
@@ -60,7 +57,7 @@ def _old_ranges(repo_dir: Path, fix: str) -> dict[str, list[tuple[int, int]]]:
             repo_dir, "diff", "-U0", "--no-renames", f"{fix}^", fix, "--", path
         )
         hunks = [m for line in patch.splitlines() if (m := _HUNK_RE.match(line))]
-        # A binary file's patch has no hunk, so its bytes are never read as text (#1979).
+        # A binary file's patch has no hunk, so its bytes are never read as text.
         if not hunks or not _exists(repo_dir, f"{fix}^", path):
             continue
         parent_lines = len(_git(repo_dir, "show", f"{fix}^:{path}").splitlines())
@@ -103,12 +100,11 @@ def _origins(repo_dir: Path, fix: str, path: str, first: int, last: int) -> set[
 def find_escapes(
     repo_dir: Path, rows: list[dict], days: int, fix_pattern: str, fetch: bool = True
 ) -> dict:
-    """Escapes of the reviewed PRs the ledger's rows name, read from `repo_dir`'s default branch.
-    A landing is the oldest commit whose body says `Closes #<n>` (or Fixes, Resolves) or whose
-    subject carries `(#<n>)`; a reviewed ticket with none is listed in `not_landed`, never counted
-    as clean. `origin` is fetched first, so the default branch is not a stale copy. A fix that
-    only inserts lines is attributed to the two lines it inserts between. A git failure
-    anywhere is an error, never a smaller count."""
+    """Escapes of the reviewed PRs the ledger's rows name, read from `repo_dir`'s
+    default branch after a fetch. A landing is the oldest commit whose body says
+    `Closes #<n>` (or Fixes, Resolves) or whose subject carries `(#<n>)`; a reviewed
+    ticket with none is listed in `not_landed`, never counted as clean. A git
+    failure anywhere is an error, never a smaller count."""
     if fetch:
         _git(repo_dir, "fetch", "-q", "origin")
     try:

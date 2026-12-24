@@ -1,12 +1,10 @@
 #!/usr/bin/env bash
-# #1693: the harness substitutes an invocation's arguments into a SKILL.md for
-# `$1`, `$2`, ... — including inside its shell blocks. A block that carries
-# `"$1"` therefore runs with the skill's args pasted in, or empty, and the
-# capture it was meant to run gets retyped by hand. Shell that needs positional
-# parameters lives in a script file the SKILL.md calls, never inline.
-# Scans every fenced block of every tracked SKILL.md for `$<digit>` and
-# `${<digit>` (`$0` included, since the harness's rule for it is not known);
-# `$@`, `$#` and `$*` stay allowed. Prose outside a fenced block is not scanned.
+# The harness substitutes an invocation's arguments into a SKILL.md for `$1`,
+# `$2`, ... including inside its shell blocks, so a block that carries `"$1"`
+# runs with the skill's args pasted in, or empty. Shell that needs positional
+# parameters lives in a script file the SKILL.md calls.
+# `$0` is refused too, since the harness's rule for it is not known; `$@`, `$#`
+# and `$*` stay allowed.
 # all.sh: prose-check (reads the tree's Markdown: a Markdown-only change in a directory with no suites runs it)
 set -u
 root=$(git rev-parse --show-toplevel) || exit 1

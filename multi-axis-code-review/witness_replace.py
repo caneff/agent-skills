@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The literal string replacement behind `witness-check.sh --file --old --new` (#1708).
+"""The literal string replacement behind `witness-check.sh --file --old --new`.
 
     witness_replace.py count <old>            reads the text on stdin, prints how many times
                                               <old> occurs in it, overlapping occurrences included
@@ -31,7 +31,7 @@ def main(argv: list[str]) -> int:
     if (mode, len(args)) not in (("count", 1), ("apply", 3)) or not os.fsencode(
         args[-2 if mode == "apply" else 0]
     ):
-        print(__doc__, file=sys.stderr)  # a wrong shape, or an empty <old>
+        print(__doc__, file=sys.stderr)
         return 2
     if mode == "count":
         print(occurrences(sys.stdin.buffer.read(), os.fsencode(args[0])))

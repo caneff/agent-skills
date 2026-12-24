@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
-# Contract test for block-footguns.py with a footgun_* module that fails to
-# import (#2789): a guard fault is said out loud, never a traceback that
-# Claude Code reads as a hook that does not block.
-# Run: bash flow/claude/hooks/block-footguns-broken.test.sh
+# A footgun_* module that fails to import must be said out loud: Claude Code reads
+# a traceback as a hook that does not block.
 set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 tmp=$(mktemp -d)
@@ -23,7 +21,6 @@ else echo "FAIL: broken sibling module — got $rc: $out $err"; fails=1; fi
 broken 'claude --dangerously-skip-permissions'
 if [ "$rc" = 2 ] && [[ "$err" == *"permission-skipping flag"* ]]; then echo "PASS: permission guard needs no sibling module"
 else echo "FAIL: permission guard with a broken sibling — got $rc: $out $err"; fails=1; fi
-# A reader mode's 0 means "nothing found", so it must fail instead.
 for mode in --git-hook-bypass --starts-job-run --c-scripts; do
   broken 'ls' "$mode"
   if [ "$rc" = 1 ] && [[ "$err" == *"ImportError: planted"* ]]; then echo "PASS: $mode fails on a broken sibling module"

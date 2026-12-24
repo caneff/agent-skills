@@ -1,5 +1,3 @@
-"""`footgun_tokenize.tokenize`: `$'...'` words, word spans, nested bodies."""
-
 from footgun_tokenize import tokenize
 
 

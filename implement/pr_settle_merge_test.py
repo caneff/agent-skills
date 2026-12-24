@@ -1,5 +1,3 @@
-"""`pr_settle.merge`, its `gh` edges, the ownership check and the door line."""
-
 import owners
 import pr_door
 import pr_settle
@@ -86,7 +84,7 @@ def test_merge_retries_a_base_branch_modified_refusal_then_succeeds():
 def test_merge_gives_up_after_three_retries():
     exc, calls, _ = merge_with([BASE])
     assert isinstance(exc, pr_settle.SettleError)
-    assert len(calls) == 4  # the first try and three retries
+    assert len(calls) == 4
     assert "Base branch was modified" in str(exc)
 
 
@@ -100,9 +98,6 @@ def test_merge_binds_to_the_head_it_was_given():
     exc, calls, _ = merge_with([(0, "")], views=[view("CLEAN", head="b" * 40)])
     assert isinstance(exc, pr_settle.SettleError) and calls == []
     assert "moved" in str(exc)
-
-
-# -- the gh edges, over the issue module's in-memory adapter (#1786)
 
 
 def test_the_reader_reads_the_view_through_the_tracker_with_the_extra_fields():

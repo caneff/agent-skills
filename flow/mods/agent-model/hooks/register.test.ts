@@ -18,16 +18,12 @@ const call = async ($: any, on: any, input: Record<string, unknown>, files: Reco
     if (text === undefined) return { deny: `ENOENT ${e.path}` }
     return { value: text }
   })
-  // A directory lists the file names directly under it, by the same rules.
   on('fs.list', ($$: any, e: any) => {
     const dir = e.path.replace(/\/$/, '')
     const names = Object.keys(files)
       .filter(k => {
         const slash = k.lastIndexOf('/')
         const kd = k.slice(0, slash)
-        // Same rule as fs.read: an absolute key lists only its exact directory;
-        // a project-relative key also lists under any cwd-resolved path, except
-        // inside the fake HOME.
         if (k.startsWith('/')) return kd === dir
         return kd === dir || (!dir.startsWith('/home/test/') && dir.endsWith(`/${kd}`))
       })

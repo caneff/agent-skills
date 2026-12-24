@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
-# #1958: tests/all.sh prints wall seconds per suite (slowest first) and a total,
-# and appends one summary record per run (fields: tests/run_summary.py). Each
-# case builds a throwaway repo holding the working tree's tests/all.sh and a few
-# fixture suites, so an uncommitted change is what gets tested.
+# Each case builds a throwaway repo holding the working tree's tests/all.sh, so an
+# uncommitted change is what gets tested.
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
 unset TESTS_JOBS TESTS_CPU_BUDGET TESTS_RUN_KEEP
@@ -52,26 +50,23 @@ check "its record is fail and names the failing suite" "$([ "$(field 'r[-1]["sta
 check "on a failure the wall table comes before the FAIL report" "$([ "$(grep -n '^total wall' <<<"$out" | cut -d: -f1)" -lt "$(grep -n '^FAIL tests/bad' <<<"$out" | cut -d: -f1)" ]; echo $?)"
 git -C "$repo" rm -qf tests/bad.test.sh
 
-# A gate exit before any suite ran still leaves a fail record (#1958 "fails part-way").
 TESTS_JOBS=x run >/dev/null; rc=$?
 check "a bad TESTS_JOBS exits 2" "$([ "$rc" = 2 ]; echo $?)"
 check "...and leaves a fail record, not nothing" "$([ "$(field 'r[-1]["status"], r[-1]["suites"]')" = "fail []" ]; echo $?)"
 TESTS_RUN_KEEP=zero run >/dev/null; rc=$?
 check "a malformed TESTS_RUN_KEEP is refused, not defaulted" "$([ "$rc" = 2 ]; echo $?)"
 
-# A damaged line in the file never stops recording.
 printf '{broken\n' >>"$runs/runs.jsonl"
 run >/dev/null
 check "a damaged line is skipped and the next record still lands" "$([ "$(field 'r[-1]["status"]')" = pass ] && ! grep -q '{broken' "$runs/runs.jsonl"; echo $?)"
 
-# Suites the run starts get a scratch TESTS_RUN_DIR (C5): a nested all.sh must not write here.
+# A nested all.sh must not write to the real run directory.
 printf '#!/usr/bin/env bash\nprintf "%%s" "$TESTS_RUN_DIR" >"$0.seen"\n' >"$repo/tests/env.test.sh"
 git -C "$repo" add -A; run >/dev/null
 seen=$(cat "$repo/tests/env.test.sh.seen" 2>/dev/null)
 check "a suite sees a TESTS_RUN_DIR other than the real one" "$([ -n "$seen" ] && [ "$seen" != "$runs" ]; echo $?)"
 rm -f "$repo/tests/env.test.sh.seen"; git -C "$repo" rm -qf tests/env.test.sh
 
-# Default directory: used only where the reader sits beside the script.
 home=$scratch/home; mkdir -p "$home"
 ( cd "$repo" && unset TESTS_RUN_DIR && HOME=$home bash tests/all.sh >/dev/null 2>&1 )
 check "no reader beside the script: nothing is written under HOME" "$([ ! -e "$home/.cache/test-runs" ]; echo $?)"

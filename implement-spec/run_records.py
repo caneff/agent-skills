@@ -1,6 +1,3 @@
-"""The writes to a run file, each one a locked read-modify-replace, and the
-dispositions sidecar reader."""
-
 import json
 import sys
 from pathlib import Path
@@ -34,9 +31,9 @@ from run_store import checkout_top, load, locked, path, save, target_repo
 
 def start(run_id, controller=None, root=None, repo=None):
     """Create the run file of `run_id` with no clumps and return it. `repo` is
-    required and is recorded as its primary checkout (`checkout_top`). Raises
-    `RunFileError` on a `repo` that is not a checkout, or
-    a run file that already exists, which a second start would wipe."""
+    recorded as its primary checkout (`checkout_top`). Raises `RunFileError` on a
+    `repo` that is not a checkout, or a run file that already exists, which a
+    second start would wipe."""
     if repo is None:
         raise RunFileError("start needs --repo <checkout>: the run's target repo")
     repo = checkout_top(repo)
@@ -61,7 +58,6 @@ def start(run_id, controller=None, root=None, repo=None):
 
 
 def clump_entry(run, lowest):
-    """The run's clump keyed by its lowest ticket, or a refusal naming it."""
     for entry in run["clumps"]:
         if entry["tickets"][0] == lowest:
             return entry
@@ -69,12 +65,10 @@ def clump_entry(run, lowest):
 
 
 def read_dispositions(sidecar_path):
-    """Every line of a dispositions sidecar (`implement/references/review.md` § Review),
-    in order, as `(line number, object)`. A line that is not a JSON object
-    with one of the three sidecar outcomes is refused by file and line, and
-    so is a second line carrying an id an earlier line already used: every
-    reader joins on the id, and one of the two would be dropped or counted
-    twice. Reading a bad line as "skip" would hide a finding nobody ruled on."""
+    """Every line of a dispositions sidecar (`implement/references/review.md` §
+    Review) as `(line number, object)`. Refused by file and line: a line that is
+    not a JSON object with a sidecar outcome, and a repeated id, since every reader
+    joins on the id. A bad line skipped would hide a finding nobody ruled on."""
     try:
         with Path(sidecar_path).open() as fh:
             raw_lines = fh.readlines()
@@ -120,9 +114,8 @@ def job(run_id, lowest, state, cores=0, root=None):
     core count, `none` when the worker declared it launched none, or `done`
     when it reports the job finished.
 
-    The declaration lives here and not in a dispatch's argv, because a
-    controller that restarts mid-run has only this file: a hold that lived in
-    one command line is a hold a resume cannot recover."""
+    Recorded here and not in a dispatch's argv: a controller that restarts
+    mid-run has only this file."""
     record = job_record({"state": state, "cores": cores})
     with locked(run_id, root):
         run = load(run_id, root)
@@ -132,13 +125,10 @@ def job(run_id, lowest, state, cores=0, root=None):
 
 
 def pr_up(run_id, lowest, pr, root=None):
-    """Record the PR a clump's worker reported "PR up" on. It lives
-    here and not in the controller's context, because a resumed controller
-    has only this file. A later "PR up" naming another PR replaces it: unlike a squash sha,
-    a PR number is not final — a worker can close one and open another.
-    `pr=None` clears it, when the controller hands findings back: the PR
-    stays open through a fix round, so only the clear makes a worker that
-    stops mid-fix read `stalled` again."""
+    """Record the PR a clump's worker reported "PR up" on; a later one replaces it.
+    `pr=None` clears it when the controller hands findings back: the PR stays open
+    through a fix round, so only the clear makes a worker that stops mid-fix read
+    `stalled` again."""
     pr = None if pr is None else pr_number(pr)
     with locked(run_id, root):
         run = load(run_id, root)
@@ -156,22 +146,16 @@ def clump(
     backend=CLAUDE,
     subagent_branch=None,
 ):
-    """Register a clump under its lowest ticket: its ticket list, its
-    workspace, and the worker's **herdr agent name** (or subagent id). A
-    session name does not survive a restart; the herdr agent name does. On
-    `claude` (default), a subagent worker is named by its agent id and
-    registered with its own worktree, which is what records its kind
-    (`worker_kind`); another agent's worktree is refused, since it would read
-    as a pane herdr has lost. On `agy`, `kind` is always `subagent` and
-    `subagent_branch` records the initial `subagent-*` branch name for
-    `merge-cleanup`.
+    """Register a clump under its lowest ticket, with its workspace and the worker's
+    **herdr agent name** (or subagent id), which survives a restart where a session
+    name does not. On `claude` a subagent worker registers its own worktree;
+    another agent's is refused, since it would read as a pane herdr has lost. On
+    `agy`, `kind` is always `subagent` and `subagent_branch` records the initial
+    `subagent-*` branch for `merge-cleanup`.
 
-    Registering the same lowest ticket again moves the workspace and the agent
-    and keeps the landing sha — a clump redispatched after a park is the same
-    clump — and reopens a closed one, which now has a worker again. A new clump
-    records job `none`: its worker has launched nothing yet. A ticket that
-    already sits in another clump is refused: one ticket in two clumps is
-    two workers in the same files."""
+    Registering the same lowest ticket again moves the workspace and the agent,
+    keeps the landing sha and reopens a closed clump. A ticket already in another
+    clump is refused: one ticket in two clumps is two workers in the same files."""
     tickets = ticket_numbers(tickets)
     workspace = named(workspace, "workspace path")
     agent = named(agent, "herdr agent name")
@@ -217,9 +201,7 @@ def clump(
             "backend": backend,
             "subagent_branch": subagent_branch,
             "landed": same["landed"] if same else None,
-            # A closed clump registered again is dispatched again.
             "closed": None,
-            # A re-registration keeps a declared job.
             "job": same["job"] if same else NEW_CLUMP_JOB,
             # A new agent has sent no "PR up" of its own.
             "pr_up": same["pr_up"] if same and same["agent"] == agent else None,
@@ -233,9 +215,9 @@ def clump(
 
 
 def _require_commit(repo, sha):
-    """Refuse a sha that is no commit in the run's target repo (#1979): a
-    typed one would be recorded, then refuse its own correction as a second
-    sha. A repo git cannot read is its own refusal, never "not a commit"."""
+    """Refuse a sha that is no commit in the run's target repo: a typed one
+    would be recorded, then refuse its own correction as a second sha. A repo
+    git cannot read is its own refusal, never "not a commit"."""
     try:
         shellcmd.git(["-C", repo, "rev-parse", "--git-dir"], timeout=30)
         done = shellcmd.git(
@@ -274,11 +256,10 @@ def land(run_id, lowest, sha, root=None):
 
 
 def close(run_id, lowest, reason, root=None):
-    """Record that a clump closed with no landing of its own — its ticket
-    found already fixed on the default branch. A landed clump is refused;
-    closing again with the same reason is a no-op, with another reason is
-    refused. Why a close and not a `land` at `main`'s tip, and the hand
-    recovery when one was recorded anyway: `references/run-file.md`."""
+    """Close a clump with no landing of its own: its ticket was found already fixed
+    on the default branch. A landed clump is refused, and so is a second close with
+    another reason. Why not a `land` at `main`'s tip, and the hand recovery:
+    `references/run-file.md`."""
     reason = close_reason(reason)
     with locked(run_id, root):
         run = load(run_id, root)

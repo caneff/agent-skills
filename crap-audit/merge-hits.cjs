@@ -1,8 +1,7 @@
-// Merge the per-process Istanbul dumps the coverage hook wrote into one
-// coverage-final.json on stdout. `node --test` runs each test file in its own
-// process, so one source file appears in several dumps: statement (`s`),
-// function (`f`) and branch (`b`) counters are summed, never overwritten.
-// Usage: node merge-hits.cjs <hits-dir>
+// Usage: node merge-hits.cjs <hits-dir>, one coverage-final.json on stdout.
+// `node --test` runs each test file in its own process, so one source file is
+// in several dumps: the `s`, `f` and `b` counters are summed, never
+// overwritten.
 const fs = require('node:fs')
 const path = require('node:path')
 const dir = process.argv[2]

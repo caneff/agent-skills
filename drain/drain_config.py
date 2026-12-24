@@ -1,6 +1,5 @@
-"""The names, env knobs and limits the `drain_*` modules share; a knob only one step reads
-sits with that step. The contract: `drain/CONTRACT.md`.
-"""
+"""Names, env knobs and limits the `drain_*` modules share; a knob only one step reads
+sits with that step."""
 
 import collections
 import os
@@ -29,7 +28,7 @@ ANCHOR_NOTE, BUNDLE_NOTE, HANDED_NOTE = (
     "drain could not land",
 )
 # Posted when a dispatch claimed nothing after `note_anchor`'s note: the note is then no claim
-# of drain's, and `resumable` must not take a ticket a hand dispatch claims later (#2301).
+# of drain's, and `resumable` must not take a ticket a hand dispatch claims later.
 WITHDRAWN_NOTE = "drain anchor withdrawn:"
 CHOOSER_NOTE = "drain chooser:"  # never `BUNDLE_NOTE`: its digits would read as tickets
 # The count a `drain bundle:` note ends with, which is not a ticket.
@@ -57,35 +56,29 @@ def count_note(k):
 
 
 BUNDLE_MAX = 8
-# The merge command's "not now" exit (#2035), sysexits.h's `EX_TEMPFAIL`.
+# The merge command's "not now" exit, sysexits.h's `EX_TEMPFAIL`.
 DEFER_EXIT = 75
 MAX_CONSECUTIVE_FAILURES = 2
 
 
-# The caps, stated here and nowhere else: the equivalent of `ulimit -v 32G`
-# (address space, not resident memory, hence generous) on the one-shot bundle
-# chooser, and a three-hour wall clock for a worker to finish and for the seam.
-# TERM and ctrl-C kill a subprocess's whole group; SIGKILL of drain kills only
-# the chooser itself (PR_SET_PDEATHSIG). A worker is an interactive herdr
-# session of its own: drain waits for it and never kills it.
+# The bundle chooser's cap, as `ulimit -v 32G` (address space, not resident
+# memory, hence generous), and the wall clock for a worker to finish and for
+# the seam. TERM and ctrl-C kill a subprocess's whole group; SIGKILL of drain
+# kills only the chooser itself (PR_SET_PDEATHSIG). A worker is a subagent of
+# the host session, which drain never kills.
 MEMORY_CAP_BYTES = 32 << 30
 WALL_CLOCK_SECONDS = 3 * 60 * 60
 # Never a permission-skipping flag: the bundle chooser runs in the mode the
 # harness already trusts for unattended work. (A worker's own mode is
 # `implement-dispatch`'s.)
 PERMISSION_MODE = "auto"
-# How the wait on a worker is paced. Test hooks, not options: seconds between
-# looks at the worker, and how long its pane may sit idle with no PR before the
-# build counts as failed (an idle worker with a PR is done; one with none is
-# usually waiting on a reviewer, which is why it is not failed at the first idle
-# look; the ticket's evidence is a 22-minute wait, so the grace is longer).
+# How the wait on a worker is paced. Test hooks, not options. The grace is long
+# because an idle worker with no PR is usually waiting on a reviewer, and one
+# such wait took 22 minutes.
 POLL_SECONDS = float(os.environ.get("DRAIN_POLL_SECONDS", 15))
 IDLE_GRACE_SECONDS = float(os.environ.get("DRAIN_IDLE_GRACE_SECONDS", 30 * 60))
 CHOOSER_SECONDS = float(os.environ.get("DRAIN_CHOOSER_SECONDS", 15 * 60))
-# Characters of each candidate's body and comments the chooser's prompt carries;
-# the chooser may still open a ticket in full.
 EXCERPT_CHARS = 400
-# Characters of each closed ticket the visual judge's prompt carries.
 TICKET_CHARS = 1500
 # The longest one-line reason a failed bundle keeps; a visual hold's is longer, since it
 # names two image directories and the judge's lines.
@@ -94,16 +87,13 @@ REASON_CHARS, VISUAL_REASON_CHARS = 300, 1500
 # listing lags a relabel by about 30 s, so a ticket readied just before the drain
 # starts is not listed yet.
 FRONTIER_RETRY_SECONDS = float(os.environ.get("DRAIN_FRONTIER_RETRY_SECONDS", 45))
-# How long one `herdr agent get` may take: a herdr that hangs would otherwise stall
-# an unattended drain with no message. Test hook, not an option.
 HERDR_SECONDS = float(os.environ.get("DRAIN_HERDR_SECONDS", 30))
-# Where `job-run` keeps one directory per run; a test points it elsewhere.
 JOBS_DIR = os.environ.get(
     "DRAIN_JOBS_DIR", str(Path("~/.cache/agent-jobs").expanduser())
 )
-# How old a worker's background shell may be and still count as live work (#2350): the
-# 10-minute per-test-file limit of the repo whose run hung. An older one is as good as hung,
-# so the idle grace runs.
+# How old a worker's background shell may be and still count as live work: the 10-minute
+# per-test-file limit of the repo whose run hung. An older one is as good as hung, so the
+# idle grace runs.
 BACKGROUND_SHELL_SECONDS = 10 * 60
 # What the harness's command line for a Bash tool shell carries: it sources its snapshot.
 SHELL_MARKER = b"/shell-snapshots/snapshot-"
@@ -131,10 +121,9 @@ def default_backend():
     return AGY if os.environ.get("ANTIGRAVITY_AGENT") else CLAUDE
 
 
-# `tracker` is the repo's issue tracker (`tracker.GhTracker`; a test gives `MemoryTracker`).
 # `default` is the ref a bundle's PR merges into, `origin/<branch>`. `spec` is the spec whose
 # slice the bundle is, `None` for a plain one; `default` is then its integration branch, or the
-# default branch for a one-slice spec, which has none (`drain_spec.begin`).
+# default branch for a one-slice spec, which has none.
 Ctx = collections.namedtuple(
     "Ctx",
     "root repo default log_dir bundle_max want tracker backend spec",

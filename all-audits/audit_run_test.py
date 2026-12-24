@@ -1,5 +1,3 @@
-"""Tests for the sweep driver: audit run."""
-
 import dataclasses
 import json
 import subprocess
@@ -20,8 +18,6 @@ from driver_testlib import _mkdirs, _seed_run_dir
 
 
 def test_collect_from_manifest_mutation_style(tmp_path):
-    """Mutation mode finds its report the same way the sweep does —
-    through a manifest, never by grepping a log for a stray .html path."""
     manifests_dir, collection, reportdir = _mkdirs(
         tmp_path, "manifests_dir", "collection", "reportdir"
     )
@@ -99,7 +95,6 @@ def test_audit_prompt_ignore_block_names_the_new_evidence_exception(tmp_path):
 
 
 def _collect_one_report(tmp_path, report_html):
-    """Collect one `dead-code` report through its manifest; returns the index text."""
     tmp, srcdir = _mkdirs(tmp_path, "tmp", "srcdir")
     run = _seed_run_dir(tmp)
     ran = str(Path(srcdir, "ran"))
@@ -144,7 +139,6 @@ def test_a_report_with_no_mermaid_blocks_shows_no_diagram_status(tmp_path, monke
     )
     text = _collect_one_report(tmp_path, MERMAID_REPORT)
     assert "DIAGRAM CHECK" not in text.upper() and "diagram check" not in text
-    # A page with no `vt-mermaid` text is never even rendered.
     monkeypatch.setattr(
         pagelib,
         "check_mermaid",
@@ -209,7 +203,6 @@ def test_sweep_prompt_carries_the_shared_no_open_instruction():
     )
 
 
-# One case per `Backend` hook, each with the answer that can witness its guard.
 PRE_START_HOOKS = {
     # `run_one` asks this only for a missing manifest, so the guard is
     # `run_one`'s: a hook that always answers witnesses it. agy's own says
@@ -227,8 +220,8 @@ def test_every_backend_hook_has_a_pre_start_case():
 
 @pytest.mark.parametrize("hook", PRE_START_HOOKS)
 def test_a_reason_from_before_the_child_started_is_the_whole_outcome(tmp_path, hook):
-    """#2731: `run_one` creates the log before `launch`, so a hook that reads
-    the log of a child that never ran can append a false clause (#2637)."""
+    """`run_one` creates the log before `launch`, so a hook that reads the log of
+    a child that never ran can append a false clause."""
     outlogs, manifests = _mkdirs(tmp_path, "outlogs", "manifests")
     reason = "`agy` was not started"
     backend = procs.Backend(

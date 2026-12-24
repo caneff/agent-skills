@@ -1,20 +1,16 @@
 //! Stdout writes that exit quietly instead of panicking when the pipe
 //! closes early. `println!`/`print!` panic on a write error because Rust
-//! ignores SIGPIPE; piped into `head` or a `less` quit before EOF, the next
-//! one panics with "failed printing to stdout: Broken pipe" and exits
-//! 101. The bash predecessor this replaced died of SIGPIPE (exit 141)
-//! silently at the same point — match that number, not the panic.
+//! ignores SIGPIPE, so piping into `head` would end in a panic and exit 101.
 
 use std::io::Write;
 
-/// Exit code for a write that failed because stdout closed underneath us:
-/// 128 + SIGPIPE (13), what a shell reports for a process the pipe killed.
+/// Exit code for a write that failed because stdout closed: 128 + SIGPIPE
+/// (13), as a shell reports a process the pipe killed.
 pub const BROKEN_PIPE_EXIT: i32 = 141;
 
-/// Writes to stdout, or exits immediately if the write fails. A closed pipe
-/// exits quietly with no panic text; any other write error (a full disk, a
-/// disconnected terminal) is still worth a diagnostic, so it gets one on
-/// stderr before exiting. Never call directly — use `safe_print!`/`safe_println!`.
+/// Writes to stdout, or exits if the write fails: quietly on a closed pipe,
+/// with a stderr diagnostic on any other error. Never call directly: use
+/// `safe_print!`/`safe_println!`.
 pub fn write_stdout(args: std::fmt::Arguments) {
     if let Err(e) = std::io::stdout().lock().write_fmt(args) {
         if e.kind() != std::io::ErrorKind::BrokenPipe {

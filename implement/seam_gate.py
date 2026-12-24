@@ -1,7 +1,3 @@
-"""What of the seam section gates a merge, and whether a worker's report vouches for
-an extra run. The CLI over it is `selector_check.py`.
-"""
-
 import re
 import sys
 from pathlib import Path
@@ -17,11 +13,9 @@ import shellcmd
 
 
 def seam_section(text):
-    """The raw text of `text`'s `## End-to-end seam` section, heading to the
-    next heading of the same or a higher level (its own subsections are part
-    of it), or `None` when it has none. A heading inside a fence is an
-    example and neither starts nor ends it. The whole section, prose included:
-    a scope sentence there chooses the gate as much as a `Narrowed` line."""
+    """The raw text of `text`'s `## End-to-end seam` section, subsections included,
+    or `None`. A heading inside a fence neither starts nor ends it. Prose is
+    included: a scope sentence chooses the gate as much as a `Narrowed` line."""
     raw = text.splitlines()
     start = level = None
     for index, line in unfenced(raw):
@@ -34,13 +28,13 @@ def seam_section(text):
 
 
 # A scope or extra-run sentence says that something runs: "a puzzle update
-# runs only ...", "a lib edit reruns ...". That wording is the grammar (#1975):
+# runs only ...", "a lib edit reruns ...". That wording is the grammar:
 # a command named in backticks with no such word is prose to the comparison.
 _RUN_WORD = re.compile(
     r"\b(?:re)?(?:run|runs|running)\b|\bexecut(?:e|es|ing)\b", re.IGNORECASE
 )
 # "never skips it", "is never skipped": a repo's rule that an extra run is
-# rerun whatever the worker's report says (#2066). It is gate text although it
+# rerun whatever the worker's report says. It is gate text although it
 # says nothing "runs": editing it changes what the merge must do.
 _NEVER_SKIP = re.compile(
     r"\b(?:never|not|no)\s+(?:be\s+)?skip(?:s|ped|ping)?\b", re.IGNORECASE
@@ -77,21 +71,17 @@ def gate_blocks(section):
 
 
 def gate_text(section):
-    """What of a seam `section` the merge would run, as one normalised string
-    (#1975): the `Seam`, `Narrowed` and `Slice` commands (prose after
-    them dropped),
-    every fenced line, and every block that says something runs (`_RUN_WORD`),
-    which is a scope or extra-run sentence (#1898). Anything else is prose
-    about the gate; a `Blind to` item is prose however it is worded."""
+    """What of a seam `section` the merge would run, as one normalised string: the
+    `Seam`, `Narrowed` and `Slice` commands, every fenced line, and every block
+    that says something runs (`_RUN_WORD`). Anything else is prose about the gate;
+    a `Blind to` item is prose however it is worded."""
     kept = []
     for fenced, block in gate_blocks(section):
         pair = None if fenced else key_line(block)
         if pair and pair[0] in ("seam", "narrowed", "slice"):
             kept.append(f"{pair[0]}: {command_of(pair[1])}")
         elif pair and pair[0] == "ci":
-            kept.append(
-                f"ci: {pair[1]}"
-            )  # whatever it says: it picks the slice's gate (#2277)
+            kept.append(f"ci: {pair[1]}")  # whatever it says: it picks the slice's gate
         elif pair and pair[0] in (
             "blind to",
             "listing",
@@ -117,14 +107,11 @@ def never_skipped(section, command):
 
 
 def seam_section_same(root, base_rev, head_rev):
-    """`(True|False, None)`: whether the PR at `head_rev` leaves the seam
-    section's gate text (`gate_text`, #1975) as it is where the PR left
-    `base_rev` (their merge base), so an edit that landed on the base since is
-    not the PR's (#3134); or `(None, why)` when there is no merge base or
-    either side cannot be read or has no section, which the merge reads as "run
-    it" (#1911), never as "unchanged". A section that exists, even one
-    declaring no parseable `Seam`/`Narrowed` line, and gates the same on both
-    sides is `same`, since nothing in it changed what gates the PR."""
+    """`(True|False, None)`: whether the PR at `head_rev` leaves the seam section's
+    gate text (`gate_text`) as it is at the merge base with `base_rev`, so an edit
+    that landed on the base since is not the PR's. `(None, why)` when there is no
+    merge base or either side cannot be read or has no section: the merge reads
+    that as "run it", never as "unchanged"."""
     try:
         fork = shellcmd.git(["merge-base", base_rev, head_rev], cwd=root)
     except shellcmd.CmdError as exc:
@@ -141,7 +128,7 @@ def seam_section_same(root, base_rev, head_rev):
     return sections[0] == sections[1], None
 
 
-# The worker's report line for an extra run (#2066): sha, command, counts.
+# The worker's report line for an extra run: sha, command, counts.
 _EXTRA_RUN = re.compile(r"^Extra run at: (\S+) \| (.+) \| (.+?)\s*$", re.MULTILINE)
 _COUNTS = re.compile(r"^(\d+) pass, (\d+) fail$")
 
@@ -154,8 +141,8 @@ def reported_extra_runs(text):
 
 def extra_run_vouched(text, head, command):
     """`(counts, None)` when `text` vouches for `command` at `head`, else
-    `(None, why)`. Every line for that command at that sha must be green: one
-    red line among green ones is a failure, never a pass."""
+    `(None, why)`. One red line for that command at that sha among green ones is a
+    failure."""
     named = [
         (sha, counts)
         for sha, cmd, counts in _EXTRA_RUN.findall(text or "")

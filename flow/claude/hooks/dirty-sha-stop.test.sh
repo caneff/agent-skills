@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# Contract test for dirty-sha-stop.sh (#2715): a synthetic Stop event on stdin,
-# a synthetic transcript, and a scratch git repo as the event's cwd -> a
-# {"decision":"block"} on stdout when the last reply names HEAD's sha over a
-# dirty tree, and nothing otherwise. Runs offline.
-# Run: bash flow/claude/hooks/dirty-sha-stop.test.sh
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -19,8 +14,7 @@ git -C "$repo" commit -q --allow-empty -m base
 head_full=$(git -C "$repo" rev-parse HEAD)
 head_short=$(git -C "$repo" rev-parse --short HEAD)
 
-# A transcript: a human prompt, then one assistant reply carrying $2.
-transcript() { # <file> <reply text> [<first human prompt>]
+transcript() {
   jq -nc --arg p "${3:-hello}" '{type:"user",origin:{kind:"human"},message:{role:"user",content:$p}}' > "$1"
   jq -nc --arg t "$2" '{type:"assistant",message:{role:"assistant",content:[{type:"text",text:$t}]}}' >> "$1"
 }
@@ -35,9 +29,7 @@ worker="$tmp/worker.jsonl"; transcript "$worker" "PR up at $head_short" "$brief"
 
 fails=0
 OUT=""
-check() { # <label> <want: block|pass> <transcript> <cwd> [stop_hook_active]
-  # Runs the hook; stdout and stderr land in $OUT. A pass is exit 0 and no
-  # output at all (acceptance criterion 3), a block is the decision JSON.
+check() {
   local res rc got=pass
   res=$(jq -nc --arg t "$3" --arg c "$4" --argjson a "${5:-false}" \
           '{transcript_path:$t, cwd:$c, stop_hook_active:$a}' | bash "$hook" 2>&1; echo "rc=${PIPESTATUS[1]}")
@@ -64,8 +56,6 @@ nogit="$tmp/nogit"; mkdir "$nogit"
 check "non-repo cwd passes" pass "$short" "$nogit"
 check "missing cwd passes" pass "$short" "$tmp/gone"
 
-# A git that cannot read the tree is not a clean tree: block, say so, and let
-# a continued stop through with a log line.
 bad="$tmp/bad"; git init -q -b main "$bad"; fixture_identity "$bad" "$tmp" || exit 2
 git -C "$bad" commit -q --allow-empty -m base
 transcript "$tmp/bad.jsonl" "Landed as $(git -C "$bad" rev-parse --short HEAD)."
@@ -78,19 +68,16 @@ check "a failing git status on a continued stop passes" pass "$tmp/bad.jsonl" "$
 grep -q status-failed "$HOME/.claude/dirty-sha-stop.log" 2>/dev/null \
   && echo "PASS a failing status is logged" || { echo "FAIL no status-failed log line"; fails=1; }
 
-# A transcript jq cannot read (a directory) is logged, not read as "no reply".
 rm -f "$HOME/.claude/dirty-sha-stop.log"
 mkdir "$tmp/tdir"
 check "an unreadable transcript passes" pass "$tmp/tdir" "$repo"
 grep -q transcript-unreadable "$HOME/.claude/dirty-sha-stop.log" 2>/dev/null \
   && echo "PASS an unreadable transcript is logged" || { echo "FAIL no transcript-unreadable log line"; fails=1; }
 
-# Only the LAST reply counts: an earlier sha mention, then a later reply without.
 multi="$tmp/multi.jsonl"; transcript "$multi" "Landed as $head_short."
 jq -nc '{type:"assistant",message:{role:"assistant",content:[{type:"text",text:"All set."}]}}' >> "$multi"
 check "an earlier reply's sha does not count" pass "$multi" "$repo"
 
-# Without jq the hook cannot read anything: it logs, never stays silent.
 rm -f "$HOME/.claude/dirty-sha-stop.log"
 mkdir -p "$tmp/nojq"
 for c in bash mkdir date dirname readlink; do ln -s "$(command -v "$c")" "$tmp/nojq/$c"; done

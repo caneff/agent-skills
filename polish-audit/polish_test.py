@@ -1,6 +1,4 @@
-"""polish-audit's scripted parts: the lens plan, the fork-owned path rule, and
-the findings check (#2083). The lens briefs are prose, and a test that greps prose
-proves nothing (#1414), so none is written for them."""
+"""The lens briefs are prose, and a test that greps prose proves nothing, so none is written for them."""
 
 import json
 import subprocess
@@ -131,7 +129,6 @@ def test_a_suspected_finding_may_cite_one_side(tmp_path):
 
 
 def test_a_no_reason_found_item_is_a_suspected_row(tmp_path):
-    """Bucket from all-audits/harness/AUDIT-RUN.md § Whether it should exist."""
     row = lib.row(
         bucket="suspected",
         category="no-reason-found",
@@ -212,8 +209,6 @@ def _driven(**extra):
 
 
 def test_a_driven_finding_is_not_held_to_the_fork_owned_paths(tmp_path):
-    """The driven lens reads no code: its file and its screenshot are not paths
-    a lens read, so the fork scope is not asked of them (#1968 review C3)."""
     row = _driven(evidence="out/shot.png")
     row["file"] = "docs/index.html"
     assert polish.check_findings(lib.write(tmp_path, [row]), _fork(tmp_path)) == []
@@ -234,7 +229,6 @@ def test_the_cli_checks_a_file_and_exits_1_on_a_problem(tmp_path):
 
 
 def test_the_cli_root_flag_holds_rows_to_the_fork(tmp_path):
-    """The command the skill runs on penpa-edit (#1968 review C8)."""
     row = lib.row(
         file="docs/js/class_p.js", extra={"evidence": ["docs/js/class_p.js:1"]}
     )
@@ -244,7 +238,7 @@ def test_the_cli_root_flag_holds_rows_to_the_fork(tmp_path):
 
 
 def test_the_cli_refuses_any_other_argument_list(tmp_path):
-    """A misspelt flag never reads as `ok` with the scope check skipped (C2)."""
+    """A misspelt flag never reads as `ok` with the scope check skipped."""
     good = lib.write(tmp_path, [lib.row()])
     r = lib.cli("check", good, "--repo", _fork(tmp_path))
     assert r.returncode == 2 and r.stdout == "", r
@@ -254,7 +248,7 @@ def test_the_cli_refuses_any_other_argument_list(tmp_path):
     "text,fragment", [(None, "no .gitattributes"), ("* -text\n", "no path merge=ours")]
 )
 def test_the_cli_refuses_a_root_that_is_no_fork(tmp_path, text, fragment):
-    """A root with no merge=ours line would flag every row (C5)."""
+    """A root with no merge=ours line would flag every row."""
     root = tmp_path / "plain"
     root.mkdir()
     subprocess.run(["git", "init", "-q", str(root)], check=True)
@@ -265,7 +259,7 @@ def test_the_cli_refuses_a_root_that_is_no_fork(tmp_path, text, fragment):
 
 
 def test_lenses_refuses_a_path_for_a_repo_name():
-    """A path would plan a siblings skip that reads as deliberate (C4)."""
+    """A path would plan a siblings skip that reads as deliberate."""
     r = lib.cli("lenses", "/home/x/src/penpa-edit")
     assert r.returncode == 2 and "repo name, not a path" in r.stderr, r
 
@@ -321,7 +315,6 @@ def test_a_designer_round_is_one_to_three(tmp_path, bad):
 
 
 def test_ten_designer_findings_a_round_are_the_most(tmp_path):
-    """The cap is per round, so thirty over three rounds are clean."""
     rows = [lib.designer(round=n) for n in (1, 2, 3) for _ in range(10)]
     assert polish.check_findings(lib.write(tmp_path, rows)) == []
     problems = polish.check_findings(

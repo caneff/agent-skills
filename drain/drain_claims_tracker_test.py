@@ -1,7 +1,3 @@
-"""Tests for `drain`: claims and merges on the in-memory tracker. The seam and the sandbox:
-`drain/drain_sandbox.py`.
-"""
-
 from pathlib import Path
 
 import drain_claims
@@ -88,9 +84,6 @@ def test_a_tracker_that_cannot_answer_is_a_drain_error(d, ctx):
 def test_once_drains_a_ticket_through_the_in_memory_tracker_with_no_gh(
     sb, d, monkeypatch
 ):
-    """#1785's named seam: `drain --once` (the loop `main` runs, given its `Ctx`) on the in-memory
-    tracker. Git, herdr, merge-cleanup and the seam are the sandbox's real repo and stubs; every
-    tracker question goes to `MemoryTracker`, and a `gh` that is run at all fails the test."""
     import tracker_memory
 
     for key, value in sb.drain_env().items():
@@ -121,9 +114,7 @@ def test_once_drains_a_ticket_through_the_in_memory_tracker_with_no_gh(
 
     kind = drain_config.TICKET
 
-    def dispatch(
-        ctx, bundle
-    ):  # implement-dispatch and its worker: claim, build, push, PR
+    def dispatch(ctx, bundle):
         assert bundle == [1]
         mem.issue(1)["labels"] = [{"name": "in-progress"}]
         wt = drain_claims.workspace_path(ctx, 1, kind)
@@ -159,7 +150,7 @@ def test_once_drains_a_ticket_through_the_in_memory_tracker_with_no_gh(
         "drain anchor: implement-1" + STATUS_TAIL,
         "drain bundle: 1 (of 0 candidates)" + STATUS_TAIL,
     ]
-    assert result.passed == []  # #1 left the ready listing when it was claimed
+    assert result.passed == []
     assert Path(ctx.log_dir, f"{branch}-seam.log").exists(), (
         "the per-change command ran"
     )
@@ -168,7 +159,6 @@ def test_once_drains_a_ticket_through_the_in_memory_tracker_with_no_gh(
 
 
 def test_noted_reads_back_comments_posted_to_the_in_memory_tracker(d, ctx):
-    """`MemoryTracker.comment` lands on the issue, so `noted` round-trips without gh (#1879)."""
     import tracker_memory
 
     ctx.tracker = tracker_memory.MemoryTracker(
@@ -216,7 +206,6 @@ def test_relabel_and_closing_commit_run_on_the_in_memory_tracker(d, ctx):
 def test_a_handed_ticket_ends_ready_for_human_and_not_ready_for_agent(
     d, ctx, monkeypatch
 ):
-    """`hand_to_chris` leaves one state label: `ready-for-human`, with `ready-for-agent` gone."""
     import tracker_core
     import tracker_memory
 

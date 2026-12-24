@@ -1,11 +1,6 @@
 #!/usr/bin/env bash
-# #2275: the testing and research guidance stops contradicting itself (audit
-# #7, #18, #19, #20, #21). #7: a repo's declared test layout wins over the
-# generic `tests/` tree. #18: every replaced callable comes from `mocker`;
-# `monkeypatch` is for values and process state. #19: concurrent witness runs
-# stay inside one foreground call. #20: a subagent running `research` does the
-# job itself. #21: a wayfinder research note is the named exception to
-# auto-shipping.
+# The testing and research guidance does not contradict itself; each label is
+# the audit finding it closes.
 #
 # Blind to: whether a model follows the prose; the same contradiction restated
 # in words these patterns do not match.
@@ -24,10 +19,10 @@ review=$(flat multi-axis-code-review/references/witness.md) || exit 1
 research=$(flat research/SKILL.md) || exit 1
 notes=$(flat flow/claude/rules/research-notes.md) || exit 1
 way=$(flat wayfinder/SKILL.md) || exit 1
-has() { # <text> <fixed string> <label>
+has() {
   case $1 in *"$2"*) ;; *) echo "FAIL: $3: missing '$2'"; fail=1 ;; esac
 }
-lacks() { # <text> <fixed string> <label>
+lacks() {
   case $1 in *"$2"*) echo "FAIL: $3: still says '$2'"; fail=1 ;; esac
 }
 

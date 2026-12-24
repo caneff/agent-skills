@@ -1,4 +1,3 @@
-// The drain board's page, updates and presses: filters, the idle footer, rows patched in place, pending words.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { mount } from "./page.mjs";
@@ -102,7 +101,6 @@ test("an accepted Drain stays 'starting…' until the state shows it running, an
   assert.match(pillOf(doc, "/r/a"), /running/);
   timers.at(-1)();
   assert.equal(doc.querySelector("#action-message").textContent, "started a", "a press the state answered says nothing when its time is up");
-  // a second press that never shows up times out
   m.source.emit({ summary: EMPTY_SUMMARY, rows: [row("a", 1), row("b", 1)], needs_you: [] });
   doc.querySelector('button[data-drain="/r/a"]').click();
   await tick();

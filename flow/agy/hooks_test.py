@@ -1,5 +1,3 @@
-"""Contract tests for `hooks.json` wiring, the host-hazard ask and session start."""
-
 from __future__ import annotations
 
 import io
@@ -17,10 +15,6 @@ CLAUDE_HOOKS_DIR = AGY_DIR.parent / "claude" / "hooks"
 HOOKS_JSON = AGY_DIR / "hooks.json"
 
 
-# The ported Claude hooks (#2415). `agy` puts no hook text on an allowed call in
-# front of the model except a `PreInvocation` `injectSteps` (reference note,
-# section 10), so the adapter queues what a Claude hook says and
-# `inject_context.py` hands it over before the next model call.
 ADVISORY = {
     "flag-masked-exit": "flag-masked-exit.sh",
     "teach-filing": "teach-filing.sh",
@@ -175,7 +169,6 @@ def test_session_start_main_runs_housekeeping_and_logs_failures(
     assert marker.read_text(encoding="utf-8").splitlines() == ["sync", "sync"]
     assert "backup-sync.sh exited 1: sync boom" in captured.err
 
-    # Missing script logs loudly to stderr and still emits {}.
     sync_sh.unlink()
     backup_sh.unlink()
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps({"cwd": str(tmp_path)})))
@@ -193,7 +186,6 @@ def test_session_start_main_runs_housekeeping_and_logs_failures(
 
 
 def _shadow_fixture(tmp_path: Path) -> dict[str, str]:
-    """A fixture HOME with a global `ok` and repo-a's copy of it."""
     home = tmp_path / "home"
     src = home / "src"
     for body in (
@@ -233,21 +225,17 @@ def test_session_start_queues_a_shadow_only_for_the_sessions_own_repo(
     assert lines[0].startswith(f"PROBLEM: repo-local skill ok ({shadow_dir})")
     assert session_start.shadow_problems(event(f"{fx['src']}/repo-b")) == []
 
-    # a payload with no cwd is said, not read as "no shadow"
     assert "names no cwd" in session_start.shadow_problems({})[0]
 
-    # workspacePaths stands in when the payload has no cwd
     assert (
         session_start.shadow_problems({"workspacePaths": [f"{fx['src']}/repo-b"]}) == []
     )
 
-    # an unreadable SRC_ROOT is a PROBLEM line, not a clean repo
     monkeypatch.setenv("SRC_ROOT", str(tmp_path / "no-such-dir"))
     unread = session_start.shadow_problems(event(f"{fx['src']}/repo-a/sub"))
     assert len(unread) == 1 and "shadows not checked" in unread[0], unread
     monkeypatch.setenv("SRC_ROOT", fx["src"])
 
-    # main() hands the lines to the model through SessionStart's stdout
     monkeypatch.setattr(session_start, "run_housekeeping", lambda *a, **k: None)
     monkeypatch.setattr(
         sys, "stdin", io.StringIO(json.dumps(event(f"{fx['src']}/repo-a/sub")))

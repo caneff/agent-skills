@@ -1,15 +1,13 @@
 #!/usr/bin/env python3
 """`agy_wait.py <agent> --worktree <path> [--branch <branch>] [--done-file <path>] [--timeout <seconds>]`:
-non-polling event-driven wait for an Antigravity (`agy`) pane.
+event-driven wait for an Antigravity (`agy`) pane, run under `job-run`.
 
-Designed to run under `job-run --name wait-<agent> -- python3 ~/.agents/skills/implement/agy_wait.py ...`.
-Blocks on `herdr agent wait <agent> --until idle --until done --until blocked`:
-- On `blocked`: prints the pane tail and state, then exits 0 immediately.
-- On `idle` or `done` (herdr answers `done` for a turn that ended unwatched, even with a
-  background job still running): checks whether a `job-run` job or `agy` command shell (#3019 P2) is live in
-  `--worktree`; if so, waits event-driven and, after a bounded transition window for `agy` to
-  resume `working`, loops back to `herdr agent wait`. Otherwise exits 0 on `done` (state=done), `--done-file`
-  (newer than launch), open PR for `--branch` (`idle_pr` / `idle_no_pr`), or `idle` with pane tail.
+Blocks on `herdr agent wait <agent> --until idle --until done --until blocked`.
+`blocked`: prints the pane tail and exits 0. `idle` or `done` (herdr answers
+`done` for a turn that ended unwatched, even with a background job running):
+while a `job-run` job or `agy` command shell is live in `--worktree` it waits
+and loops; otherwise it exits 0 saying `done`, the `--done-file` (newer than
+launch), `idle_pr` / `idle_no_pr` for `--branch`, or `idle` with the pane tail.
 """
 
 import argparse
@@ -73,7 +71,6 @@ def parse_args(argv=None):
 
 
 def remaining_seconds(deadline):
-    """Seconds left until `deadline`, or None when unbounded. Raises TimeoutWaitError at <= 0."""
     if deadline is None:
         return None
     rem = deadline - time.monotonic()
@@ -83,7 +80,6 @@ def remaining_seconds(deadline):
 
 
 def parse_herdr_wait_result(cmd, returncode, stdout, stderr, until):
-    """Decode `herdr agent wait` output, raising `TimeoutWaitError` or `WaitError` on failure."""
     body = {}
     for text in (stdout, stderr):
         with contextlib.suppress(ValueError):
@@ -170,7 +166,6 @@ def proc_root():
 
 
 def own_ancestors():
-    """PIDs of this process and its ancestors in the real `/proc` tree."""
     ancestors = {os.getpid(), os.getppid()}
     cur = os.getppid()
     real_proc = Path("/proc")
@@ -215,7 +210,7 @@ def wait_for_job(job_name, deadline=None):
 
 
 def live_agy_shell(worktree, proc_dir, ancestors):
-    """PID of a live `agy` command shell in `worktree` per #3019 P2, else None."""
+    """PID of a live `agy` command shell in `worktree`, else None."""
     try:
         return job_runs.live_agy_shell(worktree, proc_dir, exclude_pids=ancestors)
     except OSError as exc:
@@ -244,7 +239,6 @@ def _start_herdr_wait(agent, until, deadline):
 
 
 def _reap_herdr(proc, until, deadline):
-    """Collect finished `herdr` process: returns `(status, 0.0)` or `(None, next_spawn_at)`."""
     out, err = proc.communicate()
     try:
         status = parse_herdr_wait_result(
@@ -344,7 +338,6 @@ def wait_for_shell(agent, shell_pid, proc_dir, deadline=None):
 
 
 def done_file_ready(done_file, launch_ns):
-    """True when `done_file` exists and its mtime is strictly newer than `launch_ns`."""
     if not done_file:
         return False
     try:
@@ -357,7 +350,6 @@ def done_file_ready(done_file, launch_ns):
 
 
 def parse_iso_utc(stamp):
-    """Parse an ISO-8601 timestamp with timezone into a UTC datetime."""
     if not isinstance(stamp, str):
         raise ValueError(
             f"expected timestamp string, got {type(stamp).__name__}: {stamp!r}"
@@ -378,7 +370,6 @@ def pr_is_fresh(created_at, launch_ns):
 
 
 def open_pr_for_branch(worktree, branch, launch_ns):
-    """First open PR dict for `branch` in `worktree`'s origin repo created at/after launch, else None."""
     if not branch:
         return None
     try:
@@ -411,7 +402,6 @@ def open_pr_for_branch(worktree, branch, launch_ns):
 
 
 def completion_outcome(args, launch_ns):
-    """`(outcome, details)` when `--done-file` or open PR on `--branch` is ready, else None."""
     if done_file_ready(args.done_file, launch_ns):
         return "idle_done_file", f"done_file={args.done_file}"
     if args.branch:

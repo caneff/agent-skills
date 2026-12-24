@@ -1,16 +1,9 @@
-"""A sweep's `agy` side: the backend, the gate on each start, and the
-second-opinion half (#2479): every planned audit run a second time on the
-Antigravity CLI, in its own pool, beside Claude's. A sweep on `agy` alone
-(#2932) takes the backend and the gate and no half; its failures are the
-sweep's own.
+"""A sweep's `agy` side: the backend, the start gate and the second-opinion half.
 
-Nothing in the second opinion can fail the sweep. A problem on this side (a
-logged-out `agy`, a refused quota, a crashed launch) is an outcome for that
-audit's row and no more; `driver.py` reads Claude alone for its failed list,
-its exit status and its numbers. The files sit under one `agy` folder in each
-place: `manifests/agy/`, `logs/agy/`, `collection/agy/`, and
-`collection/agy/outcomes.json` records each
-planned audit's status and reason."""
+Nothing in the second opinion can fail the sweep: a problem here is that audit's
+row outcome, and `driver.py` reads Claude alone for failures, exit status and
+numbers. A sweep on `agy` alone takes the backend and the gate and no half; its
+failures are the sweep's own."""
 
 import json
 import shutil
@@ -31,17 +24,16 @@ AGY_DIR = "agy"
 OUTCOMES_FILE = "outcomes.json"
 PRINT_TIMEOUT_DEFAULT = "3000"  # seconds; SWEEP_AGY_TIMEOUT overrides
 DONE, FAILED = "done", "failed"
-# A status earlier sweeps wrote for a cached report: still read, never written (#3219).
+# Earlier sweeps wrote it for a cached report: still read, never written.
 LEGACY_REUSED = "reused"
 HAS_REPORT = (DONE, LEGACY_REUSED)
 SKIPPED, NOT_APPLICABLE = "skipped", "not applicable"
 QUOTA_REASON = "agy quota reached"
 SKIPPED_QUOTA = "skipped: agy quota reached"
-# A command the user's agy settings put under `ask` is refused in a headless run
-# and ends the turn before the manifest is written (a `rm -rf .venv` did, live
-# check of 2026-12-13), so the child deletes nothing. `agy` does have subagents,
-# and waits for them in print mode (docs/research/agy-headless-cli-reference.md,
-# section 12), so an audit's shards fan out as on Claude.
+# A headless `agy` refuses a command its settings put under `ask` and ends the
+# turn with no manifest (an `rm -rf .venv` did, live check of 2026-12-13).
+# Its subagents are waited on in print mode
+# (docs/research/agy-headless-cli-reference.md, section 12).
 AGY_PROMPT_INSTRUCTION = (
     "Where the skill says to fan out, fan its shards out with your own subagent tool,"
     " and wait for every subagent before you write the manifest. Start no `claude` process."
@@ -55,9 +47,8 @@ AGY_PROMPT_INSTRUCTION = (
 
 
 def denied_reason(log_path):
-    """ "denied: <actions>" from the JSON answer in an `agy` log, or None when it
-    names none. `agy` soft-denies a call, ends the turn and still reports
-    `SUCCESS`, so this is the only place the cause is written."""
+    """`agy` soft-denies a call, ends the turn and still reports `SUCCESS`: the
+    log's JSON answer is the only record of the cause."""
     text = Path(log_path).read_text(encoding="utf-8", errors="replace")
     for line in text.splitlines():
         try:
@@ -71,8 +62,8 @@ def denied_reason(log_path):
 
 
 def backend(timeout):
-    """The `agy` audit backend: `agy_audit.audit` with the print `timeout`. A run
-    is read for a sandbox bypass only when its `agy` was started."""
+    """The `agy` audit backend. Only a run whose `agy` started is read for a
+    sandbox bypass."""
     started = set()
 
     def launch(prompt, repo, log):
@@ -92,9 +83,8 @@ def quota_stop(reason):
 
 
 class Gate:
-    """One sweep's `agy` starts: none without a login, read once before any
-    `agy` starts, and none after a quota refusal. A paced sweep (#3199) never calls
-    `note`: `run_paced` waits a quota refusal out."""
+    """Refuses `agy` starts without a login (read once) or after a quota refusal.
+    A paced sweep never calls `note`: `run_paced` waits the refusal out."""
 
     def __init__(self):
         self.problem = agy_session.login_problem()
@@ -113,10 +103,10 @@ class Gate:
 
 
 def run_paced(pacer, name, attempt, is_quota, refused):
-    """`attempt()` once the pacer lets `name` start, and again after the reset while
-    `is_quota(result)`, at most `agy_quota.MAX_REPEATS` times more: the last quota stop
-    is the result, the audit's failure. `refused(why)` is the result when the pacer ends
-    the sweep (a weekly quota out for too long)."""
+    """`attempt()` once the pacer lets `name` start, rerun after the reset while
+    `is_quota(result)`, at most `agy_quota.MAX_REPEATS` more times: the last quota
+    stop is returned, not raised. `refused(why)` is the result when the pacer ends
+    the sweep."""
     for n in range(agy_quota.MAX_REPEATS + 1):
         if why := pacer.wait(name):
             return refused(why)
@@ -130,9 +120,8 @@ def run_paced(pacer, name, attempt, is_quota, refused):
 
 
 def ask(prompt, repo, timeout, log=None, pacer=None):
-    """One `agy -p` answer to `prompt`: `(text, None)`, or `("", why)`. The
-    run's output goes to `log`, or to a temporary file. With a `pacer` it waits
-    out the quota as an audit does (#3199)."""
+    """One `agy -p` answer to `prompt`: `(text, None)`, or `("", why)`. Output
+    goes to `log`, or a temporary file. A `pacer` waits out the quota."""
     if pacer:
         return run_paced(
             pacer,
@@ -162,16 +151,15 @@ def _outcome(status, reason=""):
 
 
 def status_text(outcome):
-    """What a row's second-opinion cell says when there is no report to link."""
     if outcome["status"] == NOT_APPLICABLE:
         return f"NOT APPLICABLE: {outcome['reason']}"
     return outcome["reason"]
 
 
 class Half:
-    """One sweep's second-opinion pool. `start` begins it (once); `finish`
-    waits and returns `{audit: {"status", "reason"}}`, status `done`,
-    `failed`, `skipped` or `not applicable` (the constants above)."""
+    """One sweep's second-opinion pool. `start` begins it (once); `finish` waits
+    and returns `{audit: {"status", "reason"}}`, status `done`, `failed`,
+    `skipped` or `not applicable`."""
 
     def __init__(self, repo, names, not_applicable, run, run_one, jobs, timeout):
         self.repo, self.names, self.not_applicable = repo, names, not_applicable
@@ -200,7 +188,7 @@ class Half:
         Path(self.logs).mkdir(parents=True, exist_ok=True)
 
         def one(name):
-            if name in self.not_applicable:  # no child, no report
+            if name in self.not_applicable:
                 print(f"[{name}:agy] not applicable: {self.not_applicable[name]}")
                 return _outcome(NOT_APPLICABLE, self.not_applicable[name])
             if refusal := gate.refusal():
@@ -219,13 +207,11 @@ class Half:
 
 
 def collect(manifests, collection, outcomes, collect_one):
-    """Copy each finished audit's agy report into `collection/agy/<audit>`,
-    write `outcomes.json`, and return `{audit: (report link relative to
-    `collection` or "", status text)}` for the index. A failed or skipped run
-    collects no report, and an earlier sweep's report for it is removed.
-    `collect_one(manifests_dir, name, collection_dir, dest)` is the driver's
-    manifest reader; a report it cannot collect turns the outcome to failed.
-    The file keeps an earlier sweep's outcomes for the audits this run did not plan."""
+    """Copy each finished audit's agy report into `collection/agy/<audit>`, write
+    `outcomes.json`, and return `{audit: (report link relative to `collection`
+    or "", status text)}`. A failed or skipped run's earlier report is removed;
+    outcomes of audits this run did not plan are kept. `collect_one` returns why
+    it could not collect, which turns the outcome to failed."""
     root = Path(collection, AGY_DIR)
     root.mkdir(parents=True, exist_ok=True)
     for name, outcome in outcomes.items():
@@ -236,14 +222,12 @@ def collect(manifests, collection, outcomes, collect_one):
         if outcome["status"] != DONE:
             shutil.rmtree(root / name, ignore_errors=True)
     path = root / OUTCOMES_FILE
-    merged = {**_earlier(path), **outcomes}  # this run's entries win (#2476)
+    merged = {**_earlier(path), **outcomes}
     path.write_text(json.dumps(merged, indent=1), encoding="utf-8")
     return _cells(root, merged)
 
 
 def _earlier(path):
-    """The outcomes an earlier sweep into the same `--out` recorded, so a rerun
-    of a few audits leaves the others' cells alone; none when unreadable."""
     try:
         earlier = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -267,10 +251,9 @@ def _cells(root, outcomes):
 
 
 def stored(collection):
-    """`(outcomes, cells)` of a finished collection's second opinion, read from
-    `collection/agy/outcomes.json` and its reports, starting nothing: what
-    `load` and `index` show. `({}, None)` when the sweep ran no second opinion;
-    a file that cannot be read stops the run, never reads as none."""
+    """`(outcomes, cells)` of a finished collection's second opinion, starting
+    nothing. `({}, None)` when the sweep ran none; an unreadable file stops the
+    run, never reads as none."""
     path = Path(collection, AGY_DIR, OUTCOMES_FILE)
     if not path.is_file():
         return {}, None
@@ -283,7 +266,6 @@ def stored(collection):
 
 
 def report_links(collection):
-    """{audit: agy report path relative to `collection`} for each audit that
-    has one, as the stored sweep shows it."""
+    """`{audit: agy report path relative to `collection`}` for audits with one."""
     _, cells = stored(collection)
     return {n: link for n, (link, _) in (cells or {}).items() if link}

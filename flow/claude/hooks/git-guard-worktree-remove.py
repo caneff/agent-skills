@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The forced `git worktree remove` calls in a command, for
-git-guard-destroyers-lib.sh (#2491). Reads the command on stdin; quoted text
-and heredoc bodies are data, as footgun_tokenize.py reads them.
+git-guard-destroyers-lib.sh. Reads the command on stdin; quoted text and
+heredoc bodies are data, as footgun_tokenize.py reads them.
 
 Writes NUL-ended fields: per forced removal `C<dir>` for each `git -C`, `T<path>`
 for each target, `X<why>` when the target cannot be told, then `E`. A last `OK`
@@ -36,8 +36,6 @@ def forced(args):
 
 
 def removal_args(verb, args):
-    """(args after `worktree remove`, why the call cannot be told) when
-    `git <verb> <args>` is, or through an expansion may be, a removal."""
     if verb == "worktree" and args[:1] == ["remove"]:
         return args[1:], None
     expanded_sub = verb == "worktree" and args and "$" in args[0]
@@ -48,8 +46,6 @@ def removal_args(verb, args):
 
 
 def runs(words):
-    """(command words, why its target cannot be told): `words` itself, and
-    each command a `find -exec` in it runs."""
     yield words, None
     run = launched(words)
     if run and Path(run[0]).name == "find":

@@ -1,10 +1,7 @@
 """The audit record's body: what `driver.py multi` files as one issue per repo,
-built from facts the sweep left on disk. No model writes or merges any of it;
-this module only formats and splits.
-
-`build` returns the issue body followed by the comments that continue it. Every
-chunk is at most GitHub's 65,536-character limit, a finding is never cut in two
-unless it alone exceeds a chunk, and the chunks in order hold every finding once.
+built from facts the sweep left on disk. No model writes or merges any of it.
+Every chunk is within GitHub's 65,536-character limit, and a finding is cut in
+two only when it alone exceeds a chunk.
 """
 
 import dataclasses
@@ -14,7 +11,7 @@ import json
 from ignore_match import IGNORE_FILE
 
 LIMIT = 65536
-_PREFIX_ROOM = 120  # the "(continued)" line a comment starts with
+_PREFIX_ROOM = 120
 
 # Summarised by their report headings: these three write no findings.jsonl.
 STRUCTURAL = (
@@ -26,17 +23,15 @@ STRUCTURAL = (
 
 @dataclasses.dataclass
 class RecordModel:
-    """One record: everything one sweep of one repo left on disk, which `build`
-    turns into one issue body and its continuation comments. Plain data; the
-    fields say what each holds.
-    """
+    """Everything one sweep of one repo left on disk; `build` turns it into an
+    issue body and its continuation comments."""
 
     sweep_id: str
     timestamp: str
     sha: str
     clean: str  # "yes" or "no (...)"
     stored_path: str
-    ran: list  # audits the sweep ran this time, in order
+    ran: list
     failed: dict  # audit -> error tail
     # audit -> list of parsed rows (dict) or raw lines (str)
     findings: dict
@@ -49,16 +44,14 @@ class RecordModel:
     synthesis: str
     # url of an earlier record still open when this sweep was forced
     open_record: str = ""
-    # sweep_numbers.rows: (label, value, change or None); empty when none
-    # were gathered
+    # sweep_numbers.rows: (label, value, change or None)
     numbers: list = dataclasses.field(default_factory=list)
     # findings the driver moved aside by the ignore file's `match` lines
     dropped: int = 0
-    # the ignore file's malformed `match` lines, which drop nothing
     match_errors: list = dataclasses.field(default_factory=list)
-    # "agy" when the sweep ran on agy alone (#2932)
+    # "agy" when the sweep ran on agy alone
     backend: str = ""
-    # second opinion (#2482): audit -> agy status, audit -> agy-only findings
+    # second opinion: audit -> agy status line, audit -> agy-only finding count
     agy: dict = dataclasses.field(default_factory=dict)
     agy_only: dict = dataclasses.field(default_factory=dict)
 
@@ -68,9 +61,9 @@ def finding_count(model):
 
 
 def worth_filing(model):
-    """A repo with a finding, a failed audit, a malformed `match` line, or an
-    audit whose manifest counts findings but wrote no log has something to
-    decide, and so has an agy-only finding. Anything else files nothing."""
+    """Whether the repo has something to decide: a finding (agy-only included), a
+    failed audit, a malformed `match` line, or a manifest that counts findings
+    but wrote no log."""
     unlogged = any(info.get("count") for info in model.no_log.values())
     return bool(
         finding_count(model)
@@ -103,9 +96,8 @@ class _Headings(html.parser.HTMLParser):
 
 
 def report_headings(html_text):
-    """The text of every `h1`, `h2` and `h3` in `html_text`, in document order,
-    as a list of strings with whitespace collapsed. A heading with no text is
-    left out; an HTML with no heading gives `[]`."""
+    """Text of every `h1` to `h3` in document order, whitespace collapsed; a
+    heading with no text is left out."""
     parser = _Headings()
     parser.feed(html_text)
     return parser.found
@@ -131,8 +123,6 @@ def render_finding(row):
 
 
 def _numbers_block(rows):
-    """The sweep numbers (#2081) as a table, its change column only when an
-    earlier sweep exists."""
     with_change = rows[0][2] is not None
     cell = lambda text: str(text).replace("|", "\\|").replace("\n", " ")
     lines = [
@@ -149,7 +139,6 @@ def _numbers_block(rows):
 
 
 def _blocks(model):
-    """The body as blocks the packer keeps whole unless one alone exceeds a chunk."""
     out = [
         "# Audit record\n\n"
         f"- Sweep: {model.sweep_id}\n- Time: {model.timestamp}\n- Audited commit: {model.sha}\n"
@@ -222,9 +211,7 @@ def _blocks(model):
 def _pack(blocks, budget):
     chunks, cur = [], ""
     for block in blocks:
-        while (
-            len(block) > budget
-        ):  # one block alone past a chunk: cut it, never drop it
+        while len(block) > budget:
             if cur:
                 chunks.append(cur)
                 cur = ""

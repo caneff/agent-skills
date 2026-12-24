@@ -103,10 +103,8 @@
   .vt-quiz {
     break-inside: avoid;
   }
-  /* Non-option quiz buttons (vt-quiz-check, vt-reset) are hidden on paper.
-     Quiz options (.vt-quiz button.opt) intentionally still print: the
-     display:none here (spec 0,1,1) is overridden by
-     .vt-quiz button.opt { display:block } (spec 0,2,1) so options stay visible. */
+  /* Quiz options still print: .vt-quiz button.opt { display:block } (0,2,1)
+     beats this display:none (0,1,1). */
   .vt-quiz button {
     display: none;
   }

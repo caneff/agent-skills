@@ -1,5 +1,3 @@
-"""Tests for error-handling's shell pass: shellcheck rows + the silence scan."""
-
 import json
 import stat
 import subprocess
@@ -115,7 +113,7 @@ def test_real_shellcheck_reproduces_the_answer_key(monkeypatch):
     [
         "echo '{\"comments\":[]}'; exit 2",  # could not run, yet printed a clean-looking answer
         "echo 'not json'; exit 1",  # findings promised, none readable
-        "echo '{}'; exit 0",  # output without the comments key
+        "echo '{}'; exit 0",
     ],
 )
 def test_a_failing_tool_fails_the_audit_never_an_empty_list(tmp_path, body):
@@ -153,9 +151,6 @@ def test_cli_exits_nonzero_when_the_tool_is_missing(tmp_path, monkeypatch, capsy
 
 
 def test_the_whole_pass_over_the_fixture_matches_the_answer_key(tmp_path, monkeypatch):
-    """`audit`, the CLI's pass: file discovery, the real pinned shellcheck,
-    the scan and the sort together give the key's five rows (fixtures/answer-key.md
-    § Shell)."""
     monkeypatch.delenv("ERROR_HANDLING_SHELLCHECK", raising=False)
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     (tmp_path / "sample.sh").write_text(FIXTURE.read_text(encoding="utf-8"))
@@ -192,8 +187,6 @@ def test_or_true_before_a_background_ampersand_counts():
 
 
 def test_a_tracked_path_that_is_no_regular_file_is_not_shell(tmp_path):
-    """A submodule's directory and a tracked file missing from the tree are
-    skipped, not a failed audit."""
     root = tracked_repo(tmp_path)
     for name in ("gone", "gone.sh"):
         (tmp_path / name).write_text("#!/bin/sh\n")
@@ -242,8 +235,6 @@ def test_a_shell_path_that_cannot_be_read_fails_the_audit_naming_it(tmp_path):
 
 
 def test_shell_files_sees_tracked_github_scripts(tmp_path):
-    """CI scripts under `.github/scripts` are executed shell the pass must
-    read (#2162)."""
     (tmp_path / ".github" / "scripts").mkdir(parents=True)
     (tmp_path / ".github" / "scripts" / "x.sh").write_text("echo hi\n")
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)

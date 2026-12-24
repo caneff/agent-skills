@@ -9,8 +9,6 @@ const OUTPUT_O = new Set(['curl', 'wget', 'gcc', 'g++', 'cc', 'clang', 'rustc', 
 
 type Tok = { op: string } | { word: string }
 
-// A small shell lexer: quotes group a word and hide `>` from the scan, a
-// heredoc body is skipped, and `|` `;` `&` newline end a command.
 const lex = (src: string): Tok[] => {
   const toks: Tok[] = []
   let word: string | undefined
@@ -32,7 +30,6 @@ const lex = (src: string): Tok[] => {
       flush()
       toks.push({ op: ';' })
       for (const h of pending.splice(0)) {
-        // Skip the heredoc body: lines up to and including the delimiter.
         for (;;) {
           const nl = src.indexOf('\n', i + 1)
           const line = src.slice(i + 1, nl < 0 ? src.length : nl)
@@ -74,16 +71,12 @@ const normalize = (path: string): string => {
   return `/${out.join('/')}`
 }
 
-// A path under /tmp that is not under /tmp/claude-*/ (the session scratchpad).
 const badTarget = (word: string): string | undefined => {
   if (!word.startsWith('/')) return undefined
   const path = normalize(word)
   return path.startsWith('/tmp/') && !/^\/tmp\/claude-[^/]*\//.test(path) ? path : undefined
 }
 
-// Every word a command writes to: the word after `>` `>>` `&>` `>|` (any fd
-// prefix is its own word), `tee`'s file arguments, and the value of `--output`
-// or of `-o` for the commands in OUTPUT_O. Reads are never matched.
 const targets = (command: string): string[] => {
   const found: string[] = []
   let name: string | undefined

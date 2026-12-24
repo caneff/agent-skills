@@ -1,10 +1,8 @@
 """Text a Claude hook wants the model to read, held until `agy` asks for it.
 
-`agy` puts nothing a `PreToolUse` or `PostToolUse` hook says on an allowed call
-in front of the model; only a `PreInvocation` `injectSteps` does
-(docs/research/agy-headless-cli-reference.md, section 10). So the adapter
-queues here and `inject_context.py` drains before the next model call. The
-queue is one file per conversation under its artifact directory.
+`agy` shows the model nothing a `PreToolUse` or `PostToolUse` hook says on an allowed
+call; only a `PreInvocation` `injectSteps` does
+(docs/research/agy-headless-cli-reference.md, section 10). `inject_context.py` drains it.
 """
 
 from __future__ import annotations

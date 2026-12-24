@@ -1,5 +1,4 @@
-"""The page's state, computed from a sources snapshot. Pure: no clock, no disk, no gh.
-Everything the page shows is decided here."""
+"""The page's state from a sources snapshot. Pure: no clock, no disk, no gh."""
 
 import calendar
 import re
@@ -29,7 +28,6 @@ def bundle_tickets(body):
 
 
 def ended_at(job):
-    """Epoch seconds the drain last did anything: its exit file's `ended=`, else its last line."""
     stamp = (job["exit"] or {}).get("ended") or (
         job["progress"][-1][0] if job["progress"] else ""
     )
@@ -53,9 +51,6 @@ def bundle_lines(progress):
 
 
 def outcomes(progress):
-    """`(open bundle, its start stamp, ended)`: the open bundle's `{tickets, title}` and the
-    stamp of its `bundle started:` line, both None when none is open, and each ended bundle
-    as `(tickets, outcome text, stamp)`."""
     open_bundle, began, ended = None, None, []
     for kind, at, *rest in bundle_lines(progress):
         if kind == "started":
@@ -78,10 +73,6 @@ OUTCOMES = {"merged": "merged", "handed to Chris": "handed", "deferred": "deferr
 
 
 def done_bundles(progress):
-    """Each bundle that ended merged, handed to Chris or deferred, newest first:
-    `{tickets, title, outcome, pr, url, at}`, `at` the epoch it ended. `pr` and `url` are None
-    when its line names no pull request (a bundle handed over with no PR); the title is the
-    one its `bundle started:` line gave."""
     titles, out = {}, []
     for kind, at, *fields in bundle_lines(progress):
         if kind == "started":
@@ -109,8 +100,8 @@ def done_bundles(progress):
 
 
 def merges_of(jobs):
-    """`{repo path: {(epoch it ended, its tickets)}}` of every merged bundle the jobs'
-    progress holds."""
+    """`{repo path: {(epoch it ended, its tickets)}}` of every merged bundle in the
+    jobs' progress."""
     out = {}
     for job in jobs:
         for b in done_bundles(job["progress"]):
@@ -182,11 +173,11 @@ def local_time(stamp):
 
 
 def progress_wait(progress, now):
-    """Where a running drain is and what it waits for, from its `step:` and `worker:` lines
-    (drain/CONTRACT.md § Progress lines): `{step, sentence, until, stalled}`. Stalled: the
-    deadline the latest line stated has passed, or, for a latest line with no deadline, no line
-    for 30 minutes; a stated future deadline makes quiet a healthy wait. Before its first step
-    line a drain has `step` None (`no_step_wait`); with no progress line at all, None."""
+    """Where a running drain is and what it waits for, from its `step:` and `worker:` lines:
+    `{step, sentence, until, stalled}`. Stalled: the deadline the latest line stated has
+    passed, or, with no deadline, no line for 30 minutes; a stated future deadline makes quiet
+    a healthy wait. `step` is None before the first step line; the answer is None with no
+    progress line."""
     step, latest = None, None
     for _, text in progress:
         m = STEP_LINE.match(text)
@@ -215,16 +206,12 @@ def progress_wait(progress, now):
     return {"step": step, "sentence": sentence, "until": until, "stalled": stalled}
 
 
-# A drain that is or may be live, or waits in the queue.
 LIVE = ("running", "stalled", "unknown", "queued")
 
 
 def row_view(drain, queued, triage):
-    """What a row shows, decided here: `status` (running, stalled, failed, queued, finished,
-    idle, or unknown when job-run did not answer), the step, the why-sentence, the bundle
-    in flight, its start and the last line's time, the done bundles, whether it is `live`
-    (`LIVE`: no Drain button), and the buttons that apply. Triage hides only on a count of 0:
-    `triage` is None while the count is unread, and the button stays."""
+    """What a row shows, decided here. Triage hides only on a count of 0: `triage` is None
+    while the count is unread, and the button stays."""
     drain = drain or {}
     state = drain.get("state")
     wait = drain.get("wait")
@@ -253,10 +240,9 @@ def row_view(drain, queued, triage):
 
 
 def no_step_wait(progress, now):
-    """The wait of a drain with no `step:` line yet: it is starting, or it started before the
-    board could follow it (or a spec bundle, which writes no `step: choose`, is waiting on its
-    run slot). Never stalled, and no step for the strip; after the first minutes the sentence
-    names the open bundle and its start and quotes the latest line, which says what it is doing."""
+    """The wait of a drain with no `step:` line yet: it is starting, it started before the board
+    could follow it, or it is a spec bundle (which writes no `step: choose`) waiting on its run
+    slot. Never stalled, and no step for the strip."""
     if not progress:
         return None
     first = progress[0][0]
@@ -327,7 +313,6 @@ def drain_view(job, now):
         "state": state,
         "bundle": open_bundle if maybe_live else None,
         "wait": progress_wait(progress, now) if maybe_live else None,
-        # Times come from the progress file's own stamps, never the clock.
         "started": epoch(began) if maybe_live and began else None,
         "last_line": epoch(progress[-1][0]) if recent and progress else None,
         "done_bundles": done_bundles(progress) if recent else [],
@@ -339,8 +324,6 @@ MERGE_PR = re.compile(r"gh pr merge (\d+) --repo ([\w.-]+/[\w.-]+)")
 
 
 def pr_of(reason, merge):
-    """`{number, url}` of the pull request a hand-over names: the URL in its reason, else the
-    one its merge line merges; None when it names none (handed over with no PR)."""
     found = PULL.search(reason or "")
     if found:
         return {"number": int(found.group(2)), "url": found.group(1)}
@@ -372,9 +355,7 @@ def closed(card_tickets, open_numbers):
 
 def card(job, kind, ticket_list, reason, progress=(), at=None):
     found = lines_of(reason)
-    if (
-        kind == "failed"
-    ):  # a failed drain carries the lines of any bundle it handed over
+    if kind == "failed":
         for _, text in progress:
             for k, v in lines_of(text).items():
                 found[k] = found[k] or v
@@ -409,23 +390,17 @@ def drain_all_plan(rows):
 
 
 def day_of(seconds):
-    """The local calendar day of an epoch: `(year, month, day)`."""
     t = time.localtime(seconds)
     return (t.tm_year, t.tm_mon, t.tm_mday)
 
 
 def rank_of(status, needs):
-    """Default order: what needs Chris or may be stuck (needs-you, stalled, unknown, failed)
-    first, then running, then queued, then the rest."""
     if needs or status in ("stalled", "unknown", "failed"):
         return 0
     return {"running": 1, "queued": 2}.get(status, 3)
 
 
 def summary_of(rows, now, memory, cores=None):
-    """The line under the title: how many rows are in each state, the bundles merged on the
-    local day of `now`, the memory figure (`{used, total}` in MiB) and the cores figure
-    (`{used, total}`, load over cores), each None when unread."""
     states = [r["view"]["status"] for r in rows]
     merged = sum(r["view"]["merged_today"] for r in rows)
     return {
@@ -451,16 +426,14 @@ def build(
     cores=None,
 ):
     """`{rows, needs_you, summary}`. A row per repo of `repos` (`[(name, path)]`), then one per drain
-    whose repo is not listed. `counts` maps a repo path to its counts or None; `queue` is the
-    repo paths Drain all left waiting for memory, and a row's `queued` is its place in it
-    (1 first) or None. `memory` is the figure the summary shows; `merges` the merged
-    bundles per repo (`merges_of` the jobs when not given, which forgets an earlier run whose
-    progress a restart emptied). A card is dropped when its key is in `dismissed`, or when
-    every ticket it names is closed (`closed`). A row's `drain` is its `{state}`, which Drain
-    all plans from, or None; all the page draws is in its `view`, which also says whether it
-    is `idle` (folds into the footer) and its default-order `rank`."""
+    whose repo is not listed. `counts` maps a repo path to its counts or None; `queue` is the repo
+    paths Drain all left waiting, and a row's `queued` is its place in it (1 first) or None. `merges`
+    is the merged bundles per repo (`merges_of` the jobs when not given, which forgets an earlier run
+    whose progress a restart emptied). A card is dropped when its key is in `dismissed`, or when
+    every ticket it names is closed (`closed`). A row's `drain` is its `{state}`, which Drain all
+    plans from, or None; all the page draws is in its `view`."""
     by_repo = {}
-    for job in jobs:  # the newest run per repo wins
+    for job in jobs:
         old = by_repo.get(job["repo"])
         if old is None or (ended_at(job) or 0) >= (ended_at(old) or 0):
             by_repo[job["repo"]] = job
@@ -507,8 +480,6 @@ def build(
             day_of(at) == today for at, _ in merges.get(r["path"], ())
         )
         v["rank"] = rank_of(v["status"], v["needs_you"])
-        # Idle: no drain, nothing for Chris, and every count read as zero: an unread count
-        # is not idle.
         v["idle"] = (
             v["status"] == "idle"
             and not v["needs_you"]

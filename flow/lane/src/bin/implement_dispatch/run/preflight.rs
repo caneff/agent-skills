@@ -1,5 +1,3 @@
-//! The repository and branch a dispatch is about, and the tickets it may
-//! claim.
 
 use super::*;
 
@@ -11,24 +9,20 @@ pub(super) struct Site {
     pub(super) wt: PathBuf,
 }
 
-/// Names the site, then takes the claim lock the caller holds until the last
-/// claim edit, and installs the identity guard under it.
+/// Takes the claim lock, which the caller holds until the last claim edit, and
+/// installs the identity guard under it.
 pub(super) fn site(args: &Args, request: &Request) -> Result<(Site, ClaimLock), ExitCode> {
     let Request { n, ns, .. } = request;
     let repo = args.repo.clone().unwrap_or_else(|| env::current_dir().map(|p| p.display().to_string()).unwrap_or_default());
-    // The one listing a dispatch takes: it names the primary checkout and,
-    // after the fetch, answers whether the workspace path is already
-    // registered. A listing that failed is an error, never "not registered".
     let listing = worktree::list_timeout(&repo, git_query_timeout()).map_err(die)?;
     let primary = listing.primary().to_string();
     let slug = github_slug(&primary)?;
     let branch = format!("implement-{n}");
     let wt = PathBuf::from(&primary).join(".claude/worktrees").join(&branch);
 
-    // One dispatch at a time per repository from the first read to the last
-    // claim edit: without it, two runs naming one ticket both read it free
-    // and both claim it, and a rollback would then remove the other run's
-    // label and assignee.
+    // One dispatch per repo from first read to last claim edit: else two runs
+    // both read a ticket free and claim it, and a rollback strips the other
+    // run's label and assignee.
     let claim_lock_path = format!("{}/.implement-dispatch-claim-{}.lock", env::var("HOME").unwrap_or_default(), slug.replace('/', "__"));
     let claim_lock = ClaimLock::acquire(
         &claim_lock_path,
@@ -36,11 +30,8 @@ pub(super) fn site(args: &Args, request: &Request) -> Result<(Site, ClaimLock), 
     )
     .map_err(die)?;
 
-    // Inside the claim lock: two dispatches of the same repo can both find
-    // a foreign pre-commit and both try to take ownership of it —
-    // serialized here, the second sees the first's wrapper already in place
-    // and does nothing, instead of renaming the first dispatch's own install
-    // over the user's real hook.
+    // Under the claim lock: two racing dispatches would rename the first's
+    // wrapper over the user's real pre-commit hook.
     if let Err(e) = absolutize_hooks_path(&primary).and_then(|()| install_identity_guard(&primary)) {
         return Err(die(e));
     }
@@ -55,11 +46,9 @@ pub(super) type Bodies = Vec<(String, Option<String>)>;
 pub(super) fn tickets(request: &Request, site: &Site) -> Result<(Vec<Ticket>, Bodies), ExitCode> {
     let Request { ns, .. } = request;
     let slug = site.slug.clone();
-    // Refusals first, so a refused run leaves nothing claimed or created —
-    // and every ticket of the clump is read before any of them is claimed,
-    // which is what makes the claim all-or-nothing.
+    // Every ticket is read and checked before any is claimed: a refused run
+    // leaves nothing claimed, and the claim is all-or-nothing.
     let mut tickets: Vec<Ticket> = Vec::new();
-    // Each ticket's body, read once: the blocker check below reads them.
     let mut bodies: Vec<(String, Option<String>)> = Vec::new();
     for n in ns {
         let issue = match lane::issue_state::read_timeout(&slug, n, gh_query_timeout()) {
@@ -70,14 +59,11 @@ pub(super) fn tickets(request: &Request, site: &Site) -> Result<(Vec<Ticket>, Bo
         if issue.state != "OPEN" {
             return Err(die_ticket(format!("#{n} is not an open issue")));
         }
-        // The held label first: a ticket a run has claimed carries
-        // in-progress beside (or instead of) its ready label, and "not
-        // labelled ready" would hide that someone is already on it (#2142).
+        // in-progress first: a claimed ticket may have lost its ready label,
+        // and "not labelled ready" would hide that someone is on it.
         if issue.has_label("in-progress") {
             return Err(die_ticket(format!("#{n} is labelled in-progress")));
         }
-        // The ready label the claim swaps for in-progress. A ready-for-human
-        // ticket is built the same way, but its brief says Chris merges it.
         let (ready, chris_merges) = match (issue.has_label("ready-for-agent"), issue.has_label("ready-for-human")) {
             (true, false) => ("ready-for-agent", false),
             (false, true) => ("ready-for-human", true),
@@ -90,19 +76,14 @@ pub(super) fn tickets(request: &Request, site: &Site) -> Result<(Vec<Ticket>, Bo
         if issue.has_label("spec") {
             return Err(die_ticket(format!("#{n} is labelled spec; run it with `drain --repo <checkout> --anchor {n}`")));
         }
-        // A `documentation` label is a filer's claim; the body's targets are
-        // the evidence. An unreadable body cannot show the ticket is prose, so
-        // it goes heavy — but nothing shows the label wrong, so it is kept.
         let labelled = issue.has_label("documentation");
-        // Read for every ticket: its `Blocked by` section is checked below.
         let (body, body_why) = match body_retrying(&slug, n) {
             Ok(b) => (Some(b), String::new()),
             Err(e) => (None, e),
         };
-        // A ticket labelled documentation keeps its old reading of an
-        // unreadable body (heavy, label kept); any other ticket cannot say
-        // what blocks it, so it is refused, never read as unblocked. The
-        // refusal says why and exits as a failed read (#2133).
+        // Only a documentation ticket tolerates an unreadable body (heavy,
+        // label kept); any other cannot say what blocks it, so it is refused,
+        // never read as unblocked.
         if body.is_none() && !labelled {
             return Err(die_read_failed(format!("could not read #{n}'s body to check its blockers: {body_why}")));
         }

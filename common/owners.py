@@ -1,10 +1,9 @@
 """Whose repos are the caller's own: the `gh` login's, and every owner on
-`owned-owners.txt` beside this file (#2005). One list, read here by the Python
+`owned-owners.txt` beside this file. One list, read here by the Python
 checks and by `flow/claude/hooks/git-guard-ownership-lib.sh` in bash.
 
 It fails closed: an empty owner is never owned, and a list that cannot be read
-raises `OwnersError` for every owner, the login's included, as the ticket
-rules ("an unreadable list or a `gh` error means not owned"), rather than
+raises `OwnersError` for every owner, the login's included, rather than
 reading as an empty list."""
 
 from pathlib import Path
@@ -17,9 +16,7 @@ class OwnersError(Exception):
 
 
 def owned_owners():
-    """The listed owners, lowercased: `#` starts a comment, and a line's
-    surrounding whitespace (a CRLF's `\\r` included) is no part of its owner.
-    Reads `OWNERS_FILE` as it stands at the call."""
+    """The listed owners, lowercased. Reads `OWNERS_FILE` as it stands at the call."""
     try:
         lines = Path(OWNERS_FILE).read_text(encoding="utf-8").splitlines()
     except (OSError, UnicodeDecodeError) as exc:

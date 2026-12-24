@@ -1,6 +1,3 @@
-"""The drain board's instant state reads: parallel cached job status, hovercards off the
-Active list, the first state in the served page, and an unreadable job folder."""
-
 import json
 import os
 import re
@@ -35,12 +32,12 @@ def slow_drains(world, tmp_path):
 def test_a_warm_state_read_with_eight_live_drains_does_not_wait_on_job_run(
     world, get, slow_drains
 ):
-    get()  # cold: eight status calls, in parallel
+    get()
     start = time.monotonic()
     state = get()
     assert time.monotonic() - start < 0.25  # one status call alone sleeps 0.3 s
     assert {r["drain"]["state"] for r in state["rows"] if r["drain"]} == {"running"}
-    assert len(slow_drains.read_text().split()) == 8  # the warm read asked no one
+    assert len(slow_drains.read_text().split()) == 8
 
 
 def test_a_cold_state_read_runs_the_eight_status_calls_in_parallel(
@@ -105,7 +102,7 @@ def test_a_job_status_is_asked_once_until_its_files_or_its_process_change(
     try:
         get()
         for key, (_, sig, status) in list(board_sources.STATUS_CACHE.items()):
-            board_sources.STATUS_CACHE[key] = (0, sig, status)  # asked long ago
+            board_sources.STATUS_CACHE[key] = (0, sig, status)
         get()
         assert asked() == 1
         with (folder / "progress").open("a") as f:
@@ -115,7 +112,7 @@ def test_a_job_status_is_asked_once_until_its_files_or_its_process_change(
     finally:
         child.kill()
         child.wait()
-    get()  # the process went without writing a file
+    get()
     assert asked() == 3
 
 
@@ -125,7 +122,7 @@ def test_an_unanswered_job_status_is_asked_again(world, monkeypatch):
     answers = ["unknown", "alive"]
     monkeypatch.setattr(board_sources, "job_status", lambda _name: answers.pop(0))
     assert board_sources.cached_job_status(folder) == "unknown"
-    assert board_sources.cached_job_status(folder) == "unknown"  # not at once
+    assert board_sources.cached_job_status(folder) == "unknown"
     at, sig, status = board_sources.STATUS_CACHE[str(folder)]
     board_sources.STATUS_CACHE[str(folder)] = (at - 10, sig, status)
     assert board_sources.cached_job_status(folder) == "alive"
@@ -183,11 +180,11 @@ def test_a_new_progress_line_reaches_an_open_page_inside_a_second_at_the_default
     world,
 ):
     world.drain("drain-a", world.repos["alpha"], [(stamp(0.001), "go")], alive="alive")
-    server = board_server.make_server(port=0, counts_every=1000)  # the default tick
+    server = board_server.make_server(port=0, counts_every=1000)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     events = EventStream(server.server_address[1])
     try:
-        events()  # the first event; the stream's wait starts now
+        events()
         with (world.jobs / "drain-a" / "progress").open("a") as f:
             f.write(f"{stamp(0)} bundle started: #9 Late line\n")
         start = time.monotonic()

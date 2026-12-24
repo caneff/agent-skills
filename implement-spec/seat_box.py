@@ -1,5 +1,3 @@
-"""The default-branch reader whose failure is a `LoopError`."""
-
 import sys
 from pathlib import Path
 

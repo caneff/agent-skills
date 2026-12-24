@@ -1,7 +1,5 @@
-"""`tinyurl.mjs` turns a Penpa+ link into a TinyURL through a Chrome it drives: what a fake
-tinyurl.com receives, what the script prints, and when it prints nothing. Also the two halves that
-keep a long Penpa+ link off a page: the page links what `tinyurl.mjs` prints, and `lmd_driver.mjs`
-refuses a Penpa+ link in an `href`.
+"""`tinyurl.mjs` driven against a fake tinyurl.com, and the two halves that keep a long Penpa+
+link off a page.
 
 Chromium and the fake LMD are `lmd_fake.py`'s. Blind to: tinyurl.com itself (its
 `api-create.php` answer and its redirect), the real stream browser and Windows `node.exe`.
@@ -24,8 +22,6 @@ LONG = "https://swaroopg92.github.io/penpa-edit/#m=solve&p=1Vbd+b9s/2EH%3D&a=RZB
 
 
 class FakeTinyUrl:
-    """`api-create.php?url=<long>` answers the short link as text; the short link answers 301 to it."""
-
     def __init__(self, mode="ok"):
         outer = self
         self.asked = []
@@ -102,7 +98,6 @@ def test_a_link_that_is_not_proven_is_not_printed(endpoint, mode, said):  # noqa
 
 
 def test_the_skills_own_command_shortens(endpoint):  # noqa: F811
-    """§ Output step 1's command, WSL `node` for `node.exe` and the fake's ports for the real ones."""
     skill = (HERE / "SKILL.md").read_text(encoding="utf-8")
     [command] = [line.strip() for line in skill.splitlines() if "tinyurl.mjs)" in line]
     with FakeTinyUrl() as tiny:

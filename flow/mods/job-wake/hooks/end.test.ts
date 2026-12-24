@@ -1,4 +1,3 @@
-// How a run ended, or a line it printed on the way, reaches the wake.
 import { test, expect } from 'claude-code/testing'
 import { JOBS, POLL, ALIVE, DONE, START, job, world, bash } from './harness'
 

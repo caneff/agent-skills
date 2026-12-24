@@ -1,13 +1,11 @@
-"""Every `git log` under `drain/` leaves main's commits out (#2652).
+"""Every `git log` under `drain/` leaves main's commits out.
 
 A worker that merges or rebases main brings main's commits into its branch, and a log
-of `since..branch` lists them as the worker's own (found building #2631). So a `log`
-argument list must carry `^{ctx.default}`, unless the only revision it names is
-`ctx.default` itself, which reads main and credits nobody. `--first-parent` does not
-count: after a rebase main's commits are on the first-parent line. Read from the
-source: an argument the check cannot read counts as a revision. It reads list and tuple
-literals that start `log` or `git`, not command strings or lists built up in steps.
-"""
+of `since..branch` lists them as the worker's own. So a `log` argument list must carry
+`^{ctx.default}`, unless the only revision it names is `ctx.default` itself.
+`--first-parent` does not count: after a rebase main's commits are on the first-parent
+line. An argument the check cannot read counts as a revision. It reads list and tuple
+literals that start `log` or `git`, not command strings or lists built up in steps."""
 
 import ast
 from pathlib import Path
@@ -21,7 +19,6 @@ PLAIN = ("'-n", "'-i'", "'-E'", "'--format=", "f'--grep=", "'--reverse'")
 
 
 def log_calls(source):
-    """The arguments after `log` of each list in `source` that starts `log` or `git`."""
     for node in ast.walk(ast.parse(source)):
         if isinstance(node, (ast.List, ast.Tuple)):
             words = [
@@ -34,7 +31,7 @@ def log_calls(source):
 
 def leaves_main_out(args):
     if "'--'" in args:
-        args = args[: args.index("'--'")]  # what follows is paths
+        args = args[: args.index("'--'")]
     if "f'^{ctx.default}'" in args:
         return True
     return [a for a in args if not a.startswith(PLAIN)] == ["ctx.default"]
@@ -50,7 +47,6 @@ def test_no_log_under_drain_can_credit_mains_commits_to_a_worker():
         for p in DRAIN.rglob("*.py")
         if not p.name.endswith("_test.py")
     }
-    # the scan saw the calls it exists for: nothing read is not nothing wrong
     for known in ("drain_tries.py", "drain_finish.py"):
         assert list(log_calls(sources[known])), f"no log call read in {known}"
     bad = [

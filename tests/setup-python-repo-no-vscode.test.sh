@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# #2127: setup-python-repo no longer offers a Peacock window colour or ignores
-# .vscode/ (Chris no longer uses VS Code). Fails if either file mentions
-# peacock or vscode again. setup-peacock-color/ itself stays and is not read.
+# setup-python-repo no longer offers a Peacock window colour or ignores .vscode/
+# (Chris no longer uses VS Code). setup-peacock-color/ itself stays and is not read.
 #
 # Blind to: a mention in another file of the skill (convert.md, other
 # templates); the ticket names exactly these two.
@@ -13,7 +12,7 @@ for f in "${files[@]}"; do
 done
 hits=$(grep -n -i 'peacock\|vscode' "${files[@]}"); rc=$?
 case $rc in
-  1) ;;  # no match: the only clean answer
+  1) ;;
   0) echo "FAIL: setup-python-repo still mentions peacock/vscode:"; echo "$hits"; exit 1 ;;
   *) echo "FAIL: grep exited $rc, not a clean no-match"; exit 1 ;;
 esac

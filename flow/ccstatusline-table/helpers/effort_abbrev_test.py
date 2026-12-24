@@ -1,5 +1,3 @@
-"""effort-abbrev.py: `get_level` source order and the rendered cell (#1753)."""
-
 import importlib.util
 import io
 import json

@@ -1,7 +1,3 @@
-"""What a merged or closed bundle is recorded as, and the deploy after it. The contract:
-`drain/CONTRACT.md`.
-"""
-
 import sys
 from pathlib import Path
 
@@ -38,10 +34,10 @@ def closing_commit(ctx, n):
 
 def closes_commit(ctx, n):
     """The sha of the newest commit on the default branch whose message says
-    `Closes #<n>` (or Fixes, Resolves), `None` when there is none. The light
-    tier's worker closes by hand when the trailer did not fire, so a close
-    with no commit on its event is moot only when no landed commit says it
-    closed the ticket either. Raises `DrainError` when git cannot say."""
+    `Closes #<n>` (or Fixes, Resolves), `None` when there is none; raises
+    `DrainError` when git cannot say. The light tier's worker closes by hand
+    when the trailer did not fire, so a close with no commit on its event is
+    moot only when no landed commit closes the ticket either."""
     pattern = rf"\b(closes|fixes|resolves) #{n}([^0-9]|$)"
     try:
         found = drain_shell.git(
@@ -56,12 +52,11 @@ def closes_commit(ctx, n):
 
 
 def close_outcome(ctx, n, fetch_failed=""):
-    """`(label, sha)` for ticket `n`, closed with no PR: landed on main with
-    the commit that closed it, moot when nothing but a hand closed it, or
-    unverified with the reason, which carries no sha. An answer that cannot be
-    read is never read as either of the others: after a failed fetch (`fetch_failed`
-    is its one-line reason) the local main may predate the landing, so an absent
-    `Closes` commit is unverified, never moot."""
+    """`(label, sha)` for ticket `n`, closed with no PR: landed with the commit that
+    closed it, moot when nothing but a hand closed it, or unverified with the reason
+    and no sha. An unreadable answer is never either of the others: after a failed
+    fetch (`fetch_failed` is its one-line reason) the local main may predate the
+    landing, so an absent `Closes` commit is unverified, never moot."""
     try:
         commit = closing_commit(ctx, n)
     except (drain_errors.DrainError, KeyError, TypeError, ValueError) as exc:
@@ -99,11 +94,11 @@ def close_outcome(ctx, n, fetch_failed=""):
 
 
 def finish_closed(ctx, branch, tickets):
-    """The worker closed every ticket and opened no PR: `merge-cleanup` is all
-    that is left. Each ticket is recorded as
-    what closed it (`close_outcome`), never as main's current tip: a ticket
-    closed as moot has no landing, and the tip is another ticket's commit.
-    One result per distinct outcome; the cleanup note rides on the first."""
+    """The worker closed every ticket and opened no PR. Each ticket is
+    recorded as what closed it (`close_outcome`), never as main's current tip:
+    a ticket closed as moot has no landing, and the tip is another ticket's
+    commit. One result per distinct outcome; the cleanup note rides on the
+    first."""
     notes, fetch_failed = drain_merge.cleanup_notes(ctx, branch), ""
     try:
         drain_shell.git(["fetch", "-q", "origin"], cwd=ctx.root)
@@ -160,8 +155,6 @@ def finish(ctx, anchor, branch, view):
     ]
 
 
-# How long a deploy may run, and how many of its last output lines the progress
-# file keeps.
 DEPLOY_SECONDS = seam_deploy.DEPLOY_SECONDS
 DEPLOY_TAIL = 15
 
@@ -176,17 +169,13 @@ def main_sha(ctx):
 
 
 def deploy_after_merge(ctx, before, branch=""):
-    """`None` when the repo declares no `Deploy` line (#1726); else a dict
-    `{command, status, tail, owed, why}`, `why` empty when the deploy exited 0:
-    main fast-forwarded in the primary checkout, then the command run there with
-    `{before}` (main's sha just before this merge) substituted. `owed` is every
-    output line starting with one of the repo's markers, case ignored. A
-    section that cannot be read, a checkout that cannot fast-forward, a
-    `before` that was unread and a deploy that exits non-zero or passes the
-    wall clock all have a `why`, never "no deploy" (class 1). The declaration
-    is read from main after the merge, as the seam's command is read from
-    current main; a failed fetch is a `why` whether or not the last fetched main
-    declares a deploy, since the merged PR may be the one adding the first. A slice merged
+    """`None` when the repo declares no `Deploy` line; else `{command, status, tail, owed,
+    why}`, `why` empty when the deploy exited 0. Main is fast-forwarded in the primary
+    checkout and the command run there with `{before}` (main's sha just before this merge)
+    substituted. A section that cannot be read, a checkout that cannot fast-forward, an
+    unread `before` and a deploy that exits non-zero or passes the wall clock all have a
+    `why`, never "no deploy". A failed fetch is a `why` whether or not the last fetched
+    main declares a deploy: the merged PR may be the one adding the first. A slice merged
     into its spec's branch is not on main: nothing deploys until the integration PR."""
     if drain_config.into_spec(ctx):
         return None
@@ -217,7 +206,7 @@ def deploy_after_merge(ctx, before, branch=""):
         )
     if deploy is None:
         return None
-    local = ctx.default.split("/", 1)[-1]  # `ctx.default` is `origin/<branch>`
+    local = ctx.default.split("/", 1)[-1]
     try:
         if drain_shell.git(["branch", "--show-current"], cwd=ctx.root) != local:
             return failed(

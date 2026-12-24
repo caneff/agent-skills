@@ -1,7 +1,7 @@
-"""No `common/agy_*.py` status check takes an absent `status` as success (#3026).
+"""No `common/agy_*.py` status check takes an absent `status` as success.
 
 `status not in (None, "SUCCESS")` let an answer with no status skip the error
-and `QuotaReached` checks (#3016). Refused, outside suites:
+and `QuotaReached` checks. Refused, outside suites:
 
 - a literal tuple, list or set holding both `None` and `"SUCCESS"`;
 - `"SUCCESS"` as the default of `.get("status", ...)` or after `or`;
@@ -29,7 +29,6 @@ def compared_with_success(node):
 
 
 def absence_test(node):
-    """What `node` tests for being there or not, else None."""
     if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
         node = node.operand
     if isinstance(node, ast.Compare):

@@ -30,8 +30,8 @@ from footgun_shell import MAX_DEPTH, launched, scan_commands
 from footgun_tokenize import commands, tokenize
 from git_guard_walk import walk
 
-# Commands whose `-R` is recursion or the like, never gh's repo flag (#2939). A
-# command not listed keeps its `-R`, so an unknown one can only over-block.
+# Commands whose `-R` is recursion or the like, never gh's repo flag. A command
+# not listed keeps its `-R`, so an unknown one can only over-block.
 OTHER_DASH_R = {
     "chgrp",
     "chmod",
@@ -46,8 +46,6 @@ OTHER_DASH_R = {
     "rm",
 }
 
-# Per verb, the short flag that takes a value (the rest of its group, else the
-# next word) and the long ones that take the next word.
 VALUE_SHORT = {"clean": "e", "branch": "u", "push": "o"}
 READ_VERBS = VALUE_SHORT.keys()
 VALUE_LONG = {
@@ -58,8 +56,6 @@ VALUE_LONG = {
 
 
 def run_commands(text):
-    """The words of every command `text` runs: `$(...)`, backtick and `-c`
-    bodies included."""
     return [words for words, *_ in scan_commands(text)]
 
 
@@ -101,7 +97,6 @@ def has_long(long, name):
 
 
 def clean_flags(short, long):
-    """(forced, dry run) of a `git clean`'s flags."""
     force = "f" in short or has_long(long, "--force")
     dry = "n" in short or has_long(long, "--dry-run")
     return force, dry and not has_long(long, "--no-dry-run")
@@ -131,14 +126,12 @@ def blank_other_dash_r(text):
 
 
 def forced_delete(short, long):
-    """Do these `git branch` flags delete a branch whatever its merge state?"""
     delete = "d" in short or has_long(long, "--delete")
     force = "f" in short or has_long(long, "--force")
     return "D" in short or (delete and force)
 
 
 def branch_deletes(words):
-    """(`-C` dirs, branch names) when `words` force-delete branches, else None."""
     call = git_call(words)
     if not call or call[1] != "branch":
         return None
@@ -151,8 +144,6 @@ def branch_deletes(words):
 
 
 def destroys(words, skip_branch=False):
-    """`clean`, `branch` or `push` when `words` run git to destroy work or to
-    force a push, else None."""
     call = git_call(words)
     if not call or call[1] not in READ_VERBS or (skip_branch and call[1] == "branch"):
         return None

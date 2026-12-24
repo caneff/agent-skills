@@ -1,5 +1,3 @@
-"""Tests for the sweep driver: sweep."""
-
 import os
 import re
 import subprocess
@@ -17,13 +15,10 @@ from driver_testlib import (
 
 
 def _inflight_counts(inflight):
-    """What each fake `claude` saw in flight when it started."""
     return [int(n) for n in Path(inflight, "counts").read_text().split()]
 
 
 def test_sweep_runs_at_most_sweep_jobs_audits_at_once(tmp_path):
-    """With SWEEP_JOBS=2 and five audits, no audit starts with more than
-    two in flight and some overlap; SWEEP_JOBS=1 never overlaps."""
     only = "dead-code,duplication,test-audit,comment-audit,error-handling"
     for jobs, overlaps in (("2", True), ("1", False)):
         (tmp_path / jobs).mkdir()
@@ -74,9 +69,6 @@ def test_sweep_jobs_must_be_a_positive_integer(tmp_path):
 
 
 def test_audit_claude_gets_the_unlimited_bg_wait_ceiling(tmp_path):
-    """`claude -p` kills itself after 600 s of background tasks unless the
-    ceiling variable is 0; the audit's own log records what it
-    received."""
     tmp, cache_dir, bin_dir = _mkdirs(tmp_path, "tmp", "cache_dir", "bin_dir")
     r = _sweep_with_fake_claude(tmp, cache_dir, bin_dir, "dead-code")
     assert r.returncode == 0, r.stdout + r.stderr
@@ -85,8 +77,6 @@ def test_audit_claude_gets_the_unlimited_bg_wait_ceiling(tmp_path):
 
 
 def test_audit_exiting_nonzero_fails_the_sweep_even_with_a_manifest(tmp_path):
-    """A nonzero `claude` exit is a failure line and a nonzero sweep exit,
-    never `done`, whatever is on disk."""
     tmp, cache_dir, bin_dir = _mkdirs(tmp_path, "tmp", "cache_dir", "bin_dir")
     r = _sweep_with_fake_claude(
         tmp, cache_dir, bin_dir, "dead-code", FAKE_CLAUDE_EXIT_DEAD_CODE="3"
@@ -103,9 +93,6 @@ def test_audit_exiting_nonzero_fails_the_sweep_even_with_a_manifest(tmp_path):
 
 
 def test_manifest_naming_a_missing_report_fails_the_sweep(tmp_path):
-    """Success in `run_one` is what `collect_from_manifest` means — the
-    manifest's report file exists. The console and exit code must agree
-    with the index's failure row."""
     tmp, cache_dir, bin_dir = _mkdirs(tmp_path, "tmp", "cache_dir", "bin_dir")
     r = _sweep_with_fake_claude(
         tmp, cache_dir, bin_dir, "dead-code", FAKE_CLAUDE_MISSING_REPORT="1"
@@ -116,9 +103,8 @@ def test_manifest_naming_a_missing_report_fails_the_sweep(tmp_path):
 
 
 def test_stale_manifest_from_an_earlier_run_does_not_count_as_success(tmp_path):
-    """`--out` accumulates, so a rerun into the same dir (the issue's own
-    recovery command) finds the last run's manifest. An audit that writes
-    nothing this time must still fail, not inherit the old manifest."""
+    """`--out` accumulates, so a rerun into the same dir finds the last run's
+    manifest."""
     tmp, cache_dir, bin_dir = _mkdirs(tmp_path, "tmp", "cache_dir", "bin_dir")
     _git_init_tracking(
         tmp
@@ -140,10 +126,8 @@ def test_stale_manifest_from_an_earlier_run_does_not_count_as_success(tmp_path):
 
 
 def test_mutation_run_dir_prunes_old_runs_and_makes_worktrees(tmp_path):
-    """Mutation mode resolves its run folder through the same `RunDir` as
-    the sweep, so it inherits the 3-day prune of old `run-*` dirs that it
-    used to skip. No `claude` is needed: naming the module skips the prepass,
-    and a module with no env manifest fails setup before any audit runs."""
+    """No `claude` is needed: naming the module skips the prepass, and a module
+    with no env manifest fails setup before any audit runs."""
     repo, cache_dir = _mkdirs(tmp_path, "repo", "cache_dir")
     _init_git_repo(repo)
     base = str(Path(cache_dir, "all-audits"))
@@ -169,12 +153,10 @@ def test_mutation_run_dir_prunes_old_runs_and_makes_worktrees(tmp_path):
             "AUDITS_NO_SYNTH": "1",
         },
     )
-    # A setup failure is a failed module, so the run exits nonzero.
     assert r.returncode != 0, r.stdout + r.stderr
     assert "[mutation:solver.py] FAILED: no recognized env manifest" in r.stdout, (
         r.stdout
     )
-    # The failure line points at a log; that log exists and says why (#1730 C7).
     log = re.search(r"FAILED: .* — see (\S+)", r.stdout).group(1)
     assert (
         Path(log).is_file() and "no recognized env manifest" in Path(log).read_text()
@@ -189,17 +171,12 @@ def test_mutation_run_dir_prunes_old_runs_and_makes_worktrees(tmp_path):
     assert not any(Path(run_dir, "worktrees").iterdir()), (
         "the worktree must be cleaned up on the setup-failure path"
     )
-    # The setup-failure page links ../assets/, so mutation mode delivers
-    # the shell's assets into the collection like the sweep does.
     failure_page = Path(run_dir, "collection", "solver.py", "report.html").read_text()
     assert "../assets/base/base.css" in failure_page
     assert Path(run_dir, "collection", "assets", "base", "base.css").is_file()
 
 
 def test_plan_runs_every_audit_asked_for(tmp_path):
-    """The plan step decides alone: no audit process is spawned, so it needs
-    no fake `claude`. `domain-drift` and `type-tightness` were once skipped
-    on an unchanged repo (#3219)."""
     (repo,) = _mkdirs(tmp_path, "repo")
     _init_git_repo(repo)
     plan = sweep.plan_sweep(repo, ["domain-drift", "type-tightness", "dead-code"])

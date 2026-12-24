@@ -29,7 +29,6 @@ set -euo pipefail
 [ -z "${FAKE_GH_LOG:-}" ] || { argv="$*"; printf '%s\t%s\n' "$PWD" "${argv//$'\n'/ }" >>"$FAKE_GH_LOG"; }
 [ -z "${FAKE_GH_EXIT:-}" ] || { [ -z "${FAKE_GH_STDERR:-}" ] || echo "$FAKE_GH_STDERR" >&2; exit "$FAKE_GH_EXIT"; }
 
-# keyed <pairs> <key> <default>: the value <pairs> gives <key>, else <default>.
 keyed() {
   local value="$3" pair
   IFS=, read -ra pairs <<<"$1"

@@ -1,7 +1,3 @@
-"""`review_ledger.py append --seconds` refuses a duration over one day (#2113), and every reader
-serves an already-written row over that bound as wall clock `unknown`, never summed. Seams: the
-command line over a throwaway ledger, then `report` and `read_ledger` over the same ledger."""
-
 import json
 import os
 import subprocess
@@ -12,7 +8,7 @@ HERE = Path(__file__).resolve().parent
 SCRIPT = HERE / "review_ledger.py"
 import review_ledger
 
-UNIX_TIME = 1791145213  # the value two real rows held: "now minus 0"
+UNIX_TIME = 1791145213
 
 
 def run(tmp_path, *args):
@@ -43,7 +39,7 @@ def append(tmp_path, ledger, mutation_id, seconds):
         status,
         "--seconds",
         seconds,
-        "--tokens",  # a worker row with no token reading is unknown cost too (#2114)
+        "--tokens",  # a worker row with no token reading is unknown cost too
         "1,1,1,1",
         "--ledger",
         ledger,
@@ -51,7 +47,6 @@ def append(tmp_path, ledger, mutation_id, seconds):
 
 
 def ledger_with_timestamp_row(tmp_path):
-    """A ledger holding one honest 2s row and one row written before the bound existed."""
     ledger = tmp_path / "ledger.jsonl"
     assert append(tmp_path, ledger, "ok", 2).returncode == 0
     assert append(tmp_path, ledger, "bad", 5).returncode == 0

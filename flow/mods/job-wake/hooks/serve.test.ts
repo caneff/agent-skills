@@ -1,7 +1,6 @@
 import { test, expect } from 'claude-code/testing'
 import { JOBS, POLL, ALIVE, job, world, bash } from './harness'
 
-// A serve job (`job-run --serve`, #2150) leaves a `serve` file holding its port.
 const SERVE_START = { command: 'job-run --serve 8793 --name hunt -- python3 -m http.server 8793', run_in_background: true }
 
 test('a serve job stopped by --stop ends its watch without a wake', async ($, on) => {

@@ -1,4 +1,4 @@
-"""A shell test that runs `script -c` pins the shell `script` starts (#3021).
+"""A shell test that runs `script -c` pins the shell `script` starts.
 
 # all.sh: repo-wide (reads every tracked *.test.sh)
 
@@ -22,7 +22,6 @@ PREFIX = "script-shell"
 
 
 def runs_a_string(argv):
-    """Whether `argv` holds `script` with `-c`, alone or in a flag cluster."""
     for i, word in enumerate(argv):
         if word.rsplit("/", 1)[-1] == "script":
             return any(
@@ -37,7 +36,6 @@ def source_of(text, node):
 
 
 def findings(tree, text):
-    """The line of each `script -c` whose shell the caller can still choose."""
     calls = [n for n in nodes(tree) if n.get("Type") == "CallExpr" and n.get("Args")]
     found = []
     for call in calls:

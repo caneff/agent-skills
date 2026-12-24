@@ -1,12 +1,8 @@
-//! Tests: `--reap` when the world changed since its plan.
 
 use super::*;
 
 #[test]
 fn reap_run_from_inside_a_workspace_never_deletes_the_ground_it_stands_on() {
-    // With no --repo the repo is the cwd, and a run started inside a
-    // workspace must not list itself, remove the directory it was standing
-    // in, and then report nonsense about every workspace after it.
     let c = Cleanup::new();
     let r = reap_repo(&c, "r39", &["112", "113"]);
     let (here, next) = (r.join(".claude/worktrees/implement-112"), r.join(".claude/worktrees/implement-113"));
@@ -25,10 +21,9 @@ fn reap_run_from_inside_a_workspace_never_deletes_the_ground_it_stands_on() {
 
 #[test]
 fn a_workspace_that_goes_dirty_between_the_plan_and_the_removal_is_refused_not_failed() {
-    // Pass 2 re-runs the guards, and a guard that refuses there is an answer
-    // — "skipped and named", exit 0 — not a failure of the run. A pre-push
-    // hook fired by the first workspace's own cleanup drops a file in the
-    // second one, which is the race in the small.
+    // A guard that refuses in pass 2 is an answer (skipped and named, exit 0),
+    // not a failed run. The race in the small: a pre-push hook fired by the
+    // first workspace's cleanup drops a file in the second.
     let c = Cleanup::new();
     let r = reap_repo(&c, "r40", &["114", "115"]);
     let (first, second) = (r.join(".claude/worktrees/implement-114"), r.join(".claude/worktrees/implement-115"));
@@ -46,9 +41,6 @@ fn a_workspace_that_goes_dirty_between_the_plan_and_the_removal_is_refused_not_f
 
 #[test]
 fn reap_pointed_at_a_workspace_still_cleans_up_every_workspace() {
-    // --repo may name a linked worktree, which is itself a candidate. Every
-    // git call anchors at the primary checkout, so removing that one does
-    // not pull the ground out from under the workspaces after it.
     let c = Cleanup::new();
     let r = reap_repo(&c, "r41", &["116", "117"]);
     let wts = r.join(".claude/worktrees");
@@ -65,10 +57,6 @@ fn reap_pointed_at_a_workspace_still_cleans_up_every_workspace() {
 
 #[test]
 fn a_branch_that_moved_to_another_worktree_since_the_plan_is_refused() {
-    // The plan names a workspace, but the cleanup re-resolves the branch for
-    // itself. A branch moved in between — here by a pre-push hook the first
-    // workspace's own cleanup fires — would put a worktree the plan never
-    // listed, outside .claude/worktrees/ at that, in reach of the removal.
     let c = Cleanup::new();
     let r = reap_repo(&c, "r42", &["118", "119"]);
     let (first, planned) = (r.join(".claude/worktrees/implement-118"), r.join(".claude/worktrees/implement-119"));
@@ -128,8 +116,6 @@ fn a_branch_that_moved_into_the_primary_checkout_since_the_plan_is_refused() {
 
 #[test]
 fn a_branch_with_no_holder_at_all_since_the_plan_still_reaps() {
-    // The re-check refuses a holder that is not the planned workspace; no
-    // holder at all is the vanished-worktree case and still cleans up.
     let c = Cleanup::new();
     let r = reap_repo(&c, "r44", &["118", "119"]);
     let planned = r.join(".claude/worktrees/implement-119");
@@ -147,26 +133,11 @@ fn a_branch_with_no_holder_at_all_since_the_plan_still_reaps() {
 
 #[test]
 fn a_worktree_listing_that_git_cannot_read_refuses_the_recheck_rather_than_reaping() {
-    // The reaper's holder lookup must not use `unwrap_or_default()`, which
-    // reads a `git worktree list --porcelain` that fails the same as one that
-    // succeeded and found no holder, so `reap_one`'s destructive-time
-    // re-check would wave the branch through instead of refusing it up front.
-    // `git branch -d`'s own "used by worktree" check still catches this
-    // particular case — that check reads the worktree's HEAD file directly,
-    // not the listing — but only after the run has already skipped the
-    // linked-worktree removal step and moved on to deleting the local branch,
-    // so what should be a clean, single-line refusal comes out as a `FAILED`
-    // row and a non-zero exit instead.
-    //
-    // A `git worktree list` failure has to be made to fail only that one
-    // subcommand: corrupting the repo wholesale (e.g. `.git/HEAD`) also
-    // fails `is_merged`'s own git calls in `cleanup_branch`, which then
-    // refuses first for an unrelated reason ("not merged") and the test
-    // would pass on the unpatched code too, for the wrong mechanism. So the
-    // fixture's own `git` stub, not real git, is replaced with a wrapper
-    // that fails only `worktree list --porcelain`, and only once a marker a
-    // pre-push hook drops mid-run exists — same timing as the "moved since
-    // the plan" fixtures above, but scoped to this one subcommand.
+    // Only `worktree list` may fail, and only after the plan: a repo broken
+    // wholesale fails `is_merged` too, and the run would refuse as "not
+    // merged", passing on unpatched code for the wrong reason. So the
+    // fixture's `git` stub is wrapped to fail that one subcommand once a
+    // pre-push hook's marker exists.
     let c = Cleanup::new();
     let real_git = support::cleanup::which("git");
     let marker = c.root().join("worktree-list-broken");
@@ -189,7 +160,6 @@ fn a_worktree_listing_that_git_cannot_read_refuses_the_recheck_rather_than_reapi
     assert!(run.ok, "{}", run.text());
     assert!(c.has_branch(&r, "implement-119"), "the branch was deleted despite a listing git could not read:\n{}", run.text());
     assert!(planned.is_dir(), "the worktree was removed despite a listing git could not read:\n{}", run.text());
-    // The refusal carries git's own words, not just "failed".
     let want = format!(
         "  {}  could not list worktrees, not removed: git worktree list failed in {}: fatal: listing refused (refused at removal)",
         planned.display(),
@@ -222,9 +192,6 @@ fn a_workspace_whose_path_resolves_outside_the_repo_is_not_a_candidate() {
 
 #[test]
 fn a_workspace_whose_directory_is_already_gone_still_has_its_branch_cleaned_up() {
-    // resolved_under falls back to the parent for exactly this: git still
-    // registers a workspace whose folder was deleted by hand, and it is
-    // still a candidate.
     let c = Cleanup::new();
     let r = reap_repo(&c, "r44", &["122"]);
     let wt = r.join(".claude/worktrees/implement-122");
@@ -237,9 +204,8 @@ fn a_workspace_whose_directory_is_already_gone_still_has_its_branch_cleaned_up()
 
 #[test]
 fn a_script_written_while_sibling_threads_spawn_still_executes() {
-    // A forked child holds every open fd until its own exec; a script being
-    // written at that moment is "text file busy" to anyone who execs it, and
-    // merge-cleanup then reads its fake `git` as failed.
+    // Without the fork lock the script is "text file busy" to whoever execs
+    // it, and merge-cleanup reads its fake `git` as failed.
     let c = Cleanup::new();
     let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let spawners: Vec<_> = (0..4)

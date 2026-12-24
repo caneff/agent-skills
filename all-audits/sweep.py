@@ -1,5 +1,3 @@
-"""One sweep: the run folder, the plan, execute and `run_sweep`."""
-
 import concurrent.futures
 import dataclasses
 import datetime as _dt
@@ -32,7 +30,7 @@ from procs import AGY, CLAUDE
 from records import _abspath, cache_base
 from stored_sweeps import prune_closed_sweeps, write_json
 
-PLAN_FILE = "plan.json"  # <run>/plan.json: the audits a sweep starts
+PLAN_FILE = "plan.json"
 
 
 RUN_TTL_DAYS = 3
@@ -40,11 +38,9 @@ RUN_TTL_DAYS = 3
 
 @dataclasses.dataclass(frozen=True)
 class RunDir:
-    """The run folder's layout, made once for every mode. One owner for:
-    resolving `--out` or a fresh `run-<timestamp>` under the cache base,
-    pruning runs past the TTL, creating the sub-folders, and pointing TMPDIR
-    at the run so an audit subprocess's temp files land inside it. Reports go
-    to the audited checkout's `.scratch/` and are collected from there."""
+    """The run folder's layout, made once for every mode. TMPDIR points at the
+    run, so an audit subprocess's temp files land inside it. Reports go to the
+    audited checkout's `.scratch/` and are collected from there."""
 
     root: str
     logs: str
@@ -88,15 +84,15 @@ class RunDir:
 
 @dataclasses.dataclass
 class Plan:
-    """What the sweep will do before it does anything: which audits run, and
-    the note the index prints beside an audit. Deciding this spawns no audit."""
+    """Which audits a sweep runs, and the note the index prints beside an audit.
+    Deciding this spawns no audit."""
 
     to_run: list = dataclasses.field(default_factory=list)
-    agy_to_run: list = dataclasses.field(default_factory=list)  # second opinion (#2479)
+    agy_to_run: list = dataclasses.field(default_factory=list)
     skip_note: dict = dataclasses.field(default_factory=dict)
     not_applicable: dict = dataclasses.field(
         default_factory=dict
-    )  # {audit: language} (#1751)
+    )  # {audit: why it does not apply}
 
 
 def plan_sweep(repo, selected, second_opinion=False):
@@ -105,16 +101,14 @@ def plan_sweep(repo, selected, second_opinion=False):
     plan = Plan(to_run=list(selected))
     if second_opinion:
         plan.agy_to_run = list(selected)
-    either = list(
-        dict.fromkeys([*plan.to_run, *plan.agy_to_run])
-    )  # what a backend runs
+    either = list(dict.fromkeys([*plan.to_run, *plan.agy_to_run]))
     for n in either:
         why = None
         if n in AUDIT_REPOS:
             why = auditlib.repo_not_applicable(repo, AUDIT_REPOS[n])
         if why:
             plan.not_applicable[n] = why
-    verdicts = {}  # one answer per distinct language list, once per sweep
+    verdicts = {}
     for n in either:
         if n in AUDIT_LANGUAGES:
             languages = tuple(AUDIT_LANGUAGES[n])
@@ -126,9 +120,8 @@ def plan_sweep(repo, selected, second_opinion=False):
 
 
 def _positive_from_env(name, default="4"):
-    """A positive integer from the environment (default 4): a concurrency cap
-    or a timeout in seconds. A value that is not one stops the run with exit 2; it is never rounded to a
-    default."""
+    """A positive integer from the environment (default 4). A value that is not
+    one stops the run with exit 2; it is never rounded to a default."""
     raw = os.environ.get(name, default)
     try:
         jobs = int(raw)
@@ -146,9 +139,8 @@ def sweep_jobs():
 
 
 def agy_limits():
-    """`(SWEEP_AGY_JOBS, SWEEP_AGY_TIMEOUT)`, each validated as `SWEEP_JOBS`
-    is: the second opinion's pool size (default 1) and print timeout in
-    seconds (default 3000)."""
+    """`(SWEEP_AGY_JOBS, SWEEP_AGY_TIMEOUT)`: the second opinion's pool size
+    (default 1) and print timeout in seconds."""
     return (
         _positive_from_env("SWEEP_AGY_JOBS", "1"),
         _positive_from_env("SWEEP_AGY_TIMEOUT", agy_half.PRINT_TIMEOUT_DEFAULT),
@@ -162,8 +154,8 @@ def agy_timeout():
 
 def _write_plan(run, plan):
     """Which audits this sweep starts, for an audit that waits on another's
-    output: performance reads crap-audit's suite run, and must not wait
-    for one that was never started (#2012)."""
+    output: performance reads crap-audit's suite run, and must not wait for one
+    that was never started."""
     write_json(
         str(Path(run.root, PLAN_FILE)),
         {"spawned": [n for n in plan.to_run if n not in plan.not_applicable]},
@@ -171,9 +163,9 @@ def _write_plan(run, plan):
 
 
 def _execute_agy(repo, plan, run, jobs, timeout, pacer):
-    """The planned audits on `agy` alone (#2932): `{audit: why it failed}`.
-    No smoke test, whose guard is Claude's. The `pacer` (#3199) holds every
-    start while the quota is low and reruns an audit a quota stop cut off."""
+    """The planned audits on `agy` alone: `{audit: why it failed}`. No smoke
+    test, whose guard is Claude's. The `pacer` holds every start while the
+    quota is low and reruns an audit a quota stop cut off."""
     _write_plan(run, plan)
     pacer.expect(n for n in plan.to_run if n not in plan.not_applicable)
     gate, backend = agy_half.Gate(), agy_half.backend(timeout)
@@ -219,14 +211,13 @@ def _execute_agy(repo, plan, run, jobs, timeout, pacer):
 
 
 def execute(repo, plan, run, jobs, agy=None):
-    """Run the planned audits — the only place a sweep spawns a process.
+    """Run the planned audits: the only place a sweep spawns a process.
 
-    The first audit runs alone as a smoke test: if the `-p` slash invocation
-    is rejected by the model-invocation guard, every audit would fail the
-    same way, so the sweep aborts instead of fanning every audit's failure out.
-    With `agy` (`agy_limits()`), the plan's `agy_to_run` also runs on `agy`,
-    in a pool of its own that starts once the smoke test ends (#2479).
-    Returns the names of the audits that failed (#1278) and the `agy`
+    The first audit runs alone as a smoke test: if the model-invocation guard
+    rejects the `-p` slash invocation, every audit would fail the same way, so
+    the sweep aborts instead. With `agy` (`agy_limits()`), the plan's
+    `agy_to_run` also runs on `agy`, in a pool of its own that starts once the
+    smoke test ends. Returns the names of the audits that failed and the `agy`
     outcomes, which never fail a sweep.
     """
     half = (
@@ -243,7 +234,7 @@ def execute(repo, plan, run, jobs, agy=None):
             name, repo, run.logs, run.manifests, plan.not_applicable.get(name)
         )
 
-    # The smoke audit must spawn `claude`, or it proves nothing about the guard (#1751).
+    # The smoke audit must spawn `claude`, or it proves nothing about the guard.
     smoke = next((n for n in plan.to_run if n not in plan.not_applicable), None)
     failed = []
     if smoke is None:
@@ -293,7 +284,7 @@ class SweepResult:
     run: RunDir
     plan: Plan
     failed: list
-    agy: dict = dataclasses.field(default_factory=dict)  # second opinion, never failed
+    agy: dict = dataclasses.field(default_factory=dict)
     backend: str = CLAUDE
     reasons: dict = dataclasses.field(default_factory=dict)  # agy run: audit -> why
 

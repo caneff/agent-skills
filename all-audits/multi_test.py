@@ -1,5 +1,3 @@
-"""Tests for the sweep driver: multi."""
-
 import json
 import os
 import shutil
@@ -28,7 +26,6 @@ from driver_testlib import (
 
 
 def test_multi_sweeps_the_recorded_default_branch_not_main(tmp_path):
-    """#2288: a repo whose default is `dev` (main is prod) is swept at origin/dev."""
     tmp = str(tmp_path)
     (a,), env = _multi_fixture(tmp, ["alpha"])
     _git_out(a, "checkout", "-q", "-b", "dev")
@@ -45,7 +42,6 @@ def test_multi_sweeps_the_recorded_default_branch_not_main(tmp_path):
 
 
 def test_multi_refuses_a_repo_with_no_recorded_default_branch(tmp_path):
-    """#2288: no origin/HEAD means no sweep, never an assumed `main`."""
     tmp = str(tmp_path)
     (a,), env = _multi_fixture(tmp, ["alpha"])
     _git_out(a, "remote", "set-head", "origin", "--delete")
@@ -79,8 +75,6 @@ def test_multi_sweeps_two_owned_repos_in_turn_from_origin_main(tmp_path):
     owners = ["alpha" if os.sep + "alpha-" in p else "beta" for p in paths]
     # Never overlapping: all of alpha's audits start before any of beta's.
     assert owners == sorted(owners) and set(owners) == {"alpha", "beta"}, owners
-    # Each record names its repo's origin/main sha as the audited commit, and
-    # alpha's wip branch tip is not it.
     bodies = _bodies(env)
     for repo in (a, b):
         assert (
@@ -133,8 +127,6 @@ def test_multi_sweeps_origin_main_not_a_dirty_or_other_branch_checkout(tmp_path)
     Path(a, "dirty.py").write_text("z = 3\n")
     r = _multi([a], env, FAKE_GH_BODIES=str(Path(tmp, "bodies.log")))
     assert r.returncode == 0, r.stdout + r.stderr
-    # The audit ran in a worktree outside the clone, at origin/main, which the
-    # wip commit is not.
     prompts = list(Path(env["FAKE_CLAUDE_STARTS"]).read_text().splitlines())
     wt = prompts[0].split()[1]
     assert wt.endswith("checkout") and str(Path(wt).parent) != a
@@ -209,7 +201,6 @@ def test_a_stored_sweep_with_no_record_is_deleted_after_three_days(tmp_path):
     assert not Path(old).exists() and Path(new).is_dir()
 
 
-# The `load` mode.
 def test_load_rebuilds_a_working_index_from_the_issue_number_alone(tmp_path):
     tmp = str(tmp_path)
     env = _swept_with_record(tmp)

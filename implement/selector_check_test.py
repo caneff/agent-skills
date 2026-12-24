@@ -1,14 +1,7 @@
-"""`implement/selector_check.py`: `command` prints the repo's per-change
-command, at a rev and against a base, and drops a slice's local run where CI
-is declared. The listing step and its PR comment are `seam_listing_test.py`'s.
-
-Seam: the real script as a subprocess against a throwaway repo whose
-`AGENTS.md` declares a `Narrowed` line. What the seam modules' suites share is
-`selector_check_testlib.py`. Every refusal case asserts the reason it names,
-so a refusal for some other cause does not pass for the one under test
-(`AGENTS.md` § Recurring defect classes, class 3).
-
-(Also: `selector_check.py ci`: whether a repo declares that its CI runs the seam.)
+"""Seam: the real script as a subprocess against a throwaway repo whose
+`AGENTS.md` declares a `Narrowed` line. Every refusal case asserts the reason it
+names, so a refusal for some other cause does not pass (`AGENTS.md` § Recurring
+defect classes, class 3).
 """
 
 import subprocess
@@ -85,8 +78,6 @@ def test_command_exits_non_zero_naming_the_gap_and_prints_no_command(
 
 
 def based_repo(tmp_path):
-    """A git repo whose base commit (`HEAD~1`) declares `echo base` as its
-    `Narrowed` command and whose tip, the PR merged in, declares `echo pr`."""
     root, git = init_repo(tmp_path)
     for name in ("base", "pr"):
         (root / "AGENTS.md").write_text(
@@ -164,9 +155,6 @@ def test_the_resolvers_refusal_prefix_is_the_one_drain_reads(tmp_path):
     assert resolve(tmp_path, None).stderr.startswith(UNDECLARED)
 
 
-# --- #1895: the narrowed command diffs against the PR's base ---------------
-
-
 def test_command_base_replaces_the_changed_ref_so_a_slice_diffs_against_its_spec_branch(
     tmp_path,
 ):
@@ -187,9 +175,6 @@ def test_command_base_leaves_a_command_with_no_changed_flag_alone(tmp_path):
     (root / "AGENTS.md").write_text(SEAM_ONLY)
     r = run_script("command", "--root", str(root), "--base", "origin/spec-7")
     assert (r.returncode, r.stdout) == (0, "npm test\n")
-
-
-# --- #2277: a repo that declares its CI runs the seam drops the slice's local run
 
 
 def test_the_ci_line_reads_declared():
@@ -288,8 +273,6 @@ def test_rewording_the_ci_line_reads_differs_whatever_its_words(tmp_path):
     )
     assert_differs(root)
 
-
-# --- #2601: a `Slice` key declares a repo's slice scope, and `command --slice` prints it
 
 SLICE_LINE = "- **Slice**: `npm test && bash scope.sh --changed origin/main`\n"
 

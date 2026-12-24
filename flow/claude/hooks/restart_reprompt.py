@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Re-prompt a herdr-restored session that a restart cut off mid-turn (#2901).
+"""Re-prompt a herdr-restored session that a restart cut off mid-turn.
 
 A `SessionStart` hook. herdr restores a pane with `claude --resume`, so the
 hook fires once in each restored session, after a WSL boot and after a herdr
@@ -107,7 +107,6 @@ def mid_turn(entry):
 
 
 def interruption_prompt(session, transcript, died, started):
-    """What to send about the interrupted step, or None when there is none."""
     last, calls, answered = None, {}, set()
     for entry in conversation(transcript):
         if parse_time(entry["timestamp"]) >= started:
@@ -119,7 +118,7 @@ def interruption_prompt(session, transcript, died, started):
         elif blocks(entry, "tool_result"):
             answered.update(b.get("tool_use_id") for b in blocks(entry, "tool_result"))
         else:
-            calls, answered = {}, set()  # a new turn
+            calls, answered = {}, set()
     if not calls or not mid_turn(last):
         return None
     if parse_time(last["timestamp"]) < died - WINDOW:
@@ -144,7 +143,6 @@ def interruption_prompt(session, transcript, died, started):
 
 
 def pane_of(session_id):
-    """(pane id, its status), or (None, why there is no pane)."""
     out = subprocess.run(
         ["herdr", "agent", "list"], capture_output=True, text=True, timeout=10
     )

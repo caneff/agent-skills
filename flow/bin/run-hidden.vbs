@@ -1,4 +1,3 @@
-' Run a command with no window: wscript //B //Nologo run-hidden.vbs <command line>
 Set sh = CreateObject("WScript.Shell")
 cmd = ""
 For i = 0 To WScript.Arguments.Count - 1

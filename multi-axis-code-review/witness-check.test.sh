@@ -1,12 +1,8 @@
 #!/usr/bin/env bash
-# Guards the witness check's interface (#939, #957, #1708): one mutation per call, given by
-# flags (--id --file --old --new --test) or --patch, applied as one literal string replacement
-# in a throwaway git worktree, with the ledger row it writes and the docs that show the form.
 set -euo pipefail
 # shellcheck source=witness-check-testlib.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/witness-check-testlib.sh"
 
-# --- the one-shot interface: a test that catches the mutation reads red, one that misses it green ---
 out="$(run "$repo" --id r1 "${break_m1[@]}" --test 'python3 m1.py' "${LA[@]}")" ||
   { echo "FAIL: a red mutation exited non-zero" >&2; echo "$out" >&2; fail=1; }
 check "a catching test did not read 'r1: red' with its own AssertionError tagged r1" \
@@ -17,25 +13,21 @@ check "the row carries no known wall clock" [ "$(row_field "$ledger" r1 cost.wal
 out="$(run "$repo" --id g1 "${break_m1[@]}" --test 'python3 m2.py' "${LA[@]}")" || true
 check "a test that misses the mutation did not read HOLLOW" grep -q '^g1: HOLLOW' <<<"$out"
 check "the missed mutation's ledger row is not green" [ "$(row_field "$ledger" g1 outcome)" = green ]
-# The reviewed checkout is untouched: the mutation lives in the witness only.
 check "the mutation reached the reviewed tree's file" [ "$(cat "$repo/m1.py")" = 'assert 1 == 1' ]
 check "the run left the reviewed tree dirty" [ -z "$(git -C "$repo" status --porcelain)" ]
 check "the run staged something in the reviewed tree's index" [ -z "$(git -C "$repo" diff --cached --name-only)" ]
 check "the run left throwaway worktrees registered, not the fixture's 2" [ "$(trees)" -eq 2 ]
-# #1324: the witness lives under the review cache's one home and the run leaves nothing there.
 out="$(run "$repo" --id loc1 "${break_m1[@]}" --test 'pwd; exit 1' "${LA[@]}")" || true
 case "$out" in *"loc1| $home/.cache/agent-reviews/skills/witness."*"/worktrees/loc1"*) ;;
   *) echo "FAIL: the witness did not run under $home/.cache/agent-reviews/skills/witness.*/: $out" >&2; fail=1 ;; esac
 check "the run left entries in the review cache home" \
   [ "$(find "$cache" -mindepth 1 -maxdepth 1 2>/dev/null | wc -l)" -eq 0 ]
-# The covering command's own message stays paired with the id that produced it.
 out="$(run "$repo" --id pair1 "${break_m1[@]}" --test 'echo MUTANT-pair1; exit 1' --no-ledger)" || true
 check "the message line is not tagged with its id" grep -q 'pair1|.*MUTANT-pair1' <<<"$out"
 
-# --- --old that does not occur exactly once is refused before anything runs, and no row is written ---
 rows_in() { [ -s "$1" ] && wc -l <"$1" || echo 0; }
 before_rows="$(rows_in "$ledger")"
-refused() { # <why> <message needle> <checker args...>
+refused() {
   local why="$1" needle="$2"; shift 2
   local rc=0 o
   o="$(run "$repo" "$@")" || rc=$?
@@ -74,14 +66,12 @@ refused 'a non-numeric --baseline-seconds' '--baseline-seconds needs a positive 
 refused '--timeout together with --baseline-seconds' 'not both' --id t3 "${break_m1[@]}" --test 'exit 1' --no-ledger --timeout 5 --baseline-seconds 5
 refused '--slots 0' '--slots' --id s0 "${break_m1[@]}" --test 'exit 1' --no-ledger --slots 0
 
-# --- strings with quotes, $, newlines and backslashes apply literally ---
 old_lit=$'old line'
 new_lit=$'a "dq" \'sq\' $HOME $(echo SUBST) `echo BT` \\n *.py\nsecond\\ line  '
 out="$(run "$repo" --id lit1 --file lit.txt --old "$old_lit" --new "$new_lit" --test 'cat lit.txt; exit 1' --no-ledger)" || true
 got="$(printf '%s\n' "$out" | sed -n 's/^  lit1| //p')"
 check "quotes, \$, backticks, backslashes and a newline did not arrive literally; got: $got" \
   [ "$got" = "$(printf 'start\n%s\nend' "$new_lit")" ]
-# An --old holding the same characters matches literally too (here: a multi-line --old).
 out="$(run "$repo" --id lit2 --file lit.txt --old $'start\nold line' --new 'S' --test 'cat lit.txt; exit 1' --no-ledger)" || true
 got="$(printf '%s\n' "$out" | sed -n 's/^  lit2| //p' | paste -sd'|')"
 check "a multi-line --old did not match literally; got: $got" [ "$got" = 'S|end' ]
@@ -94,12 +84,10 @@ sp_old="$(cat "$special_repo/sp.txt")"
 out="$(run "$special_repo" --id sp2 --file sp.txt --old "$sp_old" --new 'REPLACED' --test 'cat sp.txt; exit 1' --no-ledger)" || true
 got="$(printf '%s\n' "$out" | sed -n 's/^  sp2| //p')"
 check "an --old with quotes, \$, backticks and a backslash did not match literally; got: $got" [ "$got" = REPLACED ]
-# A deletion (--new '') is a valid mutation.
 out="$(run "$repo" --id lit3 --file lit.txt --old $'old line\n' --new '' --test 'cat lit.txt; exit 1' --no-ledger)" || true
 got="$(printf '%s\n' "$out" | sed -n 's/^  lit3| //p' | paste -sd'|')"
 check "an empty --new did not delete the text; got: $got" [ "$got" = 'start|end' ]
 
-# --- --patch: the second way to give the one mutation (mutation-audit/witness.sh hands it over) ---
 patch_repo="$(make_repo patchrepo 'printf "def f():\n    return 1\n" >mod.py
 printf "import mod\nassert mod.f() == 1, \"MUTANT-mod: mod.f() no longer returns 1\"\n" >test_mod.py')"
 sed 's/return 1/return 2/' "$patch_repo/mod.py" >"$scratch/mod.new"
@@ -111,7 +99,6 @@ out="$(run "$patch_repo" --id pt2 --patch "$scratch/stale.patch" --test 'python3
 check "a --patch that does not apply was not reported unknown" bash -c 'grep -q "^pt2: unknown" <<<"$1" && ! grep -q "^pt2: red" <<<"$1"' _ "$out"
 check "a --patch that does not apply never ran the covering command" bash -c '! grep -q "MUTANT-mod" <<<"$1"' _ "$out"
 
-# --- ledger rows: the type is the flag's, the outcome the covering command's own status ---
 wl="$scratch/kinds.jsonl"
 KA=(--repo skills --ticket 2 --ledger "$wl")
 run "$repo" --id k1 "${break_m1[@]}" --test 'exit 1' "${KA[@]}" >/dev/null || true
@@ -121,7 +108,6 @@ for want in "k2|call-site-mutation red" "k3|worker-mutation red"; do
   check "mutation ${want%%|*}'s ledger row is '$(row_field "$wl" "${want%%|*}" type outcome)', wanted '${want#*|}'" \
     [ "$(row_field "$wl" "${want%%|*}" type outcome)" = "${want#*|}" ]
 done
-# #2114: the row names the mutated file, the sha256 of --old, and the red's failing test.
 want_sha="$(printf '%s' 'assert 1 == 1' | sha256sum | cut -d' ' -f1)"
 check "k3's row target is '$(row_field "$wl" k3 target.file target.old_sha256)', wanted 'm1.py $want_sha'" \
   [ "$(row_field "$wl" k3 target.file target.old_sha256)" = "m1.py $want_sha" ]
@@ -130,16 +116,13 @@ check "k4's failing test is '$(row_field "$wl" k4 failing_test.name)', wanted 't
   [ "$(row_field "$wl" k4 failing_test.name)" = "tests/t.py::test_x" ]
 check "k4's worker tokens are '$(row_field "$wl" k4 cost.tokens.output)', wanted 2" \
   [ "$(row_field "$wl" k4 cost.tokens.output)" = "2" ]
-# A refused append is reported, not skipped: exit 4 and a line saying so.
 corrupt="$scratch/corrupt.jsonl"; printf 'not json\n' >"$corrupt"
 rc=0; out="$(run "$repo" --id ra "${break_m1[@]}" --test 'echo x; exit 1' --repo skills --ticket 1 --ledger "$corrupt")" || rc=$?
 { [ "$rc" -eq 4 ] && grep -q 'mutation row was not appended' <<<"$out"; } ||
   { echo "FAIL: a refused ledger append did not exit 4 and say so (exit $rc)" >&2; echo "$out" >&2; fail=1; }
 check "the refused-append run left worktrees registered" [ "$(trees)" -eq 2 ]
 
-# --- #1708: no doc shows the sourced `--mutate <file>` form, or a hand-rolled runner ---
-# The skill, the briefs, the agent file and the scripts are the docs a reviewer or worker reads.
-# Dated records under docs/research/ describe history and stay.
+# docs/research/ is left out: its dated records describe history and keep the old form.
 wd="$repo_root/multi-axis-code-review/references/witness.md"
 doc_files=( "$repo_root"/multi-axis-code-review/{SKILL,references/*,briefs/*}.md
   "$repo_root"/multi-axis-code-review/{render-brief.py,witness-{check,setup,report,slots}.sh}
@@ -154,7 +137,6 @@ for f in "$wd" "$repo_root/flow/claude/agents/diff-reviewer.md" \
          "$repo_root/implement/briefs/fanout-worker.md"; do
   check "$f does not show the flag form" grep -q -e '--old' "$f"
 done
-# The ban is stated once, in the skill that owns the script; the other docs show the flag form.
 check "witness.md does not say no other runner may be used" \
   grep -qi 'no other runner may be used' "$wd"
 

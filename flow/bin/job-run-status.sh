@@ -1,26 +1,20 @@
 # shellcheck shell=bash
-# job-run's liveness and status line (--status, --wait, --stop). Sourced by
-# job-run, never run.
 
-# The one place "is this run still running" is asked; prune, the name-collision
-# refusal and --status all read it here.
-alive() { # alive <run dir>
+alive() {
   local p; p=$(cat "$1/pid" 2>/dev/null)
   [ -n "$p" ] && kill -0 "$p" 2>/dev/null
 }
 
 # The one place an exit record is written: the whole record from stdin, to a
 # sibling and renamed into place, so `-e exit` never sees a half-written one.
-write_exit() { # write_exit <run dir>
+write_exit() {
   cat > "$1/exit.new" && mv "$1/exit.new" "$1/exit"
 }
 
-# --- --list -----------------------------------------------------------------
-# One line per run directory, newest start first: name, state (alive, rc=<n>
-# from the exit record, killed when there is neither, starting before a pid),
-# start time and launcher. Read-only, and the caller always exits 0. With
-# $1 = 1 only the runs of this session, matched on the `session` file.
-list_runs() { # list_runs <session only: 0|1>
+# One line per run directory, newest start first: name, state (alive, rc=<n> from the exit
+# record, killed when there is neither, starting before a pid), start time and launcher.
+# Read-only, and the caller always exits 0. With $1 = 1, only this session's runs.
+list_runs() {
   local d n t state sess launcher rows=""
   if [ "$1" = 1 ] && [ -z "${CLAUDE_CODE_SESSION_ID:-}" ]; then
     echo "job-run: --session needs CLAUDE_CODE_SESSION_ID, which is not set" >&2
@@ -44,15 +38,13 @@ list_runs() { # list_runs <session only: 0|1>
   return 0
 }
 
-# --- --status and --wait ----------------------------------------------------
 # One line, and an exit status a caller can branch on without parsing it:
 #   0 finished or stopped (an exit record exists)
 #   10 alive  11 killed  12 no such run
-# The three live above the range bash and `die` use for their own failures, so a
-# caller's `case $?` cannot read "the interpreter fell over" as "still running".
-# --wait adds 13: interrupted while waiting, the run's state not known.
-# `verdict` is the one place that line and code are produced; --wait loops on it.
-verdict() { # verdict <name> ; prints the line, returns the code
+# The three live above the range bash and `die` use for their own failures, so a caller's
+# `case $?` cannot read "the interpreter fell over" as "still running". --wait adds 13:
+# interrupted while waiting, the run's state not known.
+verdict() {
   local n="$1" dir="$jobs_dir/$1" up=0 rc cause ended peak pid last note url
   [ -d "$dir" ] || { echo "unknown $n: no run directory at $dir"; return 12; }
   # Liveness is read before the exit record: a wrapper writes `exit` and only
@@ -79,8 +71,6 @@ verdict() { # verdict <name> ; prints the line, returns the code
     return 10
   fi
   if [ "$up" = 1 ] && [ -e "$dir/waiting" ]; then
-    # --await-memory: admitted to nothing yet. The numbers are those of the
-    # last recheck; the seconds left are counted from the deadline now.
     local w left
     w=$(grep -v '^deadline=' "$dir/waiting" | tr '\n' ' ')
     left=$(( $(sed -n 's/^deadline=//p' "$dir/waiting") - $(printf '%(%s)T' -1) ))

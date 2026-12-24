@@ -1,7 +1,3 @@
-"""#3199: an `agy` sweep pauses for a low five-hour quota and reruns an audit that
-`agy` stopped on quota. `sweep._execute_agy` runs with the fake `agy` on PATH, a fake
-clock and a fake usage read."""
-
 import json
 import os
 from pathlib import Path
@@ -25,7 +21,6 @@ class Clock:
         return self.now
 
     def sleep(self, seconds):
-        # a pause that never ends fails here, not by running out of memory
         assert len(self.slept) < 5000 and self.now < T0 + 50 * HOUR, "pause never ended"
         self.on_sleep()
         self.slept.append(seconds)
@@ -33,8 +28,6 @@ class Clock:
 
 
 class Box:
-    """A repo, the fake `agy` on PATH under a HOME with a token, and a fake clock."""
-
     def __init__(self, tmp_path, monkeypatch, **env):
         self.tmp = str(tmp_path / "repo")
         Path(self.tmp).mkdir()
@@ -73,7 +66,6 @@ class Box:
 
 
 def low_until_reset(used=80.0):
-    """A five-hour window with `used`% drawn, until its reset an hour on."""
 
     def windows(now):
         if now < T0 + HOUR:
@@ -87,9 +79,9 @@ def test_a_low_window_pauses_the_next_start_and_resumes_after_the_reset(
     tmp_path, monkeypatch
 ):
     box = Box(tmp_path, monkeypatch)
-    box.windows = low_until_reset(80.0)  # 20% left, under the 25% floor
+    box.windows = low_until_reset(80.0)
     assert box.sweep(["dead-code", "mechanism-audit"]) == {}
-    assert box.at_sleep and set(box.at_sleep) == {0}  # no start while it slept
+    assert box.at_sleep and set(box.at_sleep) == {0}
     assert sum(box.clock.slept) >= HOUR
     assert len(box.starts_seen()) == 2
     paused = [s for s in box.said if s.startswith("agy paused")]
@@ -100,7 +92,7 @@ def test_a_low_window_pauses_the_next_start_and_resumes_after_the_reset(
 
 def test_a_window_at_the_floor_pauses_nothing(tmp_path, monkeypatch):
     box = Box(tmp_path, monkeypatch)
-    box.windows = lambda now: ((0.0, T0 + 99 * HOUR), (75.0, T0 + HOUR))  # 25% left
+    box.windows = lambda now: ((0.0, T0 + 99 * HOUR), (75.0, T0 + HOUR))
     assert box.sweep(["dead-code"]) == {}
     assert box.clock.slept == [] and box.said == []
 
@@ -117,7 +109,7 @@ def test_an_audit_stopped_on_quota_runs_again_only_after_a_hold(tmp_path, monkey
 def test_a_rerun_waits_for_the_reset_the_window_names(tmp_path, monkeypatch):
     box = Box(tmp_path, monkeypatch, FAKE_AGY_QUOTA_FIRST="1")
 
-    def windows(now):  # healthy until the stop, then drawn down until its reset
+    def windows(now):
         if len(box.starts_seen()) and now < T0 + 3 * HOUR:
             return (0.0, T0 + 100 * HOUR), (100.0, T0 + 3 * HOUR)
         return (0.0, T0 + 100 * HOUR), (10.0, T0 + 5 * HOUR)
@@ -212,14 +204,11 @@ def test_the_closing_synthesis_waits_the_same_way(tmp_path, monkeypatch):
 
 
 def test_the_live_reader_is_the_usage_gates(tmp_path):
-    """The pacer's default read is `implement/gemini-usage-gate.py`'s `live_windows`."""
     assert agy_quota.GATE.is_file()
     assert "def live_windows" in agy_quota.GATE.read_text()
 
 
 def test_a_whole_sweep_paces_its_closing_synthesis_too(tmp_path, monkeypatch):
-    """Through `sweep.sweep`: the synthesis `collect` asks of `agy` waits for the
-    pacer, so a quota stop on it is run again and the lede is the answer."""
     box = Box(
         tmp_path,
         monkeypatch,

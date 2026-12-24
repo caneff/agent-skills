@@ -1,19 +1,10 @@
 #!/usr/bin/env python3
-"""Pass one of dependencies: tool output in, findings rows out.
+"""Pass one of dependencies: tool output in, findings rows out, every row
+`bucket: unsure` (the judgment pass assigns the bucket).
 
-Python: `deptry` (unused, undeclared) and `pip-audit` (advisories, over the
-locked or pinned set: `uv export` of `uv.lock`, else `requirements.txt`).
-JavaScript: `knip` (unused, undeclared; its code half is `dead-code`'s) and
-`npm audit` (advisories). Both ecosystems: a dependency more than one major
-version behind (`npm outdated --json`; `uv pip list --outdated --format json`
-over the project's `.venv`).
-
-Every parser is pure: a tool's captured stdout in, `auditlib.finding` rows out,
-every row `bucket: unsure`. The judgment pass (SKILL.md) assigns the bucket,
-decides whether an advisory's code path is reached, and finds two dependencies
-doing one job. A tool that is missing, exits abnormally or prints something
-that is not its report raises `ToolFailed`: never an empty list, because a
-tool that did not run says nothing about the dependencies (defect class 1).
+A tool that is missing, exits abnormally or prints something that is not its
+report raises `ToolFailed`: never an empty list, because a tool that did not
+run says nothing about the dependencies.
 
 ponytail: `deptry` and `pip-audit` are pinned in this repo's dev group and
 found on PATH; `knip` is the lockfile's own.
@@ -40,8 +31,6 @@ class ToolFailed(RuntimeError):
 
 
 def _load(text, tool, want):
-    """`text` parsed as JSON, which must be a `want` (dict or list) — else
-    `ToolFailed` naming `tool`."""
     try:
         data = json.loads(text)
     except ValueError as exc:
@@ -57,7 +46,7 @@ def _row(file, line, category, summary, **extra):
 
 def parse_knip(text):
     """knip's dependency half: `dependencies`/`devDependencies` are unused,
-    `unlisted` is undeclared. Exports, types and files are `dead-code`'s."""
+    `unlisted` is undeclared."""
     try:
         issues = _load(text, "knip", dict)["issues"]
         rows = []
@@ -86,9 +75,9 @@ def parse_knip(text):
     return rows
 
 
-# deptry codes: DEP001 missing, DEP002 unused, DEP003 transitive (imported,
-# declared only through another package). DEP004 (misplaced dev) and DEP005
-# (standard library) are not this audit's.
+# DEP003 is transitive (imported, declared only through another package).
+# DEP004 (misplaced dev) and DEP005 (standard library) are not this
+# audit's.
 _DEPTRY = {
     "DEP001": ("undeclared-dependency", "undeclared dependency"),
     "DEP003": ("undeclared-dependency", "undeclared (transitive-only) dependency"),
@@ -203,8 +192,8 @@ def _outdated_row(manifest, name, have, latest):
 def parse_npm_outdated(text, manifest="package.json"):
     """`npm outdated --json`: a package more than one major behind. `current`
     is absent before `npm install`; `wanted` stands in for it. A git or
-    unregistered dependency (`latest` is `git` or absent) has no gap to
-    measure: it gets a row saying so, never a failed audit."""
+    unregistered dependency (`latest` is `git` or absent) gets a row saying
+    it has no gap to measure, never a failed audit."""
     rows = []
     try:
         report = _load(text, "npm outdated", dict)
@@ -254,9 +243,9 @@ def parse_pip_outdated(text, manifest="pyproject.toml"):
 
 
 def run_tool(name, args, cwd, ok, path=None):
-    """Run `name` (found on `path`, default PATH) and return its stdout.
-    Absent from PATH, unable to start, or an exit outside `ok` raises
-    `ToolFailed` naming the tool."""
+    """Run `name` (found on `path`, default PATH) and return its stdout;
+    a missing tool, a failed start or an exit outside `ok` raises
+    `ToolFailed`."""
     found = shutil.which(name, path=path)
     if not found:
         raise ToolFailed(
@@ -272,7 +261,6 @@ def run_tool(name, args, cwd, ok, path=None):
 
 
 def _stdout(name, done, ok):
-    """`done`'s stdout when it exited in `ok`, else `ToolFailed` naming `name`."""
     if done.returncode not in ok:
         raise ToolFailed(
             f"{name} exited {done.returncode}: {done.stderr.strip()[:500]}"
@@ -282,8 +270,8 @@ def _stdout(name, done, ok):
 
 def _pinned_set(root, tmp, path):
     """The requirements file pip-audit reads: `uv.lock` exported to `tmp`,
-    else the repo's `requirements.txt`. Auditing the declared set needs no
-    venv; a repo with neither has no pinned set to audit, and fails."""
+    else the repo's `requirements.txt`; no venv is needed. A repo with
+    neither fails."""
     if (Path(root) / "uv.lock").is_file():
         out = Path(tmp) / "requirements.txt"
         run_tool(
@@ -385,8 +373,6 @@ def _run_python(root, path):
 
 
 def _run_js(root, path):
-    """`root` holds the package.json (`run_audit` checked), so every tool
-    runs there."""
     knip = auditlib.node_tool("knip", "KNIP_BIN")
     done = auditlib.run_tool(knip, ["--reporter", "json"], root, ToolFailed)
     rows = parse_knip(_stdout("knip", done, (0, 1)))
@@ -400,10 +386,9 @@ def _run_js(root, path):
 
 
 def run_audit(root, path=None):
-    """Every pass for the ecosystems `root` declares: Python when it holds a
-    `pyproject.toml` or `requirements.txt`, JavaScript when it holds a
-    `package.json`. Any tool failing fails the whole run; a repo that declares
-    neither fails too, since "no dependencies audited" is not "none found"."""
+    """Every pass for the ecosystems `root` declares. Any tool failing fails
+    the whole run; a repo that declares neither ecosystem fails too, since "no
+    dependencies audited" is not "none found"."""
     py = any((Path(root) / f).is_file() for f in ("pyproject.toml", "requirements.txt"))
     js = (Path(root) / "package.json").is_file()
     if not (py or js):

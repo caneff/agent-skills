@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Contract test for subagent-stop-hold.sh: a synthetic SubagentStop event on
-# stdin, a scratch HOME holding run files -> a block decision or no output.
-# Runs offline. Run: bash flow/claude/hooks/subagent-stop-hold.test.sh
 set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 hook="$here/subagent-stop-hold.sh"
@@ -13,7 +10,6 @@ pass() { echo "PASS: $1"; }
 fail() { echo "FAIL: $1"; echo "  rc: $rc out: $out"; fails=1; }
 
 n=0
-# fresh_home <clump-json-extras> -> new HOME with a run file whose clump has agent ag1
 fresh_home() {
   n=$((n + 1)); home="$tmp/home$n"
   mkdir -p "$home/.cache/spec-run"
@@ -22,7 +18,6 @@ fresh_home() {
       clumps:[({tickets:[2907], workspace:"/w", agent:"ag1", landed:null} + $x)]}' \
     > "$home/.cache/spec-run/r1.json"
 }
-# run <agent> <message> [extra event json] -> sets $out $rc
 run() {
   out=$(jq -nc --arg a "$1" --arg m "$2" --argjson x "${3:-{\}}" \
           '{hook_event_name:"SubagentStop", agent_id:$a, last_assistant_message:$m} + $x' \
@@ -90,12 +85,11 @@ expect_pass "a PR up with Seam run at goes through"
 run ag1 $'PR up: https://x/pull/1\nSeam deferred at: 0123 | x'
 expect_pass "a PR up with Seam deferred at goes through"
 
-# The live path (#2583, review C1): the run file only as `runfile.py start` and
-# `clump` leave it, and the report block of implement/references/pr.md. Nothing has recorded
-# a PR when the worker stops, so the stop goes through on the report itself,
-# and the hook records the PR on the clump for cleanup to read.
+# The live path: the run file only as `runfile.py start` and `clump` leave it.
+# Nothing has recorded a PR when the worker stops, so the stop goes through on
+# the report itself, and the hook records the PR on the clump for cleanup.
 runfile="$here/../../../implement-spec/runfile.py"
-live_home() { # live_home [AGENTS.md text] -> HOME and a checkout /repo with clump #2907 of run plain-2907, agent ag1
+live_home() {
   n=$((n + 1)); home="$tmp/home$n"; repo="$tmp/repo$n"
   mkdir -p "$home" "$repo"
   git -C "$repo" init -q
@@ -123,7 +117,6 @@ run ag1 $'PR up: https://x/pull/951\nLast reviewed sha: n/a — slice of spec-25
 expect_pass "a slice PR up with no seam line in a repo whose CI runs the seam goes through"
 [ "$(recorded_pr)" = 951 ] && pass "that slice's PR is recorded" || { out=$(recorded_pr); fail "slice pr_up not recorded"; }
 
-# The wiring (#2583, review C9): settings.json runs this hook on SubagentStop.
 out=$(jq -r '.hooks.SubagentStop[].hooks[].command' "$here/../settings.json" 2>&1); rc=$?
 [[ "$out" == *"/flow/claude/hooks/subagent-stop-hold.sh" ]] \
   && pass "settings.json wires the hook to SubagentStop" || fail "SubagentStop does not run subagent-stop-hold.sh"

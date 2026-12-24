@@ -35,8 +35,6 @@ def ratchet_titles(root, monkeypatch, capsys):
 def test_the_ratchet_runs_to_its_end_by_a_sound_split_and_a_kept_whole_entry(
     repo, monkeypatch, capsys
 ):
-    # The base: an owed `big.py` behind a kept-whole `whole.py`, a vendored
-    # skill's file over the cap, unlisted.
     (repo / "big.py").write_text(OLD + PAD)
     (repo / "caller.py").write_text("from big import moved\n")
     write(repo, "whole.py", CAP + 100)
@@ -47,17 +45,12 @@ def test_the_ratchet_runs_to_its_end_by_a_sound_split_and_a_kept_whole_entry(
     code, out = check(repo)
     assert code == 0, out
 
-    # The one-file ticket names the first owed entry, never the kept-whole one.
     titles, _ = ratchet_titles(repo, monkeypatch, capsys)
     assert titles == ["Ratchet: big.py"]
 
-    # A recipe names the keep-whole way out.
     code, out = check(repo, "--recipe", "big.py")
     assert "whole" in out
 
-    # The worker's change: the kept-whole file and the vendored file grow, a
-    # new over-cap file is kept whole in the same change, and `big.py` is
-    # split with its caller left on the old path.
     write(repo, "whole.py", CAP + 900)
     write(repo, "lockedskill/SKILL.md", CAP + 900)
     write(repo, "notes/fresh.md", CAP + 100)
@@ -75,14 +68,12 @@ def test_the_ratchet_runs_to_its_end_by_a_sound_split_and_a_kept_whole_entry(
     for excused in ("whole.py:", "notes/fresh.md:", "lockedskill/"):
         assert not any(ln.startswith(excused) for ln in out.splitlines()), out
 
-    # Repointing the caller makes the split sound, and the gate says it judged it.
     (repo / "caller.py").write_text("from piece import moved\n")
     commit(repo)
     code, out = check(repo)
     assert code == 0, out
     assert "judged the split of big.py into piece.py: 0 refusal(s)" in out
 
-    # Only kept-whole entries remain: the loop ends and files nothing.
     titles, said = ratchet_titles(repo, monkeypatch, capsys)
     assert titles == []
     assert "only kept-whole entries, no ticket owed" in said

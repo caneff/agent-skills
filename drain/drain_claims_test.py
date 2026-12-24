@@ -1,7 +1,3 @@
-"""Tests for `drain`: anchors, resume of claimed work and what drain never adopts. The seam
-and the sandbox: `drain/drain_sandbox.py`.
-"""
-
 import types
 from pathlib import Path
 
@@ -193,9 +189,6 @@ def test_the_lock_name_matches_implement_dispatch(sb, tmp_path, monkeypatch):
     assert modules, "no implement_dispatch source to read"
     source = "\n".join(read(str(m)) for m in modules)
 
-    # The lock drain takes is the path implement-dispatch formats, not a
-    # name only the test knows: run drain's own lock under a scratch HOME and
-    # compare the file it creates with the Rust format string.
     assert "{}/.implement-dispatch-claim-{}.lock" in source
     assert "slug.replace('/', \"__\")" in source
 
@@ -237,8 +230,6 @@ def test_a_spec_whose_workspace_is_kept_is_not_picked_again(sb):
 
 
 def test_a_spec_the_run_did_not_start_is_never_taken(sb):
-    # A session's spec run: in-progress, no `drain anchor:` comment, and its
-    # slices still read `slice` on the frontier.
     sb.write_state({1: {**SPEC, "labels": ["spec", "in-progress"]}, 2: {"parent": 1}})
     r = sb.drain()
     assert "nothing to drain" in r.stdout

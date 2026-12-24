@@ -1,5 +1,3 @@
-"""Tests for the sweep driver: index."""
-
 import json
 import os
 import subprocess
@@ -46,9 +44,8 @@ def test_index_rerun_replaces_assets_without_nesting(tmp_path):
 
 
 def test_index_over_an_empty_collection_still_links_to_real_assets(tmp_path):
-    """Assets come from pagelib.copy_assets, not hoisted out of the first
-    report folder — so an index whose audits all skipped still links to
-    files that exist."""
+    """Assets come from pagelib.copy_assets, not out of the first report folder,
+    so an index whose audits all skipped still links to files that exist."""
     tmp = str(tmp_path)
     Path(tmp, "collection").mkdir(parents=True)
 
@@ -63,14 +60,12 @@ def test_index_over_an_empty_collection_still_links_to_real_assets(tmp_path):
         "assets/base/base.js",
         "assets/components/callout/callout.css",
         "assets/components/table/table.css",
-    ):  # vt-table-wrap's CSS
+    ):
         assert Path(tmp, "collection", linked).is_file(), linked
 
 
 def test_index_over_an_old_run_dir_does_not_prune_it(tmp_path):
-    """`index --out <run older than the TTL>` must index that run, not
-    delete it — pruning happens after `--out` is resolved and skips the
-    resolved dir."""
+    """Pruning happens after `--out` is resolved and skips the resolved dir."""
     cache_dir = str(tmp_path)
     base = str(Path(cache_dir, "all-audits"))
     old_run = str(Path(base, "run-20200101-000000"))
@@ -146,8 +141,8 @@ def test_mutation_subindex_and_single_main_row(tmp_path):
     assert "solver.py" in sub and "oracle.py" in sub
     assert 'href="../solver.py/report.html"' in sub
     assert 'href="../oracle.py/report.html"' in sub
-    assert "8/10" in sub  # solver: killed 8, total 8+2+0
-    assert "5/8" in sub  # oracle: killed 5, total 5+1+2
+    assert "8/10" in sub
+    assert "5/8" in sub
 
 
 def test_a_corrupt_mutation_log_line_shows_in_the_module_row_not_as_a_tally(tmp_path):
@@ -213,18 +208,13 @@ def test_no_test_modules_section(tmp_path):
     sub = Path(tmp, "collection", "mutation", "index.html").read_text()
     assert "2 of 6 source modules have no tests" in sub
     assert "widget.py" in sub and "gadget.py" in sub
-    # solver.py's row: killed/total, weak (survived) and no-coverage counts, in that order
     assert "<td>solver.py</td><td>8/13</td><td>2</td><td>3</td>" in sub
 
 
 def test_index_from_manifests_missing_manifest_is_a_failure_row(tmp_path):
-    """The driver reads each audit's manifest, never a transcript. A
-    fixture log containing an unrelated .html path must not land in the
-    index — the audit that never wrote a manifest renders as a named
-    failure row instead of silently reusing a stray path from its log."""
+    """A stray .html path in an audit's log must never land in the index: with
+    no manifest the audit is a named failure row."""
     tmp, cache_dir, bin_dir = _mkdirs(tmp_path, "tmp", "cache_dir", "bin_dir")
-    # A stray .html path in duplication's log — must never be mistaken
-    # for its report now that the driver reads manifests, not logs.
     r = _sweep_with_fake_claude(tmp, cache_dir, bin_dir, "dead-code,duplication")
     assert r.returncode != 0, (
         "an audit that wrote no manifest must fail the sweep (#1278)"
@@ -235,9 +225,6 @@ def test_index_from_manifests_missing_manifest_is_a_failure_row(tmp_path):
     )
     assert "[duplication] FAILED: no manifest" in r.stdout, r.stdout
 
-    # duplication's fake process printed a stray .html path to its own
-    # log (see fake_claude_fixture.sh) and wrote no manifest — a
-    # log-grepping collector would wrongly pick that path up.
     dup_log = Path(tmp, "out", "logs", "duplication.log").read_text()
     assert "unrelated-1234" in dup_log, (
         "fixture setup: the stray path must land in duplication's own log"
@@ -256,8 +243,6 @@ def test_index_from_manifests_missing_manifest_is_a_failure_row(tmp_path):
 
 
 def test_collect_copies_the_manifest_report_and_returns_the_index(tmp_path):
-    """The collect step assembles the collection from what is already on
-    disk — a manifest for what ran — and renders. Also needs only a tmp dir and no fake `claude`."""
     tmp, srcdir = _mkdirs(tmp_path, "tmp", "srcdir")
     run = _seed_run_dir(tmp)
     ran = str(Path(srcdir, "ran"))
@@ -288,9 +273,6 @@ def test_collect_copies_the_manifest_report_and_returns_the_index(tmp_path):
 
 
 def test_index_only_rebuild_spawns_nothing_and_needs_no_run_branch(tmp_path):
-    """`index --out DIR` calls the collect step over an existing
-    collection. Nothing is spawned — the PATH here holds no `claude` and no
-    `git` — and no logs/ or manifests/ content is read."""
     tmp, empty_bin = _mkdirs(tmp_path, "tmp", "empty_bin")
     d = str(Path(tmp, "collection", "dead-code"))
     Path(d).mkdir(parents=True)
@@ -343,7 +325,6 @@ def test_a_page_that_cannot_open_does_not_fail_the_sweep(tmp_path, monkeypatch, 
     ("cwd", "pages"), [(".claude/worktrees/implement-7", 0), ("checkout", 1)]
 )
 def test_a_driver_run_opens_its_page_only_outside_a_workspace(tmp_path, cwd, pages):
-    """#2729, through the driver: AUDITS_NO_OPEN unset, as a worker had it."""
     opened, env = _fake_openers(str(tmp_path))
     env = {**os.environ, **env, "AUDITS_NO_SYNTH": "1"}
     env["PATH"] = f"{tmp_path}{os.pathsep}{env['PATH']}"
@@ -386,9 +367,6 @@ def test_a_corrupt_mutation_log_is_not_counted_as_measured_on_the_main_index(tmp
     [(False, "JS pass not run: no package.json"), (True, None)],
 )
 def test_sweep_states_a_js_pass_that_did_not_run(tmp_path, package_json, gap):
-    """A sweep of a repo with JavaScript and no package.json must not read
-    like one whose JavaScript pass came back clean, in the manifest or on the
-    index line."""
     repo, cache_dir, bin_dir = _mkdirs(tmp_path, "repo", "cache", "bin")
     _init_git_repo(repo)
     Path(repo, "a.js").write_text("export const a = 1;\n")

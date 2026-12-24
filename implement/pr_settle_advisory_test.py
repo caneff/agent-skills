@@ -1,10 +1,3 @@
-"""The checks a repo declares advisory (`- **Advisory checks**:` in its
-`AGENTS.md` seam section at the PR's base, #2888).
-
-Seam: `settle`, `merge` and `advisory_checks` in-process with a fake clock and
-`MemoryTracker`; the command line through the fake `gh`.
-"""
-
 # ruff: noqa: F811 (a test takes the imported `cli` fixture by name)
 import pr_checks
 import pr_settle

@@ -1,12 +1,3 @@
-"""render-brief.py: the one source of an axis reviewer's brief. Seam: the
-CLI, run against a throwaway worktree directory. This file is what the brief
-says and which inputs are refused; `render_brief_output_test.py` is where it
-is written and what a later round names. Each case asserts the line it is
-about, so a render that fails for another reason (a missing input, a bad path)
-does not pass for the one under test (`AGENTS.md` § Recurring defect classes,
-class 3).
-"""
-
 import argparse
 import importlib.util
 import re
@@ -46,7 +37,6 @@ def test_the_sidecar_and_marker_names_are_pinned(wt, diff):
     ), out
 
 
-# Standards sources are listed from the worktree with ls, not asserted.
 def test_a_standards_file_present_in_the_worktree_is_listed(wt, diff):
     _, out, _ = render(wt, diff)
     assert "CODING_STANDARDS.md" in (section(out, "Standards sources") or ""), out
@@ -87,7 +77,6 @@ def test_defect_classes_present_is_listed_as_a_source_and_read_by_name(wt, diff)
     assert not any(s in dc for s in SHAPES), dc
 
 
-# Rulings, the worker's choices and claims stay in their own sections.
 @pytest.fixture
 def judged(wt, diff):
     _, out, _ = render(
@@ -149,9 +138,6 @@ OUTCOME_WORD = r"\b(fixed|moved|disputed)\b"
 
 
 def test_the_renderer_never_emits_an_outcome_of_its_own(wt, diff):
-    """Scoped to the generated sections: given a ruling, a choice and a claim
-    that carry no outcome word, each section is rendered and none of them
-    assigns an outcome; no section is an `outcome` field."""
     _, out, _ = render(
         wt,
         diff,
@@ -188,7 +174,6 @@ def test_worker_count_and_ceiling_are_taken_from_the_inputs(wt, diff):
     assert "at most 3 worker" in out and "90 seconds" in out, out
 
 
-# The rating field belongs to the correctness sidecar.
 def test_the_correctness_sidecar_schema_carries_rating_confirmed_plausible(wt, diff):
     _, out, _ = render(wt, diff, axis="correctness")
     assert '"rating": "CONFIRMED" or "PLAUSIBLE"' in out, out
@@ -252,23 +237,20 @@ def test_a_claim_label_that_is_no_finding_id_is_accepted(wt, diff):
     assert code == 0 and "W1: ran it red" in out, err
 
 
-# The capture's stat line reaches the prompt.
 def test_the_captures_stat_line_is_printed_under_inputs(wt, diff):
     stat = "captured: 3 files; excluded 1 generated file(s): g/x.json"
     _, out, _ = render(wt, diff, "--capture-stat", stat)
     assert stat in (section(out, "Inputs") or ""), out
 
 
-# The worker cap binds the witness check, which has its own concurrency.
-# #1855: only the correctness axis runs tests, so it gets the whole review's budget, one
-# worker per axis times three axes, and says why. The other two axes run nothing of the kind.
+# Only the correctness axis runs tests, so its slots are the workers per axis times three axes.
 def test_the_correctness_prompt_gives_the_witness_check_the_whole_review_budget(
     wt, diff
 ):
     _, out, _ = render(wt, diff, "--workers", "2", axis="correctness")
     assert "--slots 6" in out, out
     assert "--slots 2" not in out, out
-    assert "spec and standards" in out, out  # the reason sits beside the line
+    assert "spec and standards" in out, out
 
 
 def test_one_worker_per_axis_is_three_witness_slots(wt, diff):
@@ -287,7 +269,7 @@ def test_the_correctness_prompt_asks_for_the_unmutated_time_as_the_baseline(wt, 
     assert "--baseline-seconds" in out, out
 
 
-# #1928: the review wave runs before the seam, so the targeted-files line is unconditional.
+# The review wave runs before the seam, so the targeted-files line is unconditional.
 def test_the_correctness_brief_always_limits_its_test_run_to_the_mutants_target_files(
     wt, diff
 ):
@@ -359,8 +341,6 @@ def _args(mod, tmp_path, **over):
 
 
 def test_check_step_validates_without_rendering(tmp_path):
-    """#1777: `check` accepts good inputs, reports the diff's line count, and refuses a bad one by itself,
-    before any brief file is read."""
     mod = _load_module()
     assert mod.check(_args(mod, tmp_path)).lines == 1
     with pytest.raises(mod.BadInput, match="needs --spec"):

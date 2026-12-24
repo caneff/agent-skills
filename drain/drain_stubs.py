@@ -1,6 +1,3 @@
-"""The `claude`, `implement-dispatch`, `herdr` and `merge-cleanup` stubs of the `drain`
-suites.
-"""
 # test-only: the drain suites' stubs
 
 import json
@@ -43,7 +40,6 @@ def reply_prompt(prompt, argv, env, sleep_default=0):
     )
 
 
-# The visual judge (#2087), extra-runs judge (#2211), and bundle chooser share `reply_prompt`.
 STUB_CLAUDE = f"""#!/usr/bin/env python3
 import json, os, sys
 sys.path.insert(0, {str(Path(__file__).resolve().parent)!r})
@@ -58,9 +54,7 @@ sys.exit(code)
 """
 
 
-# Acts as `implement-dispatch` and then as the worker it starts: claims every
-# ticket named, makes the worktree and branch (refusing, like the real one, when
-# either exists), then builds and opens the PR. Knobs: FAIL_TICKETS (the lead
+# Acts as `implement-dispatch` and then as the worker it starts. Knobs: FAIL_TICKETS (the lead
 # ticket gets a worker that never opens a PR), LIGHT (it lands directly: tickets
 # closed, no PR), DISPATCH_REFUSE, REFUSE_TICKETS (each refused as an answer about it), DRAFT_TICKETS, STATUS (merge state),
 # NO_ANCHOR / UNCLOSED (what the PR's closing keywords leave out), EXTRA_CLOSE
@@ -69,8 +63,7 @@ sys.exit(code)
 # commits in place of main's), SEAM_AT (the PR body's lines after its
 # `Closes`, `{head}` standing for the PR's head), DOOR (the body's door line,
 # two-way unless set; empty leaves it out), PR_BASE (the base a slice's PR names in place
-# of its integration branch), NO_SPEC_CLOSE (a one-slice spec's PR leaves the spec out). A
-# slice (a ticket with a `parent`) builds on `spec-<p>` when origin has it.
+# of its integration branch), NO_SPEC_CLOSE (a one-slice spec's PR leaves the spec out).
 STUB_DISPATCH = r"""#!/usr/bin/env python3
 import json, os, subprocess, sys
 env, argv = os.environ, sys.argv[1:]
@@ -223,11 +216,9 @@ for t in env.get("TAKE_AFTER_BUILD", "").split():  # another worker claims it wh
 # that many `agent get` polls have been answered, the PR then reading FIX_STATUS, default CLEAN; a
 # prompt naming a red run has it push the same way, the PR's status left as it is), FIX_PROMPT_FAILS
 # (the first such prompt is delivered, and herdr still reports a failure).
-# The hand of a spec's finish also acts as its worker: it makes the worktree on `spec-<n>`,
-# merges main in and opens the integration PR, closing the spec and its slices, by the same
+# The hand of a spec's finish also acts as its worker, by the same
 # FAIL_TICKETS (the spec's number), DOOR, SEAM_AT and PR_ON_PROMPT knobs as a ticket's, and
 # LEAVE_OUT (the tickets its PR does not close).
-# Every call is logged.
 STUB_HERDR = r"""#!/usr/bin/env python3
 import json, os, sys
 args = sys.argv[1:]

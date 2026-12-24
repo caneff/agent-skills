@@ -4,7 +4,6 @@ import pytest
 
 @pytest.fixture
 def listed(monkeypatch, tmp_path):
-    """Point the reader at a list holding `text`."""
 
     def use(text):
         f = tmp_path / "list"

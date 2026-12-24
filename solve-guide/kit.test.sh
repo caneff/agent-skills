@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
-# kit.sh at its command line: a sudoku-kit checkout without the guide library
-# (src/sudoku_kit/guide_file.py) is refused, naming SUDOKU_KIT and spec-127;
-# one with it runs the command. The run case uses a stand-in checkout whose
-# pyproject has no dependencies, so it needs no network and no real sudoku-kit.
+# The run case uses a stand-in checkout whose pyproject has no dependencies, so it needs no
+# network and no real sudoku-kit.
 # Blind to: the library's own behaviour.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)

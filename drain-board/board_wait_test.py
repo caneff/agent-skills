@@ -1,5 +1,3 @@
-"""The drain board's wait sentences and stalled flag, from a drain's step lines."""
-
 import time
 from datetime import UTC, datetime, timedelta
 

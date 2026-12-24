@@ -1,5 +1,3 @@
-"""Tests for review_ledger.py's report subcommand. The run conventions are those of review_ledger_test.py."""
-
 import json
 
 from review_ledger_support import PRICES, cost_rows, report_rows
@@ -43,9 +41,8 @@ class TestCostReport:
         assert self.report(env, dearer)["standards"]["dollars"] == 105.75
 
     def test_value_per_dollar_uses_only_rows_with_known_cost_and_findings(self, env):
-        # A (3) + its over-engineering E (1) + B (1) over 60.75. C (unknown cost) and D (unpriced) are left out,
-        # and so are their over-engineering rows E3 and E4: the OE cost is inside the standards dollars, so
-        # its value belongs in the same numerator, and only when the standards row itself is counted.
+        # A (3) + its over-engineering E (1) + B (1) over 60.75. C (unknown cost) and D (unpriced) are out, with their
+        # OE rows E3 and E4: OE cost is inside the standards dollars, so OE value counts only when that row does.
         assert self.report(env)["standards"]["value_per_dollar"] == round(5 / 60.75, 4)
         # F: 3 / k=2 = 1.5 over 18 dollars; G has no cost, and H has cost but unknown findings.
         assert self.report(env)["spec"]["value_per_dollar"] == round(1.5 / 18, 4)
@@ -157,7 +154,7 @@ class TestReport:
 
     def test_overlap_split_divides_a_shared_finding_by_k(self, env):
         types = self.report(env)
-        assert types["spec"]["value"] == 1.5  # hard 3 / k=2
+        assert types["spec"]["value"] == 1.5
         types = self.report(env, "--split", "none")
         assert types["spec"]["value"] == 3.0
 
@@ -182,8 +179,6 @@ class TestReport:
         assert types["standards"]["leftover_rate"] == 1.0
 
     def test_a_moved_finding_carries_value_like_a_filed_one(self, env):
-        # `moved` is a valid finding that went onto an open ticket, the successor of `filed` for a finding that
-        # needs its own design.
         moved = [
             dict(
                 report_rows()[0],

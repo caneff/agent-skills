@@ -3,7 +3,7 @@
 # all.sh: repo-wide (reads every tracked *.py and who imports it)
 
 Without the line `tracked_scan.is_suite_code` reads the helper as production: the
-suite scanners skip it and the file-size check gives it the source recipe (#2682).
+suite scanners skip it and the file-size check gives it the source recipe.
 """
 
 import ast

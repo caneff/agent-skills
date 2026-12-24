@@ -1,22 +1,6 @@
 #!/usr/bin/env bash
-# Regression test for the shift-2 hang: a value-taking flag as the final
-# argument left `shift 2` with only one argument to consume, so it
-# shifted nothing and the parse loop spun forever. Each such flag is run
-# alone, last, under a timeout — a timeout exit (124) is the hang, and any
-# exit other than a clean 0 fails the case: a run that never actually
-# reached the end of the parser must not read as the same PASS a real,
-# completed run gets (docs/agents/defect-classes.md class 1).
-#
-# The real toast send is redirected at a no-op stub via NOTIFY_SEND_WSCRIPT
-# (a seam the shim exposes for exactly this), so this test runs everywhere
-# with no capability probe and no skip path — a run that never really
-# exercised the parser must not be able to report green by declining to run
-# at all, which a namespace-isolation skip could.
-#
-# The flag list below is checked against the parser's own case arm, so a
-# flag added to one side and not the other is caught rather than silently
-# left untested.
-# Run this file directly with bash from flow/bin/.
+# With a value-taking flag last, `shift 2` has one argument to consume and shifts nothing,
+# so an unguarded parse loop spins forever. Exit 124 is that hang.
 set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 script="$here/notify-send"
@@ -28,7 +12,6 @@ stub="$tmp/wscript-stub.sh"
 printf '#!/usr/bin/env bash\nexit 0\n' > "$stub"
 chmod +x "$stub"
 
-# value-taking flags, short and long, exactly as the parser's case arm lists them
 flags=(-a --app-name -i --icon -u --urgency -t --expire-time -c --category -h --hint -A --action -r --replace-id)
 
 case_arm=$(grep -m1 -F -- '-a|--app-name|-i|--icon' "$script")

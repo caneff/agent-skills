@@ -1,7 +1,3 @@
-"""The merge's run, owed only without a green worker's run at the head, and
-extra runs. The contract: `drain/CONTRACT.md`.
-"""
-
 import contextlib
 import os
 import re
@@ -30,12 +26,11 @@ from selector_check import UNDECLARED
 
 
 def run_in_scratch_tree(ctx, cmd, log, head, main):
-    """`scratch_run.run_in_scratch_tree` on `main` (current main's sha) with
-    `head` merged in, under the worker's wall clock. The command exiting
-    `DEFER_EXIT` is a `Deferred` carrying the log's last line; a failure
-    with an exit code is a `SeamRed` once the command started (`started`) and a
-    `Hold` before, since no push of the worker's fixes a command that never ran;
-    any other failure is a `DrainError`."""
+    """`scratch_run.run_in_scratch_tree` on `main` with `head` merged in, under
+    the worker's wall clock. The command exiting `DEFER_EXIT` is a `Deferred`
+    carrying the log's last line; a failure with an exit code is a `SeamRed`
+    once the command started and a `Hold` before, since no push of the worker's
+    fixes a command that never ran; any other failure is a `DrainError`."""
     try:
         scratch_run.run_in_scratch_tree(
             ctx.root, main, cmd, log, drain_config.WALL_CLOCK_SECONDS, head=head
@@ -44,17 +39,15 @@ def run_in_scratch_tree(ctx, cmd, log, head, main):
         if exc.code == DEFER_EXIT:
             raise drain_errors.Deferred(last_line(log)) from None
         if exc.code is not None and started(log):
-            # it ran and was red, so main can be asked the same
             raise drain_errors.SeamRed(str(exc)) from None
         if exc.code is not None:
             # no `RUNNING` line: the command never started (the resolver refused, or
-            # the log is unreadable), so a push of the worker's is not awaited (#3185)
+            # the log is unreadable), so a push of the worker's is not awaited
             raise drain_errors.Hold(str(exc)) from None
         raise drain_errors.DrainError(str(exc)) from None
 
 
 def started(log):
-    """Whether the run's `log` has the `RUNNING` line: the per-change command began."""
     try:
         with Path(log).open(errors="replace") as f:
             return any(x.startswith(RUNNING) for x in f.read().splitlines())
@@ -63,9 +56,6 @@ def started(log):
 
 
 def last_line(log):
-    """The per-change command's last non-blank output line (what the log holds
-    after its `RUNNING` line), cut to one short line; what stands for it when
-    the command printed nothing, or when the log cannot be read."""
     try:
         with Path(log).open(errors="replace") as f:
             lines = f.read().splitlines()
@@ -83,30 +73,22 @@ def last_line(log):
 SELECTOR_CHECK = str(
     Path(__file__).absolute().parent / ".." / "implement" / "selector_check.py"
 )
-# What the run writes to its log before the per-change command, so a failure
-# names the command that ran, not the shell around it.
 RUNNING = "per-change command: "
 
 
-# The most `TESTS_JOBS` the run gets: `tests/all.sh`'s `linked_cap`, the
-# width an undeclared run in a linked worktree gets (#1808). The scratch
-# tree's run is no declared job either (#1949). A test holds the two equal.
+# `tests/all.sh`'s `linked_cap`, the width an undeclared run in a linked
+# worktree gets. A test holds the two equal.
 SEAM_JOBS = 4
-# The seam exit that defers a PR instead of failing it (#2035): sysexits.h's
-# `EX_TEMPFAIL`, "try again later". `drain/SKILL.md` § The seam's exit codes states it
-# for the repos that declare a seam; every other non-zero exit is a failed build.
+# The seam exit that defers a PR instead of failing it: sysexits.h's `EX_TEMPFAIL`,
+# "try again later". `drain/SKILL.md` § The seam's exit codes states it for the repos
+# that declare a seam; every other non-zero exit is a failed build.
 DEFER_EXIT = drain_config.DEFER_EXIT
-# What opens drain's one note on a deferred PR, kept current rather than posted again.
 DEFERRED_NOTE = "deferred:"
-# The PR body line a worker under drain writes for the commit its green run
-# covered (#1949).
 SEAM_RUN_AT = re.compile(r"^Seam run at:(.*)$", re.MULTILINE)
 SEAM_RUN_SHA = re.compile(r" ([0-9a-f]{40})\s*")
 
 
 def seam_jobs():
-    """`TESTS_JOBS` for the run: drain's own `TESTS_JOBS` when it is a smaller
-    positive number, else `SEAM_JOBS`. The cap only ever lowers the width."""
     try:
         asked = int(os.environ.get("TESTS_JOBS", ""))
     except ValueError:
@@ -124,14 +106,10 @@ def worker_ran_on(body):
 
 
 def worker_run_stands(ctx, head, body, main):
-    """Whether the worker's green run is the merge's (#3134;
-    `implement/references/merge-seam.md`): the body's `Seam run at:` sha is
-    `head`, the PR leaves its seam section's gate text alone, and `main`'s
-    section resolves a command, since one that declares none merges nothing.
-    Where main is now is not asked: what two PRs
-    break together is the nightly backstop's to report. A check that cannot answer is a no. No
-    deferral is passed over: a run that exits `DEFER_EXIT` writes no
-    `Seam run at:`."""
+    """Whether the worker's green run is the merge's (`implement/references/merge-seam.md`):
+    the body's `Seam run at:` sha is `head`, the PR leaves its seam section's gate text alone,
+    and `main`'s section resolves a command. Where main is now is not asked: what two PRs
+    break together is the nightly backstop's to report. A check that cannot answer is a no."""
     if worker_ran_on(body) != head:
         return False
     tool, root = [sys.executable, SELECTOR_CHECK], ["--root", ctx.root]
@@ -147,14 +125,12 @@ def worker_run_stands(ctx, head, body, main):
 
 
 def seam(ctx, head, log, pr, body, branch):
-    """What the merge owes the seam, as `drain/CONTRACT.md` states it: nothing
-    when `worker_run_stands`, else the per-change command once, on the PR head
-    merged into current main in a throwaway worktree. The command's own exit
-    status is what comes out, never the `selector:` comment's; a resolver
-    refusal raises with its reason, before anything runs. Then each extra run
-    owed (`extra_runs_owed`) runs, but one the PR body vouches for beside a
-    worker's run that stands (#2211). A slice under a declared `Slice` scope (#2601)
-    owes its extra runs to the integration PR."""
+    """What the merge owes the seam (`drain/CONTRACT.md`): nothing when
+    `worker_run_stands`, else the per-change command once, on the PR head merged
+    into current main. The command's own exit status is what comes out, never the
+    `selector:` comment's. Then each extra run owed runs, but one the PR body
+    vouches for beside a worker's run that stands. A slice under a declared `Slice`
+    scope owes its extra runs to the integration PR."""
     drain_shell.git(["fetch", "-q", "origin"], cwd=ctx.root)
     main = drain_shell.git(["rev-parse", ctx.default], cwd=ctx.root)
     # the commands run in the scratch tree, not in drain's cwd
@@ -179,8 +155,6 @@ def seam(ctx, head, log, pr, body, branch):
 
 
 def slice_scoped(ctx, main):
-    """Whether the PR is a slice's and `main`'s seam section declares a `Slice` scope
-    (`implement/references/slice.md`)."""
     return bool(
         drain_config.into_spec(ctx) and seam_declaration.slice_scope(ctx.root, main)[0]
     )
@@ -217,9 +191,8 @@ LIVE_GATE_LOOK_SECONDS = 1.0
 def live_gate_watch(log, branch):
     """While the run inside runs, look at its `log` every second and write
     `step: live gate` once, the first time the command's own output has a
-    line starting `live gate` (`drain/CONTRACT.md` § Progress lines), so the
-    step is named while the gate runs. A gate that ran inside the last second
-    is named as the run returns. The first look waits a second, since the run
+    line starting `live gate`. A gate that ran inside the last second is
+    named as the run returns. The first look waits a second, since the run
     removes an earlier run's log before it starts."""
     done, said = threading.Event(), threading.Event()
 
@@ -243,10 +216,6 @@ def live_gate_watch(log, branch):
 
 
 def live_gate_ran(log):
-    """Whether the command's own output (`log`) says its live gate ran: a
-    line starting `live gate`. Nothing else names the step, so a repo whose
-    command prints no such line has only the seam (`drain/CONTRACT.md`
-    § Progress lines)."""
     try:
         text = Path(log).read_text(errors="replace")
     except OSError:
@@ -276,17 +245,15 @@ def run_on_merged(ctx, what, cmd, log, head, main):
 
 
 def kept_failure(exc, log):
-    """What failed in the run `log` holds, `exc` when the log does not say,
-    naming the copy `keep_red_log` made and not the log a later run overwrites."""
     kept = keep_red_log(log)
     return seam_failure(kept) or str(exc).replace(log, kept)
 
 
 def keep_red_log(log):
     """A copy of the failed run's `log` as `<stem>-red-<k>.log`, the first `k`
-    not taken, so no later run of this branch overwrites it (#2803); says where
-    and returns it. `log` itself when there is none to copy (a merge conflict)
-    or the copy fails, which is said and never replaces the run's own failure."""
+    not taken, so no later run of this branch overwrites it. `log` itself when
+    there is none to copy (a merge conflict) or the copy fails, which is said and
+    never replaces the run's own failure."""
     stem, k = Path(log).with_suffix(""), 1
     while (kept := Path(f"{stem}-red-{k}.log")).exists():
         k += 1
@@ -328,10 +295,9 @@ def against_main(ctx, log, head, main):
 
 
 def extra_runs_owed(ctx, main, head, body, log):
-    """The extra-run commands the PR owes: those its diff triggers, as a
-    headless judge reads `main`'s seam section (`extra_runs.py`), and those the
-    PR `body` reports; `[]` with no judge asked when the section names none. A section that cannot be read and a judge that
-    fails or answers unreadably are a `Hold`, never "none triggered"."""
+    """The extra-run commands the PR owes: those a headless judge reads its diff as triggering in `main`'s seam section
+    (`extra_runs.py`), and those the PR `body` reports; `[]` with no judge asked when the section names none. An unreadable
+    section, or a judge that fails or answers unreadably, is a `Hold`, never "none triggered"."""
     text, why = seam_declaration.agents_text(ctx.root, main)
     section = None if why else seam_gate.seam_section(text)
     if section is None:
@@ -358,8 +324,6 @@ def extra_runs_owed(ctx, main, head, body, log):
 
 
 def vouched(ctx, main, head, command, body):
-    """The counts `selector_check.py extra-ran` reads for `command` at `head`
-    in the PR body, else `None`: they count only beside a worker's run that stands."""
     out = subprocess.run(
         [
             sys.executable,
@@ -383,9 +347,8 @@ def vouched(ctx, main, head, command, body):
 
 def extra_run(ctx, head, main, command, log, pr):
     """One extra run on `head` merged into `main`, named in a PR comment when
-    it passes. Red is a `DrainError` and `DEFER_EXIT` a `Deferred`, as the
-    per-change run's are. A comment that cannot be posted is said, never a
-    reason to fail a run that passed."""
+    it passes. A comment that cannot be posted is said, never a reason to
+    fail a run that passed."""
     cmd = (
         f"export TESTS_JOBS={seam_jobs()}; "
         f"printf '{RUNNING}%s\\n' {shlex.quote(command)}; sh -c {shlex.quote(command)}"
@@ -403,9 +366,6 @@ def extra_run(ctx, head, main, command, log, pr):
 
 
 def seam_failure(log):
-    """What a failed `seam` run's log says failed: the resolver's reason, the
-    per-change command that ran, or `None` when neither got that far (a
-    conflict, an install), whose own error then stands."""
     try:
         with Path(log).open(errors="replace") as f:
             lines = f.read().splitlines()

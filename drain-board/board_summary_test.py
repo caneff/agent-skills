@@ -1,6 +1,3 @@
-"""The summary line, idle folding, default rank and Needs-you cards `board_state.build` sends,
-and the memory figure `board_memory` reads from job-run."""
-
 import board_memory
 import board_sources
 import board_state
@@ -10,7 +7,6 @@ COUNTS = {"ready": 0, "human": 0, "triage": {"total": 0}}
 
 
 def build(entries, jobs=(), queue=(), memory=None, cores=None):
-    """`entries` is `[(name, counts)]`; each repo is `/r/<name>`."""
     repos = [(n, f"/r/{n}") for n, _ in entries]
     counts = {f"/r/{n}": c for n, c in entries}
     return board_state.build(repos, list(jobs), counts, NOW, queue, memory, cores=cores)
@@ -200,9 +196,7 @@ def test_the_memory_figure_is_job_runs_own_and_an_unread_one_is_none(
     fake.write_text("#!/bin/sh\necho 'job-run: cannot read MemAvailable' >&2\nexit 1\n")
     assert board_memory.read_memory() is None
     fake.write_text("#!/bin/sh\necho used=1M total=2M claimable=1M\nexit 1\n")
-    assert (
-        board_memory.read_memory() is None
-    )  # a failing job-run's figure is not trusted
+    assert board_memory.read_memory() is None
     fake.write_text("#!/bin/sh\necho 'something else'\n")
     assert board_memory.read_memory() is None
     monkeypatch.setenv("PATH", str(tmp_path / "nowhere"))
@@ -223,7 +217,7 @@ def test_a_state_read_never_waits_on_job_run_for_the_memory_figure(
     monkeypatch.setitem(board_memory.MEMORY, "value", None)
     monkeypatch.setitem(board_memory.MEMORY, "inflight", False)
     started = time.monotonic()
-    assert board_memory.memory_figure() is None  # the first read is still out
+    assert board_memory.memory_figure() is None
     assert time.monotonic() - started < 1
     gate.set()
     for _ in range(100):
@@ -270,7 +264,7 @@ def test_a_git_that_failed_once_is_asked_again_not_kept_as_no_github(monkeypatch
         retry_at - board_sources.SLUG_RETRY_SECONDS - 1,
     )
     assert board_sources.github_slug("/r/a") == "o/r"
-    assert board_sources.github_slug("/r/a") == "o/r"  # kept: no third answer exists
+    assert board_sources.github_slug("/r/a") == "o/r"
 
 
 def test_an_old_memory_reading_is_not_shown_as_the_current_one(monkeypatch):

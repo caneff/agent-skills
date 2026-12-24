@@ -1,21 +1,13 @@
 #!/usr/bin/env python3
 """Pass one of orphan-files: tracked files in, findings rows out.
 
-Builds a reference index over the files git tracks. For each script, fixture,
-golden or data file, and doc, it asks who names it: by import, by path string,
-by bare file name. A candidate nothing names becomes an `unreferenced-file`
-row. It also finds environment variables the code reads that nothing in the
-repo sets (`env-read-never-set`), and variables a config file sets that
-nothing else mentions (`config-set-never-read`).
-
-Every row is `bucket: unsure`. Whether an unnamed file is truly orphaned or is
+Every row is `bucket: unsure`: whether an unnamed file is truly orphaned or is
 reached by a mechanism the index cannot see (a slash command, a hook
 registered in settings, a glob, a deployment's environment) is the judgment
 pass's (SKILL.md). Function-level dead code is `dead-code`'s.
 
 An index that cannot be built raises `IndexFailed`, never an empty list: a
-repo whose files were not read says nothing about what is unused (defect
-class 1).
+repo whose files were not read says nothing about what is unused.
 """
 
 import json
@@ -37,7 +29,6 @@ class IndexFailed(RuntimeError):
     """The reference index could not be built."""
 
 
-# Directory names whose contents are fixtures, golden files or data.
 FIXTURE_DIRS = frozenset(
     {
         "fixtures",
@@ -52,7 +43,6 @@ FIXTURE_DIRS = frozenset(
 CODE_SUFFIXES = (".py", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx")
 SHELL_SUFFIXES = (".sh", ".bash")
 DOC_SUFFIXES = (".md", ".rst")
-# Files a tool or a reader finds by name, so nothing needs to name them.
 CONVENTION_STEMS = frozenset(
     {
         "readme",
@@ -69,7 +59,6 @@ CONVENTION_STEMS = frozenset(
     }
 )
 ENTRY_CODE_NAMES = frozenset({"__init__.py", "__main__.py", "conftest.py", "setup.py"})
-# Variables the platform sets: reading them says nothing about this repo.
 AMBIENT = frozenset(
     {
         "PATH",
@@ -109,9 +98,7 @@ AMBIENT = frozenset(
 AMBIENT_PREFIXES = ("XDG_", "GITHUB_", "RUNNER_", "LC_", "CLAUDE_", "GH_")
 CONFIG_SUFFIXES = (".yml", ".yaml", ".json", ".toml", ".ini", ".cfg")
 LOCKFILES = ("package-lock.json", "yarn.lock", "pnpm-lock.yaml", "uv.lock")
-# Structured config whose ordinary (non-UPPER) keys are checked for readers.
 KEYED_SUFFIXES = (".yml", ".yaml", ".json", ".toml")
-# Manifests whose keys a package manager or toolchain reads by schema.
 SCHEMA_FILES = frozenset(
     {"package.json", "pyproject.toml", "cargo.toml", "composer.json", "deno.json"}
 )

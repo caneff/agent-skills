@@ -1,5 +1,3 @@
-"""The branch a clump's PR targets."""
-
 import sys
 from pathlib import Path
 

@@ -1,6 +1,5 @@
-"""What the drain board reads: drain's job folders, `job-run --status`, the REPOS.md
-Active list, and one `gh issue list` per repo for the counts. No judgment here;
-`board_state` turns a snapshot into the page's state."""
+"""What the drain board reads. No judgment here: `board_state` turns a snapshot into
+the page's state."""
 
 import concurrent.futures
 import json
@@ -18,8 +17,8 @@ from common import shellcmd
 COUNTS_TTL_SECONDS = 90
 GH_AT_A_TIME = 2  # eight in parallel broke a 256M cap in the prototype
 TICKET_TTL_SECONDS = 120
-OPEN_REREAD_SECONDS = 90  # how often a shown ticket is prefetched again while open
-CLOSED_REREAD_SECONDS = 3600  # and once closed: a closed ticket hardly changes
+OPEN_REREAD_SECONDS = 90
+CLOSED_REREAD_SECONDS = 3600
 EXCERPT = 400
 GH_SLOTS = threading.BoundedSemaphore(GH_AT_A_TIME)  # ticket views share the cap
 LINE = re.compile(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ) (.*)$")
@@ -96,8 +95,8 @@ def job_status(name):
     return words[0] if words else "unknown"
 
 
-STATUS_RETRY_SECONDS = 2.0  # how soon an unanswered `job-run --status` is asked again
-STATUS_CACHE = {}  # folder -> (asked at, folder signature, status)
+STATUS_RETRY_SECONDS = 2.0
+STATUS_CACHE = {}
 STATUS_LOCK = threading.Lock()
 STATUS_POOL = concurrent.futures.ThreadPoolExecutor(max_workers=8)
 
@@ -149,7 +148,7 @@ def drain_jobs():
             jobs.append(
                 {
                     "name": folder.name,
-                    "repo": str(folder),  # the row is named for the folder itself
+                    "repo": str(folder),
                     "progress": [],
                     "exit": None,
                     "status": "unknown",
@@ -202,11 +201,10 @@ ISSUE_LIMIT = 500
 
 
 def fetch_counts(path):
-    """`{ready, human, triage: {unlabeled, needs-triage, needs-info, total}, open}` for the repo
-    checked out at `path`, from one `gh issue list`; `None` when gh cannot answer.
-    Ready is `ready-for-agent`, with no OPEN blocker and unclaimed (no assignee, no
-    `in-progress` label), as `implement-spec/frontier.py` counts it. `open` is the sorted numbers of every open
-    issue, or None when that list may be cut at the limit or lacks a number."""
+    """`{ready, human, triage: {unlabeled, needs-triage, needs-info, total}, open}` for the repo at `path`,
+    from one `gh issue list`; `None` when gh cannot answer. Ready is counted as `implement-spec/frontier.py`
+    counts it: `ready-for-agent`, no OPEN blocker, unclaimed. `open` is every open issue's number, sorted, or
+    None when the list may be cut at the limit or lacks a number."""
     try:
         done = subprocess.run(
             [
@@ -232,7 +230,6 @@ def fetch_counts(path):
         return None
     ready = human = 0
     numbers = [i.get("number") for i in issues]
-    # `open` is kept only for a whole answer (see the docstring).
     complete = len(issues) < ISSUE_LIMIT and all(type(n) is int for n in numbers)
     split = {"unlabeled": 0, "needs-triage": 0, "needs-info": 0}
     triage = 0
@@ -305,16 +302,16 @@ def load_counts(path):
 
 
 class CountsCache:
-    """Counts per repo path, refreshed in the background, `gh` at most two at a time. A
-    read never waits on gh: it returns the last answer (or `None` while the first is
-    out) and starts a refresh once the entry is older than the ttl. Each good answer is
-    saved to `counts_file()`; at start the saved ones are served with their age until a
-    fresh read replaces them (`saved_at`)."""
+    """Counts per repo path, refreshed in the background. A read never waits on gh: it
+    returns the last answer (`None` while the first is out) and starts a refresh once
+    the entry is older than the ttl. Each good answer is saved to `counts_file()`; at
+    start the saved ones are served with their age (`saved_at`) until a fresh read
+    replaces them."""
 
     def __init__(self):
         self.data, self.inflight = {}, set()
         self.lock = threading.Lock()
-        self.saved = load_counts(counts_file())  # paths not yet refreshed this run
+        self.saved = load_counts(counts_file())
         self.good = dict(self.saved)  # what the file holds: the last good read per path
         self.data.update(self.saved)
         self.pool = concurrent.futures.ThreadPoolExecutor(max_workers=GH_AT_A_TIME)
@@ -348,8 +345,8 @@ class CountsCache:
                 self._save()
 
     def _save(self):
-        """Write the answers out (the lock is held). A failed write is not an error: the
-        board runs on, and the next good read writes again."""
+        """The lock is held. A failed write is not an error: the next good read writes
+        again."""
         out = {p: {"at": at, "counts": v} for p, (at, v) in self.good.items()}
         target = counts_file()
         try:
@@ -378,8 +375,7 @@ def excerpt(text):
 
 def fetch_ticket(path, number):
     """`(ticket dict, None)` or `(None, why)` for issue `number` of the repo checked out at
-    `path`, from one `gh issue view`: title, state, labels, `blocked_by`, a body excerpt
-    and the last comment."""
+    `path`, from one `gh issue view`."""
     try:
         with GH_SLOTS:
             done = subprocess.run(
@@ -424,11 +420,9 @@ def fetch_ticket(path, number):
 
 class TicketCache:
     """Ticket views per `(repo path, number)`. A cached view is served at once whatever its
-    age; one past `TICKET_TTL_SECONDS` is also due for `prefetch`. A failed lookup
-    is not kept, so the next hover retries. `prefetch` fills the cache in the background,
-    one `gh` at a time (so a hover on a ticket not yet fetched always finds a free slot),
-    reading an open ticket again no sooner than `OPEN_REREAD_SECONDS` after the last try
-    and a closed one no sooner than `CLOSED_REREAD_SECONDS`."""
+    age. A failed lookup is not kept, so the next hover retries. `prefetch` fills the cache
+    in the background one `gh` at a time, so a hover on a ticket not yet fetched always
+    finds a free slot."""
 
     def __init__(self):
         self.data, self.lock = {}, threading.Lock()
@@ -442,7 +436,7 @@ class TicketCache:
             stamp, value = self.data.get(key, (0, None))
         if value is not None:
             if time.time() - stamp > TICKET_TTL_SECONDS:
-                self.prefetch([key])  # stale: answered now, re-read in the background
+                self.prefetch([key])
             return value, None
         value, why = fetch_ticket(path, number)
         if value is not None:
@@ -451,14 +445,11 @@ class TicketCache:
         return value, why
 
     def _wait_for(self, key):
-        """Seconds a try of `key` must be that old before the next one."""
         value = self.data.get(key, (0, None))[1]
         closed = value is not None and value.get("state") == "CLOSED"
         return CLOSED_REREAD_SECONDS if closed else OPEN_REREAD_SECONDS
 
     def prefetch(self, wanted):
-        """Read, in the background, each `(repo path, number)` of `wanted` that is due.
-        Returns at once."""
         now = time.time()
         with self.lock:
             for key in wanted:
@@ -483,14 +474,13 @@ class TicketCache:
                 self.data[key] = (time.time(), value)
 
     def close(self):
-        """Stop the background reads: none starts after this, queued ones are dropped."""
         with self.lock:
             self.closed = True
         self.pool.shutdown(wait=False, cancel_futures=True)
 
 
 SLUG_RETRY_SECONDS = 60
-SLUGS = {}  # repo path -> (slug or None, the time git may be asked again or None)
+SLUGS = {}
 
 
 def github_slug(path):

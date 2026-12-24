@@ -1,5 +1,3 @@
-"""The `world` fixture the `fresh_eyes_*test.py` suites share."""
-
 import pytest
 from fresh_eyes_support import World
 

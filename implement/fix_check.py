@@ -3,70 +3,45 @@
 
     python3 implement/fix_check.py <ticket> [<branch, default implement-<ticket>>]
 
-Run from any checkout; the review cache is keyed on the shared
-.git's parent name, as `implement/references/review.md` writes it. The
-controller
-passes `origin/implement-<ticket>`, the head the PR merges. It verifies,
-mechanically, what the removed verification pass used to grade:
+Run from any checkout. The controller passes `origin/implement-<ticket>`, the
+head the PR merges. It verifies:
 
 - `dispositions-<n>.jsonl` exists (empty when every reviewer found nothing: a
   missing file is not a clean review), every finding id in
-  `findings-{standards,spec,correctness}-<n>.jsonl` has exactly one line
-  in it, and every line names a finding. The file is read by `runfile.read_dispositions`, the one reader of the format;
+  `findings-{standards,spec,correctness}-<n>.jsonl` has exactly one line in
+  it, and every line names a finding;
 - a `fixed` line's sha is a hex commit on the branch, past `origin`'s default
   branch;
-- a `moved` line's ticket is open, and is not the ticket under review (the
-  merge would close it and lose the finding). A ticket this PR closes is
-  accepted (#1700): a slice filed mid-run is the finding's home, still open
-  until the merge;
+- a `moved` line's ticket is open and is not the ticket under review (the
+  merge would close it and lose the finding); a ticket this PR closes is
+  accepted;
 - a `disputed` line gives a reason;
-- a correctness finding's line carries `rating`, CONFIRMED or PLAUSIBLE
-  (#1230);
+- a correctness finding's line carries `rating`, CONFIRMED or PLAUSIBLE;
 - every review that ran left a sidecar beside its completion marker
-  `findings-<axis>-<n>.done`, written after the sidecar was complete: an empty
-  file is also what a reviewer that crashed leaves, and a truncated one is
-  not told from a whole one without it (defect class 1);
+  `findings-<axis>-<n>.done`: an empty file is also what a crashed reviewer
+  leaves (defect class 1);
 - every file of the review is newer than the branch's first authored commit,
-  so a leftover of an earlier dispatch of the same ticket is not read as this
-  one.
+  so a leftover of an earlier dispatch is not read as this one;
+- every sidecar has a `review_ledger.py append --type <axis>` row whose
+  `sidecar_sha256` matches the file on disk; a row from an earlier dispatch is
+  refused with the line to re-run. A skip row (`--skip-reason`) needs no
+  sidecar and excuses round 1 only.
 
-A slice of a spec run (#1459) runs no review wave: the spec is reviewed once
-on its integration branch. The check reads that from the base dispatch
-recorded, `git config branch.implement-<ticket>.base` naming `spec-<p>`, never
-from a missing dispositions file (defect class 1), and on such a branch it
-looks for no review file at all. `origin/spec-<p>` must exist: a key left from
-an ended spec, or set by hand, is refused rather than read as a slice. It is
-not required to be an ancestor of the branch, since another slice landing
-moves it past a slice already built. An open PR from `implement-<ticket>` must
-target `spec-<p>`, read from GitHub: a slice PR into the default branch would
-land there unreviewed. No open PR yet passes and says so, since the worker's
-gate runs before `gh pr create`. No key, or a key naming anything else, is an
-ordinary ticket.
+Each later round is read the same way: `findings-<axis>-<n>-rK.jsonl`, its
+`-rK.done` marker and a row of `round: K`. A marker with no sidecar is refused,
+as is a sidecar with no marker.
 
-A spec's own review (#1461) is keyed on the spec number: `<ticket>` is the
-spec and the branch is `spec-<ticket>` (the controller passes
-`origin/spec-<ticket>`), so every `fixed` sha is a commit on the integration
-branch past the default branch, and a finding `moved` onto a slice the
-integration PR closes passes while the slice is open (#1700); onto the spec
-itself it is refused.
+A slice of a spec run runs no review wave. The check reads that from
+`git config branch.implement-<ticket>.base` naming `spec-<p>`, never from a
+missing dispositions file (defect class 1), and then looks for no review file.
+`origin/spec-<p>` must exist but need not be an ancestor of the branch, since
+another slice landing moves it past a slice already built. An open PR from `implement-<ticket>` must
+target `spec-<p>`: a slice PR into the default branch would land unreviewed.
+No open PR yet passes and says so.
 
-A review that ran also has its ledger row (#1527): a sidecar with no
-`review_ledger.py append --type <axis>` row for this ticket and repo (a skip
-row does not count) is refused, since a wave that never appended leaves the
-ledger blind to it. The row must be this wave's (#1555): `append` records the
-sha256 of the sidecar it read as `sidecar_sha256`, and the check wants a row
-whose hash matches the sidecar on disk, so a row left by an earlier dispatch,
-or by a version of `append` before the field, is refused with the line to
-re-run. Each later round (#1576) is read the same way:
-`findings-<axis>-<n>-rK.jsonl` with its `-rK.done` marker and a row of
-`round: K` holding its hash, found by listing the cache. A `-rK` marker with
-no sidecar is refused, as is a sidecar with no marker. A skip row excuses
-round 1 only. A second wave of one round whose sidecar is byte-identical to
-the first's (an empty one both times) still matches: the hash cannot tell
-the two waves apart.
-A review the ledger records as skipped (`review_ledger.py append --type
-<axis> --skip-reason`, the ablation) needs no sidecar.
-The sidecar and ledger-row readers are in `fix_check_findings.py`.
+A spec's own review is keyed on the spec number: `<ticket>` is the spec and the
+branch is `spec-<ticket>`. A finding `moved` onto a slice the integration PR
+closes passes while the slice is open; onto the spec itself it is refused.
 
 Exit 0 and one line when every finding is disposed; 1 and one line per
 problem; 2 on usage or an environment that cannot answer (git, `gh`, an
@@ -112,8 +87,6 @@ def slice_base(n):
 
 
 def tracker():
-    """The issue module's adapter for this checkout's GitHub origin; a checkout whose origin is not
-    one cannot be asked, which is the environment's exit 2."""
     try:
         slug = shellcmd.origin_slug(".")
     except shellcmd.CmdError as e:
@@ -126,10 +99,7 @@ def tracker():
 
 
 def slice_prs(n):
-    """`(number, base)` of each open PR from `implement-<n>`, as GitHub
-    holds it: a slice runs no review, so a slice PR into anything but its
-    integration branch would land unreviewed. None open is the worker's gate
-    before `gh pr create`; the controller's merge has one."""
+    """`(number, base)` of each open PR from `implement-<n>`, as GitHub holds it."""
     try:
         prs = tracker().open_prs(f"implement-{n}")
     except tracker_core.TrackerError as e:
@@ -146,14 +116,11 @@ def reviews_dir():
 
 
 class Branch:
-    """The branch under review: its commits past the default branch, their
-    start time.
-
-    The start is the earliest author time, not committer time: a rebase after
-    the review wave rewrites every committer date to now, which would read each
-    sidecar as older than the branch (#1419). The cost: a redispatch that
-    reuses commits authored before its predecessor's sidecars cannot tell them
-    from its own; a reused commit's author time is the earlier dispatch's."""
+    """The branch under review: its commits past the default branch, and their
+    start time. The start is the earliest author time, not committer time: a rebase
+    after the review wave rewrites every committer date to now, which would read
+    each sidecar as older than the branch. A redispatch reusing commits authored
+    before its predecessor's sidecars cannot tell them from its own."""
 
     def __init__(self, name):
         self.name = name
@@ -168,7 +135,6 @@ class Branch:
         self.started = min(stamps) if stamps else None
 
     def fresh(self, path):
-        """None when `path` was written after the branch began; else the problem."""
         if self.started is None or Path(path).stat().st_mtime >= self.started:
             return None
         return (
@@ -186,7 +152,6 @@ def moved_state(ticket):
 
 
 def check_disposition(obj, n, branch):
-    """The problem with one disposition line, or None."""
     fid, outcome = obj["id"], obj["outcome"]
     if outcome == "disputed" and not str(obj.get("reason", "")).strip():
         return f"{fid}: disputed without a reason"

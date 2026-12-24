@@ -1,5 +1,3 @@
-"""The `multi` and `load` modes."""
-
 import datetime as _dt
 import json
 import sys
@@ -46,14 +44,11 @@ def _multi_one(
     second_opinion=False,
     backend=CLAUDE,
 ):
-    """One repo of a multi-repo sweep: (its RepoRow, whether it failed)."""
     slug, refusal = repo_identity(repo)
     label = slug.split("/", 1)[1] if slug else _path_label(repo)
     if refusal:
         return RepoRow(label, "refused", refusal), False
-    if (
-        label == MULTI_DIR
-    ):  # its stored sweeps would land in the multi-repo index folder
+    if label == MULTI_DIR:
         return RepoRow(
             label,
             "refused",
@@ -93,10 +88,10 @@ def _multi_one(
 
 
 def multi_mode(repos, out, only, short, force, second_opinion=False, backend=CLAUDE):
-    """Sweep each repo in turn (never overlapping); one summary line per repo.
-    Exits 1 if any repo failed; a refused repo is reported, not a failure. A
-    repo that crashes is that repo's failure, and the rest still run. The
-    multi-repo index is rewritten after each repo and opened once, at the end."""
+    """Sweep each repo in turn, never overlapping. Exits 1 if any repo failed; a
+    refused repo is not a failure, and a crash is that repo's alone: the rest
+    still run. The multi-repo index is rewritten after each repo and opened
+    once, at the end."""
     sweep_jobs()  # a bad SWEEP_JOBS stops the run before any repo is touched
     if second_opinion:
         agy_limits()
@@ -124,7 +119,7 @@ def multi_mode(repos, out, only, short, force, second_opinion=False, backend=CLA
                 second_opinion,
                 backend,
             )
-        except Exception as e:  # reported by name, never swallowed
+        except Exception as e:
             rows[i], bad = RepoRow(_path_label(repo), "failed", f"crashed: {e!r}"), True
         failed = failed or bad
         page = _write_page_or_say(sweep_id, rows)
@@ -139,9 +134,8 @@ def multi_mode(repos, out, only, short, force, second_opinion=False, backend=CLA
 
 
 def _write_page_or_say(sweep_id, rows):
-    """The page's path, or None after naming on stderr why it was not written:
-    a page that fails never stops the sweeps it reports on, and the pass exits
-    1 for it."""
+    """The page's path, or None after naming on stderr why it was not written: a
+    failed page never stops the sweeps, and the pass exits 1 for it."""
     try:
         return write_multi_page(sweep_id, rows)
     except (OSError, MultiIndexError) as e:
@@ -150,11 +144,10 @@ def _write_page_or_say(sweep_id, rows):
 
 
 def load_mode(issue, repo_name):
-    """`load ISSUE [REPO]`: rebuild the stored sweep's index so it can be
-    triaged, with the failed and unchanged audits' notes it was swept with and
-    its stored synthesis; no `claude` runs. Prints `stored:`, `checkout:` and
-    `index:`; exits 1 naming the issue and the path when the sweep or its
-    collection is missing."""
+    """`load ISSUE [REPO]`: rebuild the stored sweep's index for triage, with the
+    failed audits' notes it was swept with and its stored synthesis; no `claude`
+    runs. Prints `stored:`, `checkout:` and `index:`; exits 1 naming the issue
+    and the path when the sweep or its collection is missing."""
     found, why = find_stored_sweep(
         issue, Path((repo_name or "").rstrip("/")).name or None
     )

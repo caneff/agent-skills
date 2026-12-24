@@ -1,4 +1,3 @@
-"""Runs the `render-brief.py` CLI and reads what it printed."""
 # test-only: the render_brief suites'
 
 import os

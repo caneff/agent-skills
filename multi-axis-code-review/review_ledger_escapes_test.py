@@ -1,12 +1,3 @@
-"""Tests for the ledger's escape measure (`ablations.md`): a bug fixed on the
-default branch within 14 days whose diff touches lines a reviewed PR changed is
-an escape of that PR, attributed to the review components its ledger rows show
-were skipped. `append --type <axis> --skip-reason` writes the skip row the
-ablation needs; `escapes` reads a checkout's history and the ledger.
-
-Every test runs the command line on a throwaway repository, with HOME in a temp
-dir, so nothing here reaches the real ~/.cache or the real history."""
-
 import json
 import os
 import subprocess
@@ -20,8 +11,6 @@ T0 = 1_790_000_000
 
 
 class Repo(Env):
-    """A throwaway origin and clone, the ledger beside them, and the commands that read both."""
-
     def __init__(self, tmp):
         super().__init__(tmp)
         self.git_env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
@@ -44,7 +33,6 @@ class Repo(Env):
         return done.stdout.strip()
 
     def land(self, files, subject, day, body=""):
-        """One commit on main, `day` days after T0; `files` maps path -> full text."""
         for name, text in files.items():
             (self.repo / name).write_text(text)
             self.git(self.repo, "add", name)
@@ -73,8 +61,7 @@ class Repo(Env):
         assert r.returncode == 0, r.stderr
 
     def history_skip(self, ticket, rtype, reason):
-        """A skip row as `append --skip-reason` wrote it for a type since retired (#2582): no
-        `append` writes one now, and the ledger still reads it."""
+        """Hand-written because the type is retired: no `append` writes this skip row now, and the ledger still reads it."""
         unknown = {
             "reason": "not in the sidecars or the transcripts",
             "status": "unknown",
@@ -217,7 +204,6 @@ class TestEscape:
             "base",
             0,
         )
-        # PR A (ticket 11) rewrites a.py line 2; its ledger shows the standards axis was switched off.
         repo.pr_a = repo.land(
             {"a.py": "a1\nA2\na3\na4\na5\na6\n"},
             "a: add the thing (#31)",
@@ -225,7 +211,6 @@ class TestEscape:
             "Closes #11",
         )
         repo.skip(11, "standards", "ablation")
-        # PR B (ticket 12) rewrites b.py line 5; its Gemini pass was skipped for size.
         repo.land(
             {"b.py": "b1\nb2\nb3\nb4\nB5\nb6\n"},
             "b: add the other thing (#32)",
@@ -260,8 +245,6 @@ class TestEscape:
         }
 
     def test_a_linked_worktree_reads_the_repos_rows_not_the_worktrees_name(self, repo):
-        """#1735 C2: the repo is named off the common `.git`, so a worktree called `implement-11`
-        still reads the `skills` rows."""
         fix = repo.land(
             {"a.py": "a1\nFIXED\na3\na4\na5\na6\n"}, "fix: crash in a.py", 4
         )
@@ -279,7 +262,6 @@ class TestEscape:
         )
 
     def test_a_repo_dir_git_cannot_enter_is_refused_by_name_not_a_traceback(self, repo):
-        """#1735 C1: a regular file as `--repo-dir` is the escape check's refusal, exit 2."""
         plain = repo.tmp / "plain"
         plain.write_text("")
         r = repo.run(
@@ -321,7 +303,6 @@ class TestEscape:
         )
         repo.publish()
         assert repo.escapes()["escapes"] == []
-        # ... but a window the caller widens catches it.
         assert len(repo.escapes("--days", "30")["escapes"]) == 1
 
     def test_a_commit_that_is_not_a_fix_or_touches_other_lines_is_not_an_escape(
@@ -357,7 +338,6 @@ class TestEscape:
     def test_a_file_name_with_a_space_or_non_ascii_letters_is_attributed_not_fatal(
         self, repo
     ):
-        # Names come from `--name-only -z`, not from a patch header.
         repo.land(
             {"Sticker Final é.json": "x1\nx2\nx3\n"},
             "c: add the sticker (#33)",
@@ -393,7 +373,7 @@ class TestEscape:
         assert [e["ticket"] for e in repo.escapes()["escapes"]] == [11]
 
     def test_a_binary_file_in_a_fix_commit_does_not_stop_the_table(self, repo):
-        # #1979: `git show <fix>^:<path>` of a PNG is not UTF-8; the whole table used to be lost.
+        # `git show <fix>^:<path>` of a PNG is not UTF-8.
         png = repo.repo / "logo.png"
         png.write_bytes(b"\x89PNG\r\n\x1a\n\xff\xfe\x00\x80")
         repo.git(repo.repo, "add", "logo.png")
@@ -414,7 +394,7 @@ class TestEscape:
         assert [(e["ticket"], e["files"]) for e in got["escapes"]] == [(11, ["a.py"])]
 
     def test_a_non_utf8_text_file_in_a_fix_commit_does_not_stop_the_table(self, repo):
-        # #1979 P1/C1: a Latin-1 file has hunks, so only the decode keeps the table.
+        # A Latin-1 file has hunks, so only the lenient decode keeps the table.
         (repo.repo / "l.txt").write_bytes(b"caf\xe9\nl2\nl3\n")
         repo.git(repo.repo, "add", "l.txt")
         repo.git(
@@ -449,7 +429,6 @@ class TestEscape:
     def test_the_oldest_landing_is_the_pr_and_a_later_mention_is_a_follow_up(
         self, repo
     ):
-        # The follow-up commit says `Closes #11` too, later; blame points at the first landing.
         repo.land(
             {"a.py": "a1\nA2\na3\na4\na5\na6\n", "g.txt": "g\n"},
             "g: follow-up (#36)",
@@ -503,7 +482,7 @@ class TestEscape:
     def test_origin_is_fetched_first_so_a_fix_pushed_from_elsewhere_counts(self, repo):
         other = repo.tmp / "elsewhere"
         repo.git(repo.tmp, "clone", "-q", str(repo.tmp / "origin.git"), str(other))
-        repo.publish()  # PR A and B are on origin; the fix arrives only through `other`
+        repo.publish()
         repo.git(other, "pull", "-q", "origin", "main")
         (other / "a.py").write_text("a1\nFIXED\na3\na4\na5\na6\n")
         repo.git(other, "add", "a.py")
@@ -519,10 +498,8 @@ class TestEscape:
             "json",
             "--no-fetch",
         )
-        assert (
-            json.loads(r.stdout)["escapes"] == []
-        )  # origin as this checkout last saw it
-        assert len(repo.escapes()["escapes"]) == 1  # fetched first
+        assert json.loads(r.stdout)["escapes"] == []
+        assert len(repo.escapes()["escapes"]) == 1
 
     def test_a_git_failure_is_refused_not_counted_as_fewer_escapes(self, repo):
         repo.land({"a.py": "a1\nFIXED\na3\na4\na5\na6\n"}, "fix: crash in a.py", 4)

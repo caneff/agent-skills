@@ -1,9 +1,5 @@
-"""Tests for sm_link: inspect, decode and encode a SudokuMaker link on sudoku-kit.
-
-The codec itself (sudoku_kit) is not installed in this repo's test env, so the
-tests inject a fake codec; what is under test is this file's own report and
-file handling.
-"""
+"""sudoku_kit is not installed in this repo's test env, so the tests inject a fake codec:
+what is under test is this file's own report and file handling."""
 
 import io
 import json
@@ -13,8 +9,6 @@ import sm_link
 
 
 class FakeCodec:
-    """Stands in for sudoku_kit.link_codec: links are `fake:<json>`."""
-
     def read_puzzle(self, source):
         if source.startswith("bad"):
             raise ValueError("not a SudokuMaker link or payload")
@@ -42,7 +36,7 @@ def board(size, cells=None, constraints=()):
 def test_inspect_reports_every_field():
     cells = [{}] * 81
     cells[0] = {"given": True, "value": 5}  # corner: ring and given
-    cells[40] = {"value": 3}  # centre: entered
+    cells[40] = {"value": 3}
     doc = board(9, cells, [{"type": 1}, {"type": 301}, {"type": 301}])
     line = sm_link.inspect_document(doc)
     assert line == (

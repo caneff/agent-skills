@@ -1,6 +1,3 @@
-"""Tests for ci-downloads' check-by-eye list of quoted download commands
-(#2614). The helpers are audit_test's."""
-
 import json
 
 import pytest
@@ -10,7 +7,6 @@ HEADING = "quoted command, check by eye:"
 
 
 def _by_eye(result):
-    """The lines under the check-by-eye heading, and the lines above it."""
     head, _, tail = result.stdout.partition(HEADING + "\n")
     return tail.splitlines(), head.splitlines()
 

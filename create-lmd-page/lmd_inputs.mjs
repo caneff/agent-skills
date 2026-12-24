@@ -1,5 +1,5 @@
-// What one `lmd_driver.mjs` run was asked to do: its command line, page template, values.json and PNG, read
-// and checked before anything touches Chrome or LMD. The driver's header lists the flags and keys.
+// One `lmd_driver.mjs` run's inputs, read and checked before anything touches Chrome or LMD. The driver's
+// header lists the flags and keys.
 import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
@@ -17,7 +17,6 @@ function readText(file, what) {
   try { return readFileSync(file, "utf8"); } catch (e) { fail(`cannot read the ${what} ${file}: ${e.message}`); }
 }
 
-// The checks both modes share on one values key, each refusing what LMD would silently alter or reject.
 function checkValue(v, k) {
   switch (k) {
     case "slug": case "title": case "code": case "comment":
@@ -87,16 +86,13 @@ export function readInputs(argv) {
   if (edit) {
     // An empty file would post a blank page over the live one, and LMD would answer "changed".
     if (!template.trim()) fail(`the page file ${a.template} is empty: edit mode would blank the live page`);
-    // A new image (--png or --image-id, #1847) fills the page's placeholder; without one the page goes as it is.
     const image = a.png !== undefined || a["image-id"] !== undefined;
     if (image && !template.includes(IMAGE_PLACEHOLDER)) fail(`the page file has no ${IMAGE_PLACEHOLDER} placeholder for the new image`);
     if (!image && template.includes(IMAGE_PLACEHOLDER)) fail(`the page file still has a ${IMAGE_PLACEHOLDER} placeholder: edit mode posts the page as it is`);
     const v = a.values === undefined ? {} : readValues(a.values);
-    // The edit form has no Sudoku question; a slug names an upload, so only an edit with --png takes one.
     const keys = a.png !== undefined ? [...EDIT_KEYS, "slug"] : EDIT_KEYS;
     for (const k of Object.keys(v)) if (!keys.includes(k)) fail(`values.${k} does not apply to this edit (it takes ${keys.join(", ")})`);
     if (a.png !== undefined && !Object.hasOwn(v, "slug")) fail("an edit with --png needs values.slug, the name the image is uploaded under");
-    // LMD refuses a change to an active puzzle without a revision comment and saves nothing (#2635).
     if (!Object.hasOwn(v, "comment")) {
       fail(`${a.values === undefined ? "no --values given" : "values.comment is missing"}: LMD needs a revision comment (values.comment) to save an edit`);
     }

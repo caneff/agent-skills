@@ -1,8 +1,6 @@
-"""The backstop imports from common/, implement/ and implement-spec/, and a
-change to the file it imports from one of them must select `backstop/`'s suites
-under `tests/all.sh --changed`: `tests/suite-edges.py` has to see each edge in
-`backstop/`'s modules. It lives under `tests/` so it runs on every narrowed
-run, whichever side of the edge changed.
+"""A change to a file `backstop/` imports must select `backstop/`'s suites under
+`tests/all.sh --changed`. Lives under `tests/` so it runs on every narrowed run,
+whichever side of the edge changed.
 """
 
 import subprocess

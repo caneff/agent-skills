@@ -1,6 +1,3 @@
-"""The Markdown block structure check-section-references.py reads: fences,
-headings, table rows, paragraphs and code spans."""
-
 from __future__ import annotations
 
 import re
@@ -28,8 +25,6 @@ QUOTE_MARKER = re.compile(r"^\s*(>\s?)+")
 
 
 def cell_count(row: str) -> int:
-    """GFM cells in a table row: split on unescaped pipes, one leading and
-    one trailing pipe being the row's edges rather than separators."""
     row = row.strip()
     if row.startswith("|"):
         row = row[1:]
@@ -39,12 +34,9 @@ def cell_count(row: str) -> int:
 
 
 def code_spans(text: str) -> list[tuple[int, int]]:
-    """(content_start, content_end) for each inline code span in the text (one
-    line, or several joined by newlines),
-    per the CommonMark rule: a span opens on a backtick run and closes on
-    the next run of exactly the same length, not on any lone backtick — so
-    `` `§ Build` `` is one span (an outer double-backtick run around a
-    single one would leave the single run as plain text)."""
+    """(content_start, content_end) for each inline code span in the text. Per
+    CommonMark a span opens on a backtick run and closes on the next run of
+    exactly the same length, so `` `§ Build` `` is one span."""
     runs = [(m.start(), m.end()) for m in BACKTICK_RUN.finditer(text)]
     spans = []
     index = 0
@@ -114,9 +106,6 @@ def standalone_rows(lines: list[str], prose: list[bool]) -> set[int]:
 
 
 def paragraph_end(lines: list[str], index: int, boundary: set[int]) -> int:
-    """The index after the last line of the paragraph starting at index: it
-    ends at a blank line, a boundary row and the start of a list item
-    (LIST_ITEM, LIST_INTERRUPT), and a boundary row is a paragraph alone."""
     if index in boundary:
         return index + 1
     in_list = LIST_ITEM.match(lines[index]) or lines[index][:1].isspace()

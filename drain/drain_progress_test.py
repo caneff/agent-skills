@@ -1,7 +1,3 @@
-"""Tests for `drain`: the `step:` and `worker:` progress lines (`drain/CONTRACT.md` § Progress
-lines). The seam and the sandbox: `drain/drain_sandbox.py`.
-"""
-
 import re
 
 import drain_shell

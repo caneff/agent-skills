@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Base hex -> full Peacock .vscode/settings.json fragment.
 
-  - peacock.remoteColor is REQUIRED for WSL/SSH/remote windows; without it
-    Peacock's cleanup strips workbench.colorCustomizations on every save.
-  - foreground per element is chosen by luminance for contrast.
+peacock.remoteColor is REQUIRED for WSL/SSH/remote windows; without it Peacock's cleanup
+strips workbench.colorCustomizations on every save.
 
 Usage: uv run derive.py "#9580ff"   (prints JSON to stdout)
 """
