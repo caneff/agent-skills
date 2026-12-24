@@ -157,16 +157,16 @@ fn native_edges(slug: &str, n: &str) -> Result<Vec<(String, bool)>, String> {
 /// The open issues that block `n`: GitHub's own dependency edges, and each
 /// `#<m>` its declared `Blocked by` names that is open now. A cross-repo
 /// `owner/repo#<m>` there is answered by the native edge to that same issue,
-/// and one no edge answers is unresolved. A blocker that is another ticket of this clump, or
-/// that landed on the slice's integration branch, is met. Any read that fails
-/// is an `Err`, and so is a declaration that cannot be told apart from
+/// and one no edge answers is unresolved. A blocker that is another ticket of
+/// this clump, or that landed on the slice's integration branch, is met. Any
+/// read that fails is an `Err`, and so is a declaration that cannot be told apart from
 /// another: a blocker nobody could read is not "none". A blocker in another
 /// repo is returned as `owner/name#<n>`, never matched against a bare number.
 pub(crate) fn open_blockers(slug: &str, n: &str, body: Option<&str>, clump: &[String], landed: &[String]) -> Result<Vec<String>, Refusal> {
     let edges = native_edges(slug, n).map_err(Refusal::read)?;
     let mut open: Vec<String> = edges.iter().filter(|(_, is_open)| *is_open).map(|(b, _)| b.clone()).collect();
     let refs = match body.map(declared_blockers) {
-        Some(Declared::Text(t)) => match section_blockers(&t) {
+        Some(Declared::Text(t)) => match section_blockers(&t, slug) {
             SectionBlockers::Refs(r) => r,
             SectionBlockers::None => Vec::new(),
             SectionBlockers::Unreadable(why) => {

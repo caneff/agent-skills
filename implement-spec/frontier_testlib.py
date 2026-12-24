@@ -66,7 +66,8 @@ def read(issues, states=None, parents=None, landed=None, native=None, asked=None
     `landed` maps a `spec-<p>` branch to the ticket numbers whose PR merged
     into it (an exception for a lookup that fails); `native` maps a ticket
     number to its open native blockers, or to `{blocker: state}` to name closed
-    ones too (an exception for a list that could not be read). `asked` collects the integration branches looked up."""
+    ones too (an exception for a list that could not be read). `asked` collects
+    the integration branches looked up."""
     broken, stored = {}, {}
     for number, state in (states or {}).items():
         stored[number] = {"number": number, "state": state, "labels": []}
@@ -83,7 +84,7 @@ def read(issues, states=None, parents=None, landed=None, native=None, asked=None
             }
     for number, answer in (native or {}).items():
         if isinstance(answer, Exception):
-            broken[f"native_blockers:{number}"] = str(answer)
+            broken[f"native_edges:{number}"] = str(answer)
         else:
             stored[number] = {
                 **stored.get(number, {"number": number, "state": "open", "labels": []}),

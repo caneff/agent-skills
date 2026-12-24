@@ -152,7 +152,7 @@ fn a_cross_repo_ref_is_answered_by_its_native_edge() {
         let f = Fixture::new();
         f.reset_home(true);
         let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
-        let body = format!("x\n\n## Blocked by\n\n{}\n", case["body"].as_str().unwrap());
+        let body = format!("x\n\n## Blocked by\n\n{}\n", case["body"].as_str().unwrap().replace("{repo}", "caneff/sudokumaker-custom-constraints"));
         let edges: Vec<String> = case["edges"].as_object().unwrap().iter().map(|(b, s)| format!("{b}:{}", s.as_str().unwrap())).collect();
         let edges = edges.join(" ");
         let local = format!("{}\tenhancement\t", case["local"].as_str().unwrap_or("").to_uppercase());
@@ -170,7 +170,8 @@ fn a_cross_repo_ref_is_answered_by_its_native_edge() {
 
 #[test]
 fn a_native_blocker_row_that_cannot_be_read_is_a_refusal() {
-    for row in ["other/repo#7:unheard", "88:unheard"] {
+    // No state GitHub has, no `owner/repo`, no number.
+    for row in ["other/repo#7:unheard", "88:unheard", "elsewhere#7", "other/repo#null"] {
         let f = Fixture::new();
         f.reset_home(true);
         let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
@@ -178,6 +179,16 @@ fn a_native_blocker_row_that_cannot_be_read_is_a_refusal() {
         let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &scenario);
         assert!(refused(&out, &f.calls(), &repo, "395", "blockers"), "{row}: {}", out_text(&out));
     }
+}
+
+#[test]
+fn a_closed_native_blocker_whose_repo_cannot_be_read_is_met() {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+    let scenario = with(&default_scenario(), &[("GH_BLOCKED_BY_395", "elsewhere#7:closed")]);
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &scenario);
+    assert!(out.status.success(), "{}", out_text(&out));
 }
 
 #[test]

@@ -62,7 +62,7 @@ def test_native_closed_with_open_body_blocker_reads_as_blocked():
 
 
 def test_open_native_count_with_no_blocker_list_reader_is_blocked():
-    # `classify` called with no `native_blockers_of`: the summary's open count
+    # `classify` called with no `native_edges_of`: the summary's open count
     # alone is the answer, and it blocks.
     got = F.classify(
         [issue(1, blocked_by=1, total_blocked_by=1)],

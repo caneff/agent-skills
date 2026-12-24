@@ -314,7 +314,7 @@ def classify(
                 "once, so which one is its own is ambiguous"
             )
             return "unresolved", True
-        references, why = section_blockers(stated)
+        references, why = section_blockers(stated, repo)
         if references is None:
             entry["why"] = why
             return "unresolved", True

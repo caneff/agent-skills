@@ -105,12 +105,17 @@ pub(crate) fn run_gh(args: &[String]) -> ExitCode {
     // `api --paginate --slurp repos/<o>/<r>/issues/<n>/dependencies/blocked_by?per_page=100`:
     // one row per space-separated entry of GH_BLOCKED_BY_<n>, a number for this
     // repo or `owner/repo#<n>` for another, open unless it ends in `:closed`;
-    // GH_BLOCKED_BY_FAIL_<n> fails the read.
+    // GH_BLOCKED_BY_FAIL_<n> fails the read, and so does a call that would not
+    // get every page as one JSON answer.
     let api_path = args.iter().skip(1).find(|a| a.starts_with("repos/")).map(String::as_str).unwrap_or("");
     let blockers_of = if a0 == "api" { api_path.strip_suffix("/dependencies/blocked_by?per_page=100").and_then(|p| p.rsplit('/').next()) } else { None };
     if let Some(n) = blockers_of {
         if env::var(format!("GH_BLOCKED_BY_FAIL_{n}")).is_ok() {
             eprintln!("gh: Server Error (HTTP 502)");
+            return ExitCode::FAILURE;
+        }
+        if !["--paginate", "--slurp"].iter().all(|f| args.iter().any(|a| a == f)) {
+            eprintln!("lane-fake: the blocker list is read without --paginate --slurp");
             return ExitCode::FAILURE;
         }
         let here = api_path.trim_start_matches("repos/").split("/issues/").next().unwrap_or("");

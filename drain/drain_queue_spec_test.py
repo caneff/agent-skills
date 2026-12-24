@@ -145,7 +145,7 @@ def test_a_native_blocker_landed_on_another_specs_branch_is_an_upstream_spec_216
     assert got == ({1: {4: [2]}}, {})
 
 
-@pytest.mark.parametrize("op", ["native_blockers:2", "merged_bodies:spec-4", "issue"])
+@pytest.mark.parametrize("op", ["native_edges:2", "merged_bodies:spec-4", "issue"])
 def test_an_unreadable_blocker_holds_that_spec_instead_of_anchoring_it_2166(d, op):
     ctx = _barren_ctx(_upstream_issues(), broken={op: "boom"})
     ctx.tracker._merged = {"spec-4": ["Closes #3"]}

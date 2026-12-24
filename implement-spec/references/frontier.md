@@ -126,7 +126,8 @@ blocker, and removing a blocker means clearing both the edge and the body
 line. A section that is not a list of refs (`TBD`) reads as unresolved, never as
 unblocked, in this reader and in `implement-dispatch` alike. A cross-repo
 `owner/repo#N` in the section is answered by the native edge to that same issue
-(#3269, stated in the grammar below), so it needs no clearing by hand.
+(#3269, stated in the grammar below): closing the blocker frees the ticket with
+no edit, while removing the edge and leaving the line makes it unresolved.
 
 **2. A stated `Blocked by`**, for a repo whose tickets carry the
 relationship as prose. The reader parses the grammar below and nothing else.
@@ -209,13 +210,15 @@ outside it is read as an edge.
   quoted text is never read as that ticket's answer, neither a `#NNN` in it
   nor the template's own `None — can start immediately.`. A fence that never
   closes quotes everything after it, a real section included.
-- **A blocker in this repo** is a bare `#NNN` reference to an issue in the same repo,
-  anywhere in the section — one per list item is the house form. A ticket is
+- **A blocker in this repo** is a bare `#NNN` reference, or the full
+  `owner/repo#NNN` naming this same repo in any case, anywhere in the section —
+  one bare `#NNN` per list item is the house form. A ticket is
   blocked when any referenced issue is open, and unblocked when every one of
   them is closed.
 - **No blockers** is the literal word `None`, optionally with a list marker
   and a trailing clause: `None — can start immediately.` That is a statement,
-  and it reads as unblocked.
+  and it reads as unblocked. An issue named in the clause is still a
+  reference, and the reference answers, not the word.
 - **Anything else is unresolved.** An empty section, or an inline line
   with nothing after it, states nothing. Prose
   naming no issue ("the database work, probably") states nothing this

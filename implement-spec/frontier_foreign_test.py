@@ -30,7 +30,7 @@ def test_a_cross_repo_ref_is_answered_by_its_native_edge(case):
     opened = sum(state == "open" for state in edges.values())
     ticket = issue(
         1,
-        body=f"## Blocked by\n\n{case['body']}\n",
+        body="## Blocked by\n\n" + case["body"].replace("{repo}", "Owner/repo") + "\n",
         blocked_by=opened,
         total_blocked_by=len(edges),
     )

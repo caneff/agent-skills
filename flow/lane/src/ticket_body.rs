@@ -137,8 +137,9 @@ fn foreign_refs(text: &str) -> Vec<String> {
 /// What a `Blocked by` declaration's text says, as `body_grammar.py`'s
 /// `section_blockers` answers it: the references it names (each bare `#<n>` as
 /// `<n>`, then each cross-repo `owner/repo#<n>` as written), none, or nothing
-/// this grammar can read (empty, or prose such as `TBD`). A change to one is a
-/// change to both.
+/// this grammar can read (empty, or prose such as `TBD`). A cross-repo form
+/// naming `slug`, the ticket's own repo, in any case is its number. A change to
+/// one is a change to both.
 #[derive(Debug, PartialEq)]
 pub enum SectionBlockers {
     Refs(Vec<String>),
@@ -146,12 +147,20 @@ pub enum SectionBlockers {
     Unreadable(&'static str),
 }
 
-pub fn section_blockers(text: &str) -> SectionBlockers {
+pub fn section_blockers(text: &str, slug: &str) -> SectionBlockers {
     if text.is_empty() {
         return SectionBlockers::Unreadable("its `Blocked by` states nothing");
     }
     let mut refs = bare_refs(text);
-    refs.extend(foreign_refs(text));
+    for r in foreign_refs(text) {
+        let r = match r.split_once('#') {
+            Some((repo, number)) if repo.eq_ignore_ascii_case(slug) => number.to_string(),
+            _ => r,
+        };
+        if !refs.contains(&r) {
+            refs.push(r);
+        }
+    }
     if !refs.is_empty() {
         return SectionBlockers::Refs(refs);
     }
@@ -161,7 +170,7 @@ pub fn section_blockers(text: &str) -> SectionBlockers {
     if is_none {
         SectionBlockers::None
     } else {
-        SectionBlockers::Unreadable("its `Blocked by` names no `#<n>` and does not say None")
+        SectionBlockers::Unreadable("its `Blocked by` names no `#<n>` or `owner/repo#<n>` and does not say None")
     }
 }
 
@@ -171,16 +180,17 @@ mod section_tests {
 
     #[test]
     fn section_answers_match_body_grammar() {
-        assert_eq!(section_blockers("- #7\n- #8"), SectionBlockers::Refs(vec!["7".into(), "8".into()]));
-        assert_eq!(section_blockers("- None \u{2014} can start immediately."), SectionBlockers::None);
-        assert!(matches!(section_blockers("TBD"), SectionBlockers::Unreadable(_)));
-        let refs = |text: &str, want: &[&str]| assert_eq!(section_blockers(text), SectionBlockers::Refs(want.iter().map(|r| r.to_string()).collect()), "{text}");
+        assert_eq!(section_blockers("- #7\n- #8", "own/repo"), SectionBlockers::Refs(vec!["7".into(), "8".into()]));
+        assert_eq!(section_blockers("- None \u{2014} can start immediately.", "own/repo"), SectionBlockers::None);
+        assert!(matches!(section_blockers("TBD", "own/repo"), SectionBlockers::Unreadable(_)));
+        let refs = |text: &str, want: &[&str]| assert_eq!(section_blockers(text, "own/repo"), SectionBlockers::Refs(want.iter().map(|r| r.to_string()).collect()), "{text}");
         refs("- other/repo#7", &["other/repo#7"]);
         refs("- other/repo#8\n- #7", &["7", "other/repo#8"]);
         refs("- o/r#7, o/r#7 and o.x/r-2_y#8.", &["o/r#7", "o.x/r-2_y#8"]);
+        refs("- Own/Repo#8\n- #7\n- own/repo#7", &["7", "8"]);
         refs("see github.com/o/r#7", &["o/r#7"]);
-        assert!(matches!(section_blockers("- repo#7, /r#7, o/#7, o/r#x"), SectionBlockers::Unreadable(_)));
-        assert!(matches!(section_blockers(""), SectionBlockers::Unreadable(_)));
-        assert!(matches!(section_blockers("Nonexistent"), SectionBlockers::Unreadable(_)));
+        assert!(matches!(section_blockers("- repo#7, /r#7, o/#7, o/r#x", "own/repo"), SectionBlockers::Unreadable(_)));
+        assert!(matches!(section_blockers("", "own/repo"), SectionBlockers::Unreadable(_)));
+        assert!(matches!(section_blockers("Nonexistent", "own/repo"), SectionBlockers::Unreadable(_)));
     }
 }

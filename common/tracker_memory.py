@@ -18,8 +18,8 @@ from tracker_core import (
 
 class MemoryTracker:
     """`GhTracker`'s answers from a list of REST issue dicts. An issue may carry `parent` (a number)
-    and `blockers` (open native blockers, or `{blocker: state}`); `prs` are `{number, url, head}`; `merged` maps a
-    base branch to its merged PR bodies; `broken` maps an operation name (`op` or `op:<key>`, the
+    and `blockers` (open native blockers, or `{blocker: state}`); `prs` are
+    `{number, url, head}`; `merged` maps a base branch to its merged PR bodies; `broken` maps an operation name (`op` or `op:<key>`, the
     key a ticket number or base branch) to the message it raises.
     `pr_views` maps a PR number to its `gh pr view` object, `pr_files` to its changed files
     (`run_hold`'s read), `pr_comments` to its comment bodies,
@@ -100,7 +100,7 @@ class MemoryTracker:
 
     def native_edges(self, ticket):
         """The stored `blockers`, in the form `GhTracker.native_edges` returns."""
-        self._check("native_blockers", ticket["number"])
+        self._check("native_edges", ticket["number"])
         stored = self._issues.get(ticket["number"], {}).get("blockers", [])
         return dict(
             stored if isinstance(stored, dict) else dict.fromkeys(stored, "open")

@@ -101,7 +101,7 @@ _ISSUE_LINK = r"https://github\.com/{repo}/issues/(\d+)\b"
 # Any repo's issue, as a URL or `owner/repo#<n>`: on a `Part of` line that
 # names none in this repo, it is a declaration this reader cannot resolve.
 _ANY_ISSUE = re.compile(
-    r"https://github\.com/[^/\s]+/[^/\s]+/issues/\d+|[\w.-]+/[\w.-]+#\d+"
+    r"https://github\.com/[^/\s]+/[^/\s]+/issues/\d+|" + _FOREIGN.pattern
 )
 
 
@@ -215,21 +215,28 @@ def blocked_by_section(body):
     return answers[0] if answers else None
 
 
-def section_blockers(section):
+def section_blockers(section, repo=None):
     """`(references, why)` for one section's text: each `#NNN` it names as a
     number, then each cross-repo `owner/repo#NNN` as written (the two forms
-    `tracker_core.is_foreign_blocker` tells apart), or `None` references plus the reason when the section says
-    nothing this grammar can read. `flow/lane/src/ticket_body.rs`
+    `tracker_core.is_foreign_blocker` tells apart). One that names `repo`, the
+    ticket's own, in any case is its number. `None` references plus the reason
+    when the section says nothing this grammar can read. `flow/lane/src/ticket_body.rs`
     `section_blockers` ports it; a change to one is a change to both."""
     if not section:
         return None, "the ticket's `Blocked by` states nothing"
     references = [int(n) for n in _REFERENCE.findall(section)]
-    references += _FOREIGN.findall(section)
+    for ref in _FOREIGN.findall(section):
+        slug, number = ref.split("#")
+        own = repo is not None and slug.lower() == repo.lower()
+        references.append(int(number) if own else ref)
     if references:
         return list(dict.fromkeys(references)), None
     if _NONE.match(section):
         return [], None
-    return None, "`Blocked by` names no `#NNN` and does not say None"
+    return (
+        None,
+        "`Blocked by` names no `#NNN` or `owner/repo#NNN` and does not say None",
+    )
 
 
 class MalformedParent(tracker_core.TrackerError):
