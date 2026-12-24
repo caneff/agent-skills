@@ -155,3 +155,12 @@ def test_a_forwarded_request_with_a_local_host_cannot_use_the_view_dismiss(
     )
     assert code == 403
     assert len(get()["needs_you"]) == 1
+
+
+def test_only_the_view_hosts_own_page_carries_the_view_token(world, get, monkeypatch):
+    monkeypatch.setenv("DRAIN_BOARD_VIEW_HOST", VIEW)
+    assert view_token(get.port)
+    local = f"127.0.0.1:{get.port}"
+    for headers in ({}, {"X-Forwarded-For": "100.64.0.9"}):
+        page = request(get.port, "/", local, headers=headers)[1]
+        assert 'name="view-token" content=""' in page
