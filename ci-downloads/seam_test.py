@@ -125,7 +125,8 @@ def test_a_quote_in_a_comment_inside_an_argument_list_drops_nothing(tmp_path):
 
 def test_a_slash_marker_is_no_marker_in_shell_or_yaml(tmp_path):
     path = _gate(tmp_path, "tests/all.sh", "uvx ruff // ci-download-ok: no\n")
-    assert _run(path).returncode == 1
+    result = _run(path)
+    assert result.returncode == 1 and "`uvx ruff`" in result.stdout, result.stderr
 
 
 def test_spec_files_are_read_by_name(tmp_path):
