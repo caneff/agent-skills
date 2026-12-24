@@ -97,7 +97,9 @@ def test_multi_refuses_a_repo_not_owned_by_caneff_before_any_claude_starts_for_i
     (a, b), env = _multi_fixture(tmp, ["alpha", "beta"])
     r = _multi([a, b], env, FAKE_GH_OWNER_FOR="beta=someoneelse")
     assert r.returncode == 0, r.stdout + r.stderr
-    assert "beta: refused (owner is someoneelse, not on the owned-owners list)" in r.stdout, r.stdout
+    assert (
+        "beta: refused (owner is someoneelse, not on the owned-owners list)" in r.stdout
+    ), r.stdout
     assert "alpha: swept" in r.stdout
     assert not Path(tmp, "data", "all-audits", "beta").exists()
     starts = Path(env["FAKE_CLAUDE_STARTS"]).read_text()
@@ -380,7 +382,10 @@ def test_end_to_end_multi_sweep_record_load_and_prune(tmp_path):
         ),
     )
     assert r.returncode == 0, r.stdout + r.stderr
-    assert "gamma: refused (owner is someoneelse, not on the owned-owners list)" in r.stdout, r.stdout
+    assert (
+        "gamma: refused (owner is someoneelse, not on the owned-owners list)"
+        in r.stdout
+    ), r.stdout
     assert "alpha: swept -> " in r.stdout and f"audit record: {url}" in r.stdout, (
         r.stdout
     )
