@@ -5,13 +5,16 @@ description: Python testing patterns and test-quality review using pytest. Use w
 
 # Python Testing Patterns
 
-Comprehensive guide to implementing robust testing strategies in Python using pytest, fixtures, mocking, parameterization, and property-based testing.
+Testing strategy in Python with pytest: the house rulings and a quality gate for every test.
 
 ## The ruling: pytest everywhere
 
 Every Python test in a repo Chris owns is a pytest test, and pytest is a
 declared dev dependency of that repo. Write plain `assert`, fixtures and
-`parametrize`; mock with the `mocker` fixture from pytest-mock. Never write a
+`parametrize`. Every replaced function, class or object is a mock and comes
+from `mocker`, the fixture from pytest-mock; `monkeypatch` sets values and
+process state only: env vars, attributes and constants, dict items, `sys.path`,
+the working directory. Never write a
 `unittest.TestCase` class, a `unittest.mock` import or a script that asserts
 at import. Ruled in `~/.agents/skills/docs/adr/0007-pytest-everywhere.md`.
 
@@ -45,11 +48,8 @@ Delete or rewrite:
 - tests whose name says one behavior but assertions check unrelated fields
 - tests that inspect private implementation unless no public behavior exposes the contract
 
-## Rules of ours
+## Test layout
 
-- A repo's declared test layout wins over the generic `tests/` tree and
-  `test_*.py` config. Chris's Python repos interleave `src/<pkg>/*_test.py`
-  next to the code (`setup-python-repo/templates/AGENTS.md`).
-- Every replaced function, class or object is a mock and comes from `mocker`.
-  `monkeypatch` sets values and process state only: env vars, attributes and
-  constants, dict items, `sys.path`, the working directory.
+A repo's declared test layout wins over the generic `tests/` tree and
+`test_*.py` config. Chris's Python repos interleave `src/<pkg>/*_test.py`
+next to the code (`setup-python-repo/templates/AGENTS.md`).

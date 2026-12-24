@@ -1,5 +1,8 @@
 # Ablations
 
+> The `review_ledger.py escapes` measure named below was deleted with #3278. The
+> dated records stay as written; a new ablation needs a new measure first.
+
 One review component is switched off at a time, and kept only if
 the review ledger shows bugs escaping without it. The loop has been dormant
 since 2026-11-14: removals are Chris's weekly ruling from

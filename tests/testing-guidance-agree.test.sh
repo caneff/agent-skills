@@ -30,7 +30,7 @@ lacks() { # <text> <fixed string> <label>
 
 has "$skill" "A repo's declared test layout wins over the generic" '#7 layout'
 has "$skill" 'Every replaced function, class or object is a mock and comes from `mocker`' '#18 rule'
-lacks "$skill" 'monkeypatch.setattr("requests.get"' '#18 requests stand-in'
+has "$skill" '`monkeypatch` sets values and process state only' '#18 monkeypatch scope'
 
 for f in SKILL.md references/{capture,sidecar,witness,standards-baseline,usage-limit}.md; do
   text=$(flat "multi-axis-code-review/$f") || exit 1
