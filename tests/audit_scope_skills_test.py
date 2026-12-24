@@ -9,30 +9,38 @@ checks the rows name a file of that folder only.
 """
 
 import os
-import re
 import shlex
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-HOME_SKILLS = str(Path.home() / ".agents" / "skills")
+RUFF = str(Path(sys.executable).parent / "ruff")
+SKILLS = ["docstring-coverage", "error-handling", "mechanism-audit"]
+
+
+def _skill_text(skill):
+    return (ROOT / skill / "SKILL.md").read_text(encoding="utf-8")
 
 
 def _command(skill, needle):
-    """The one SKILL.md shell line holding `needle` and `<scope>`, `~/.agents/skills`
-    pointed at this checkout."""
-    text = (ROOT / skill / "SKILL.md").read_text(encoding="utf-8")
-    lines = [ln.strip() for ln in text.splitlines() if needle in ln and "<scope>" in ln]
+    """The one SKILL.md shell line holding `needle` and `<scope>`, its script
+    path pointed at this checkout and its ruff at the one running the tests."""
+    lines = [
+        ln.strip()
+        for ln in _skill_text(skill).splitlines()
+        if needle in ln and "<scope>" in ln
+    ]
     assert len(lines) == 1, lines
     line = lines[0].replace(f"~/.agents/skills/{skill}", str(ROOT / skill))
-    return line.replace("~/.agents/skills", HOME_SKILLS)
+    return line.replace("~/.agents/skills/.venv/bin/ruff", RUFF).split(" > ")[0]
 
 
 def _run(line, scope, cwd):
-    argv = shlex.split(line.replace("<scope>", str(scope)).split(" > ")[0])
-    env = {**os.environ, "RUFF_BIN": f"{HOME_SKILLS}/.venv/bin/ruff"}
+    argv = shlex.split(line.replace("<scope>", str(scope)))
+    env = {**os.environ, "RUFF_BIN": RUFF}
     return subprocess.run(
         argv, cwd=cwd, capture_output=True, text=True, check=False, env=env
     )
@@ -50,25 +58,20 @@ def folders(tmp_path):
     return target, cwd
 
 
-@pytest.mark.parametrize(
-    "skill", ["docstring-coverage", "error-handling", "mechanism-audit"]
-)
-def test_skill_text_never_reads_arguments_in_the_shell(skill):
-    text = (ROOT / skill / "SKILL.md").read_text(encoding="utf-8")
-    assert not re.search(
-        r"\$\{?ARGUMENTS",
-        "\n".join(
-            ln
-            for ln in text.splitlines()
-            if "realpath" in ln or ln.startswith("   scope=")
-        ),
-    )
+@pytest.mark.parametrize("skill", SKILLS)
+def test_skill_text_has_no_shell_variable_scope(skill):
+    """The shell has no `ARGUMENTS`, and a variable set in one Bash call is
+    empty in the next: the scope is written into each command."""
+    text = _skill_text(skill)
+    assert "${ARGUMENTS" not in text
+    assert "$scope" not in text
+    assert 'scope="' not in text
 
 
 def test_docstring_coverage_scans_the_named_folder(folders):
     target, cwd = folders
     line = _command("docstring-coverage", "ruff check --select D100")
-    done = _run(line.split(" > ")[0] + " > /dev/null", target, cwd)
+    done = _run(line, target, cwd)
     assert done.returncode in (0, 1), done.stderr
     assert "elsewhere_mod.py" in done.stdout
     assert "here_mod.py" not in done.stdout.replace("elsewhere_mod.py", "")
