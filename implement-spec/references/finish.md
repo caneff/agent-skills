@@ -62,7 +62,8 @@ the open PR, which `pr_tail.py` reuses. Redo none of it.
    Its `Door:` line covers every slice: one-way when any slice's PR was. The
    hold falls here, not on the slices: a slice PR merges into `spec-<n>`
    whatever its door, and the merge refuses this PR's `Door: two-way` over a
-   slice PR that was not two-way, naming the slice PRs (#2503).
+   slice PR whose `Door:` line is not two-way, naming the slice PRs (#2503). A
+   slice with no `Door:` line holds nothing (#3229).
 
    End your turn with the "PR up" block of that section.
 

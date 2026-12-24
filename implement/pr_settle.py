@@ -12,7 +12,8 @@ and a second line `merged=<sha>` names the squash commit (`merged=unread`,
 reason on stderr, still exit 0, when GitHub gives none).
 `--merge` also reads the body's door line (`pr_door.door_refusal`, #2424): a PR that
 is not two-way is one-way, is not merged and exits 4 (`ONE_WAY_EXIT`), and its
-merge is Chris's to run.
+merge is Chris's to run. A spec's integration PR is also one-way over a slice PR
+whose `Door:` line is not two-way; a slice with no `Door:` line holds nothing.
 `--merge` also asks `run_hold.reason` (#2426): a PR that changes the lane's own
 scripts is not merged while a drain is alive, and exits 75
 (`HOLD_EXIT`, the seam's "not now"), so the same line is rerun later.
@@ -291,7 +292,8 @@ def merge(
     A settled view whose body is not two-way raises `OneWayError` (#2424), except
     a PR into a spec integration branch, which deploys nothing: the door is held
     on the integration PR, which also raises when its body says two-way over a
-    slice PR that was not (`merged_prs(branch)` -> `[{number, body}]`, #2503).
+    slice PR whose `Door:` line is not (`merged_prs(branch)` ->
+    `[{number, body}]`, #2503; a slice with no `Door:` line holds nothing).
     A merge over a red advisory check names it through `comment(body)`, a PR
     comment (#2888). One `hold()` gives a reason to wait on raises `BusyError`
     (#2426), asked before each attempt."""
