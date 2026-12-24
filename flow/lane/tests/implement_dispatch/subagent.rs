@@ -17,7 +17,7 @@ fn subagent_slice(extra: &[(&'static str, &'static str)], args: &[&str]) -> (Fix
 }
 
 #[test]
-fn subagent_mode_refuses_a_relative_hooks_path() {
+fn subagent_mode_refuses_a_relative_hooks_path_naming_no_directory() {
     let f = Fixture::new();
     f.reset_home(true);
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");

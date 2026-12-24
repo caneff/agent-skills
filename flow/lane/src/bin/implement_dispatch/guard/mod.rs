@@ -183,6 +183,36 @@ pub(crate) fn relative_hooks_path(dir: &str) -> Option<String> {
     (!value.is_empty() && !value.starts_with('/') && !value.starts_with('~')).then(|| value.to_string())
 }
 
+/// Makes a relative `core.hooksPath` absolute, so every worktree runs the
+/// primary's hooks (#3228): worktrees share the primary's config, and a
+/// subagent's worktree does not exist yet to take a setting of its own. Only a
+/// value naming an existing directory inside `primary` is rewritten, as that
+/// directory's absolute path, in the primary's local config (husky's `npm
+/// install` sets `.husky/_` again; the next dispatch corrects it). Any other
+/// relative value is refused, and nothing is created for it.
+pub(crate) fn absolutize_hooks_path(primary: &str) -> Result<(), String> {
+    let Some(value) = relative_hooks_path(primary) else { return Ok(()) };
+    let refuse = || {
+        format!("core.hooksPath is relative ({value}) and names no directory inside {primary}, so a subagent's worktree would not run the commit-identity guard")
+    };
+    let root = std::fs::canonicalize(primary).map_err(|e| format!("cannot resolve {primary}: {e}"))?;
+    let Ok(dir) = std::fs::canonicalize(root.join(&value)) else { return Err(refuse()) };
+    if !dir.is_dir() || !dir.starts_with(&root) || dir == root {
+        return Err(refuse());
+    }
+    let abs = dir.to_string_lossy().into_owned();
+    if !quiet_ok_bounded("git", &["-C", primary, "config", "--local", "core.hooksPath", &abs], git_query_timeout())? {
+        return Err(format!("cannot rewrite core.hooksPath ({value}) in {primary}'s local config"));
+    }
+    // A write that git does not read back (an include after `[core]` that
+    // sets the relative value again) would leave the worktree unguarded.
+    let effective = quiet_stdout_bounded("git", &["-C", primary, "config", "--get", "core.hooksPath"], git_query_timeout())?;
+    if effective.as_deref().map(str::trim) != Some(abs.as_str()) {
+        return Err(format!("core.hooksPath was rewritten to {abs} but git still reads {effective:?} (was {value}); something later in the config sets it again"));
+    }
+    Ok(())
+}
+
 /// Installs both halves of the commit-identity guard: pre-commit and
 /// pre-push. The pre-commit guard alone never fires on a rebase or
 /// cherry-pick that replays a commit under a different identity, and the
