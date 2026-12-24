@@ -24,7 +24,7 @@ The seam widens to `full` when the diff cannot be pinned to what owns it: the
 runner changed (`RUNNER`: `tests/all.sh`, this file and the modules it loads), a
 file at the repo root that is not Markdown, or, in a directory with suites, a file
 type this finder does not know. A file with no extension is known by its `#!`
-line, and once deleted needs none.
+line, and a deleted file of any type is placed by what names it.
 
 With `--base <rev>`, a file whose change in `<rev>...HEAD` is comment lines alone
 (`tests/comment_only.py`) counts as unchanged; a diff of nothing else is `wide`
@@ -161,11 +161,11 @@ def script_language(path):
         raise ScanError(f"cannot read {path}: {exc}") from exc
 
 
-def is_script(path):
-    """A file with no extension that can be placed: a script, or one the change
-    deleted, which only what still names it can miss."""
-    gone = not posixpath.splitext(path)[1] and not os.path.lexists(path)
-    return gone or bool(script_language(path))
+def placeable(path):
+    """Of a type this finder knows, or deleted: only what still names a deleted
+    file can miss it."""
+    known = path.endswith(KNOWN) or script_language(path)
+    return bool(known) or not os.path.lexists(path)
 
 
 # ---- what a reaching line names ---------------------------------------------
@@ -396,7 +396,7 @@ def select(paths, suites, edges, unnamed):
                 [f"{p} is at the repo root, which no directory of suites owns"],
             )
         if top in suite_dirs:
-            if not p.endswith(KNOWN) and not is_script(p):
+            if not placeable(p):
                 return "full", [], [f"{p} is a file type the selector does not know"]
             direct.add(top)
     if not paths:

@@ -270,6 +270,14 @@ def test_a_deleted_script_with_no_extension_is_placed_by_what_names_it(tmp_path)
     assert repo.select() == ("dirs", ["c/c_test.py", "d/d_test.py", "flow"])
 
 
+def test_a_deleted_file_of_an_unknown_type_is_placed_by_what_names_it(tmp_path):
+    files = {**SCRIPTS, "b/x.timer": "", "d/d_test.py": 'P = ROOT / "b" / "x.timer"\n'}
+    repo = Repo(tmp_path, files)
+    (repo.path / "b/x.timer").unlink()
+    repo.commit({})
+    assert repo.select() == ("dirs", ["b", "d/d_test.py"])
+
+
 def test_a_script_with_no_extension_carries_a_change_to_what_runs_it(tmp_path):
     repo = Repo(tmp_path, SCRIPTS)
     repo.commit({"b/data.txt": "changed\n"})
