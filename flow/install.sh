@@ -143,16 +143,6 @@ if ! toast_out=$(bash "$here/bin/herdr-toast-install" 2>&1); then
   fi
 fi
 
-# implement-dispatch and merge-cleanup are Rust binaries: cargo install
-# replaces each in place, rather than a symlink into the repo, and replaces
-# the symlink an earlier install left for either. Runs last, after every
-# symlink above is in place, so a missing cargo or a compile error never
-# leaves the rest of the install half-done — the install is not gated on a
-# toolchain. Never installs the test-only fake — lane-install.sh only names
-# implement-dispatch and merge-cleanup.
-mkdir -p "$HOME/.local/bin"
-bash "$here/lane-install.sh"
-
 # The nightly backstop: a user service and a timer in the shape of
 # second-brain-v2's digest.timer. Persistent=true runs a night the machine
 # slept through at the next boot. The repos it runs over are the one file
@@ -244,6 +234,20 @@ fi
 
 if [ -n "$toast_failed" ]; then
   echo "herdr-toast-install failed for a non-refusal reason; the rest of the install ran anyway — see above" >&2
+  status=1
+fi
+# implement-dispatch and merge-cleanup are Rust binaries: cargo install
+# replaces each in place, rather than a symlink into the repo, and replaces
+# the symlink an earlier install left for either. Runs last, after every
+# step above, so a missing cargo or a compile error never
+# leaves the rest of the install half-done — the install is not gated on a
+# toolchain. Never installs the test-only fake — lane-install.sh only names
+# implement-dispatch and merge-cleanup.
+mkdir -p "$HOME/.local/bin"
+lane_failed=""
+bash "$here/lane-install.sh" || lane_failed=1
+if [ -n "$lane_failed" ]; then
+  echo "lane-install.sh failed; the rest of the install ran anyway — see above" >&2
   status=1
 fi
 exit "$status"
