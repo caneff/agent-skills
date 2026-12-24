@@ -45,9 +45,12 @@ and a run file it cannot read is named under `unreadable`, never skipped.
 
 - **The run id** names the file: letters, digits, dash, dot and underscore.
 - **A clump's kind and backend** (`pane` or `subagent`; `claude` or `agy`,
-  default `claude`). On Claude, `--agent` is the agent id and `--workspace` its
+  default `claude`). `clump` always records `subagent`: every worker is a
+  background subagent, whatever its folder is called (#3260). `pane` survives
+  only on a file written before kinds, which `load` reads back by folder name.
+  On Claude, `--agent` is the agent id and `--workspace` its
   isolation worktree (`.claude/worktrees/agent-<id>`, found when left out);
-  another agent's worktree is refused. With `--backend agy`, `--workspace` and
+  another agent's `agent-<id>` worktree is refused. With `--backend agy`, `--workspace` and
   `--subagent-branch <subagent-*>` are required: the initial branch `agy` made
   for its `Workspace: "share"` worktree, which `merge-cleanup` deletes.
 - **A clump** is keyed by its **lowest ticket**, the number its branch is named

@@ -185,8 +185,12 @@ and launch when the controller resumes you.
    a rebase can rewrite the commit so the trailer never fires. One still open
    is closed by hand: `gh issue close <n> --repo <owner/name> --comment
    "Landed in <sha>"`, and the sha you send in step 4 is the same one.
-4. End your turn with the landed sha. The controller runs
-   `cd <absolute primary checkout> && merge-cleanup --repo <absolute primary checkout> implement-<n>`
+4. Record the landing, then end your turn with the landed sha:
+   `python3 ~/.agents/skills/implement-spec/runfile.py land <run-id> --clump <lowest n> --sha <sha>`.
+   Without it the run file still shows you working and `merge-cleanup` refuses
+   the clean-up (a light ticket opens no PR, so no "PR up" is recorded). The
+   controller runs
+   `cd <absolute primary checkout> && merge-cleanup --repo <absolute primary checkout> --unlock-agent <agent id> implement-<n>`
    itself.
 
 No PR and no reviewer; Chris reads the log after.
