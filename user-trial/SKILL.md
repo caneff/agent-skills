@@ -78,7 +78,12 @@ to the primary checkout's ignored `.scratch/user-trial/<date>/`.
 >    several actions, as a person works: change your mind, undo, redo, start over,
 >    change a setting midway, close and come back, do it in two windows, do it with
 >    the neighboring parts on. Two tasks act fast and out of order, as a person in a
->    hurry does. One uses the second supported browser or platform, when there is one.
+>    hurry does. Most confirmed problems have come from a seam between two states, so
+>    cover each one the product has: a setting changed in an older window after a newer
+>    one saved; a close and reopen between a change and its undo; everything undone and
+>    redone, then a reopen; start over after a reopen; the next item opened in place; an
+>    offer or prompt left unanswered; a key pressed right after clicking a button of the
+>    part; the same control clicked quickly with a still mouse. One uses the second supported browser or platform, when there is one.
 > 3. Run them one at a time through `<door>`, with real mouse and keyboard input or
 >    the real command line. Leave and come back the way a person does, never through a
 >    test helper that forces a save or resets state. Take pictures and look at them.
@@ -109,5 +114,6 @@ to the primary checkout's ignored `.scratch/user-trial/<date>/`.
 > would do.
 > Verdict: CONFIRMED (you saw it, and the control was clean), REJECTED (why) or
 > NOT SETTLED (what would settle it). For a confirmed one add the cause (file and
-> symbol), how much it would bother a user, any ticket it repeats, and the command
-> to rerun.
+> symbol), whether the released version has it too, how much it would bother a user,
+> any ticket it repeats, the smallest fix, any choice of behavior the owner must make
+> (as options, with your pick), and the command to rerun.
