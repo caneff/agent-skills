@@ -238,15 +238,13 @@ if [ -n "$toast_failed" ]; then
 fi
 # implement-dispatch and merge-cleanup are Rust binaries: cargo install
 # replaces each in place, rather than a symlink into the repo, and replaces
-# the symlink an earlier install left for either. Runs last, after every
-# step above, so a missing cargo or a compile error never
-# leaves the rest of the install half-done — the install is not gated on a
-# toolchain. Never installs the test-only fake — lane-install.sh only names
-# implement-dispatch and merge-cleanup.
+# the symlink an earlier install left for either. Runs last, after every step
+# above, so a missing cargo or a compile error never leaves the rest of the
+# install half-done — the install is not gated on a toolchain. Never installs
+# the test-only fake — lane-install.sh only names implement-dispatch and
+# merge-cleanup.
 mkdir -p "$HOME/.local/bin"
-lane_failed=""
-bash "$here/lane-install.sh" || lane_failed=1
-if [ -n "$lane_failed" ]; then
+if ! bash "$here/lane-install.sh"; then
   echo "lane-install.sh failed; the rest of the install ran anyway — see above" >&2
   status=1
 fi
