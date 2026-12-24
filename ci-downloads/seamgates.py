@@ -47,7 +47,9 @@ def read(repo):
         return Seam(False, [], [])
     files, unread = set(), []
     commands = [
-        seam_declaration.command_of(keys[k]) for k in ("seam", "narrowed", "slice") if k in keys
+        seam_declaration.command_of(keys[k])
+        for k in ("seam", "narrowed", "slice")
+        if k in keys
     ]
     commands = [c for c in commands if c]
     if not commands:
@@ -73,23 +75,33 @@ def _words(repo, words, depth, files, unread):
         return
     name = Path(words[0]).name
     if name == "env":
-        return _words(repo, words[1:], depth, files, unread)
+        _words(repo, words[1:], depth, files, unread)
+        return
     if name == "uv" and words[1:2] == ["run"]:
         rest = words[2:]
         shellscan._skip_flags(rest, shellscan.VALUE_FLAGS)
-        return _words(repo, rest, depth, files, unread)
+        _words(repo, rest, depth, files, unread)
+        return
     operands = [w for w in words[1:] if not w.startswith("-")]
-    if name in PACKAGE_RUNNERS and operands[:1] in (["run"], ["run-script"], ["test"], ["t"]):
+    if name in PACKAGE_RUNNERS and operands[:1] in (
+        ["run"],
+        ["run-script"],
+        ["test"],
+        ["t"],
+    ):
         script = "test" if operands[0] in ("test", "t") else (operands[1:2] or [""])[0]
-        return _package_script(repo, name, script, depth, files, unread)
+        _package_script(repo, name, script, depth, files, unread)
+        return
     if name in PACKAGE_RUNNERS:
         return  # npm ci, npm install: no script to read
     if name in INTERPRETERS:
         if INLINE & set(words[1:]):
             return  # inline code or a module: no file named
-        return _file(repo, operands[:1], f"`{name}` names no script", files, unread)
+        _file(repo, operands[:1], f"`{name}` names no script", files, unread)
+        return
     if "/" in words[0]:
-        return _file(repo, [words[0]], "", files, unread)
+        _file(repo, [words[0]], "", files, unread)
+        return
     if name in TOOLS:
         return
     unread.append(f"`{name}`: a command of the seam that names no script file")
@@ -106,7 +118,9 @@ def _package_script(repo, runner, script, depth, files, unread):
         if not isinstance(scripts, dict):
             raise ValueError("no `scripts` object")
     except (OSError, ValueError) as e:
-        unread.append(f"{label}: package.json not read ({' '.join(str(e).split())[:80]})")
+        unread.append(
+            f"{label}: package.json not read ({' '.join(str(e).split())[:80]})"
+        )
         return
     names = [n for n in (f"pre{script}", script, f"post{script}") if n in scripts]
     if script not in scripts:

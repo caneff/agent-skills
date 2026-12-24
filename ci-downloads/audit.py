@@ -284,22 +284,25 @@ def _code_findings(path, scan, bare):
     return sorted(findings)
 
 
-def check_file(path):
-    """`[(line, category, reason), ...]` for one file."""
-    return _scan_file(path, downloads, True)
+def check_file(path, seam=()):
+    """`[(line, category, reason), ...]` for one file. `seam` is the files the
+    repo's declared seam names (seamgates.py): only those are read beyond
+    `gatefiles.is_gate`, so the hook, which names no seam, agrees with this
+    on every other file."""
+    return _scan_file(path, downloads, True, seam)
 
 
-def check_by_eye(path):
+def check_by_eye(path, seam=()):
     """`[(line, category, string), ...]`: the quoted strings of one file that
     begin with a download command. Not findings; no bare marker is one here."""
-    return _scan_file(path, quoted_commands, False)
+    return _scan_file(path, quoted_commands, False, seam)
 
 
-def _scan_file(path, scan, bare):
+def _scan_file(path, scan, bare, seam=()):
     """What `scan` yields for one file, and its bare markers if `bare`."""
-    if gatefiles.is_gate(path) or path.suffix in (".sh", ".bash"):
+    if gatefiles.is_gate(path) or (path in seam and path.suffix in (".sh", ".bash")):
         return _gate_findings(path, scan, bare)
-    if path.suffix in argvscan.CODE_SUFFIXES:
+    if path in seam and path.suffix in argvscan.CODE_SUFFIXES:
         return _code_findings(path, scan, bare)
     if path.suffix not in (".yml", ".yaml"):
         raise Unreadable(f"{path}: not a workflow, action or local gate file")
@@ -341,7 +344,11 @@ def _files(path):
     if not github.is_dir():
         github = path  # `.github` itself, or a folder under it
     ci = [f for f in github.rglob("*") if f.is_file() and _runs_in_ci(f)]
-    return sorted(set(ci) | set(gatefiles.walk(path)) | set(seamgates.read(path).files))
+    return sorted(set(ci) | set(gatefiles.walk(path)) | _seam_files(path))
+
+
+def _seam_files(path):
+    return set(seamgates.read(path).files) if path.is_dir() else set()
 
 
 def targets(path):
@@ -364,19 +371,19 @@ def run_audit(repo):
         if not files and not seam.declared and not (repo / ".github").is_dir():
             print("not applicable: no .github/ or local gate file")
             return 3
-        for why in seam.unread:
-            rows.append(
-                {
-                    "bucket": "check-by-eye",
-                    "file": "AGENTS.md",
-                    "line": 0,
-                    "category": "seam-unread",
-                    "summary": f"not checked: {why}",
-                    "failure": "a download in what the seam runs is not seen, so no finding is not a clean result",
-                }
-            )
+        rows.extend(
+            {
+                "bucket": "check-by-eye",
+                "file": "AGENTS.md",
+                "line": 0,
+                "category": "seam-unread",
+                "summary": f"not checked: {why}",
+                "failure": "a download in what the seam runs is not seen, so no finding is not a clean result",
+            }
+            for why in seam.unread
+        )
         for path in files:
-            for line, category, reason in check_file(path):
+            for line, category, reason in check_file(path, seam.files):
                 rows.append(
                     {
                         "bucket": "unguarded",
@@ -387,7 +394,7 @@ def run_audit(repo):
                         "failure": "a rate limit or an outage at the download's host fails the check",
                     }
                 )
-            for line, _, text in check_by_eye(path):
+            for line, _, text in check_by_eye(path, seam.files):
                 rows.append(
                     {
                         "bucket": "check-by-eye",
@@ -417,11 +424,12 @@ def main(argv):
     by_eye = []
     for name in args:
         try:
+            seam = _seam_files(Path(name))
             for path in targets(Path(name)):
-                for line, _, reason in check_file(path):
+                for line, _, reason in check_file(path, seam):
                     print(f"{path}:{line}: {reason}")
                     status = max(status, 1)
-                for line, _, text in check_by_eye(path):
+                for line, _, text in check_by_eye(path, seam):
                     by_eye.append(f"{path}:{line}: {' '.join(text.split())}")
         except Unreadable as e:
             print(f"ci-downloads: {e}", file=sys.stderr)

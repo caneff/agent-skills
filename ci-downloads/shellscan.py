@@ -13,6 +13,12 @@ KEYWORDS = {
     "if", "then", "else", "elif", "do", "while", "until", "!", "{",
     "time", "exec", "command", "nohup", "builtin",
 }  # fmt: skip
+# Programs whose argument list, first in an array literal of a test file, may
+# download (argvscan.py).
+ARGV_PROGRAMS = {
+    "uv", "uvx", "npx", "bunx", "npm", "pnpm", "yarn", "pip", "pip3", "wget",
+    "playwright", "go", "cargo",
+}  # fmt: skip
 RUNNERS = {"uv", "poetry", "pdm", "pipenv", "pnpm", "yarn"}
 VALUE_FLAGS = {
     "-u", "-g", "--with", "--python", "-p", "--project", "--group",

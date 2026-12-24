@@ -25,7 +25,10 @@ def _rows(result):
 def test_a_repo_with_a_declared_seam_and_no_other_gate_is_audited(tmp_path):
     repo = _seam_repo(
         tmp_path,
-        **{"run-tests.mjs": "// runs the tests\n", "a.test.mjs": "\n" + UV.format(flags="")},
+        **{
+            "run-tests.mjs": "// runs the tests\n",
+            "a.test.mjs": "\n" + UV.format(flags=""),
+        },
     )
     (row,) = _rows(_run("--run", repo))
     assert (row["bucket"], row["file"], row["line"], row["category"]) == (
@@ -76,7 +79,11 @@ def test_a_python_test_argument_list_is_read(tmp_path):
         },
     )
     (row,) = _rows(_run("--run", repo))
-    assert (row["file"], row["line"], row["category"]) == ("x_test.py", 1, "uv-run-with")
+    assert (row["file"], row["line"], row["category"]) == (
+        "x_test.py",
+        1,
+        "uv-run-with",
+    )
 
 
 def test_a_reasoned_marker_passes_an_argument_list(tmp_path):

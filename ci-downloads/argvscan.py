@@ -6,12 +6,9 @@ rebuilt as a shell command so shellscan reads it as it reads a gate."""
 import re
 import shlex
 
+from shellscan import ARGV_PROGRAMS
+
 CODE_SUFFIXES = {".mjs", ".cjs", ".js", ".mts", ".cts", ".ts", ".py"}
-# Programs whose own argument list, first in an array literal, may download.
-DOWNLOADERS = {
-    "uv", "uvx", "npx", "bunx", "npm", "pnpm", "yarn", "pip", "pip3", "wget",
-    "playwright", "go", "cargo",
-}  # fmt: skip
 PLACEHOLDER = "__ARG__"
 _LITERAL = r"""'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`"""
 # A call's program as a string, then its argument array: `execFileSync('uv', [`.
@@ -24,9 +21,7 @@ def _literal(element):
     """The string an element is, or None for a variable, a call, a spread or a
     template with `${`."""
     element = element.strip()
-    if re.fullmatch(_LITERAL, element) and not (
-        element[0] == "`" and "${" in element
-    ):
+    if re.fullmatch(_LITERAL, element) and not (element[0] == "`" and "${" in element):
         return element[1:-1]
     return None
 
@@ -60,9 +55,7 @@ def _elements(text, start):
 
 
 def _script(words):
-    return " ".join(
-        shlex.quote(w) if w != PLACEHOLDER else w for w in words
-    )
+    return " ".join(shlex.quote(w) if w != PLACEHOLDER else w for w in words)
 
 
 def commands(text):
@@ -77,7 +70,7 @@ def commands(text):
     for array in _ARRAY.finditer(text):
         parsed = _elements(text, array.start())
         first = _literal(parsed[0][0]) if parsed else None
-        if first is not None and first.rsplit("/", 1)[-1] in DOWNLOADERS:
+        if first is not None and first.rsplit("/", 1)[-1] in ARGV_PROGRAMS:
             found.setdefault(array.start(), parsed[0])
     for pos, elements in sorted(found.items()):
         words = [_literal(e) for e in elements]
