@@ -15,7 +15,7 @@ findings log and failure, so one sweep carries a different case per audit:
   audit shows its named reason and the sweep exits 0; a failing Claude audit
   still exits 1;
 - logged out: no agy starts and each row says why;
-- a gated audit rerun at the same sha starts neither backend;
+- an audit rerun at the same sha starts both backends again;
 - `multi --second-opinion`, then `load` and `index` on the stored sweep: the
   same agy statuses and links, and no process started.
 
@@ -184,7 +184,7 @@ def test_logged_out_starts_no_agy_and_each_row_says_why(tmp_path):
     assert not Path(out, "collection", "agy", "dead-code").exists()
 
 
-def test_a_gated_audit_rerun_at_the_same_sha_starts_neither_backend(tmp_path):
+def test_an_audit_rerun_at_the_same_sha_starts_both_backends_again(tmp_path):
     tmp, cache_dir = _mkdirs(tmp_path, "tmp", "cache_dir")
     bin_dir = _bin(tmp_path)
     _init_git_repo(tmp)
@@ -204,9 +204,10 @@ def test_a_gated_audit_rerun_at_the_same_sha_starts_neither_backend(tmp_path):
     run()
     assert len(_lines(claude)) == 1 and len(_lines(agy)) == 1
     run()
-    assert _lines(claude) == [] and _lines(agy) == []
+    assert len(_lines(claude)) == 1 and len(_lines(agy)) == 1
+    assert not list(Path(cache_dir, "all-audits").glob("*.json")), "no cache record"
     out = Path(tmp, "out")
-    assert _outcomes(out)["domain-drift"]["status"] == agy_half.REUSED
+    assert _outcomes(out)["domain-drift"]["status"] == agy_half.DONE
     assert 'href="agy/domain-drift/report.html"' in _index(out)
 
 

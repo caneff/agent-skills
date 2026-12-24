@@ -9,10 +9,8 @@ from pathlib import Path
 import agy_audit
 import agy_half
 import agy_session
-import driver_testlib
 import index
 import pytest
-import second_opinion
 from driver_testlib import _git_init_tracking, _mkdirs, _sweep_with_fake_claude
 
 HERE = Path(__file__).absolute().parent
@@ -244,129 +242,6 @@ def test_the_agy_pool_and_timeout_are_validated_like_sweep_jobs(tmp_path):
         assert not Path(out).exists()
 
 
-# The staleness cache, each backend remembered on its own (#2480).
-
-
-def _cached(tmp_path):
-    """A clean committed repo whose own sweep output stays out of `git status`,
-    and a runner of `sweep --second-opinion --only domain-drift` over it."""
-    from driver_testlib import _init_git_repo
-
-    tmp, cache_dir, bin_dir = _mkdirs(tmp_path, "tmp", "cache_dir", "bin_dir")
-    Path(bin_dir, "agy").symlink_to(HERE / "fake_agy_fixture.sh")
-    _init_git_repo(tmp)
-    Path(tmp, ".git", "info", "exclude").write_text("out\ndata\n")
-    home = _home(tmp_path)
-    claude_starts, agy_starts = str(tmp_path / "cs"), str(tmp_path / "as")
-
-    def run(flag=True, **env):
-        for f in (claude_starts, agy_starts):
-            Path(f).write_text("")
-        r = _sweep_with_fake_claude(
-            tmp,
-            cache_dir,
-            bin_dir,
-            "domain-drift",
-            ("--second-opinion",) if flag else (),
-            HOME=home,
-            FAKE_CLAUDE_STARTS=claude_starts,
-            FAKE_AGY_STARTS=agy_starts,
-            **env,
-        )
-        assert r.returncode == 0, r.stdout + r.stderr
-        return _lines(claude_starts), _lines(agy_starts)
-
-    return tmp, cache_dir, run
-
-
-def _record(cache_dir):
-    (path,) = Path(cache_dir, "all-audits").glob("*.json")
-    return json.loads(path.read_text())
-
-
-def _stable(cache_dir):
-    (repo,) = [p for p in Path(cache_dir, "all-audits").iterdir() if p.is_dir()]
-    return repo / "reports"
-
-
-def test_a_rerun_at_the_same_sha_starts_neither_backend_and_collects_both(tmp_path):
-    tmp, cache_dir, run = _cached(tmp_path)
-    claude, agy = run()
-    assert len(claude) == 1 and len(agy) == 1
-    rec = _record(cache_dir)
-    assert {"domain-drift", "agy/domain-drift"} <= rec.keys()
-    assert (_stable(cache_dir) / "agy" / "domain-drift" / "report.html").is_file()
-    claude, agy = run()
-    assert claude == [] and agy == []
-    collection = Path(tmp, "out", "collection")
-    assert (collection / "domain-drift" / "report.html").is_file()
-    assert (collection / "agy" / "domain-drift" / "report.html").is_file()
-    outcome = _outcomes(str(Path(tmp, "out")))["domain-drift"]
-    assert outcome["status"] == "reused" and "unchanged since" in outcome["reason"]
-    assert second_opinion.NOT_COMPARED in _index(str(Path(tmp, "out"))), (
-        "a reused report is compared"
-    )
-    link = '<a href="agy/domain-drift/report.html">open report</a>'
-    assert f"{link} (unchanged since " in _index(str(Path(tmp, "out"))), (
-        "the row says the report was reused, beside its link"
-    )
-
-
-def test_without_its_agy_entry_only_agy_starts_and_claudes_report_is_untouched(
-    tmp_path,
-):
-    _, cache_dir, run = _cached(tmp_path)
-    run()
-    claude_report = _stable(cache_dir) / "domain-drift" / "report.html"
-    before = claude_report.read_bytes()
-    (path,) = Path(cache_dir, "all-audits").glob("*.json")
-    rec = _record(cache_dir)
-    del rec["agy/domain-drift"]
-    path.write_text(json.dumps(rec))
-    claude, agy = run()
-    assert claude == [] and len(agy) == 1
-    assert claude_report.read_bytes() == before
-    assert "agy/domain-drift" in _record(cache_dir)
-
-
-def test_a_record_with_no_agy_entries_plans_an_agy_run(tmp_path):
-    _, cache_dir, run = _cached(tmp_path)
-    run(flag=False)
-    assert set(_record(cache_dir)) == {"domain-drift"}
-    claude, agy = run()
-    assert claude == [] and len(agy) == 1
-
-
-def test_a_failed_agy_run_of_a_gated_audit_writes_no_entry(tmp_path):
-    _, cache_dir, run = _cached(tmp_path)
-    run(FAKE_AGY_EXIT="1")
-    assert "agy/domain-drift" not in _record(cache_dir)
-    assert not (_stable(cache_dir) / "agy").exists()
-    claude, agy = run()
-    assert claude == [] and len(agy) == 1
-
-
-def test_a_sweep_without_the_flag_writes_the_record_as_before(tmp_path):
-    _, cache_dir, run = _cached(tmp_path)
-    run(flag=False)
-    assert set(_record(cache_dir)) == {"domain-drift"}
-    assert not (_stable(cache_dir) / "agy").exists()
-
-
-def test_index_reads_a_reused_agy_report_back_as_stored(tmp_path):
-    tmp, _, run = _cached(tmp_path)
-    run()
-    run()  # the second sweep reuses both reports
-    out = str(Path(tmp, "out"))
-    assert _outcomes(out)["domain-drift"]["status"] == "reused"
-    index = Path(out, "collection", "index.html")
-    index.unlink()
-    r = driver_testlib._run_driver("index", tmp, "--out", out)
-    assert r.returncode == 0, r.stdout + r.stderr
-    assert 'href="agy/domain-drift/report.html"' in _index(out)
-    assert _outcomes(out)["domain-drift"]["status"] == "reused"
-
-
 # The outcomes file across reruns, the collect step, and the crash guard (#2476).
 
 
@@ -505,3 +380,14 @@ def test_a_run_whose_agy_never_started_says_nothing_about_a_bypass(tmp_path):
     assert _lines(starts) == []
     reason = _outcomes(out)["dead-code"]["reason"]
     assert reason.startswith("cannot read ") and "bypass" not in reason, reason
+
+
+def test_a_stored_legacy_reused_outcome_still_links_its_report(tmp_path):
+    """An `outcomes.json` an earlier sweep wrote says `reused` for a cached
+    report: it stays readable though nothing writes it any more (#3219)."""
+    root = tmp_path / "agy"
+    (root / "domain-drift").mkdir(parents=True)
+    (root / "domain-drift" / "report.html").write_text("<html></html>")
+    outcome = {"status": "reused", "reason": "unchanged since abcd1234"}
+    cells = agy_half._cells(root, {"domain-drift": outcome})
+    assert cells["domain-drift"][0] == "agy/domain-drift/report.html"

@@ -23,7 +23,6 @@ from stored_sweeps import (
     RECORD_TITLE_PREFIX,
     file_audit_record,
     label_refusal,
-    latest_record_url,
     stored_sweeps_base,
     triage_label,
     write_json,
@@ -64,11 +63,9 @@ def _report_headings(collection, name):
     )
 
 
-def record_model(
-    result, sweep_id, sha, clean, stored, has_ignore_file, open_record="", earlier=""
-):
+def record_model(result, sweep_id, sha, clean, stored, has_ignore_file, open_record=""):
     """The audit record's inputs from what the sweep left on disk. A failed audit
-    gives a failure and no findings; a cached one, its earlier sha."""
+    gives a failure and no findings."""
     run, plan = result.run, result.plan
     failed = {
         n: f"{result.reasons.get(n) or manifest_failure(run.manifests, n) or 'nonzero exit'}\n{log_tail(str(Path(run.logs, n + '.log')))}"
@@ -108,7 +105,6 @@ def record_model(
         backend=AGY if result.backend == AGY else "",
         **agy_record.fields(run.collection, result.agy),
         ran=list(plan.to_run),
-        skipped=dict(plan.skip_sha),
         failed=failed,
         findings=findings,
         no_log=no_log,
@@ -118,7 +114,6 @@ def record_model(
         headings=headings,
         synthesis=synthesis,
         open_record=open_record,
-        earlier_record=earlier,
         numbers=_record_numbers(run.collection),
     )
 
@@ -147,7 +142,6 @@ def aborted_model(sweep_id, sha, clean, stored, reason, logs, open_record=""):
         clean=clean,
         stored_path=stored,
         ran=[],
-        skipped={},
         failed={"the sweep": "\n\n".join([reason, *tails])},
         findings={},
         no_log={},
@@ -169,7 +163,6 @@ def _sweep_origin_default(
     sweep_id,
     only,
     short,
-    force,
     open_record="",
     second_opinion=False,
     *,
@@ -202,7 +195,6 @@ def _sweep_origin_default(
                 sweep_id,
                 only,
                 short,
-                force,
                 open_record,
                 second_opinion,
                 backend,
@@ -222,7 +214,6 @@ def _sweep_checkout(
     sweep_id,
     only,
     short,
-    force,
     open_record,
     second_opinion=False,
     backend=CLAUDE,
@@ -232,7 +223,6 @@ def _sweep_checkout(
     refusal = label_refusal(slug, label)  # before any audit starts
     if refusal:
         return Outcome("refused", refusal)
-    earlier = latest_record_url(name)  # before this sweep stores its own
     ignore = load_ignore(wt)
     result, failure = None, None
     try:
@@ -241,9 +231,7 @@ def _sweep_checkout(
             str(Path(run_root, "run")),
             only,
             short,
-            force,
             ignore,
-            key="github:" + slug,
             standalone=False,
             stored_name=name,
             sweep_id=sweep_id,
@@ -284,12 +272,10 @@ def _sweep_checkout(
             stored,
             Path(wt, ignore_match.IGNORE_FILE).is_file(),
             open_record,
-            earlier,
         )
         write_json(
             str(Path(stored, SWEEP_STATE_FILE)),
             {
-                "skip_note": result.plan.skip_note,
                 "failed": {n: t.splitlines()[0] for n, t in model.failed.items()},
             },
         )

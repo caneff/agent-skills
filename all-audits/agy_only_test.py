@@ -206,7 +206,7 @@ def test_the_synthesis_lede_comes_from_agy_or_says_why_not(tmp_path, answer, sho
     assert shown in box.index() and "Run on agy: dead-code" in box.index()
 
 
-def test_the_agy_cache_entry_decides_what_is_stale(tmp_path):
+def test_a_rerun_at_the_same_sha_runs_the_audit_on_agy_again(tmp_path):
     box = Box(tmp_path)
     driver_testlib._init_git_repo(box.tmp)
     Path(box.tmp, ".gitignore").write_text("out/\n")
@@ -214,8 +214,8 @@ def test_the_agy_cache_entry_decides_what_is_stale(tmp_path):
     _ok(box.sweep("domain-drift", "--backend", "agy"), box)
     r = box.sweep("domain-drift", "--backend", "agy")
     _ok(r, box)
-    assert "skipped (unchanged since" in r.stdout
-    assert len(box.agy_starts()) == 1
+    assert "unchanged since" not in r.stdout
+    assert len(box.agy_starts()) == 2
     assert 'href="domain-drift/report.html"' in box.index()
 
 

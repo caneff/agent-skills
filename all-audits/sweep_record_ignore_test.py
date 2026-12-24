@@ -180,10 +180,9 @@ def test_a_corrupt_log_line_survives_a_drop(tmp_path):
     assert "unused helper number 1" not in _bodies(env)
 
 
-def test_the_report_cache_stays_unfiltered_and_a_reused_report_is_filtered(tmp_path):
-    """A deleted ignore entry must bring its rows back from the cache, and a
-    cached report reused under a `match` line must not offer them."""
-    repo, cache = _mkdirs(tmp_path, "repo", "cache")
+def test_a_report_collected_under_a_match_line_is_filtered(tmp_path):
+    """A `match` line drops its rows from the collected report."""
+    (repo,) = _mkdirs(tmp_path, "repo")
     _init_git_repo(repo)
     Path(repo, ".audit-ignore.md").write_text("### x\n- match: domain-drift unused\n")
     run = sweep.RunDir.create(str(Path(tmp_path, "run")))
@@ -200,13 +199,7 @@ def test_the_report_cache_stays_unfiltered_and_a_reused_report_is_filtered(tmp_p
 
     matches = ignore_match.load(repo, audits_data.AUDIT_NAMES).matches
     plan = sweep.Plan(to_run=["domain-drift"])
-    index.collect(run, repo, plan, base=cache, matches=matches)
-    assert log.read_text() == ""
-    (cached,) = Path(cache).rglob("findings.jsonl")
-    assert "unused helper number 1" in cached.read_text()
-
-    reused = sweep.Plan(reused={"domain-drift": str(cached.parent)})
-    index.collect(run, repo, reused, base=cache, matches=matches)
+    index.collect(run, repo, plan, matches=matches)
     assert log.read_text() == ""
 
 

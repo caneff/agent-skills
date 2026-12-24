@@ -81,7 +81,6 @@ def _multi_one(
         sweep_id,
         only,
         short,
-        force,
         open_record,
         second_opinion,
         backend=backend,
@@ -173,10 +172,7 @@ def load_mode(issue, repo_name):
         if Path(state_path).is_file()
         else {}
     )
-    notes = {
-        **state.get("skip_note", {}),
-        **{n: f"FAILED: {why}" for n, why in state.get("failed", {}).items()},
-    }
+    notes = {n: f"FAILED: {why}" for n, why in state.get("failed", {}).items()}
     run = RunDir.create(stored)
     slug = record_repo(stored, rec)
     print(f"stored: {stored}")

@@ -44,7 +44,7 @@ def _main_exit(argv, capsys):
 
 
 MODE_FLAGS = {
-    "sweep": ("--out", "--only", "--short", "--force"),
+    "sweep": ("--out", "--only", "--short"),
     "index": ("--out",),
     "multi": ("--out", "--only", "--short", "--force"),
     "multi-index": (),
@@ -134,11 +134,11 @@ def test_each_mode_refuses_a_flag_it_does_not_take_through_argparse(
     "argv, entry, call",
     [
         (
-            ["sweep", "/r", "--only", "a,b", "--short", "--force", "--out", "/o"],
+            ["sweep", "/r", "--only", "a,b", "--short", "--out", "/o"],
             "sweep",
-            (("/r", "/o", ["a", "b"], True, True, False), {}),
+            (("/r", "/o", ["a", "b"], True, False), {}),
         ),
-        (["sweep"], "sweep", ((str(Path.cwd()), None, None, False, False, False), {})),
+        (["sweep"], "sweep", ((str(Path.cwd()), None, None, False, False), {})),
         (["index", "/r", "--out", "/o"], "rebuild_index", (("/r", "/o"), {})),
         (
             ["multi", "/a", "/b", "--only", "x", "--force"],
@@ -169,7 +169,7 @@ def test_each_mode_refuses_a_flag_it_does_not_take_through_argparse(
         (
             ["sweep", "/r", "--short"],
             "sweep",
-            (("/r", None, None, True, False, False), {}),
+            (("/r", None, None, True, False), {}),
         ),
         (
             ["mutation", "/r", "--modules", "a.py,b.py", "--out", "/o"],

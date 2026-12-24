@@ -255,10 +255,9 @@ def test_index_from_manifests_missing_manifest_is_a_failure_row(tmp_path):
     )
 
 
-def test_collect_copies_both_report_kinds_and_returns_the_index(tmp_path):
+def test_collect_copies_the_manifest_report_and_returns_the_index(tmp_path):
     """The collect step assembles the collection from what is already on
-    disk — a manifest for what ran, the cache dir for what was reused —
-    and renders. Also needs only a tmp dir and no fake `claude`."""
+    disk — a manifest for what ran — and renders. Also needs only a tmp dir and no fake `claude`."""
     tmp, srcdir = _mkdirs(tmp_path, "tmp", "srcdir")
     run = _seed_run_dir(tmp)
     ran = str(Path(srcdir, "ran"))
@@ -276,24 +275,13 @@ def test_collect_copies_both_report_kinds_and_returns_the_index(tmp_path):
         )
     )
 
-    cached = str(Path(srcdir, "cached"))
-    Path(cached).mkdir(parents=True)
-    Path(cached, "report.html").write_text("<html>domain-drift</html>")
-
-    plan = sweep.Plan(
-        to_run=["dead-code", "duplication"],
-        reused={"domain-drift": cached},
-        skip_note={"domain-drift": "unchanged since abcd1234"},
-    )
-    page = index.collect(run, "/some/repo", plan, base=str(Path(tmp, "cache")))
+    plan = sweep.Plan(to_run=["dead-code", "duplication"])
+    page = index.collect(run, "/some/repo", plan)
 
     assert page == str(Path(run.collection, "index.html"))
     assert Path(run.collection, "dead-code", "report.html").is_file()
-    assert Path(run.collection, "domain-drift", "report.html").is_file()
     text = Path(page).read_text()
     assert 'href="dead-code/report.html"' in text
-    assert 'href="domain-drift/report.html"' in text
-    assert "unchanged since abcd1234" in text
     assert "no manifest" in text, (
         "duplication ran and wrote no manifest — a named failure row"
     )

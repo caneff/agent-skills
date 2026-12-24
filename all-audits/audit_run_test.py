@@ -120,7 +120,6 @@ def _collect_one_report(tmp_path, report_html):
         run,
         "/some/repo",
         sweep.Plan(to_run=["dead-code"]),
-        base=str(Path(tmp, "cache")),
     )
     assert Path(run.collection, "dead-code", "report.html").is_file(), "still collected"
     return Path(page).read_text()

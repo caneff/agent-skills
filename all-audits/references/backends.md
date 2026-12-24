@@ -25,10 +25,8 @@ on that session.
   them. The index lists the audits under `Run on agy:`, and the audit record
   says `Backend: agy`.
 - A failed audit fails the sweep, with its reason on the index and the record.
-  No report of it is collected or cached. A logged-out `agy` fails every audit;
+  No report of it is collected. A logged-out `agy` fails every audit;
   after a quota refusal no further audit starts.
-- The staleness cache reads and writes `agy`'s own entry, so what Claude last
-  ran does not make an audit stale or fresh.
 - `SWEEP_JOBS` sizes the pool (`SWEEP_AGY_JOBS` is the second opinion's alone);
   `SWEEP_AGY_TIMEOUT` (default 3000 s) is each run's print timeout. There is no
   smoke test and no budget gate.

@@ -10,7 +10,7 @@ label and no extra read.
 Read each audit's agy findings from `collection/agy/<audit>/findings.jsonl`
 beside `collection/<audit>/findings.jsonl`. `collection/agy/outcomes.json`
 holds each audit's agy status. Only an audit whose status gave a report
-(`done`, or `reused` for a cached one) has agy findings to read; any other
+(`done`) has agy findings to read; any other
 status leaves that audit's findings as Claude-only, and you say the status
 once when you open that audit.
 

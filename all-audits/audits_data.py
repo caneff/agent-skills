@@ -1,5 +1,4 @@
-"""The audit set: name, gated flag, short-set membership, ground-truth
-override paths for the two gated (staleness-cached) audits, and the languages
+"""The audit set: name, short-set membership, and the languages
 the audit can judge: names from `auditlib.LANGUAGES`, empty for an audit that
 reads any language (#1751: all-audits/SKILL.md § Not applicable).
 `kept_buckets` names the buckets of its findings log that its `SKILL.md` keeps
@@ -16,153 +15,115 @@ AUDITS = [
     {
         "name": "ponytail-audit",
         "kept_buckets": [],
-        "gated": False,
         "short": True,
-        "ground_truth": [],
         "languages": [],
     },
     {
         "name": "test-audit",
         "kept_buckets": ["keep"],
-        "gated": False,
         "short": False,
-        "ground_truth": [],
         "languages": [],
     },
     {
         "name": "comment-audit",
         "kept_buckets": ["keep", "load-bearing"],
-        "gated": False,
         "short": False,
-        "ground_truth": [],
         "languages": [],
     },
     {
         "name": "thermo-nuclear-code-quality-review",
         "kept_buckets": [],
-        "gated": False,
         "short": True,
-        "ground_truth": [],
         "languages": [],
     },
     {
         "name": "improve-codebase-architecture",
         "kept_buckets": [],
-        "gated": False,
         "short": True,
-        "ground_truth": [],
         "languages": [],
     },
     {
         "name": "audit-instructions",
         "kept_buckets": ["keep"],
-        "gated": False,
         "short": False,
-        "ground_truth": [],
         "languages": [],
     },
     {
         "name": "dead-code",
         "kept_buckets": ["dynamic"],
-        "gated": False,
         "short": False,
-        "ground_truth": [],
         "languages": ["Python", "JavaScript"],
     },
     {
         "name": "duplication",
         "kept_buckets": ["keep"],
-        "gated": False,
         "short": False,
-        "ground_truth": [],
         "languages": [],
     },
     {
         "name": "error-handling",
         "kept_buckets": ["justified"],
-        "gated": False,
         "short": False,
-        "ground_truth": [],
         "languages": ["Python", "JavaScript", "Shell"],
     },
     {
         "name": "docstring-coverage",
         "kept_buckets": ["skip"],
-        "gated": False,
         "short": False,
-        "ground_truth": [],
         "languages": ["Python"],
     },
     {
         "name": "domain-drift",
         "kept_buckets": [],
-        "gated": True,
         "short": False,
-        "ground_truth": ["GLOSSARY.md", "docs/adr/"],
         "languages": [],
     },
     {
         "name": "type-tightness",
         "kept_buckets": ["keep"],
-        "gated": True,
         "short": False,
-        "ground_truth": [],
         "languages": ["Python", "JavaScript", "Shell"],
     },
     {
         "name": "crap-audit",
         "kept_buckets": [],
-        "gated": False,
         "short": False,
-        "ground_truth": [],
         "languages": [],
     },
     {
         "name": "mechanism-audit",
         "kept_buckets": ["carried"],
-        "gated": False,
         "short": False,
-        "ground_truth": [],
         "languages": [],
     },
     {
         "name": "dependencies",
         "kept_buckets": ["keep"],
-        "gated": False,
         "short": False,
-        "ground_truth": [],
         "languages": ["Python", "JavaScript"],
     },
     {
         "name": "orphan-files",
         "kept_buckets": ["reached"],
-        "gated": False,
         "short": False,
-        "ground_truth": [],
         "languages": [],
     },
     {
         "name": "performance",
         "kept_buckets": ["keep"],
-        "gated": False,
         "short": False,
-        "ground_truth": [],
         "languages": [],
     },
     {
         "name": "ci-downloads",
         "kept_buckets": [],
-        "gated": False,
         "short": False,
-        "ground_truth": [],
         "languages": [],
     },
     {
         "name": "polish-audit",
         "kept_buckets": [],
-        "gated": False,
         "short": False,
-        "ground_truth": [],
         "languages": [],
         "repos": [
             "sudokupad-scripts",
@@ -180,4 +141,3 @@ KEPT_BUCKETS = {a["name"]: a["kept_buckets"] for a in AUDITS}
 AUDIT_LANGUAGES = {a["name"]: a["languages"] for a in AUDITS if a["languages"]}
 AUDIT_REPOS = {a["name"]: a["repos"] for a in AUDITS if a.get("repos")}
 SWEEP_SCOPE = {a["name"]: a["sweep_scope"] for a in AUDITS if a.get("sweep_scope")}
-GATED = {a["name"]: a["ground_truth"] for a in AUDITS if a["gated"]}
