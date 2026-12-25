@@ -27,9 +27,17 @@ on that session.
 - A failed audit fails the sweep, with its reason on the index and the record.
   No report of it is collected. A logged-out `agy` fails every audit;
   after a quota refusal no further audit starts.
-- `SWEEP_JOBS` sizes the pool (`SWEEP_AGY_JOBS` is the second opinion's alone);
+- One audit runs at a time: `SWEEP_JOBS` defaults to 1 here (4 on Claude), because
+  each audit fans out into subagents and three fan-outs together drain one 5-hour
+  quota window (2026-12-24 measurement, #3283). An explicit `SWEEP_JOBS` sizes the
+  pool (`SWEEP_AGY_JOBS` is the second opinion's alone);
   `SWEEP_AGY_TIMEOUT` (default 3000 s) is each run's print timeout. There is no
   smoke test and no budget gate.
+- An audit cut off by the quota is run again after the reset in the same `agy`
+  conversation (`--conversation <id>`, the id its log names), told to use what the
+  finished subagents returned and start only the parts that never reported. A log
+  that names no id starts the audit afresh. Its subagents that only read run on
+  the `pro` tier, at most 4 at a time, and the main agent writes the report.
 - A synthesis `agy` cannot write is left out, and the lede says why.
 - `--second-opinion` is refused: there is no second backend.
 
