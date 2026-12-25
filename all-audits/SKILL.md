@@ -203,8 +203,11 @@ On `--backend agy` a sweep waits out the Gemini quota (`agy_quota.py`, whose nam
 constants hold every figure). Before each audit it reads the live 5-hour window
 (`implement/gemini-usage-gate.py`); under `LOW_PERCENT` left it starts nothing new
 until the window's reset, printing one `agy paused:` line (percent left, reset time,
-audits still to run) and one `agy resumed`; audits already running finish. An audit
-`agy` stops on quota runs again from the start, held past the exhausted window's
+audits still to run) and one `agy resumed`; audits already running finish. An `agy`
+sweep runs one audit at a time unless `SWEEP_JOBS` says more
+(`references/backends.md`). An audit `agy` stops on quota runs again after the
+reset, in the same `agy` conversation when its log names one (a log with no id
+starts the audit afresh), held past the exhausted window's
 reset (`STOP_BACKOFF`, or `SWEEP_AGY_QUOTA_BACKOFF` seconds, when no reading names one), `MAX_REPEATS` more times at most;
 a stop after that fails the audit with `agy quota reached`. The closing synthesis
 waits the same way. A weekly quota that is out and resets more than `MAX_WAIT` away
@@ -222,7 +225,8 @@ When you are invoked in-session as `/all-audits [path]`:
 2. **Check the box, then run the script in the background.** Check it per
    `flow/claude/OPERATIONS.md` § Dispatch, the before-every-launch check. When
    the 1-minute load is above 24, stop and ask before launching. `SWEEP_JOBS`
-   is how many audits run at once (default 4): set `<k>`, at least 1, from that
+   is how many audits run at once (default 4 on Claude; `agy` defaults to 1, so
+   the `agy` line below takes no `SWEEP_JOBS` unless the box is idle): set `<k>`, at least 1, from that
    check, lower on a busy box. Then launch under `job-run` and end the turn per
    `flow/claude/OPERATIONS.md` § Wait:
    `job-run --name all-audits-<repo> --timeout 0 --memory 12G -- env SWEEP_JOBS=<k> python3 ~/.agents/skills/all-audits/driver.py sweep [--short] <repo>`.
