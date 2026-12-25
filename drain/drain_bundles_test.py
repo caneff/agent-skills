@@ -3,6 +3,7 @@
 import drain_bundles
 import drain_claims
 import drain_config
+import drain_errors
 import drain_finish
 import drain_shell
 import drain_work
@@ -88,3 +89,12 @@ def test_next_anchor_keeps_the_tickets_a_resume_passed_over(monkeypatch):
     prog = drain_bundles.Progress(None)
     drain_bundles.next_anchor(None, prog)
     assert prog.mixed == {7: "passed over"}
+
+
+def test_the_stop_line_names_what_a_red_seam_failure_had_red_on_main_3308():
+    ctx = type("Ctx", (), {"log_dir": "/logs"})()
+    red = drain_errors.Failure("seam red", on_main=("lint",), only_pr=("t",))
+    plain = drain_errors.Failure("worker gone")
+    handed = [([1], red), ([2], plain)]
+    stop = drain_bundles.consecutive_failure_stop(ctx, 2, handed)
+    assert "already red on main: lint" in stop and "red only on the PRs: t" in stop
