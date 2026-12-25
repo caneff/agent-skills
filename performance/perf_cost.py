@@ -139,7 +139,8 @@ def context_sole_covers(db_path, root, tests):
     `db_path` recorded with `dynamic_context = test_function`. A unit is
     `<file>:<lines>`: the lines only that test's context ran, one unit per
     file. A test matches the context whose name ends its `classname.name`.
-    No per-test context at all leaves every test not determined; a test that
+    No per-test context, or no arc data (a run without `branch = True`), leaves every test
+    not determined; a test that
     matches no context, or several, is not determined alone."""
     every = [t["test"] for t in tests]
     try:
@@ -161,6 +162,12 @@ def context_sole_covers(db_path, root, tests):
         why = (
             f"{db_path} holds no per-test coverage context: the run did not set "
             "`dynamic_context = test_function`"
+        )
+        return dict.fromkeys(every), dict.fromkeys(every, why)
+    if not arcs:  # only `branch = True` records the lines each context ran
+        why = (
+            f"{db_path} holds no arc data: the run did not set `branch = True`, so no "
+            "test's lines were recorded"
         )
         return dict.fromkeys(every), dict.fromkeys(every, why)
     ran = collections.defaultdict(set)  # (context id, file) -> lines

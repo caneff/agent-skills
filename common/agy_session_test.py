@@ -169,11 +169,9 @@ def test_run_with_an_agy_that_never_finishes_kills_it_and_refuses_with_124(
     write_token(home)
     bindir = tmp_path / "bin"
     bindir.mkdir()
-    (bindir / "agy").write_text(
-        f"#!{sys.executable}\nimport os,time\n"
-        "open(os.environ['HOME']+'/pid','w').write(str(os.getpid()))\n"
-        "time.sleep(300)\n"
-    )
+    # A shell stub: it must write its pid inside the one second `run` allows, and `sh` starts
+    # far faster than a Python interpreter on a loaded box.
+    (bindir / "agy").write_text('#!/bin/sh\necho $$ > "$HOME/pid"\nexec sleep 300\n')
     (bindir / "agy").chmod(0o755)
     monkeypatch.setenv("PATH", f"{bindir}:{os.environ['PATH']}")
     # `run` waits `timeout + 30`s: -29 makes that one second without a sleeping test.

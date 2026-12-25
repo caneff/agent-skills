@@ -8,10 +8,16 @@ from drain_testlib import _barren_ctx, mem_issue
 
 
 def test_a_ticket_whose_parent_is_a_spec_is_a_slice():
-    issues = [mem_issue(1, ["spec"]), mem_issue(2, [], parent=1), mem_issue(3, [])]
+    issues = [
+        mem_issue(1, ["spec"]),
+        mem_issue(2, [], parent=1),
+        mem_issue(3, []),
+        mem_issue(4, [], parent=3),
+    ]
     ctx = _barren_ctx(issues)
     assert drain_slices.is_slice(ctx, issues[1]) is True
     assert drain_slices.is_slice(ctx, issues[2]) is False
+    assert drain_slices.is_slice(ctx, issues[3]) is False, "a parent that is no spec"
 
 
 def test_a_parent_naming_a_missing_issue_is_no_slice_and_stops_nothing():

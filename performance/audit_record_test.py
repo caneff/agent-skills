@@ -317,6 +317,21 @@ def test_coverage_data_with_no_test_context_leaves_sole_cover_not_determined(tmp
     assert all("dynamic_context = test_function" in w for w in why.values())
 
 
+def test_coverage_data_without_branch_arcs_leaves_sole_cover_not_determined(tmp_path):
+    import sqlite3
+
+    db = tmp_path / "cov.sqlite"
+    shutil.copy(CTX / "coverage.sqlite", db)
+    con = sqlite3.connect(db)
+    con.execute("delete from arc")
+    con.commit()
+    con.close()
+    tests = _parse_junit(CTX / "junit.xml", {"check_calc.py"})
+    sole, why = context_sole_covers(str(db), str(CTX), tests)
+    assert set(sole.values()) == {None}
+    assert all("`branch = True`" in w for w in why.values())
+
+
 def test_a_recording_naming_coverage_contexts_puts_them_on_the_rows(tmp_path):
     root = tmp_path / "root"
     shutil.copytree(CTX, root)
