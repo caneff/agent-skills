@@ -1,15 +1,11 @@
-# skills are the content; only build/deps artifacts are ignored
 .claude/worktrees/
-# installed deps, never committed. No trailing slash: also catches a
-# `node_modules` symlink (a worktree pointing at the root install), which a
-# dir-only `node_modules/` pattern would miss and leave untracked — that stray
-# symlink is what blocks removing the worktree afterwards.
+# No trailing slash: also ignores a worktree's `node_modules` symlink, which
+# left untracked blocks removing the worktree.
 node_modules
 __pycache__/
 .scratch/
-# the /implement lane's Rust crate: its build output, never committed.
 flow/lane/target/
-# a loaded mod's engine-written type files and tsconfig, regenerated on load
+# engine-written, regenerated on load
 flow/mods/*/.claude-plugin/types/
 flow/mods/*/tsconfig.json
 

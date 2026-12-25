@@ -1,16 +1,15 @@
-"""The ordered walk behind git-guard-read.py's `walk` mode (#3091): where each
+"""The ordered walk behind git-guard-read.py's `walk` mode: where each
 `git push`, `git worktree` and `gh pr create` of a command runs, and the
 `-C`/`--repo` values a literal `NAME=...` fixed before it.
 
-A top-level statement that is exactly `cd <literal absolute or ~/ path>` sets
-the directory of the statements after it when it runs whatever came before it
-(it opens an and-or list, or follows a cd or an assignment), ends with `&&`, `;`
-or a newline and names a directory that exists. Every other cd the command
-runs (a subshell, an `if` or loop body, after `||` or a pipe, behind `pushd`,
-with an expansion or `..`) makes the walk refuse, as does anything it cannot
-place. The answer is a list of fields for the caller to cut: `D<dir>`,
-`S<statement>` per command and `OK`, or `X<why>` alone. A walk that did not
-print `OK` has told nothing."""
+A top-level `cd <literal absolute or ~/ path>` sets the directory of the
+statements after it when it runs whatever came before it (it opens an and-or
+list, or follows a cd or an assignment), ends with `&&`, `;` or a newline and
+names a directory that exists. Every other cd (a subshell, an `if` or loop
+body, after `||` or a pipe, behind `pushd`, with an expansion or `..`) makes
+the walk refuse, as does anything it cannot place. The answer is fields for
+the caller to cut: `D<dir>`, `S<statement>` per command and `OK`, or `X<why>`
+alone. A walk that did not print `OK` has told nothing."""
 
 import os
 import re
@@ -20,8 +19,8 @@ from pathlib import Path
 from footgun_shell import MAX_DEPTH, scan_commands
 from footgun_tokenize import REDIRECTS, SEPARATORS, tokenize
 
-CD_ENDS = {"&&", ";", "\n", None}  # what may follow an accepted cd
-CD_STARTS = {";", "\n", None}  # what may precede a statement that opens a list
+CD_ENDS = {"&&", ";", "\n", None}
+CD_STARTS = {";", "\n", None}
 BAD_PATH = re.compile(r'[$`\\*?\[\]{}"\n]')
 ASSIGN = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)=(.*)", re.S)
 WRITE = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)(\+?=.*)?", re.S)
@@ -42,9 +41,9 @@ REPO_FLAGS = ("-C", "--repo", "-R")
 @dataclass
 class Stmt:
     words: list
-    depth: int  # parenthesis depth at its start
-    before: str | None  # the separator that ended the statement before it
-    after: str | None = None  # its own; None at an end
+    depth: int
+    before: str | None
+    after: str | None = None
 
 
 def statements(text):
@@ -116,7 +115,6 @@ def literal_cd(word, text):
 
 
 def slice_of(text, st, swaps):
-    """The source of the statement `st`, each (word, value) of `swaps` replaced."""
     lo, hi = st.words[0].span[0], st.words[-1].span[1]
     out = text[lo:hi]
     for word, value in sorted(swaps, key=lambda s: -s[0].span[0]):
@@ -126,18 +124,15 @@ def slice_of(text, st, swaps):
 
 
 def reference(word):
-    """NAME when `word` is exactly `$NAME` or `${NAME}`, else None."""
     m = REFERENCE.fullmatch(word)
     return m and (m[1] or m[2])
 
 
 def resolved_flags(st, known):
-    """[(word, value)] for each `-C`/`--repo`/`-R` value of `st` that is
-    `$NAME` or `${NAME}` of a literal in `known`."""
     swaps, words = [], st.words
     for i, w in enumerate(words):
         flag, eq, value = str(w).partition("=")
-        if eq and flag == "--repo":  # `--repo=$R`: the value is part of this word
+        if eq and flag == "--repo":
             name = reference(value)
             if name in known:
                 swaps.append((w, f"--repo={known[name]}"))
@@ -149,8 +144,6 @@ def resolved_flags(st, known):
 
 
 def place(text, st, here, swaps, depth):
-    """[(dir, source)] for the interesting commands of `st` and, read the same
-    way, of the `$(...)` and backtick bodies in it."""
     source = slice_of(text, st, swaps)
     out = [(here, source)] if interesting(st.words) else []
     if depth >= MAX_DEPTH:

@@ -58,9 +58,9 @@ If `triage` is installed, ask exactly one question:
 
 The defaults are the six canonical roles, each label string equal to its name: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `backlog`, `wontfix`. On **yes**, write them as-is. Only if the user says no — usually because their tracker already uses other names (e.g. `bug:triage` for `needs-triage`) — collect the overrides so `triage` applies existing labels instead of creating duplicates.
 
-**Provision every label the skills apply.** The engineering skills only ever *apply* labels (`--add-label`); none of them creates one, so a label that doesn't exist yet fails the first `--add-label` call. Beyond the triage roles, the skills reach for:
+**Provision every label the skills apply.** The engineering skills apply labels (`--add-label`) and, except for `to-spec` with `spec`, never create one, so a label that doesn't exist yet fails the first `--add-label` call. Beyond the triage roles, the skills reach for:
 
-- **Pipeline** — `spec` (a parent spec from `to-spec`/`to-tickets`), `in-progress` and `in-review` (the `implement` claim→PR lifecycle), and `needs-review` (an automated review that failed and must be re-run).
+- **Pipeline** — `spec` (a parent spec from `to-spec`/`to-tickets`) and `in-progress` (the claim an agent holds while it builds a ticket).
 - **Wayfinder stages** — `wayfinder:map`, `wayfinder:grilling`, `wayfinder:research`, `wayfinder:prototype`, `wayfinder:task`.
 
 Step 4 creates these on a GitHub or GitLab tracker. Provision the group for each installed skill; an unused label costs nothing, so when in doubt create the lot. A local-markdown tracker has no label store — skip provisioning there.
@@ -127,7 +127,7 @@ For "other" issue trackers, write `docs/agents/issue-tracker.md` from scratch us
 ```bash
 # GitHub — --force upserts an existing label instead of erroring
 for l in needs-triage needs-info ready-for-agent ready-for-human backlog wontfix \
-         spec in-progress in-review needs-review; do
+         spec in-progress; do
   gh label create "$l" --force >/dev/null
 done
 for w in map grilling research prototype task; do

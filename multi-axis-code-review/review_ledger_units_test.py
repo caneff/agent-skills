@@ -1,7 +1,3 @@
-"""One-function tests for the ledger's harvest and transcript readers (#1776, spec #1735).
-Each test drives one function directly; the output pin (`review_ledger_report_pin_test.py`)
-covers the whole report."""
-
 import argparse
 import inspect
 import json
@@ -42,7 +38,6 @@ def test_first_text_is_none_when_the_message_or_its_content_is_unusable():
 
 
 def test_harvest_findings_file_makes_one_row_joined_to_its_disposition(tmp_path):
-    """#1735 P5: one findings file, through `_harvest_findings_file` alone."""
     cache = tmp_path / "cache"
     write_jsonl(
         cache / "skills" / "findings-standards-100.jsonl",
@@ -69,7 +64,6 @@ def test_harvest_findings_file_makes_one_row_joined_to_its_disposition(tmp_path)
 
 
 def test_write_appended_adds_one_row_marked_as_appended(tmp_path):
-    """#1735 P5: one row, through `_write_appended` alone."""
     ledger = tmp_path / "ledger.jsonl"
     row = {
         "row_id": "skills/100/spec/1/r",

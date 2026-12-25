@@ -1,5 +1,3 @@
-"""Tests for the sweep driver: multi index."""
-
 import json
 import os
 import re
@@ -152,7 +150,6 @@ def test_multi_index_rebuilds_the_page_byte_identically_and_runs_no_claude(tmp_p
 
 
 def test_multi_index_without_a_state_file_rebuilds_from_the_stored_sweeps(tmp_path):
-    """A pass started before state.json existed (sweep 20261113-082113)."""
     tmp = str(tmp_path)
     (a, b), env = _multi_fixture(tmp, ["alpha", "beta"])
     _multi(
@@ -170,7 +167,7 @@ def test_multi_index_without_a_state_file_rebuilds_from_the_stored_sweeps(tmp_pa
     r = _multi_index(env, Path(page_dir).name)
     assert r.returncode == 0, r.stdout + r.stderr
     rows = _page_rows(Path(page_dir, "index.html").read_text())
-    assert list(rows) == ["beta"], rows  # the refused repo left no stored sweep
+    assert list(rows) == ["beta"], rows
     assert (
         rows["beta"][0] == "swept"
         and "https://github.com/caneff/beta/issues/9" in rows["beta"][1]
@@ -237,8 +234,6 @@ def test_a_repo_named_multi_is_refused_before_any_claude_starts(tmp_path):
 
 
 def _rebuild_without_state(tmp, env):
-    """Drop the pass's page folder, state.json with it, and rebuild: the rows
-    of a pass that recorded none."""
     (page_dir,) = _multi_page_dirs(tmp)
     shutil.rmtree(page_dir)
     r = _multi_index(env, Path(page_dir).name)
@@ -311,7 +306,6 @@ def test_a_page_that_cannot_be_written_is_named_and_every_repo_is_still_swept(tm
     tmp = str(tmp_path)
     (a, b), env = _multi_fixture(tmp, ["alpha", "beta"])
     Path(tmp, "data", "all-audits").mkdir(parents=True)
-    # a file where the folder goes
     Path(tmp, "data", "all-audits", "multi").write_text("")
     r = _multi([a, b], env, **_record_env(tmp, [_finding(1)]))
     assert r.returncode == 1, r.stdout + r.stderr

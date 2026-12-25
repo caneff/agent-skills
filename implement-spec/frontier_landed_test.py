@@ -1,5 +1,3 @@
-"""Tests for the landed-blocker rule and the `upstream` bucket."""
-
 import frontier as F
 import tracker_core
 from frontier_testlib import (
@@ -93,8 +91,6 @@ def test_native_blockers_that_cannot_be_listed_stay_blocked():
 
 
 def test_an_empty_native_list_against_an_open_count_blocks_and_says_so():
-    # #1976: three runs read landed slices as blocked and the entry said only
-    # "native dependencies", so the cause could not be read off it afterwards.
     got = read(
         [issue(2, blocked_by=1, total_blocked_by=1)],
         landed=SPEC_483,
@@ -106,11 +102,9 @@ def test_an_empty_native_list_against_an_open_count_blocks_and_says_so():
 
 
 def test_spec_809_slices_whose_blockers_all_landed_are_not_blocked():
-    # Replayed from caneff/sudokumaker-custom-constraints spec-809, 2026-11-21:
-    # the real native edges (#815-#818 on #814, #819 on #814-#818) with every
-    # slice still open, and the real merged slice PRs' `Closes` lines. The
-    # replay did not reproduce the three misreads (#1976); this pins the correct
-    # reading of these edges, not a reproduction of the bug.
+    # Replayed from caneff/sudokumaker-custom-constraints spec-809, 2026-11-21: the
+    # real native edges and merged `Closes` lines. It pins the correct reading; the
+    # replay did not reproduce the misread.
     spec = {"spec-809": {814, 815, 816, 817, 818}}
     edges = {
         815: [814],
@@ -161,8 +155,6 @@ def test_an_integration_branch_is_asked_once_however_many_tickets_need_it():
 
 
 def test_a_closed_blocker_in_another_repo_does_not_hide_the_landed_one_2485():
-    """sudokupad-scripts #1531: its blocker #1530 had landed on spec-1529, and its other blocker
-    was closed, in agent-skills. The list was refused whole, so the ticket stayed blocked."""
     parent = {
         "number": 1529,
         "state": "open",
@@ -183,8 +175,6 @@ def test_a_closed_blocker_in_another_repo_does_not_hide_the_landed_one_2485():
     )
     assert numbers(got["slice"]) == [1531], got
 
-
-# -- a blocker landed on another spec's branch (#2485) -------------------------
 
 TWO_SPECS = {2: spec_parent(483), 1: spec_parent(999)}
 

@@ -1,11 +1,8 @@
 #!/usr/bin/env python3
-"""Shared plumbing for the audit family's Python parsers.
-
-Owns the excluded-directory set, a repo-relative source-file walk that prunes
-before descending, the CLI entry (parse a captured tool output), and the
-six-key findings-schema row. Each audit's `audit.py` keeps only its own parse
-function and imports this module via a short path hook (see
-`dead-code/audit.py` for the pattern).
+"""Shared plumbing for the audit family's Python parsers: the excluded-directory
+set, the pruning source-file walk, the CLI entry and the findings-schema row.
+Each audit's `audit.py` keeps only its own parse function and imports this
+module via a short path hook (see `dead-code/audit.py`).
 """
 
 import contextlib
@@ -43,7 +40,7 @@ JS_SUFFIXES = (".mjs", ".js")
 
 # A file beside an audit's report naming a part of it that did not run. The
 # sweep copies it into the manifest and the index line, so the audit never
-# reads as clean (#2987).
+# reads as clean.
 GAP_FILE = "gap.txt"
 
 
@@ -59,24 +56,17 @@ def read_gap(report_dir):
     )
 
 
-# The dot-dirs an untracked-folder walk keeps: the ones known to hold executed
-# code (CI scripts and workflows, agent and git hooks). Every other dot-dir
-# (`.cache`, `.idea`, ...) is treated as tool state and pruned (#2162). Add a
-# name here when a repo keeps source under another one.
+# The dot-dirs an untracked-folder walk keeps: those known to hold executed code
+# (CI scripts and workflows, agent and git hooks). Every other dot-dir is tool
+# state and pruned. Add a name when a repo keeps source under another one.
 KEPT_DOT_DIRS = frozenset({".github", ".claude", ".husky", ".circleci", ".gitlab"})
 
 
-def walk_source(root, suffix=".py", skip=None):
-    """Sorted repo-relative `suffix` paths (a string or a tuple of them)
-    under `root`, pruning `EXCLUDED_DIRS` and dot-dirs other than
-    `KEPT_DOT_DIRS` before descending into them. Only paths that resolve
-    to a regular file: a dangling symlink is dropped, a live link to a file
-    is kept.
-
-    `skip`, when given, is a callable taking a `/`-joined relative path and
-    returning True to drop it from the result — an additional per-file
-    filter on top of the directory pruning above (e.g. `is_test_or_fixture`
-    below, for a caller that wants only "real" source modules)."""
+def walk_source(root, suffix=".py"):
+    """Sorted repo-relative `suffix` paths (a string or a tuple of them) under
+    `root`, pruning `EXCLUDED_DIRS` and dot-dirs other than `KEPT_DOT_DIRS`
+    before descending. Only paths that resolve to a regular file: a dangling
+    symlink is dropped."""
     paths = []
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = [
@@ -87,14 +77,10 @@ def walk_source(root, suffix=".py", skip=None):
         for filename in filenames:
             path = Path(dirpath, filename)
             if filename.endswith(suffix) and path.is_file():
-                rel = os.path.relpath(path, root).replace(os.sep, "/")
-                if skip is None or not skip(rel):
-                    paths.append(rel)
+                paths.append(os.path.relpath(path, root).replace(os.sep, "/"))
     return sorted(paths)
 
 
-# Source suffixes per language: what an audit's `languages` list (audits_data)
-# names, and what `not_applicable` reports when a repo has none of them.
 LANGUAGES = {
     "Python": (".py",),
     "JavaScript": (".js", ".mjs", ".cjs", ".jsx"),
@@ -106,8 +92,6 @@ LANGUAGES = {
     "Shell": (".sh", ".bash", ".bats"),
 }
 
-# A shell shebang (`#!/bin/sh`, `#!/usr/bin/env bash`, dash, ksh): an
-# extensionless script is shell by its first line.
 SHELL_SHEBANG = re.compile(
     rb"#!\s*(?:/\S*/env\s+(?:-S\s+)?|/\S*/)(?:ba|da|k)?sh(?:\s|$)"
 )
@@ -128,13 +112,11 @@ def is_shell_script(path):
         return bool(SHELL_SHEBANG.match(f.readline(200)))
 
 
-# The skills repo root, where the lockfiles pin the tools the audits run:
-# `package-lock.json` the JavaScript ones (`npm ci` there installs them) and
-# `uv.lock` the Python ones (`uv sync` there). Each tool is installed once and
-# run from there; an audit never fetches one (#2214).
+# The skills repo root, whose lockfiles pin the tools the audits run
+# (`package-lock.json` via `npm ci`, `uv.lock` via `uv sync`). Each tool is
+# installed once and run from there; an audit never fetches one.
 SKILLS_ROOT = os.path.normpath(_HERE / ".." / "..")
 
-# Where each lockfile installs its tools, and the command that installs them.
 _NODE_BIN = ("node_modules", ".bin")
 _PYTHON_BIN = (".venv", "bin")
 _INSTALL = {_NODE_BIN: "npm ci", _PYTHON_BIN: "uv sync"}
@@ -175,10 +157,10 @@ def kill_tree(pid):
 
 
 def tool_failure(path, cause):
-    """Why the tool at `path` did not start, `cause` being the OS error: a
-    lockfile's own tool that is absent is "not installed" with the command that
-    installs it; any other path (an override, a broken binary) is named with
-    the OS error, since installing would not fix it."""
+    """Why the tool at `path` did not start, `cause` being the OS error. A
+    lockfile's own tool that is absent is "not installed" with its install
+    command; any other path is named with the OS error, since installing would
+    not fix it."""
     name = Path(path).name
     for folder, install in _INSTALL.items():
         if path == str(Path(SKILLS_ROOT, *folder, name)) and not Path(path).exists():
@@ -189,10 +171,9 @@ def tool_failure(path, cause):
 
 
 def run_tool(path, args, cwd, error, stdin=None):
-    """Run the pinned tool at `path` with `args` in `cwd`, `stdin` as its
-    input when given, and return the completed process. A tool that cannot
-    start raises `error` with `tool_failure`'s cause. Nothing is downloaded
-    here."""
+    """Run the pinned tool at `path` and return the completed process. A tool
+    that cannot start raises `error` with `tool_failure`'s cause. Nothing is
+    downloaded here."""
     try:
         return subprocess.run(
             [path, *args],
@@ -238,19 +219,18 @@ def js_comment_start(line):
 
 def _kept(rel):
     """True when no directory of `rel` is in `EXCLUDED_DIRS`. A dot-dir is not
-    pruned: git tracking it is the evidence it holds source (#2162)."""
+    pruned: git tracking it is the evidence it holds source."""
     return not any(d in EXCLUDED_DIRS for d in rel.split("/")[:-1])
 
 
 def tracked_source(root):
-    """Sorted `root`-relative paths of the files git tracks under `root`,
-    minus excluded dirs. An untracked file is no evidence of what a
-    repo is written in: a stray `.py`, or the `.js` assets of an `--out`
-    folder inside the repo, must not change the answer (#1751).
+    """Sorted `root`-relative paths of the files git tracks under `root`, minus
+    excluded dirs. Untracked files are ignored: a stray `.py`, or the `.js`
+    assets of an `--out` folder inside the repo, must not change what language
+    the repo reads as.
 
-    `root` outside any git work tree has no tracked files to go by, so it is
-    walked as a folder (`walk_source`). Any other git failure raises,
-    naming git's own message."""
+    `root` outside any git work tree is walked as a folder (`walk_source`). Any
+    other git failure raises with git's own message."""
     try:
         out = shellcmd.git(["-C", root, "ls-files", "-z"]).stdout
     except shellcmd.CmdError as exc:
@@ -263,14 +243,9 @@ def tracked_source(root):
 def not_applicable(root, languages=("Python",)):
     """The language an audit names when `root` holds no source in any of
     `languages` but does hold another recognised language's, else None.
-    Decided from `tracked_source`: each file's suffix, and for a file with
-    no known suffix a shell shebang (`is_shell_script`).
-
-    An audit that reads only `languages` finds nothing on such a repo, and
-    "nothing found" reads as a clean pass (defect class 1). None also covers
-    a repo with no recognised source at all: with no language to name, the
-    audit runs as before rather than being waved off. An empty `languages`
-    is an audit that reads any language: never not applicable."""
+    Without this, "nothing found" on such a repo reads as a clean pass. None
+    also covers a repo with no recognised source at all: the audit runs. An
+    empty `languages` is an audit that reads any language: never not applicable."""
     if not languages:
         return None
     files = tracked_source(root)
@@ -294,12 +269,11 @@ def not_applicable(root, languages=("Python",)):
 
 
 def repo_not_applicable(repo, allowed):
-    """Why an audit planned only for the repos named in `allowed` does not apply
-    to `repo`, else None. The name is the `name` of the origin's `owner/name`;
-    a repo with no github.com origin has no name to match, so it is not
-    applicable either, never planned on a guess (#2082). A git that cannot read
-    the origin at all (no origin, not a checkout) says so, never "no github
-    origin", which names a cause nobody checked."""
+    """Why an audit planned only for the repos in `allowed` does not apply to
+    `repo`, else None. The name is the `name` of the origin's `owner/name`; a
+    repo with no github.com origin is not applicable either, never planned on a
+    guess. A git that cannot read the origin at all says so, never "no github
+    origin", a cause nobody checked."""
     try:
         slug = shellcmd.origin_slug(repo)
     except shellcmd.CmdError as e:
@@ -311,12 +285,10 @@ def repo_not_applicable(repo, allowed):
 
 
 def repo_applicable_cli(audit, repo):
-    """The `auditlib.py --repo-applicable <audit> <repo>` answer, step 1 of an
-    audit that lists `repos` in `audits_data.py`: print `applicable` and return
-    0, or print `not applicable: <why>` and return 3. An audit with no `repos`
-    list is an error (return 1), never `applicable`. `audits_data` is imported
-    here, not at module level: audit fixtures copy this file alone, and only
-    this command needs the audit set."""
+    """`auditlib.py --repo-applicable <audit> <repo>`: print `applicable` and
+    return 0, or print `not applicable: <why>` and return 3. An audit with no
+    `repos` list is an error (return 1), never `applicable`. `audits_data` is
+    imported here, not at module level: audit fixtures copy this file alone."""
     from audits_data import AUDIT_REPOS
 
     if audit not in AUDIT_REPOS:
@@ -328,24 +300,19 @@ def repo_applicable_cli(audit, repo):
 
 
 def applicable_cli(root, languages=("Python",)):
-    """The `auditlib.py --applicable <repo> [--languages A,B]` answer, the one
-    step 0 of every language-limited audit (all-audits/SKILL.md § Not
-    applicable): print `applicable` and return 0, or print
-    `not applicable: <language>` and return 3. `languages` defaults to Python."""
+    """`auditlib.py --applicable <repo> [--languages A,B]`, step 0 of every
+    language-limited audit (all-audits/SKILL.md § Not applicable): print
+    `applicable` and return 0, or `not applicable: <language>` and return 3."""
     language = not_applicable(root, languages)
     print(f"not applicable: {language}" if language else "applicable")
     return 3 if language else 0
 
 
 def is_test_or_fixture(path):
-    """True when `path` (a `/`-joined relative path) is not a worthy,
-    testable source module: a test file itself (`test_*.py`, `*_test.py`,
-    `*.test.mjs`/`*.test.js`), `conftest*`, `__init__.py`, not a `.py`,
-    `.mjs` or `.js` file, or under an excluded or `fixtures/` directory.
-
-    The one home for the skip rule mutation-audit's `sibling_tests` used to
-    carry by hand — pass it as `walk_source`'s `skip=` to get only "real"
-    source modules, or call it directly the way `sibling_tests` does."""
+    """True when `path` (a `/`-joined relative path) is not a testable source
+    module: a test file (`test_*.py`, `*_test.py`, `*.test.mjs`/`*.test.js`),
+    `conftest*`, `__init__.py`, not a `.py`, `.mjs` or `.js` file, or under an
+    excluded or `fixtures/` directory."""
     parts = path.split("/")
     dirs, name = parts[:-1], parts[-1]
     if EXCLUDED_DIRS & set(dirs):
@@ -364,10 +331,8 @@ def is_test_or_fixture(path):
 
 def finding(bucket, file, line, category, summary, failure="", **extra):
     """The six required findings-schema keys, plus an optional `extra` blob.
-
-    `failure` defaults to "" — pass-one parsers name what the tool found, not
-    the concrete failure a reader would hit; that's the judgment pass's job.
-    """
+    `failure` defaults to "": a pass-one parser names what the tool found, and
+    the judgment pass fills in the failure."""
     row = {
         "bucket": bucket,
         "file": file,
@@ -382,11 +347,9 @@ def finding(bucket, file, line, category, summary, failure="", **extra):
 
 
 def run_cli(argv, parse, nargs=1, usage=None):
-    """The CLI entry every parser's `main()` delegates to.
-
-    Reads `nargs` file arguments (or stdin when `nargs == 1` and none is
-    given), calls `parse(*contents)`, and prints one JSON line per row.
-    """
+    """The CLI entry every parser's `main()` delegates to: reads `nargs` file
+    arguments (stdin when `nargs == 1` and none is given), calls
+    `parse(*contents)` and prints one JSON line per row."""
     if nargs == 1:
         text = (
             sys.stdin.read()
@@ -404,8 +367,6 @@ def run_cli(argv, parse, nargs=1, usage=None):
 
 
 def write_json_mirror(path):
-    """Write `EXCLUDED_DIRS` as a sorted JSON array — the mirror the
-    `test-audit/audit.mjs` JS twin reads instead of keeping its own copy."""
     with Path(path).open("w", encoding="utf-8") as f:
         json.dump(sorted(EXCLUDED_DIRS), f, indent=2)
         f.write("\n")

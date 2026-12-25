@@ -1,20 +1,16 @@
-"""The split check of the file-size gate (#2779): when a change takes a file
-from over the cap on the base to under it (or deletes it, or removes its list
-entry) and adds files under the old file's directory, at any depth, those
-files are the split's pieces, and two mistakes that can be counted are
-refused:
+"""The split check of the file-size gate: when a change takes a file from over
+the cap to under it (or deletes it, or removes its list entry) and adds files
+under the old file's directory, those files are the split's pieces, and two
+countable mistakes are refused:
 
 1. a caller left on the old path: a name now defined in a piece is still
    imported from the old file by another file (a test file counts);
 2. a private name crossing pieces: one file of the split imports an
    underscore-prefixed name from another.
 
-Languages read: Python only (`import`/`from ... import` and `module.name`
-attribute use, by the module's file stem and dotted path). A Python split's
-pieces are the added `.py` files; a split of a file in another language is
-reported as not judged, with its suffix, and does not fail. A file that cannot
-be parsed is named in the note, never skipped in silence. Any other change is
-not judged and prints nothing."""
+Python only. A split in another language is reported as not judged and does
+not fail; a file that cannot be parsed is named in the note, never skipped in
+silence."""
 
 import ast
 import subprocess
@@ -84,8 +80,6 @@ def _module_is(importer, level, parts, target):
 
 
 def _imports(path, tree, target):
-    """`(names, aliases)`: names `path` imports from `target`, and the local
-    names bound to `target` itself."""
     names, aliases = [], set()
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom):
@@ -123,8 +117,6 @@ def parse(path, text=None):
 
 
 def _listed_at(fork):
-    """The exception list's paths at `fork` and now; a list absent at either
-    reads as empty there."""
     try:
         before = entries(_git("show", f"{fork}:{LIST}"))
     except subprocess.CalledProcessError:
@@ -134,7 +126,6 @@ def _listed_at(fork):
 
 
 def _within(piece, old):
-    """Whether `piece` sits under `old`'s directory, at any depth."""
     return Path(old).parent in Path(piece).parents
 
 

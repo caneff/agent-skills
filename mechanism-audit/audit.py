@@ -3,14 +3,13 @@
 
 `candidates(root)` lists the lines that state a rule: every line of an
 instruction file (`SKILL.md`, `AGENTS.md`, `CLAUDE.md`, `RULES.md`, a `.md`
-under `flow/claude/`) that carries an imperative word, and every comment or docstring
-line in source that carries one of the class doc's trigger words
-(`docs/agents/defect-classes.md` § 2). It judges nothing: whether a rule has a
-mechanism is the model's pass in SKILL.md, reading these rows.
+under `flow/claude/`) that carries an imperative word, and every comment or
+docstring line in source that carries a trigger word
+(`docs/agents/defect-classes.md` § 2). It judges nothing: that is the model's
+pass in SKILL.md.
 
-`validate(rows)` is the check on the judged log. A row must say what was
-searched and what each search found, so a failed search can never pass for an
-absence (the audit's own defect class 1).
+`validate(rows)`: a row must say what was searched and what each search found,
+so a failed search never passes for an absence.
 
 CLI: `audit.py candidates <root>` prints one JSON row per candidate;
 `audit.py validate <findings.jsonl>` prints each error and exits 1 on any.
@@ -52,8 +51,6 @@ def _is_instruction_file(rel):
 
 
 def _comment_lines(lines):
-    """(line number, comment or docstring text) for each such line: `#` and
-    `//` comments, triple-quoted docstrings and `/* */` blocks."""
     closer = None
     for number, line in enumerate(lines, 1):
         if closer:

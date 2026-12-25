@@ -1,5 +1,3 @@
-"""The fixture world (`world`, `get`) every board suite shares."""
-
 import json
 import threading
 import urllib.request
@@ -13,7 +11,6 @@ from board_testlib import counted_state
 
 @pytest.fixture(autouse=True)
 def own_dismissed_file(tmp_path, monkeypatch):
-    """No test reads or writes the real dismissed-cards file."""
     monkeypatch.setenv("DRAIN_BOARD_DISMISSED_FILE", str(tmp_path / "dismissed.json"))
 
 

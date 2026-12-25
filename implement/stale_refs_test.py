@@ -1,11 +1,3 @@
-"""Tests for the stale-reference check (implement/references/pr.md
-runs it). Seam: the command line — a repo and a base in, one line per
-stale reference and an exit status out.
-
-Each case builds a fixture repo whose `main` holds the base state and whose
-checked-out branch makes one change, then asserts on what the check prints.
-"""
-
 import os
 import shutil
 import subprocess
@@ -21,8 +13,6 @@ CHECK = str(HERE / "stale_refs.py")
 
 @pytest.fixture(autouse=True)
 def _no_leaked_git_env(monkeypatch):
-    # A caller's leaked GIT_DIR and kin would point every fixture git call, and the
-    # check itself, at the caller's repo instead of the fixture.
     for var in (
         "GIT_DIR",
         "GIT_WORK_TREE",
@@ -370,7 +360,6 @@ def test_no_origin_head_is_not_clean(repo):
 
 
 def test_a_leaked_git_dir_does_not_redirect_the_check(repo, tmp_path):
-    """The shared helper scrubs `GIT_DIR` (#625): the check reads `--repo`, not the caller's repo."""
     root = repo(
         {"tools/old-gate.sh": "echo\n", "README.md": "Run tools/old-gate.sh.\n"}
     )

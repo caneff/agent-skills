@@ -13,11 +13,11 @@
   status` shows `claude: current`). Screen detection gives idle/working/blocked
   for free, but not the session id: its SessionStart hook
   (`~/.claude/hooks/herdr-agent-state.sh`) is what reports each pane's Claude
-  sessionId as `agent_session.value`, and `merge-cleanup`'s live-session guard
-  matches a worker's own session against that value — without it, cleanup
-  refuses an idle worker (#745). Never uninstall it; if a herdr update drops
-  it, `herdr integration install claude` needs my own hands (the classifier
-  denies it as self-modification). Ruled 2026-09-13, #725.
+  sessionId as `agent_session.value`, which `drain`, the live-agent count
+  (`implement-spec/agents.py`) and the restart re-prompt
+  (`flow/claude/hooks/restart_reprompt.py`) read. Never uninstall it; if a
+  herdr update drops it, `herdr integration install claude` needs my own hands
+  (the classifier denies it as self-modification). Ruled 2026-09-13, #725.
 - **herdr's host is Zed's integrated terminal** (Windows Zed over its WSL
   remote, ruled 2026-09-17), in the same window as the file viewer
   (`zed <path>:<line>`, see `VISUAL-INSPECTION.md`). Prefix keys, sidebar clicks, Shift+Enter, Wispr

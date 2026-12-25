@@ -1,15 +1,12 @@
 # shellcheck shell=bash
 # Sourced by block-dangerous-git.sh, never run: when a forced `git branch`
-# delete loses nothing (C6, #3091). It reads the hook's COMMAND, SCAN, command
-# views, cmd_substitutions, tokenizer_unsure, guard_read, lead_dir, LEAD and
-# shell_expands; check_destroyers and check_git_flags call it before they block
-# the delete.
+# delete loses nothing. check_destroyers and check_git_flags call it before
+# they block the delete.
 
-# Does every forced `git branch` delete the command runs name only branches whose
-# tip is reachable from a remote-tracking ref, so no commit is lost? 1 when any
-# cannot be read or is not: text handed to a shell, a substitution naming
-# `branch`, a name with an expansion, a branch that does not exist, a tip no
-# remote-tracking ref holds, or a checkout that cannot be told.
+# 0 when every forced `git branch` delete the command runs names a branch whose
+# tip a remote-tracking ref holds, so no commit is lost. Anything it cannot
+# read is 1: text handed to a shell, a substitution, an expansion, a missing
+# branch, a checkout that cannot be told.
 branch_deletes_are_safe() {
   local out line dir tip n=0 dirs=() names=()
   command_views

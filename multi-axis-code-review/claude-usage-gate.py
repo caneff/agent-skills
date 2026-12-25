@@ -2,25 +2,22 @@
 """Claude usage gate: may the review axes spawn?
 
 Run before `SKILL.md` § 4 spawns the axes (`references/usage-limit.md`). Reads the
-cache the status line writes (`flow/ccstatusline-table/helpers/claude-usage.py`); it
-never reads credentials or the OAuth usage endpoint. One line on stdout, and an exit status the caller branches on:
+cache the status line writes (`flow/ccstatusline-table/helpers/claude-usage.py`),
+never credentials or the OAuth usage endpoint. One line on stdout, and an exit status:
 
   0   proceed — the worst window is under BLOCK_PERCENT
-  20  capped — the worst window is at or above BLOCK_PERCENT; spawn no axis. The line
-      carries the reset time of the last blocking window, which goes into the report
-  30  unknown — the line names why (no cache, older than the helper's CACHE_TTL, a
-      malformed window); this is not headroom. A reset window is not unknown: it
-      reads as 0%. The caller still spawns (the 429 path in
-      `references/usage-limit.md` covers a limit hit mid-round) and says the usage
-      was unread
+  20  capped — spawn no axis. The line carries the reset time of the last
+      blocking window, which goes into the report
+  30  unknown — the line names why (no cache, older than CACHE_TTL, a malformed
+      window); not headroom. The caller still spawns and says the usage was
+      unread. A reset window is not unknown: it reads as 0%
 
 BLOCK_PERCENT leaves a few points because a three-axis round spends several percent of a
 window; at 100 it would start axes that die on their first turn.
 
 A lift (Chris, 2026-12-17): while LIFT_FILE holds a Unix time still ahead, a capped
-reading proceeds (exit 0) and its line says `lifted until <time>`. It ends on its own at
-that time, so it is written with the blocking window's reset. An unreadable file is no
-lift, and a lift never turns an unknown reading into a known one.
+reading proceeds (exit 0) and its line says `lifted until <time>`. An unreadable file
+is no lift, and a lift never turns an unknown reading into a known one.
 """
 
 from __future__ import annotations
@@ -41,7 +38,6 @@ PROCEED, CAPPED, UNKNOWN = 0, 20, 30
 
 
 def lifted_until(now: float) -> float | None:
-    """The end of a lift still running at `now`, or None."""
     try:
         until = float(LIFT_FILE.read_text().strip())
     except (OSError, ValueError):
@@ -65,7 +61,7 @@ def format_verdict(
     else:
         verdict, status = "ok", PROCEED
     when = time.strftime("%Y-%m-%d %H:%M", time.localtime(resets))
-    word = "resets" if resets > now else "reset"  # past: a reset window
+    word = "resets" if resets > now else "reset"
     line = f"{source} {pct:g}% {verdict}, {word} {when}"
     until = lifted_until(now) if status == CAPPED else None
     if until is not None:

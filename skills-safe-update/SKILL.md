@@ -11,8 +11,8 @@ disable-model-invocation: true
 ## Quick start
 
 ```bash
-bash scripts/skills-status.sh   # read-only: what's edited vs out of date
-bash scripts/safe-update.sh     # do the update, merging your edits with upstream
+bash ~/.agents/skills/skills-safe-update/scripts/skills-status.sh   # read-only: what's edited vs out of date
+bash ~/.agents/skills/skills-safe-update/scripts/safe-update.sh     # do the update, merging your edits with upstream
 ```
 
 Both run against `~/.agents/skills` (override with `SKILLS_DIR=...`).
@@ -82,7 +82,7 @@ status rows get an `[extra]` tag, and `safe-update.sh` syncs them from their
 github upstream inside the same git buffer, with the same edit protection:
 
 ```json
-{ "prompt-master": { "repo": "nidhinjs/prompt-master", "path": "", "treeSha": "<tree sha of installed upstream version>" } }
+{ "humanizer": { "repo": "blader/humanizer", "path": "", "treeSha": "<tree sha of installed upstream version>" } }
 ```
 
 `path` is the skill's folder inside the repo (`""` = repo root). `treeSha` is
@@ -126,10 +126,10 @@ below), so most edited skills need nothing from you. Two anchors do:
   `<<<<<<< yours` / `>>>>>>> new upstream` markers in the file. The three cases
   with no lines to mark up — you deleted a file upstream changed, upstream
   deleted a file you edited, and a symlink — carry no markers, and the report
-  line says which side is sitting in the tree instead. **Nothing in the run is
-  committed while any of this stands** — not even the skills that merged
-  cleanly. Read both kinds, resolve every marker in the working tree, then
-  `git add -A && git commit`.
+  line says which side is sitting in the tree instead. **No merge is
+  committed while any of this stands** — not even for the skills that merged
+  cleanly; only `PRE` and the upstream `POST` are. Read both kinds, resolve
+  every marker in the working tree, then `git add -A && git commit`.
 - **`DIGEST_KEPT`** — skills kept whole-file with no merge attempted. Three
   things land here: you listed the skill in `.protected-skills`; there was no
   merge base for it; or the merge itself failed to write (the script prints

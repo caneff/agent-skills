@@ -29,8 +29,6 @@ USAGE = (
 
 
 def _ring_state(cells: Sequence[object], size: int) -> tuple[int, int]:
-    """`(filled, total)` for the outer ring, `(0, 0)` when the cells do not
-    fill a square board of `size` (the ring would be a fiction)."""
     if size <= 0 or len(cells) != size * size:
         return 0, 0
     ring = [
@@ -43,17 +41,12 @@ def _ring_state(cells: Sequence[object], size: int) -> tuple[int, int]:
 
 
 def _entered(cells: Sequence[object]) -> int:
-    """Non-given cells holding a value or a pencil mark."""
     return sum(
         1 for cell in cells if isinstance(cell, dict) and cell and not cell.get("given")
     )
 
 
 def _size(puzzle: dict) -> int:
-    """Board edge: `width`, or 9 when the app left it out of a classic 9x9.
-
-    A width that is present but not an integer is refused, never read as 9.
-    """
     width = puzzle.get("width")
     if width is None:
         return DEFAULT_SIZE
@@ -63,7 +56,6 @@ def _size(puzzle: dict) -> int:
 
 
 def _type_key(constraint_type: object) -> tuple[int, int | str]:
-    """Order ids numerically, with a missing one last."""
     if constraint_type is None:
         return (1, 0)
     return (0, constraint_type)

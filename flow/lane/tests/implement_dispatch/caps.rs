@@ -1,4 +1,3 @@
-//! The session and worker caps, counted from the run files.
 
 use super::*;
 
@@ -20,8 +19,6 @@ pub(super) fn write_run_file(f: &Fixture, id: &str, repo: &std::path::Path, clum
     std::fs::write(dir.join(format!("{id}.json")), body).unwrap();
 }
 
-/// `workers` unsettled subagent workers of a checkout named `repo`, in run
-/// file `run-<repo>`; writing it again replaces the count.
 fn set_workers(f: &Fixture, repo: &str, workers: u32) {
     let clumps: Vec<(u32, bool)> = (0..workers).map(|i| (700 + i, false)).collect();
     write_run_file(f, &format!("run-{repo}"), &std::path::Path::new("/r").join(repo), &clumps);
@@ -73,12 +70,10 @@ fn a_session_cap_that_is_not_a_number_refuses() {
     assert!(refused(&out, &f.calls(), &repo, "395", "IMPLEMENT_SESSION_CAP"), "{}", out_text(&out));
 }
 
-/// What the fake agent counter (`agents.py live`) answers.
 fn set_live(f: &Fixture, n: usize) {
     std::fs::write(f.tmp.path().join("live.out"), format!("{n}\n")).unwrap();
 }
 
-// #3113: live non-idle agents outside any run file count against the session cap.
 
 #[test]
 fn live_agents_outside_any_run_file_hold_the_session_cap() {
@@ -133,7 +128,6 @@ fn await_slot_counts_live_agents_too() {
     assert!(out_text(&out).contains("28 live agents"), "{}", out_text(&out));
 }
 
-// #2212: a repo's declared worker cap.
 
 #[test]
 fn a_worker_past_the_repos_declared_cap_is_refused() {
@@ -165,7 +159,6 @@ fn a_long_repo_names_workers_are_counted_under_their_cut_names() {
     f.reset_home(true);
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
     declare_cap(&repo, DECLARED);
-    // 32 characters with the `-700` suffix, as dispatch cuts them.
     set_workers(&f, "sudokumaker-custom-constraints", 2);
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
     assert!(refused(&out, &f.calls(), &repo, "395", "at the cap of 2"), "{}", out_text(&out));

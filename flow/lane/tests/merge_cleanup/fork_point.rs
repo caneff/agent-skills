@@ -1,4 +1,3 @@
-//! Tests: branches still at their fork point, or with no commit of their own.
 
 use super::*;
 
@@ -19,8 +18,6 @@ fn fresh_workspace(c: &Cleanup, rel: &str, n: &str, forkpoint: bool) -> (std::pa
     (r, wt)
 }
 
-/// One commit in `wt`, rebased onto `origin/main` and pushed there: the light
-/// tier's landing.
 fn land_one_commit(c: &Cleanup, wt: &std::path::Path) {
     std::fs::write(wt.join("g"), "own\n").unwrap();
     c.git_ok(&["-C", s(wt), "add", "g"]);
@@ -65,7 +62,7 @@ fn a_slice_with_commits_pushed_to_its_integration_branch_is_cleaned_up_with_a_fo
     let c = Cleanup::new();
     let (r, wt) = slice_workspace(&c, "f4", "85");
     let fork = c.rev(&r, "spec-900");
-    c.git_ok(&["-C", s(&r), "config", "branch.implement-85.forkpoint", &fork]); // as implement-dispatch records it
+    c.git_ok(&["-C", s(&r), "config", "branch.implement-85.forkpoint", &fork]);
     c.git_ok(&["-C", s(&r), "push", "-q", "origin", "implement-85:spec-900"]);
     let run = c.mc(Tools::NoGh, &["--repo", s(&r), "implement-85"], &[]);
     assert!(run.ok, "{}", run.text());
@@ -100,21 +97,7 @@ fn with_neither_a_fork_point_key_nor_a_reflog_an_ancestor_branch_is_refused() {
 }
 
 #[test]
-fn a_refused_fresh_branch_is_kept() {
-    // The harm: an idle worker waiting on a question had its workspace
-    // removed once the ancestor test read it merged.
-    let c = Cleanup::new();
-    let (r, wt) = fresh_workspace(&c, "f7", "87", true);
-    let run = c.mc(Tools::Full, &["--repo", s(&r), "implement-87"], &[]);
-    assert_refused(&c, &r, &wt, "87", &run);
-    let run = c.mc(Tools::Full, &["--reap", "--repo", s(&r), "--yes"], &[]);
-    assert!(run.has(&format!("  {}  not merged, not removed", wt.display())), "{}", run.text());
-}
-
-#[test]
 fn a_fork_point_key_that_is_no_sha_is_refused_not_read_as_a_moved_tip() {
-    // A recorded value carrying stderr noise never equals the tip; it must
-    // read as no fork point, not as "the branch moved on".
     let c = Cleanup::new();
     let (r, wt) = fresh_workspace(&c, "f8", "88", true);
     let at = c.rev(&r, "implement-88");

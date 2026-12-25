@@ -1,11 +1,8 @@
 #!/usr/bin/env bash
-# Contract test for job-run --list, and for the exit record's shape: written whole (#3087, #3098).
-# Run: bash flow/bin/job-run-list.test.sh
 set -uo pipefail
 # shellcheck source=flow/bin/job-run-testlib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/job-run-testlib.sh" || exit 1
 
-# --list: one line per run, newest start first, always exit 0 (#3087).
 rm -rf "$jobs_dir"; mkdir -p "$jobs_dir"
 "$job_run" --name ls-old --agent agent-7 -- sh -c 'exit 3' >/dev/null 2>&1
 touch -d '2020-01-01T00:00:00Z' "$jobs_dir/ls-old/pid"
@@ -40,8 +37,7 @@ out=$("$job_run" --session 2>&1); rc=$?
 [ "$rc" = 1 ] && [[ "$out" == *"--session applies to --list only"* ]] && ok "--session alone is refused" || no "--session alone is refused" "rc=$rc"
 kill "$live" 2>/dev/null; wait "$live" 2>/dev/null
 
-# The exit record lands whole: a shim `mv` sees it renamed from exit.new onto exit, which an
-# in-place write never does (#3098).
+# A shim `mv` sees the record renamed from exit.new onto exit, which an in-place write never does.
 mkdir -p "$tmp/mvbin"
 printf '#!/bin/bash\ncase "$1" in */exit.new) [ -e "$1" ] && [ "${2##*/}" = exit ] && echo "$1" >> "%s/renames" ;; esac\nexec %s "$@"\n' "$tmp" "$(type -P mv)" > "$tmp/mvbin/mv"
 chmod +x "$tmp/mvbin/mv"
@@ -53,8 +49,6 @@ grep -qx "$jobs_dir/atomic/exit.new" "$tmp/renames" 2>/dev/null \
 [ ! -e "$jobs_dir/atomic/exit.new" ] && grep -q '^rc=4$' "$jobs_dir/atomic/exit" \
   && ok "a finished run leaves exit and no exit.new" || no "a finished run leaves exit and no exit.new" "$(ls "$jobs_dir/atomic")"
 
-# A failed run whose kill systemd could not attribute carries a structured field, so a caller
-# never greps the note's prose (#3098); a run that exits 0, or whose cause is known, does not.
 mkdir -p "$tmp/nosystemctl"
 printf '#!/bin/sh\nexit 1\n' > "$tmp/nosystemctl/systemctl"; chmod +x "$tmp/nosystemctl/systemctl"
 PATH="$tmp/nosystemctl:$PATH" "$job_run" --name unat-fail -- false >/dev/null 2>&1

@@ -1,6 +1,6 @@
 """The `match` lines of a repo's `.audit-ignore.md`, and the post-filter that
-drops the findings they name from a sweep's logs (#2213). The format and what
-a line drops: `harness/IGNORE-FILE.md` § `match`. Prose is never interpreted.
+drops the findings they name from a sweep's logs. Format: `harness/IGNORE-FILE.md`
+§ `match`. Prose is never interpreted.
 """
 
 import collections
@@ -15,17 +15,21 @@ from audits_data import KEPT_BUCKETS
 IGNORE_FILE = ".audit-ignore.md"
 DROPPED_FILE = "findings.ignored.jsonl"
 
+# CommonMark: a fence opens on a run of 3+ backticks or tildes at up to three
+# spaces of indent and closes only on the same character, a run at least as
+# long, and no text after it (`implement-spec/body_grammar.py` is the same rule).
+_FENCE_OPEN = re.compile(r" {0,3}(`{3,}|~{3,})")
+_FENCE_CLOSE = re.compile(r" {0,3}(`{3,}|~{3,})[ \t]*$")
+
 Match = collections.namedtuple("Match", "audit category glob entry")
 Ignore = collections.namedtuple("Ignore", "matches errors")
 
 
 def load(repo, audit_names):
-    """The `Ignore` of `repo`'s ignore file; both lists empty without one.
-
-    A line that reads as a `match` line but does not parse, names an audit
-    outside `audit_names`, or sits inside a code fence is an error string
-    naming its line number, and no `Match`.
-    """
+    """The `Ignore` of `repo`'s ignore file; both lists empty without one. A line
+    that reads as a `match` line but does not parse, names an audit outside
+    `audit_names`, or sits inside a code fence is an error string naming its
+    line number, and no `Match`."""
     path = Path(repo, IGNORE_FILE)
     if not path.is_file():
         return Ignore([], [])
@@ -42,10 +46,20 @@ def load(repo, audit_names):
     matches, errors, entry, fence = [], [], "(no heading)", None
     text = path.read_text(encoding="utf-8", errors="replace")
     for number, line in enumerate(text.splitlines(), 1):
-        mark = re.match(r"\s*(```|~~~)", line)
-        if mark and fence in (None, mark.group(1)):
-            fence = None if fence else mark.group(1)
-            continue
+        if fence is None:
+            mark = _FENCE_OPEN.match(line)
+            if mark:
+                fence = mark.group(1)  # an opener may carry an info string
+                continue
+        else:
+            mark = _FENCE_CLOSE.match(line)  # a closer may not
+            if (
+                mark
+                and mark.group(1)[0] == fence[0]
+                and len(mark.group(1)) >= len(fence)
+            ):
+                fence = None
+                continue
         if line.startswith("#") and not fence:
             entry = line.lstrip("#").strip()
             continue
@@ -68,7 +82,6 @@ def load(repo, audit_names):
 
 
 def _hit(row, matches):
-    """The first of `matches` that drops `row`, or None."""
     bucket = str(row.get("bucket", "")).lower()
     for m in matches:
         if bucket in KEPT_BUCKETS.get(m.audit, ()):

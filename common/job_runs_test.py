@@ -1,5 +1,3 @@
-"""`common/job_runs.live_agy_shell`: the one scan behind `drain` and `implement/agy_wait.py`."""
-
 import os
 from pathlib import Path
 
@@ -22,7 +20,7 @@ def test_an_age_limit_ignores_an_old_shell_and_no_limit_keeps_it(tmp_path):
     proc = tmp_path / "proc"
     proc.mkdir()
     _proc(proc, 100, 1, 1, "agy", ws)
-    _proc(proc, 200, 100, 200, "cargo", ws)  # started at boot: as old as the machine
+    _proc(proc, 200, 100, 200, "cargo", ws)
     assert job_runs.live_agy_shell(ws, proc) == 200
     assert job_runs.live_agy_shell(ws, proc, max_age_seconds=-1) is None
     assert job_runs.live_agy_shell(ws, proc, max_age_seconds=10**9) == 200

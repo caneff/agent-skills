@@ -1,4 +1,3 @@
-"""Helpers shared by test-audit's pytest suites."""
 # test-only: the test-audit suites' shared helpers
 
 import ast
@@ -17,8 +16,8 @@ def func_from(src):
 
 
 def main_stderr(argv):
-    """`main`'s exit status paired with what it wrote to stderr, its report
-    swallowed. The gate reports its suppressed-fixtures count on stderr."""
+    """`main`'s exit status and its stderr, where the gate reports its
+    suppressed-fixtures count; stdout is swallowed."""
     err = io.StringIO()
     with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
         code = main(argv)

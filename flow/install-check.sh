@@ -1,18 +1,10 @@
 #!/usr/bin/env bash
-# Check that the live ~/.claude matches this repo (#1224): settings.json is the
-# link install.sh makes, every settings hook command is a repo path (#1942, not
-# a ~/.claude/hooks link that waits on install.sh), every repo hook is
-# registered in settings.json or named in hooks-manifest.sh as unregistered by
-# design, both carriers of the interop repoint are in place, `claude` repoints
-# at launch and every Windows MCP server starts through windows-session-exec
-# (#1625). The repo copy of agy's settings.json is readable JSON (#2413:
-# settings-lint.sh, whose autoMode checks find nothing to read in it); it is
-# copy-only, so the live file is not compared. Prints one line per problem and
-# exits 1 on any; exit 0 means all of it holds.
-# --quiet prints nothing when all of it holds (for a SessionStart hook).
-# A repo-local skill sharing a global skill's name, in the repo that holds the
-# working directory (--cwd, default $PWD), is a problem line too (#2558).
-# Usage: install-check.sh [--quiet] [--home <dir>] [--flow <dir>] [--cwd <dir>]
+# Check that the live install matches this repo. Prints one line per problem
+# and exits 1 on any; exit 0 means all of it holds. --quiet prints nothing then
+# (for a SessionStart hook). agy's settings.json is copy-only, so the repo copy
+# is linted and the live file is not compared. A repo-local skill sharing a
+# global skill's name is a problem only in the repo holding --cwd (default
+# $PWD).
 set -uo pipefail
 flow="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 home="$HOME"
@@ -33,8 +25,8 @@ settings="$flow/claude/settings.json"
 problems=0
 problem() { echo "PROBLEM: $*"; problems=$((problems + 1)); }
 
-# A link counts only when it resolves to the repo file; a plain file is the
-# #1412 drift, where repo edits stopped reaching live sessions.
+# A plain file with the same text does not count: repo edits would not reach
+# live sessions.
 linked_to() {
   [ -L "$1" ] && [ "$(readlink -f "$1")" = "$(readlink -f "$2")" ]
 }
@@ -49,9 +41,8 @@ else
   problem "$live_settings is missing: run flow/install.sh"
 fi
 
-# The interop repoint's two carriers (its header says what each reaches). The
-# settings path is checked against the primary checkout, which the live link
-# reads from any worktree; bash says nothing when BASH_ENV names no file.
+# The settings path is checked against the primary checkout, which the live
+# link reads from any worktree; bash says nothing when BASH_ENV names no file.
 repoint="$flow/bin/wsl-interop-repoint.sh"
 [ -e "$repoint" ] || problem "$repoint does not exist"
 grep -qxF "$(repoint_bashrc_line "$repoint")" "$home/.bashrc" 2>/dev/null ||
@@ -65,13 +56,12 @@ bash_env=$(jq -r '.env.BASH_ENV // empty' "$settings") ||
 
 # `claude` repoints at launch (wsl-interop-repoint.sh says why). It is checked
 # where herdr starts it: an interactive shell reading ~/.bashrc, which an alias
-# or a later definition can override. --rcfile reads that file alone, as a pane
-# does after /etc/bash.bashrc, which defines no claude. No claude there is
-# nothing to wrap; no answer at all is a problem, never a pass.
-# setsid -w detaches from any controlling terminal so `timeout`'s background
-# process group cannot stop `bash -i` with SIGTTIN/SIGTTOU under a PTY shell
-# (#3010); -s KILL terminates interactive bash (which ignores SIGTERM) at the
-# deadline so a stalled ~/.bashrc cannot resume and emit a partial answer.
+# or a later definition can override. No claude there is nothing to wrap; no
+# answer at all is a problem, never a pass.
+# setsid -w detaches from the controlling terminal, so `timeout`'s background
+# process group cannot stop `bash -i` with SIGTTIN/SIGTTOU under a PTY;
+# -s KILL because interactive bash ignores SIGTERM, and a stalled ~/.bashrc
+# must not resume and emit a partial answer.
 claude_kind=$(HOME="$home" setsid -w timeout -s KILL 5 bash --rcfile "$home/.bashrc" -i -c \
   'printf "\n@kind=%s\n" "$(type -t claude)"; declare -f claude | grep -q __wsl_interop_repoint && echo "@repoints"' \
   </dev/null 2>/dev/null); probe_rc=$?
@@ -86,11 +76,9 @@ elif [ -n "$kind" ]; then
   problem "claude in an interactive shell resolves to [$kind], not the interop repoint's function, so a claude started in an old herdr pane keeps a dead WSL_INTEROP (check $home/.bashrc)"
 fi
 
-# A Windows MCP server starts through windows-session-exec (its header says
-# why), user scope and project scope alike. A server is a Windows one when its
-# command line names an .exe, or its command is a script that does without
-# calling windows-session-exec itself; a script one of its args names is not
-# read. ~/.claude.json is Claude Code's, not the repo's.
+# A Windows server is one whose command line names an .exe, or whose command
+# is a script that does not call windows-session-exec itself; a script named
+# in its args is not read. ~/.claude.json is Claude Code's, not the repo's.
 want_launcher="${primary:-${flow%/flow}}/flow/bin/windows-session-exec"
 claude_json="$home/.claude.json"
 if [ -e "$claude_json" ]; then
@@ -111,7 +99,7 @@ if [ -e "$claude_json" ]; then
 fi
 
 # windows-mcp carries the OpenBLAS thread cap in its env, forwarded to Windows
-# through WSLENV (#3129): without it the server commits about 0.9 GB there (its
+# through WSLENV: without it the server commits about 0.9 GB there (its
 # `dxcam` imports numpy). WSLENV is a colon list; a flagged entry does not count.
 if [ -e "$claude_json" ]; then
   nocap=$(jq -r '
@@ -127,21 +115,16 @@ if [ -e "$claude_json" ]; then
   done <<< "$nocap"
 fi
 
-# A hook the working settings.json lost since HEAD (#2004); see
-# settings-hook-drops.sh for why this check carries the notice.
 drops=$(bash "$(dirname "${BASH_SOURCE[0]}")/settings-hook-drops.sh" "$flow" 2>&1); rc=$?
 if [ "$rc" != 0 ]; then
   hint=""; [ "$rc" = 1 ] && hint=" (restore it, or commit the change by hand)"
   while IFS= read -r line; do problem "$settings: $line$hint"; done <<< "$drops"
 fi
 
-# A misplaced autoMode block or a list missing "$defaults" is silent damage.
 lint_out=$(bash "$(dirname "${BASH_SOURCE[0]}")/settings-lint.sh" "$settings" "$flow/agy/settings.json") || {
   while IFS= read -r line; do problem "${line#PROBLEM: }"; done <<< "$lint_out"
 }
 
-# A repo-local skill named like a global one, in this session's own repo.
-# Which copy Claude Code runs is skills-sync/SKILL.md's to say.
 sync="$flow/../skills-sync/skills-sync.sh"
 if [ -f "$sync" ]; then
   shadow_out=$(AGENTS="${AGENTS:-$home/.agents/skills}" CLAUDE="${CLAUDE:-$home/.claude/skills}" \
@@ -167,8 +150,6 @@ fi
 commands=$(jq -r '[.hooks | .. | objects | select(has("command")) | .command] | .[]' "$settings") ||
   { echo "cannot read hook commands from $settings" >&2; exit 2; }
 in_array() { local x=$1; shift; for e in "$@"; do [ "$e" = "$x" ] && return 0; done; return 1; }
-# A name in either list that no longer names a file is stale, so a rename
-# cannot leave an exemption pointing at nothing.
 for h in "${UNREGISTERED_BY_DESIGN[@]}" "${SOURCED_LIBS[@]}"; do
   [ -e "$flow/claude/hooks/$h" ] || problem "$h is named in hooks-manifest.sh but $flow/claude/hooks/$h does not exist"
 done
@@ -183,9 +164,6 @@ for path in "$flow"/claude/hooks/*.sh; do
       problem "$h is not registered in $settings and is not listed in UNREGISTERED_BY_DESIGN"
   fi
 done
-# A hook is called by its repo path (#1942): a command naming a script under a
-# `.claude/hooks/` directory is live only after a manual install.sh link, which
-# is how #1907 broke every Stop. Only EXTERNAL_HOOKS may live there.
 while IFS= read -r c; do
   [[ "$c" == *"/.claude/hooks/"* ]] || continue
   h=$(printf '%s' "$c" | grep -oE '/\.claude/hooks/[^[:space:]'"'"'"]+' | head -n1)

@@ -1,4 +1,4 @@
-"""#3196: a sweep's audit children never open their own page. The fake `agy` and
+"""A sweep's audit children never open their own page. The fake `agy` and
 `claude` each run `pagelib.py open` on their report with `AUDITS_NO_OPEN` unset
 for the driver; only the driver's final index may open."""
 
@@ -25,7 +25,7 @@ PAGELIB = HERE / "harness" / "pagelib.py"
 def test_a_sweep_opens_only_the_index_not_each_audits_report(tmp_path, backend):
     repo, bin_dir, home = _mkdirs(tmp_path, "repo", "bin", "home")
     _init_git_repo(repo)
-    opened, env = _fake_openers(bin_dir)  # stubs on PATH; chrome recorded
+    opened, env = _fake_openers(bin_dir)
     for name, fixture in (
         ("claude", "fake_claude_fixture.sh"),
         ("agy", "fake_agy_fixture.sh"),

@@ -1,4 +1,3 @@
-//! `--clump`.
 
 use super::*;
 
@@ -59,8 +58,8 @@ fn a_single_tickets_brief_carries_no_clump_note() {
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "423"], &default_scenario());
     assert!(out.status.success(), "{}", out_text(&out));
     let line = printed_prompt(&out);
-    // The brief runs up to its first note, the scratch one: an absent clump
-    // note and an absent prompt must not read alike.
+    // Proves the prompt is there, so the absent `Clump:` below is not an
+    // absent prompt.
     assert!(line.starts_with("/implement 423 --tier heavy --controller subagent --run run-1 -- Scratch: "), "{line}");
     assert!(!line.contains("Clump:"), "{line}");
 }
@@ -77,9 +76,6 @@ fn a_clump_holding_one_unclaimable_ticket_claims_nothing() {
 
 #[test]
 fn a_claim_that_fails_partway_releases_the_tickets_already_claimed() {
-    // The claim is one gh call per ticket, so "no partial claim" cannot be a
-    // pre-check alone: a call that fails after its siblings succeeded has to
-    // put them back.
     let f = Fixture::new();
     f.reset_home(true);
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
@@ -101,10 +97,10 @@ fn a_claim_that_fails_partway_releases_the_tickets_already_claimed() {
 
 #[test]
 fn a_clump_is_always_heavy_even_when_every_ticket_is_documentation() {
-    // Light tier lands straight on the default branch with no PR, and the
-    // merged PR's closingIssuesReferences is the only record merge-cleanup
-    // can clear a clump's claims from — so a light clump would land with
-    // every ticket but the branch's own still claimed.
+    // Light tier lands on the default branch with no PR, and a merged PR's
+    // closingIssuesReferences is the only record merge-cleanup clears a
+    // clump's claims from: a light clump would land with every ticket but the
+    // branch's own still claimed.
     let f = Fixture::new();
     f.reset_home(true);
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
@@ -115,7 +111,6 @@ fn a_clump_is_always_heavy_even_when_every_ticket_is_documentation() {
     assert!(printed_prompt(&out).contains("/implement 431 432 --tier heavy"), "{}", out_text(&out));
     assert!(!printed_prompt(&out).contains("--tier light"), "{}", out_text(&out));
 
-    // One documentation ticket is unchanged: still light.
     let f2 = Fixture::new();
     f2.reset_home(true);
     let repo2 = f2.mkfixture("sudokumaker-custom-constraints", "main");
@@ -154,9 +149,6 @@ fn the_same_ticket_named_twice_is_refused() {
 
 #[test]
 fn a_leading_zero_does_not_make_a_second_ticket() {
-    // An issue number is the number: `007` and `7` are one ticket. Compared
-    // as text they are two, and the clump would claim and brief the same
-    // issue twice while `0437` named the branch.
     let f = Fixture::new();
     f.reset_home(true);
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
@@ -172,7 +164,6 @@ fn a_leading_zero_does_not_make_a_second_ticket() {
     assert!(printed_prompt(&out2).contains("git switch -c implement-438 origin/main"), "{}", out_text(&out2));
 }
 
-// ---- #1701: an explicit clump
 
 #[test]
 fn several_numbers_without_clump_are_refused_and_nothing_is_claimed() {

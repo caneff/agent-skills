@@ -1,13 +1,12 @@
-// The drain board's pure functions: sorting, filtering, the tab title and every piece of html.
-// `mount` in page.mjs is the DOM wiring over them. No build step, no framework.
+// Pure functions only: `mount` in page.mjs is the DOM wiring over them. No build step, no
+// framework.
 
-export function escapeHtml(text) {
+function escapeHtml(text) {
   return String(text ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 }
 
 const NEVER = Number.NEGATIVE_INFINITY;
 
-// What each column sorts by. "Done" sorts by count, not by text.
 const KEYS = {
   name: (r) => r.name.toLowerCase(),
   ready: (r) => r.ready ?? NEVER,
@@ -18,8 +17,6 @@ const KEYS = {
   done: (r) => r.view.done.length,
 };
 
-// The default order: the server's rank (needs you or stalled, running, queued, the rest), then most
-// ready (unread counts last), then name.
 function defaultOrder(a, b) {
   return a.view.rank - b.view.rank || (b.ready ?? NEVER) - (a.ready ?? NEVER) || a.name.localeCompare(b.name);
 }
@@ -34,13 +31,11 @@ export function sortRows(rows, key, direction = "asc") {
   });
 }
 
-// A click on a header: ascending, then descending, then back to the default order.
 export function nextSort(sort, key) {
   if (sort.key !== key) return { key, direction: "asc" };
   return sort.direction === "asc" ? { key, direction: "desc" } : { key: null, direction: "asc" };
 }
 
-// The rows the summary's counts filter to: one state, or the repos that merged today.
 const FILTERS = {
   running: (r) => r.view.status === "running",
   queued: (r) => r.view.status === "queued",
@@ -49,15 +44,13 @@ const FILTERS = {
   merged: (r) => r.view.merged_today > 0,
 };
 
-// The table's rows: not the idle ones (they fold into the footer), and only those the active count
-// filter keeps.
+// Unfiltered, idle rows are left out: they fold into the footer, which a filter hides.
 export function tableRows(rows, filter) {
   const keep = FILTERS[filter];
   return keep ? rows.filter(keep) : rows.filter((r) => !r.view.idle);
 }
 
-// The summary as stat tiles. Each is a link that filters the table. The unknown tile shows when
-// there is one, or while it is the filter, so it can be cleared.
+// The unknown tile also shows while it is the filter, so the filter can be cleared.
 export function renderSummary(summary, filter = null) {
   const tile = (key, n, label) => `<a href="#" class="stat ${key}${filter === key ? " on" : ""}" data-filter="${key}"><b>${n}</b><span>${label}</span></a>`;
   return [
@@ -69,25 +62,21 @@ export function renderSummary(summary, filter = null) {
   ].join("");
 }
 
-// A gauge: a label and a bar that stops at 100%; a figure that is not there is "<name> ?" with an empty bar.
 function renderGauge(name, figure, label) {
   if (!figure) return `<span>${name} ?</span><div class="bar"><i style="width:0"></i></div>`;
   const pct = figure.total > 0 ? Math.min(100, Math.max(0, (100 * figure.used) / figure.total)) : 0;
   return `<span>${name} ${label}</span><div class="bar"><i style="width:${pct.toFixed(0)}%"></i></div>`;
 }
 
-// Memory as a small used/total bar; "memory ?" with an empty bar when job-run gave none.
 export function renderMemory(memory) {
   const gb = (m) => (m / 1024).toFixed(1);
   return renderGauge("memory", memory, memory && `${gb(memory.used)} / ${gb(memory.total)} G`);
 }
 
-// Cores as the 1-minute load over the core count; a load above the cores shows as it is, the bar full.
 export function renderCores(cores) {
   return renderGauge("cores", cores, cores && `${cores.used.toFixed(1)} / ${cores.total}`);
 }
 
-// The folded line for repos with no drain and nothing for Chris, and the list it expands to.
 export function renderIdle(rows, open = false) {
   const idle = rows.filter((r) => r.view.idle);
   if (!idle.length) return "";
@@ -103,8 +92,6 @@ export function tabTitle(state) {
 
 const count = (n) => (n === null || n === undefined ? "…" : String(n));
 
-// A number linked to the repo's open issues with that label (GitHub's own list); plain until the
-// repo's GitHub name is known.
 const SEARCH = {
   ready: "label:ready-for-agent",
   human: "label:ready-for-human",
@@ -116,14 +103,13 @@ export function issuesLink(slug, kind, inner) {
   return `<a href="https://github.com/${escapeHtml(slug)}/issues?q=${q}">${inner}</a>`;
 }
 
-export function triageCell(triage) {
+function triageCell(triage) {
   if (!triage) return "…";
   const split = `unlabeled ${triage.unlabeled}, needs-triage ${triage["needs-triage"]}, needs-info ${triage["needs-info"]}`;
   return `<span title="${escapeHtml(split)}">${triage.total}</span>`;
 }
 
-// The strip's steps, as short labels. The server names the step; deploy and cleanup share merge's.
-export const STRIP = [
+const STRIP = [
   ["choose", "choose"], ["build", "build"], ["PR checks", "checks"],
   ["seam", "seam"], ["live gate", "live"], ["merge", "merge"],
 ];
@@ -131,8 +117,7 @@ const LAST = STRIP.length - 1;
 
 const stripIndex = (step) => (["deploy", "cleanup"].includes(step) ? LAST : Math.max(0, STRIP.findIndex(([name]) => name === step)));
 
-// The step as one word: the strip's own label.
-export const stepLabel = (step) => (step ? STRIP[stripIndex(step)][1] : "");
+const stepLabel = (step) => (step ? STRIP[stripIndex(step)][1] : "");
 
 export function renderStrip(step, stalled = false) {
   if (!step) return "";
@@ -141,7 +126,6 @@ export function renderStrip(step, stalled = false) {
   return `<div class="strip${stalled ? " stalled" : ""}">${cells}</div>`;
 }
 
-// "3m", "1h 05m": a duration in seconds, as short as it reads.
 export function formatElapsed(seconds) {
   const s = Math.max(0, Math.floor(seconds));
   if (s < 60) return `${s}s`;
@@ -166,8 +150,6 @@ export function renderTicket(t) {
   );
 }
 
-// What Drain all did, one line: which repos started and which wait for memory. A repo
-// whose ready count has not arrived is not drained, and the line says so.
 export function drainAllMessage(result, rows = []) {
   const name = (path) => rows.find((r) => r.path === path)?.name ?? path;
   const parts = [];
@@ -180,7 +162,6 @@ export function drainAllMessage(result, rows = []) {
   return parts.length ? parts.join("; ") : "nothing to drain";
 }
 
-// The Triage all queue: which repo's session is open and who waits behind it.
 export function renderQueue(queue) {
   if (!queue || (!queue.current && !queue.pending.length && !queue.message)) return "";
   const now = queue.current ? `triaging ${escapeHtml(queue.current.name)} (${queue.current.total})` : "no session open";
@@ -189,7 +170,7 @@ export function renderQueue(queue) {
   return `${now}${next}${note}`;
 }
 
-export function tabLink(row) {
+function tabLink(row) {
   return `<a href="#" data-focus="${escapeHtml(row.path)}">${escapeHtml(row.name)}</a>`;
 }
 
@@ -197,24 +178,19 @@ export const COLUMNS = 8;
 
 const pill = (v) => `<span class="pill ${escapeHtml(v.status)}">${escapeHtml(v.status)}</span>`;
 
-// A number cell: right-aligned, a zero faint and never a link, a non-zero linked when it can be.
 const numCell = (n, slug, kind, inner = count(n)) => {
   const zero = n === 0;
   return `<td class="n${zero ? " num0" : ""}">${zero ? "0" : issuesLink(slug, kind, inner)}</td>`;
 };
 
-// The thin strip in a live row: the steps before the current one lit, the current one pulsing.
 function miniSteps(v) {
   if (!v.step) return "";
   const index = stripIndex(v.step);
   return `<span class="steps${v.status === "stalled" ? " stalled" : ""}">${STRIP.map((_, i) => `<i${i < index ? ' class="on"' : i === index ? ' class="now"' : ""}></i>`).join("")}</span>`;
 }
 
-// The table's groups: live (running, stalled, queued, unknown), failed, a repo with a card for Chris
-// (the server ranks it first, so it is never quiet), and the quiet rest.
 export const rowTone = (v) => (v.status === "failed" ? "bad" : v.live ? "live" : v.needs_you ? "need" : "quiet");
 
-// Drain and Triage appear only when the server says they apply.
 function buttons(row, pending) {
   const a = pending ? {} : row.view.actions;
   return (a.drain ? `<button data-drain="${escapeHtml(row.path)}">Drain</button> ` : "") +
@@ -227,8 +203,6 @@ const doneLine = (b, repo) => {
   return `<div class="done">${pr}${refs(b.tickets, repo)} ${escapeHtml(b.title)}${mark}</div>`;
 };
 
-// A row is one line; `open` adds the detail line under it. `pending` is the word of a press the
-// server has not settled ("starting…"): it stands in for the status pill and the buttons.
 export function renderRow(row, open = false, pending = null) {
   const v = row.view;
   const flight = v.bundle ? `${refs(v.bundle.tickets, row.path)} ${escapeHtml(v.bundle.title)}` : "";
@@ -258,7 +232,7 @@ function bareReason(text, printed = []) {
 
 // The reason as html: a pull request's URL is its number, any other URL the word "link" (still one
 // link to the whole URL). URL ends as `URL` in board_state.py does.
-export function linkifyReason(text, printed = []) {
+function linkifyReason(text, printed = []) {
   const parts = bareReason(text, printed).split(/(https?:\/\/[^\s`)]*[^\s`).,;:!?])/);
   const label = (url) => {
     const pull = url.match(/\/pull\/(\d+)/);
@@ -269,13 +243,8 @@ export function linkifyReason(text, printed = []) {
 
 const link = (path) => `<a href="/api/file?path=${encodeURIComponent(path)}">${escapeHtml(path)}</a>`;
 
-// handed (Chris reads it), merge (the merge is his), failed (a drain stopped).
 export const cardKind = (card) => (card.kind === "failed" ? "failed" : card.merge ? "merge" : "handed");
 
-// One row of the Needs-you panel: an edge coloured by kind, the repo and tickets, a one-line reason
-// (the whole text in its title), the age, and the actions. The merge, deploy and cleanup lines are
-// not printed: each is a Copy button that copies the line exactly. `open` marks a card the phone
-// shows whole (its reason is cut to two lines otherwise).
 export function renderCard(card, nowSeconds = Date.now() / 1000, open = false) {
   const kind = cardKind(card);
   const kinds = ["merge", "deploy", "cleanup"].filter((k) => card[k]);
@@ -296,7 +265,6 @@ export function renderCard(card, nowSeconds = Date.now() / 1000, open = false) {
   );
 }
 
-// "counts from 2 min ago" for counts read from the saved file; "" once fresh counts are in.
 export function countsAgeNote(savedAt, nowSeconds) {
   if (savedAt === null || savedAt === undefined) return "";
   const s = Math.max(0, nowSeconds - savedAt);

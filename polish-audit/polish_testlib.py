@@ -1,5 +1,3 @@
-"""The row builders and CLI runner both of polish-audit's suites use."""
-
 # test-only: the polish-audit suites'
 
 import json

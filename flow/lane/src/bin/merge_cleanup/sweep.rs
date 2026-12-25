@@ -1,4 +1,3 @@
-//! `--sweep` and its plan table.
 
 use super::*;
 
@@ -7,8 +6,6 @@ impl Cleanup {
         let mut repos = Vec::new();
         let mut plan = Vec::new();
         let mut kept = Vec::new();
-        // The plan: every merged branch, with its distance past its merge
-        // proof, before anything is touched.
         for (d, listing) in repos_under(root) {
             let default = default_branch(Path::new(&d));
             let heads = quiet_stdout("git", &["-C", &d, "for-each-ref", "--format=%(refname:short)", "refs/heads/"]).unwrap_or_default();
@@ -42,11 +39,10 @@ impl Cleanup {
                 };
                 safe_println!("  {} {}  {}{files}", row.name(), row.branch, row.unlanded);
             }
-            // Nothing is deleted until confirmed. A closed or non-terminal
-            // stdin is not a yes: an unattended sweep needs --yes on the line,
-            // and it is told so rather than asked a question nobody can
-            // answer. The question goes to stderr, so a sweep piped into
-            // `tee` or `less` still shows it.
+            // A closed or non-terminal stdin is not a yes: an unattended sweep
+            // is told to pass --yes, not asked a question nobody can answer.
+            // The question goes to stderr, so a sweep piped into `tee` or
+            // `less` still shows it.
             if !self.dry && !yes {
                 if !std::io::stdin().is_terminal() {
                     return die("stdin is not a terminal; pass --yes");
@@ -55,8 +51,7 @@ impl Cleanup {
                 let mut ans = String::new();
                 let _ = std::io::stdin().read_line(&mut ans);
                 // A deliberate no is an answer, not a failure: the operator
-                // who reads the plan and declines still gets the stale
-                // report, and a wrapper sees success.
+                // still gets the stale report, and a wrapper sees success.
                 if !matches!(ans.trim(), "y" | "Y" | "yes" | "YES") {
                     eprintln!("merge-cleanup: nothing deleted (answer y, or pass --yes)");
                     let stale_repos: Vec<(&str, &Worktrees)> = repos.iter().map(|(r, w)| (r.as_str(), w)).collect();
@@ -112,19 +107,14 @@ struct PlanRow {
     repo: String,
     branch: String,
     unlanded: String,
-    /// The file counts of the linked worktree holding the branch, if any.
     files: Option<String>,
-    /// Why the sweep leaves this branch and its worktree alone, if it does.
     held: Option<&'static str>,
 }
 
-/// A sweep plan row's worktree counts and hold: the modified, untracked and
-/// ignored counts of the linked worktree holding `b`, and a hold when it has
-/// work a removal would lose — or when git cannot say whether it does. Row
-/// only, never a removal target: a `listing` git could not produce (`None`)
-/// prints an unheld row rather than an accurate "could not tell" one —
-/// misleading, not destructive, since nothing downstream of this row
-/// removes anything.
+/// A sweep plan row's worktree counts, and a hold when it has work a removal
+/// would lose or git cannot say. Row only, never a removal target: a `listing`
+/// git could not produce prints an unheld row, misleading but not destructive,
+/// since nothing downstream of this row removes anything.
 fn worktree_plan(listing: Option<&Worktrees>, b: &str) -> (Option<String>, Option<&'static str>) {
     let Some((wt, primary)) = listing.and_then(|w| Some((w.linked_holding(b)?, w.primary()))) else { return (None, None) };
     match WorktreeFiles::read(wt, primary) {
@@ -147,11 +137,11 @@ fn repo_name(dir: &str) -> &str {
     dir.trim_end_matches('/').rsplit('/').next().unwrap_or("")
 }
 
-/// The repos one level under `root`, each once, with its worktree listing.
-/// A linked worktree under the root is the same repo as its primary
-/// checkout: the primary's directory stands for it when that is under the
-/// root too, else the first of its worktrees. A directory git cannot list
-/// stays, since nothing says which repo it is.
+/// The repos one level under `root`, each once. A linked worktree under the
+/// root is the same repo as its primary checkout: the primary's directory
+/// stands for it when that is under the root too, else the first of its
+/// worktrees. A directory git cannot list stays, since nothing says which repo
+/// it is.
 fn repos_under(root: &str) -> Vec<(String, Result<Worktrees, String>)> {
     let mut found: Vec<_> = subdirs(root.trim_end_matches('/'))
         .into_iter()
@@ -170,15 +160,12 @@ fn repos_under(root: &str) -> Vec<(String, Result<Worktrees, String>)> {
     found
 }
 
-/// The branch shapes agents cut: `implement-dispatch`'s tickets and specs,
-/// prototypes, Claude Code's worktrees, and sandcastle's.
 const AGENT_PREFIXES: [&str; 6] = ["implement-", "spec-", "prototype/", "worktree-", "worktree/", "sandcastle/"];
 
-/// Why the sweep leaves a merged branch alone, if it does. Being level with
-/// the default branch is no proof a published branch is finished: a repo
-/// that lands on `dev` promotes to a `main` that sits exactly there. So a
-/// long-lived name is never planned, and any other name no agent cuts is
-/// planned only when origin answers that it has no such branch.
+/// Level with the default branch is no proof a published branch is finished: a
+/// repo that lands on `dev` promotes to a `main` that sits exactly there. So a
+/// long-lived name is never planned, and any other name no agent cuts only
+/// when origin answers that it has no such branch.
 fn keep_reason(path: &str, b: &str) -> Option<&'static str> {
     if matches!(b, "main" | "master" | "dev" | "develop") || b.starts_with("release") || b.starts_with("prod") {
         return Some("a long-lived branch name");
@@ -193,18 +180,15 @@ fn keep_reason(path: &str, b: &str) -> Option<&'static str> {
     }
 }
 
-/// How far a branch is past the sha its merge proof covers — printed beside
-/// every sweep deletion. Zero is the healthy case (a squash merge lands the
-/// whole branch, so counting against main would show a number on every
-/// row); anything else is a branch the proof does not cover, and must be
-/// read. `n` is `?` when git cannot say.
+/// How far a branch is past the sha its merge proof covers. Counted against
+/// the proof, not main: a squash merge lands the whole branch, so against main
+/// every row would show a number. Non-zero is a branch the proof does not
+/// cover and must be read; `n` is `?` when git cannot say.
 fn unlanded_text(n: &str, by: &str) -> String {
     let plural = if n == "1" { "" } else { "s" };
     format!("{n} commit{plural} past {by}")
 }
 
-/// Each column padded to its widest cell, two spaces between columns, the
-/// last column unpadded.
 fn print_table(rows: &[[String; 4]]) {
     let mut widths = [0usize; 4];
     for row in rows {

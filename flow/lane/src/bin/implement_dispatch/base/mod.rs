@@ -1,5 +1,3 @@
-//! Where the workspace branches from: parent, spec, slice and the
-//! integration branch.
 
 mod blockers;
 
@@ -8,20 +6,14 @@ pub(crate) use blockers::*;
 
 /// Where a dispatch's workspace branches from.
 pub(crate) enum Base {
-    /// `origin/<default>`, the base of an ordinary dispatch. A spec run
-    /// lands here only with one slice, which is what it prints.
     Default,
-    /// A spec run with more than one slice: its workspace branch `spec-<n>`
-    /// is the integration branch, `created` here off `origin/<default>` and
-    /// pushed, or found on origin already and reused from there unmoved.
+    /// A spec run with more than one slice, on `spec-<n>`: `created` here, or
+    /// found on origin and reused.
     Integration { created: bool },
-    /// A slice of spec `#<spec>`, whose `origin/spec-<spec>` exists: it
-    /// branches from there and lands there.
     Slice { spec: String },
 }
 
-/// What a slice's worker is told beyond `/implement`'s own text: the base
-/// for everything it would otherwise point at the default branch.
+/// What a slice's worker is told beyond `/implement`'s own text.
 pub(crate) fn slice_note(spec: &str) -> String {
     format!(
         " -- Slice of spec #{spec}: your base is spec-{spec}, never the default branch: merge origin/spec-{spec} in, \
@@ -31,15 +23,14 @@ a slice runs no review wave, since the spec is reviewed once on spec-{spec}."
     )
 }
 
-/// Records `spec-<spec>` as the base of the slice's `branch`, in the primary
-/// checkout's config; the branch need not exist yet.
+/// Records `spec-<spec>` as the base of `branch` in the primary checkout's
+/// config; the branch need not exist yet.
 pub(crate) fn record_base(primary: &str, branch: &str, spec: &str) -> std::io::Result<CommandOutput> {
     run_timeout("git", &["-C", primary, "config", &format!("branch.{branch}.base"), &format!("spec-{spec}")], git_query_timeout())
 }
 
-/// How many slices spec `#<n>` has: its sub-issues, open or closed, the
-/// links `/to-tickets` makes. A read that fails refuses: an unread count is
-/// not "one slice".
+/// How many slices spec `#<n>` has: its sub-issues, open or closed. A read
+/// that fails is an `Err`: an unread count is not "one slice".
 pub(crate) fn slice_count(slug: &str, n: &str) -> Result<u64, String> {
     let out = quiet_stdout_bounded(
         "gh",
@@ -84,9 +75,7 @@ pub(crate) fn required_slice_count(slug: &str, n: &str) -> Result<u64, Refusal> 
     }
 }
 
-/// What a spec of `slices` slices builds on, as of this run's fetch: the
-/// `branch` already on origin, a new one for more than one slice, else the
-/// default branch.
+/// What a spec of `slices` slices builds on, as of this run's fetch.
 pub(crate) fn integration_base(primary: &str, branch: &str, slices: u64) -> Result<Base, String> {
     Ok(if remote_branch_exists(primary, branch)? {
         Base::Integration { created: false }
@@ -144,9 +133,6 @@ pub(crate) fn branch_step(repo: &str, n: &str) -> Result<(), ExitCode> {
     Ok(())
 }
 
-/// The parent issue of `#<n>` by the sub-issue link, `None` for gh's own 404
-/// (no parent). Any other failure refuses: a call that did not answer is not
-/// an answer of "no parent".
 fn parent_of(slug: &str, n: &str) -> Result<Option<String>, String> {
     let out = run_timeout("gh", &["api", &format!("repos/{slug}/issues/{n}/parent"), "--jq", ".number"], gh_query_timeout())
         .map_err(|e| format!("cannot read the parent of #{n}: {e}"))?;
@@ -161,11 +147,8 @@ fn parent_of(slug: &str, n: &str) -> Result<Option<String>, String> {
 
 /// What a ticket body's parent line says.
 pub(crate) enum BodyParent {
-    /// No issue is declared as a parent.
     Absent,
-    /// An issue is declared, none this reader can place in this repo.
     Unresolved,
-    /// This repo's issue.
     Here,
 }
 
@@ -232,8 +215,7 @@ pub(crate) fn without_links(line: &str) -> String {
 
 /// A plain dispatch's base: `Slice` when every ticket's spec parent has an
 /// integration branch on origin, `Default` when none does, refused when the
-/// clump is split between bases. No `origin/spec-*` at all means no ticket
-/// can be a slice of one, so the parent is never asked for.
+/// clump is split between bases.
 pub(crate) fn slice_base(primary: &str, slug: &str, ns: &[String]) -> Result<Base, Refusal> {
     let refs = stdout_bounded("git", &["-C", primary, "for-each-ref", "--format=%(refname:strip=3)", "refs/remotes/origin/spec-*"], git_query_timeout())?;
     let integration: Vec<&str> = refs.lines().collect();

@@ -1,6 +1,3 @@
-"""`pr_tail.py`'s command line (#2866): one verdict per step, in order, and
-what a failed step leaves undone."""
-
 # ruff: noqa: F811 (a test takes the imported `world` fixture by name)
 
 import sys
@@ -266,8 +263,6 @@ def test_exit_0_records_pr_up_by_branch_when_worktree_matches_implement_branch(w
     assert got.returncode == 0, got.stdout + got.stderr
     assert runfile.load("plain-7", root=cache)["clumps"][0]["pr_up"] == 9
 
-
-# --- #3134: the worker's run leaves the merge's `selector:` comment ---------
 
 REVALIDATE = SCRIPT.with_name("revalidate.py")
 SELECTED = "selector: listed 1 suite from `echo a/a_test.py`\n\n```\na/a_test.py\n```"

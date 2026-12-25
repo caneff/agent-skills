@@ -1,5 +1,3 @@
-"""The multi-repo index (#1721): the pass's rows, its state file and its page."""
-
 import collections
 import dataclasses
 import html
@@ -25,8 +23,7 @@ from sweep_record import SWEEP_STATE_FILE
 
 @dataclasses.dataclass
 class RepoRow:
-    """One repo of a `multi` pass: what its summary line and its row on the
-    multi-repo index both say (#1721). `status` is one of `REPO_STATUSES`."""
+    """One repo of a `multi` pass. `status` is one of `REPO_STATUSES`."""
 
     label: str
     status: str
@@ -54,8 +51,6 @@ NOT_YET_RUN = "not yet run"
 
 REPO_STATUSES = ("swept", "failed", "refused", "triage pending", "skipped", NOT_YET_RUN)
 
-
-# --- the multi-repo index (#1721) --------------------------------------------
 
 MULTI_STATE_FILE = "state.json"
 
@@ -92,8 +87,6 @@ def write_multi_page(sweep_id, rows):
 
 
 def state_rows(state_path):
-    """The rows a pass recorded; raises MultiIndexError for a file that is
-    unreadable or does not hold repo rows."""
     data, why = read_json(state_path)
     if why:
         raise MultiIndexError(why)
@@ -118,9 +111,6 @@ def sweep_marks(stored):
 
 
 def stored_record(stored):
-    """(issue url or "", why the record is incomplete or None) for a stored
-    sweep: never filed although its text was written, missing comments, or
-    an unreadable record file."""
     path = str(Path(stored, RECORD_FILE))
     if not Path(path).is_file():
         return "", (
@@ -141,10 +131,9 @@ def stored_record(stored):
 
 
 def rows_from_stored_sweeps(sweep_id):
-    """The rows a sweep id's stored sweeps alone can give, for a pass that
-    wrote no `state.json` (started before #1721): swept, or failed with every
-    problem its files show, sorted by name. Refused, skipped and
-    triage-pending repos left nothing."""
+    """The rows a sweep id's stored sweeps alone can give, for a pass with no
+    `state.json`: swept, or failed with every problem its files show, sorted by
+    name. Refused, skipped and triage-pending repos left nothing."""
     rows = []
     for stored in repo_sweep_dirs(sweep_id=sweep_id):
         failed, marks_why = sweep_marks(stored)
@@ -173,8 +162,6 @@ _MUTED = '<span style="color:var(--vt-muted)">{}</span>'
 
 
 def _row_reports(stored, page_dir):
-    """The reports cell: a link per audit report, each failed
-    audit marked with the note its stored sweep recorded."""
     collection = str(Path(stored, "collection"))
     failed, why = sweep_marks(stored)
     links, agy = report_links(collection), agy_half.report_links(collection)

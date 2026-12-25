@@ -1,6 +1,3 @@
-"""`flow/harness_cost.py` through its command line, over fixture transcripts, a
-fixture repo and a `gh` that answers from a file."""
-
 import json
 import os
 import subprocess
@@ -162,7 +159,6 @@ ISSUES = {
 
 @pytest.fixture
 def gh(tmp_path):
-    """A `gh` that prints `answer.json`, or fails when there is none."""
     bin_dir = tmp_path / "bin"
     answer = bin_dir / "answer.json"
     write(
@@ -184,7 +180,6 @@ def run(repo, projects, gh, since="2026-12-01", until="2026-12-15"):
 
 
 def row(out, component):
-    """One table row as {column: cell}, read under the table's own header."""
     lines = out.splitlines()
     head = [x for x in lines if x.startswith("| component |")]
     body = [x for x in lines if x.startswith(f"| {component} |")]

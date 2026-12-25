@@ -1,9 +1,6 @@
 #!/usr/bin/env bash
-# Test for #1144: a suite that rewrites the real checkout's user.email or
-# user.name (a fixture identity written with a bare `git config` after a
-# failed `cd`) must fail tests/all.sh, naming that suite. A clean suite must
-# not. Runs the real tests/all.sh in a shadow repo holding only that script
-# and a fake suite, so nothing here touches this checkout's config.
+# Runs the real tests/all.sh in a shadow repo, so nothing here touches this
+# checkout's config.
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
 root=$(git rev-parse --show-toplevel) || exit 1
@@ -37,9 +34,6 @@ run_case 'git config user.email t@example.com'
 check "a suite that rewrites user.email fails the gate" 1 $rc
 printf '%s\n' "$out" | grep -q 'fake.test.sh' && printf '%s\n' "$out" | grep -q 'user.email'
 check "the failure names the suite and the key" 0 $?
-# The config is shared by every worktree of the repo, so a legitimate identity
-# change in another session lands mid-run and is read as this suite's (#1173
-# C4). The check stays; the message must not assert the suite did it.
 printf '%s\n' "$out" | grep -q 'shared by every worktree'
 check "the failure says another worktree's session could have made the change" 0 $?
 

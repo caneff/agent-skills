@@ -1,27 +1,14 @@
 #!/usr/bin/env bash
-# A caller's leaked GIT_DIR/GIT_WORK_TREE/
-# GIT_INDEX_FILE/GIT_COMMON_DIR/GIT_OBJECT_DIRECTORY/
-# GIT_ALTERNATE_OBJECT_DIRECTORIES must not let this repo's suite touch that
-# caller's repo. Reproduces the incident of 2026-09-07 in a scratch repo that
-# holds only tests/all.sh and one probe suite, run with the leak pointed at a
-# separate victim repo. Three assertions, each with its own job: exit 0; an "N
-# suites passed" line (with the scrub gone, all.sh resolves its root against the
-# victim, finds no suites, and reports 0 -- this is the check that catches a
-# missing scrub); and the victim unchanged, including its index and object
-# store (the probe writes through git, config and index and an object, so a
-# leak that reaches the suites all.sh runs lands in the victim).
+# A caller's leaked GIT_* must not let this repo's suite touch that caller's repo
+# (the incident of 2026-09-07). The leak is pointed at a separate victim repo.
+# The "N suites passed" line is the check that catches a missing scrub: without
+# it all.sh resolves its root against the victim, finds no suites and reports 0.
 #
-# Guarded against re-entrant recursion: a nested copy of this file would be
-# discovered by a nested tests/all.sh, so it no-ops on that pass —
-# gated on a sentinel value we mint ourselves, not merely on the variable
-# being set, so a stray GIT_ENV_SCRUB_TEST_ACTIVE left in the environment by
-# something else fails loudly instead of silently reading as a skip/PASS.
+# A nested tests/all.sh would discover a nested copy of this file, so it no-ops
+# on a sentinel value minted here; a stray variable of that name fails loudly.
 #
-# The shadow is a fresh `git init` that gets only tests/all.sh (never the .git
-# dir: this checkout may be a linked worktree whose .git is a pointer file back
-# at the shared git dir), and the victim is a second, unrelated scratch repo the
-# leak actually points the env at, so a corruption is something we can observe
-# on a repo the run had no business touching.
+# The shadow gets tests/all.sh but never .git: this checkout may be a linked
+# worktree whose .git is a pointer file.
 set -uo pipefail
 
 _nested_sentinel="git-env-scrub-nested-pass"
@@ -53,7 +40,6 @@ git config --local probe.ran yes
 [ -z "${SEAM_ENV_PROBE:-}" ] || git config --local probe.settings-env leaked
 git update-index --add --cacheinfo "100644,$(git hash-object -w --stdin </dev/null),probe-marker"
 PROBE
-# The tree's own env block names what the run must clear (#3207).
 mkdir -p "$shadow/flow/claude"
 cp "$root/flow/settings-env-names.sh" "$shadow/flow/settings-env-names.sh" \
   || { echo "FAIL: could not copy flow/settings-env-names.sh into the shadow"; exit 1; }
@@ -95,21 +81,16 @@ if [ "$(git -C "$shadow" config --local --get probe.ran)" != yes ]; then
   exit 1
 fi
 
-# A live session's BASH_ENV runs in every bash a suite starts.
 if [ -n "$(git -C "$shadow" config --local --get probe.bash-env)" ]; then
   echo "FAIL: BASH_ENV reached a suite through tests/all.sh"
   exit 1
 fi
 
-# So does a variable the settings.json env block names: the list is read from
-# the tree, not typed into all.sh.
 if [ -n "$(git -C "$shadow" config --local --get probe.settings-env)" ]; then
   echo "FAIL: a variable named in the settings.json env block reached a suite through tests/all.sh"
   exit 1
 fi
 
-# A settings.json whose env block cannot be read stops the run: it is never
-# "no variables to clear".
 for broken in '{' '{"hooks":{}}' '{"env":[]}'; do
   printf '%s\n' "$broken" >"$shadow/flow/claude/settings.json"
   bout=$(cd "$shadow" && GIT_ENV_SCRUB_TEST_ACTIVE="$_nested_sentinel" bash tests/all.sh 2>&1); brc=$?

@@ -7,7 +7,7 @@ description: Break a plan, spec, or the current conversation into tracer-bullet 
 
 Break a plan, spec, or conversation into a set of **tickets**: tracer-bullet vertical slices, each sized for one worker and each declaring the tickets that **block** it.
 
-The issue tracker and triage label vocabulary should have been provided to you — run `/setup-matt-pocock-skills` if not.
+The issue tracker and triage label vocabulary should have been provided to you — if not, ask the user to run `/setup-matt-pocock-skills`.
 
 ## Process
 
@@ -45,7 +45,7 @@ Give each ticket its **blocking edges** — the other tickets that must complete
 
 Give each ticket its **seams under test** — the public boundaries `/implement` will write its failing tests against (see the `tdd` skill for what a seam is). Name the interface, not the internals. Naming them here is what makes them the "pre-agreed seams" `/implement` needs, so implementation never starts without a place to put the red test.
 
-**Wide refactors are the exception to vertical slicing.** A **wide refactor** is one mechanical change — rename a column, retype a shared symbol — whose **blast radius** fans across the whole codebase, so a single edit breaks thousands of call sites at once and no vertical slice can land green. Don't force it into a tracer bullet; sequence it as **expand–contract**. First expand: add the new form beside the old so nothing breaks. Then migrate the call sites over in batches sized by blast radius (per package, per directory), each batch its own ticket blocked by the expand, keeping CI green batch to batch because the old form still exists. Finally contract: delete the old form once no caller remains, in a ticket blocked by every migrate batch. When even the batches can't stay green alone, keep the sequence but let them share an integration branch, and put the final verification in the last batch's PR — green is promised only there.
+**Wide refactors are the exception to vertical slicing.** A **wide refactor** is one mechanical change — rename a column, retype a shared symbol — whose **blast radius** fans across the whole codebase, so a single edit breaks thousands of call sites at once and no vertical slice can land green. Don't force it into a tracer bullet; sequence it as **expand–contract**. First expand: add the new form beside the old so nothing breaks. Then migrate the call sites over in batches sized by blast radius (per package, per directory), each batch its own ticket blocked by the expand, keeping CI green batch to batch because the old form still exists. Finally contract: delete the old form once no caller remains, in a ticket blocked by every migrate batch. Batches that cannot pass on their own are one ticket: the drain never merges a red PR.
 
 **A settled rename is the first ticket.** When the source settled a rename of something in the code, the rename is its own ticket, and every ticket that touches the renamed thing is blocked by it. A rename too wide for one ticket follows the wide-refactor rule above.
 
@@ -76,8 +76,6 @@ Either way, give each ticket exactly one of three triage roles — its label on 
 A slice of a multi-slice spec whose only human part is a live check is `ready-for-agent`, and carries that check as a "Live check after merge" item, written even when nobody asked for one. Why: nothing in a slice is live until the spec's integration PR merges, the run close collects the check after that, and `~/.agents/skills/implement-spec/references/finish.md` § The integration branch step 5 gives that one merge to Chris.
 
 A `ready-for-human` slice is one a human builds, and it holds its whole spec out of `drain`: the spec is passed over while that slice is open (#2006).
-
-Work the **frontier**: any ticket whose blockers are all done. For a purely linear chain that means top to bottom.
 
 When the source was a tracker issue — a spec or plan these tickets now decompose — keep its `ready-for-agent` label and add `spec`. The `spec` label marks the issue as a parent reference that `drain` works slice by slice; plain `implement-dispatch` refuses a `spec`-labelled issue, so the label does not send an ordinary agent to build it unsliced. Leave the issue open as the tickets' parent reference; don't otherwise edit its contents.
 

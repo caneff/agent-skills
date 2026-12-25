@@ -1,6 +1,3 @@
-"""The comments and docstrings check-section-references.py reads (#2597): which
-files, their blocks, and where a sentence in one ends."""
-
 from __future__ import annotations
 
 import ast
@@ -30,8 +27,6 @@ POSTFIX_PATH = re.compile(r"\s+of\s+`?([~\w./-]+\.md)\b")
 def numbered_blocks(
     numbered: list[tuple[int, str]], starts: frozenset[int] = frozenset()
 ) -> list[list[tuple[int, str]]]:
-    """Runs of consecutive (line number, text) with text in them: a gap in the
-    numbers or an empty text ends a block, and a number in `starts` begins one."""
     blocks: list[list[tuple[int, str]]] = []
     previous = None
     for number, text in numbered:

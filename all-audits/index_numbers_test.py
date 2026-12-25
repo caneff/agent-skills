@@ -1,5 +1,3 @@
-"""Tests for the sweep driver: index numbers."""
-
 import json
 import re
 import subprocess
@@ -23,8 +21,6 @@ from driver_testlib import (  # noqa: F401
     _swept_with_record,
 )
 
-# --- sweep numbers (#2081) -----------------------------------------------------
-
 
 def _push_file(repo, name, text):
     Path(repo, name).write_text(text)
@@ -34,8 +30,6 @@ def _push_file(repo, name, text):
 
 
 def _numbers_sweep(a, env, tmp, clone, returncode=0):
-    """One sweep of `a` with the fake duplication and crap-audit; returns
-    its stored collection."""
     crap = _findings_file(
         tmp,
         [
@@ -127,8 +121,8 @@ def _shows_the_stored_numbers(page):
 
 
 def test_load_shows_the_stored_numbers_and_recomputes_none(tmp_path):
-    """C11: `load` reads the stored sweep's `sweep-numbers.json`; a recompute
-    would read the record's `owner/name`, no checkout, and show missing."""
+    """A recompute would read the record's `owner/name`, no checkout, and show
+    missing."""
     tmp = str(tmp_path)
     env = _swept_with_record(tmp)
     stored_dir = str(Path(tmp, "data", "all-audits", "alpha"))
@@ -144,9 +138,6 @@ def test_load_shows_the_stored_numbers_and_recomputes_none(tmp_path):
 
 
 def test_index_shows_the_stored_numbers_and_runs_no_seam(tmp_path):
-    """C12: `index` over a fixture repo whose seam would leave a mark and
-    whose files would count differently: the stored numbers are shown as
-    they were, unchanged on disk, and the seam never runs."""
     out = str(tmp_path / "out")
     Path(out, "collection").mkdir(parents=True)
     path = _store_numbers(str(Path(out, "collection")))
@@ -168,8 +159,6 @@ def test_index_shows_the_stored_numbers_and_runs_no_seam(tmp_path):
 
 
 def test_an_only_sweep_never_times_the_seam(tmp_path):
-    """S7: the full seam is timed only on a default sweep; `--only` shows it
-    missing with that reason, and the declared seam never starts."""
     tmp = str(tmp_path)
     (a,), env = _multi_fixture(tmp, ["alpha"])
     mark = str(Path(tmp, "seam-ran"))

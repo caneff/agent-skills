@@ -1,4 +1,3 @@
-//! Hook slots, their wrappers and `install_identity_guard`.
 
 mod pre_commit;
 mod wrapper;
@@ -12,31 +11,23 @@ pub(crate) const IDENTITY_GUARD: &str = include_str!("../../../../hooks/commit-i
 
 pub(crate) const GUARD_NAME: &str = "commit-identity-guard";
 
-/// The stable name a displaced foreign `pre-commit` is moved to — the one
-/// source for this name; the wrapper text below is built from it rather than
-/// hard-coding a second copy, so the two can never drift apart.
+/// The name a displaced foreign `pre-commit` is moved to.
 pub(crate) const PRE_COMMIT_FOREIGN: &str = "pre-commit.foreign";
 
-/// The pre-push half of the guard: the pre-commit guard above only
-/// fires on `git commit`, so a rebase or cherry-pick that replays a commit
-/// under a different identity — exactly what the lane's mandated
-/// rebase-onto-default before every push can do — never goes through
-/// `git commit` at all, and slips past it. This re-checks every commit about
-/// to be pushed, on the same checkout-configured-email rule and the same
-/// `COMMIT_IDENTITY_OVERRIDE` escape.
-// Note: the installed wrapper text in `hook_wrapper` still says the
-// guard's "zero-ref refusal" backs up the buffering copy. That refusal is gone
-// (an empty ref list passes); the wrapper's own failed-copy exit is the net. The
-// text is left as is because `is_ours` matches it byte for byte.
+/// The pre-push half of the guard. Re-checks every commit about to be pushed:
+/// a rebase or cherry-pick replays one under a different identity without
+/// `git commit`, so the pre-commit guard never sees it.
+// Note: the installed wrapper text in `hook_wrapper` still says the guard's
+// "zero-ref refusal" backs up the buffering copy. That refusal is gone (an
+// empty ref list passes); the wrapper's own failed-copy exit is the net.
 pub(crate) const PUSH_GUARD: &str = include_str!("../../../../hooks/commit-identity-guard-pre-push.sh");
 
 pub(crate) const PUSH_GUARD_NAME: &str = "commit-identity-guard-pre-push";
 
 pub(crate) const PRE_PUSH_FOREIGN: &str = "pre-push.foreign";
 
-/// One hook slot the lane owns: its wrapper, the foreign hook moved aside, and
-/// the guard the wrapper runs. `buffer_stdin` is true only for pre-push, whose
-/// ref list arrives on stdin; see `hook_wrapper`.
+/// One hook slot the lane owns. `buffer_stdin` is true only for pre-push,
+/// whose ref list arrives on stdin; see `hook_wrapper`.
 pub(crate) struct HookSlot {
     pub(crate) slot: &'static str,
     pub(crate) foreign_name: &'static str,
@@ -50,11 +41,9 @@ pub(crate) const HOOK_SLOTS: [HookSlot; 2] = [
     HookSlot { slot: "pre-push", foreign_name: PRE_PUSH_FOREIGN, guard_name: PUSH_GUARD_NAME, guard_content: PUSH_GUARD, buffer_stdin: true },
 ];
 
-/// Writes `text` to `path` as an executable, via temp file + rename so a
-/// commit racing the write never runs a truncated script, and never a window
-/// where `path` is briefly absent: `rename` replaces it in one step,
-/// whatever was there before. Verifies the bit stuck rather than assuming
-/// `set_permissions` and the filesystem agree.
+/// Writes `text` to `path` as an executable by temp file and rename, so a
+/// commit racing the write never runs a truncated script or finds no hook.
+/// Verifies the bit stuck.
 pub(crate) fn write_executable(path: &Path, text: &str) -> Result<(), String> {
     let tmp = path.with_file_name(format!("{}.lane-{}", path.file_name().and_then(|n| n.to_str()).unwrap_or("hook"), std::process::id()));
     lane::atomic::replace(path, &tmp, text.as_bytes(), Some(0o755), |_| {}).map_err(|e| format!("cannot install {}: {e}", path.display()))?;
@@ -65,29 +54,16 @@ pub(crate) fn write_executable(path: &Path, text: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Installs one half of the commit-identity guard (pre-commit, pre-push)
-/// into the hooks dir `dir`, which the caller has already created. The
-/// guard script always goes to `<dir>/<guard_name>` (refreshed in place,
-/// and verified executable). `<dir>/<slot>` becomes the lane's own wrapper
-/// unconditionally: whatever is there when it is not `is_this_wrapper` of
-/// `hook_wrapper(guard_name, foreign_name, buffer_stdin)` is foreign — trusted by its
-/// presence, never by what it claims to be — and is copied aside
-/// to `<dir>/<foreign_name>` (the original left in place until
-/// `write_executable`'s atomic rename replaces it, so there is never a
-/// moment with no hook at that slot at all), forced executable (git silently
-/// ignores a hook without the bit, and the earlier accepted-hook path never
-/// checked it), and left for the wrapper to run before it always runs the
-/// guard itself. A `<foreign_name>` slot already holding a *different*
-/// foreign hook refuses rather than silently overwriting whatever it held —
-/// that can only mean something installed a new hook over the lane's
-/// wrapper since the last dispatch, and only a human can say which one
-/// should survive. Worktrees share the primary's hooks dir, so one install
-/// covers them all, and the call site holds the claim lock so two
-/// dispatches of the same repo can't race each other's takeover. Ownership
-/// is taken once: a slot that already holds the current
-/// wrapper is not displaced again, so a repeat dispatch does not
-/// re-displace an already-displaced hook — but it is still rewritten through
-/// `write_executable`, so a lost executable bit is repaired.
+/// Installs one half of the guard into the hooks dir `dir`, which exists.
+/// Whatever is in the slot and is not this wrapper is foreign, whatever it
+/// claims to be. It is copied, not moved, to `foreign_name`, so the slot
+/// always holds a hook until the wrapper replaces it in one rename, and made
+/// executable, since git ignores a hook without the bit. A different hook
+/// already under `foreign_name` refuses: something installed a hook over the
+/// wrapper since the last dispatch, and only a human can say which should
+/// survive. Every worktree shares this dir, and the caller holds the claim
+/// lock, so two dispatches cannot race. A slot already holding the wrapper
+/// is rewritten, not displaced again, which repairs a lost executable bit.
 pub(crate) fn install_hook_slot(dir: &str, slot: &str, foreign_name: &str, guard_name: &str, guard_content: &str, buffer_stdin: bool) -> Result<(), String> {
     let path = Path::new(dir).join(slot);
     let foreign_path = Path::new(dir).join(foreign_name);
@@ -98,8 +74,8 @@ pub(crate) fn install_hook_slot(dir: &str, slot: &str, foreign_name: &str, guard
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
         Err(e) => return Err(format!("cannot read {}: {e}", path.display())),
     };
-    // The wrapper of the build before #2499 is ours too: read as foreign it is
-    // displaced onto the foreign name, and its code runs that name, itself.
+    // An older build's wrapper is ours too: read as foreign it is displaced onto
+    // the foreign name, and its code runs that name, itself.
     let legacy = legacy_hook_wrapper(guard_name, foreign_name, buffer_stdin);
     let is_ours = current.as_ref().is_ok_and(|b| is_this_wrapper(b, &wrapper) || is_this_wrapper(b, &legacy));
     if exists && !is_ours {
@@ -134,11 +110,9 @@ pub(crate) fn install_hook_slot(dir: &str, slot: &str, foreign_name: &str, guard
 }
 
 /// When `core.hooksPath` is set for `primary`, the sentence naming it, where
-/// it came from and the command that unsets it: git resolves the hooks dir
-/// to that path, so a value left over from another environment
-/// (`/home/agent/.git-no-hooks`) fails as a bare permission error. `None`
-/// when it is not set or the lookup fails — the refusal then stands as it
-/// was.
+/// it came from and the command that unsets it: a value left over from
+/// another environment (`/home/agent/.git-no-hooks`) otherwise fails as a
+/// bare permission error. `None` when it is not set or the lookup fails.
 pub(crate) fn hooks_path_hint(primary: &str) -> Option<String> {
     let text = quiet_stdout_bounded(
         "git",
@@ -213,16 +187,9 @@ pub(crate) fn absolutize_hooks_path(primary: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Installs both halves of the commit-identity guard: pre-commit and
-/// pre-push. The pre-commit guard alone never fires on a rebase or
-/// cherry-pick that replays a commit under a different identity, and the
-/// lane rebases onto the default branch before every push — so the pre-push
-/// half is what actually stops a replayed foreign-email commit from ever
-/// reaching `git push`, where that failure begins.
+/// Installs both halves of the commit-identity guard, pre-commit and
+/// pre-push; `PUSH_GUARD` says why the second is needed.
 pub(crate) fn install_identity_guard(primary: &str) -> Result<(), String> {
-    // Bounded so a timeout reports itself as one rather than folding into
-    // the same "cannot resolve" message a real git failure already gets
-    // from `quiet_stdout_timeout`.
     let dir = quiet_stdout_bounded("git", &["-C", primary, "rev-parse", "--path-format=absolute", "--git-path", "hooks"], git_query_timeout())?
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())

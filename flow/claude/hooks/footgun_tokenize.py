@@ -1,6 +1,5 @@
-"""The shell tokenizer block-footguns.py reads commands with: words and
-operators, quotes, comments, `$(...)` and backtick bodies, and the split into
-simple commands. A reader for the guards, not a full shell parser."""
+"""The shell tokenizer block-footguns.py reads commands with. A reader for the
+guards, not a full shell parser."""
 
 import re
 
@@ -251,7 +250,7 @@ def commands(tokens):
             piped = prev_pipe
         if kind == "o":
             if text in REDIRECTS:
-                skip = True  # the next word is the redirect's target
+                skip = True
                 stdin = stdin or text in STDIN_OPS
             continue
         if skip:

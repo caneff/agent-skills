@@ -1,7 +1,3 @@
-"""Gemini usage fixtures shared by the tests of the usage reader, the status-line helper and
-fresh-eyes: an `agy -p /usage` bucket and reply, the cache file the
-helper keeps, and `install_agy`, the one installer of the one stub `agy` (`fake_agy.py`).
-Not a suite: `tests/all.sh` discovers only `*_test.py`."""
 # test-only: the Gemini usage suites'
 
 import json

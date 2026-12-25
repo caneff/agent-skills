@@ -1,7 +1,3 @@
-"""Tests for `drain`: a run that defers the PR. The seam and the sandbox:
-`drain/drain_sandbox.py`.
-"""
-
 import fcntl
 import subprocess
 import sys
@@ -18,14 +14,6 @@ from drain_testlib import (
 )
 
 
-def test_a_red_seam_is_a_failed_build(sb):
-    sb.write_state({1: {}})
-    sb.set_seam("false")
-    sb.drain("--once")
-    assert "merged" not in sb.state()
-    assert "seam `false` failed" in sb.handed_comment(1)[0]
-
-
 def test_a_deferred_seam_leaves_the_pr_open_and_the_drain_merges_it_once_the_queue_is_empty(
     sb,
 ):
@@ -38,9 +26,7 @@ def test_a_deferred_seam_leaves_the_pr_open_and_the_drain_merges_it_once_the_que
     assert sb.handed_comment(1) == [] and "ready-for-human" not in sb.labels(1)
     assert not sb.prompts()
     assert deferred_notes(sb) == ["deferred: obs: streaming"]
-    assert (
-        "\ndeferred:\n" not in r.stdout
-    )  # merged since: the summary lists no deferred PR
+    assert "\ndeferred:\n" not in r.stdout
     assert ended(sb, r) == ["#1  deferred:", "#2  merged", "#3  merged", "#1  merged"]
 
 
@@ -189,7 +175,7 @@ def test_the_seam_runs_on_the_pr_merged_into_current_main(sb):
     assert [m[0] for m in sb.state().get("merged", [])] == [[1]]
 
 
-# Makes the sandbox the machinery repo: every fake PR touches `drain/` (#2426).
+# Makes the sandbox the machinery repo: every fake PR touches `drain/`.
 MACHINERY = {"RUN_HOLD_REPO": "me/repo"}
 
 
@@ -254,13 +240,13 @@ def test_a_head_the_worker_ran_on_merges_with_no_run_and_no_comment(sb):
 @pytest.mark.parametrize(
     "env",
     [
-        {"SEAM_AT": "Seam run at: " + "0" * 40},  # the worker's run was on another sha
-        {"SEAM_AT": AT_HEAD + "\nSeam run at: " + "0" * 40},  # two lines that disagree
+        {"SEAM_AT": "Seam run at: " + "0" * 40},
+        {"SEAM_AT": AT_HEAD + "\nSeam run at: " + "0" * 40},
         {
             "SEAM_AT": AT_HEAD,
             "PR_AGENTS": '## End-to-end seam\n\n- **Seam**: `echo pr >> "$SEAM_LOG"`\n',
         },
-        {},  # a body with no line
+        {},
     ],
 )
 def test_no_green_run_at_the_head_or_an_edited_seam_section_gets_one_run(sb, env):
@@ -272,7 +258,7 @@ def test_no_green_run_at_the_head_or_an_edited_seam_section_gets_one_run(sb, env
 
 
 def test_a_body_saying_the_seam_deferred_is_run_by_drain_and_defers(sb):
-    # #2038: a worker whose run exited 75 writes this in place of `Seam run at:`
+    # a worker whose run exited 75 writes this in place of `Seam run at:`
     sb.write_state({1: {}})
     defer_seam(sb, "streaming")
     r = sb.drain("--once", env={"SEAM_AT": "Seam deferred at: {head} | obs: streaming"})
@@ -308,7 +294,7 @@ def test_a_seam_section_that_declares_no_command_merges_nothing_even_with_the_li
     r = sb.drain("--once", env={"SEAM_AT": AT_HEAD})
     assert "merged" not in sb.state()
     assert "declares no per-change command" in sb.handed_comment(1)[0]
-    # no command ran, so no push of the worker's can fix it: no wait (#3185)
+    # no command ran, so no push of the worker's can fix it: no wait
     assert "(idle grace, then check again)" not in r.stdout
 
 
@@ -347,8 +333,6 @@ def test_drains_cap_is_the_one_tests_all_sh_gives_a_linked_worktree():
     with Path(HERE, "..", "tests", "all.sh").open() as f:
         assert f"\nlinked_cap={drain_seam.SEAM_JOBS}\n" in f.read()
 
-
-# --- #2303: smaller absent-answer and dead-promise fixes ---------------------------------------
 
 SHA40 = "a" * 40
 

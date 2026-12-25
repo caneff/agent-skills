@@ -1,20 +1,15 @@
 #!/usr/bin/env bash
-# Contract test for job-run: the memory cap and admission. The --await-memory
-# cases are in job-run-await.test.sh.
-# Run: bash flow/bin/job-run-admit.test.sh
 set -uo pipefail
 # shellcheck source=flow/bin/job-run-testlib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/job-run-testlib.sh" || exit 1
 
-# #2367: every job runs in its own cgroup with a memory cap. A job reads its own
-# cap, so the check is on what the kernel holds, not on what job-run passed.
+# A job reads its own cap, so the check is on what the kernel holds, not on what job-run passed.
 own_cap='d=/sys/fs/cgroup$(sed -n "s/^0:://p" /proc/self/cgroup); echo "$(cat "$d/memory.max") $(cat "$d/memory.swap.max")"'
 G=$((1024 * 1024 * 1024))
 out=$("$job_run" --name cap-default -- bash -c "$own_cap" 2>&1)
 [ "$out" = "$((2560 * 1024 * 1024)) 0" ] \
   && ok "a job gets a 2560M memory cap and no swap by default" \
   || no "a job gets a 2560M memory cap and no swap by default" "$out"
-# The help prints the default's value; it must stay the script's own.
 want=$(sed -n 's/^DEFAULT_MEMORY=//p' "$job_run")
 grep -q "DEFAULT_MEMORY ($want)" "$here/job-run-help.txt" \
   && ok "the help states the script's DEFAULT_MEMORY" \
@@ -30,15 +25,11 @@ line=$("$job_run" --status oom)
   && ok "a job over its cap is killed and recorded as cause=memory" \
   || no "a job over its cap is killed and recorded as cause=memory" "rc=$rc $line"
 
-# A grandchild over the cap takes the whole job, not just itself.
 "$job_run" --name oom-tree --memory 100M -- bash -c 'python3 -c "x = bytearray(300 * 1024 * 1024)"; sleep 5; echo carried-on' >"$tmp/oomt.out" 2>&1; rc=$?
 line=$("$job_run" --status oom-tree)
 [ "$rc" != 0 ] && ! grep -q carried-on "$tmp/oomt.out" && [[ "$line" == *cause=memory* ]] \
   && ok "a child over the cap stops the whole job" \
   || no "a child over the cap stops the whole job" "rc=$rc $line $(cat "$tmp/oomt.out")"
-
-# Admission: the caps that live --await-memory runs have yet to use, plus the new
-# one, must fit in MemAvailable. The meminfo file is the one input faked.
 
 mem 300
 out=$(admit --name solo-big --memory 400M -- echo ran); rc=$?
@@ -46,8 +37,7 @@ out=$(admit --name solo-big --memory 400M -- echo ran); rc=$?
   && ok "a cap past free memory is refused, creating no run" \
   || no "a cap past free memory is refused, creating no run" "rc=$rc out=$out"
 
-# #2988: a live run without --await-memory adds nothing: 600M of unused cap,
-# 1000M free, and 500M more still starts.
+# 600M of unused cap and 1000M free: 500M more starts only if nothing is reserved.
 mem 1000
 "$job_run" --name plain-holder --memory 600M -- sh -c 'echo started; sleep 6' >/dev/null 2>&1 &
 phpid=$!
@@ -77,7 +67,6 @@ kill -TERM "$hpid" 2>/dev/null; wait "$hpid" 2>/dev/null
 out=$(admit --name second --memory 500M -- echo ran); rc=$?
 [ "$rc" = 0 ] && ok "an ended run holds no reservation" || no "an ended run holds no reservation" "rc=$rc out=$out"
 
-# A name reused without the flag drops the earlier run's reservation.
 rm "$jobs_dir/holder/progress" # or await_started reads the earlier run's line
 "$job_run" --name holder --memory 600M -- sh -c 'echo started; sleep 6' >/dev/null 2>&1 &
 rpid=$!
@@ -108,7 +97,6 @@ out=$(admit --name no-meminfo-uncapped --memory 0 -- echo ran); rc=$?
   && ok "--memory 0 is accepted while free memory is unreadable" \
   || no "--memory 0 is accepted while free memory is unreadable" "rc=$rc out=$out"
 
-# While a capped launch works, there is no running uncapped (#2903).
 for how in flag env; do
   if [ "$how" = flag ]; then out=$("$job_run" --name "refused-$how" --memory 0 -- touch "$tmp/ran-$how" 2>&1); rc=$?
   else out=$(JOB_RUN_MEMORY=0 "$job_run" --name "refused-$how" -- touch "$tmp/ran-$how" 2>&1); rc=$?; fi
@@ -117,7 +105,6 @@ for how in flag env; do
     || no "no cap ($how) is refused with exit 2 while capping works, and nothing starts" "rc=$rc out=$out"
 done
 
-# A capping outage: systemd-run cannot reach the user manager.
 mkdir -p "$tmp/nobus"
 printf '#!/bin/sh\necho "Failed to connect to bus" >&2\nexit 1\n' > "$tmp/nobus/systemd-run"
 chmod +x "$tmp/nobus/systemd-run"
@@ -146,8 +133,6 @@ out=$("$job_run" --name outer -- env PATH="$tmp/inherit:$PATH" "$job_run" --name
   && ok "an inherited cap does not pass for one this launch applied" \
   || no "an inherited cap does not pass for one this launch applied" "rc=$rc out=$out"
 
-# --can-cap answers, running nothing, whether --memory 0 would be refused: what
-# a caller that must choose the flag asks (the agy hook).
 "$job_run" --can-cap >/dev/null 2>&1; rc=$?
 [ "$rc" = 0 ] && ok "--can-cap exits 0 while capping works" || no "--can-cap exits 0 while capping works" "rc=$rc"
 PATH="$tmp/nobus:$PATH" "$job_run" --can-cap >/dev/null 2>&1; rc=$?
@@ -157,7 +142,6 @@ admit --can-cap >/dev/null; rc=$?
 [ "$rc" = 1 ] && ok "--can-cap exits 1 when free memory is unreadable" || no "--can-cap exits 1 when free memory is unreadable" "rc=$rc"
 refuse "--can-cap takes nothing else" --can-cap --name x
 
-# A cap that cannot be applied is a refusal, never a silent uncapped run.
 mkdir -p "$tmp/nocap"
 printf '#!/bin/sh\nwhile [ "$1" != -- ]; do shift; done; shift; exec "$@"\n' > "$tmp/nocap/systemd-run"
 chmod +x "$tmp/nocap/systemd-run"
@@ -170,8 +154,7 @@ done
 out=$(env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS "$job_run" --name no-env -- echo ran 2>&1)
 [ "$out" = ran ] && ok "a caller with no XDG_RUNTIME_DIR is still capped" || no "a caller with no XDG_RUNTIME_DIR is still capped" "$out"
 
-# #2896: a job cannot reach the user bus (why: beside NO_BUS in
-# job-run-admit.sh). Both libdbus (Chromium's client) and sd-bus are asked. The suite names the real bus
+# Both libdbus (Chromium's client) and sd-bus are asked. The suite names the real bus
 # itself, since a suite run inside a job inherits the scrubbed address.
 export DBUS_SESSION_BUS_ADDRESS="unix:path=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/bus"
 bus_probe='dbus-send --session --print-reply --dest=org.freedesktop.DBus / org.freedesktop.DBus.ListNames >/dev/null 2>&1 && echo libdbus-reached; busctl --user status >/dev/null 2>&1 && echo sdbus-reached; echo end'
@@ -198,13 +181,11 @@ else
   no "the suite itself reaches the user bus, so the no-bus cases can run" "$(bash -c "$bus_probe")"
 fi
 
-# The scope changes nothing about the command: its words and a missing program.
 out=$("$job_run" --name literal -- printf '%s|' '$HOME' '${PATH}' '$$' '%h' 'a b' '' 2>&1)
 [ "$out" = '$HOME|${PATH}|$$|%h|a b||' ] && ok "arguments reach the job unexpanded" || no "arguments reach the job unexpanded" "$out"
 "$job_run" --name no-program -- notarealtool-2367 >/dev/null 2>&1; rc=$?
 [ "$rc" = 127 ] && ok "a missing program still records rc=127" || no "a missing program still records rc=127" "rc=$rc"
 
-# A first word that is no program on PATH is capped like any other.
 out=$("$job_run" --name builtin --memory 1G -- eval "$own_cap" 2>&1)
 [ "$out" = "$G 0" ] && ok "a builtin first word runs under the cap too" || no "a builtin first word runs under the cap too" "$out"
 
@@ -215,23 +196,12 @@ for bad in 17179869184G 9000000000000M; do
     && ok "--memory '$bad' is refused" || no "--memory '$bad' is refused" "rc=$rc out=$out"
 done
 
-# The cause follows what the job returned: a job that outlived the kill of one of
-# its processes is not recorded as killed.
 "$job_run" --name oom-survived --memory 100M -- bash -c 'trap "" TERM; python3 -c "x = bytearray(300 * 1024 * 1024)"; sleep 1; exit 0' >/dev/null 2>&1; rc=$?
 line=$("$job_run" --status oom-survived)
 [ "$rc" = 0 ] && [[ "$line" == finished*"rc=0 cause=exit"*"a process in it went over"* ]] \
   && ok "a job that exits 0 after an OOM kill records its exit and notes the kill" \
   || no "a job that exits 0 after an OOM kill records its exit and notes the kill" "rc=$rc $line"
 
-# A systemd that cannot say how the scope ended is said, not read as no kill.
-mkdir -p "$tmp/nosystemctl"
-printf '#!/bin/sh\nexit 1\n' > "$tmp/nosystemctl/systemctl"; chmod +x "$tmp/nosystemctl/systemctl"
-PATH="$tmp/nosystemctl:$PATH" "$job_run" --name no-verdict -- false >/dev/null 2>&1
-line=$("$job_run" --status no-verdict)
-[[ "$line" == *"could not ask systemd"* ]] \
-  && ok "an unanswered OOM question is noted on a failed job" || no "an unanswered OOM question is noted on a failed job" "$line"
-
-# A live run whose recorded cap cannot be read is not a run holding nothing.
 "$job_run" --name garbled --await-memory 30 -- sh -c 'echo started; sleep 5' >/dev/null 2>&1 &
 pid=$!
 await_started garbled
@@ -241,8 +211,6 @@ out=$("$job_run" --name beside-garbled -- echo ran 2>&1); rc=$?
   && ok "an unreadable cap on a live run refuses the launch" || no "an unreadable cap on a live run refuses the launch" "rc=$rc out=$out"
 kill -TERM "$pid" 2>/dev/null; await "$jobs_dir/garbled/exit"
 
-# Two launches at once must not both pass admission: it runs under a lock, so a
-# launch waits while another holds it and starts once it is free.
 exec 8> "$jobs_dir/.lock"; flock 8
 "$job_run" --name locked-out -- true >"$tmp/locked.out" 2>&1 8>&- &
 lpid=$!

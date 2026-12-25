@@ -1,4 +1,3 @@
-"""Tests for the run file: what `load` accepts and refuses, older files included."""
 # ruff: noqa: F811  (a test parameter naming an imported fixture)
 
 import json
@@ -85,8 +84,6 @@ def test_a_run_file_written_before_closes_existed_loads_with_none_closed(
 
 
 def test_a_trailing_newline_does_not_sneak_through_a_run_id_or_a_sha(cache):
-    # `$` matches before a final newline; `\Z` does not. A run id with a
-    # newline in it is a filename with a newline in it.
     with pytest.raises(runfile.RunFileError):
         runfile.start("run-1\n", root=cache, repo=REPO)
     runfile.start("run-1", root=cache, repo=REPO)
@@ -97,8 +94,6 @@ def test_a_trailing_newline_does_not_sneak_through_a_run_id_or_a_sha(cache):
 
 
 def test_a_file_that_is_not_a_run_is_refused_rather_than_half_read(cache):
-    # The file outlives the code that wrote it, so a shape this module does
-    # not recognise has to say so, not KeyError three calls later.
     with Path(cache, "run-1.json").open("w") as fh:
         fh.write('{"run_id": "run-1", "controller": null}')
     with pytest.raises(runfile.RunFileError) as exc:

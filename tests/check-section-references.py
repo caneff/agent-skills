@@ -45,19 +45,13 @@ PATH = re.compile(r"(?<![\w.-])([~\w./-]+\.md)\b")
 SECTION = re.compile(r"(?<!\\)§\s+(\d+|[A-Za-z][^§`\n]*)")
 TRAILING_PUNCTUATION = ".,;:!?)]}"
 # "§ The merge step 3 ..." points at the section "The merge" and its third
-# numbered step; whatever follows the locator is prose, not part of the name.
-# "§ Before the PR: step 6" is the same pointer with a colon. The name may
-# hold no punctuation, so a sentence break cannot join two clauses into one.
+# numbered step; what follows the locator is prose. "§ Before the PR: step 6"
+# is the same pointer with a colon. The name may hold no punctuation, so a
+# sentence break cannot join two clauses into one.
 # The non-empty name and the mandatory whitespace before "step" are joint
-# guards on a heading that is itself "Step 3: ...": either one alone keeps
-# the locator from matching there, so relax both at once and every
-# "§ Step N" label becomes "", which matches_heading accepts against any
-# heading at all. Such a heading keeps only "Step 3" as its label
-# (HEADING_STEP), so prose after it cannot leak into the name.
-# The locator takes "step"/"steps", any case, a number or a spelled-out one
-# to ten, and an optional range ("steps 3-5"); every number named must be a
-# "<n>." or "<n>)" list item, or a "Step <n>" sub-heading, in the target
-# section (section_has_steps).
+# guards on a heading that is itself "Step 3: ...": relax both at once and
+# every "§ Step N" label becomes "", which matches_heading accepts against any
+# heading at all.
 # Known limits: a spelled-out number above ten is not recognised; a second
 # locator in the same pointer ("step 3 and step 9") is not read; lazily
 # numbered lists ("1." on every item) do not satisfy the check.
@@ -77,8 +71,7 @@ LOOSE_STEP_LOCATOR = re.compile(
     STEP_LOCATOR.pattern.replace("[^.,;:!?)}\\]]+?", ".+?"), re.IGNORECASE
 )
 HEADING_STEP = re.compile(r"^(step\s+\d+)\b", re.IGNORECASE)
-# Dated records never read as a source of references (#1970); still valid targets.
-# Why they are exempt: docs/agents/section-references.md.
+# Dated records: never read as a source of references, still valid targets.
 EXEMPT_SOURCES = ("docs/agents/friction-log.md", "docs/agents/ablations.md")
 
 
@@ -98,7 +91,7 @@ def sections(path: Path) -> list[tuple[str, str]]:
     higher. Fenced code is not a heading and not part of the text."""
     lines = path.read_text().splitlines()
     prose = prose_lines(lines)
-    starts = []  # (line index, level, heading text)
+    starts = []
     for index, line in enumerate(lines):
         if prose[index] and (heading := heading_text(line)):
             starts.append((index, len(line) - len(line.lstrip("#")), heading))
@@ -145,10 +138,9 @@ def located_steps(locator: re.Match[str]) -> list[int]:
     return list(range(first, last + 1)) if last >= first else [first, last]
 
 
-# Pinned by tests/section_reference_trimmers_test.py. PROSE_TRIMMERS run in
-# order before the step-locator reading, which needs the label's own
-# punctuation ("Before the PR: step 5") intact; add a new one here and it runs.
-# PUNCTUATION_TRIMMER is separate and runs last, feeding only the final reading.
+# PROSE_TRIMMERS run in order before the step-locator reading, which needs the
+# label's own punctuation ("Before the PR: step 5") intact. PUNCTUATION_TRIMMER
+# runs last and feeds only the final reading.
 PROSE_TRIMMERS = (
     ("cross-reference conjunction", lambda v: v.split(" and §", 1)[0]),
     ("trailing conjunction", lambda v: re.sub(r"\s+and\s*$", "", v)),
@@ -170,18 +162,16 @@ class CommaCut(str):
 
 
 def reference_targets(match: re.Match[str]) -> list[tuple[str, list[int]]]:
-    """The (section name, step numbers) readings of a pointer, best first.
+    """The (section name, step numbers) readings of a pointer, best first; the
+    caller takes the first that names a heading.
 
     The first reads the name up to the step locator whatever punctuation it
-    holds, which is right for a heading like "Build: deployment"; the last
-    stops the name at the first punctuation mark, which is right when prose
-    follows ("§ Alpha. Then step 2 matters"). The caller takes the first
-    reading that names a heading.
+    holds (right for "Build: deployment"); the last stops at the first
+    punctuation mark (right when prose follows: "§ Alpha. Then step 2 matters").
 
-    A name cut at a comma (the first mark is a comma, or a locator follows a
-    comma: "§ Answer, step 2") comes back as a CommaCut. A name that starts
-    with "Step <n>" is exempt: its label is the heading's own "Step <n>"
-    and stays a prefix, so "§ Step 3, then prose" meets "Step 3: Plan"."""
+    A name cut at a comma comes back as a CommaCut, unless it starts with
+    "Step <n>": that label is the heading's own, so "§ Step 3, then prose"
+    meets "Step 3: Plan"."""
     value = match.group(1).strip()
     if value.isdigit():
         return [(value, [])]
@@ -221,16 +211,11 @@ def matches_heading(label: str, heading: str) -> bool:
 def resolve_heading(
     label: str, candidates: list[tuple[str, str]]
 ) -> tuple[list[str], list[str]]:
-    """(bodies, ambiguous headings) for the label among (heading, body) pairs
-    that already pass matches_heading. An exact normalized match wins over
-    any number of prefix matches — a step that only exists in a sibling
-    heading sharing the name's prefix must not be read as if it were in the
-    named heading (#990). With no exact match, a single prefix match is the
-    answer; more than one is ambiguous and neither is returned as a body.
-    A duplicated exact match (two headings that normalize the same) is the
-    same ambiguity by another route and is refused the same way, rather than
-    reading "any of them holds the step" — that read is #990's own escape,
-    reopened inside this branch."""
+    """(bodies, ambiguous headings) for the label among (heading, body) pairs. An
+    exact normalized match wins over any number of prefix matches: a step that
+    exists only in a sibling heading sharing the prefix must not be read as in
+    the named heading. With no exact match one prefix match is the answer; more
+    than one, or a duplicated exact match, is ambiguous and returns no body."""
     matches = [
         (heading, body)
         for heading, body in candidates
@@ -261,24 +246,12 @@ def check_pointer(
     target: Path,
     headings: dict[Path, list[tuple[str, str]]],
 ) -> str | None:
-    """What is wrong with one pointer at `target`, or None if it resolves."""
-    # The name stops at a backtick. That is the close of a code
-    # span only when the sign sits inside one; anywhere else it is
-    # inline code in the name, and cutting there would let a prefix
-    # of the heading match after the code part is renamed.
-    # A name is "cut" at the backtick only when nothing but
-    # ordinary sentence punctuation (PUNCTUATION_TRIMMER) sits
-    # between it and the backtick: that punctuation already ends
-    # the reference on its own, so a code span right after it is
-    # unrelated prose, not part of the name — same as a step
-    # locator matching first, which legitimately ends the name at
-    # its own boundary well before the backtick ("step 3's Gemini
-    # pass ... `.scratch/`" reads as step 3, the rest is prose).
-    # A prose trimmer (possessive, conjunction) does not count as
-    # ending it — applying that first, ahead of this guard, is
-    # what let "Build's `release`" and "Build and `release`" read
-    # as the already-shortened name "Build" and skip the guard
-    # (#1005).
+    # A backtick closes a code span only when the sign sits inside one; anywhere
+    # else it is inline code in the name, and cutting there would let a prefix of
+    # the heading match after the code part is renamed. Sentence punctuation or a
+    # step locator before the backtick already ends the name, so those pass. A
+    # prose trimmer (possessive, conjunction) does not end it: trimming first let
+    # "Build's `release`" read as "Build" and skip this guard.
     raw_name = pointer.group(1).strip()
     has_step_locator = len(readings) > 1
     if (
@@ -315,7 +288,7 @@ def lead_ins(path: Path) -> list[str]:
     return bold_leads(path.read_text().splitlines())
 
 
-# <file>.md "<Heading>" in a comment or docstring (#2694).
+# <file>.md "<Heading>" in a comment or docstring.
 def quoted_failures(
     block: list[tuple[int, str]],
     source: Path,
@@ -337,9 +310,9 @@ def quoted_failures(
     return failures
 
 
-# Comments and docstrings (#2597). Each block of them is folded to one line, so
-# a pointer wrapped across a line break is read; only a pointer whose sentence
-# names a Markdown file is checked.
+# Each comment or docstring block is folded to one line, so a pointer wrapped
+# across a line break is read; only a pointer whose sentence names a Markdown
+# file is checked.
 def block_failures(
     block: list[tuple[int, str]],
     source: Path,
@@ -434,11 +407,8 @@ def main() -> int:
         spans_by_line = line_code_spans(lines)
         for number, line in enumerate(lines, 1):
             for pointer in SECTION.finditer(line):
-                # Bound once: every reading pointer offers, step-locator ones
-                # first, the plain fallback last (reference_targets' own
-                # order). Reused below instead of re-parsed per use, so
-                # "a step locator matched" is this list holding more than the
-                # one fallback entry, not a fact re-derived from scratch.
+                # Step-locator readings first, the plain fallback last: more than one entry
+                # means a step locator matched.
                 readings = reference_targets(pointer)
                 named = [
                     resolve(path.group(1), source, tracked)

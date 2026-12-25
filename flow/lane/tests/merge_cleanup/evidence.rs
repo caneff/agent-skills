@@ -1,4 +1,3 @@
-//! Tests: `--keep-e2e-artifacts`, and a merged PR head past the local tip.
 
 use super::*;
 
@@ -169,8 +168,6 @@ fn keep_takes_one_branch_not_a_sweep_or_a_reap() {
 
 #[test]
 fn a_branch_still_at_its_fork_point_is_not_merged_by_a_prs_head_that_contains_it() {
-    // A fresh branch is an ancestor of every commit past it; the ancestor
-    // case of a merged PR's head must not read that as a landing.
     let c = Cleanup::new();
     let r = c.mkfixture("r1");
     c.git_ok(&["-C", s(&r), "branch", "caneff/fresh", "main"]);

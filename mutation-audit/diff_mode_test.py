@@ -1,6 +1,3 @@
-"""Tests for mutation-audit's diff-scoped mode, `diff_mode.py --diff <base>`,
-run as the worker runs it: in a small git repo, with the real pinned tools."""
-
 import json
 import os
 import signal
@@ -40,7 +37,6 @@ def test_new():
 
 @pytest.fixture(autouse=True)
 def _own_environment(tmp_path_factory, monkeypatch):
-    """No git config, tool override or limit of the caller's reaches a run."""
     monkeypatch.setenv("HOME", str(tmp_path_factory.mktemp("home")))
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     for name in list(os.environ):
@@ -57,8 +53,6 @@ def _git(root, *args):
 
 
 def _repo(root, base_files, change_files):
-    """A repo with `base_files` committed, `change_files` committed on top;
-    returns the base commit's sha."""
     _git(root, "init", "-q")
     fixture_identity.configure(str(root), str(root.parent))
     for files, message in ((base_files, "base"), (change_files, "change")):

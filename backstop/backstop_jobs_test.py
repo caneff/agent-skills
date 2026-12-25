@@ -1,5 +1,3 @@
-"""The backstop's job count: a stated input, refused when absent."""
-
 from backstop_sandbox import read
 
 

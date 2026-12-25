@@ -1,5 +1,3 @@
-"""Tests for test-audit's exact-match smells: raises blocks, lost tests and xfail."""
-
 import ast
 import os
 import shutil
@@ -22,8 +20,6 @@ from audit_test_support import func_from
 @pytest.mark.parametrize(
     "source, expected",
     [
-        # dead assertion in an expect-exception block: every statement after the
-        # first call in the block never runs.
         (
             "def test_x():\n    with pytest.raises(ValueError):\n        parse('')\n        assert parse.calls == 1\n",
             True,
@@ -166,7 +162,6 @@ def test_is_nonstrict_xfail_class_mark_covers_every_method():
 
 
 def test_xfail_strict_for_searches_from_a_symlinked_file_s_own_project(tmp_path):
-    """the config search starts where the file is linked, not at its target"""
     own = tmp_path / "own"
     (own / ".git").mkdir(parents=True)
     other = tmp_path / "other"
@@ -180,7 +175,6 @@ def test_xfail_strict_for_searches_from_a_symlinked_file_s_own_project(tmp_path)
 
 
 def test_xfail_strict_for_reads_the_nearest_pytest_config():
-    """the ini decides when the marker is silent"""
     tmp = tempfile.mkdtemp()
     try:
 
@@ -238,8 +232,6 @@ def test_xfail_strict_for_reads_the_nearest_pytest_config():
             _ini_case("setup-cfg", {"setup.cfg": "[tool:pytest]\nxfail_strict = yes\n"})
             is True
         )
-        # a pyproject with no pytest table does not configure pytest, so the
-        # next file up the precedence list decides
         assert (
             _ini_case(
                 "pyproject-no-table",
@@ -250,7 +242,6 @@ def test_xfail_strict_for_reads_the_nearest_pytest_config():
             )
             is True
         )
-        # an unreadable config is not a strict one: the marker is flagged
         assert (
             _ini_case("broken", {"pytest.ini": "[pytest\nxfail_strict = true\n"})
             is False
@@ -259,7 +250,6 @@ def test_xfail_strict_for_reads_the_nearest_pytest_config():
             _ini_case("broken-toml", {"pyproject.toml": "[tool.pytest.ini_options\n"})
             is False
         )
-        # a config that parses but has the wrong shape is unreadable too, not a crash
         assert (
             _ini_case("wrong-shape", {"pyproject.toml": "[tool]\npytest = 'x'\n"})
             is False
@@ -290,7 +280,6 @@ def test_xfail_strict_for_reads_the_nearest_pytest_config():
 
 
 def test_scan_path_wires_in_the_exact_match_smells():
-    """the four are wired into scanning, the xfail one reading the ini beside it"""
     tmp = tempfile.mkdtemp()
     try:
         Path(tmp, ".git").mkdir(parents=True)

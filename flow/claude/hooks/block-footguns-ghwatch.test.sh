@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Contract test for block-footguns.py's gh watch guard (#3050): `gh run watch`
-# and `gh pr checks --watch` need an interval of 30 s or more.
-# Run: bash flow/claude/hooks/block-footguns-ghwatch.test.sh
 set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 hook="$here/block-footguns.py"
@@ -13,7 +10,7 @@ run() {
   printf '%s' "$1" | jq -Rs '{tool_name:"Bash",tool_input:{command:.}}' > "$tmp/in.json"
   err=$(timeout 10 python3 -I "$hook" < "$tmp/in.json" 2>&1 >"$tmp/out"); rc=$?
 }
-blocks() { # blocks <name> <command> <substring of the message>
+blocks() {
   run "$2"
   if [ "$rc" = 2 ] && [[ "$err" == *"$3"* ]] && [[ "$err" == *"Add \`-i 60\`"* ]]; then echo "PASS: $1"
   else echo "FAIL: $1 — want exit 2 with '$3', got $rc: $err"; fails=1; fi

@@ -1,45 +1,27 @@
 #!/usr/bin/env bash
-# Regression test for #954: tests/all.sh judged every suite by exit status
-# alone, so a suite that printed real failures and exited 0 was counted PASS
-# and its captured output was thrown away unread. Why that set of signature
-# words, anchored where it is: the block above `failure_signature` in
-# tests/all.sh.
+# tests/all.sh once judged every suite by exit status alone, so a suite that
+# printed real failures and exited 0 was counted PASS. Why these signature
+# words: the block above `failure_signature` in tests/all.sh.
 #
-# Every word in the set is witnessed in both directions, because one direction
-# alone is a test that passes for a reason other than the one it claims
-# (defect class 3, docs/agents/defect-classes.md). One positive fixture per
-# word, never one fixture printing all three: the gate greps with `-m1`, so a
-# combined fixture would keep matching on the first word and deleting either
-# of the others from the set would go unnoticed.
+# Every word is witnessed in both directions: one direction alone passes for a
+# reason other than the one it claims (defect class 3).
 #
-# Each case builds a throwaway repo holding the working tree's tests/all.sh
-# (not HEAD's, so an uncommitted fix is what gets tested) and one fixture
-# suite, then runs the gate there. The fixtures live under
-# tests/fixtures/output-scan/ named `*.sh`, never `*.test.sh`: this repo's own
-# gate discovers suites by glob over tracked files, and a fixture that means to
-# fail would be discovered and run for real.
+# The fixtures are named `*.sh`, never `*.test.sh`: this repo's own gate
+# discovers suites by glob, and a fixture that means to fail would be run for real.
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)"
 root=$PWD
 
 fail() { echo "FAIL: $*"; exit 1; }
 
-# Runs the gate over a one-suite repo (tests/gate-fixture.sh): prints the
-# gate's output, returns its exit status, or 99 if the scratch repo could not
-# be built.
 . "$root/tests/gate-fixture.sh"
 run_gate() { run_gate_fixture output-scan "$1"; }
 
-# Direction 1: a column-0 signature word with exit 0 must fail the gate, which
-# must name both the suite and the line that matched.
+# Direction 1: a column-0 signature word with exit 0 must fail the gate.
 #
-# The third column is whether the report must also carry the logging remedy.
-# It is checked in both directions on purpose: asserting only that the remedy
-# appears for the logging case would pass just as well if the gate printed it
-# on every failure, and an unconditional remedy points away from a real
-# failure on a genuine `FAIL:` catch. `remedy_marker` is a phrase from the
-# note alone — no fixture prints it — so the assertion cannot be satisfied by
-# the suite's own output being echoed back.
+# The third column is whether the report must carry the logging remedy, checked
+# in both directions: an unconditional remedy would pass a one-way check and
+# points away from a real failure. `remedy_marker` is a phrase no fixture prints.
 remedy_marker='looks like a logging record'
 
 while IFS='|' read -r fixture signature remedy; do
@@ -65,9 +47,7 @@ silent-traceback|Traceback (most recent call last):|no
 silent-error|ERROR:root:manifest checksum did not match|yes
 CASES
 
-# Direction 2: the same three words, mid-line where a quoted child failure
-# lands, must leave a passing suite passing. Only the column-0 anchor
-# separates this case from the three above.
+# Direction 2: the same three words mid-line must leave a passing suite passing.
 out=$(run_gate expected-red-narration); rc=$?
 [ "$rc" = 99 ] && fail "could not build the scratch repo for expected-red-narration"
 if [ "$rc" != 0 ]; then

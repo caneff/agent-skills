@@ -1,19 +1,7 @@
 #!/usr/bin/env python3
-"""The spec's closing check: the end-to-end seam it names, and what that
-seam is blind to, and the spec-level review. The text is a section for the
-spec's integration PR, or for the slice of a one-slice spec, never a
-ticket of its own.
-
-On an earlier spec run the closing ticket said "write one end-to-end
-test over the whole spec's acceptance criteria" and named no seam, so
-the closing worker stopped and asked. The seam that existed — a headless
-solver bundle — had already diverged from the live editor **inside that
-same spec**: a no-ring header verified green headless and broke 4x4 and
-6x6 in the real app. Naming the seam is necessary and not sufficient;
-the worker needs its blind spot too, and one open of the real thing
-wherever the spec put a user-visible surface the seam cannot reach.
-
-The declaration grammar and the evidence: `references/closing-ticket.md`.
+"""The spec's closing check: a section of the spec's integration PR, or of a
+one-slice spec's slice, never a ticket of its own. Grammar and evidence:
+`references/closing-ticket.md`.
 """
 
 import argparse
@@ -22,14 +10,8 @@ import re
 import sys
 from pathlib import Path
 
-# The fence reader, imported rather than reimplemented: a fenced region is
-# an example, never a declaration, and a second copy of that rule is a second
-# place for the bug it fixed. `references/closing-ticket.md` shows this very
-# grammar inside a fence, so a repo that pastes the doc must declare nothing
-# by showing it. `visible()` rather than the bare `unfenced()`: an
-# indented quotation is quoted material too, and this reader has no filter
-# of its own to drop it. The import is the same coupling this skill already
-# has — the readers it imports live beside it in `implement-spec`.
+# `visible()`, not bare `unfenced()`: an indented quotation is quoted material
+# too, and this reader has no filter of its own.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from frontier import HEADING, key_line, unfenced, visible
 from holds import LoopError
@@ -44,8 +26,8 @@ SEAM_HEADING = re.compile(
 
 
 class SeamError(Exception):
-    """No seam to name. Fatal: a closing check that names none is the one
-    this check exists to stop being written again."""
+    """No seam to name. Fatal: a closing check naming no seam is what this module
+    exists to stop."""
 
 
 def _indent(line):
@@ -53,18 +35,11 @@ def _indent(line):
 
 
 def _continuation(raw, start, reachable):
-    """The lines wrapping the list item at `raw[start]`, one stripped string
-    per line, and the index after the last: each line indented deeper than
-    the item, up to a heading, a key line, or a line `reachable` (the indices
-    outside a fence) does not hold. Under a list item, blank lines are
-    skipped when the next line still continues it, so a loose item's
-    indented second paragraph is part of it, as in Markdown. Under a key
-    line that is no list item a blank line ends the value: what follows
-    indented is a code block, not a paragraph of it. A key line always ends
-    the item, deeper or not, so a declaration nested under a parent bullet
-    still reads as before. Read from the raw lines, not from `visible()`,
-    because a four-space continuation is what `visible()` drops as quoted
-    material, and dropping it is the truncation."""
+    """The stripped lines wrapping the list item at `raw[start]`, and the index after
+    the last. A blank line under a list item is skipped when the next line continues
+    it; under a bare key line it ends the value. A key line always ends the item,
+    deeper or not. Reads raw lines: `visible()` drops
+    a four-space continuation as quoted material, truncating the value."""
     depth = _indent(raw[start])
     loose = bool(_LIST_ITEM.match(raw[start]))
     wrapped = []
@@ -88,11 +63,9 @@ def _continuation(raw, start, reachable):
 
 
 def declaration(text):
-    """`{seam, blind to}` from a document's `## End-to-end seam` section, or
-    `None` when it has no such section — silence, which is not a
-    declaration. A value wrapped onto continuation lines is read whole
-    whole: a partial blind spot stated as the whole one is worse than
-    none."""
+    """`{seam, blind to}` from a document's `## End-to-end seam` section, or `None`
+    when it has none. A wrapped value is read whole: a partial blind spot
+    stated as the whole one is worse than none."""
     raw = (text or "").splitlines()
     lines = visible(raw)
     reachable = {index for index, _ in unfenced(raw)}
@@ -116,25 +89,18 @@ def declaration(text):
 
 
 def seam_of(root, seam=None, blind_to=None):
-    """The repo's declared seam and blind spot.
-
-    **The declaration wins.** `seam` and `blind_to` (`--seam`, `--blind-to`)
-    fill only what the declaration omits, and where both are present and
-    differ, this refuses and names them both, so an inferred value never
-    silently replaces the repo's own. Refuses when
-    either half is missing from both sources, and when either settled value
-    is only emphasis markers (`- **Seam**:**` reads as the value `**`),
-    which names nothing.
+    """The repo's declared seam and blind spot. The declaration wins: `seam` and
+    `blind_to` fill only what it omits, and a differing value raises naming
+    both. Raises too when either half is missing from both sources or is only
+    emphasis markers.
     """
     if not root or not Path(root).is_dir():
-        # Distinct from a repo that declares nothing: a typo'd root reported
-        # as a policy gap sends the reader to edit an `AGENTS.md` that was
-        # never the problem.
+        # Checked apart: a typo'd root reported as a missing declaration sends the
+        # reader to edit an `AGENTS.md` that was never the problem.
         raise SeamError(f"{root} is not a directory")
     try:
-        # Leniently decoded rather than crashed on: this generates a ticket
-        # inside an unattended run, and a traceback out of `<frozen codecs>`
-        # reads as a broken tool rather than as a repo with an odd byte.
+        # Decoded leniently: in an unattended run a codec traceback reads as a broken
+        # tool, not as a repo with an odd byte.
         with (Path(root) / "AGENTS.md").open(errors="replace") as fh:
             found = declaration(fh.read()) or {}
     except OSError:
@@ -157,8 +123,6 @@ def seam_of(root, seam=None, blind_to=None):
 
 
 def _settled(key, root, declared, given):
-    """One half of the seam: the declaration where there is one, and the
-    flag's value only where there is not. An emphasis-only value is refused."""
     declared = (declared or "").strip()
     given = (given or "").strip()
     if declared and given and declared != given:
@@ -168,8 +132,7 @@ def _settled(key, root, declared, given):
             "authoritative: a wrong one is fixed in the repo's own file"
         )
     value = declared or given
-    # `key_line` reads `- **Seam**:**` as the value `**`; a value of
-    # nothing but emphasis markers names nothing.
+    # `key_line` reads `- **Seam**:**` as the value `**`.
     if value and not re.sub(r"[\s*_]", "", value):
         raise SeamError(
             f"{root}: {key} reads {value!r}, which is only "
@@ -188,12 +151,10 @@ def _implement_module(name):
 
 
 def seam_command(seam):
-    """The command the acceptance line quotes: the one `selector_check.py`'s
-    `command_of` reads off the same value (#2049), so the ticket and the
-    backstop name one command. The `**Seam**` bullet is the command plus every
-    paragraph after it, and quoting all of it left a line nobody could copy.
+    """The command the acceptance line quotes, read by `seam_declaration.command_of`
+    so the ticket and the backstop name one command.
 
-    Imported inside the function: `selector_check` imports this module at its
+    Imported inside the function: `seam_declaration` imports this module at its
     top, so a module-level import here would be circular.
     """
     command = _implement_module("seam_declaration").command_of(seam)
@@ -213,11 +174,9 @@ def ci_declared(root):
 def _after_it_passes(spec, one_slice):
     """What becomes of the end-to-end test once the closing check has passed.
 
-    Without this step the file stays and runs in every later gate: three
-    repos held 14, 17 and 24 spec-numbered test files, many asserting
-    one-time facts or the wording of `AGENTS.md` (#1957). The rule covers
-    the file this spec's closing check added; other specs' leftovers have
-    their own cleanup tickets.
+    Without this step the file stays and runs in every later gate: three repos
+    held 14, 17 and 24 spec-numbered test files, many asserting one-time facts.
+    Covers only the file this spec's closing check added.
     """
     if one_slice:
         where = (
@@ -271,30 +230,17 @@ def body(
     one_slice=False,
     keep_spec_open=False,
 ):
-    """The closing check for one spec: the seam it drives, what that seam
-    cannot see, and the spec-level review.
+    """The closing-check section for one spec's integration PR. The review's range is
+    `origin/<default>...spec-<spec>`: the branch holds only this spec's slices and
+    merges of `<default>`.
 
-    A spec with more than one slice lands on `<default>` in one integration PR
-    from `spec-<spec>`, and this is that PR's section. The review reads
-    `origin/<default>...spec-<spec>`: the integration branch holds this spec's
-    slices and merges of `<default>`, nothing else, so the range is the
-    review's own. The merge-sha list and its cherry-pick procedure, which a
-    spec landing slice by slice on a shared `main` needed (one earlier
-    spec's range held ~17 unrelated commits), are gone.
-
-    A one-slice spec has no integration branch: its slice lands on
-    `<default>` with its own review wave, so `one_slice` makes a section
-    for that slice's body with no spec-level review.
-
-    `keep_spec_open`: the spec stays open once it lands, so the section
-    forbids `Closes #<spec>` where it would demand one and still demands the
-    slices' own lines. The run file records no such ruling; the controller
-    passes the flag (`implement-spec/references/finish.md` § The closing check).
+    `one_slice`: the section goes in the slice's body, with no spec-level review.
+    `keep_spec_open`: forbids `Closes #<spec>` and still demands the slices' own
+    lines; the run file records no such
+    ruling, so the controller passes it (`implement-spec/references/finish.md` §
+    The closing check).
     """
     if surfaces is None:
-        # Not defaulted to none: the failure this check exists to stop
-        # was a user-visible surface nobody asked about. An empty list says
-        # the seam reaches everything.
         raise SeamError(
             "the closing check must answer whether the spec has a "
             "user-visible surface the seam cannot reach — pass the surfaces, "
@@ -437,9 +383,7 @@ def body(
 
 
 def default_branch(root):
-    """`<default>` off the repo's `origin/HEAD` by
-    `seat_box.origin_default`, the run's own reader, or None when git cannot
-    say."""
+    """`<default>` from the repo's `origin/HEAD`, or None when git cannot say."""
     try:
         ref = origin_default(root)
     except LoopError:
@@ -493,8 +437,7 @@ def main(argv):
     try:
         # A one-slice section names no range, so it needs no default branch.
         if not default and not args.one_slice:
-            # Never assumed to be `main`: a section naming the wrong range
-            # sends the review at the wrong diff.
+            # Never assume `main`: a wrong range sends the review at the wrong diff.
             raise SeamError(
                 f"{args.root} has no readable origin/HEAD: pass --default <branch>"
             )

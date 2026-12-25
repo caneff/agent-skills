@@ -1,6 +1,3 @@
-//! The run file's view of a worker: which clump holds a workspace, whether
-//! its subagent is still working, and settling the clump once the workspace
-//! is gone.
 
 use super::*;
 use std::path::PathBuf;
@@ -50,13 +47,11 @@ fn run_dir(home: &str) -> PathBuf {
     }
 }
 
-/// The clump registered with workspace `wt`, in any run file, or `Ok(None)`
-/// when no run file holds it (or there is no run-file directory). The removal
-/// guard reads a subagent's life here alone, since a subagent has no process of its own, so
-/// anything that cannot be read is an `Err` naming it, never "holds none": a
-/// `*.json` that is not JSON, or a run (an object with a `run_id`) whose
-/// clumps cannot be read. Other JSON (a candidates list) is no run file and is
-/// passed over, as `implement-dispatch`'s cap count passes it over.
+/// The clump registered with workspace `wt` in any run file, or `Ok(None)`
+/// when none holds it. The removal guard reads a subagent's life here alone,
+/// so anything unreadable is an `Err` naming it, never "holds none": a
+/// `*.json` that is not JSON, or a run whose clumps cannot be read. Other JSON
+/// (a candidates list) is no run file and is passed over.
 pub(super) fn clump_holding(home: &str, wt: &str) -> Result<Option<RunClump>, String> {
     let dir = run_dir(home);
     let cannot = |e: std::io::Error| format!("the run files in {} cannot be read, so whether a subagent still works in it is unknown: {e}", dir.display());
@@ -67,8 +62,6 @@ pub(super) fn clump_holding(home: &str, wt: &str) -> Result<Option<RunClump>, St
     };
     let want = lane::worktree::canonical_workspace_path(wt);
     let mut found: Option<RunClump> = None;
-    // Sorted, so which file is reported first does not depend on the
-    // directory's listing order.
     let mut paths = entries.map(|e| e.map(|e| e.path())).collect::<Result<Vec<_>, _>>().map_err(cannot)?;
     paths.sort();
     for path in paths {
@@ -99,9 +92,8 @@ pub(super) fn clump_holding(home: &str, wt: &str) -> Result<Option<RunClump>, St
 
 impl Cleanup {
     /// Records the end of `clump` in its run file once its workspace and
-    /// branch are gone: a PR landing as `runfile.py land` at the squash
-    /// commit the PR left on the branch it merged into, anything else as
-    /// `runfile.py close`. `true` when recorded.
+    /// branch are gone: `runfile.py land` at the PR's squash commit, anything
+    /// else `runfile.py close`. `true` when recorded.
     pub(super) fn settle(&self, path: &str, clump: &RunClump, merged: Option<&Merged>, b: &str) -> bool {
         let script = env::var("MERGE_CLEANUP_RUNFILE").unwrap_or_else(|_| format!("{}/.agents/skills/implement-spec/runfile.py", self.home));
         let (id, n) = (clump.run_id.as_str(), clump.lowest.as_str());

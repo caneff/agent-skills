@@ -1,5 +1,3 @@
-"""Cost from the diff-reviewer transcripts: reading, attribution, tokens and wall clock."""
-
 from __future__ import annotations
 
 import json
@@ -58,7 +56,6 @@ def _first_text(obj: dict) -> str | None:
 
 
 def _parse_stamp(ts) -> tuple[datetime, str] | None:
-    """(aware time, the text it came from) of one transcript timestamp, None when it does not parse."""
     if not isinstance(ts, str):
         return None
     try:
@@ -69,8 +66,6 @@ def _parse_stamp(ts) -> tuple[datetime, str] | None:
 
 
 def _readable_usage(msg: dict) -> dict | None:
-    """The usage block of an assistant message when every token kind in it is an int and input and
-    output are present, else None."""
     u = msg.get("usage")
     if (
         isinstance(u, dict)
@@ -122,11 +117,11 @@ def _transcript_wall(
 
 def read_transcript(path: Path) -> dict:
     """The first user message, model, token totals and wall clock of one transcript.
-    A streamed message is written as several lines sharing an id, each with the usage so
-    far, so each token kind takes its maximum per id. A cache kind a usage block leaves
-    out counts as none (the API omits it when nothing was cached). Anything that could
-    hide tokens or time leaves that field unknown, with the reason: an unreadable line, an
-    assistant message with no readable usage, a timestamp that does not parse."""
+    A streamed message is several lines sharing an id, each with the usage so far,
+    so each token kind takes its maximum per id. A cache kind left out counts as
+    none (the API omits it when nothing was cached). An unreadable line, an
+    assistant message with no readable usage or an unparseable timestamp leaves
+    that field unknown, with the reason."""
     per_id: dict[str, dict] = {}
     stamps: list[tuple[datetime, str]] = []
     models: Counter = Counter()
@@ -310,12 +305,13 @@ def attach_costs(
     missing: str | None,
     held: dict[str, str] | None = None,
 ) -> tuple[list[dict], dict]:
-    """Fill each row's cost from its transcripts; returns (rows for runs no sidecar row holds,
-    {"multi": the rows that sum more than one transcript, "shared": the transcripts behind a shared key}). A verification run whose round differs from
-    its sidecar's joins that row when the ticket has exactly one verification row. Two sidecar
-    rows on one key cannot split a transcript between them, so both stay unknown. Over-engineering
-    cost stays inside standards. `held` maps a transcript an appended row counts to that row's id:
-    it joins that row alone, and is never costed into another (#1304)."""
+    """Fill each row's cost from its transcripts; returns (rows for runs no sidecar
+    row holds, {"multi": rows that sum more than one transcript, "shared": the
+    transcripts behind a shared key}). A verification run whose round differs from
+    its sidecar's joins that row when the ticket has exactly one verification row.
+    Two sidecar rows on one key cannot split a transcript, so both stay unknown.
+    `held` maps a transcript an appended row counts to that row's id: it joins that
+    row alone."""
     held = held or {}
     canon = {_norm_repo(r["repo"]): r["repo"] for r in rows}
     by_key: dict[tuple, list[dict]] = {}

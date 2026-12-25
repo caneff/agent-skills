@@ -1,11 +1,3 @@
-"""`fresh_eyes.py`: refuse below the weekly floor, bundle the files, ask Gemini
-Neon, and write the answer as a dated `docs/research/` note.
-
-Seam: the script as a command, run inside a temporary git repo
-(`fresh_eyes_support.py`). The mid-run budget is `fresh_eyes_budget_test.py`;
-`--walk` is `fresh_eyes_walk_test.py`.
-"""
-
 import json
 import re
 import sys
@@ -280,7 +272,7 @@ def test_a_bundle_too_big_for_one_message_goes_in_several(world):
     # agy kept 192,000 bytes of a 1.8 MB message and answered on the rest
     # (docs/research/2026-12-05-agy-headless-message-limit.md).
     world.put("c.md", "c" * 99 + "\n")
-    world.put("big.md", ("x" * 99 + "\n") * 4000)  # 400,000 bytes
+    world.put("big.md", ("x" * 99 + "\n") * 4000)
     world.git("add", "big.md", "c.md")
     proc = world.run()
     assert proc.returncode == 0, proc.stdout + proc.stderr
@@ -363,7 +355,7 @@ def test_no_login_starts_no_agy_and_says_so(world):
     proc = world.run()
     assert proc.returncode == 30, proc.stdout + proc.stderr
     assert "agy not logged in: no refresh token in" in proc.stderr, proc.stderr
-    assert "launch refused" not in proc.stderr, proc.stderr  # the plain login line
+    assert "launch refused" not in proc.stderr, proc.stderr
     assert world.calls() == []
     assert world.notes() == []
 
@@ -373,7 +365,7 @@ def test_a_bundle_tells_the_model_its_role_is_audit_only(world):
     said = " ".join(world.sent()[0].split())
     assert "audit and advisory role" in said
     assert "do not write, edit or create code or files" in said
-    assert "Do not use tools" in said  # `verify` refuses a bundle run that calls one
+    assert "Do not use tools" in said
 
 
 def test_a_bundle_run_still_refuses_any_tool_call(world):

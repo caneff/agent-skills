@@ -68,7 +68,6 @@ def test_memory_tracker_unreadable_things_raise_like_gh():
         t.claimed()
 
 
-# The gh adapter, driven through a fake `gh` binary on PATH (the one contract test).
 @pytest.fixture
 def fake_gh(tmp_path, monkeypatch):
     log = tmp_path / "calls"
@@ -117,9 +116,6 @@ def test_gh_adapter_failure_is_a_tracker_error(fake_gh, monkeypatch):
         tracker.GhTracker("o/r").claimed()
     with pytest.raises(tracker_core.TrackerError):
         tracker.GhTracker("o/r").viewer_login()
-
-
-# -- the operations #1786's callers need (spec #1730) --------------------------------------------
 
 
 def test_memory_tracker_answers_pr_and_issue_views_runs_logs_and_comments():
@@ -177,8 +173,6 @@ def test_memory_tracker_open_prs_name_their_base():
 
 @pytest.fixture
 def scripted_gh(tmp_path, monkeypatch):
-    """A `gh` that logs its argv and prints FAKE_GH_OUT, so each adapter call's command line is
-    read and a reply of the wrong shape can be fed to it."""
     log = tmp_path / "calls"
     script = tmp_path / "gh"
     script.write_text(
@@ -533,7 +527,6 @@ def test_gh_adapter_raises_on_a_workflow_entry_with_no_path():
     "adapter", ["tracker.py", "tracker_memory.py", "tracker_prs.py"]
 )
 def test_an_adapter_takes_only_public_names_from_tracker_core(adapter):
-    """What crosses from `tracker_core` is its interface; a private name there is not one."""
     tree = ast.parse((Path(__file__).parent / adapter).read_text(encoding="utf-8"))
     taken = [
         name.name

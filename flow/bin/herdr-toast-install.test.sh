@@ -1,11 +1,8 @@
 #!/usr/bin/env bash
-# Fixture test for herdr-toast-install. Every run gets its own $HOME and a
-# `reg.exe` stub first on PATH that records its arguments, so the real
-# registry cannot be reached and every case asserts whether the stub was called.
-# A run that reaches the real registry is the failure this test exists to stop.
-# The stub is a PATH name: it covers the installer's bare `reg.exe` call
-# only, so an absolute /mnt/c path added to the installer would bypass it.
-# Run from flow/bin/.
+# Fixture test for herdr-toast-install. Every run gets its own $HOME and a `reg.exe` stub
+# first on PATH that records its arguments: a run that reaches the real registry is the
+# failure this test exists to stop. The stub covers the installer's bare `reg.exe` call
+# only; an absolute /mnt/c path added to the installer would bypass it.
 set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 fails=0
@@ -30,7 +27,6 @@ printf '\\\\wsl.localhost\\Ubuntu-24.04%s\n' "$(printf '%s' "$2" | tr / '\\')"
 STUB
 chmod +x "$tmp/stub/"*
 
-# run_install <case> <installer dir> [extra env...]: fresh HOME, stub log; sets rc.
 run_install() {
   c=$1; dir=$2; shift 2
   export STUB_LOG="$tmp/$c.log"; : >"$STUB_LOG"
@@ -50,7 +46,7 @@ for n in $names; do
   [ "$(cat "$tmp/ok/.local/bin/$n.pre-flow")" = old ] || fail "$n's real file was not kept as .pre-flow"
 done
 [ "$(cat "$tmp/ok/.local/bin/notify-send.bak-x")" = keep ] || fail ".bak file touched"
-check_reg() { # <case> <fixture bin dir>: the whole registry call, one write, exact command string
+check_reg() {
   unc=$(printf '%s' "$2" | tr / '\\')
   want=$(printf '[add]\n[HKCU\\Software\\Classes\\herdrfocus\\shell\\open\\command]\n[/ve]\n[/d]\n[wscript.exe //B //Nologo "\\\\wsl.localhost\\Ubuntu-24.04%s\\herdr-focus.vbs" "%%1"]\n[/f]\n' "$unc")
   [ "$(cat "$tmp/$1.log")" = "${want%$'\n'}" ] || fail "$1: registry call is not exactly the quoted command: $(cat "$tmp/$1.log")"

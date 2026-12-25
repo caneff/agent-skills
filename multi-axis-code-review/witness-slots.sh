@@ -1,15 +1,13 @@
 # shellcheck shell=bash
-# Sourced by witness-check.sh: the bound on calls running at once. Reads none of the
-# caller's variables; `take_slot <here> <root> <max_slots>` is the one entry point, where
-# `here` is the directory holding witness_busy.py, `root` a scratch directory for the
-# counter's stderr and `max_slots` the `--slots` value, or empty. It returns holding a
-# slot on the descriptor it leaves in `slot_fd`, waiting for one as long as it takes, and
-# exits 1 when no slot can be locked at all.
+# Sourced by witness-check.sh: the bound on calls running at once. The one entry point
+# is `take_slot <here> <root> <max_slots>`: the directory holding witness_busy.py, a
+# scratch directory for the counter's stderr, and the `--slots` value or empty. It waits
+# as long as it takes, returns holding a slot on the descriptor in `slot_fd`, and exits
+# 1 when no slot can be locked.
 
-# The bound and its reason are witness.md's *The bound*. What the code adds is the
-# refusal to guess: a count that cannot be taken means a full box, not an idle one.
-# take_slot's own step: it reads that function's `here`, `root`, `max_slots` and
-# `count_failure_said` and sets its `slots`, from the box as it is now.
+# The bound and its reason are witness.md's *The bound*. A count that cannot be taken
+# means a full box, not an idle one. Reads take_slot's `here`, `root`, `max_slots` and
+# `count_failure_said`; sets its `slots`.
 count_slots() {
   local room
   if ! { room=$(python3 "$here/witness_busy.py" 2>"$root/busy.err") && [[ "$room" =~ ^[0-9]+$ ]]; }; then
@@ -19,18 +17,16 @@ count_slots() {
     room=0
   fi
   slots=$(( room / 3 )); [ "$slots" -gt 4 ] && slots=4; [ "$slots" -lt 1 ] && slots=1
-  # The worker count a brief states binds this run too (`--slots`), never raises it.
   [ -z "$max_slots" ] || [ "$slots" -le "$max_slots" ] || slots="$max_slots"
 }
-take_slot() { # <here> <root> <max_slots>
+take_slot() {
   local here="$1" root="$2" max_slots="$3" slots counted slot_dir n rc count_failure_said=0
   count_slots
   counted=$SECONDS
   # A slot is a flock on one of `slots` files, held until this run exits, so calls started side by
-  # side by one reviewer (or by the three axes) never exceed the bound, and a call over the bound
-  # waits for a slot instead of declining: a witness check that refuses because the machine is
-  # loaded is worse than a slow one. The covering command is started without the descriptor, so a
-  # process it leaves behind never holds a slot.
+  # side never exceed the bound. A call over the bound waits instead of declining: a witness check
+  # that refuses because the machine is loaded is worse than a slow one. The covering command is
+  # started without the descriptor, so a process it leaves behind never holds a slot.
   slot_dir="${HOME:-/tmp}/.cache/agent-reviews/.witness-slots"
   command -v flock >/dev/null || { echo "witness check: flock is not installed - cannot bound concurrent calls" >&2; exit 1; }
   mkdir -p "$slot_dir" || { echo "witness check: cannot create $slot_dir" >&2; exit 1; }
@@ -44,7 +40,7 @@ take_slot() { # <here> <root> <max_slots>
       exec {slot_fd}>&-
     done
     sleep 0.2
-    # Count again while waiting (#2233): a queue formed on a busy box speeds up when it frees.
+    # Count again while waiting: a queue formed on a busy box speeds up when it frees.
     if [ "$(( SECONDS - counted ))" -ge 5 ]; then count_slots; counted=$SECONDS; fi
   done
 }

@@ -6,42 +6,26 @@
 
 Run inside the repo the question is about. With no files, the bundle is every
 tracked Markdown file outside `docs/research`; named files replace that set.
-Each file goes in under a `===== FILE: <path> =====` header.
-
-The weekly Gemini reading comes first, read live through the usage gate's own
-reader (`implement/gemini-usage-gate.py`).
 
 The run may spend `--budget` points of the weekly window (default 15), read
-with that same reader every `--budget-check-seconds` while the session runs and
-once after it. `common/agy_budget.py` holds the guard and what it does when a
-reading fails; `common/agy_session.py` how the note's token figures are summed. A
-refused session prints that token table on stderr, all `unknown` when `agy`
+every `--budget-check-seconds` while the session runs and once after it. A
+refused session prints its token table on stderr, all `unknown` when `agy`
 never started.
 
-The bundle goes into one `agy` session as several messages, each ending with a
-random sentinel the question asks back. `common/agy_session.py` holds the
-message and session limits, their evidence and the completeness check; this
-script allows no tool call in a bundle run.
-
 `agy` runs in an empty temporary directory with `--mode accept-edits` and no
-sandbox (#2800): headless `agy` can write files
-(`docs/research/gemini-agy-plan-mode-write-check-2026-12-05.md`), and this one
-is started with nothing of the repo's in its directory
-(what holds it to audit work: `common/agy_session.py`). Plan mode is not used:
-it makes the model draft a plan and wait for approval instead of answering.
+sandbox: headless `agy` can write files
+(`docs/research/gemini-agy-plan-mode-write-check-2026-12-05.md`). Plan mode
+is not used: it makes the model draft a plan and wait for approval.
 
-`--walk` (#2304) sends no files: the question is a scenario ("you are a slice worker on
-spec-<p>; walk implement/SKILL.md ..."), one skill per run, and the model opens what the files
-point to with its read tools, anywhere on the box. A run whose transcript names a secret store
-is refused (`common/agy_walk.py`: the list, and what the check sees).
-The same `agy` empty directory, mode, floor and budget apply. The sealed
-bundle stays for a question whose whole subject fits in it.
+`--walk` sends no files: the question is a scenario, one skill per run, and
+the model opens what the files point to with its read tools. A run whose
+transcript names a secret store is refused. The same directory, mode, floor
+and budget apply.
 
 Exit status: 0 the note is written (its path is the last stdout line), 20 under
 the weekly floor, 21 under the five-hour window's floor, 30 no weekly or
 five-hour reading, 40 over the budget, 50 the spend could not be read, 1
-anything else; 2 is argparse's. Only 0 leaves a note. Some refused walks
-keep their answer in the job's log directory (`keep_refused`; which: `agy_walk.secret_read`).
+anything else; 2 is argparse's. Only 0 leaves a note.
 """
 
 from __future__ import annotations
@@ -67,7 +51,6 @@ import shellcmd
 from agy_session import MAX_MESSAGE_BYTES, MODEL
 
 GATE = HERE.parent / "implement" / "gemini-usage-gate.py"
-# Percent of the weekly window that must remain unless `--floor` says otherwise.
 FLOOR_PERCENT = 30
 # Every run goes under `job-run`: a one-message cold read of 112 KB outran 450 s.
 # `SKILL.md`'s `job-run --timeout` stays above this plus the margin it names.
@@ -142,14 +125,13 @@ def load_gate():
 
 
 def live_reading() -> tuple[float, float] | None:
-    """The usage gate's live (weekly percent used, reset epoch); a failed reading raises
-    `agy_session.UsageUnread`."""
+    """(weekly percent used, reset epoch); raises `agy_session.UsageUnread` on a failed reading."""
     return load_gate().reading(live_only=True)
 
 
 def weekly_remaining(floor: float) -> tuple[float, float]:
-    """(percent of the weekly window remaining, its reset epoch), or Refusal. Refuses too when
-    the weekly window is under `floor` or the five-hour window is under its own floor."""
+    """(percent of the weekly window remaining, its reset epoch), or Refusal when either window
+    is under its floor."""
     try:
         read, five = load_gate().live_windows()
     except agy_session.UsageUnread as exc:
@@ -168,7 +150,7 @@ def weekly_remaining(floor: float) -> tuple[float, float]:
             f"{remaining:g}% weekly remaining, under the {floor:g}% floor; resets {when}",
             UNDER_FLOOR,
         )
-    if five is None:  # the weekly bucket read, so `agy` answered: this one is missing
+    if five is None:
         raise Refusal(
             "no five-hour reading: `agy -p /usage` gave no complete one", NO_READING
         )
@@ -184,8 +166,6 @@ def weekly_remaining(floor: float) -> tuple[float, float]:
 
 
 def walk_messages(question: str, root: Path) -> tuple[list[str], list[str]]:
-    """The one message of a walk and its sentinel: the scenario, where the repo is, and nothing
-    of the repo's files."""
     home = str(Path.home())
     try:
         return agy_session.messages(
@@ -229,8 +209,6 @@ def read_files(paths: list[Path], root: Path) -> list[tuple[str, str]]:
 
 
 def chunks(files: list[tuple[str, str]], limit: int) -> list[str]:
-    """The files under their headers, packed in order into chunks of at most `limit` bytes.
-    A file longer than one chunk goes in parts, each under its own header."""
     packed, current = [], ""
     for name, text in files:
         head = f"===== FILE: {name} =====\n"
@@ -253,7 +231,6 @@ def chunks(files: list[tuple[str, str]], limit: int) -> list[str]:
 def messages(
     question: str, files: list[tuple[str, str]]
 ) -> tuple[list[str], list[str]]:
-    """The session's messages and the sentinel ending each one's files."""
     final = FINAL.format(question=question)
     # The first message carries the preamble and, in a one-message run, the question too.
     around = len((PREAMBLE.format(total=999, question=question) + final).encode())
@@ -274,8 +251,8 @@ def messages(
 
 
 def keep_refused(why: str, answer: str) -> str:
-    """Write a refused run's `answer` beside `job-run`'s progress file, under a first line saying
-    `why`; the line for the refusal that says where it is, or why it is nowhere."""
+    """Writes a refused run's `answer` beside `job-run`'s progress file. Returns the line saying
+    where it is, or why it is nowhere."""
     progress = os.environ.get("JOB_PROGRESS")
     if not progress:
         return "answer not kept: no job log directory (the run is not under job-run)"
@@ -302,10 +279,8 @@ def ask(
     budget: agy_budget.Budget,
     walk: bool = False,
 ) -> tuple[dict, list[dict]]:
-    """The answer of one `agy` session over `sent`, in an empty directory, once the model is
-    shown to have seen all of it and used no tool, and each message's tokens; or Refusal.
-    With `walk` the model reads with tools, and the transcript must show it named no secret
-    store (`common/agy_walk.py`)."""
+    """(answer, each message's tokens) of one `agy` session over `sent`, once the model is shown to
+    have seen all of it and, unless `walk`, used no tool; or Refusal."""
     turns = []
     try:
         settings = agy_walk.walk_settings() if walk else None
@@ -335,7 +310,6 @@ def ask(
 
 
 def write_note(root: Path, slug: str, text: str) -> Path:
-    """`text` in `docs/research/<date>-fresh-eyes-<slug>[-<k>].md`, never over an earlier note."""
     folder = root / RESEARCH
     folder.mkdir(parents=True, exist_ok=True)
     stem = f"{time.strftime('%Y-%m-%d')}-fresh-eyes-{slug}"
@@ -412,7 +386,6 @@ def slug(text: str) -> str:
 
 
 def number(text: str) -> float:
-    """`text` as a float, or nan when it is not one."""
     try:
         return float(text)
     except ValueError:

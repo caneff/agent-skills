@@ -1,20 +1,13 @@
 #!/usr/bin/env python3
-"""Pass one of dead-code: parse vulture's text output into findings rows.
+"""Pass one of dead-code: vulture's text output into findings rows.
 
-vulture has no JSON output — its text format is the stable contract:
-`path/to/file.py:LINE: unused <kind> '<name>' (<NN>% confidence)`.
-`parse_vulture` extracts file/line/category/confidence mechanically; it never
-decides dead vs dynamically-reached — that's the judgment pass (SKILL.md)
-reading these rows and re-bucketing them.
+vulture has no JSON output; its text format is the contract:
+`path/to/file.py:LINE: unused <kind> '<name>' (<NN>% confidence)`. Every row
+is `unsure`: dead versus dynamically reached is the judgment pass's call.
 
-Three more line shapes become rows, all `unsure`: vulture's reachability
-lines (`unreachable code after 'return'`, `unsatisfiable 'if' condition`,
-`redundant if-condition`, `unreachable 'else' block`, category
-`unreachable-code`), and the line vulture prints, on stderr, for a file it
-could not read (`x.py:1: invalid syntax at "def g(:"`, category
-`unreadable-file`): nothing in that file was checked. A broken file never
-stops the audit, and vulture's exit code is no guide to one.
-"""
+A file vulture could not read (stderr `x.py:1: invalid syntax at "def g(:"`)
+is a row too, category `unreadable-file`: nothing in it was checked. A broken
+file never stops the audit, and vulture's exit code is no guide to one."""
 
 import json
 import os
@@ -43,18 +36,12 @@ _UNREADABLE_RE = re.compile(
 
 
 def parse_vulture(text):
-    """Parse vulture's text output into findings rows.
-
-    Pure: raw vulture stdout in, a list of findings-schema dict rows out. No
-    subprocess, no filesystem. `bucket` defaults to "unsure" and `failure` is
-    empty — the dead/dynamic/unsure verdict is the LLM-triage pass's job, not
-    this parser's.
-    """
+    """Raw vulture stdout -> findings rows. Pure; every row is `unsure` with
+    an empty `failure`."""
     rows = []
     for line in text.splitlines():
         line = line.strip()
         if line.startswith("Traceback (most recent call last)"):
-            # a crashed vulture is no clean scope, so say so
             raise ValueError("vulture crashed: " + text[:300])
         r = _REACHABILITY_LINE_RE.match(line)
         if r:
@@ -101,7 +88,7 @@ def parse_vulture(text):
 
 class KnipFailed(RuntimeError):
     """knip did not produce its report. Never an empty findings list: a tool
-    that did not run says nothing about the code (defect class 1)."""
+    that did not run says nothing about the code."""
 
 
 # knip's JSON report groups each file's issues under these keys. Dependency
@@ -111,19 +98,16 @@ _KNIP_KINDS = (("exports", "export"), ("types", "type"))
 
 class NoPackageJson(KnipFailed):
     """The one failure that is a stated gap, not a failed audit: there is no
-    project for knip to read (#2987)."""
+    project for knip to read."""
 
 
 NO_PACKAGE_JSON_GAP = "JS pass not run: no package.json"
 
 
 def parse_knip(text):
-    """Parse knip's `--reporter json` output into findings rows.
-
-    Pure, like `parse_vulture`: `bucket` is "unsure", the judgment pass
-    decides. An unused file is one row at line 1; an unused export or type is
-    one row at its line. Text that is not knip's report raises `KnipFailed`.
-    """
+    """knip's `--reporter json` output -> findings rows, all `unsure`: an
+    unused file is one row at line 1, an unused export or type one row at its
+    line. Text that is not knip's report raises `KnipFailed`."""
     try:
         issues = json.loads(text)["issues"]
         if not isinstance(issues, list):
@@ -159,9 +143,6 @@ def parse_knip(text):
 
 
 def _package_root(scope):
-    """The nearest directory at or above `scope` holding a `package.json`,
-    stopping at the git work tree's top (or the filesystem root outside git).
-    knip reads its project from there and refuses a directory with none."""
     scope = Path(scope).resolve()
     top = subprocess.run(
         ["git", "-C", str(scope), "rev-parse", "--show-toplevel"],
@@ -184,16 +165,12 @@ def _package_root(scope):
 
 
 def run_knip(root, knip_bin=None):
-    """Run the pinned knip over `root` and return its parsed rows.
-
-    knip runs from the nearest `package.json` at or above `root` (it refuses a
-    directory with none); rows outside `root` are dropped and the rest are
-    made `root`-relative. knip exits 1 when it has findings, so 0 and 1 both
-    carry a report; any other exit, a tool that cannot start, or a `root` that
-    does not exist raises `KnipFailed`, and no `package.json` raises its
-    subclass `NoPackageJson`. Nothing is downloaded: the tool is
-    the one package-lock.json pins.
-    """
+    """The pinned knip's parsed rows for `root`, made `root`-relative; rows
+    outside `root` are dropped. knip runs from the nearest `package.json` at
+    or above `root`. It exits 1 when it has findings, so 0 and 1 both carry a
+    report; any other exit, a tool that cannot start or a missing `root`
+    raises `KnipFailed`, and no `package.json` its subclass `NoPackageJson`.
+    Nothing is downloaded."""
     knip_bin = knip_bin or auditlib.node_tool("knip", "KNIP_BIN")
     scope = Path(root).resolve()
     if not scope.exists():

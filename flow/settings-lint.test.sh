@@ -1,12 +1,10 @@
 #!/usr/bin/env bash
-# Run: bash flow/settings-lint.test.sh
 set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 lint="$here/settings-lint.sh"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 fails=0
-# case_ <name> <want-exit> <needle> <json>
 case_() {
   local name=$1 want=$2 needle=$3 f="$tmp/settings.json" out rc
   printf '%s' "$4" > "$f"

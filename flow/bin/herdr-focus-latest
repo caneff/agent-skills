@@ -1,17 +1,18 @@
 #!/usr/bin/env bash
-# Focus a herdr agent pane. With an argument, that pane id; without, the agent
-# that most recently finished or blocked and is not already focused.
-# Called from the Windows toast click handler via wsl.exe.
+# Called from the Windows toast click handler via wsl.exe, so PATH is set here.
 export PATH="$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin"
+# herdr's errors go to a log: a toast click that focuses nothing leaves a trace.
+log="$HOME/.claude/herdr-focus.log"
+mkdir -p "${log%/*}" 2>/dev/null
 target="${1:-}"
 if [ -z "$target" ]; then
-  target=$(herdr agent list 2>/dev/null | jq -r '
+  target=$(herdr agent list 2>>"$log" | jq -r '
     .result.agents
     | map(select((.agent_status == "idle" or .agent_status == "blocked") and .focused != true))
     | sort_by(.state_change_seq) | last | .pane_id // empty')
 fi
 [ -z "$target" ] && exit 0
 # workspace.focus is what moves the visible client; agent.focus alone only moves server state.
-herdr workspace focus "${target%%:*}" >/dev/null 2>&1
-herdr agent focus "$target" >/dev/null 2>&1
+herdr workspace focus "${target%%:*}" >/dev/null 2>>"$log"
+herdr agent focus "$target" >/dev/null 2>>"$log"
 exit 0

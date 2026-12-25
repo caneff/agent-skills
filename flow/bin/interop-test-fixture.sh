@@ -1,14 +1,10 @@
 # shellcheck shell=bash
-# Sourced by the interop suites (wsl-interop-repoint.test.sh,
-# windows-session-exec.test.sh): the pass/fail ledger, a stub powershell.exe
-# answering per socket, and real socket files in a fixture dir, so no Windows
-# process starts. Sets tmp (removed on exit) and fails.
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 fails=0
 pass() { echo "PASS: $1"; }
 fail() { echo "FAIL: $1"; fails=1; }
-want() { # want <name> <expected> <actual>
+want() {
   if [ "$2" = "$3" ]; then pass "$1"; else fail "$1 — want [$2], got [$3]"; fi
 }
 

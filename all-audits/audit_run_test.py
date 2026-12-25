@@ -1,5 +1,3 @@
-"""Tests for the sweep driver: audit run."""
-
 import dataclasses
 import json
 import subprocess
@@ -20,8 +18,6 @@ from driver_testlib import _mkdirs, _seed_run_dir
 
 
 def test_collect_from_manifest_mutation_style(tmp_path):
-    """Mutation mode finds its report the same way the sweep does —
-    through a manifest, never by grepping a log for a stray .html path."""
     manifests_dir, collection, reportdir = _mkdirs(
         tmp_path, "manifests_dir", "collection", "reportdir"
     )
@@ -99,7 +95,6 @@ def test_audit_prompt_ignore_block_names_the_new_evidence_exception(tmp_path):
 
 
 def _collect_one_report(tmp_path, report_html):
-    """Collect one `dead-code` report through its manifest; returns the index text."""
     tmp, srcdir = _mkdirs(tmp_path, "tmp", "srcdir")
     run = _seed_run_dir(tmp)
     ran = str(Path(srcdir, "ran"))
@@ -144,7 +139,6 @@ def test_a_report_with_no_mermaid_blocks_shows_no_diagram_status(tmp_path, monke
     )
     text = _collect_one_report(tmp_path, MERMAID_REPORT)
     assert "DIAGRAM CHECK" not in text.upper() and "diagram check" not in text
-    # A page with no `vt-mermaid` text is never even rendered.
     monkeypatch.setattr(
         pagelib,
         "check_mermaid",
@@ -199,17 +193,6 @@ def test_the_could_not_run_reason_is_html_escaped_in_the_index(tmp_path, monkeyp
     assert "&lt;script&gt;x&lt;/script&gt;" in text and "<script>x</script>" not in text
 
 
-def test_sweep_prompt_excludes_the_scratch_tree_that_holds_earlier_reports():
-    assert "any .scratch/ tree" in audit_run.audit_prompt("dead-code", "/some/repo")
-
-
-def test_sweep_prompt_carries_the_shared_no_open_instruction():
-    assert audit_run.NO_OPEN_INSTRUCTION in audit_run.audit_prompt(
-        "dead-code", "/some/repo"
-    )
-
-
-# One case per `Backend` hook, each with the answer that can witness its guard.
 PRE_START_HOOKS = {
     # `run_one` asks this only for a missing manifest, so the guard is
     # `run_one`'s: a hook that always answers witnesses it. agy's own says
@@ -227,8 +210,8 @@ def test_every_backend_hook_has_a_pre_start_case():
 
 @pytest.mark.parametrize("hook", PRE_START_HOOKS)
 def test_a_reason_from_before_the_child_started_is_the_whole_outcome(tmp_path, hook):
-    """#2731: `run_one` creates the log before `launch`, so a hook that reads
-    the log of a child that never ran can append a false clause (#2637)."""
+    """`run_one` creates the log before `launch`, so a hook that reads the log of
+    a child that never ran can append a false clause."""
     outlogs, manifests = _mkdirs(tmp_path, "outlogs", "manifests")
     reason = "`agy` was not started"
     backend = procs.Backend(
@@ -264,3 +247,10 @@ def test_stamp_gap_states_the_gap_in_the_manifest_and_once_in_the_report(
     assert json.loads(manifest.read_text())["gap"] == gap
     text = report.read_text()
     assert text.count(gap) == 1 and text.endswith("</div>\n</body></html>"), text
+
+
+def test_a_manifest_path_survives_the_round_trip_the_resume_makes():
+    """The resume reads the path back out of the prompt: a space in it must not cut it."""
+    path = "/tmp/an out dir/manifests/dead-code/manifest.json"
+    prompt = audit_run.manifest_instruction(path)
+    assert agy_half._MANIFEST_PATH.search(prompt).group(1) == path

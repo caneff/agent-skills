@@ -1,5 +1,3 @@
-"""Tests for ci-downloads' checker, over copies of five real CI files."""
-
 import json
 import subprocess
 import sys
@@ -368,9 +366,6 @@ def test_run_mode_on_a_github_folder_with_no_ci_yaml_is_clean(tmp_path):
     assert (result.returncode, result.stdout) == (0, ""), result.stderr
 
 
-# --- local gates: justfiles, tests/*.sh and hook scripts (#2584) -------------
-
-
 def _gate(tmp_path, rel, text):
     """A git-rooted repo holding one local gate file."""
     (tmp_path / ".git").mkdir(exist_ok=True)
@@ -381,7 +376,6 @@ def _gate(tmp_path, rel, text):
 
 
 def _locked_ruff(repo):
-    """ruff as a locked dev dependency of `repo`."""
     (repo / "pyproject.toml").write_text(
         '[dependency-groups]\ndev = ["ruff==0.6.9"]\n', encoding="utf-8"
     )

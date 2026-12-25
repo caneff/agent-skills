@@ -1,6 +1,3 @@
-"""The audit launch (`common/agy_audit.py`). HOME is a temporary directory and `agy`
-a recording stub; no test starts the real `agy`."""
-
 import json
 import os
 import sys
@@ -20,9 +17,6 @@ def write_token(home):
     path = Path(home) / agy_session.TOKEN
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"token": {"refresh_token": "r-token"}}))
-
-
-# --- audit: the audit launch ---------------------------------------------------------------------
 
 
 def fake_agy(home, body):
@@ -157,9 +151,6 @@ def test_audit_returns_a_non_zero_exit_code(home, on_path):
     assert "exited 3" in agy_audit.audit("p", str(home), str(home / "log"), 5)
 
 
-# --- audit: the per-session permissions (#2593) --------------------------------------------------
-
-
 def user_settings(home, text):
     path = home / ".gemini/antigravity-cli/settings.json"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -237,11 +228,7 @@ def test_audit_refuses_settings_too_big_for_one_argument(home, on_path):
     assert not (home / "called").exists()
 
 
-# --- bypass_reason: a command that left the mount sandbox (#2637) --------------------------------
-
-
 def transcript(home, cid, calls=(), children=()):
-    """`cid`'s transcript holding `calls`, and a subagent record for each of `children`."""
     system = home / agy_session.BRAIN / cid / ".system_generated"
     (system / "logs").mkdir(parents=True, exist_ok=True)
     step = {"type": "PLANNER_RESPONSE", "tool_calls": list(calls)}
@@ -361,12 +348,7 @@ def test_audit_says_when_it_has_started_agy_and_not_before(home, on_path):
     assert started == [True]
 
 
-# --- class check: a renamed `tool_calls` key is never read as clean (#2732) -----------------------
-
-
 def walk_steps(key):
-    """One walk as `agy` records it: the message, a sandboxed command under `key`, its result
-    (a `GENERIC` step) and the answer."""
     return [
         {"type": "USER_INPUT", "status": "DONE", "content": "MSG S1"},
         {"type": "PLANNER_RESPONSE", "status": "DONE", key: [command()]},
@@ -385,7 +367,6 @@ def verified(**how):
 
 
 def walked(home, steps):
-    """`secret_read` over a step list: it takes calls, which `tool_calls` reads from the steps."""
     try:
         return agy_walk.secret_read(agy_transcript.tool_calls(steps), str(home))
     except ValueError as e:
@@ -400,7 +381,6 @@ READERS = {
     "bypass_reason": lambda home, steps: agy_audit.bypass_reason(answer_log(home)),
 }
 
-# The whole walk, and one cut off after its call, before any result was written.
 LENGTHS = {"whole": 4, "cut off": 2}
 
 
@@ -551,3 +531,23 @@ def test_audit_reads_an_exit_zero_answer_with_no_status_as_a_failure(home, on_pa
     on_path(fake_agy(home, "print(json.dumps({'error': 'boom'}))\n"))
     why = agy_audit.audit("p", str(home), str(home / "log"), 5)
     assert why == "`agy` returned None: boom"
+
+
+def test_audit_with_a_conversation_continues_it(home, on_path, tmp_path):
+    write_token(home)
+    on_path(fake_agy(home, RECORD))
+    assert (
+        agy_audit.audit("p", str(home), str(home / "log"), 5, conversation="c-1")
+        is None
+    )
+    argv = json.loads((home / "seen").read_text())["argv"]
+    assert argv[argv.index("--conversation") + 1] == "c-1"
+
+
+def test_conversation_id_is_the_last_one_a_log_names(tmp_path):
+    log = tmp_path / "log"
+    log.write_text('noise\n{"conversation_id": "a"}\n{"conversation_id": "b"}\n')
+    assert agy_audit.conversation_id(str(log)) == "b"
+    log.write_text('{"status": "SUCCESS"}\n')
+    assert agy_audit.conversation_id(str(log)) is None
+    assert agy_audit.conversation_id(str(tmp_path / "missing")) is None

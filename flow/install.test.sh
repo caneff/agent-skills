@@ -1,24 +1,16 @@
 #!/usr/bin/env bash
-# Contract test for install.sh's hook handling: run it from a scratch clone
-# with HOME pointed at a scratch dir, so nothing live is touched. Asserts the
-# retired pre-push symlink (tests/all.sh) is removed and never re-created —
-# the merge gate (the command AGENTS.md's `## End-to-end seam` section names)
-# is where tests/all.sh runs. The host side (systemd units, a real file at a
-# link destination, ~/.bashrc) is install-host.test.sh's.
-# Run: bash flow/install.test.sh
 set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="$(cd "$here/.." && pwd)"
 # The lane builds below reuse the shared, locked target dir, not a cold one per
-# scratch HOME (#1950): re-run this file inside tests/lane-cargo.sh. A
-# CARGO_TARGET_DIR already set (the wrapper's own export) runs it as it is.
+# scratch HOME: re-run this file inside tests/lane-cargo.sh. A CARGO_TARGET_DIR
+# already set (the wrapper's own export) runs it as it is.
 [ -n "${CARGO_TARGET_DIR:-}" ] || exec bash "$root/tests/lane-cargo.sh" "$root/flow/lane/Cargo.toml" -- bash "${BASH_SOURCE[0]}" "$@"
 
 . "$here/install-test-lib.sh"
 
-# cargo install (run by lane-install.sh) needs its own real cache — captured
-# before HOME is overridden below — so a scratch HOME does not force a
-# from-scratch, possibly offline, rebuild of every dependency.
+# cargo install needs its real cache, captured before HOME is overridden
+# below, or a scratch HOME forces a from-scratch, possibly offline, rebuild.
 export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
 
 repo="$tmp/repo"
@@ -30,11 +22,9 @@ ln -s "$repo/flow/../tests/all.sh" "$repo/.git/hooks/pre-push"
 mkdir -p "$tmp/home/.local/bin"
 ln -s "$repo/flow/bin/merge-cleanup" "$tmp/home/.local/bin/merge-cleanup"
 
-# lane-install.sh records the sha it built from at ~/.local/state/lane/build-sha,
-# and merge-cleanup reads it as the baseline for "has flow/lane changed since the
-# installed binaries were built". This scratch repo has no commits, so HEAD does
-# not resolve: the install must still succeed, and must leave no record rather
-# than a stale sha or the literal "HEAD" that `git rev-parse` echoes on failure.
+# This scratch repo has no commits, so HEAD does not resolve: the install must
+# still succeed and leave no build-sha record, not the stale sha or the literal
+# "HEAD" that `git rev-parse` echoes on failure.
 sha_file="$tmp/home/.local/state/lane/build-sha"
 mkdir -p "$(dirname "$sha_file")"
 printf '%s\n' deadbeef > "$sha_file"
@@ -53,9 +43,7 @@ if [ -e "$repo/.git/hooks/pre-push" ] || [ -L "$repo/.git/hooks/pre-push" ]; the
 else
   echo "PASS stale pre-push hook removed"
 fi
-# Linked, not copied: a PR that edits the repo file must take effect live with
-# no backup-sync round trip, and --commit must never write a stale copy back.
-linked() { # linked <label> <path under the scratch HOME> <path under flow/>
+linked() {
   if [ -L "$tmp/home/$2" ] && [ "$(readlink "$tmp/home/$2")" = "$repo/flow/$3" ]; then
     echo "PASS $1 symlinked under the scratch HOME"
   else
@@ -86,19 +74,16 @@ if [ -L "$tmp/home/.local/bin/job-run" ]; then
 else
   echo "FAIL bin/job-run not linked under the scratch HOME"; fails=1
 fi
-# #1942: no hook is linked into ~/.claude/hooks: settings.json calls each by its
-# repo path, so a hook is live exactly when its entry is.
 linked=$(find "$tmp/home/.claude/hooks" -type l 2>/dev/null)
 if [ -z "$linked" ]; then
   echo "PASS no repo hook is linked under the scratch HOME's ~/.claude/hooks"
 else
   echo "FAIL install.sh linked hooks again: $linked"; fails=1
 fi
-# A link an earlier install made is removed; a file install.sh did not make stays.
 mkdir -p "$tmp/home/.claude/hooks"
 ln -s "$repo/flow/claude/hooks/wrap-background-jobs.sh" "$tmp/home/.claude/hooks/wrap-background-jobs.sh"
 printf 'mine\n' > "$tmp/home/.claude/hooks/herdr-agent-state.sh"
-printf 'mine\n' > "$tmp/home/.claude/hooks/refresh-landed.sh"  # a real file under a retired name
+printf 'mine\n' > "$tmp/home/.claude/hooks/refresh-landed.sh"
 HOME="$tmp/home" bash "$repo/flow/install.sh" >/dev/null 2>&1
 if [ ! -e "$tmp/home/.claude/hooks/wrap-background-jobs.sh" ] && [ ! -L "$tmp/home/.claude/hooks/wrap-background-jobs.sh" ] \
    && [ -f "$tmp/home/.claude/hooks/herdr-agent-state.sh" ] \
@@ -125,14 +110,9 @@ for r in instruction-files skill-files research-notes; do
   fi
 done
 
-# herdr-toast-install is routed from install.sh, but this scratch repo sits
-# under /tmp, so the toast installer refuses (by design) — the refusal must be
-# reported, not swallowed, and must not abort the rest of the install. Both the
-# installer's own refusal text and install.sh's own "skipped" line must show
-# up: either alone could be produced by the installer not running at all (a
-# missing/renamed bin/herdr-toast-install exits 127 with no "refusing:" line,
-# and install.sh would still print "skipped" for it if only that string were
-# checked).
+# Both the installer's refusal text and install.sh's "skipped" line must show:
+# either alone could appear with the installer not run at all (a missing
+# bin/herdr-toast-install exits 127 with no "refusing:" line).
 if printf '%s' "$out" | grep -q 'herdr-toast-install skipped' \
    && printf '%s' "$out" | grep -q '^refusing: .*is under /tmp'; then
   echo "PASS a refused herdr-toast-install is reported"
@@ -140,9 +120,6 @@ else
   echo "FAIL install.sh did not report a refused herdr-toast-install: $out"; fails=1
 fi
 
-# The success path: with the /tmp refusal lifted (HERDR_TOAST_ALLOW_TMP=1) and
-# the registry stubbed above, herdr-toast-install actually runs to completion —
-# not just its by-design refusal.
 succ="$tmp/succ"
 scratch_repo "$succ"
 out=$(HOME="$tmp/succ-home" HERDR_TOAST_ALLOW_TMP=1 bash "$succ/flow/install.sh" 2>&1) || { echo "FAIL install.sh exited non-zero with HERDR_TOAST_ALLOW_TMP=1: $out"; fails=1; }
@@ -158,9 +135,6 @@ else
   echo "PASS no spurious skip message on the success path"
 fi
 
-# A non-refusal failure of herdr-toast-install must not be swallowed as a
-# benign skip: install.sh still runs the rest of the install, but exits nonzero
-# at the end and names the toast step.
 fail="$tmp/fail"
 scratch_repo "$fail"
 cat > "$fail/flow/bin/herdr-toast-install" <<'STUB'
@@ -169,8 +143,6 @@ echo "boom: something real broke" >&2
 exit 1
 STUB
 chmod +x "$fail/flow/bin/herdr-toast-install"
-# This run reaches the end of install.sh, so it also pins the call to
-# install-check.sh: a failing stub must surface in install.sh's output.
 printf '#!/usr/bin/env bash\necho "PROBLEM: stub-check-ran"\nexit 1\n' > "$fail/flow/install-check.sh"
 out=$(HOME="$tmp/fail-home" bash "$fail/flow/install.sh" 2>&1); rc=$?
 if printf '%s' "$out" | grep -q "stub-check-ran" && printf '%s' "$out" | grep -q "install-check.sh found problems"; then
@@ -194,9 +166,6 @@ else
   echo "FAIL no summary naming the toast step's failure: $out"; fails=1
 fi
 
-# The installer's third refusal (a real directory at a link destination) is a
-# real machine failure, not one of its two by-design skips (/tmp, linked
-# worktree) — it must not be swallowed as "skipped" either.
 dirref="$tmp/dirref"
 scratch_repo "$dirref"
 mkdir -p "$tmp/dirref-home/.local/bin/herdr-focus.vbs"
@@ -207,8 +176,6 @@ else
   echo "FAIL the real-directory refusal was swallowed as a skip (rc=$rc): $out"; fails=1
 fi
 
-# An empty claude/agents dir leaves the literal glob; without the guard `link`
-# fails it and set -e aborts the install before backup-sync.sh runs.
 empty="$tmp/empty"
 scratch_repo "$empty"
 rm -f "$empty/flow/claude/agents"/*.md
@@ -219,8 +186,6 @@ else
   echo "FAIL an empty claude/agents dir aborted the install"; fails=1
 fi
 
-# The other half of the record: when HEAD does resolve, the install writes that
-# sha, so merge-cleanup has a baseline to diff flow/lane against.
 recorded="$tmp/recorded"
 scratch_repo "$recorded"
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../tests/fixture-identity.sh"
@@ -237,10 +202,6 @@ else
   echo "FAIL build sha recorded as '$got', want '$head_sha'"; fails=1
 fi
 
-# The record is bookkeeping, so nothing in it may abort a completed install —
-# not the write, and not the mkdir that precedes it. A fresh HOME whose
-# ~/.local/state cannot be written stands in for a read-only or root-owned
-# state dir, or a full disk: the record's own mkdir is what fails there.
 ro_home="$tmp/ro-home"
 mkdir -p "$ro_home/.local"
 # A regular file where the state dir should be: mkdir fails for root too, where

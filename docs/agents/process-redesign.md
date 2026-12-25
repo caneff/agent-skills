@@ -1,9 +1,10 @@
-# The whole process, redesigned (draft for Chris, 2026-10-04)
+# The whole process, redesigned (2026-10-04)
 
-One page: every stage from idea to merged code, what it is today, what it
-should be, what gets deleted. Evidence: `docs/research/2026-10-04-agent-workflow-prior-art.md`,
+A dated record, not instructions: "Today" means 2026-10-04. The lane as it
+runs now is `implement/SKILL.md`, `drain/SKILL.md` and ADRs 0009 to 0011.
+Evidence: `docs/research/2026-10-04-agent-workflow-prior-art.md`,
 `docs/research/2026-10-04-agent-ticket-inflation.md`, the review ledger
-baseline. Nothing here is applied yet except where marked.
+baseline.
 
 ## The principle
 

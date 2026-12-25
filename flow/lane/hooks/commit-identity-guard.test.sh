@@ -1,14 +1,11 @@
 #!/usr/bin/env bash
-# Test for the commit-identity guard: a commit whose author or
-# committer email is not the checkout's configured user.email is refused at
-# commit time. Runs the real hook under real `git commit` in a scratch repo.
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 hook="$here/commit-identity-guard.sh"
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/identity-guard.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 fail=0
-check() { # name expected-exit actual-exit
+check() {
   if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1 (want exit $2, got $3)"; fail=1; fi
 }
 
@@ -27,7 +24,7 @@ cp "$hook" .git/hooks/pre-commit
 chmod +x .git/hooks/pre-commit
 
 n=0
-try() { # args to git commit; prints nothing, returns exit
+try() {
   n=$((n + 1)); echo "$n" >f; git add f
   "$@" >"$tmp/out" 2>&1
 }
@@ -45,22 +42,16 @@ grep -q "release bot" "$tmp/out"; check "override names its reason" 0 $?
 try env COMMIT_IDENTITY_OVERRIDE= git -c user.email=bot@x.org commit -qm empty
 check "empty override is not an override" 1 $?
 
-# no configured email: the guard must refuse, not read absence as a match
 git -C "$repo" config --unset user.email
 try env GIT_AUTHOR_EMAIL=a@b.c GIT_COMMITTER_EMAIL=a@b.c git commit -qm none
 check "no configured user.email is refused" 1 $?
 
-# author or committer NAME differing from the configured user.name is refused
 git -C "$repo" config user.email me@corp.dev
 try env GIT_AUTHOR_NAME=Mallory git commit -qm aname;         check "author name env is refused" 1 $?
 grep -q "Mallory" "$tmp/out" && grep -q "'Me'" "$tmp/out"; check "name refusal names both names" 0 $?
 try env GIT_COMMITTER_NAME=Mallory git commit -qm cname;      check "committer name env is refused" 1 $?
 
-# a fixture identity configured on a checkout outside every temp root is
-# refused (#1728): comparing to the configured value alone passes a polluted
-# config. Suites build fixtures under a temp root and run the real hooks there,
-# so a fixture identity inside one passes. /dev/shm is outside every temp root,
-# so a repo there reads as a real checkout.
+# /dev/shm is outside every temp root, so a repo there reads as a real checkout.
 shm=$(mktemp -d /dev/shm/identity-guard.XXXXXX) || { echo "FAIL: /dev/shm is not writable; the fixture-refusal cases need a path outside every temp root" >&2; exit 2; }
 trap 'rm -rf "$tmp" "$shm"' EXIT
 git init -q "$shm/real"
@@ -80,11 +71,8 @@ try git commit -qm fxname;                                    check "configured 
 git config user.name Me
 try git commit -qm real;                                      check "a real configured identity passes outside the temp roots" 0 $?
 
-# a configured name git strips on its way to the commit (trailing space) is
-# still the configured name: plain commits pass, no -c override was passed
 git config user.name "Me "
 try git commit -qm stripped;                                  check "a configured name git strips still passes" 0 $?
-# an unset user.name is refused, not read as a match
 git config --unset user.name
 try env GIT_AUTHOR_NAME=x GIT_COMMITTER_NAME=x git commit -qm noname;                                    check "no configured user.name is refused" 1 $?
 grep -q "no user.name is configured" "$tmp/out";              check "the no-name refusal names itself" 0 $?

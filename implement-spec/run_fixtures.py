@@ -1,4 +1,3 @@
-"""Fixtures the run suites share; not a suite itself."""
 # test-only: the run suites'
 
 import json
@@ -15,7 +14,7 @@ import contextlib
 
 def _commit_shas():
     """Two distinct commits of this repo: `land` refuses a sha that is no
-    commit there (#1979). A one-commit clone has only one, and says so."""
+    commit there. A one-commit clone has only one, and says so."""
     here = str(Path(__file__).resolve().parent)
     top = runfile.checkout_top(here)
     out = subprocess.run(
@@ -63,5 +62,19 @@ def drop_job(run_id, root, lowest):
     if not matched:
         raise KeyError(f"no clump #{lowest} in run {run_id}")
     del matched[0]["job"]
+    with Path(target).open("w") as fh:
+        json.dump(run, fh)
+
+
+def make_pane(run_id, root, *lowest):
+    """Rewrite the clumps whose lowest ticket is in `lowest` as `pane`: `clump`
+    records every worker as a subagent (#3260), so a pane clump exists only as
+    a run file written before that."""
+    target = runfile.path(run_id, root)
+    with Path(target).open() as fh:
+        run = json.load(fh)
+    for entry in run["clumps"]:
+        if min(entry["tickets"]) in lowest:
+            entry["kind"] = "pane"
     with Path(target).open("w") as fh:
         json.dump(run, fh)

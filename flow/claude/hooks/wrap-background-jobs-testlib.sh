@@ -1,9 +1,5 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2034  # the fixtures are read by the sourcing suites
-# Sourced by the two suites for wrap-background-jobs.sh,
-# wrap-background-jobs.test.sh and wrap-background-jobs-gate.test.sh: the two
-# scratch PATHs, ok/no, fire() and the PreToolUse fixtures both read. Sets
-# $here, $hook, $tmp and $fails.
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 hook="$here/wrap-background-jobs.sh"
 tmp=$(mktemp -d)
@@ -12,7 +8,6 @@ fails=0
 ok() { echo "PASS $1"; }
 no() { echo "FAIL $1"; [ $# -gt 1 ] && printf '  %s\n' "$2"; fails=1; }
 
-# Two PATHs: one where job-run exists, one where it does not.
 mkdir -p "$tmp/withjr" "$tmp/nojr"
 for t in cat jq tr cut sed python3 readlink dirname; do
   p=$(command -v "$t") && { ln -sf "$p" "$tmp/withjr/$t"; ln -sf "$p" "$tmp/nojr/$t"; }
@@ -21,7 +16,7 @@ done
 real_jr="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../bin" && pwd)/job-run"
 printf '#!/bin/bash\n[ "${1-}" = --check ] && exec /bin/bash "%s" "$@"\nexit 0\n' "$real_jr" > "$tmp/withjr/job-run"; chmod +x "$tmp/withjr/job-run"
 
-fire() { # fire <path-dir> <json> ; prints "<rc>|<stdout>"
+fire() {
   local out rc
   out=$(printf '%s' "$2" | PATH="$tmp/$1" "$hook" 2>/dev/null); rc=$?
   printf '%s|%s' "$rc" "$out"

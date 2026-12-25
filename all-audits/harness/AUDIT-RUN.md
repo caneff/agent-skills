@@ -54,9 +54,8 @@ own excluded-directory set, source walk, or parse CLI dispatch
 one definition of the excluded-directory set; regenerate its JSON mirror
 (`excluded-dirs.json`, read by the `test-audit/audit.mjs` JS twin) with
 `python3 auditlib.py --write-json-mirror excluded-dirs.json` whenever the set
-changes. `walk_source`'s optional `skip=` predicate filters out test files,
-fixtures, and `__init__.py` on top of the directory pruning; `auditlib.is_test_or_fixture`
-is the one definition of that check (mutation-audit's `sibling_tests` uses it
+changes. `auditlib.is_test_or_fixture` is the one definition of the test-file,
+fixture and `__init__.py` check (mutation-audit's `sibling_tests` uses it
 directly rather than keeping its own copy).
 
 ## Write the findings log and render the summary — the default deliverable

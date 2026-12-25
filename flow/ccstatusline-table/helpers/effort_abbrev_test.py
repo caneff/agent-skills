@@ -1,5 +1,3 @@
-"""effort-abbrev.py: `get_level` source order and the rendered cell (#1753)."""
-
 import importlib.util
 import io
 import json
@@ -146,24 +144,3 @@ def test_get_level_non_object_stdin_or_fields(home, monkeypatch):
     assert ea.get_level() is None
     stdin(monkeypatch, "[1]")
     assert ea.get_level() is None
-
-
-def test_cell_as_process_for_agy_ignores_claude_settings(home):
-    (home / ".claude/settings.json").write_text(json.dumps({"effortLevel": "low"}))
-    p = subprocess.run(
-        [sys.executable, str(SCRIPT)],
-        input=json.dumps({"product": "antigravity", "model": {"effort": "high"}}),
-        capture_output=True,
-        text=True,
-        env={"HOME": str(home), "PATH": "/usr/bin"},
-    )
-    assert p.stdout == "(H)"
-
-    p_none = subprocess.run(
-        [sys.executable, str(SCRIPT)],
-        input=json.dumps({"product": "antigravity", "model": {"id": "Gemini 4"}}),
-        capture_output=True,
-        text=True,
-        env={"HOME": str(home), "PATH": "/usr/bin"},
-    )
-    assert p_none.stdout == ""

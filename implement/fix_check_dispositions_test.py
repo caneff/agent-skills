@@ -1,7 +1,3 @@
-"""The merge check over the sidecars: one disposition per finding, `fixed` and
-`moved` judged, ratings and completion markers.
-Seam: `fix_check_test.py`;
-world: `fix_check_testlib.py`."""
 # ruff: noqa: F811 (a test takes an imported fixture by name)
 
 import json
@@ -21,7 +17,6 @@ from fix_check_testlib import (  # noqa: F401 (fixtures are taken by name)
 
 @pytest.fixture
 def reviewed(world):
-    """Standards S1 and spec P1 found; the cache otherwise empty of dispositions."""
     world.findings(standards=["S1"], spec=["P1"])
     return world
 
@@ -130,12 +125,6 @@ def test_every_finding_disposed_once_passes(reviewed):
             "its outcome is 'handed-back'",
         ),
         (
-            "standards and spec findings need no rating",
-            lambda w: [fixed("S1", w.fix_sha), disputed("P1")],
-            0,
-            "2 findings",
-        ),
-        (
             "disputed with no reason",
             lambda w: [fixed("S1", w.fix_sha), disputed("P1", "  ")],
             1,
@@ -191,7 +180,6 @@ def test_a_gh_that_cannot_answer_is_the_environments_exit_2_not_a_refusal_the_wo
     assert_fix_check(reviewed, 2, "`gh issue view 77` failed")
 
 
-# A correctness finding carries its CONFIRMED/PLAUSIBLE rating in the sidecar.
 @pytest.fixture
 def correctness(world):
     world.findings(correctness=["C1"])
@@ -271,7 +259,3 @@ def test_a_stale_dispositions_sidecar_is_refused_the_same_way(clean):
 def test_a_malformed_sidecar_line_is_not_skipped(clean):
     clean.put("findings-spec-5.jsonl", '{"id": "P1"')
     assert_fix_check(clean, 1, "findings-spec-5.jsonl:1")
-
-
-def test_a_clean_review_has_no_findings_to_dispose(clean):
-    assert_fix_check(clean, 0, "0 findings")

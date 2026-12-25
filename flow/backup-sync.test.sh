@@ -1,16 +1,7 @@
 #!/usr/bin/env bash
-# Contract test for backup-sync.sh (#1031): claude/settings.json moved off
-# the copy-only manifest (install.sh symlinks it now, previous commit), so
-# --restore must not touch it at all, while --commit must still pick up and
-# push a harness write that landed on it through the link.
-#
-# Every case below runs a scratch COPY of backup-sync.sh with its
-# vscode/settings.json entry redirected under $tmp first (#1031 review
-# finding C1/P2): the real entry is an absolute /mnt/c/... path that ignores
-# $HOME, so running the unpatched script's --restore against a live machine
-# overwrites the operator's real Windows VS Code settings — confirmed on this
-# box (mtime moved to the run's own minute) before this redirect was added.
-# Run: bash flow/backup-sync.test.sh
+# Every case runs a scratch copy of backup-sync.sh with its vscode entry redirected under
+# $tmp: the real entry is an absolute /mnt/c path that ignores $HOME, so the unpatched
+# script's --restore overwrites the operator's real Windows VS Code settings.
 set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 fails=0
@@ -18,9 +9,7 @@ fails=0
 # shellcheck source=backup-sync-fixture.sh
 . "$here/backup-sync-fixture.sh"
 
-# --restore must not touch a symlinked settings.json: it is no longer in the
-# manifest, install.sh owns the link, and a copy through it would clobber
-# whatever the harness has written since.
+# A --restore through the settings.json link would clobber what the harness has written since.
 restore="$tmp/restore"; scratch_repo "$restore"
 printf '{"vscode":"stale-live"}\n' > "$restore/fake-vscode/settings.json"
 mkdir -p "$tmp/restore-home/.claude"
@@ -45,10 +34,6 @@ else
   echo "FAIL the vscode redirect did not take effect as expected: $(cat "$restore/fake-vscode/settings.json")"; fails=1
 fi
 
-# --commit must still pick up a harness write to claude/settings.json:
-# install.sh symlinks it, so the harness writes straight into the repo file,
-# and nothing else backs that write up once it is out of the copy-based
-# manifest — --commit has to stage and commit it directly.
 commit="$tmp/commit"; scratch_repo "$commit"
 printf '{"env":{"CHANGED":true}}\n' > "$commit/claude/settings.json"
 before_sha=$(git -C "$commit" rev-parse HEAD)
@@ -61,6 +46,30 @@ else
   echo "FAIL --commit did not commit the settings.json change (rc=$rc, before=$before_sha, after=$after_sha): $out"; fails=1
 fi
 
+# A failed `git add` or `git commit` is a refusal, never a "committed backup
+# snapshot" line or a push (the run used to say it committed and push anyway).
+badc="$tmp/badcommit"; scratch_repo "$badc"
+printf '#!/bin/sh\necho nope >&2\nexit 1\n' > "$badc/.git/hooks/pre-commit"; chmod +x "$badc/.git/hooks/pre-commit"
+printf '{"env":{"CHANGED":1}}\n' > "$badc/claude/settings.json"
+out=$(HOME="$tmp/badc-home" commit_wait "$badc")
+if printf '%s' "$out" | grep -q 'NOT committed: claude/settings.json, git commit failed' \
+   && ! grep -q 'committed backup snapshot' "$badc/.git/backup-sync/last-run.log"; then
+  echo "PASS a failing git commit is refused, not reported as committed"
+else
+  echo "FAIL failing git commit: out=[$out] log=[$(cat "$badc/.git/backup-sync/last-run.log" 2>&1)]"; fails=1
+fi
+bada="$tmp/badadd"; scratch_repo "$bada"
+printf '{"env":{"CHANGED":2}}\n' > "$bada/claude/settings.json"
+: > "$bada/.git/index.lock"
+out=$(HOME="$tmp/bada-home" commit_wait "$bada")
+if printf '%s' "$out" | grep -q 'NOT committed: claude/settings.json, git add failed' \
+   && ! printf '%s' "$out" | grep -q 'git commit failed' \
+   && ! grep -q 'committed backup snapshot' "$bada/.git/backup-sync/last-run.log"; then
+  echo "PASS a failing git add is refused, not hidden"
+else
+  echo "FAIL failing git add: out=[$out] log=[$(cat "$bada/.git/backup-sync/last-run.log" 2>&1)]"; fails=1
+fi
+
 noop="$tmp/noop"; scratch_repo "$noop"
 before_sha=$(git -C "$noop" rev-parse HEAD)
 HOME="$tmp/noop-home" commit_wait "$noop" >/dev/null
@@ -71,12 +80,9 @@ else
   echo "FAIL --commit made an empty commit when nothing changed"; fails=1
 fi
 
-# A commit that drops a hook entry keeps settings.json out (#2004): the other
-# manifest files still commit, the notice names the dropped command, and the
-# hook still exits 0.
 HOOKS2='{"env":{},"hooks":{"Stop":[{"hooks":[{"type":"command","command":"bash /x/stop-hook.sh"}]}],"SessionStart":[{"hooks":[{"type":"command","command":"bash /x/other.sh"}]}]}}'
 HOOKS1='{"env":{},"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"bash /x/other.sh"}]}]}}'
-with_hooks() { # scratch repo whose committed settings.json has two hooks
+with_hooks() {
   scratch_repo "$1"
   printf '%s\n' "$HOOKS2" > "$1/claude/settings.json"
   git -C "$1" commit -q -am hooks
@@ -139,8 +145,6 @@ for bad in live head; do
   fi
 done
 
-# agy's settings.json (#2413): agy replaces a symlink with a regular file when
-# it writes, so it is copy-only, and --restore only seeds a missing live file.
 agy_rel=.gemini/antigravity-cli/settings.json
 seed="$tmp/seed"; scratch_repo "$seed"
 out=$(HOME="$tmp/seed-home" bash "$seed/backup-sync.sh" --restore 2>&1); rc=$?
@@ -181,10 +185,6 @@ else
   echo "FAIL --commit did not commit the agy settings (rc=$rc): $out"; fails=1
 fi
 
-# agy writes every folder it is told to trust into its live settings, so an
-# agy run in a worktree or scratch merge leaves that path behind once the work
-# has merged and the folder is gone. The backup drops those entries and keeps
-# the rest; a second run with nothing new commits nothing.
 agyt="$tmp/agyt"; scratch_repo "$agyt"
 mkdir -p "$tmp/agyt-home/.gemini/antigravity-cli"
 cat > "$tmp/agyt-home/$agy_rel" <<'JSON'
@@ -212,8 +212,6 @@ else
   echo "FAIL a second agy backup changed the repo: $(git -C "$agyt" log --oneline -2)"; fails=1
 fi
 
-# install-check reads the same drop live each session start, so the notice
-# repeats until the drop is restored or committed by hand.
 ic="$tmp/ic"; with_hooks "$ic"
 printf '%s\n' "$HOOKS1" > "$ic/claude/settings.json"
 out=$(bash "$here/settings-hook-drops.sh" "$ic" 2>&1); rc=$?
@@ -222,8 +220,6 @@ if [ "$rc" -eq 1 ] && printf '%s' "$out" | grep -qF 'bash /x/stop-hook.sh'; then
 else
   echo "FAIL settings-hook-drops.sh rc=$rc out=[$out]"; fails=1
 fi
-# git that fails on HEAD's tree is not "nothing dropped": a shim git whose
-# ls-tree fails, everything else real.
 shim="$tmp/shim"; mkdir -p "$shim"; real_git=$(command -v git)
 printf '#!/bin/sh\nfor a in "$@"; do [ "$a" = ls-tree ] && exit 128; done\nexec %s "$@"\n' "$real_git" > "$shim/git"
 chmod +x "$shim/git"

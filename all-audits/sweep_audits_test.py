@@ -1,5 +1,3 @@
-"""Tests for the sweep driver: sweep audits."""
-
 import json
 import os
 import re
@@ -22,9 +20,9 @@ from driver_testlib import (
 
 
 def _js_repo_sweep(tmp_path, only, **extra_env):
-    """A sweep of a repo whose only tracked source is `app.js`. A stray
-    untracked `stray.py` sits beside it: untracked files are no evidence of
-    the repo's language (#1751), so it must not make the audits applicable."""
+    """A sweep of a repo whose only tracked source is `app.js`. The untracked
+    `stray.py` beside it is no evidence of the repo's language, so it must not
+    make the audits applicable."""
     tmp, cache_dir, bin_dir = _mkdirs(tmp_path, "tmp", "cache_dir", "bin_dir")
     _git_init_tracking(tmp, "app.js")
     (tmp_path / "tmp" / "stray.py").write_text("")
@@ -37,11 +35,8 @@ def _js_repo_sweep(tmp_path, only, **extra_env):
 
 
 def test_an_audit_of_none_of_a_repos_languages_is_not_applicable(tmp_path):
-    """#1751: docstring-coverage reads only Python (dead-code and type-tightness
-    read JavaScript too, #2074, #2075). On a repo of `.js` files the sweep never
-    starts it: it gets a manifest saying "not applicable: JavaScript", and the
-    index shows that apart from a clean pass. The fake `claude` writes nothing
-    for it, so a run that did start it would fail with "no manifest"."""
+    """The fake `claude` writes nothing for docstring-coverage, so a run that did
+    start it would fail with "no manifest"."""
     tmp, r, started = _js_repo_sweep(tmp_path, "docstring-coverage,duplication")
     assert "[docstring-coverage] FAILED" not in r.stdout, r.stdout
     assert "/duplication" in started
@@ -58,9 +53,8 @@ def test_an_audit_of_none_of_a_repos_languages_is_not_applicable(tmp_path):
 
 
 def test_the_smoke_audit_is_the_first_that_starts_claude(tmp_path):
-    """The smoke test proves the `-p` guard lets an audit through, so it must
-    be an audit that starts `claude`: docstring-coverage comes first but is not
-    applicable here, so duplication is the smoke audit."""
+    """docstring-coverage comes first but is not applicable here, so duplication,
+    the first audit that starts `claude`, is the smoke audit."""
     _, r, _ = _js_repo_sweep(
         tmp_path, "docstring-coverage,duplication"
     )  # the fake duplication fails: no manifest
@@ -68,7 +62,6 @@ def test_the_smoke_audit_is_the_first_that_starts_claude(tmp_path):
 
 
 def test_a_sweep_where_no_audit_starts_claude_claims_no_smoke_test(tmp_path):
-    """Nothing started, so nothing proved the guard: no "smoke test passed"."""
     _, r, started = _js_repo_sweep(tmp_path, "docstring-coverage")
     assert r.returncode == 0, r.stdout + r.stderr
     assert started == "", started
@@ -81,9 +74,8 @@ def test_a_sweep_where_no_audit_starts_claude_claims_no_smoke_test(tmp_path):
 def test_not_applicable_survives_an_index_rebuild_and_its_report_finds_its_assets(
     tmp_path,
 ):
-    """The status lives in the collection, so `index --out` (and `load`, which
-    collects the same way) still shows it rather than an empty Status that
-    reads as a clean pass; the collected report links the collection's assets."""
+    """The status lives in the collection, so `index --out` (and `load`) still
+    shows it, not an empty Status that reads as a clean pass."""
     tmp, r, _ = _js_repo_sweep(tmp_path, "docstring-coverage")
     assert r.returncode == 0, r.stdout + r.stderr
     out = str(Path(tmp, "out"))
@@ -111,8 +103,6 @@ def _load_module(name, path):
 
 
 def test_mechanism_audit_is_in_the_default_sweep_and_not_the_short_one(tmp_path):
-    """A default sweep plans mechanism-audit unconditionally, on
-    a repo with no Python too; `--short` leaves it out (#1364)."""
     from audits_data import AUDITS, SHORT_SET
 
     entry = next(a for a in AUDITS if a["name"] == "mechanism-audit")
@@ -148,9 +138,6 @@ def test_mechanism_audit_is_in_the_default_sweep_and_not_the_short_one(tmp_path)
 def test_a_sweep_runs_mechanism_audit_over_the_seeded_fixture_and_its_findings_validate(
     tmp_path,
 ):
-    """The three seeded rules go through the real driver with the fake
-    `claude`: the audit starts, its log lands in the collection, and every
-    row parses under mechanism-audit's own validation."""
     here = str(Path(__file__).absolute().parent)
     mech = str(Path(here, "..", "mechanism-audit"))
     audit = _load_module("mechanism_audit_audit", str(Path(mech, "audit.py")))
@@ -193,10 +180,10 @@ def test_a_sweep_runs_mechanism_audit_over_the_seeded_fixture_and_its_findings_v
 
 
 def test_the_skill_states_the_size_of_the_audits_data_and_performance_is_long():
-    """all-audits/SKILL.md names the set's size in words, in its description
-    and its `## The set` heading; adding an audit to the data without that
-    count leaves the skill describing a smaller set. `performance` runs suites
-    and repeated timings, so it stays out of the short set (#2012)."""
+    """all-audits/SKILL.md names the set's size in words, in its description and
+    its `## The set` heading: adding an audit to the data without that count
+    leaves the skill describing a smaller set. `performance` runs suites and
+    repeated timings, so it stays out of the short set."""
     from audits_data import AUDITS, SHORT_SET
 
     words = {
@@ -217,11 +204,9 @@ def test_the_skill_states_the_size_of_the_audits_data_and_performance_is_long():
 
 
 def test_the_skills_sweep_launch_line_runs_with_no_time_limit():
-    """#2339: the in-session launch is whole (all-audits/SKILL.md § Run).
-    It starts with `job-run`, so the background-job hook does not wrap it a
-    second time under the 3600 s default; it lifts that limit, raises the
-    memory cap its parallel audits share (#2367); and `driver.py` accepts the
-    arguments it names."""
+    """The launch line (all-audits/SKILL.md § Run) starts with `job-run`, so the
+    background-job hook does not wrap it a second time under the 3600 s default;
+    it lifts that limit and raises the memory cap its parallel audits share."""
     skill = Path(Path(__file__).absolute().parent, "SKILL.md").read_text()
     run = skill.split("\n## Run\n")[1].split("\n## ")[0]
     spans = [" ".join(s.split()) for s in re.findall(r"`([^`]+)`", run)]
@@ -238,7 +223,7 @@ def test_the_skills_sweep_launch_line_runs_with_no_time_limit():
 
 def test_a_sweep_writes_the_audits_it_starts_for_an_audit_that_waits(tmp_path):
     """performance waits on crap-audit's suite run only when the sweep starts
-    crap-audit: `<run>/plan.json` names the audits started (#2012)."""
+    crap-audit: `<run>/plan.json` names the audits started."""
     tmp, cache_dir, bin_dir = _mkdirs(tmp_path, "tmp", "cache_dir", "bin_dir")
     r = _sweep_with_fake_claude(tmp, cache_dir, bin_dir, "duplication,performance")
     plan = json.loads(Path(tmp, "out", sweep.PLAN_FILE).read_text())
@@ -254,7 +239,6 @@ POLISH_REPOS = [
 
 
 def _origin_repo(tmp_path, dirname, remote_name):
-    """A repo at `dirname` tracking `app.js`, its origin `caneff/<remote_name>`."""
     (path,) = _mkdirs(tmp_path, dirname)
     _git_init_tracking(path, "app.js")
     subprocess.run(
@@ -274,11 +258,9 @@ def _origin_repo(tmp_path, dirname, remote_name):
 
 
 def test_polish_audit_is_planned_on_a_named_repo_and_not_applicable_elsewhere(tmp_path):
-    """#2082: a repo whose origin is one of `polish-audit`'s `repos` plans it;
-    any other reports it not applicable with the repo's name, and a checkout
-    with no origin is never planned on a guess, and says git could not read
-    one rather than naming a cause nobody checked. The checkout's own
-    directory name is not what matches (a sweep runs in a scratch worktree)."""
+    """A checkout with no origin is never planned on a guess, and says git could
+    not read one rather than naming a cause nobody checked. The checkout's own
+    directory name is not what matches: a sweep runs in a scratch worktree."""
     for name in POLISH_REPOS:
         repo = _origin_repo(tmp_path, f"wt-{name}", name)
         plan = sweep.plan_sweep(repo, ["polish-audit"])
@@ -293,8 +275,6 @@ def test_polish_audit_is_planned_on_a_named_repo_and_not_applicable_elsewhere(tm
 
 
 def test_a_sweep_starts_polish_audit_on_a_named_repo_only(tmp_path):
-    """#2082 through the driver and the fake `claude`: the named repo starts
-    `/polish-audit`; the other gets a not-applicable manifest and no start."""
     (cache_dir, bin_dir) = _mkdirs(tmp_path, "cache_dir", "bin_dir")
     for dirname, remote, starts_polish in (
         ("named", "penpa-edit", True),
@@ -318,9 +298,8 @@ def test_a_sweep_starts_polish_audit_on_a_named_repo_only(tmp_path):
 
 
 def test_a_default_sweep_never_invokes_an_opt_in_lens(tmp_path):
-    """#2082: polish-audit is in the default sweep (not the short set), and its
-    sweep prompt names the read-only lenses only, with no `driven` or `designer`
-    (#2230) argument the skill would take as the opt-in."""
+    """The sweep prompt names the read-only lenses only: a `driven` or `designer`
+    argument is what the skill takes as the opt-in."""
     from audits_data import SHORT_SET
 
     assert "polish-audit" in audits_data.AUDIT_NAMES and "polish-audit" not in SHORT_SET
@@ -340,8 +319,6 @@ def test_a_default_sweep_never_invokes_an_opt_in_lens(tmp_path):
 
 
 def test_the_repo_check_cli_answers_by_exit_code(tmp_path):
-    """The skill's step 1: `auditlib.py --repo-applicable` exits 0 on a named
-    repo, 3 on another, and 1 for an audit that lists no repos."""
     script = str(Path(Path(__file__).absolute().parent, "harness", "auditlib.py"))
     named = _origin_repo(tmp_path, "named", "penpa-edit")
     other = _origin_repo(tmp_path, "other", "agent-skills")

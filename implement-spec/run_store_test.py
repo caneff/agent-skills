@@ -1,4 +1,3 @@
-"""Tests for the run file: the store: paths, the lock, `load` and `save`."""
 # ruff: noqa: F811  (a test parameter naming an imported fixture)
 
 import fcntl
@@ -53,9 +52,6 @@ def test_loading_a_run_that_was_never_started_names_the_path(cache):
 def test_a_write_that_dies_before_it_finishes_leaves_the_old_run_intact(
     cache, monkeypatch
 ):
-    # The premise of the whole file: the machine can go down mid-run. A
-    # half-written run file is worse than a stale one — it reads as a run
-    # with no clumps.
     root = cache
     runfile.start("run-1", root=root, repo=REPO)
     runfile.clump("run-1", [901], "/w/a", "agent-a", root=root)
@@ -75,17 +71,12 @@ def test_a_write_that_dies_before_it_finishes_leaves_the_old_run_intact(
 
 
 def test_the_default_home_is_the_cache_dir_that_survives_a_wsl_restart(monkeypatch):
-    # Nothing here writes: the default path is asserted, not exercised. It is
-    # `~/.cache` and not `/tmp` or a session scratchpad, both of which a WSL
-    # restart wipes — the event the run file exists for.
     monkeypatch.delenv("SPEC_RUN_CACHE_DIR", raising=False)
     got = runfile.path("run-1", root=None)
     assert got == str(Path("~/.cache/spec-run/run-1.json").expanduser()), got
 
 
 def test_a_cache_dir_under_a_file_is_a_refusal_not_a_traceback(cache):
-    # After a restart `$HOME` can be full, read-only, or hold a file where the
-    # cache dir belongs. A resumed controller needs the reason, not a stack.
     with Path(cache, "afile").open("w") as fh:
         fh.write("not a directory")
     with pytest.raises(runfile.RunFileError) as exc:
@@ -102,9 +93,6 @@ def test_a_cache_dir_under_a_read_only_parent_is_a_refusal(cache):
 
 
 def test_a_cache_dir_that_cannot_be_read_still_records_the_write(cache):
-    # Mode 0300: writable and searchable, not readable. The write lands, so
-    # reporting it as failed would leave the state on disk and the caller
-    # told otherwise — and the retry then refuses with "already has a file".
     Path(cache).chmod(0o300)
     try:
         runfile.start("run-1", root=cache, repo=REPO)
@@ -114,8 +102,6 @@ def test_a_cache_dir_that_cannot_be_read_still_records_the_write(cache):
 
 
 def test_the_cli_expands_a_tilde_in_the_cache_dir_override(tmp_path):
-    # `SPEC_RUN_CACHE_DIR='~/.cache/x'` must not create a literal `./~/`
-    # directory in whatever the controller's cwd happens to be.
     root = tmp_path / "cwd"
     home = root / "home"
     home.mkdir(parents=True)
@@ -132,11 +118,6 @@ def test_the_cli_expands_a_tilde_in_the_cache_dir_override(tmp_path):
 
 
 def test_two_concurrent_writers_do_not_lose_an_update(cache, cli):
-    # Each process holds its critical section open past the other's read, so
-    # without the lock the second replace would write back a run that never
-    # saw the first clump. The delay is what makes this witness the lock
-    # rather than pass on how two processes happen to interleave (the same
-    # device flow/lane's two_concurrent_dispatches test uses).
     cli("start", "--repo", REPO, "run-1")
     env = {
         **os.environ,
@@ -228,10 +209,6 @@ def test_a_lock_someone_else_holds_times_out_as_a_refusal(cache, cli):
 def test_a_malformed_environment_value_is_a_refusal_not_a_traceback(
     cache, cli, name, value
 ):
-    # Malformed persisted state must not escape the clean-refusal path; an
-    # unguarded `float()` on an inherited env value is the same contract with
-    # a new surface. A bad value inherited from a parent shell must not turn
-    # a restart recovery into a stack trace.
     cli("start", "--repo", REPO, "run-1")
     got = subprocess.run(
         [
@@ -259,8 +236,6 @@ def test_a_malformed_environment_value_is_a_refusal_not_a_traceback(
 
 
 def test_an_empty_environment_value_reads_as_unset(cache):
-    # `VAR=` is the shell's own way to clear an override, and every one of
-    # these has a documented default to fall back to.
     got = subprocess.run(
         [sys.executable, RUNFILE, "start", "--repo", REPO, "run-1"],
         capture_output=True,
@@ -280,9 +255,8 @@ def test_an_empty_environment_value_reads_as_unset(cache):
 def test_run_files_parses_each_run_file_once_and_still_checks_its_name(
     cache, monkeypatch
 ):
-    # `run_files` used to parse each file twice, once to ask "is this a run"
-    # and again inside `load` (#3100). Dropping `load` must not drop the
-    # filename check `path()` does.
+    # `run_files` parses each file once and no longer calls `load`; it must still
+    # make the filename check `path()` does.
     import json as json_module
 
     import run_store
@@ -298,7 +272,7 @@ def test_run_files_parses_each_run_file_once_and_still_checks_its_name(
         json_module, "load", lambda *a, **k: (parsed.append(1), real_load(*a, **k))[1]
     )
     got = list(run_store.run_files(cache))
-    assert len(parsed) == 2, parsed  # one parse per file
+    assert len(parsed) == 2, parsed
     by_name = {file.name: (run, error) for file, run, error in got}
     assert by_name["run-1.json"][1] is None
     assert by_name["run-1.json"][0]["run_id"] == "run-1"

@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
-# Lint a Claude Code settings file for the autoMode mistakes that fail
-# silently. The classifier reads `autoMode` only at the top level of the user
-# settings, so a block under `permissions` is dead, and a list written without
-# "$defaults" replaces the built-in rules for that section instead of adding to
-# them (https://code.claude.com/docs/en/auto-mode-config). Prints one line per
+# Lints a Claude Code settings file for autoMode mistakes that fail silently:
+# the classifier reads `autoMode` only at the top level of the user settings,
+# and a list without "$defaults" replaces that section's built-in rules
+# (https://code.claude.com/docs/en/auto-mode-config). Prints one line per
 # problem; exit 1 on any, 2 on a bad call.
 # Usage: settings-lint.sh <settings.json>...
 set -uo pipefail

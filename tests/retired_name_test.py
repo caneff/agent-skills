@@ -19,7 +19,6 @@ EXEMPT_FILES = ("docs/agents/friction-log.md",)
 
 
 def offenders(root):
-    """Tracked paths under `root` that carry the word in name or content and are not exempt."""
     return list(
         dict.fromkeys(
             path

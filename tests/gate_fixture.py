@@ -1,10 +1,6 @@
-"""The scaffolding the pinned-tool gate tests share (`check_ruff_test.py`,
-`check_shellcheck_test.py`): a scratch repo holding a gate's files, the seam
-run in it, a uv project that pins nothing, and a PATH without uv.
-
-The scratch repo has no uv project of its own: the gate's project variable
-points its `uv run --locked` at this checkout, whose lockfile pins the tool, so
-no test downloads one."""
+"""The scaffolding the pinned-tool gate tests share. The scratch repo has no uv
+project of its own: the gate's project variable points its `uv run --locked` at
+this checkout, whose lockfile pins the tool, so no test downloads one."""
 
 # test-only: the pinned-tool gate suites'
 
@@ -18,7 +14,6 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "common"))
 import fixture_identity
 
-# What every gate's scratch repo needs beside its own checker and suite.
 SHARED_FILES = (
     "tests/all.sh",
     "flow/settings-env-names.sh",
@@ -27,7 +22,6 @@ SHARED_FILES = (
     "all-audits/harness/auditlib.py",
     "common/shellcmd.py",
 )
-# What tests/all.sh and a gate need on PATH, uv left out.
 TOOLS_BUT_UV = (
     "bash",
     "git",

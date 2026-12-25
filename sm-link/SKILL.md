@@ -83,14 +83,16 @@ rate-limits `POST /api/puzzles`: a 22-link batch got a
 batching saves SudokuMaker nothing.
 
 - **Interval:** wait 10 seconds between `shorten` calls.
-- **On a 429:** wait 60 seconds and retry that one link once. If it fails
-  again, stop and report. Do not probe the limit: every test mint leaves a
-  record on SudokuMaker's server.
+- **On a 429:** the command waits the server's `Retry-After` (60 seconds when it
+  sends none, refused at once over 300) and retries once by itself, saying so on
+  stderr, so give the call a timeout above 6 minutes. If it still exits non-zero,
+  stop and report. Do not probe the limit: every test mint leaves a record on
+  SudokuMaker's server.
 
 Each call prints one short link and checks that the new id resolves back to
 the payload it sent. A non-zero exit prints the reason to stderr: report it,
 and hand over no link for that source. Links from earlier calls are already
-minted: keep them. Except for the one 429 retry above, never re-run a failed
+minted: keep them. Never re-run a failed
 source on your own, since a second run mints a second record. Never type a
 short link from memory.
 
@@ -125,11 +127,11 @@ HAR under `examples/_shared` in **sudokumaker-custom-constraints**), and check
 
 ## Stripping a board for timing
 
-`examples/_shared/probe_link.py` in **sudokumaker-custom-constraints** empties a
+`examples/_shared/searchable_link.py` in **sudokumaker-custom-constraints** empties a
 board so the app's solver actually searches:
 
 ```
-uv run --with lzstring examples/_shared/probe_link.py empty|strip <src> <out>
+uv run examples/_shared/searchable_link.py empty|strip <src> <out>
 ```
 
 `empty` clears inner non-given cells and keeps the ring (edge clues live there);
@@ -148,14 +150,17 @@ generic swap command.
 Do not hand-roll this. Two checks already exist in
 **sudokumaker-custom-constraints**:
 
-- `framebuild.check` runs at build time and asserts the link decodes back to
+- `lanes.Lane.check` runs at build time and asserts the link decodes back to
   the built document and ships exactly the components its embedded backend
   registers.
-- `examples/_shared/check_layout.py` runs the same over every committed link
-  (`uv run --with lzstring examples/_shared/check_layout.py`, also in
-  `just check`). For one arbitrary link, call its
-  `check_components(example_dir, link)` from a one-line `python -c`; it returns
-  one violation string per stale component set.
+- `examples/_shared/check_layout.py` checks the components of every committed
+  link (`uv run examples/_shared/check_layout.py`, also in `just check`). For one
+  link file, run this from that repo; it prints one violation string per stale
+  component set:
+
+  ```
+  PYTHONPATH=examples/_shared uv run python -c 'import pathlib, sys; from link_checks import CommittedLink, check_components; from sudoku_kit.link_codec import decode_puzzle; d, p = (pathlib.Path(a).resolve() for a in sys.argv[1:]); print(check_components(CommittedLink.of(d, p, decode_puzzle(p.read_text().strip())["puzzle"], frozenset()), None))' <example-dir> <link-file>
+  ```
 
 Registration is detected lexically by `examples/_shared/component_scan.py`
 (`new <Name>Component`), so an aliased or dynamic registration is invisible to

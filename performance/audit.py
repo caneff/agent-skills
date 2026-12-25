@@ -2,46 +2,26 @@
 """Pass one of performance: a recorded test run and the source in, findings
 rows out.
 
-**Test cost.** A recording ranks the slowest tests and the slowest suites (a
-suite is a test file). A recording is either a durations JSON (`--durations`,
-shape in `fixtures/durations.json`) or a recording directory (`--recording`):
-the `junit.xml` a suite run wrote and the `run.json` stamp `--record` wrote
-around that run. Each row names the test, its seconds, and the units it is the
-only test to cover, from the durations file's `covers` or from the per-test
-coverage contexts the stamp names; where neither exists the row says why sole
-coverage is not determined. This module never times a test: it reads a
-recording, and a test that has no `seconds` number emits no finding (spec
-#2012 Q3). A recording in which no test was measured fails the audit.
+A recording is a durations JSON (`--durations`, shape in `fixtures/durations.json`) or
+a recording directory (`--recording`): the `junit.xml` a suite run wrote and the
+`run.json` stamp `--record` wrote around it.
 
-A recording carries the 1-minute load it was taken under and is refused above
-`MAX_LOAD`; a recording with no load is refused, never filled with the current
-load. Inside an all-audits sweep the recording must carry this sweep's id (the
-run directory three levels above an audit's manifest path), so a file from an
-earlier sweep is never read as this one's; outside a sweep it must be under
-`MAX_AGE` seconds old.
+This module never times a test: it reads a recording, and a test with no
+`seconds` number emits no finding. A recording carries the 1-minute load it was
+taken under and is refused above `MAX_LOAD`; one with no load is refused, never
+filled with the current load. Inside an all-audits sweep it must carry this
+sweep's id, so a file from an earlier sweep is never read as this one's;
+outside a sweep it must be under `MAX_AGE` seconds old.
 
-**Code patterns.** Python source is read, not run: a process spawn or a network
-call inside a loop, a loop-invariant parse, a loop over the same collection
-inside a loop over it (or one that the outer loop grows). Every such row is
-`basis: "read, not timed"`. A repo with no Python gets one `lens-not-run` row.
-
-**Tool latency** and **shipped runtime** run under `--time`, never from a
-recording: `time_command` takes the clock and the runner as arguments (a test
-stubs both), repeats a command, and `tool_rows` reports median and worst per
-tool. `runtime_rows` reads the repo's `perf-baseline.json` and runs the timing
-script it names; a finding is a measured number against the baseline's. A
-repo in `SHIPPING_REPOS` with no such file or script gets one
-`no-timing-script` finding and nothing else from the lens.
+Tool latency and shipped runtime run under `--time`, never from a recording.
 
 Every row is `bucket: unsure`; the judgment pass (SKILL.md) assigns the
 bucket. An input that cannot be read, or a lens that measured nothing, raises
-`DurationsFailed`, never an empty list (defect class 1).
+`DurationsFailed`, never an empty list.
 
-This file is the command line. The names above live in its sibling modules:
-`MAX_LOAD` and `DurationsFailed` in `perf_base`; `MAX_AGE` in `perf_cost`, the
-test-cost lens, with `perf_record` for the recording directory; the code
-patterns in `perf_patterns`; `time_command`, `tool_rows`, `runtime_rows` and
-`SHIPPING_REPOS` in `perf_timing`.
+This file is the command line; the lenses live in `perf_cost` (with
+`perf_record`), `perf_patterns` and `perf_timing`, the shared names in
+`perf_base`.
 """
 
 import argparse
@@ -80,7 +60,7 @@ class _Parser(argparse.ArgumentParser):
     def error(self, message):
         self.print_usage(sys.stderr)
         print(f"audit.py: {message}", file=sys.stderr)
-        sys.exit(1)  # a usage error
+        sys.exit(1)
 
 
 def _positive_int(text):
@@ -140,7 +120,6 @@ def _print(rows):
 
 
 def time_main(args):
-    """The tool-latency and shipped-runtime lenses, load-checked first."""
     load = os.getloadavg()[0]
     _refuse_above_limit(load)
     root = os.path.realpath(args.time)

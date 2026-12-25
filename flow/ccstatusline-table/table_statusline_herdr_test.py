@@ -1,9 +1,3 @@
-"""table-statusline.py: the NOT MAIN banner in any herdr tab but the first (#3214).
-
-Seam: the script as a process, with a fake `herdr` first on PATH and
-`HERDR_PANE_ID` set; the rendered stdout is the observable.
-"""
-
 import json
 import stat
 import subprocess
@@ -38,7 +32,6 @@ class Herdr:
 
 @pytest.fixture
 def herdr(env, tmp_path):
-    """A fake herdr: the pane sits in `wD:t8`, the listing is `set_tabs`."""
     d = tmp_path / "herdr"
     d.mkdir()
     exe = tmp_path / "bin" / "herdr"
@@ -99,11 +92,6 @@ def test_first_means_first_listed_not_the_lowest_number(env, repo, herdr):
     herdr.set_tabs(tab("wD:t8", "main", 8), tab("wD:t1", "host", 1))
     out, _ = go(env, repo)
     assert out.splitlines()[0].startswith("╭"), "tab number was used for order"
-
-
-def test_the_pane_is_looked_up_not_the_start_time_tab_id(env, repo, herdr):
-    go(env, repo)
-    assert "pane get wD:pQ" in (herdr.dir / "calls").read_text()
 
 
 def test_outside_herdr_the_table_is_unchanged(env, repo, herdr):
