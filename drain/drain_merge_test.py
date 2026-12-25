@@ -9,6 +9,7 @@ import drain_work
 import pr_settle
 import pytest
 import run_hold
+import seam_declaration
 from drain_testlib import mem_issue
 
 
@@ -250,7 +251,8 @@ def test_an_integration_pr_closes_its_spec_and_only_its_slices_past_bundle_max(
     view["closingIssuesReferences"] = [{"number": n} for n in closes]
     monkeypatch.setattr(pr_settle, "settle", lambda *a, **k: view)
     monkeypatch.setattr(run_hold, "reason", lambda *a: None)
-    monkeypatch.setattr(drain_merge, "check_merge", lambda *a: None)
+    seen = []
+    monkeypatch.setattr(drain_merge, "check_merge", lambda *a: seen.append(a[3]))
     monkeypatch.setattr(drain_merge, "visual_check", lambda *a: None)
     try:
         got = drain_merge.verify_pr(ctx, "spec-1", 1, drain_config.SPEC, set())[
@@ -259,6 +261,8 @@ def test_an_integration_pr_closes_its_spec_and_only_its_slices_past_bundle_max(
     except drain_errors.DrainError as exc:
         got = str(exc)
     assert got == closes if why is None else why in got
+    if why is None:  # the kind reaches the check (#3282)
+        assert seen == [drain_config.SPEC]
 
 
 @pytest.mark.parametrize("door", ["", "Door: one-way: a version published"])
@@ -302,3 +306,27 @@ def test_a_door_hold_ends_the_run_of_failures_and_its_words_alone_do_not_2424(
         is None
     )
     assert prog.failures == 1
+
+
+@pytest.mark.parametrize(
+    "rollup, kind, ran",
+    [
+        ([{"name": "ci"}], drain_config.SPEC, False),
+        ([], drain_config.SPEC, True),  # no check on the head: not CI's word
+        ([{"name": "ci"}], drain_config.TICKET, True),  # not a spec's PR
+    ],
+)
+def test_a_spec_pr_merges_on_ci_only_when_its_head_has_a_check_3282(
+    monkeypatch, rollup, kind, ran
+):
+    ctx = drain_config.Ctx("/x", "o/r", "origin/main", "/logs", 2, 1, None)
+    calls = []
+    monkeypatch.setattr(seam_declaration, "ci_of", lambda *a: (True, None))
+    monkeypatch.setattr(drain_merge.drain_seam, "seam", lambda *a, **k: calls.append(a))
+    drain_merge.check_merge(
+        ctx,
+        "spec-1",
+        {"statusCheckRollup": rollup, "headRefOid": "h", "number": 5},
+        kind,
+    )
+    assert bool(calls) is ran

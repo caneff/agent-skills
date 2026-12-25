@@ -5,6 +5,7 @@ one-slice spec's slice, never a ticket of its own. Grammar and evidence:
 """
 
 import argparse
+import importlib
 import re
 import sys
 from pathlib import Path
@@ -140,6 +141,15 @@ def _settled(key, root, declared, given):
     return value
 
 
+def _implement_module(name):
+    """A module of `implement/`, imported inside the caller: `selector_check`
+    imports this module at its top, so a module-level import is circular."""
+    implement_dir = str(Path(__file__).resolve().parent.parent / "implement")
+    if implement_dir not in sys.path:
+        sys.path.insert(0, implement_dir)
+    return importlib.import_module(name)
+
+
 def seam_command(seam):
     """The command the acceptance line quotes, read by `seam_declaration.command_of`
     so the ticket and the backstop name one command.
@@ -147,15 +157,18 @@ def seam_command(seam):
     Imported inside the function: `seam_declaration` imports this module at its
     top, so a module-level import here would be circular.
     """
-    implement_dir = str(Path(__file__).resolve().parent.parent / "implement")
-    if implement_dir not in sys.path:
-        sys.path.insert(0, implement_dir)
-    from seam_declaration import command_of
-
-    command = command_of(seam)
+    command = _implement_module("seam_declaration").command_of(seam)
     if command is None:
         raise SeamError(f"**Seam** reads {seam!r}, whose command is empty")
     return command
+
+
+def ci_declared(root):
+    """Whether the repo's `AGENTS.md` declares that its CI runs the seam on PRs
+    into a spec's integration branch (`- **CI**: runs the seam on PRs into
+    spec-<p>`): then the full seam is CI's and the closing check runs none
+    locally (#3282)."""
+    return _implement_module("seam_declaration").ci_of(root)[0]
 
 
 def _after_it_passes(spec, one_slice):
@@ -234,6 +247,18 @@ def body(
             "or an empty list to say there are none"
         )
     seam, blind_to = seam_of(root, seam, blind_to)
+    # Read in both cases: a blank command span is refused even where CI is
+    # declared (#2049).
+    command = seam_command(seam)
+    in_ci = ci_declared(root)
+    # In a declared repo the full seam is CI's; the worker runs the new test
+    # and the per-change command only.
+    full_run = (
+        "the full seam is CI's run, never a local one"
+        if in_ci
+        else "the closing check's end-to-end run is the one full run besides "
+        "the nightly backstop"
+    )
     surfaces = [s.strip() for s in surfaces if s and s.strip()]
     branch = f"spec-{spec}"
     # The slices merged into origin/spec-<n> on GitHub; the spec run's own
@@ -293,8 +318,9 @@ def body(
     lines += _after_it_passes(spec, one_slice)
     if not one_slice:
         lines += [
-            f"The end-to-end check is that seam run on `{branch}` merged with "
-            f"current `origin/{default}`.",
+            "The end-to-end check is "
+            + ("the new end-to-end test" if in_ci else "that seam")
+            + f" run on `{branch}` merged with current `origin/{default}`.",
             "",
             "### The spec-level review",
             "",
@@ -316,9 +342,7 @@ def body(
             "finding (steps 2–3 of `implement/references/review.md` § Review) and runs "
             "what `python3 ~/.agents/skills/implement/selector_check.py "
             f"command --root .` prints on `{branch}` with `origin/{default}` "
-            "merged in again, the repo's per-change command; the closing "
-            "check's end-to-end run is the one full run besides the nightly "
-            "backstop. "
+            f"merged in again, the repo's per-change command; {full_run}. "
             f"`fix-check.sh {spec} origin/{branch}` then exits 0.",
             "",
         ]
@@ -326,8 +350,15 @@ def body(
         "### Acceptance criteria",
         "",
         "- [ ] One end-to-end test drives the whole spec's acceptance "
-        f"criteria at the seam above, and `{seam_command(seam)}` runs "
-        "it green before the file goes",
+        "criteria at the seam above, and "
+        + (
+            "it runs green on its own, then `python3 "
+            "~/.agents/skills/implement/selector_check.py command --root .` "
+            "prints the per-change command, which runs green too, before the "
+            "file goes; the full seam is CI's run, never a local one"
+            if in_ci
+            else f"`{command}` runs it green before the file goes"
+        ),
         "- [ ] What the seam is blind to is stated in the test's own "
         "comment and repeated in the evidence comment on the spec, so "
         "the next reader knows what a green run does not cover",

@@ -32,7 +32,10 @@ the open PR, which `pr_tail.py` reuses. Redo none of it.
    dispositions name. A conflict is the fix round's first job.
 2. **The closing check.** Generate and post its section (§ The closing check).
    Its end-to-end run is the one full run the spec owes besides the
-   nightly backstop.
+   nightly backstop, except in a repo that declares `CI`
+   (`implement-spec/references/closing-ticket.md`): there the section asks only
+   for the new end-to-end test and the per-change command, and the integration
+   PR's green CI is the full run.
 3. **One review.** Run the spec-level review (§ The spec-level review).
 4. **One fix round.** Follow steps 2–3 of
    `~/.agents/skills/implement/references/review.md` § Review, with the spec
@@ -86,8 +89,9 @@ The spec has no ticket of its own for it. Generate the closing-check section
 with [`closing_ticket.py`](../closing_ticket.py) and post it as a comment on
 the spec issue (`gh issue comment <spec> --body-file`), so the review and the
 fix round read it with the spec, then do what it asks. The end-to-end test runs
-there, at the seam on `spec-<n>` merged with current `<default>`. A one-slice
-spec has no integration PR: `drain` posts its section, made with `--one-slice`,
+there, at the seam on `spec-<n>` merged with current `<default>` (the new
+end-to-end test alone in a repo that declares `CI`, never the full seam). A
+one-slice spec has no integration PR: `drain` posts its section, made with `--one-slice`,
 on that slice before its worker starts, with no spec-level review, since
 the slice's own review wave is the review. The generator refuses to omit two
 things a worker left to write the section on its own would otherwise have to
