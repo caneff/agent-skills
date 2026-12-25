@@ -84,7 +84,7 @@ printf '#!/usr/bin/env bash\necho boom-from-launcher >&2\nexit 7\n' > "$failing"
 chmod +x "$failing"
 out=$(NOTIFY_SEND_WSCRIPT="$failing" HERDR_TOAST_PANE=test-pane timeout 5 bash "$script" hi there 2>&1)
 rc=$?
-if [ "$rc" -eq 1 ] && printf '%s' "$out" | grep -q "failing-wscript" && printf '%s' "$out" | grep -q "7" && printf '%s' "$out" | grep -q "boom-from-launcher"; then
+if [ "$rc" -eq 1 ] && printf '%s' "$out" | grep -q "failing-wscript" && printf '%s' "$out" | grep -q "exited 7:" && printf '%s' "$out" | grep -q "boom-from-launcher"; then
   echo "PASS a launcher that exits non-zero gives exit 1 with its code and error text"
 else
   echo "FAIL a failing launcher exited $rc: $out"; fails=1
