@@ -134,15 +134,6 @@ def _ranges(lines):
     return ",".join(out)
 
 
-def _numbits_lines(numbits):
-    return [
-        i * 8 + bit
-        for i, byte in enumerate(numbits)
-        for bit in range(8)
-        if byte >> bit & 1
-    ]
-
-
 def context_sole_covers(db_path, root, tests):
     """`(sole, why)` as `_sole_covers` gives, from coverage.py's data file at
     `db_path` recorded with `dynamic_context = test_function`. A unit is
@@ -158,9 +149,6 @@ def context_sole_covers(db_path, root, tests):
             files = dict(con.execute("select id, path from file"))
             arcs = con.execute(
                 "select file_id, context_id, fromno, tono from arc"
-            ).fetchall()
-            bits = con.execute(
-                "select file_id, context_id, numbits from line_bits"
             ).fetchall()
         finally:
             con.close()
@@ -178,8 +166,6 @@ def context_sole_covers(db_path, root, tests):
     ran = collections.defaultdict(set)  # (context id, file) -> lines
     for file_id, ctx, fromno, tono in arcs:
         ran[ctx, file_id].update(n for n in (fromno, tono) if n > 0)
-    for file_id, ctx, numbits in bits:
-        ran[ctx, file_id].update(_numbits_lines(numbits))
     owners = collections.Counter(
         (file_id, line)
         for (ctx, file_id), lines in ran.items()

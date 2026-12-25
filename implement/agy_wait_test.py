@@ -4,6 +4,7 @@ CLI tests."""
 
 import os
 import sys
+import types
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -360,3 +361,28 @@ def test_invalid_timeout_rejected_with_usage_error(wait_env, bad_timeout):
 def test_empty_branch_rejected_with_usage_error(wait_env):
     r, _ = wait_env["run"]("--branch", "   ")
     assert r.returncode == 2
+
+
+@pytest.mark.parametrize(
+    ("clock", "cap", "raised"),
+    [
+        ((0, 5), 1, agy_wait.TimeoutWaitError),  # failed after its own limit ran out
+        ((0, 0.1), 1, agy_wait.WaitError),  # failed early: herdr itself broke
+        ((0, 999), None, agy_wait.WaitError),  # no limit was set, so none ran out
+    ],
+)
+def test_a_failed_herdr_wait_is_a_timeout_only_when_its_own_limit_ran_out(
+    monkeypatch, clock, cap, raised
+):
+    ticks = iter(clock)
+    monkeypatch.setattr(
+        agy_wait, "time", types.SimpleNamespace(monotonic=lambda: next(ticks))
+    )
+
+    def failing(cmd, ok=None, timeout=None):
+        raise agy_wait.shellcmd.CmdError("herdr: it failed")
+
+    monkeypatch.setattr(agy_wait.shellcmd, "herdr", failing)
+    with pytest.raises(agy_wait.WaitError) as caught:
+        agy_wait.herdr_wait("agy-pane", ("done",), timeout_cap=cap)
+    assert type(caught.value) is raised

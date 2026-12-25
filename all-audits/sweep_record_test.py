@@ -1,11 +1,14 @@
 """Tests for the sweep driver: sweep record."""
 
+import contextlib
 import json
 import re
 import time
 from pathlib import Path
 
 import fixture_identity
+import pytest
+import shellcmd
 import sweep_record
 from driver_testlib import (
     _bodies,
@@ -339,3 +342,45 @@ def test_a_failed_continuation_comment_keeps_every_chunk_and_names_the_unposted_
     )
     joined = "".join(Path(stored, c).read_text() for c in chunks)
     assert all(joined.count(f"S{n:03d}-") == 1 for n in range(150))
+
+
+def _origin_default_with(monkeypatch, tmp_path, worktree, checkout=None):
+    """Run `_sweep_origin_default` with git stubbed to a `main` default branch, `worktree`
+    standing in for `shellcmd.scratch_worktree` and `checkout` for the body."""
+    monkeypatch.setattr(shellcmd, "git", lambda *a, **k: None)
+    monkeypatch.setattr(shellcmd, "default_branch", lambda repo: "main")
+    monkeypatch.setattr(shellcmd, "scratch_worktree", worktree)
+    if checkout:
+        monkeypatch.setattr(sweep_record, "_sweep_checkout", checkout)
+    return lambda: sweep_record._sweep_origin_default(
+        "/repo", "o/repo", str(tmp_path / "run"), "sid", None, False, backend="claude"
+    )
+
+
+def test_a_worktree_that_cannot_be_added_is_a_failed_outcome_naming_the_branch(
+    monkeypatch, tmp_path
+):
+    @contextlib.contextmanager
+    def add_fails(repo, rev, path):
+        raise shellcmd.CmdError("boom")
+        yield
+
+    run = _origin_default_with(monkeypatch, tmp_path, add_fails)
+    outcome = run()
+    assert outcome.status == "failed", outcome
+    assert "git worktree add main failed: boom" in outcome.reason, outcome
+
+
+def test_a_command_failing_after_the_worktree_was_added_is_raised_not_reported_as_the_add(
+    monkeypatch, tmp_path
+):
+    @contextlib.contextmanager
+    def added(repo, rev, path):
+        yield path
+
+    def body_fails(*args):
+        raise shellcmd.CmdError("body failed")
+
+    run = _origin_default_with(monkeypatch, tmp_path, added, body_fails)
+    with pytest.raises(shellcmd.CmdError, match="body failed"):
+        run()

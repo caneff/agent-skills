@@ -465,3 +465,32 @@ def test_the_drain_drops_a_deferred_pr_merged_by_hand_before_its_summary_2303(
 
     monkeypatch.setattr(drain_bundles, "next_anchor", pick)
     assert drain.drain(ctx, 1, "--once").deferred == []
+
+
+def test_an_exit_that_cannot_list_the_queue_says_so_and_keeps_no_stale_passed_list(
+    ctx, monkeypatch
+):
+    def survey(ctx, retry=True):
+        raise drain_errors.DrainError("gh is down")
+
+    monkeypatch.setattr(drain_work, "survey", survey)
+    prog = drain_bundles.Progress(None)
+    prog.cause = "--once reached"
+    prog.seen = ([(2, "t", drain_config.TICKET)], [], [(2, "claimed")])
+    assert drain.passed_at_exit(ctx, prog) == (
+        None,
+        "not read (the queue could not be listed at exit: gh is down)",
+    )
+
+
+def test_a_stop_before_any_queue_read_names_that_and_reads_nothing(ctx, monkeypatch):
+    def survey(ctx, retry=True):
+        raise AssertionError("a stopped drain must not survey at exit")
+
+    monkeypatch.setattr(drain_work, "survey", survey)
+    prog = drain_bundles.Progress(None)
+    prog.cause = "stopped"
+    assert drain.passed_at_exit(ctx, prog) == (
+        None,
+        "not read (the drain stopped before the queue was listed)",
+    )

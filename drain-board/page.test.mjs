@@ -118,6 +118,8 @@ test("hovering a ticket number fetches and shows it, and an error shows too", as
   assert.match(doc.querySelector("#hovercard").textContent, /Seven/);
   await hover(8);
   assert.match(doc.querySelector("#hovercard").textContent, /gh could not read it/);
+  doc.querySelector('.ticket[data-n="8"]').dispatchEvent(new dom.window.MouseEvent("mouseout", { bubbles: true }));
+  assert.equal(doc.querySelector("#hovercard").hidden, true);
 });
 
 test("the Triage button and the repo-tab link post their repo with the page token", async () => {
