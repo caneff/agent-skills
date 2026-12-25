@@ -14,7 +14,6 @@ from run_schema import (
     BACKENDS,
     CLAUDE,
     NEW_CLUMP_JOB,
-    PANE,
     SIDECAR_OUTCOMES,
     SUBAGENT,
     WAIVABLE,
@@ -27,7 +26,6 @@ from run_schema import (
     pr_number,
     ticket_numbers,
     waiver_record,
-    worker_kind,
 )
 from run_store import checkout_top, load, locked, path, save, target_repo
 
@@ -160,9 +158,9 @@ def clump(
     workspace, and the worker's **herdr agent name** (or subagent id). A
     session name does not survive a restart; the herdr agent name does. On
     `claude` (default), a subagent worker is named by its agent id and
-    registered with its own worktree, which is what records its kind
-    (`worker_kind`); another agent's worktree is refused, since it would read
-    as a pane herdr has lost. On `agy`, `kind` is always `subagent` and
+    registered with its workspace and recorded as a `subagent` whatever the
+    folder is called; another agent's `agent-<id>` worktree is refused, a
+    typed-wrong id. On `agy`, `kind` is always `subagent` and
     `subagent_branch` records the initial `subagent-*` branch name for
     `merge-cleanup`.
 
@@ -185,8 +183,10 @@ def clump(
     else:
         if subagent_branch is not None:
             raise RunFileError("--subagent-branch only goes with --backend agy")
-        kind = worker_kind(workspace, agent)
-        if kind == PANE and Path(workspace).name.startswith(AGENT_TREE_PREFIX):
+        # Every worker is a background subagent, whatever folder it runs in.
+        kind = SUBAGENT
+        name = Path(workspace).name
+        if name.startswith(AGENT_TREE_PREFIX) and name != AGENT_TREE_PREFIX + agent:
             raise RunFileError(
                 f"{workspace} is a subagent's worktree, but not of agent {agent!r}: "
                 f"--agent is the id after `{AGENT_TREE_PREFIX}`"

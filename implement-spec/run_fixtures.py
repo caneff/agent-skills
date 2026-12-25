@@ -65,3 +65,17 @@ def drop_job(run_id, root, lowest):
     del matched[0]["job"]
     with Path(target).open("w") as fh:
         json.dump(run, fh)
+
+
+def make_pane(run_id, root, *lowest):
+    """Rewrite the clumps whose lowest ticket is in `lowest` as `pane`: `clump`
+    records every worker as a subagent (#3260), so a pane clump exists only as
+    a run file written before that."""
+    target = runfile.path(run_id, root)
+    with Path(target).open() as fh:
+        run = json.load(fh)
+    for entry in run["clumps"]:
+        if min(entry["tickets"]) in lowest:
+            entry["kind"] = "pane"
+    with Path(target).open("w") as fh:
+        json.dump(run, fh)

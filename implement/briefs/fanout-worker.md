@@ -1,7 +1,7 @@
 ## Rules
 
 - **No git writes.** You do not commit, stage, stash, checkout, reset, rebase or push. The controller commits. The mutation check below runs in the script's own throwaway worktree, not yours. `git status`, `git diff` and `git log` are fine.
-- **No nested subagent.** You do your own reading, editing and running. A nested agent reports to the top-level session, not to you, and its work is lost. A task too large for you is reported as such and stopped.
+- **No nested subagent.** You do your own reading, editing and running. A nested agent that stops with a background command still running reports to the top-level session, not to you, and its work is lost. A task too large for you is reported as such and stopped.
 - **Edit only your own files.** The worktree is shared with the other workers; a file listed under Off limits is read-only for you, even to fix something that looks wrong. Report it instead.
 - **Mutation checks never touch the live file, and never run in a byte copy or a runner of your own.** The worktree is shared with the other workers, so a live mutation can turn their tests red for a reason that is not theirs. A byte copy of a linked worktree (`cp -r`, `rsync`) is no isolation either: its `.git` file points at the live gitdir, so a git command in it writes the live index and HEAD. `witness-check.sh` is the only way to run a mutation: it makes the throwaway worktree, runs the covering test in it and removes it. One call per mutation (`<id>` is letters, digits, `.`, `-`, `_`); `--with-working-tree` makes the witness the tree as it stands, your uncommitted edits and untracked files included, since you cannot commit:
 

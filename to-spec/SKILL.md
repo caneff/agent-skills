@@ -7,7 +7,7 @@ Write a spec only when the work needs more than one session. Otherwise write a s
 
 This skill takes the current conversation context and codebase understanding and produces a spec. Do NOT interview the user — just synthesize what you already know. There are two exceptions. One is the single check on the test seams in step 2. The other: when exploring the repo shows that the feature already exists, or that it works differently from what the conversation assumed, publish nothing and report both sides to the user: what the conversation says and what the code does, with the file. Which one is right is the user's call, so a spec written over the difference would decide it for them.
 
-The issue tracker and triage label vocabulary should have been provided to you — run `/setup-matt-pocock-skills` if not.
+The issue tracker and triage label vocabulary should have been provided to you — if not, ask the user to run `/setup-matt-pocock-skills`.
 
 ## Process
 

@@ -9,7 +9,7 @@ A ruling by Chris may send a ticket out past its open blocker (#2364), never
 your own judgment. Record it before you dispatch:
 
 ```
-python3 implement-spec/runfile.py waive <run-id> --ticket <n> --hold open-blocker --reason <text>
+python3 ~/.agents/skills/implement-spec/runfile.py waive <run-id> --ticket <n> --hold open-blocker --reason <text>
 ```
 
 `implement-dispatch --run <run-id>` then dispatches the ticket and puts the

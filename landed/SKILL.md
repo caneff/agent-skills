@@ -1,7 +1,7 @@
 ---
 disable-model-invocation: true
 name: landed
-description: Render recent commits across the workspace's repos as a local HTML review page, and open it in the browser. Use when the user asks what landed, what was committed recently, wants to review recent agent work, or asks to open the landed page.
+description: Render recent commits across the workspace's repos as a local HTML review page, and open it in the browser.
 ---
 
 # Landed
@@ -38,7 +38,7 @@ instead of a PR queue.
    (`AUDITS_NO_OPEN=0` opens it).
 
 The page is a snapshot, cheap to rebuild, never appended to. Every `git push`
-also regenerates it in the background via the push-sync hook, so
+also regenerates it in the background via the `refresh-landed.sh` hook, so
 regenerating here just guarantees freshness before opening.
 
 Page anatomy lives in `generate.py` itself — read it there, don't restate it
