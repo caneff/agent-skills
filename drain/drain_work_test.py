@@ -175,7 +175,7 @@ def test_work_hands_a_finish_over_after_the_resume_without_a_second_try(d, monke
     results, reason = drain_work.work(
         ctx, 1, [], False, started, drain_config.SPEC, set()
     )
-    assert results is None and "resume prompt did not help" in reason
+    assert results is None and "resume prompt did not help" in str(reason)
     assert calls == [drain_config.SPEC], (
         "one wait, no nudge: the resume was the second try"
     )
@@ -342,3 +342,20 @@ def test_mains_commits_a_worker_merged_in_are_not_listed_as_its_own(sb):
     sb.git(sb.repo, "merge", "-q", "--no-ff", "-m", "merge main", "origin/main")
     said = drain_tries.commits(ctx, "implement-1", since)
     assert "mine" in said and "merge main" in said and "theirs" not in said, said
+
+
+def test_a_door_hold_becomes_a_door_failure_and_a_plain_hold_does_not_3308():
+    door = drain_work.failure_of(drain_errors.DoorHold("one-way door: money spent"))
+    assert (door.door, str(door)) == (True, "one-way door: money spent")
+    assert not drain_work.failure_of(drain_errors.Hold("a hold")).door
+
+
+def test_a_red_seam_failure_carries_what_main_had_red_3308():
+    red = drain_errors.SeamRed("seam red", ["a"], ["b"], True)
+    failure = drain_work.failure_of(red)
+    assert (failure.on_main, failure.only_pr, failure.main_failed) == (
+        ("a",),
+        ("b",),
+        True,
+    )
+    assert not failure.door

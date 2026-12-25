@@ -56,7 +56,11 @@ def test_record_bundle_files_results_resets_failures_and_hands_a_failed_bundle_t
         drain_bundles.record_bundle(ctx, prog, 5, drain_config.TICKET, None, "red seam")
         is None
     )
-    assert (prog.handed, prog.done, prog.failures) == ([([5, 6], "red seam")], 3, 1)
+    assert ([(b, str(r)) for b, r in prog.handed], prog.done, prog.failures) == (
+        [([5, 6], "red seam")],
+        3,
+        1,
+    )
     assert "in a row went to Chris" in drain_bundles.record_bundle(
         ctx, prog, 7, drain_config.TICKET, None, "red seam"
     )

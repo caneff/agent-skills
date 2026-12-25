@@ -102,17 +102,15 @@ def land(ctx, landing, started, reran, tries):
     except drain_errors.Deferred as exc:
         return [drain_work.defer(ctx, landing.tickets, exc)], None
     except drain_errors.DrainError as exc:
-        reason = drain_work.failure_reason(exc)
+        failure = drain_work.failure_of(exc)
         tries.append(
             drain_tries.line(
                 1,
                 "landed the open PR, no worker started",
                 "no new commit",
                 [],
-                one_line(reason, drain_config.REASON_CHARS),
+                one_line(failure, drain_config.REASON_CHARS),
             )
         )
-        if isinstance(exc, drain_errors.DoorHold):
-            reason = drain_errors.DoorReason(reason)
-        return None, reason
+        return None, failure
     return drain_finish.finish(ctx, anchor, branch, view), None

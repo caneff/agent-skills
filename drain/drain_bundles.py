@@ -17,7 +17,7 @@ def consecutive_failure_stop(ctx, failures, handed=()):
     is every bundle handed over so far, `(tickets, reason)`."""
     if failures < drain_config.MAX_CONSECUTIVE_FAILURES:
         return None
-    red = [r for _, r in handed[-failures:] if isinstance(r, drain_errors.SeamReason)]
+    red = [r for _, r in handed[-failures:] if r.on_main or r.only_pr or r.main_failed]
     on_main = list(dict.fromkeys(n for r in red for n in r.on_main))
     if on_main:
         only_pr = list(dict.fromkeys(n for r in red for n in r.only_pr))
@@ -250,14 +250,13 @@ def record_bundle(ctx, prog, anchor, kind, results, reason, bundle=None):
         # A failed deploy stops the run after the merges already made (#1726).
         stops = [drain_finish.say_deploy(result) for result in results]
         return next((stop for stop in stops if stop), None)
-    bundle = drain_work.hand_to_chris(ctx, anchor, reason, kind, prog.tries, bundle)
+    failure = reason if isinstance(reason, drain_errors.Failure) else drain_errors.Failure(reason)
+    bundle = drain_work.hand_to_chris(ctx, anchor, failure, kind, prog.tries, bundle)
     drain_shell.say(
-        f"bundle ended: {drain_shell.refs(bundle)}  handed to Chris: {reason}"
+        f"bundle ended: {drain_shell.refs(bundle)}  handed to Chris: {failure}"
     )
     prog.started.clear()
-    prog.handed.append((bundle, reason))
+    prog.handed.append((bundle, failure))
     prog.done = prog.done + len(bundle)
-    prog.failures = (
-        0 if isinstance(reason, drain_errors.DoorReason) else prog.failures + 1
-    )
+    prog.failures = 0 if failure.door else prog.failures + 1
     return consecutive_failure_stop(ctx, prog.failures, prog.handed)
