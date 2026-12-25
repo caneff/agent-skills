@@ -62,8 +62,8 @@ branch, so a slice's gate is green CI and not a local run
 integration PR into the default branch (#3282): the closing check then asks for
 the new end-to-end test and the per-change command only, names CI on that PR as
 the full run, and `drain` merges that PR on CI only when its head has at least
-one check (`implement/references/merge-seam.md`); with none it runs the seam. The value is exactly
-that sentence, `<p>` literal, compared with whitespace, case and a trailing
+one check (`implement/references/merge-seam.md`); with none it runs the
+seam. The value is exactly that sentence, `<p>` literal, compared with whitespace, case and a trailing
 period ignored; `implement/selector_check.py ci` reads it with this same
 reader. A line that says anything else, an empty one, one in a fence, no seam
 section or none at all is "not declared", never "declared": the repo keeps the

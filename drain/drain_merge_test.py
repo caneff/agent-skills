@@ -267,7 +267,8 @@ def test_an_integration_pr_closes_its_spec_and_only_its_slices_past_bundle_max(
     view["closingIssuesReferences"] = [{"number": n} for n in closes]
     monkeypatch.setattr(pr_settle, "settle", lambda *a, **k: view)
     monkeypatch.setattr(run_hold, "reason", lambda *a: None)
-    monkeypatch.setattr(drain_merge, "check_merge", lambda *a: None)
+    seen = []
+    monkeypatch.setattr(drain_merge, "check_merge", lambda *a: seen.append(a[3]))
     monkeypatch.setattr(drain_merge, "visual_check", lambda *a: None)
     try:
         got = drain_merge.verify_pr(ctx, "spec-1", 1, drain_config.SPEC, set())[
@@ -276,6 +277,8 @@ def test_an_integration_pr_closes_its_spec_and_only_its_slices_past_bundle_max(
     except drain_errors.DrainError as exc:
         got = str(exc)
     assert got == closes if why is None else why in got
+    if why is None:  # the kind reaches the check (#3282)
+        assert seen == [drain_config.SPEC]
 
 
 @pytest.mark.parametrize("door", ["", "Door: one-way: a version published"])

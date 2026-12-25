@@ -227,7 +227,7 @@ def merge(ctx, view):
         raise drain_errors.Deferred(exc.line, view) from exc
 
 
-def check_merge(ctx, branch, view, kind=None):
+def check_merge(ctx, branch, view, kind):
     """`drain_seam.seam` on the PR, once: a main that moves under it owes no
     second run (#3134). A slice, or a spec's integration PR (`kind` SPEC, #3282),
     whose repo declares that its CI runs the seam (#2277) merges on the checks its

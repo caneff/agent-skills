@@ -90,8 +90,8 @@ with [`closing_ticket.py`](../closing_ticket.py) and post it as a comment on
 the spec issue (`gh issue comment <spec> --body-file`), so the review and the
 fix round read it with the spec, then do what it asks. The end-to-end test runs
 there, at the seam on `spec-<n>` merged with current `<default>` (the new
-end-to-end test alone in a repo that declares `CI`, never the full seam). A one-slice
-spec has no integration PR: `drain` posts its section, made with `--one-slice`,
+end-to-end test alone in a repo that declares `CI`, never the full seam). A
+one-slice spec has no integration PR: `drain` posts its section, made with `--one-slice`,
 on that slice before its worker starts, with no spec-level review, since
 the slice's own review wave is the review. The generator refuses to omit two
 things a worker left to write the section on its own would otherwise have to

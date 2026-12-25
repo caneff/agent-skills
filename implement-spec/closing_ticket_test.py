@@ -398,11 +398,13 @@ def test_a_repo_whose_ci_runs_the_seam_asks_for_no_full_local_run_3282(
     got = body(repo(CI_DECLARED), spec=366, surfaces=[], one_slice=one_slice)
     acceptance = got.split("### Acceptance criteria", 1)[1]
     assert "npm run test:e2e" not in acceptance, acceptance
-    assert "full seam is CI's" in acceptance, acceptance
+    assert "full seam is CI's run" in acceptance, acceptance
+    assert "selector_check.py command --root ." in acceptance, acceptance
+    assert "integration PR's" not in acceptance, acceptance
     assert "one full run" not in got, got
     if not one_slice:
         assert "selector_check.py command --root ." in got, got
-        assert "integration PR's green CI is the spec's full seam run" in got, got
+        assert "the full seam is CI's run, never a local one" in got, got
 
 
 def test_a_repo_without_the_ci_line_keeps_the_full_local_run_3282(repo):
@@ -410,3 +412,9 @@ def test_a_repo_without_the_ci_line_keeps_the_full_local_run_3282(repo):
     assert "`npm run test:e2e` runs it green before the file goes" in got, got
     assert "one full run besides the nightly backstop" in got, got
     assert "CI" not in got, got
+
+
+def test_a_blank_seam_command_is_refused_where_ci_is_declared_3282(repo):
+    blank = CI_DECLARED.replace("`npm run test:e2e`", "` `")
+    with pytest.raises(T.SeamError):
+        body(repo(blank), spec=366, surfaces=[])
