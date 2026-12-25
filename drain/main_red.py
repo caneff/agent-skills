@@ -40,8 +40,8 @@ def results(text):
     in_failing_suite = False
     for line in text.splitlines():
         match = _RESULT.match(line)
-        if not match:  # `tests/all.sh`'s note lines sit inside the block, at the left edge
-            continue
+        if not match:
+            continue  # `tests/all.sh`'s note lines sit inside the block, at the left edge
         indent, kind, rest = match.groups()
         if not indent:
             in_failing_suite = kind == "FAIL"
