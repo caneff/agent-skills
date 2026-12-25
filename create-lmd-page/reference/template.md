@@ -17,8 +17,6 @@ full-width Rules card for long rulesets — the card is wide *and*
 gutter-free because its `<ul>`/`<li>` carry `max-width: none` (see the
 gutter gotcha in SKILL.md), so the text fills the card instead of wrapping
 short. `flex-wrap` stacks both variants vertically on narrow screens.
-**Flexbox on LMD is unverified — check a real preview; if it doesn't hold,
-the wrap makes it degrade to stacked blocks anyway.**
 
 ```html
 <section style="max-width: {{SECTION_MAX_WIDTH}}; margin: 20px auto; background: #fafaff; border: 1px solid #ddf; border-radius: 8px; padding: 26px 30px;">

@@ -26,7 +26,7 @@ session in the same pane when resume fails (`drain/CONTRACT.md` § After a crash
 --subagent --run drain-<repo>-<anchor>` (the worker spawns with `Model: "inherit"`,
 so every drained ticket runs the host's own model) and prompts
 `<repo-short>-host-agy` to spawn the worker via `invoke_subagent(TypeName="self",
-Workspace="share", Model=<tier>)` and register `conversationId`, `workspaceUris[0]`, the
+Workspace="share", Model="inherit")` and register `conversationId`, `workspaceUris[0]`, the
 initial `subagent-*` branch, and `--backend agy` in `runfile.py clump`. Nudges, idle resumes,
 and stray nested-agent report forwarding tell `<repo-short>-host-agy` to call `send_message`
 with `Recipient` set to the worker's `conversationId` (`runfile.py resume` / `runfile.py

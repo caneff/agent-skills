@@ -98,7 +98,9 @@ ticket holding `in-progress` and an existing `implement-<n>` branch or
 workspace, so first:
 
 1. Move the kept branch and workspace aside, under a name not already taken
-   (`git branch -m implement-<n> kept-implement-<n>` and `git worktree move`).
+   (`git branch -m implement-<n> kept-implement-<n>`, then `git worktree unlock`
+   and `git worktree move`: Claude Code leaves the worktree locked, and git
+   refuses to move a locked one).
    Move a pushed `origin/implement-<n>` the same way and close any open PR from
    it.
 2. Take `in-progress` off every ticket of the clump and put `ready-for-agent`

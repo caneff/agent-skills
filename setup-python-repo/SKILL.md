@@ -42,7 +42,12 @@ pyproject.toml
 `uv init --lib` already writes `.python-version`, `.gitignore`, `README.md`, and
 uses the `uv_build` backend — later steps *merge into* these, don't clobber them.
 
-**Done when:** `src/<pkg>/py.typed` exists and layout is src, not flat.
+Write one real test beside the code, for example `src/<pkg>/greeting_test.py` over
+the function `uv init` generated: pytest exits 5 when it collects nothing, and
+step 8 needs a green gate.
+
+**Done when:** `src/<pkg>/py.typed` exists, layout is src, not flat, and one
+`*_test.py` asserts something.
 
 ## 2. Python version
 

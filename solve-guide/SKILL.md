@@ -1,6 +1,6 @@
 ---
 name: solve-guide
-description: Turn one of Chris's puzzles (a SudokuPad link, or an image plus its rules text) into a short solve guide page whose grids SudokuPad draws; an image import is checked and searched, but gets a page only from a SudokuPad puzzle.
+description: Turn one of Chris's puzzles (a SudokuPad link, or an image plus its rules text) into a short solve guide page whose grids are drawn over SudokuPad's own picture; an image import is checked and searched, but gets a page only from a SudokuPad puzzle.
 disable-model-invocation: true
 ---
 
@@ -25,8 +25,7 @@ inside a git work tree.
 
 Every command runs through `kit.sh`, which points `uv run` at the sudoku-kit
 checkout `$SUDOKU_KIT` names (default `~/src/sudoku-kit`) and refuses one
-without the guide library. Until sudoku-kit#127 reaches main, export
-`SUDOKU_KIT` as a checkout of `origin/spec-127`. Pick a slug (the Logic
+without the guide library. Pick a slug (the Logic
 Masters id, such as `000XYZ`, else the title in kebab case) and work in its
 directory:
 
@@ -63,7 +62,7 @@ sections below say what to do on each.
   picture of it, the original the checks compare against, and saves the
   puzzle's encoded string beside it as `original.scl.txt`. That file is the
   input: the command line reads a `.txt` file as an encoded string, never a
-  link. SudokuPad also draws every grid of the guide from it (§ 7). Then run
+  link. SudokuPad also draws the guide's one base image from it (§ 7). Then run
   the checks without searching:
 
   ```
@@ -276,23 +275,20 @@ record was built under, or `--image` when Chris asks for the original
 beside the guide). Exit 2 names what the guide file gets wrong (§ 8 lists
 the refusals); fix it and run again. Exit 2 also refuses an image import
 (no `original.scl.txt`) and a missing sudokupad-render checkout. Exit 5 is
-§ 3's second cause.
+§ 3's second cause, or a supposition's chain check that hit `--proof-limit`
+(the message names the key idea): raise it.
 
-**SudokuPad draws the grids.** The command line writes one request per grid
-to `grids/grids.json` and builds the page only once `grids/<id>.png` exists
-for each; otherwise it exits 6 naming the missing ids. `rerender.sh` then
-draws exactly those through sudokupad-render's state mode (the checkout
-`$SUDOKUPAD_RENDER` names, default `~/src/sudokupad-render`, replaying
-SudokuPad from its HAR): `original.scl.txt` plus the request's arrows, circles
-and labels, saved as `grids/<id>.scl.txt`, with the request's digits, marks
-and colours entered. Then it runs the command line again. A grid's id hashes
-what it draws, so an edit to the words draws nothing and a changed step draws
-only the grids it changed. Each PNG gets a `.viewbox` file beside it and
-`grids/` a `board.json`, for placing marks over the PNGs (the format is in
-`render_grids.py`'s docstring). A change to `original.scl.txt` or to
-`render_grids.py` draws every grid again, removing all of these first. A render failure (exit 1) names the
-grid and the action SudokuPad refused; exit 6 after drawing means grids are
-still missing, so report it rather than run again.
+**SudokuPad draws the board, the library draws the marks.** The command line
+writes one request to `grids/grids.json`, the bare puzzle, and builds the page
+only once `grids/<id>.png`, `grids/<id>.viewbox` and `grids/board.json` exist;
+otherwise it exits 6 naming the id. `rerender.sh` then draws that one picture
+through sudokupad-render (the checkout `$SUDOKUPAD_RENDER` names, default
+`~/src/sudokupad-render`, replaying SudokuPad from its HAR) and runs the command
+line again, which draws every grid's digits, candidates, shading and marks over
+the picture. No edit to the guide file redraws it; a change to
+`original.scl.txt` or to `render_grids.py` does. A render failure (exit 1) names
+the picture and SudokuPad's reason; exit 6 after drawing means it is still
+missing, so report it rather than run again.
 
 The HTML page is the guide. Look at every key idea before handing it over:
 screenshot the copy
@@ -327,15 +323,15 @@ files already there, never from a new search.
   `sentence`, which key idea carries `break_in`, and its `marks`. An entry's
   `first` and `last` may move, and entries may merge or split, as long as
   the entries still cover every step once, in order, and each key idea still
-  starts at its first explained step (§ 6's run rule). Words alone redraw no
-  grid; a changed mark, step or early removal redraws only the grids it
-  touches.
+  starts at its first explained step (§ 6's run rule). No edit here redraws
+  SudokuPad's picture (§ 7).
 - **Checked by the library** (exit 2, naming the entry, cell and digit; the
   Refusals section of `$SUDOKU_KIT/docs/guide-file.md` has the full list): a
   skipped, repeated or reordered step; more than one break-in; an `explains`
   step outside its entry's run; a key idea whose first step is not one it
   explains; a supposition digit that is not a candidate
-  there; an early removal that is no longer a candidate or is the cell's
+  there, or a supposition chain that does not follow by propagation or reaches
+  no clash; an early removal that is no longer a candidate or is the cell's
   solution digit; a missing field, an unknown field, or one of the wrong
   kind.
 - **Not checked:** whether the words are true. Reasoning that changes, or an

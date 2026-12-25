@@ -33,8 +33,8 @@ landed on `spec-<p>`. The merge check reads the same recorded key:
 `slice of spec-<p>, no review wave`, as long as `origin/spec-<p>` exists; a
 key naming an integration branch that is gone is refused. It also reads the
 base of any open PR from `implement-<n>` off GitHub and refuses one that does
-not target `spec-<p>`. The pre-report gate's clean-tree, ancestor and
-`.scratch/` checks still run.
+not target `spec-<p>`. The pre-report gate's clean-tree and ancestor checks
+still run.
 
 **Under `drain`** nobody reads the "PR up": `drain` checks the PR itself
 against `drain/CONTRACT.md` § A spec parent, and a question goes to Chris.

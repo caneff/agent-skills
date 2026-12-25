@@ -233,7 +233,7 @@ integration, the host terminal, toast clicks): read `herdr-config.md`.
 - A long unattended fetch or search writes each result to disk as it lands
   and skips what is already there on restart. Why: a crash then costs one
   item rather than the run.
-- No PushNotification toasts and no new desktop notifications; attention is
+- No new desktop notifications; attention is
   batched. Why: each toast interrupts me for something not yet actionable.
 
 ## Status

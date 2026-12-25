@@ -64,7 +64,7 @@ sidecar is read downstream as an axis that never ran. **Then create the empty
 completion marker `findings-<axis>-<n>.done`** beside it (#1401), as the last
 write once the sidecar is complete: an empty sidecar is accepted only beside
 its marker, since a reviewer that crashed leaves an empty one too. Ids are
-bare (`S1`); there is one wave per PR.
+bare (`S1`); a second round starts at the first id the brief states.
 On the standards axis, a cut the over-engineering lens reports also gets a
 line here — its own `OE1`, `OE2`, … series, still `axis: "standards"` — so
 it can be disposed of by id like any other finding (#1021).

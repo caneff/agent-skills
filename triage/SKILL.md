@@ -44,7 +44,7 @@ Six **state** roles:
 - `needs-triage` — maintainer needs to evaluate
 - `needs-info` — needs grilling (our own tickets) or more information from the reporter (outside issues) before it is built
 - `ready-for-agent` — fully specified, ready for an AFK agent
-- `ready-for-human` — needs human implementation
+- `ready-for-human` — a human builds it, or a worker builds it and Chris merges after a live check (`to-tickets/SKILL.md` step 5)
 - `backlog` — real work, parked until something else lands or the maintainer schedules it
 - `wontfix` — will not be actioned
 
