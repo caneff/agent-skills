@@ -25,7 +25,7 @@ is_body() { [ -d "$1" ] && { [ -f "$1/SKILL.md" ] || [ -f "$1/.claude-plugin/plu
 scan() {
   local fix="$1" d n want tgt
   for d in "$CLAUDE"/*; do
-    n=$(basename "$d"); want="../../.agents/skills/$n"
+    n=${d##*/}; want="../../.agents/skills/$n"
     if [ -L "$d" ]; then
       if ! is_body "$d"; then
         if is_body "$AGENTS/$n"; then
@@ -62,7 +62,7 @@ scan() {
   done
 
   for d in "$AGENTS"/*; do
-    is_body "$d" || continue; n=$(basename "$d")
+    is_body "$d" || continue; n=${d##*/}
     if [ ! -e "$CLAUDE/$n" ] && [ ! -L "$CLAUDE/$n" ]; then
       echo "NO_SYMLINK $n"
       if [ "$fix" = fix ]; then ln -s "../../.agents/skills/$n" "$CLAUDE/$n"; fi
@@ -81,7 +81,7 @@ shadows() {
     return 0
   fi
   for d in "$SRC_ROOT"/*/.claude/skills/* "$SRC_ROOT"/*/.agents/skills/*; do
-    is_body "$d" || continue; n=$(basename "$d")
+    is_body "$d" || continue; n=${d##*/}
     if [ -n "$here" ]; then
       repo=${d#"$SRC_ROOT"/}; repo=${repo%%/*}
       root=$(readlink -f -- "$SRC_ROOT/$repo") || continue

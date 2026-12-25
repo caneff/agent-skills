@@ -313,3 +313,27 @@ def test_log_refuses_a_directory_that_is_no_repo(tmp_path):
     assert "Traceback" not in out.stderr, out.stderr
     assert "not a git repository" in out.stderr
     assert not path.exists()
+
+
+def test_a_leaked_git_dir_does_not_rename_the_repo(tmp_path):
+    root = repo(tmp_path)
+    git(root, "remote", "add", "origin", "git@github.com:other/thing.git")
+    skills, path = skills_repo(tmp_path)
+    out = retro(
+        "log",
+        "--repo",
+        root,
+        "--category",
+        "tool-economy",
+        "--what",
+        "ran grep",
+        "--cost",
+        "one turn",
+        env={
+            **ENV,
+            "SESSION_RETRO_SKILLS": str(skills),
+            "GIT_DIR": str(skills / ".git"),  # a hook's leak: not root's
+        },
+    )
+    assert out.returncode == 0, out.stderr
+    assert ", thing: [tool-economy]" in path.read_text()

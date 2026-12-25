@@ -232,3 +232,12 @@ def test_a_helper_the_script_cannot_load_is_named_on_stderr(env, tmp_path):
     )
     assert p.returncode == 0, p.stderr
     assert "claude-usage cache not written" in p.stderr
+
+
+def test_an_unwritable_usage_cache_is_named_on_stderr(monkeypatch, tmp_path, capsys):
+    """An OSError from the cache write reaches the caller, which names it."""
+    (tmp_path / ".cache").write_text("a file where the cache directory goes")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    block = {"used_percentage": 1, "resets_at": int(time.time()) + 7200}
+    ts.write_usage_cache({"rate_limits": {"five_hour": block}})
+    assert "claude-usage cache not written" in capsys.readouterr().err

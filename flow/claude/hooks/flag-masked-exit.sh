@@ -17,7 +17,7 @@
   exit 0
 }
 
-WRAPPERS=" env time sudo nohup exec command if then else elif do while until ! bash sh python3 python uv run node npx timeout nice ionice "
+WRAPPERS=" env time sudo nohup exec command if then else elif do while until ! bash sh python3 python uv run node npx timeout nice ionice stdbuf "
 MASKERS=" tail head grep egrep fgrep rg sed awk cat wc tee sort uniq cut less more tr nl "
 
 set -f   # a word like tests/*.sh must stay a word
@@ -30,6 +30,11 @@ command_words() {
   CI=0
   while [ "$CI" -lt "${#CW[@]}" ]; do
     x=${CW[CI]}
+    # `env -u NAME` takes the next word as its argument; `bash -u` and
+    # `python3 -u` take none, so only an `env` stage skips it.
+    if [[ "$x" == -u ]] && [ "$CI" -gt 0 ] && [[ "${CW[CI-1]}" == env ]]; then
+      CI=$((CI + 2)); continue
+    fi
     if [[ "$x" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || [[ "$WRAPPERS" == *" $x "* ]] \
        || [[ "$x" == -* ]] || [[ "$x" =~ ^[0-9.]+[smhd]?$ ]]; then
       CI=$((CI + 1)); continue

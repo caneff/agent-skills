@@ -162,6 +162,10 @@ refuse() {
   local rel=$1; shift
   mkdir -p "$refused" && printf '%s\n' "$@" >>"$(refusal_file "$rel")"
 }
+refuse_all() { # refuse_all <why> <rel>...: the same refusal for each path
+  local why=$1 rel; shift
+  for rel in "$@"; do refuse "$rel" "NOT committed: $rel, $why"; done
+}
 has_change() { # has_change <rel>: something to commit (a failed status counts)
   local changed
   ! changed=$(git -C "$here" status --porcelain -- "$1") || [ -n "$changed" ]
@@ -193,9 +197,16 @@ commit_run() {
   done
   # An empty list would hand git no pathspec, which commits everything staged.
   [ ${#rels[@]} -gt 0 ] || return 0
-  git -C "$here" add -- "${rels[@]}" 2>/dev/null || true
+  local err
+  if ! err=$(git -C "$here" add -- "${rels[@]}" 2>&1); then
+    refuse_all "git add failed: ${err%%$'\n'*}" "${rels[@]}"
+    return 0
+  fi
   if ! git -C "$here" diff --cached --quiet -- "${rels[@]}" 2>/dev/null; then
-    git -C "$here" commit -q -m "$SUBJECT" -- "${rels[@]}"
+    if ! err=$(git -C "$here" commit -q -m "$SUBJECT" -- "${rels[@]}" 2>&1); then
+      refuse_all "git commit failed: ${err%%$'\n'*}" "${rels[@]}"
+      return 0
+    fi
     echo "committed backup snapshot" >&2
     # A commit that never leaves the machine is no backup, and it leaves main ahead of origin,
     # so the next push refuses to fast-forward. Push only from main: the commit went onto

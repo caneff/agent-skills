@@ -74,7 +74,14 @@ section() {
   [ -r "$TEACH_DOCS/$1" ] || return 2
   awk -v h="## $2" '
     $0 == h { on = found = 1; next }
-    on && /^(```|~~~)/ { fence = !fence }
+    # A fence closes on its own character with a run at least as long and no
+    # text after it (CommonMark), so a ``` line inside a ```` fence is quoted.
+    on && match($0, /^ ? ? ?(```+|~~~+)/) {
+      run = substr($0, RSTART, RLENGTH); sub(/^ +/, "", run)
+      if (!fence) fence = run
+      else if (substr(run, 1, 1) == substr(fence, 1, 1) && length(run) >= length(fence) \
+               && substr($0, RLENGTH + 1) ~ /^[ \t]*$/) fence = ""
+    }
     on && !fence && /^##? / { exit }
     on && buf == "" && $0 !~ /[^[:space:]]/ { next }
     on { buf = buf $0 "\n"; if ($0 ~ /[^[:space:]]/) { out = buf; } }

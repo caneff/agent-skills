@@ -21,6 +21,8 @@ else
   esac
 fi
 
-python3 "$repo_root/landed/generate.py" >/dev/null 2>&1 &
+log="$HOME/.claude/refresh-landed.log"
+mkdir -p "${log%/*}" 2>/dev/null
+python3 "$repo_root/landed/generate.py" >/dev/null 2>>"$log" &
 
 exit 0

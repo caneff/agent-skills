@@ -21,6 +21,10 @@ import sys
 import tarfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "common"))
+
+from shellcmd import url_slug
+
 
 def _default_gh_runner(*args):
     return subprocess.run(("gh", *args), capture_output=True)
@@ -71,9 +75,9 @@ def load_items(lock_path, extras_path, synced_path=None):
     if lock_path and Path(lock_path).exists():
         lock = json.loads(Path(lock_path).read_text()).get("skills", {})
         for name, e in lock.items():
-            m = re.search(r"github\.com[:/]+([^/]+)/([^/.]+)", e.get("sourceUrl", ""))
+            slug = url_slug(e.get("sourceUrl", ""))
             skill_dir = re.sub(r"/SKILL\.md$", "", e.get("skillPath", ""))
-            owner, repo = m.groups() if m else (None, None)
+            owner, repo = slug.split("/", 1) if slug else (None, None)
             items.append(
                 {
                     "name": name,

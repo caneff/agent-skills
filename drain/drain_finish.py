@@ -34,11 +34,11 @@ def closing_commit(ctx, n):
 
 def closes_commit(ctx, n):
     """The sha of the newest commit on the default branch whose message says
-    `Closes #<n>` (or Fixes, Resolves), `None` when there is none; raises
-    `DrainError` when git cannot say. The light tier's worker closes by hand
-    when the trailer did not fire, so a close with no commit on its event is
-    moot only when no landed commit closes the ticket either."""
-    pattern = rf"\b(closes|fixes|resolves) #{n}([^0-9]|$)"
+    `Closes #<n>` (or any GitHub closing keyword), `None` when there is none;
+    raises `DrainError` when git cannot say. The light tier's worker closes by
+    hand when the trailer did not fire, so a close with no commit on its event
+    is moot only when no landed commit closes the ticket either."""
+    pattern = rf"\b(close[sd]?|fix(es|ed)?|resolve[sd]?):?[[:space:]]+#{n}([^0-9]|$)"
     try:
         found = drain_shell.git(
             ["log", "-n1", "--format=%H", "-i", "-E", f"--grep={pattern}", ctx.default],

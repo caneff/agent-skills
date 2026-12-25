@@ -46,6 +46,30 @@ else
   echo "FAIL --commit did not commit the settings.json change (rc=$rc, before=$before_sha, after=$after_sha): $out"; fails=1
 fi
 
+# A failed `git add` or `git commit` is a refusal, never a "committed backup
+# snapshot" line or a push (the run used to say it committed and push anyway).
+badc="$tmp/badcommit"; scratch_repo "$badc"
+printf '#!/bin/sh\necho nope >&2\nexit 1\n' > "$badc/.git/hooks/pre-commit"; chmod +x "$badc/.git/hooks/pre-commit"
+printf '{"env":{"CHANGED":1}}\n' > "$badc/claude/settings.json"
+out=$(HOME="$tmp/badc-home" commit_wait "$badc")
+if printf '%s' "$out" | grep -q 'NOT committed: claude/settings.json, git commit failed' \
+   && ! grep -q 'committed backup snapshot' "$badc/.git/backup-sync/last-run.log"; then
+  echo "PASS a failing git commit is refused, not reported as committed"
+else
+  echo "FAIL failing git commit: out=[$out] log=[$(cat "$badc/.git/backup-sync/last-run.log" 2>&1)]"; fails=1
+fi
+bada="$tmp/badadd"; scratch_repo "$bada"
+printf '{"env":{"CHANGED":2}}\n' > "$bada/claude/settings.json"
+: > "$bada/.git/index.lock"
+out=$(HOME="$tmp/bada-home" commit_wait "$bada")
+if printf '%s' "$out" | grep -q 'NOT committed: claude/settings.json, git add failed' \
+   && ! printf '%s' "$out" | grep -q 'git commit failed' \
+   && ! grep -q 'committed backup snapshot' "$bada/.git/backup-sync/last-run.log"; then
+  echo "PASS a failing git add is refused, not hidden"
+else
+  echo "FAIL failing git add: out=[$out] log=[$(cat "$bada/.git/backup-sync/last-run.log" 2>&1)]"; fails=1
+fi
+
 noop="$tmp/noop"; scratch_repo "$noop"
 before_sha=$(git -C "$noop" rev-parse HEAD)
 HOME="$tmp/noop-home" commit_wait "$noop" >/dev/null

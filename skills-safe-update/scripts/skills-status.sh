@@ -34,7 +34,7 @@ git rev-parse --git-dir >/dev/null 2>&1 || { echo "$SKILLS is not a git repo —
 # Tree SHA of the live working copy WITHOUT mutating anything: `stash create`
 # makes a dangling commit of the current worktree (empty when clean → use HEAD),
 # touching neither the index nor the working tree.
-WT=$(git stash create 2>/dev/null || true)
+WT=$(git stash create) || { echo "git stash create failed in $SKILLS: not reporting against HEAD, which would read your edits as none"; exit 1; }
 BASE="${WT:-HEAD}"
 
 python3 "$SCRIPT_DIR/upstream.py" status --base "$BASE" --lock "$LOCK"

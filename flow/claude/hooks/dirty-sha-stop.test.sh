@@ -14,25 +14,18 @@ git -C "$repo" commit -q --allow-empty -m base
 head_full=$(git -C "$repo" rev-parse HEAD)
 head_short=$(git -C "$repo" rev-parse --short HEAD)
 
-transcript() {
-  jq -nc --arg p "${3:-hello}" '{type:"user",origin:{kind:"human"},message:{role:"user",content:$p}}' > "$1"
-  jq -nc --arg t "$2" '{type:"assistant",message:{role:"assistant",content:[{type:"text",text:$t}]}}' >> "$1"
-}
-short="$tmp/short.jsonl";  transcript "$short" "Landed as $head_short, done."
-full="$tmp/full.jsonl";    transcript "$full" "Landed as $head_full."
-other="$tmp/other.jsonl";  transcript "$other" "Landed as deadbeef1, done."
-none="$tmp/none.jsonl";    transcript "$none" "Nothing to report."
-brief='<command-message>implement</command-message>
-<command-name>/implement</command-name>
-<command-args>77 --tier heavy --controller subagent</command-args>'
-worker="$tmp/worker.jsonl"; transcript "$worker" "PR up at $head_short" "$brief"
+short="Landed as $head_short, done."
+full="Landed as $head_full."
+other="Landed as deadbeef1, done."
+none="Nothing to report."
+worker="PR up at $head_short"
 
 fails=0
 OUT=""
-check() {
+check() { # <label> <want: block|pass> <last reply text> <cwd> [stop_hook_active]
   local res rc got=pass
   res=$(jq -nc --arg t "$3" --arg c "$4" --argjson a "${5:-false}" \
-          '{transcript_path:$t, cwd:$c, stop_hook_active:$a}' | bash "$hook" 2>&1; echo "rc=${PIPESTATUS[1]}")
+          '{last_assistant_message:$t, cwd:$c, stop_hook_active:$a}' | bash "$hook" 2>&1; echo "rc=${PIPESTATUS[1]}")
   rc="${res##*rc=}"; OUT="${res%rc=*}"
   jq -e '.decision == "block"' >/dev/null 2>&1 <<<"$OUT" && got=block
   if [ "$got" = pass ] && { [ "$rc" != 0 ] || [ -n "$OUT" ]; }; then got="pass-with-rc=$rc-output=$OUT"; fi
@@ -50,7 +43,7 @@ check "dirty tree + full 40-hex sha blocks" block "$full" "$repo"
 check "stop_hook_active true passes" pass "$short" "$repo" true
 check "a reply naming another sha passes" pass "$other" "$repo"
 check "a reply naming no sha passes" pass "$none" "$repo"
-check "a top-level session carrying a drain brief is judged like any other" block "$worker" "$repo"
+check "a reply naming HEAD from any session is judged" block "$worker" "$repo"
 
 nogit="$tmp/nogit"; mkdir "$nogit"
 check "non-repo cwd passes" pass "$short" "$nogit"
@@ -58,37 +51,31 @@ check "missing cwd passes" pass "$short" "$tmp/gone"
 
 bad="$tmp/bad"; git init -q -b main "$bad"; fixture_identity "$bad" "$tmp" || exit 2
 git -C "$bad" commit -q --allow-empty -m base
-transcript "$tmp/bad.jsonl" "Landed as $(git -C "$bad" rev-parse --short HEAD)."
+badreply="Landed as $(git -C "$bad" rev-parse --short HEAD)."
 echo garbage > "$bad/.git/index"
-check "a failing git status blocks, not passes as clean" block "$tmp/bad.jsonl" "$bad"
+check "a failing git status blocks, not passes as clean" block "$badreply" "$bad"
 [[ "$(reason)" == *"could not"* ]] \
   && echo "PASS the reason says the tree could not be checked" || { echo "FAIL unjudgeable-tree reason: $OUT"; fails=1; }
 rm -f "$HOME/.claude/dirty-sha-stop.log"
-check "a failing git status on a continued stop passes" pass "$tmp/bad.jsonl" "$bad" true
+check "a failing git status on a continued stop passes" pass "$badreply" "$bad" true
 grep -q status-failed "$HOME/.claude/dirty-sha-stop.log" 2>/dev/null \
   && echo "PASS a failing status is logged" || { echo "FAIL no status-failed log line"; fails=1; }
 
 rm -f "$HOME/.claude/dirty-sha-stop.log"
-mkdir "$tmp/tdir"
-check "an unreadable transcript passes" pass "$tmp/tdir" "$repo"
-grep -q transcript-unreadable "$HOME/.claude/dirty-sha-stop.log" 2>/dev/null \
-  && echo "PASS an unreadable transcript is logged" || { echo "FAIL no transcript-unreadable log line"; fails=1; }
-
-multi="$tmp/multi.jsonl"; transcript "$multi" "Landed as $head_short."
-jq -nc '{type:"assistant",message:{role:"assistant",content:[{type:"text",text:"All set."}]}}' >> "$multi"
-check "an earlier reply's sha does not count" pass "$multi" "$repo"
+out=$(jq -nc --arg c "$repo" '{cwd:$c, last_assistant_message:null}' | bash "$hook" 2>&1); rc=$?
+{ [ "$rc" = 0 ] && [ -z "$out" ]; } && echo "PASS an event without the reply passes silently on stdout" || { echo "FAIL no-reply event: rc=$rc $out"; fails=1; }
+grep -q no-last-message "$HOME/.claude/dirty-sha-stop.log" 2>/dev/null   && echo "PASS an event without the reply is logged" || { echo "FAIL no no-last-message log line"; fails=1; }
 
 rm -f "$HOME/.claude/dirty-sha-stop.log"
 mkdir -p "$tmp/nojq"
 for c in bash mkdir date dirname readlink; do ln -s "$(command -v "$c")" "$tmp/nojq/$c"; done
-jq -nc --arg t "$short" --arg c "$repo" '{transcript_path:$t, cwd:$c}' \
+jq -nc --arg t "$short" --arg c "$repo" '{last_assistant_message:$t, cwd:$c}' \
   | PATH="$tmp/nojq" "$tmp/nojq/bash" "$hook" >/dev/null 2>&1
 grep -q jq-missing "$HOME/.claude/dirty-sha-stop.log" 2>/dev/null \
   && echo "PASS a missing jq is logged" || { echo "FAIL no jq-missing log line"; fails=1; }
 
 git -C "$repo" add pending.txt; git -C "$repo" commit -q -m pending
 new_short=$(git -C "$repo" rev-parse --short HEAD)
-transcript "$tmp/new.jsonl" "Landed as $new_short."
-check "committed tree passes" pass "$tmp/new.jsonl" "$repo"
+check "committed tree passes" pass "Landed as $new_short." "$repo"
 
 exit "$fails"

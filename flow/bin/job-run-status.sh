@@ -1,8 +1,9 @@
 # shellcheck shell=bash
 
 alive() {
+  # A reused pid is another process: the wrapper's command line names job-run.
   local p; p=$(cat "$1/pid" 2>/dev/null)
-  [ -n "$p" ] && kill -0 "$p" 2>/dev/null
+  [ -n "$p" ] && kill -0 "$p" 2>/dev/null && tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null | grep -q job-run
 }
 
 # The one place an exit record is written: the whole record from stdin, to a

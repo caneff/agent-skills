@@ -72,44 +72,42 @@ def merge(old: object, new: dict, seen: object) -> dict:
 
 
 def write_cache(session: object, now: float) -> None:
-    """Merge `session["rate_limits"]` into the cache; never raises."""
+    """Merge `session["rate_limits"]` into the cache. A write that fails raises
+    OSError; the caller reports it."""
+    block = session.get("rate_limits") if isinstance(session, dict) else None
+    if not isinstance(block, dict):
+        return
+    present = {k: block[k] for k in WINDOWS if k in block}
+    if not present or any(valid_window(w) is None for w in present.values()):
+        return
+    sid = session.get("session_id")
+    sid = sid if isinstance(sid, str) and sid else None
+    path = cache_path()
     try:
-        block = session.get("rate_limits") if isinstance(session, dict) else None
-        if not isinstance(block, dict):
-            return
-        present = {k: block[k] for k in WINDOWS if k in block}
-        if not present or any(valid_window(w) is None for w in present.values()):
-            return
-        sid = session.get("session_id")
-        sid = sid if isinstance(sid, str) and sid else None
-        path = cache_path()
-        try:
-            data = json.loads(path.read_text())
-            old = data["rate_limits"]
-            old = old if isinstance(old, dict) else {}
-            sessions = data.get("sessions")
-            sessions = sessions if isinstance(sessions, dict) else {}
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
-            old, sessions = {}, {}
-        mine = sessions.get(sid) if sid else None
-        mine = mine if isinstance(mine, dict) else {}
-        limits = {k: merge(old.get(k), w, mine.get(k)) for k, w in present.items()}
-        for k in WINDOWS:
-            if k not in limits and valid_window(old.get(k)) is not None:
-                limits[k] = old[k]
-        out = {"fetched": now, "rate_limits": limits}
-        if sid:
-            sessions.pop(sid, None)  # re-insert last: dict order is recency
-            sessions[sid] = {**mine, **present}
-            out["sessions"] = dict(list(sessions.items())[-MAX_SESSIONS:])
-        elif sessions:
-            out["sessions"] = sessions
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(f".{os.getpid()}.tmp")
-        tmp.write_text(json.dumps(out))
-        tmp.replace(path)
-    except Exception:
-        pass
+        data = json.loads(path.read_text())
+        old = data["rate_limits"]
+        old = old if isinstance(old, dict) else {}
+        sessions = data.get("sessions")
+        sessions = sessions if isinstance(sessions, dict) else {}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        old, sessions = {}, {}
+    mine = sessions.get(sid) if sid else None
+    mine = mine if isinstance(mine, dict) else {}
+    limits = {k: merge(old.get(k), w, mine.get(k)) for k, w in present.items()}
+    for k in WINDOWS:
+        if k not in limits and valid_window(old.get(k)) is not None:
+            limits[k] = old[k]
+    out = {"fetched": now, "rate_limits": limits}
+    if sid:
+        sessions.pop(sid, None)  # re-insert last: dict order is recency
+        sessions[sid] = {**mine, **present}
+        out["sessions"] = dict(list(sessions.items())[-MAX_SESSIONS:])
+    elif sessions:
+        out["sessions"] = sessions
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(f".{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(out))
+    tmp.replace(path)
 
 
 class Unreadable(Exception):

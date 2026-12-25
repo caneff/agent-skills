@@ -3,6 +3,8 @@
 whichever side of the edge changed.
 """
 
+import importlib.util
+import os
 import subprocess
 from pathlib import Path
 
@@ -19,7 +21,25 @@ def suites():
         text=True,
         check=True,
     ).stdout
-    return " ".join(out.split())
+    return set(out.split())
+
+
+@pytest.fixture(scope="module")
+def scanned():
+    """One scan of the repo for the whole module: each case used to start a
+    process that scanned it again (42 s of a 42 s file)."""
+    spec = importlib.util.spec_from_file_location(
+        "suite_edges", Path(ROOT, "tests", "suite-edges.py")
+    )
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    cwd = Path.cwd()
+    try:
+        os.chdir(ROOT)
+        edges, unnamed = mod.scan(mod.tracked())
+        return mod, edges, unnamed, suites()
+    finally:
+        os.chdir(cwd)
 
 
 @pytest.mark.parametrize(
@@ -30,25 +50,11 @@ def suites():
         "implement-spec/closing_ticket.py",
     ],
 )
-def test_a_change_to_a_file_the_backstop_imports_selects_the_backstop(touched):
-    out = subprocess.run(
-        [
-            "python3",
-            str(Path(ROOT, "tests", "suite-edges.py")),
-            "--select",
-            "--suites",
-            suites(),
-        ],
-        cwd=ROOT,
-        input=touched,
-        capture_output=True,
-        text=True,
-        timeout=120,
-    )
-    assert out.returncode == 0, out.stderr
-    verdict, _, words = out.stdout.rstrip("\n").partition("\t")
-    assert verdict == "dirs", out.stdout
-    assert "backstop/" in words, out.stdout
+def test_a_change_to_a_file_the_backstop_imports_selects_the_backstop(touched, scanned):
+    mod, edges, unnamed, all_suites = scanned
+    verdict, words, _ = mod.select([touched], all_suites, edges, unnamed)
+    assert verdict == "dirs", (verdict, words)
+    assert "backstop/" in " ".join(words), words
 
 
 @pytest.mark.parametrize(
@@ -59,23 +65,15 @@ def test_a_change_to_a_file_the_backstop_imports_selects_the_backstop(touched):
         "implement-spec/closing_ticket.py",
     ],
 )
-def test_the_edge_finder_sees_the_backstops_own_import(imported):
+def test_the_edge_finder_sees_the_backstops_own_import(imported, scanned):
     """The selection above can pass through a chain of other files, so it does
     not show that a backstop module's own import is seen."""
-    out = subprocess.run(
-        ["python3", str(Path(ROOT, "tests", "suite-edges.py")), "--edges"],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        timeout=120,
-    )
-    assert out.returncode == 0, out.stderr
-    edges = [line.split("\t")[0] for line in out.stdout.splitlines()]
+    _, edges, _, _ = scanned
     direct = [
-        e
-        for e in edges
-        if e.startswith("backstop/")
-        and "_test.py ->" not in e
-        and e.endswith(f"-> {imported}")
+        src
+        for src, targets in edges.items()
+        if src.startswith("backstop/")
+        and not src.endswith("_test.py")
+        and imported in targets
     ]
     assert direct, f"no backstop module has an edge of its own to {imported}"
