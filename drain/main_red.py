@@ -22,8 +22,10 @@ from scratch_run import one_line
 
 # `FAIL <name>` / `PASS <name>`: what `tests/all.sh`, a `node --test` reporter and a scenario
 # report print. The name ends before a ` — <detail>` and before a trailing `(<time> ...)`.
-# The two spaces are `tests/all.sh`'s indent of a failing suite's output: a case there is a name.
-_RESULT = re.compile(r"^(?:  )?(FAIL|PASS):?[ \t]+(.+?)[ \t]*$", re.MULTILINE)
+# An indented line is a name only inside a failing suite's block (`results`): `tests/all.sh`
+# indents what it reprints under `FAIL <label>`, while a passing test may print `  FAIL ...` as
+# sample output anywhere (#3300).
+_RESULT = re.compile(r"^( {0,2})(FAIL|PASS):?[ \t]+(.+?)[ \t]*$")
 _TIMING = re.compile(r"\s*\([^()]*\d(?:\.\d+)?m?s\b[^()]*\)$")
 NAMES_SHOWN = 8
 # the shell's "cannot execute" and "not found": the command did not run
@@ -35,7 +37,18 @@ _RUNS = {}
 def results(text):
     """`(failed, passed)` names in a run's output, in first-seen order."""
     found = {"FAIL": {}, "PASS": {}}
-    for kind, rest in _RESULT.findall(text):
+    in_failing_suite = False
+    for line in text.splitlines():
+        match = _RESULT.match(line)
+        if not match:
+            # a line at the left edge ends the block; an indented one stays inside it
+            in_failing_suite = in_failing_suite and line.startswith(" ")
+            continue
+        indent, kind, rest = match.groups()
+        if not indent:
+            in_failing_suite = kind == "FAIL"
+        elif not in_failing_suite:
+            continue
         name = _TIMING.sub("", rest.split(" — ")[0]).strip()
         if name:
             found[kind][name] = None

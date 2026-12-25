@@ -100,3 +100,18 @@ def test_a_red_log_that_cannot_be_read_is_no_answer(tmp_path):
 def test_a_red_main_run_that_reported_a_result_sets_the_flag(repo, tmp_path, command):
     line, *_, main_failed = compare(repo, tmp_path, command)
     assert main_failed and "main not checked" not in line, line
+
+
+def test_a_passing_tests_indented_sample_line_is_no_failure():
+    # #3300: unit tests print `  FAIL <name>` as sample output while passing
+    text = "  FAIL 1c back: blank board box\nok 1\nFAIL  capture sentinel\n"
+    assert main_red.results(text) == (["capture sentinel"], [])
+
+
+def test_a_log_whose_only_fail_line_is_a_samples_names_no_failure():
+    assert main_red.results("ok\n  FAIL 1c back: x\nok\n") == ([], [])
+
+
+def test_the_cases_of_a_failing_suite_end_with_its_block():
+    text = "FAIL s\n  FAIL old\n  PASS new\nnote\n  FAIL sample\n"
+    assert main_red.results(text) == (["s", "old"], ["new"])
