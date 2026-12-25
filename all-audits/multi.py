@@ -97,7 +97,7 @@ def multi_mode(repos, out, only, short, force, second_opinion=False, backend=CLA
     Exits 1 if any repo failed; a refused repo is reported, not a failure. A
     repo that crashes is that repo's failure, and the rest still run. The
     multi-repo index is rewritten after each repo and opened once, at the end."""
-    sweep_jobs()  # a bad SWEEP_JOBS stops the run before any repo is touched
+    sweep_jobs(backend)  # a bad SWEEP_JOBS stops the run before any repo is touched
     if second_opinion:
         agy_limits()
     if backend == AGY:

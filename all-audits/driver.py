@@ -16,7 +16,7 @@ and render the index). The `index` mode calls collect alone.
 caller (`references/backends.md`).
 
 Environment: `SWEEP_JOBS` caps how many audits a sweep runs at once after
-the smoke test (a positive integer, default 4; anything else exits 2 before
+the smoke test (a positive integer, default 4, or 1 on `--backend agy`; anything else exits 2 before
 any audit starts). `MUTATION_JOBS` does the same for the modules of a
 `mutation` sweep (default 4); `MUTATION_CONCURRENCY` bounds the workers each
 of those modules' Stryker or mutmut starts (default 2, read by
