@@ -1,7 +1,6 @@
 """What `tracker.GhTracker` and `tracker_memory.MemoryTracker` share: the errors, the label reads
-and `/file-ticket`'s `Blocked by` contract. The adapters take only public names from here.
-A caller imports a name defined here from here, never through `tracker`
-(`tests/tracker_names_test.py`)."""
+and `/file-ticket`'s `Blocked by` contract. Import a name defined here from here, never through
+`tracker` (`tests/tracker_names_test.py`)."""
 
 import importlib
 import re
@@ -16,10 +15,9 @@ class TrackerError(Exception):
 
 
 class BlockedByEdgeError(Exception):
-    """The ticket was filed (`url`) but a native blocked-by edge was not added: `failed` maps each
-    blocker as written (`#7`, `owner/repo#3`) to why. The ticket stays. Deliberately not a
-    `TrackerError`: a caller that files and catches `TrackerError` as "not filed" would drop the URL
-    and file a duplicate on its next run."""
+    """The ticket was filed (`url`) but a native blocked-by edge was not: `failed` maps each blocker
+    as written to why. Not a `TrackerError`: a caller catching that as "not filed" would drop the
+    URL and file a duplicate."""
 
     def __init__(self, url, failed):
         self.url, self.failed = url, failed
@@ -30,11 +28,16 @@ class BlockedByEdgeError(Exception):
 
 
 def is_foreign_blocker(blocker):
-    """Whether a blocker from `native_blockers` is `owner/repo#N` (another repo) and not a bare
-    number. A caller that resolves blockers in its own repo checks this first."""
+    """Whether a blocker from `native_blockers` is `owner/repo#N` (another repo), not a bare
+    number."""
     return isinstance(blocker, str) and bool(
         re.fullmatch(r"[\w.-]+/[\w.-]+#\d+", blocker)
     )
+
+
+def open_blockers(edges):
+    """The open ones of a tracker's `native_edges` answer."""
+    return [blocker for blocker, state in edges.items() if state == "open"]
 
 
 def blocker_name(blocker):
@@ -46,7 +49,6 @@ NONE_BLOCKERS = "- None \u2014 can start immediately."
 
 
 def _blocker_ref(blocker, repo=None):
-    """A blocker as written in a body: `#7` for a number or a blocker in `repo`, else `owner/repo#3`."""
     if isinstance(blocker, int) and not isinstance(blocker, bool):
         return f"#{blocker}"
     ref = blocker.strip() if isinstance(blocker, str) else ""
@@ -66,8 +68,8 @@ def blocker_refs(blockers, repo=None):
 
 
 def _declares_blocked_by(body):
-    """Whether `body` already states its blockers, or states them more than once, as the frontier
-    reader (`implement-spec/frontier.py`) reads it: a second declaration reads as unresolved too."""
+    """Whether `body` already declares its blockers as the frontier reader
+    (`implement-spec/frontier.py`) reads it; a second declaration counts too."""
     path = str(Path(__file__).resolve().parent / ".." / "implement-spec")
     if path not in sys.path:
         sys.path.insert(0, path)
@@ -75,12 +77,10 @@ def _declares_blocked_by(body):
 
 
 def with_blocked_by(body, blockers=(), repo=None):
-    """`body` ending in a `## Blocked by` section, `/file-ticket`'s contract: one bare `- #N` per
-    blocker in `repo`, `- owner/repo#N` per cross-repo one, or `- None \u2014 can start
-    immediately.` The section is last. A body that already declares one is returned unchanged, and
-    a call that also passes `blockers` is refused: the body and the edges could then disagree.
-    The result is read back by the frontier reader, and a section it cannot read (appended inside
-    a code fence the body never closed) is refused, never filed as "no blockers"."""
+    """`body` ending in a `## Blocked by` section (`/file-ticket`'s contract). A body that already
+    declares one is returned unchanged; passing `blockers` too is refused, since the two could
+    disagree. A section the frontier reader cannot read back is refused, never filed as "no
+    blockers"."""
     refs = blocker_refs(blockers, repo)
     if _declares_blocked_by(body):
         if refs:
@@ -132,8 +132,8 @@ def read_text(path):
 
 
 def labels(issue):
-    """The set of label names on a REST or `gh issue view` issue. An issue that does not carry a
-    list of named labels raises: a missing field is not an issue with no labels."""
+    """The set of label names on a REST or `gh issue view` issue. A missing or malformed
+    `labels` field raises: it is not an issue with no labels."""
     listed = issue.get("labels") if isinstance(issue, dict) else None
     if not isinstance(listed, list) or not all(
         isinstance(x, dict) and "name" in x for x in listed

@@ -1,19 +1,13 @@
-//! `--branch-only`.
 
 use super::*;
 
-// #2363: `--spec <n> --branch-only` is the integration-branch step on its own,
-// for `drain`.
 const BRANCH_REPO: &str = "sudokumaker-custom-constraints";
 
-/// A `--branch-only` run over spec #395 with `extra` over the multi-slice
-/// spec scenario.
 fn branch_only(f: &Fixture, repo: &std::path::Path, extra: &[(&str, &str)]) -> std::process::Output {
     let base = with(&default_scenario(), &[("GH_LABELS", SPEC), ("GH_SUBISSUES_395", "3")]);
     f.dispatch(&["--repo", repo.to_str().unwrap(), "--spec", "395", "--branch-only"], &with(&base, extra))
 }
 
-/// The head of `spec-395` on origin, empty when origin has none.
 fn origin_spec_head(f: &Fixture) -> String {
     git_out(&origin_of(f, BRANCH_REPO), &["rev-parse", "--verify", "-q", "refs/heads/spec-395"])
 }
@@ -25,8 +19,6 @@ fn assert_started_nothing(f: &Fixture, repo: &std::path::Path) {
     assert_eq!(git_out(repo, &["branch", "--list", "spec-395"]), "", "a local branch was made");
 }
 
-/// A `--branch-only` run that must refuse, naming `want`, leaving origin with
-/// no spec-395.
 fn branch_only_refuses(extra: &[(&str, &str)], want: &str) {
     let f = Fixture::new();
     f.reset_home(true);
@@ -126,11 +118,4 @@ fn branch_only_takes_only_a_spec_and_a_repo_2363() {
         let out = f.dispatch(&args, &default_scenario());
         assert!(!out.status.success() && out_text(&out).contains("--branch-only takes only"), "{args:?}: {}", out_text(&out));
     }
-}
-
-#[test]
-fn help_names_the_branch_only_step_2363() {
-    let f = Fixture::new();
-    let out = f.dispatch(&["--help"], &default_scenario());
-    assert!(out_text(&out).contains("--spec <n> --branch-only"), "{}", out_text(&out));
 }

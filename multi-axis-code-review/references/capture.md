@@ -66,7 +66,7 @@ publish_capture "$tmp" "$patch" || exit 1
 ```
 
 **Capture the diff once, by the caller** (#937). Those blocks derive the diff
-one time into `<dir>/diff-<n>.patch` and print its length; every axis prompt
+one time into `<dir>/diff-<n>-<revision>-<suffix>.patch` and print its length; every axis prompt
 carries that path, that count, and the command that produced it, so three
 reviewers read one capture instead of each re-running the same `git diff`.
 The axes run in parallel, so the duplication sat on the critical path of all

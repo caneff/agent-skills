@@ -1,4 +1,3 @@
-"""What `tracker_test.py` and `tracker_write_test.py` share."""
 # test-only: the tracker suites' shared helpers
 
 NONE_SECTION = "## Blocked by\n\n- None \u2014 can start immediately.\n"

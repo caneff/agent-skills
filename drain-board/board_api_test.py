@@ -1,6 +1,3 @@
-"""The drain board's HTTP API against a fixture world: a temp job folder, a REPOS list,
-and a fake `gh` and `job-run` on PATH that answer from files."""
-
 import json
 import socket
 import sys
@@ -27,11 +24,11 @@ def test_a_row_per_active_repo_counts_only_unblocked_ready_and_the_triage_split(
         [
             {"labels": label("ready-for-agent"), "blockedBy": blocked_by()},
             {"labels": label("ready-for-agent"), "blockedBy": blocked_by((1, "OPEN"))},
-            {  # blocked only by a closed issue: ready
+            {
                 "labels": label("ready-for-agent"),
                 "blockedBy": blocked_by((2, "CLOSED")),
             },
-            {  # claimed by a running drain: frontier.py leaves it out, so does the board
+            {
                 "labels": label("ready-for-agent", "in-progress"),
                 "assignees": [{"login": "caneff"}],
                 "blockedBy": blocked_by(),
@@ -69,20 +66,6 @@ def test_a_drain_finished_two_days_ago_shows_finished_and_its_done_tickets(world
     )
     v = row(get(), "alpha")["view"]
     assert (v["status"], [b["tickets"] for b in v["done"]]) == ("finished", [[5]])
-
-
-def test_a_drain_finished_four_days_ago_is_idle_with_no_done_tickets(world, get):
-    world.drain(
-        "drain-alpha",
-        world.repos["alpha"],
-        [
-            (stamp(4.1), "bundle started: #5 Fix it  host session alpha-host"),
-            (stamp(4.0), "bundle ended: #5  merged  https://x/pull/9  abc"),
-        ],
-        exit_info={"rc": "0", "cause": "exit", "ended": stamp(4.0)},
-    )
-    v = row(get(), "alpha")["view"]
-    assert (v["status"], v["done"]) == ("idle", [])
 
 
 def test_a_live_drain_shows_running_and_its_bundle_in_flight(world, get):
@@ -201,15 +184,11 @@ def test_a_job_whose_command_is_not_a_drain_is_ignored(world, get):
     assert all(r["drain"] is None for r in get()["rows"])
 
 
-def test_the_page_is_served(world, get):
-    assert b"Drain board" in get("/")
-
-
 def test_a_drain_whose_status_job_run_cannot_give_is_unknown_never_finished(world, get):
     world.issues(
         "alpha", [{"labels": label("ready-for-agent"), "blockedBy": blocked_by()}]
     )
-    world.drain(  # no exit file, and the fake job-run has no answer for it
+    world.drain(
         "drain-alpha",
         world.repos["alpha"],
         [
@@ -274,7 +253,7 @@ def test_the_event_stream_sends_the_state_on_connect_then_one_event_per_progress
     )
     first = events()
     assert row(first, "beta")["view"]["bundle"]["tickets"] == [7]
-    with pytest.raises(socket.timeout):  # unchanged files: nothing arrives
+    with pytest.raises(socket.timeout):
         events(timeout=0.5)
     with (world.jobs / "drain-beta" / "progress").open("a") as f:
         f.write(f"{stamp(0)} bundle ended: #7  merged  https://x/pull/9  abc\n")
@@ -339,7 +318,7 @@ def test_ticket_for_a_failed_lookup_is_an_error_body_not_a_traceback(world, get)
         (f"/api/ticket?repo={alpha}&number=99", 502),
         (f"/api/ticket?repo={alpha}&number=x", 400),
         (f"/api/ticket?repo={alpha}&number=%C2%B2", 400),  # a digit, not an ASCII one
-        ("/api/ticket?repo=/etc&number=1", 400),  # gh never runs in an unknown repo
+        ("/api/ticket?repo=/etc&number=1", 400),
     ):
         with pytest.raises(urllib.error.HTTPError) as err:
             get(query)

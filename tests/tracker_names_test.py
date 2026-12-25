@@ -1,5 +1,5 @@
 # all.sh: repo-wide (reads every tracked *.py)
-"""No file reads through `tracker` a name it does not define (#2878): the names
+"""No file reads through `tracker` a name it does not define: the names
 both adapters share are `tracker_core`'s and `MemoryTracker` is
 `tracker_memory`'s. The split gate judges this only on the change that splits."""
 

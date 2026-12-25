@@ -1,42 +1,34 @@
 #!/usr/bin/env python3
-"""SubagentStop hook (#2907): send a silent-stopping subagent worker back once.
-
-The subagent form of the old pane-worker stop hooks,
-which are gone. Reads the event on stdin (`agent_id`,
-`last_assistant_message`) and the worker's clump from the run files under
-the spec-run cache (`runfile.run_files`).
+"""SubagentStop hook: send a silent-stopping subagent worker back once.
 
 A last message that is a "PR up" (a line starting `PR up:`) is the worker's
-report, and never a silent stop. When it carries its seam line (a line
-starting `Seam run at:` or `Seam deferred at:`) it goes through, and the PR
-number its `PR up:` line names is recorded on the clump (`runfile.py pr-up`),
-since nobody else records it for a plain or `drain` worker before cleanup
-reads it (#2583). When it carries neither it is sent back once with a reason
-naming the missing line, unless it is a slice's report ("slice of spec-") in
-a repo whose seam section declares CI runs the seam: that slice ran no suite
-and carries neither (`implement/references/slice.md`).
+report, and never a silent stop. With its seam line (a line starting
+`Seam run at:` or `Seam deferred at:`) it goes through, and the PR number is
+recorded on the clump (`runfile.py pr-up`), since nobody else records it for a
+plain or `drain` worker before cleanup reads it. Without one it is sent back
+once, naming the missing line, unless it is a slice's report ("slice of
+spec-") in a repo whose seam section declares CI runs the seam
+(`implement/references/slice.md`).
 
-A block on a `SubagentHandback` reaches the worker on Claude Code 2.1.353: the
-hook runs before delivery, the report is withheld and the worker takes another
-turn. On 2.1.347 and 2.1.349, as probed, the report was already delivered and
-the block did nothing. The hook does not check the version: it assumes 2.1.353
-or later, and on an older one it spends its one hold on a block that goes
-nowhere (`docs/research/2026-12-20-subagent-stop-block.md`, #2978).
+The block reaches the worker on Claude Code 2.1.353 or later. On 2.1.347 and
+2.1.349, as probed, the report was already delivered and the block did
+nothing. The hook does not check the version: on an older one it spends its
+one hold on a block that goes nowhere
+(`docs/research/2026-12-20-subagent-stop-block.md`).
 
 Any other stop is held, once per agent id, with
 {"decision":"block","reason":...} when the clump is unsettled (neither landed
-nor closed, so its ticket is open), no PR is recorded for it, its job record
-is not `running`, and the last line of its message neither asks a question
-(a `?`) nor says what blocks it (the word "block", as a `drain` worker's
-one-line stop does). A second stop of the same agent, or one already
+nor closed), no PR is recorded for it, its job record is not `running`, and
+the last line of its message neither asks a question (a `?`) nor says what
+blocks it (the word "block"). A second stop of the same agent, or one already
 continued by a hook (`stop_hook_active`), passes.
 
 Anything it cannot read passes: no output, exit 0. An unreadable event, no
 `agent_id`, no run file with the agent's clump, or a run file that fails to
-load while no other file has the clump. The mark that a stop was held is
-written before the decision goes out, so a mark that cannot be written holds
-nobody rather than looping. A `pr-up` record that fails is not retried: the
-stop still goes through.
+load while no other file has the clump. The mark that a stop was
+held is written before the decision goes out, so a mark that cannot be
+written holds nobody rather than looping. A `pr-up` record that fails is not
+retried: the stop still goes through.
 """
 
 import contextlib
@@ -97,15 +89,13 @@ def has_seam_line(message):
 
 
 def ci_runs_slice_seam(found, message):
-    """Whether this report is a slice's in a repo whose CI runs the seam, so
-    it rightly carries no seam line. Unreadable reads as no."""
     if found is None or "slice of spec-" not in (message or ""):
         return False
     try:
         from seam_declaration import ci_of
 
         return ci_of(found[0]["repo"])[0]
-    except Exception:  # unreadable holds, as before #2583
+    except Exception:  # unreadable holds
         return False
 
 
@@ -123,15 +113,11 @@ def hold_once(agent_id, kind, reason):
 
 
 def says_why(message):
-    """Whether the last non-empty line of `message` asks a question or says
-    what blocks the worker."""
     lines = [line for line in lines_of(message) if line]
     return bool(lines) and ("?" in lines[-1] or "block" in lines[-1].lower())
 
 
 def record_pr_up(found, pr):
-    """Record `pr` on the clump unless it is settled or already names it. Best
-    effort."""
     run, clump = found
     if pr and not runfile.settled(clump) and clump.get("pr_up") != pr:
         with contextlib.suppress(OSError, ValueError, runfile.RunFileError):

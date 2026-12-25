@@ -1,7 +1,3 @@
-"""Tests for `drain`: which spec parents are picked. The seam and the sandbox:
-`drain/drain_sandbox.py`.
-"""
-
 from pathlib import Path
 
 import drain_queue
@@ -27,7 +23,6 @@ def test_the_lowest_numbered_unit_goes_first_whether_a_ticket_or_a_spec(sb):
 
 
 def test_a_spec_without_the_ready_label_is_not_dispatched(sb):
-    # `implement-dispatch --spec` refuses a spec that is not `ready-for-agent`.
     sb.write_state({1: {"labels": ["spec"]}, 2: {"parent": 1}, 3: {"parent": 1}})
     r = sb.drain()
     assert "nothing to drain" in r.stdout
@@ -36,7 +31,6 @@ def test_a_spec_without_the_ready_label_is_not_dispatched(sb):
 
 
 def test_a_slice_of_a_closed_spec_is_named_not_left_behind(sb):
-    # The slice reads `stranded`, and drain says so beside `waiting:`.
     sb.write_state({1: {**SPEC, "state": "closed"}, 2: {"parent": 1}})
     r = sb.drain()
     assert "nothing to drain" in r.stdout
@@ -145,7 +139,7 @@ def test_a_native_blocker_landed_on_another_specs_branch_is_an_upstream_spec_216
     assert got == ({1: {4: [2]}}, {})
 
 
-@pytest.mark.parametrize("op", ["native_blockers:2", "merged_bodies:spec-4", "issue"])
+@pytest.mark.parametrize("op", ["native_edges:2", "merged_bodies:spec-4", "issue"])
 def test_an_unreadable_blocker_holds_that_spec_instead_of_anchoring_it_2166(d, op):
     ctx = _barren_ctx(_upstream_issues(), broken={op: "boom"})
     ctx.tracker._merged = {"spec-4": ["Closes #3"]}

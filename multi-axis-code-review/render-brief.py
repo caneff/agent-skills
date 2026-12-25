@@ -8,36 +8,22 @@
                     [--round <K> [--first-id <series><ordinal>]...]
                     [--workers <k>] [--ceiling <seconds>] [--test-command <cmd>] [--capture-stat <line>]
 
-Writes the whole prompt for a `diff-reviewer` of that axis to
-`~/.cache/agent-reviews/<repo>/brief-<ticket>-<axis>[-<n>].md` (#1548) and prints
-one line naming that path: the dispatch prompt, sent to `Agent` unedited. The
-file is created exclusively, so a second wave of the same ticket and axis takes
-`-2`, `-3`, never another wave's file. `<repo>` goes through the ledger's
-`fold_repo` (#1527), the one key every cache file uses. About sixty hand-
-composed briefs drifted from one skeleton; this is the skeleton, so the parts
-that drifted have one home each:
+Writes the prompt for a `diff-reviewer` of that axis to
+`~/.cache/agent-reviews/<repo>/brief-<ticket>-<axis>[-<n>].md`, created
+exclusively (a second wave takes `-2`, `-3`), and prints one line naming that
+path: the dispatch prompt, sent to `Agent` unedited.
 
-- the axis brief is `briefs/<axis>.md`, read here, never retyped;
-- the standards sources are listed from the worktree, not asserted (#1329), and
-  `docs/agents/defect-classes.md` is named only when it exists there, the three
-  shapes printed inline when it does not;
-- a ruling goes under "Settled decisions"; a worker's own choice goes under its
-  own heading, flagged, never as settled; a claim (a disposition the worker
-  states, a check the worker ran) goes under "Claims to check" and only there,
-  and that heading is absent when there are no claims. A claim's `<id>` is any
-  one-token label (a finding id, a worker-mutation id, `W1`): wave 1 has no
-  finding ids yet. The renderer writes no
-  outcome of its own, since a verdict written into a brief is the verdict that
-  comes back (#1400);
-- one report filename per axis and ticket, `review-<axis>-<n>.md`, and the
-  sidecar and marker names beside it. `--round K` (K >= 2, #1549) gives all three
-  and the brief file the `-rK` suffix `review_ledger.py` reads, adds `--round K`
-  to the ledger line, and gives the reviewer the id each series starts from
-  (references/sidecar.md § Running a second round). An earlier round whose sidecar or
-  marker is missing, or holds a line with no id, is refused, never read as
-  "start at 1"; `--first-id S12 --first-id OE3` states every series then;
-- the worker count and wall-clock ceiling any test run is held to, and that a
-  reviewer spawns no nested subagent (#1400).
+- A ruling goes under "Settled decisions"; a worker's own choice under its own
+  heading, flagged, never as settled; a claim under "Claims to check". A
+  claim's `<id>` is any one-token label (a finding id, a worker-mutation id,
+  `W1`). The renderer writes no outcome of its own, since a verdict written
+  into a brief is the verdict that comes back.
+- `--round K` (K >= 2) gives the report, sidecar, marker and brief file the
+  `-rK` suffix `review_ledger.py` reads and gives the reviewer the id each
+  series starts from (references/sidecar.md § Running a second round). An
+  earlier round whose sidecar or marker is missing, or holds a line with no
+  id, is refused, never read as "start at 1"; `--first-id S12 --first-id OE3`
+  states every series then.
 
 Exit 0 and the dispatch line on stdout; 2 on a bad input, with nothing written
 and nothing on stdout: a missing or empty diff capture, a worktree that is not
@@ -137,8 +123,6 @@ def bullets(items, empty):
 
 
 class Checked(NamedTuple):
-    """What `check` found out and `render` needs: the diff's line count and a later round's first ids."""
-
     lines: int
     ids: dict | None
 
@@ -157,9 +141,8 @@ def parse_first_ids(a):
 
 
 def check(a):
-    """Validate every input; raise BadInput on the first bad one, write nothing."""
     # `review_ledger.py` and the findings filenames key on a plain ticket number; anything
-    # else puts an `append` that cannot run, or splits its rows, in the brief (#2393).
+    # else puts an `append` that cannot run, or splits its rows, in the brief.
     if not re.fullmatch(r"[1-9][0-9]*", a.ticket):
         raise BadInput(
             f"--ticket {a.ticket!r} is not a ticket number (digits, no leading zero): "
@@ -218,7 +201,7 @@ def inputs_section(a, lines):
 
 
 def rules_wanted_lines(out_dir, axis, ticket, suffix):
-    """The Standards reviewer's second sidecar (#2422). A name of its own: every line of the
+    """The Standards reviewer's second sidecar. A name of its own: every line of the
     findings sidecar owes a disposition, and a missing rule is not a finding."""
     if axis != "standards":
         return []
@@ -230,7 +213,7 @@ def rules_wanted_lines(out_dir, axis, ticket, suffix):
 
 
 def output_section(a, ids):
-    out_dir = f"~/.cache/agent-reviews/{a.repo}"  # a.repo is folded in main
+    out_dir = f"~/.cache/agent-reviews/{a.repo}"
     n, axis, rnd = a.ticket, a.axis, a.round
     suffix = f"-r{rnd}" if rnd > 1 else ""
     id_lines = []
@@ -261,8 +244,8 @@ def output_section(a, ids):
 def limits_section(a):
     return "\n".join(
         [
-            "- You do your own reading and running and spawn no nested subagent: a nested agent reports to the "
-            "top-level session, not to you, and its work is lost. A task too large for one agent is reported as such and stopped.",
+            "- You do your own reading and running and spawn no nested subagent: an agent that stops with a background shell "
+            "live reports to the top-level session, not to you. A task too large for one agent is reported as such and stopped.",
             f"- Any solve, build or test run uses at most {a.workers} worker{'s' if a.workers != 1 else ''} and "
             f"finishes inside {a.ceiling} seconds of wall clock.",
         ]

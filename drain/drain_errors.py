@@ -1,5 +1,4 @@
-"""The exceptions `drain`'s steps raise. The contract: `drain/CONTRACT.md`."""
-
+import dataclasses
 import sys
 from pathlib import Path
 
@@ -16,13 +15,12 @@ class DrainError(Exception):
 def is_malformed_parent(exc):
     """Whether the `TrackerError` `exc`, from reading a ticket's parent, says the declaration
     is bad: one the parser cannot resolve, or one naming an issue that does not exist (gh's
-    own `(HTTP 404)` marker, as `GhTracker.parent_link` reads it). Anything else is a call that
-    did not answer."""
+    `(HTTP 404)` marker). Anything else is a call that did not answer."""
     return isinstance(exc, frontier.MalformedParent) or "(HTTP 404)" in str(exc)
 
 
 class Conflict(DrainError):
-    """The PR reads DIRTY at `head`: its worker gets one fix round, whatever try it is (#3072)."""
+    """The PR reads DIRTY at `head`: its worker gets one fix round, whatever try it is."""
 
     def __init__(self, message, head):
         super().__init__(message)
@@ -32,7 +30,7 @@ class Conflict(DrainError):
 class SeamRed(DrainError):
     """The merge's command ran and exited non-zero. `on_main` names the failures already red on
     main, `only_pr` those red only on the PR; `main_failed` says main's run of the same command
-    was red at all (#2622). `head` is the PR head that ran, set by `check_merge` (#3143)."""
+    was red at all. `head` is the PR head that ran, set by `check_merge`."""
 
     head = None
 
@@ -42,19 +40,26 @@ class SeamRed(DrainError):
         self.main_failed = main_failed
 
 
-class SeamReason(str):
-    """The hand-off reason of a `SeamRed`, carrying what the stop line says of main."""
+@dataclasses.dataclass(frozen=True)
+class Failure:
+    """A failed bundle as drain's loop carries it; text is made only where it is posted or
+    printed. `door`: a `DoorHold`, so the build did not fail and `record_bundle` ends the run
+    of failures on it, as a merge does. `on_main`, `only_pr`, `main_failed`: what the stop
+    line says of main, from a `SeamRed`."""
 
-    def __new__(cls, text, red):
-        reason = super().__new__(cls, text)
-        reason.on_main, reason.only_pr = red.on_main, red.only_pr
-        reason.main_failed = red.main_failed
-        return reason
+    text: str
+    door: bool = False
+    on_main: tuple = ()
+    only_pr: tuple = ()
+    main_failed: bool = False
+
+    def __str__(self):
+        return self.text
 
 
 class Deferred(Exception):
-    """The seam exited `DEFER_EXIT`: the PR waits, open and queued, for a later pass (#2035).
-    `line` is the seam's last output line; `view` is the PR, set by `check_merge`."""
+    """The seam exited `DEFER_EXIT`: the PR waits, open and queued, for a later pass. `line`
+    is the seam's last output line; `view` is the PR, set by `check_merge`."""
 
     def __init__(self, line, view=None):
         super().__init__(line)
@@ -66,18 +71,13 @@ class Hold(DrainError):
 
 
 class DoorHold(Hold):
-    """The PR body does not call the change two-way (#2424): the merge is Chris's,
-    as a `ready-for-human` ticket's is."""
-
-
-class DoorReason(str):
-    """The hand-off reason of a `DoorHold`. The build did not fail, so
-    `record_bundle` ends the run of failures on it, as a merge does."""
+    """The PR body does not call the change two-way: the merge is Chris's, as a
+    `ready-for-human` ticket's is."""
 
 
 class VisualHold(Hold):
-    """The visual check (#2087) would not let the PR merge: handed to Chris with its reason,
-    never sent back to the worker, which cannot judge a screenshot either."""
+    """The visual check would not let the PR merge: handed to Chris with its reason, never
+    sent back to the worker, which cannot judge a screenshot either."""
 
 
 class DrainStop(Exception):
@@ -87,7 +87,7 @@ class DrainStop(Exception):
 class ReadFailed(Exception):
     """`implement-dispatch` refused a bundle because a GitHub read failed (exit
     `READ_FAILED_EXIT`), which says nothing about the ticket: the bundle is passed
-    over and tried again once another bundle has ended (#2133)."""
+    over and tried again once another bundle has ended."""
 
 
 class TicketRefused(Exception):
@@ -97,7 +97,7 @@ class TicketRefused(Exception):
 
 
 class WorkerGone(DrainError):
-    """The worker's herdr agent is gone and its build has no PR."""
+    """The host session holding the worker is gone and its build has no PR."""
 
 
 class IdleAfterResume(DrainError):

@@ -99,8 +99,7 @@ ever have failed. Ask whether the fixture was built from the answer.
 
 Each has recurred after being fixed somewhere else in the same tree, which is
 what distinguishes a class from a bug. Two of them have been reintroduced by
-their own fixes (`#890`'s fence fix, `#892`'s F3 fix), which is why the
-two-round review ceiling earns its cost on re-introduction rather than on
-first discovery.
+their own fixes (`#890`'s fence fix, `#892`'s F3 fix), so read a fix for its
+own class before calling it done.
 
 Filed from the map #776 build and its follow-up wave, 2026-09-14 to 09-20.

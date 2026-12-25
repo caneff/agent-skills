@@ -1,4 +1,3 @@
-//! Open blockers, and the run file that can waive one.
 
 use super::*;
 use lane::ticket_body::{section_blockers, SectionBlockers};
@@ -24,8 +23,7 @@ pub(crate) fn run_dir() -> PathBuf {
 }
 
 /// The reason of the run file's `open-blocker` waiver for ticket `n`, if it
-/// records one (`implement-spec/runfile.py waive`). A file with no `waivers`
-/// key has none. A list that cannot be read is an `Err`, never "no waiver".
+/// records one. A list that cannot be read is an `Err`, never "no waiver".
 pub(crate) fn open_blocker_waiver(run_id: &str, n: &str) -> Result<Option<String>, String> {
     let file = run_file_path(run_id);
     let bad = |why: String| format!("could not read the waivers in {}: {why}", file.display());
@@ -48,18 +46,15 @@ pub(crate) fn open_blocker_waiver(run_id: &str, n: &str) -> Result<Option<String
     Ok(None)
 }
 
-/// `s` past the blanks it must open with, or `None` when it opens with none.
 fn after_blanks(s: &str) -> Option<&str> {
     s.starts_with([' ', '\t']).then(|| s.trim_start_matches([' ', '\t']))
 }
 
-/// `s` past a leading `word`, in any case, and the blanks that must follow it.
 fn after_word<'a>(s: &'a str, word: &str) -> Option<&'a str> {
     let rest = s.get(word.len()..).filter(|_| s[..word.len()].eq_ignore_ascii_case(word))?;
     after_blanks(rest)
 }
 
-/// `s` past one of GitHub's closing keywords, its optional colon and blanks.
 fn after_keyword(s: &str) -> Option<&str> {
     let end = s.find(|c: char| !c.is_ascii_alphabetic()).unwrap_or(s.len());
     let word = s[..end].to_ascii_lowercase();
@@ -69,7 +64,6 @@ fn after_keyword(s: &str) -> Option<&str> {
     after_blanks(s[end..].strip_prefix(':').unwrap_or(&s[end..]))
 }
 
-/// A leading `#<digits>` that ends at a word boundary, and what follows it.
 fn leading_ref(s: &str) -> Option<(&str, &str)> {
     let digits = s.strip_prefix('#')?;
     let end = digits.find(|c: char| !c.is_ascii_digit()).unwrap_or(digits.len());
@@ -78,8 +72,6 @@ fn leading_ref(s: &str) -> Option<(&str, &str)> {
     (!n.is_empty() && bounded).then_some((n, rest))
 }
 
-/// The next number of a closing line's list: past a comma or `and`, and a
-/// repeated keyword if there is one.
 fn next_ref(s: &str) -> Option<(&str, &str)> {
     let t = s.trim_start_matches([' ', '\t']);
     let t = match t.strip_prefix(',') {
@@ -87,7 +79,6 @@ fn next_ref(s: &str) -> Option<(&str, &str)> {
             let after = after.trim_start_matches([' ', '\t']);
             after_word(after, "and").unwrap_or(after)
         }
-        // With no comma, only an `and` set off by blanks goes on.
         None => after_word(after_blanks(s)?, "and")?,
     };
     leading_ref(after_keyword(t).unwrap_or(t))
@@ -107,12 +98,11 @@ fn closed_numbers(line: &str) -> Vec<String> {
     found
 }
 
-/// The ticket numbers whose PR merged into `spec-<p>`: each merged PR's
-/// closing lines (`closed_numbers`), as `frontier_fetch.py`'s `fetch_landed`
-/// reads them (GitHub's closing references stay empty for a PR into a
-/// non-default branch). A slice merged there stays open until the
-/// integration PR closes it, so open alone would stall every dependent slice
-/// of the run.
+/// The ticket numbers whose PR merged into `spec-<p>`, read from each merged
+/// PR's closing lines as `frontier_fetch.py`'s `fetch_landed` reads them:
+/// GitHub's closing references stay empty for a PR into a non-default branch.
+/// A slice merged there stays open until the integration PR closes it, so
+/// open alone would stall every dependent slice.
 pub(crate) fn landed_on(slug: &str, spec: &str) -> Result<Vec<String>, String> {
     let bodies = quiet_stdout_bounded(
         "gh",
@@ -123,27 +113,47 @@ pub(crate) fn landed_on(slug: &str, spec: &str) -> Result<Vec<String>, String> {
     Ok(bodies.lines().flat_map(closed_numbers).collect())
 }
 
-/// The open issues that block `n`: GitHub's own dependency edges (open
-/// blockers only, every page), and each `#<m>` its declared `Blocked by`
-/// names that is open now. A blocker that is another ticket of this clump, or
-/// that landed on the slice's integration branch, is met. Any read that fails
-/// is an `Err`, and so is a declaration that cannot be told apart from
+/// GitHub's own dependency edges of `n`, open and closed, every page:
+/// `(blocker, is open)`, the blocker `<n>` in this repo and `owner/name#<n>` in
+/// another. A closed blocker whose repo cannot be read is met and left out; any
+/// other row that cannot be read is an `Err`. `common/tracker.py`'s
+/// `native_edges` answers the same.
+fn native_edges(slug: &str, n: &str) -> Result<Vec<(String, bool)>, String> {
+    let bad = |why: String| format!("could not read #{n}'s blockers from GitHub{why}");
+    let path = format!("repos/{slug}/issues/{n}/dependencies/blocked_by?per_page=100");
+    let text = quiet_stdout_bounded("gh", &["api", "--paginate", "--slurp", &path], gh_query_timeout())?.ok_or_else(|| bad(String::new()))?;
+    let pages: Vec<Vec<Value>> = serde_json::from_str(&text).map_err(|e| bad(format!(": {e}")))?;
+    let mut edges = Vec::new();
+    for row in pages.iter().flatten() {
+        let number = row["number"].as_u64().ok_or_else(|| bad(": a row has no number".to_string()))?;
+        let open = match row["state"].as_str() {
+            Some("open") => true,
+            Some("closed") => false,
+            _ => return Err(bad(format!(": #{number} has no readable state"))),
+        };
+        match row["repository_url"].as_str().and_then(|u| u.split_once("/repos/")) {
+            Some((_, repo)) if repo == slug => edges.push((number.to_string(), open)),
+            Some((_, repo)) if repo.split('/').filter(|p| !p.is_empty()).count() == 2 => edges.push((format!("{repo}#{number}"), open)),
+            _ if !open => {}
+            _ => return Err(bad(format!(": #{number} has no readable repo"))),
+        }
+    }
+    Ok(edges)
+}
+
+/// The open issues that block `n`: GitHub's own dependency edges, and each
+/// `#<m>` its declared `Blocked by` names that is open now. A cross-repo
+/// `owner/repo#<m>` there is answered by the native edge to that same issue,
+/// and one no edge answers is unresolved. A blocker that is another ticket of
+/// this clump, or that landed on the slice's integration branch, is met. Any
+/// read that fails is an `Err`, and so is a declaration that cannot be told apart from
 /// another: a blocker nobody could read is not "none". A blocker in another
 /// repo is returned as `owner/name#<n>`, never matched against a bare number.
 pub(crate) fn open_blockers(slug: &str, n: &str, body: Option<&str>, clump: &[String], landed: &[String]) -> Result<Vec<String>, Refusal> {
-    let jq = format!(
-        ".[] | select(.state == \"open\") | if (.repository_url | endswith(\"/repos/{slug}\")) then (.number | tostring) else ((.repository_url | sub(\".*/repos/\"; \"\")) + \"#\" + (.number | tostring)) end"
-    );
-    let native = quiet_stdout_bounded(
-        "gh",
-        &["api", "--paginate", &format!("repos/{slug}/issues/{n}/dependencies/blocked_by"), "--jq", &jq],
-        gh_query_timeout(),
-    )
-    .map_err(Refusal::read)?
-    .ok_or_else(|| Refusal::read(format!("could not read #{n}'s blockers from GitHub")))?;
-    let mut open: Vec<String> = native.split_whitespace().map(str::to_string).collect();
+    let edges = native_edges(slug, n).map_err(Refusal::read)?;
+    let mut open: Vec<String> = edges.iter().filter(|(_, is_open)| *is_open).map(|(b, _)| b.clone()).collect();
     let refs = match body.map(declared_blockers) {
-        Some(Declared::Text(t)) => match section_blockers(&t) {
+        Some(Declared::Text(t)) => match section_blockers(&t, slug) {
             SectionBlockers::Refs(r) => r,
             SectionBlockers::None => Vec::new(),
             SectionBlockers::Unreadable(why) => {
@@ -154,6 +164,14 @@ pub(crate) fn open_blockers(slug: &str, n: &str, body: Option<&str>, clump: &[St
         Some(Declared::Silent) | None => Vec::new(),
     };
     for r in refs {
+        if r.contains('#') {
+            // An open edge is in `open` already, and a closed one is met.
+            // GitHub's owner and repo names ignore case.
+            if !edges.iter().any(|(b, _)| b.eq_ignore_ascii_case(&r)) {
+                return Err(Refusal::answer(format!("#{n}: its `Blocked by` names {r} with no native edge to answer it, so its blockers are unresolved, not none")));
+            }
+            continue;
+        }
         if open.contains(&r) || landed.contains(&r) {
             continue;
         }
@@ -171,8 +189,6 @@ pub(crate) fn open_blockers(slug: &str, n: &str, body: Option<&str>, clump: &[St
 mod tests {
     use super::*;
 
-    /// `closed_numbers` and `implement-spec/frontier_fetch.py`'s `_CLOSES` read
-    /// one grammar: both run this table.
     #[test]
     fn closing_lines_match_the_shared_table() {
         let table: Value = serde_json::from_str(include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../implement-spec/closing_line_cases.json"))).unwrap();
@@ -184,9 +200,6 @@ mod tests {
         }
     }
 
-    /// `valid_run_id` copies `implement-spec/runfile.py`'s grammar, and an id one
-    /// accepts and the other refuses is a brief naming a run file the run
-    /// cannot open, or a run id dispatch will not carry. Ask runfile.py.
     #[test]
     fn run_id_grammar_matches_runfile_py() {
         let ids = [

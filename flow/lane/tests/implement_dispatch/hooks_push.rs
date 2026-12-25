@@ -1,4 +1,3 @@
-//! The pre-push guard.
 
 use super::*;
 
@@ -22,11 +21,8 @@ fn replay_foreign_email_commit(wt: &std::path::Path) {
     );
 }
 
-/// The pre-commit guard never fires on a replayed commit: a cherry-pick or
-/// rebase can rewrite a commit's email with exit 0. This is the end-to-end
-/// proof that the pre-push half installed alongside it catches what
-/// pre-commit cannot: cherry-pick a commit under a foreign committer email
-/// (never touching `git commit` at all), then push it.
+/// Pre-commit never fires on a replayed commit: a cherry-pick or rebase can
+/// carry a foreign email with exit 0, so the pre-push half must catch it.
 #[test]
 fn dispatch_installs_the_pre_push_guard_and_a_replayed_foreign_email_commit_is_refused_at_push() {
     let f = Fixture::new();
@@ -53,11 +49,9 @@ fn dispatch_installs_the_pre_push_guard_and_a_replayed_foreign_email_commit_is_r
     assert!(good.status.success(), "the fixed-up identity was still refused: {}", out_text(&good));
 }
 
-/// The buffered wrapper's `mktemp` file must not leak: `exec`ing the guard as
-/// the wrapper's last step would replace the shell image and skip the `trap
-/// ... EXIT` cleaning the buffer up, so every successful push would leave
-/// one file behind in `$TMPDIR`. Runs several pushes through a `$TMPDIR` of
-/// its own and asserts it holds no stray files once they're done.
+/// `exec`ing the guard as the wrapper's last step would replace the shell and
+/// skip the `trap ... EXIT` that removes the `mktemp` buffer, leaking one file
+/// per push.
 #[test]
 fn a_successful_push_leaves_no_stray_stdin_buffer_file_behind() {
     let f = Fixture::new();
@@ -85,15 +79,10 @@ fn a_successful_push_leaves_no_stray_stdin_buffer_file_behind() {
     assert!(leftover.is_empty(), "the pre-push wrapper's stdin buffer leaked: {leftover:?}");
 }
 
-/// The wrapper's buffering `cat >"$stdin_buf"` must honour its own exit
-/// status: a copy that fails partway (disk full, an I/O error) after
-/// writing one or more complete ref lines hands both the foreign hook and
-/// the guard a truncated-but-nonempty ref list, and the guard passes the
-/// cut-off ref unchecked (an empty list is a pass, so the wrapper's refusal
-/// is the only net). Simulated here with a stub `cat` ahead on PATH that
-/// writes one line then exits 1 — the wrapper must refuse before either the
-/// foreign hook or the guard ever runs, which a marker file from each
-/// proves.
+/// A `cat` that fails partway after writing a complete ref line leaves a
+/// truncated, non-empty ref list, and the guard would pass the cut-off ref
+/// unchecked, so the wrapper must refuse before the foreign hook or the guard
+/// runs. Simulated with a stub `cat` that writes one line then exits 1.
 #[test]
 fn a_failed_stdin_buffer_copy_refuses_before_either_hook_runs() {
     let f = Fixture::new();
@@ -108,13 +97,9 @@ fn a_failed_stdin_buffer_copy_refuses_before_either_hook_runs() {
     let out = f.dispatch_in_worktree(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
     assert!(out.status.success(), "dispatch failed: {}", out_text(&out));
 
-    // A guard-ran marker is written by wrapping the installed guard binary
-    // itself, since the guard script's own content isn't ours to edit for a
-    // test — a thin stub ahead on PATH under the guard's own name would not
-    // be reached (the wrapper execs it by absolute path). Instead: rename
-    // the installed guard aside and put a marker-writing stand-in at its
-    // exact path, since that's the one thing the failed copy must never
-    // reach regardless of how it's implemented.
+    // The wrapper execs the guard by absolute path, so a stub on PATH is never
+    // reached: the marker-writing stand-in replaces the installed guard at its
+    // exact path.
     let guard_path = hooks_dir(&repo).join("commit-identity-guard-pre-push");
     install_hook(&guard_path, format!("#!/bin/sh\n: >{}\nexit 0\n", guard_ran.display()), 0o755);
 
@@ -146,8 +131,6 @@ fn a_failed_stdin_buffer_copy_refuses_before_either_hook_runs() {
     assert!(!guard_ran.exists(), "the guard ran despite the buffering copy having failed");
 }
 
-/// `COMMIT_IDENTITY_OVERRIDE` is the one legitimate way past the guard, same
-/// escape as the pre-commit half, and it must reach the push side too.
 #[test]
 fn the_pre_push_guard_override_escape_lets_a_foreign_email_push_through() {
     let f = Fixture::new();
@@ -170,16 +153,8 @@ fn the_pre_push_guard_override_escape_lets_a_foreign_email_push_through() {
     assert!(String::from_utf8_lossy(&push.stderr).contains("release bot"), "override did not name its reason: {}", out_text(&push));
 }
 
-/// Whatever real pre-push hook a repo already had (tests, a size check) is
-/// preserved and still runs, same guarantee as for the pre-commit slot —
-/// and, unlike a foreign hook that merely `exit 0`s without touching
-/// stdin, this one actually reads and discards the ref list the way a real
-/// pre-push hook typically does (a `while read` loop over stdin, same shape
-/// as `git`'s own `pre-push.sample`). A foreign hook that drains stdin
-/// before the guard gets a turn starves the guard's own `while read` and
-/// lets it exit 0 having checked nothing — this is the regression test for
-/// the stdin-buffering fix that closes that hole, run through a real
-/// dispatch-installed wrapper rather than the guard script called directly.
+/// The hook drains stdin on purpose, as git's `pre-push.sample` does: without
+/// the wrapper's buffering the guard would read no refs and pass.
 #[test]
 fn a_foreign_pre_push_hook_is_preserved_and_the_guard_still_refuses_a_replayed_commit() {
     let f = Fixture::new();
@@ -201,16 +176,10 @@ fn a_foreign_pre_push_hook_is_preserved_and_the_guard_still_refuses_a_replayed_c
     assert!(!bad.status.success(), "a replayed foreign-email commit was pushed over a taken-over foreign hook: {}", out_text(&bad));
     let bad_err = String::from_utf8_lossy(&bad.stderr);
     assert!(bad_err.contains("commit-identity guard (pre-push)"), "{bad_err}");
-    // Names the actual mismatched email, not just the empty-push note
-    // ("no ref updates on stdin") — proves the guard actually enumerated the
-    // pushed commit through the stdin-draining foreign hook, rather than
-    // merely refusing everything a foreign hook happens to consume stdin
-    // from (which would be an availability bug of its own, not a fix).
     assert!(bad_err.contains("real@gmail.com"), "refused for a reason other than the mismatched email: {bad_err}");
 
-    // A correctly-configured push through the same stdin-draining foreign
-    // hook must still succeed — the buffering fix, not just a blanket
-    // "stdin exhausted, refuse" fallback.
+    // A good push through the same draining hook must succeed: buffering, not
+    // a blanket "stdin exhausted, refuse".
     git(&["checkout", "-q", "implement-395"]);
     git(&["branch", "-qD", "replay"]);
     std::fs::write(wt.join("h"), "y\n").unwrap();

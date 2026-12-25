@@ -1,6 +1,5 @@
-"""The review cache as `fix_check.py` reads it: each review round's findings sidecar and marker,
-and the ledger rows behind them. `findings` is the one entry point; the rules it
-enforces are stated in `fix_check.py`'s docstring."""
+"""The review cache as `fix_check.py` reads it. `findings` is the one entry
+point; the rules it enforces are in `fix_check.py`'s docstring."""
 
 import json
 import sys
@@ -16,12 +15,10 @@ RATINGS = ("CONFIRMED", "PLAUSIBLE")
 
 
 class Unanswerable(Exception):
-    """The environment cannot answer (git, gh or the cache): exit 2, not a verdict.
-    Defined here so these readers and `fix_check.py`, which imports them, share one."""
+    """The environment cannot answer (git, gh or the cache): exit 2, not a verdict."""
 
 
 def read_lines(path):
-    """The non-blank lines of a file, or None when it is absent."""
     try:
         return [
             (n, line)
@@ -57,12 +54,10 @@ def findings(reviews, n, fresh):
 
 
 def _ledger_types(reviews, n):
-    """What the ledger holds for ticket `n` of this repo: `(ran, skipped)`. `ran` maps each review
-    `(type, round)` with a row that ran to the set of `sidecar_sha256` its rows carry (a row written
-    before the digest field carries none, so adds none; a row with no
-    `round` is round 1, one with a malformed `round` counts for none);
-    `skipped` is the types it records as not run, which excuses round 1
-    only. A skip row is no evidence a review ran."""
+    """What the ledger holds for ticket `n` of this repo, as `(ran, skipped)`: `ran`
+    maps each `(type, round)` whose row ran to the `sidecar_sha256` values its
+    rows carry; `skipped` is the types recorded as not run, which excuses
+    round 1 only."""
     repo = review_cache.fold_repo(Path(reviews).name)
     try:
         rows = review_ledger.read_ledger(review_ledger.DEFAULT_LEDGER)
@@ -95,9 +90,8 @@ def _ledger_types(reviews, n):
 
 
 def _axis_rounds(reviews, n, axis):
-    """Each review round of `axis` present in the cache as `{round: [file stems]}`: round 1 always
-    (its absence is the check's to report), and every later round that left a sidecar or a marker,
-    read through `review_ledger.findings_name`, the one parser of the `-rK` names (#1576). A round
+    """Each review round of `axis` in the cache as `{round: [file stems]}`. Round 1
+    is always listed, since its absence is the caller's to report. A round
     spelled two ways (`-r2` and `-round2`) lists both, so neither is left unread."""
     rounds = {1: [f"findings-{axis}-{n}"]}
     try:
@@ -128,8 +122,6 @@ def _axis_findings(reviews, n, fresh, rowed, skipped, problems):
 
 
 def _round_findings(reviews, n, fresh, axis, rnd, stem, rowed, skipped, problems):
-    """The finding ids of one round of one axis, its problems appended. Round 1 of a skipped axis
-    needs no sidecar; a later round is never excused by that skip row."""
     name, marker = f"{stem}.jsonl", f"{stem}.done"
     path = str(Path(reviews) / name)
     lines = read_lines(path)

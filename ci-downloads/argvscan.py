@@ -1,7 +1,7 @@
 """The argument-list half of ci-downloads' checker: a download in a test file
-is an argument list (`execFileSync('uv', ['run', '--with', 'pillow'])`,
-`subprocess.run(["uv", "run", ...])`), not a shell line. Each list is
-rebuilt as a shell command so shellscan reads it as it reads a gate."""
+is an argument list (`execFileSync('uv', ['run', '--with', 'pillow'])`), not a
+shell line. Each list is rebuilt as a shell command so shellscan reads it as it
+reads a gate."""
 
 import re
 import shlex
@@ -11,15 +11,12 @@ from shellscan import ARGV_PROGRAMS
 CODE_SUFFIXES = {".mjs", ".cjs", ".js", ".mts", ".cts", ".ts", ".py"}
 PLACEHOLDER = "__ARG__"
 _LITERAL = r"""'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`"""
-# A call's program as a string, then its argument array: `execFileSync('uv', [`.
 _CALL = re.compile(rf"({_LITERAL})\s*,\s*\[")
 _ARRAY = re.compile(rf"\[\s*(?={_LITERAL})")
 _PAIRS = {"[": "]", "(": ")", "{": "}"}
 
 
 def _literal(element):
-    """The string an element is, or None for a variable, a call, a spread or a
-    template with `${`."""
     element = re.sub(r"(?m)^\s*(?://|#).*$", "", element).strip()
     if re.fullmatch(_LITERAL, element) and not (element[0] == "`" and "${" in element):
         return element[1:-1]
@@ -27,8 +24,6 @@ def _literal(element):
 
 
 def _elements(text, start):
-    """`(elements, end)` of the array literal whose `[` is at `start`; None when
-    it never closes."""
     depth, quote, begin, found = 0, None, start + 1, []
     i = start
     while i < len(text):
@@ -66,8 +61,6 @@ _CONSTANT = re.compile(r"(?:\b(?:const|let|var)\s+)?(\w+)\s*=\s*\[")
 
 
 def _constants(text):
-    """`{name: [element, ...]}` for each `NAME = [...]` array literal in `text`:
-    a shared base of arguments (`...BASE_ARGS`) is spelled out where it is used."""
     return {
         m.group(1): parsed[0]
         for m in _CONSTANT.finditer(text)
@@ -76,8 +69,6 @@ def _constants(text):
 
 
 def _spread(elements, constants, depth=0):
-    """`elements` with each `...NAME` (JavaScript) or `*NAME` (Python) of a
-    constant array of this file replaced by that array's elements."""
     out = []
     for element in elements:
         m = re.fullmatch(r"\s*(?:\.\.\.|\*)(\w+)\s*", element)

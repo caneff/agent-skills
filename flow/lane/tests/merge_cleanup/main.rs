@@ -1,5 +1,3 @@
-//! Contract tests for the `merge-cleanup` binary, against scratch origins and
-//! clones and the fake `gh` from `lane-fake`.
 
 #[path = "../support/mod.rs"]
 mod support;
@@ -48,15 +46,12 @@ fn deleted_records(c: &Cleanup, repo: &std::path::Path) -> Vec<String> {
     c.git_out(&["-C", s(repo), "for-each-ref", "--format=%(refname) %(objectname)", "refs/deleted/"]).lines().map(str::to_string).collect()
 }
 
-/// Swap the fixture's `<tools_dir>/git` stub for a wrapper script, so a test
-/// can make one git subcommand answer differently and pass the rest through.
 fn replace_git_with(c: &Cleanup, tools_dir: &str, script: String) {
     let git = c.root().join(tools_dir).join("git");
     std::fs::remove_file(&git).unwrap();
     write_executable(&git, &script);
 }
 
-/// A workspace at the lane's own path holding the merged branch.
 fn lane_workspace(c: &Cleanup, rel: &str, name: &str) -> (std::path::PathBuf, std::path::PathBuf) {
     let r = c.mkfixture(rel);
     let wt = r.join(".claude/worktrees").join(name);
@@ -77,9 +72,6 @@ fn mc_with_late(c: &Cleanup, r: &std::path::Path, extra: &[&str], late: &str) ->
     c.mc(Tools::Full, &args, &[("MERGE_CLEANUP_AFTER_GUARDS", late)])
 }
 
-/// The sweep root: `other` holds merged branches, a stale sibling and
-/// implement-9's workspace; `noremote` has a
-/// branch nothing can prove merged.
 fn sweep_root(c: &Cleanup) -> std::path::PathBuf {
     let root = c.root().join("src");
     let other = c.mkfixture("src/other");
@@ -126,8 +118,6 @@ fn ignored_dirs(r: &std::path::Path, wt: &std::path::Path, names: &[&str]) {
     }
 }
 
-/// A repo whose `.claude/worktrees/implement-<n>` workspaces hold merged
-/// `implement-<n>` branches — what the reaper is pointed at.
 fn reap_repo(c: &Cleanup, rel: &str, ns: &[&str]) -> std::path::PathBuf {
     let r = c.mkfixture(rel);
     for n in ns {
@@ -138,8 +128,6 @@ fn reap_repo(c: &Cleanup, rel: &str, ns: &[&str]) -> std::path::PathBuf {
     r
 }
 
-/// A slice of spec 900 at `implement-<n>`, held by a linked worktree under the
-/// repo's `.claude/worktrees/`, as a dispatched slice's workspace is.
 fn slice_workspace(c: &Cleanup, rel: &str, n: &str) -> (std::path::PathBuf, std::path::PathBuf) {
     let r = c.mkfixture(rel);
     c.mk_slice_branch(&r, n, "900");

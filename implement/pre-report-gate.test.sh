@@ -1,13 +1,8 @@
 #!/usr/bin/env bash
-# Contract test for pre-report-gate.sh: run inside a throwaway repo, assert
-# exit 0 + pass line on a clean tree with an ancestor sha, non-zero + a
-# one-line reason on a dirty tree or a sha off the branch.
 # Run: bash implement/pre-report-gate.test.sh
 set -uo pipefail
-# A caller's leaked GIT_DIR/GIT_WORK_TREE/GIT_INDEX_FILE/GIT_COMMON_DIR/
-# GIT_OBJECT_DIRECTORY/GIT_ALTERNATE_OBJECT_DIRECTORIES would point the repo
-# init below at that caller's repo instead of $tmp — and this test must
-# never touch the real skills checkout.
+# A caller's leaked GIT_* variables would point the repo init below at that
+# caller's repo, not $tmp: this test must never touch the real skills checkout.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 gate="$here/pre-report-gate.sh"
@@ -15,7 +10,6 @@ gate="$here/pre-report-gate.sh"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-# A throwaway repo: two commits on main, one commit on an abandoned branch.
 repo="$tmp/repo"
 git init -q -b main "$repo"
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../tests/fixture-identity.sh"
@@ -49,7 +43,6 @@ run "an older commit on the branch is an ancestor" 0 "$first"
 run "a sha off the branch fails" 1 "$offbranch" "not an ancestor"
 run "a sha git cannot resolve is exit 2" 2 nosuchsha "cannot resolve"
 
-# Dirty tree: an untracked file is as blocking as a modified one.
 echo scratch > "$repo/untracked.txt"
 run "untracked file fails the gate" 1 "$tip" "uncommitted"
 rm "$repo/untracked.txt"
@@ -57,9 +50,6 @@ echo three >> "$repo/a.txt"
 run "modified file fails the gate" 1 "$tip" "uncommitted"
 git -C "$repo" checkout -q -- a.txt
 
-# A leftover .scratch/ does not block (#1699): it is git-ignored, and
-# merge-cleanup discards it once the branch lands. The pass line says so
-# rather than calling it clear.
 mkdir -p "$repo/.scratch"
 echo leftover > "$repo/.scratch/leftover.txt"
 echo '.scratch/' > "$repo/.gitignore"
@@ -83,9 +73,7 @@ mkdir -p "$repo/.scratch"
 run "empty .scratch/ dir passes" 0 "$tip" ".scratch/ clear"
 rmdir "$repo/.scratch"
 
-# An unreadable .scratch/ is not called clear: the line is informational
-# now, but it must not claim what it could not read (root ignores
-# directory permissions, so this case is skipped under root).
+# Root ignores directory permissions, so this case is skipped under root.
 if [ "$(id -u)" != "0" ]; then
   mkdir -p "$repo/.scratch"
   echo hidden > "$repo/.scratch/hidden.txt"
@@ -102,11 +90,8 @@ else
   echo "SKIP: unreadable .scratch/ case (running as root)"
 fi
 
-# The merge check: on an implement-<n> branch the gate runs fix-check.sh,
-# so a finding with no disposition, or a `fixed` sha off the branch,
-# stops the worker before "PR up". The check itself has its own suite
-# (fix_check*_test.py); what is pinned here is that the gate runs it, from
-# a linked worktree, and quotes its answer.
+# fix-check has its own suite (fix_check*_test.py); pinned here is only that the
+# gate runs it, from a linked worktree, and quotes its answer.
 git -C "$repo" remote add origin "$repo"
 git -C "$repo" fetch -q origin
 git -C "$repo" remote set-head origin main
@@ -146,8 +131,6 @@ else
   echo "FAIL: disposed review — want exit 0 + the check's line, got $rc: $out"; fails=1
 fi
 
-# No variable waives the check: an exported reason leaves a missing
-# dispositions file a refusal.
 rm "$reviews/dispositions-7.jsonl"
 out=$(wt env PRE_REPORT_NO_FIX_CHECK="no review wave"); rc=$?
 if [ "$rc" = 1 ] && [[ "$out" == *"dispositions-7.jsonl is missing"* ]] && [[ "$out" != *"waived"* ]]; then
@@ -156,8 +139,6 @@ else
   echo "FAIL: waiver — want exit 1 + 'dispositions-7.jsonl is missing' and no 'waived', got $rc: $out"; fails=1
 fi
 
-# A check that could not run (no fix_check.py beside the gate) is an
-# environment error, exit 2, never a refusal the worker is told to fix.
 mkdir -p "$tmp/lonely/implement"
 cp "$gate" "$tmp/lonely/implement/pre-report-gate.sh"
 cp "$here/fix-check.sh" "$tmp/lonely/implement/fix-check.sh"
@@ -169,9 +150,6 @@ else
 fi
 git -C "$repo" worktree remove --force "$tmp/implement-7"
 
-# A slice of a spec run: dispatch recorded its base as spec-<p>, so the
-# gate passes with no review files at all, and every other check still
-# holds. A branch with no recorded base and no dispositions still fails.
 git -C "$repo" worktree add -q -b implement-8 "$tmp/implement-8" main
 git -C "$repo" config branch.implement-8.base spec-2
 git -C "$repo" branch -q spec-2 main; git -C "$repo" fetch -q origin  # the live integration branch the key names
@@ -223,9 +201,6 @@ else
 fi
 git -C "$repo" worktree remove --force "$tmp/implement-9"
 
-# The fix round of a spec run happens on spec-<n>, its integration
-# branch, and its review is keyed on the spec number: the gate runs the merge
-# check there too, against spec-<n> itself.
 git -C "$repo" worktree add -q -b spec-6 "$tmp/spec-6" main
 echo fix > "$tmp/spec-6/spec-fix.txt"; git -C "$tmp/spec-6" add -A; git -C "$tmp/spec-6" commit -qm spec-fix
 spec_tip=$(git -C "$tmp/spec-6" rev-parse HEAD)
@@ -247,13 +222,49 @@ else
 fi
 git -C "$repo" worktree remove --force "$tmp/spec-6"
 
-# Off an implement-<n> branch there is no ticket to look a sidecar up by: the
-# gate still passes and says the sidecar was not looked for.
 out=$(cd "$repo" && HOME="$cache_home" bash "$gate" "$(git -C "$repo" rev-parse HEAD)" 2>&1); rc=$?
 if [ "$rc" = 0 ] && [[ "$out" == *"not implement-<n>"* ]]; then
   echo "PASS: a non-implement branch passes and says dispositions were not looked for"
 else
   echo "FAIL: non-implement branch — want exit 0 + 'not implement-<n>', got $rc: $out"; fails=1
+fi
+
+# A git call that fails is never read as a benign answer: a failed `git
+# status` is not a clean tree, and a failed branch lookup is not "not an
+# implement branch". A fake git fails exactly one subcommand with git's own
+# words and passes everything else to the real git.
+realgit=$(command -v git)
+mkdir -p "$tmp/failbin"
+cat >"$tmp/failbin/git" <<FAKE
+#!/usr/bin/env bash
+case "\$*" in
+  *"\${FAIL_GIT:-__none__}"*) echo "fatal: simulated failure of git \$*" >&2; exit 128 ;;
+  *"\${WARN_GIT:-__none__}"*) echo "warning: simulated warning" >&2 ;;
+esac
+exec "$realgit" "\$@"
+FAKE
+chmod +x "$tmp/failbin/git"
+failing() { (cd "$repo" && PATH="$tmp/failbin:$PATH" FAIL_GIT="$1" bash "$gate" "$(git -C "$repo" rev-parse HEAD)" 2>&1); }
+out=$(failing "status --porcelain"); rc=$?
+if [ "$rc" = 2 ] && [[ "$out" == *"simulated failure of git status"* ]] && [[ "$out" != *"clean tree"* ]]; then
+  echo "PASS: a failed git status is exit 2 with git's words, not a clean tree"
+else
+  echo "FAIL: failed git status — want exit 2 + git's words and no 'clean tree', got $rc: $out"; fails=1
+fi
+# A warning on a git call that succeeds is no file name and no branch name.
+for call in "status --porcelain" "rev-parse --abbrev-ref HEAD"; do
+  out=$(cd "$repo" && PATH="$tmp/failbin:$PATH" WARN_GIT="$call" bash "$gate" "$(git -C "$repo" rev-parse HEAD)" 2>&1); rc=$?
+  if [ "$rc" = 0 ] && [[ "$out" != *"simulated warning"* ]]; then
+    echo "PASS: a warning from a successful git $call is kept out of the verdict"
+  else
+    echo "FAIL: warning from git $call — want exit 0 and no warning text, got $rc: $out"; fails=1
+  fi
+done
+out=$(failing "rev-parse --abbrev-ref HEAD"); rc=$?
+if [ "$rc" = 2 ] && [[ "$out" == *"simulated failure of git rev-parse --abbrev-ref"* ]] && [[ "$out" != *"not implement-<n>"* ]]; then
+  echo "PASS: a failed branch lookup is exit 2 with git's words, not 'not an implement branch'"
+else
+  echo "FAIL: failed branch lookup — want exit 2 + git's words, got $rc: $out"; fails=1
 fi
 
 out=$(cd "$repo" && bash "$gate" 2>&1); rc=$?

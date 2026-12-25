@@ -1,5 +1,3 @@
-"""What the tracked-file scanners take for test code: `tracked_scan.is_test_code`."""
-
 import subprocess
 
 import pytest

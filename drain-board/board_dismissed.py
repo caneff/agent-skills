@@ -12,16 +12,14 @@ LOCK = threading.Lock()
 
 
 def dismissed_file():
-    """`$DRAIN_BOARD_DISMISSED_FILE`, else `~/.cache/agent-skills/drain-board-dismissed.json`,
-    so a dismissal survives a board restart."""
     raw = os.environ.get("DRAIN_BOARD_DISMISSED_FILE")
     return Path(raw or "~/.cache/agent-skills/drain-board-dismissed.json").expanduser()
 
 
 def load():
-    """The set of dismissed card keys. A missing file is the empty set; a file that exists
-    but cannot be read as a list of strings raises `OSError` or `ValueError`: an unreadable
-    record is never taken as "nothing dismissed" and then overwritten by the next dismissal."""
+    """The set of dismissed card keys; empty for a missing file. A file that cannot be read as
+    a list of strings raises `OSError` or `ValueError`: taken as "nothing dismissed", the next
+    dismissal would overwrite it."""
     try:
         raw = json.loads(dismissed_file().read_text())
     except FileNotFoundError:

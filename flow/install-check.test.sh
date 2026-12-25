@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# Contract test for install-check.sh: a fixture flow dir and a fixture
-# HOME, one fault per case. The last case runs the check against this repo's
-# own flow/ with a HOME linked the way install.sh links it, so a hook added
-# here and never registered fails this suite, not a weekly digest.
-# Run: bash flow/install-check.test.sh
 set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 check="$here/install-check.sh"
@@ -11,11 +6,9 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 fails=0
 
-# The one definition of the ~/.bashrc line, also copied into each fixture's
-# manifest below.
 # shellcheck source=hooks-manifest.sh
 . "$here/hooks-manifest.sh"
-fixture() { # fixture <name> -> sets FLOW and HOME_DIR
+fixture() {
   FLOW="$tmp/$1/flow"; HOME_DIR="$tmp/$1/home"
   mkdir -p "$FLOW/claude/hooks" "$HOME_DIR/.claude/hooks"
   printf 'EXTERNAL_HOOKS=(ext.sh)\nUNREGISTERED_BY_DESIGN=(quiet.sh)\nSOURCED_LIBS=(a-lib.sh)\n' > "$FLOW/hooks-manifest.sh"
@@ -115,8 +108,6 @@ fixture no-agy
 rm "$FLOW/agy/settings.json"
 case_ "a missing agy settings.json fails the install check" 1 "agy/settings.json: cannot read"
 
-# The carriers of the interop repoint: with one missing a shell runs on
-# a dead socket, and nothing else says so.
 fixture no-bashrc
 rm "$HOME_DIR/.bashrc"
 case_ "a missing ~/.bashrc fails, naming the repoint" 1 "wsl-interop-repoint.sh is not sourced"
@@ -142,8 +133,6 @@ fixture bad-settings
 printf '{nope' > "$FLOW/claude/settings.json"
 case_ "settings.json jq cannot read is not reported as a missing key" 2 "cannot read env.BASH_ENV"
 
-# A `claude` launched from a pane shell must repoint first (#1625): an alias,
-# a later definition, or the plain binary bypasses it.
 fixture claude-alias
 printf 'alias claude="command claude"\n' >> "$HOME_DIR/.bashrc"
 case_ "a claude alias in ~/.bashrc fails, naming the launch repoint" 1 "claude in an interactive shell resolves to [alias]"
@@ -160,9 +149,6 @@ fixture claude-absent
 printf 'PATH=/usr/bin:/bin\n%s\n' "$(repoint_bashrc_line "$FLOW/bin/wsl-interop-repoint.sh")" > "$HOME_DIR/.bashrc"
 case_ "with no claude on an interactive PATH there is nothing to wrap" 0 ""
 
-# Under a controlling terminal (agy's PTY, #3010), an interactive bash probe
-# placed in its own process group by `timeout` stops on SIGTTIN/SIGTTOU and
-# ignores SIGTERM, so `timeout` hangs until an outer deadline kills it.
 fixture pty-ok
 PTY=1 case_ "healthy install passes under a PTY" 0 "install check: ok"
 fixture bashrc-hang-resume
@@ -172,9 +158,7 @@ fixture bashrc-term-ignore
 printf 'while true; do sleep 1; done\n' >> "$HOME_DIR/.bashrc"
 CASE_TIMEOUT=8 case_ "a looping .bashrc ignoring SIGTERM is still killed at the 5 s limit" 1 "could not ask an interactive shell"
 
-# A Windows MCP server started outside windows-session-exec can land in
-# session 0 (#2201): BASH_ENV never reaches an .exe, and a live boot socket does.
-mcp() { # mcp <jq filter building .claude.json>
+mcp() {
   jq -n --arg wrap "$FLOW/bin/windows-session-exec" "$1" > "$HOME_DIR/.claude.json"
 }
 fixture mcp-bare-exe

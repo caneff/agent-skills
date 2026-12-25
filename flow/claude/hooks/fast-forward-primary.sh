@@ -1,26 +1,20 @@
 #!/usr/bin/env bash
 # PostToolUse(Bash) hook: after a `git push` to a repo's default branch,
-# fast-forward that repo's primary checkout when it is clean and on that
-# branch (#1657). `merge-cleanup` already does this for a PR landing; this
-# covers a direct push from a linked worktree, which never runs it.
-#
-# Contract: read the PostToolUse JSON on stdin. A command with no push
-# prints nothing. Every push prints one line as additionalContext: what it
-# fast-forwarded, or why it skipped (could not run, could not parse, could
-# not read the result, push did not land, not the default branch, no primary
-# checkout, dirty, on another branch, not a fast-forward). A command with
-# several pushes gets one note per push. It never stashes, resets or
-# switches branches. Always exits 0: it never blocks the turn.
+# fast-forward that repo's primary checkout when it is clean and on that branch.
+# `merge-cleanup` does this for a PR landing; this covers a direct push from a
+# linked worktree. A command with no push prints nothing; each push prints one
+# additionalContext line: what moved, or why it skipped. It never stashes,
+# resets or switches branches; always exits 0.
 
 set -u
 here="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 event="$(cat)"
 
-emit() { # <text>: the one line the session reads
+emit() {
   printf '%s\n' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g' |
     sed 's|^|{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"fast-forward-primary: |; s|$|"}}|'
 }
-die() { # <why>: a push is announced even when the hook cannot run
+die() { # a push is announced even when the hook cannot run
   case "$event" in *push*) emit "could not run ($1); nothing synced." ;; esac
   exit 0
 }
@@ -32,12 +26,10 @@ command -v awk >/dev/null 2>&1 || die "awk is not on PATH"
 cmd="$(jq -r '.tool_input.command // ""' <<<"$event" 2>/dev/null)" || die "the event is not JSON"
 case "$cmd" in *push*) ;; *) exit 0 ;; esac
 
-# Command segments, cut only at a separator outside quotes (`;` `&&` `||` `|`
-# or a newline); a separator inside a quoted string, or a `#` comment, never
-# splits or counts (#2639). Segments come back \001-terminated, so a quoted
-# newline stays inside its segment; an unterminated quote ends the output with
-# a \002 marker. `wstart` is the shared lexer's `word_start`: a `#` opens a
-# comment only there; a backslash at a line's end joins the next line.
+# Segments are cut only at a separator outside quotes and comments, and come
+# back \001-terminated so a quoted newline stays inside its segment; an
+# unterminated quote ends the output with \002. `wstart` is the shared lexer's
+# `word_start`.
 SEGMENT_AWK='
 function flush() { if (seg ~ /[^ \t\n]/) printf "%s\001", seg; seg = "" }
 BEGIN { q = ""; seg = ""; cont = 0; wstart = 1; sq = "\047" }
@@ -66,7 +58,7 @@ BEGIN { q = ""; seg = ""; cont = 0; wstart = 1; sq = "\047" }
   else { flush(); wstart = 1 }
 }
 END { flush(); if (q != "") printf "\002" }'
-segments() { # stdin: a command -> one non-blank segment per \001
+segments() {
   sed -E 's/[0-9]*>&[0-9]+//g; s/[0-9]*>[[:space:]]*\/dev\/null//g' | LC_ALL=C awk "$SEGMENT_AWK"
 }
 stripped="$(strip_heredocs <<<"$cmd")"
@@ -82,7 +74,6 @@ while IFS= read -r -d $'\001' s || [ -n "$s" ]; do
   bare_segs+=("${BARE//$'\n'/ }")
 done <<<"$segs_out"
 
-# `git [-C dir | -c k=v ...] push` leading a segment is a push.
 re_push='^[[:space:]]*git([[:space:]]+(-C|-c)[[:space:]]+[^[:space:]]+|[[:space:]]+-[^[:space:]]+)*[[:space:]]+push([[:space:]]|$)'
 found=0
 for s in "${bare_segs[@]}"; do [[ "$s" =~ $re_push ]] && found=1; done
@@ -91,7 +82,7 @@ for s in "${bare_segs[@]}"; do [[ "$s" =~ $re_push ]] && found=1; done
 notes=()
 note() { notes+=("$1"); }
 unparsed() { note "skipped: could not parse the push command ($1); nothing synced."; }
-finish() { # print the notes, one line
+finish() {
   local out="" n
   for n in "${notes[@]}"; do out="${out:+$out | }$n"; done
   emit "$out"
@@ -103,8 +94,6 @@ finish() { # print the notes, one line
 cwd="$(jq -r '.cwd // ""' <<<"$event" 2>/dev/null)"
 [ -n "$cwd" ] && [ -d "$cwd" ] || { note "skipped: could not read the push's working directory from the event; nothing synced."; finish; }
 
-# The result: the event fires for a command that ran, but its output must be
-# readable to know the push landed.
 resp_ok="$(jq -r '.tool_response | if type=="object" and ((.stdout|type)=="string" or (.stderr|type)=="string") then "yes" else "no" end' <<<"$event" 2>/dev/null)"
 [ "$resp_ok" = yes ] || { note "skipped: could not read the push's result from the event; nothing synced."; finish; }
 output="$(jq -r '.tool_response | (.stdout // "") + "\n" + (.stderr // "")' <<<"$event")"
@@ -112,16 +101,15 @@ if grep -qE '\[(remote )?rejected\]|error: failed to push|^fatal:' <<<"$output";
   note "skipped: the push did not land; nothing synced."; finish
 fi
 
-plain() { # <word>: no quote, expansion, redirect or tilde in it
+plain() {
   case "$1" in ''|*[\"\'\$\`\(\)\<\>~]*) return 1 ;; esac
 }
-resolve() { # <dir> <base>: the absolute directory, or fail; a relative one is refused
+resolve() {
   case "$1" in /*) ;; *) return 1 ;; esac
   plain "$1" && (cd "$1" 2>/dev/null && pwd -P)
 }
 
-# One push: sync its repo's primary checkout, or note why not. $1 is the
-# directory the command ran it from ("" when a `cd` made that unknown).
+# $1 is the directory the command ran from ("" when a `cd` made that unknown).
 handle_push() {
   local dir=$1; shift
   local words=("$@") i=1 w raw remote="" specs=() targets=() s src dst
@@ -202,8 +190,6 @@ handle_push() {
   fi
 }
 
-# Walk the segments in order. An absolute `cd` moves the directory later
-# pushes run from; any other `cd` makes it unknown.
 curdir="$cwd"
 for i in "${!raw_segs[@]}"; do
   read -ra w <<<"${raw_segs[$i]//$'\n'/ }"

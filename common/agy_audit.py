@@ -1,7 +1,6 @@
-"""The `agy` audit launch (#2478), the long-run counterpart of `agy_session.run`.
-
-It goes through `agy_session.launch_env`, so the login check, the browser-opener stubs and the
-`HERDR_*` drop apply as for every other launch."""
+"""The `agy` audit launch, the long-run counterpart of `agy_session.run`. It goes
+through `agy_session.launch_env`, so the login check, the browser-opener stubs
+and the `HERDR_*` drop apply as for every other launch."""
 
 from __future__ import annotations
 
@@ -47,10 +46,11 @@ def user_permissions() -> dict:
 
 
 def audit_settings() -> str:
-    """This session's `--settings`: the user's rules, plus every read and every MCP tool allowed
-    and no deny rule of its own (ruled 2026-12-14, #2637), plus every command (#2800). A
-    `--settings` list replaces the user's list of the same name
-    (docs/research/agy-headless-cli-reference.md, section 12), so each carries theirs."""
+    """This session's `--settings`: the user's rules, plus every read and every MCP
+    tool allowed and no deny rule of its own (ruled 2026-12-14), plus every
+    command. A `--settings` list replaces the user's list of the same name
+    (docs/research/agy-headless-cli-reference.md, section 12), so each carries
+    theirs."""
     mine = user_permissions()
     permissions = {
         "allow": [*mine["allow"], "command(*)", "read_file(*)", "mcp(*)"],
@@ -78,19 +78,15 @@ def audit(
     """Start one `agy` audit session in `repo`; None on success, else why it failed.
     With a `conversation` id it passes `--conversation <id>`, continuing that session.
 
-    argv is `agy -p <prompt> --model <model or agy_session.MODEL> --output-format json
-    --print-timeout <timeout>s --mode accept-edits --settings <audit_settings()>`,
-    slash commands left on. The mode keeps the shell out of a sandbox (#2800): headless `agy`
-    with no mode runs in `auto`, which turns the terminal sandbox on, with no network and
-    `~/.cache` read-only. So a command reaches the network and every file the user can; `ask`
-    and `deny` rules still hold. Outside `auto` a tool needs an allow rule, hence `command(*)`.
-    stdout and stderr go to the file `log`. It runs inside `launch_env`, so no login means no
-    `agy` process. There is no usage reading and no Budget (ruled 2026-12-11). `agy` cancels a
-    turn at its print timeout and still exits 0, so a run whose wall time reached `timeout` is a
-    failure; the quota phrases (`agy_session.QUOTA`) count only on a failed exit, as in `run`,
-    so an answer that quotes one is not a quota failure; its process group is killed at `timeout
-    + KILL_GRACE`, as `run` does. `on_start` is called once `agy` is running, so a caller can
-    tell a failed run from one that never started."""
+    Slash commands are left on; stdout and stderr go to the file `log`. `--mode accept-edits`
+    keeps the shell out of a sandbox: headless `agy` with no mode runs in `auto`, which turns
+    the terminal sandbox on, with no network and `~/.cache` read-only. So a command reaches the
+    network and every file the user can; `ask` and `deny` rules still hold. Outside `auto` a
+    tool needs an allow rule, hence `command(*)`. There is no usage reading and no Budget (ruled
+    2026-12-11). `agy` cancels a turn at its print timeout and still exits 0, so a run whose
+    wall time reached `timeout` is a failure. The quota phrases count only on a failed exit, so
+    an answer that quotes one is not a quota failure. `on_start` is called once `agy` is
+    running, so a caller can tell a failed run from one that never started."""
     if len(prompt.encode()) > MAX_AUDIT_PROMPT_BYTES:
         return f"prompt over {MAX_AUDIT_PROMPT_BYTES} bytes: `agy` was not started"
     timeout_arg = f"{int(timeout)}s" if float(timeout).is_integer() else f"{timeout}s"
@@ -129,7 +125,7 @@ def audit(
                 hung = True
             finally:
                 elapsed = time.monotonic() - started
-                with contextlib.suppress(OSError):  # whatever it started goes with it
+                with contextlib.suppress(OSError):
                     os.killpg(proc.pid, signal.SIGKILL)
                 proc.wait()
             out.seek(0)
@@ -183,8 +179,8 @@ def conversation_id(log: str) -> str | None:
 def bypass_reason(log: str) -> str | None:
     """Why the run whose `log` this is cannot be shown to have kept every command in its
     sandbox, or None: a `run_command` call with `BypassSandbox` true in the transcript of the
-    conversation the log's JSON answer names, or of any subagent of it. A transcript that
-    cannot be read, or a subagent with no record, is said to be unchecked, never clean."""
+    conversation the log names, or of any subagent. An unreadable transcript, or a subagent with
+    no record, is unchecked, never clean."""
     try:
         said = Path(log).read_text(encoding="utf-8", errors="replace")
     except OSError as e:
@@ -241,7 +237,6 @@ def bypass_reason(log: str) -> str | None:
 
 
 def _json_objects(text: str) -> list[dict]:
-    """JSON dict objects parsed from `agy -p --output-format json` stdout/stderr output."""
     objs, decoder, pos = [], json.JSONDecoder(), 0
     while (idx := text.find("{", pos)) != -1:
         try:
@@ -256,14 +251,12 @@ def _json_objects(text: str) -> list[dict]:
 
 
 def _not_success(result: dict) -> str:
-    """Why an answer whose status is not SUCCESS is a failure."""
     detail = " ".join(str(result.get("error") or "").split())[:150]
     status = f"`agy` returned {result.get('status')}"
     return f"{status}: {detail}" if detail else status
 
 
 def _result(text: str) -> dict | None:
-    """The last JSON answer object in `agy`'s output, or None when it printed none."""
     results = [
         o
         for o in _json_objects(text)
@@ -279,11 +272,10 @@ def ask(
     timeout: int | float,
     model: str | None = None,
 ) -> tuple[int, str]:
-    """Run one headless `agy -p` turn, appending its output to `log` and returning
-    `(0, response_text)` on success or `(exit_code, raw_output)` on a non-zero non-quota
-    exit. Raises `agy_session.QuotaReached` on quota exhaustion and `agy_session.Refused`
-    on missing login (status 127), timeout, launch error, non-SUCCESS result, denied action,
-    or empty/unparseable answer."""
+    """One headless `agy -p` turn, its output appended to `log`: `(0, response_text)`, or
+    `(exit_code, raw_output)` on a non-zero exit that is not quota. Raises
+    `agy_session.QuotaReached` on quota and `agy_session.Refused` for every other failure
+    (status 127: no login)."""
     problem = agy_session.login_problem()
     if problem:
         raise agy_session.Refused(problem, 127)

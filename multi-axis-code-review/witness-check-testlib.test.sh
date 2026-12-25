@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Guards witness-check-testlib.sh's verdict: a suite that sources it exits non-zero when a check
-# failed, and when it ends without calling `finish`.
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 fail=0

@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# Contract test for what install.sh does to the host around the links: the
-# systemd user units, the keyring block, a real file or directory already at a
-# link destination, and the ~/.bashrc repoint line. No case builds the lane crate. The hook and
-# binary handling is install.test.sh's.
-# Run: bash flow/install-host.test.sh
 set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="$(cd "$here/.." && pwd)"
@@ -16,9 +11,6 @@ printf '#!/usr/bin/env bash\nexit 0\n' > "$repo/flow/lane-install.sh"
 printf '#!/usr/bin/env bash\nexit 0\n' > "$repo/flow/install-check.sh"
 out=$(HOME="$tmp/home" bash "$repo/flow/install.sh" 2>&1) || { echo "FAIL install.sh exited non-zero with a working systemctl: $out"; fails=1; }
 
-# The nightly backstop's user service and timer are written under the scratch
-# HOME. The systemctl stub in install-test-lib.sh keeps the install from
-# touching the live user manager.
 unit_dir="$tmp/home/.config/systemd/user"
 if grep -q '^ExecStart=%h/.local/bin/backstop-nightly$' "$unit_dir/backstop.service" 2>/dev/null \
    && grep -q '^Type=oneshot$' "$unit_dir/backstop.service" \
@@ -35,12 +27,6 @@ else
   echo "FAIL backstop.timer missing or wrong under the scratch HOME: $(cat "$unit_dir/backstop.timer" 2>&1)"; fails=1
 fi
 
-# The seams of the listed repos need cargo, node, npm, uv, gh, git and python3;
-# the unit's PATH is replaced, so each one's directory must be on it (on this
-# machine cargo is in ~/.cargo/bin, node/npm/uv/gh in ~/.local/bin, git and
-# python3 in /usr/bin). powershell.exe is Windows interop, found by name only
-# when its directory is on PATH; without it the PowerShell tests in the listed
-# repos skip as "no powershell.exe" and the nightly is blind to them (#1800).
 unit_path=$(sed -n 's/^Environment=PATH=//p' "$unit_dir/backstop.service" 2>/dev/null)
 missing=""
 for d in '%h/.cargo/bin' '%h/.local/bin' /usr/bin /mnt/c/Windows/System32/WindowsPowerShell/v1.0; do
@@ -52,14 +38,10 @@ else
   echo "FAIL backstop.service PATH '$unit_path' lacks:$missing"; fails=1
 fi
 
-# link()'s move-aside (#1209 C3): a real file already at the destination —
-# ~/.claude/settings.json on a machine that predates the symlink — is kept as
-# <file>.pre-flow and replaced by the link; a second real file, with a
-# .pre-flow already there, is refused rather than moved over the first backup.
 # link() is read out of install.sh and run alone, so this case does not pay for
 # the cargo installs a whole run makes.
 lh="$tmp/linkhome"
-run_link() { # run_link <commands>: link() lifted out of install.sh, run with HOME=$lh
+run_link() {
   HOME="$lh" here="$repo/flow" bash -c 'set -euo pipefail; link_refused=""; eval "$(sed -n "/^link()/,/^}/p" "$here/install.sh")"; eval "$1"' _ "$1" 2>&1
 }
 mkdir -p "$lh/.claude"
@@ -80,9 +62,6 @@ else
   echo "FAIL the existing .pre-flow backup was clobbered, the second file lost, or the refusal was fatal (rc=$rc): $link_out"; fails=1
 fi
 
-# A real directory at ~/.gemini/config/plugins/chris-flow must be moved outside
-# plugins/ (to ~/.gemini/config/chris-flow.pre-flow) so agy does not scan the
-# backup as a colliding plugin; a second real directory is refused.
 agy_block=$(sed -n '/^agy_plugin_dest=/,/^fi$/p' "$repo/flow/install.sh")
 mkdir -p "$lh/.gemini/config/plugins/chris-flow"
 printf 'old\n' > "$lh/.gemini/config/plugins/chris-flow/marker"
@@ -108,9 +87,6 @@ else
   echo "FAIL second real agy plugin dir was not refused cleanly (rc=$rc): $link_out"; fails=1
 fi
 
-# The interop repoint: ~/.bashrc is in no repo, so install.sh carries the line
-# a new herdr pane shell needs, keeps a backup of what it edits, and adds the
-# line once. A real interactive bash reading that file is the proof.
 br="$tmp/br"
 scratch_repo "$br"
 printf '#!/usr/bin/env bash\nexit 0\n' > "$br/flow/lane-install.sh"
@@ -136,7 +112,6 @@ if [ "$(grep -c 'wsl-interop-repoint' "$br_home/.bashrc")" = 1 ] \
 else
   echo "FAIL a second install changed the line count or the backup"; fails=1
 fi
-# The script only needs to prove it ran: a marker in place of the real one.
 printf 'export REPOINT_RAN=yes\n' > "$br/flow/bin/wsl-interop-repoint.sh"
 # The system bashrc may print its own lines first, so read the last of them.
 got=$(HOME="$br_home" bash --rcfile "$br_home/.bashrc" -ic 'printf %s "$REPOINT_RAN"' 2>/dev/null)
@@ -171,8 +146,6 @@ else
   echo "FAIL a missing ~/.bashrc was not handled"; fails=1
 fi
 
-# The Gemini usage refresh (#2252): both units are symlinks into the repo's flow/systemd/, the timer
-# fires every 15 minutes, and the service runs the gate's `--refresh`.
 if [ "$(readlink "$unit_dir/gemini-usage-refresh.timer")" = "$repo/flow/systemd/gemini-usage-refresh.timer" ] \
    && [ "$(readlink "$unit_dir/gemini-usage-refresh.service")" = "$repo/flow/systemd/gemini-usage-refresh.service" ] \
    && grep -q '^OnUnitActiveSec=15min$' "$unit_dir/gemini-usage-refresh.timer" \
@@ -183,10 +156,6 @@ else
   echo "FAIL the gemini-usage-refresh units are missing or wrong under the scratch HOME: $(ls -la "$unit_dir" 2>&1)"; fails=1
 fi
 
-# A failed `systemctl --user enable` fails the install and says why (a timer
-# that is not enabled never fires). Everything else is made to succeed, so the
-# non-zero exit can only come from the unit step; the install above, with a
-# working systemctl, is the control.
 failbin="$tmp/failbin"; mkdir -p "$failbin"
 printf '#!/usr/bin/env bash\n[ "$2" = enable ] && exit 1\nexit 0\n' > "$failbin/systemctl"
 chmod +x "$failbin/systemctl"
@@ -198,9 +167,6 @@ else
   echo "FAIL a failed systemctl enable did not fail the install (rc=$rc): $out"; fails=1
 fi
 
-# The keyring block (#3040): a headless Chromium asking D-Bus for a secret
-# store must start nothing, so both units are masked and both D-Bus names get a
-# user override whose Exec fails. The systemctl stub records what it was asked.
 kbin="$tmp/kbin"; mkdir -p "$kbin"
 printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "%s"\nexit 0\n' "$tmp/systemctl.log" > "$kbin/systemctl"
 chmod +x "$kbin/systemctl"
@@ -228,7 +194,6 @@ if [ "$rc" -eq 0 ] && [ "$(cat "$dbus_dir"/*)" = "$before" ] && [ "$(ls "$dbus_d
 else
   echo "FAIL a second install changed the keyring overrides (rc=$rc): $(ls "$dbus_dir" 2>&1) $out"; fails=1
 fi
-# A mask that fails fails the install and names it; the overrides still land.
 maskfail="$tmp/maskfail"; mkdir -p "$maskfail"
 printf '#!/usr/bin/env bash\n[ "$2" = mask ] && exit 1\nexit 0\n' > "$maskfail/systemctl"
 chmod +x "$maskfail/systemctl"

@@ -1,6 +1,3 @@
-"""Where a run file lives and how it is read and replaced: the cache root, the
-path, the lock, `load`, `save`, and the target repo it names."""
-
 import contextlib
 import fcntl
 import json
@@ -19,28 +16,22 @@ from run_schema import RunFileError, validate_run
 CACHE_DIR = "~/.cache/spec-run"
 
 
-# How long a writer waits for the run file's lock before refusing, matching the
-# `flock -w 30` the dispatch lane already waits with.
+# Matches the `flock -w 30` the dispatch lane waits with.
 LOCK_TIMEOUT = 30.0
 
 
-# A run id becomes a filename, so it is letters, digits, dash, dot and
-# underscore, starting with a letter or a digit: a `/` or a `..` would write
-# the run's state outside the cache dir, and a leading dot hides it from the
-# reader coming back after a restart. `\Z` and not `$`, which also matches
-# before a trailing newline — a run id with a newline in it is a filename with
-# a newline in it.
+# A run id becomes a filename: a `/` or `..` would write state outside the cache
+# dir, and a leading dot hides it from the reader coming back after a restart.
+# `\Z`, not `$`, which also matches before a trailing newline.
 _RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\Z")
 
 
 def checkout_top(where):
-    """The absolute path of the **primary checkout** of the repo `where` is
-    in — `where` a checkout root, a linked worktree, or any directory inside
-    either, a trailing slash included — or a `RunFileError` when `where` is
-    not in a git checkout. Comparing primary checkouts, not spellings, is
-    what makes a subdirectory, `path/` or a linked worktree the same target.
-    A blank `where` is refused: `git -C ""` stays in the cwd, so an unset shell
-    variable would record whatever repo the controller stands in."""
+    """The absolute path of the **primary checkout** of the repo `where` is in, so a
+    subdirectory, `path/` and a linked worktree are the same target; `RunFileError`
+    when `where` is in no git checkout. A blank `where` is refused: `git -C ""`
+    stays in the cwd, so an unset shell variable would record the controller's own
+    repo."""
     if not isinstance(where, str) or not where.strip():
         raise RunFileError("no checkout named: the path is blank")
     try:
@@ -60,10 +51,9 @@ def checkout_top(where):
 
 def target_repo(run):
     """The checkout a run targets, or a `RunFileError` when its run file names
-    none. A run file from before the field loads (as `job` does), so the
-    refusal is here, at each reader that needs the answer: a missing target
-    read as "no check needed" is a `--repo`-less command aimed at whatever
-    repo the cwd happens to be."""
+    none. A file from before the field still loads, so each reader that needs
+    the answer refuses here: a missing target read as "no check needed" aims a
+    `--repo`-less command at the cwd's repo."""
     if run.get("repo") is None:
         raise RunFileError(
             f"run {run['run_id']} names no target repo — it was started "
@@ -73,14 +63,10 @@ def target_repo(run):
 
 
 def env_number(name, default):
-    """A non-negative, finite number from the environment, or `default` when
-    the variable is unset or empty (`VAR=` is the shell's way to clear an
-    override). Every environment read in this module goes through here: an
-    unguarded `float()` turns a value inherited from a parent shell into a
-    traceback, and the one moment these are read is a controller recovering
-    from a restart, which needs the diagnostic. `inf` parses and would wait
-    forever; `nan` parses and compares false against every deadline, which is
-    the same wait with no name."""
+    """A non-negative, finite number from the environment, or `default` when the
+    variable is unset or empty. A bad inherited value is a diagnostic, not a
+    traceback; `inf` would wait forever and `nan` compares false against every
+    deadline."""
     raw = os.environ.get(name)
     if not raw:
         return default
@@ -104,9 +90,8 @@ def cache_root(root=None):
 
 
 def env_root():
-    """The root a CLI passes down: `SPEC_RUN_CACHE_DIR`, `~` expanded, or
-    None for the default. Every run CLI resolves the environment here
-    once and hands the result to in-process calls as `root`."""
+    """The root a CLI passes down: `SPEC_RUN_CACHE_DIR`, `~` expanded, or None for
+    the default. Resolved here once and handed to in-process calls as `root`."""
     override = os.environ.get("SPEC_RUN_CACHE_DIR")
     return str(Path(override).expanduser()) if override else None
 
@@ -117,14 +102,11 @@ def path(run_id, root=None):
 
 @contextlib.contextmanager
 def locked(run_id, root=None):
-    """Hold the run file's advisory lock across a read-modify-replace. Without
-    it two commands racing both read, both replace, and the second writes back
-    a run that never saw the first — a landing's sha overwritten by a stale
-    `landed: null`, and a resumed controller re-dispatching work that already
-    landed. `flock`, the same lock the dispatch lane waits on.
+    """Hold the run file's advisory lock across a read-modify-replace, so a second
+    writer cannot write back a run that never saw the first.
 
-    The lock lives beside the run file as `<run-id>.json.lock`, because the run
-    file itself does not exist yet when `start` takes the lock."""
+    The lock is its own file, `<run-id>.json.lock`, because the run file does
+    not exist yet when `start` takes the lock."""
     lock_path = path(run_id, root) + ".lock"
     timeout = env_number("SPEC_RUN_RUNFILE_LOCK_TIMEOUT", LOCK_TIMEOUT)
     try:
@@ -160,11 +142,10 @@ def locked(run_id, root=None):
 
 
 def save(run, root=None):
-    """Replace the run file in one step. The machine going down mid-write is
-    the event this file exists to survive, and a half-written run file reads
-    as a run with no clumps — so the new state is written beside the old one,
-    flushed to disk, and moved over it with `os.replace`. A reader sees the
-    old file or the new one, never a torn one."""
+    """Replace the run file in one step: a half-written file reads as a run with
+    no clumps, so the new state is written beside the old one, flushed, and
+    moved over it with `os.replace`. A reader sees the old file or the new one,
+    never a torn one."""
     target = path(run["run_id"], root)
     directory = Path(target).parent
     tmp = f"{target}.tmp.{os.getpid()}"
@@ -185,11 +166,9 @@ def save(run, root=None):
 
 
 def fsync_dir(directory):
-    """Make the rename itself durable, best effort. The file is already
-    written and moved by the time this runs, so nothing here may raise: a
-    directory that cannot be opened or synced (mode 0300, a filesystem that
-    refuses it) must not report a write that landed as a write that failed —
-    the caller would retry and meet "already has a file"."""
+    """Make the rename durable, best effort. The file is already written and
+    moved, so nothing here may raise: reporting a landed write as failed makes
+    the caller retry and meet "already has a file"."""
     try:
         fd = os.open(directory, os.O_RDONLY)
     except OSError:
@@ -203,10 +182,9 @@ def fsync_dir(directory):
 
 
 def load(run_id, root=None):
-    """The run file of `run_id` as a dict, validated field by field. Raises
-    `RunFileError` when the file is missing, not JSON, not a run, or names a
-    different run: a run file the code does not recognise is refused, never
-    read as an empty run."""
+    """The run file of `run_id` as a validated dict. Raises `RunFileError` when the
+    file is missing, not JSON, not a run, or names a different run: never read as
+    an empty run."""
     target = path(run_id, root)
     try:
         with Path(target).open() as fh:
@@ -220,15 +198,11 @@ def load(run_id, root=None):
 
 
 def run_files(root=None):
-    """Every run file in the cache, as `(path, run, error)`: `run` validated
-    by `load` and `error` None, or `run` None and `error` the `RunFileError`
-    that refused it. This is the one test for "is this a run file" (#2583): a
-    `*.json` that holds a JSON object with a `run_id`. The cache also keeps
-    other tools' JSON (a candidates list), which is no run and is passed over;
-    a file that is not JSON at all, or claims to be a run and fails to load,
-    is yielded with its error, never skipped, since a skipped run file reads
-    as a worker that is not there. A cache that does not exist holds none; one
-    that cannot be listed raises."""
+    """Every run file in the cache, as `(path, run, None)` or `(path, None, error)`.
+    A run file is a `*.json` holding a JSON object with a `run_id`; other tools'
+    JSON is passed over. A file that is not JSON, or claims to be a run and fails
+    to load, is yielded with its error: skipped, it reads as a worker that is not
+    there. A missing cache holds none; one that cannot be listed raises."""
     base = Path(cache_root(root))
     try:
         files = sorted(base.glob("*.json")) if base.is_dir() else []

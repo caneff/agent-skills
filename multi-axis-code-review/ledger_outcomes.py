@@ -1,5 +1,3 @@
-"""Outcome joining and overlap: sidecar names, disposition labels, matching findings across reviewers."""
-
 from __future__ import annotations
 
 import re
@@ -63,8 +61,6 @@ class Mapping(NamedTuple):
 
 
 class Joined(NamedTuple):
-    """One finding's joined outcome, with the mapping that produced it, if any."""
-
     outcome: str
     partial: bool
     status: dict
@@ -76,7 +72,6 @@ class Joined(NamedTuple):
 
 
 def normalise_outcome(disp: dict) -> Joined:
-    """The joined outcome of one dispositions line."""
     label = disp.get("outcome")
     if not isinstance(label, str):
         return Joined.unknown(
@@ -131,8 +126,6 @@ def _reviewer(row_type: str) -> str:
 
 
 class MatchSide(NamedTuple):
-    """One finding of an overlap match, with the review type that raised it."""
-
     type: str
     id: str
     title: str
@@ -141,12 +134,11 @@ class MatchSide(NamedTuple):
 def mark_overlap(
     rows: list[dict], matches: list[dict], restatements: list[dict]
 ) -> None:
-    """Set overlap/k on every finding; append each cross-reviewer match to `matches`. Findings
-    group by (repo, ticket), because harvested rows carry no PR number. The verification pass is
-    not a reviewer here: it never shares a round-1 finding's credit. A verification finding that
-    matches a finding of another reviewer is a restatement (`overlap: restated`, no credit,
-    listed in `restatements`) and leaves the round-1 finding unique; one it raises new is
-    unique."""
+    """Set overlap/k on every finding; append each cross-reviewer match to `matches`.
+    Findings group by (repo, ticket), because harvested rows carry no PR number.
+    The verification pass is not a reviewer here: its finding that matches another
+    reviewer's is a restatement (`overlap: restated`, no credit, listed in
+    `restatements`) and leaves the round-1 finding unique."""
     by_ticket: dict[tuple, list[tuple[dict, dict]]] = {}
     for row in rows:
         for f in row["findings"]:
@@ -205,7 +197,6 @@ def _dispositions_group(name: str) -> str | None:
 
 
 def _name_tickets(name: str) -> list[int]:
-    """The tickets a findings or dispositions file name covers; none when the name is off-pattern."""
     found = findings_name(name)
     group = found[1] if found else _dispositions_group(name)
     return [int(t) for t in group.split("-")] if group else []
@@ -213,15 +204,12 @@ def _name_tickets(name: str) -> list[int]:
 
 @dataclass
 class HarvestFacts:
-    """What a harvest lists in the review file beside its rows; every harvester adds to one."""
-
     mappings: Counter = field(default_factory=Counter)
     unmapped: Counter = field(default_factory=Counter)
     skipped: list = field(default_factory=list)
     unharvested: list = field(default_factory=list)
 
     def tally(self, mapping: Mapping | None, row_mappings: list) -> None:
-        """Count a label the harvest rewrote, in the review file and in its row's own list."""
         if mapping:
             (self.unmapped if mapping.to == "unknown" else self.mappings)[mapping] += 1
             row_mappings.append(mapping)

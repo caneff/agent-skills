@@ -3,36 +3,15 @@
 StrykerJS JSON report (`.mjs`/`.js`) into candidate rows, and suggest target
 modules when none is given.
 
-mutmut 3.x has no clean structured export — `mutmut results --all true` text
-is the stable contract: one line per mutant,
-`    <module>.x_<func>__mutmut_<N>: <status>`. `parse_mutmut_results`
-extracts every non-killed mutant mechanically into candidate rows — a
-`survived` mutant as a `rewrite`, a `no tests` mutant as a `no-coverage`. A
-killed mutant proves a test caught it and isn't a finding, so it is counted
-and dropped; the killed/survived/no-coverage counts ride along in `extra` for
-context. This parser never re-runs mutmut and never fills in the
-real source line or a concrete before/after — `mutmut show <mutant>` gives a
-diff normalized to the isolated mutant, not the file's real line numbers, so
-resolving the real line means reading the target module. That's the judgment
-pass in SKILL.md, same as dead-code's judgment pass reads code to re-bucket a
-vulture hit — here it also fills `line`/`before`/`after`/`failure`.
+mutmut 3.x has no structured per-mutant export: `mutmut results --all true`
+text is the stable contract, one line per mutant,
+`    <module>.x_<func>__mutmut_<N>: <status>`. The parser never fills the real
+source line: `mutmut show <mutant>` gives a diff normalized to the isolated
+mutant, so SKILL.md's judgment pass reads the target module for
+`line`/`before`/`after`/`failure`.
 
-`parse_stryker_report` is the same seam for a JS target: Stryker's `Survived`
--> `rewrite`, `NoCoverage` -> `no-coverage`, `Killed`/`Timeout` counted and
-dropped, and it carries the real source line.
-
-`suggest_candidates` is the second seam: given a list of repo-relative `.py`,
-`.mjs` and `.js` paths, return the subset worth mutation-testing — a module
-with a sibling test file, skipping vendored/build/fixture/test files themselves. Pure, no
-filesystem walk inside it; the caller collects `paths` (via `os.walk` or
-similar) and hands them in. Never returns "everything" — an empty list is a
-valid answer when nothing in scope looks testable.
-
-`survived` and `no tests` statuses feed rows — `survived` as a
-`rewrite` candidate, `no tests` as a `no-coverage` one (mutmut's own marker
-that no test reaches the mutant). `killed` is counted and dropped. mutmut's
-remaining statuses (`timeout`, `suspicious`, `skipped`) raise `Inconclusive`:
-ignoring them would read as a clean run.
+A status that is neither killed nor a finding (`timeout`, `suspicious`,
+`skipped`) raises `Inconclusive`: ignoring it would read as a clean run.
 """
 
 import json
@@ -53,21 +32,9 @@ _RESULT_LINE_RE = re.compile(
 
 
 def parse_mutmut_results(text):
-    """Parse `mutmut results --all true` text into surviving-mutant candidate rows.
-
-    Pure: raw `mutmut results` stdout in, a list of findings-schema dict rows
-    out — one per surviving mutant. mutmut's status IS the coverage signal:
-    `survived` means a test runs the line but under-asserts (`bucket:
-    rewrite`); `no tests` means no test reaches it at all (`bucket:
-    no-coverage`). `killed` mutants are counted and dropped — they aren't
-    findings. The judgment pass still reads the module to fill the real `line`
-    and, for a `rewrite`, the before/after (and may re-bucket a `rewrite` to
-    `cut`); it never re-derives coverage, since mutmut already marked it.
-    `file`/`line` are best-effort here (`file` guessed from the dotted module
-    name, `line` unknown) — SKILL.md's judgment pass overwrites both with the
-    real target path and line once it reads `mutmut show <mutant>` against
-    the actual source file.
-    """
+    """Candidate rows for the surviving mutants in `mutmut results --all true` text.
+    `file` is guessed from the dotted module name and `line` is None: SKILL.md's
+    judgment pass fills both."""
     rows = []
     killed_count = 0
     survived_count = 0
@@ -84,19 +51,12 @@ def parse_mutmut_results(text):
         func = m.group("func")
         mutant = f"{module}.x_{func}__mutmut_{m.group('id')}"
         if status == "survived":
-            # A test runs the line but doesn't assert hard enough — a covered
-            # survivor. Pass two decides rewrite (default) vs cut.
             survived_count += 1
             bucket, extra = unkilled(mutant, covered=True)
         elif status == "no tests":
-            # mutmut's own marker that no test reaches this mutant — a genuine
-            # coverage hole, not a weak assertion. The fix is a new test, so
-            # this bucket carries no before/after.
             no_coverage_count += 1
             bucket, extra = unkilled(mutant, covered=False)
         else:
-            # timeout/suspicious/skipped: neither killed nor a finding, so
-            # dropping it would read as a clean run.
             raise Inconclusive(
                 f"mutant {mutant} has status {status!r}, which this audit does not judge"
             )
@@ -154,11 +114,10 @@ def parse_or_inconclusive(text):
 def run_bounded(args, target):
     """Run `args` to completion in its own process group and return the
     `CompletedProcess`. Past `MUTATION_AUDIT_TIMEOUT` seconds (default 3600)
-    the process tree and group are killed and `Inconclusive` raised; on any
-    other interruption they are killed and it is re-raised. Killing only the
-    direct child would leave the tool's processes running and writing into
-    the audited checkout. A tool that cannot start is
-    `Inconclusive` too, naming the install command when it is not installed."""
+    the tree and group are killed and `Inconclusive` raised; on any other
+    interruption they are killed and it is re-raised: killing only the direct
+    child would leave the tool's processes writing into the audited checkout.
+    A tool that cannot start is `Inconclusive` too."""
     limit = float(os.environ.get("MUTATION_AUDIT_TIMEOUT", "3600"))
     try:
         proc = subprocess.Popen(
@@ -175,7 +134,7 @@ def run_bounded(args, target):
         ) from None
     try:
         out, err = proc.communicate(timeout=limit)
-    except BaseException as exc:  # a timeout, or this run being interrupted
+    except BaseException as exc:
         auditlib.kill_tree(proc.pid)
         os.killpg(proc.pid, signal.SIGKILL)  # reparented members of the group
         proc.communicate()
@@ -206,11 +165,10 @@ def output_tail(run):
 def run_mutmut(target):
     """Run the pinned mutmut (`$MUTMUT_BIN`, else the skills repo's `.venv`,
     whose pytest it runs the suite with) in the cwd and return its `results
-    --all true` text. Raises `Inconclusive`, saying why, when mutmut is not
-    installed, a mutmut command fails, or one outlives
-    `MUTATION_AUDIT_TIMEOUT` seconds (default 3600). Never installs anything.
-    `target` is for the messages only: what mutmut mutates is the
-    `source_paths` config SKILL.md step 3 writes."""
+    --all true` text. Raises `Inconclusive` when mutmut is not installed, a
+    command fails or one times out. Never installs anything. `target` is for
+    the messages only: what mutmut mutates is the `source_paths` config
+    SKILL.md step 3 writes."""
     mutmut = auditlib.python_tool("mutmut", "MUTMUT_BIN")
     run = run_bounded([mutmut, "run", "--max-children", _concurrency()], target)
     if run.returncode != 0:
@@ -228,15 +186,12 @@ def run_mutmut(target):
 def parse_stryker_report(text):
     """Parse a StrykerJS `json` reporter report into surviving-mutant rows.
 
-    Pure, like `parse_mutmut_results`. `Survived` -> `rewrite`, `NoCoverage` ->
-    `no-coverage`; `Killed` and `Timeout` (a hung mutant was caught) are
-    counted into `killed_count` and dropped. `CompileError` and `Ignored`
-    never ran, and Stryker's own score leaves them out too. Anything else
-    (`RuntimeError`, `Pending`, an unknown status) raises `Inconclusive`: the
-    mutant was not judged, and dropping it would read as a clean run. So does
-    a report in which no mutant was judged at all (none, or all `Ignored`/
-    `CompileError`): `[]` is for a run whose every mutant was killed. Unlike
-    mutmut, the report carries the real source `line`.
+    `Survived` -> `rewrite`, `NoCoverage` -> `no-coverage`; `Killed` and
+    `Timeout` (a hung mutant was caught) count as killed. `CompileError` and
+    `Ignored` never ran, and Stryker's own score leaves them out too. Any other
+    status raises `Inconclusive`, and so does a report in which no mutant was
+    judged: `[]` is for a run whose every mutant was killed. Unlike mutmut,
+    the report carries the real source `line`.
     """
     try:
         report = json.loads(text)
@@ -292,28 +247,21 @@ def parse_stryker_report(text):
 
 
 def js_test_file(target):
-    """The sibling test file of a `.mjs`/`.js` target (`sibling_tests`' rule),
-    or `None` when the target is not a worthy module or none exists."""
     return next(
         (t for t in sorted(sibling_tests(target) or ()) if Path(t).is_file()), None
     )
 
 
 def run_stryker(target, mutate=None):
-    """Run the pinned StrykerJS (`$STRYKER_BIN`, else the skills repo's
-    `node_modules`, core and tap runner alike) on one `.mjs`/`.js` target,
-    from the cwd, and return its JSON report text. Raises `Inconclusive`,
-    saying why, when Stryker is not installed, the sibling test file is
-    missing, Stryker fails or outlives `MUTATION_AUDIT_TIMEOUT`, or it wrote
-    no report.
+    """Run the pinned StrykerJS (`$STRYKER_BIN`, else the skills repo's `node_modules`)
+    on one `.mjs`/`.js` target from the cwd and return its JSON report text. Raises
+    `Inconclusive` when Stryker is not installed, the sibling test file is missing,
+    Stryker fails or outlives `MUTATION_AUDIT_TIMEOUT`, or it wrote no report.
 
     Only the target's own test file is passed: the tap runner's workers write
-    `stryker-output-<pid>.json` into the shared sandbox root, which a test
-    that lists the repo root reads as false kills. The JSON reporter is
-    pointed at a temp dir through a config file passed by path, so no
-    `reports/` lands in the audited checkout (Stryker removes `.stryker-tmp/`
-    itself on a normal exit; a timeout kills its whole process group). The
-    audited repo's `package.json` is untouched.
+    `stryker-output-<pid>.json` into the shared sandbox root, which a test that lists
+    the repo root reads as false kills. The JSON report goes to a temp dir through a
+    config file passed by path, so no `reports/` lands in the audited checkout.
     """
     test_file = js_test_file(target)
     if test_file is None:
@@ -358,12 +306,10 @@ def run_stryker(target, mutate=None):
 
 def sibling_tests(p):
     """The test paths for a mutation-worthy source module `p` (beside it, or
-    under a root `tests/` tree, see below), or `None` when `p` is not a worthy
-    source module at all — an `__init__.py`, a test file, or anything under a
-    skip/fixture dir (the shared `auditlib.is_test_or_fixture` check). The
-    single predicate both `suggest_candidates` (keep when a test exists) and
-    `no_test_modules` (keep when none does) share, so the two can never drift
-    apart.
+    under a root `tests/` tree), or `None` when `p` is not a worthy source
+    module: an `__init__.py`, a test file, or anything under a skip/fixture
+    dir. The one predicate `suggest_candidates` and `no_test_modules` share,
+    so the two cannot drift apart.
     """
     if auditlib.is_test_or_fixture(p):
         return None
@@ -386,20 +332,13 @@ def sibling_tests(p):
 
 
 def _source_paths(root):
-    """Every `.py`, `.mjs` and `.js` path under `root`, in one walk."""
     return auditlib.walk_source(root, (".py", *auditlib.JS_SUFFIXES))
 
 
 def suggest_candidates(paths):
-    """Suggest candidate modules to mutation-test from repo state.
-
-    Pure: a list of repo-relative `.py`/`.mjs`/`.js` paths in, candidate module paths out
-    (sorted). A path is a candidate when it's a worthy source module (see
-    `sibling_tests`) AND one of those test files exists for it in `paths` (the
-    mutation tool needs a test suite to mutate against; a module with no tests is not a
-    useful target — `no_test_modules` reports those instead). Never errors,
-    never falls back to "everything" — an empty input or a repo with no
-    testable module returns `[]`.
+    """The sorted worthy source modules in `paths` (see `sibling_tests`) with a
+    test file also in `paths`: the mutation tool needs a suite to mutate
+    against. Never falls back to "everything": no testable module returns `[]`.
     """
     pathset = set(paths)
     candidates = []
@@ -411,12 +350,9 @@ def suggest_candidates(paths):
 
 
 def no_test_modules(paths):
-    """The worthy source modules in `paths` that have NO sibling test — the
-    strict inverse of `suggest_candidates`' sibling filter over the same
-    worthy universe. A worthy module with zero tests can't be mutated (the tool
-    has nothing to run), so it is the worst case — 0% coverage — not something
-    to drop silently. Pure, sorted, uncapped; `[]` when every worthy module
-    has a test.
+    """The worthy source modules in `paths` with no sibling test, sorted and
+    uncapped: a module the tool cannot mutate is 0% coverage, not something
+    to drop silently.
     """
     pathset = set(paths)
     return sorted(
@@ -427,11 +363,10 @@ def no_test_modules(paths):
 
 
 def plan(repo):
-    """What a mutation sweep of `repo` works from, in one walk: `candidates`
-    (worthy modules with a sibling test, as `suggest_candidates`), `no_tests`
-    (worthy modules with none), `total` (the worthy modules), and `siblings`
-    ({candidate: its possible sibling test paths, sorted}). The one public
-    entry the all-audits driver reads, so it never reaches `sibling_tests`.
+    """What a mutation sweep of `repo` works from, in one walk: `candidates` (as
+    `suggest_candidates`), `no_tests` (worthy modules with no test), `total` (the worthy
+    modules) and `siblings` ({candidate: its possible sibling test paths, sorted}). The
+    all-audits driver's one entry, so it never reaches `sibling_tests`.
     """
     paths = _source_paths(repo)
     candidates = suggest_candidates(paths)
@@ -450,8 +385,6 @@ def main(argv):
             for candidate in planned["candidates"]:
                 print(json.dumps({"candidate": candidate}))
         else:
-            # The worthy source modules with no sibling test, plus the worthy-module
-            # total, for the repo-wide "N of M source modules have no tests" stat.
             print(
                 json.dumps({"no_tests": planned["no_tests"], "total": planned["total"]})
             )
@@ -470,7 +403,6 @@ def main(argv):
             for row in rows:
                 print(json.dumps(row))
             return
-        # The file/stdin parse path goes through auditlib.run_cli.
         auditlib.run_cli(argv, parse_or_inconclusive)
     except Inconclusive as e:
         print(f"INCONCLUSIVE: {e}", file=sys.stderr)

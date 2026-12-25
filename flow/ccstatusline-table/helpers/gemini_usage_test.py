@@ -1,7 +1,3 @@
-"""gemini-usage.py: the cell and the cache, run as a process with `HOME` a temp dir and a stub
-`agy` first on `PATH`. A render only reads the cache: it never calls `agy` and starts no process,
-since a real `agy` with no login opens a sign-in page."""
-
 import importlib.util
 import io
 import json
@@ -35,7 +31,7 @@ GATE = HERE.parents[2] / "implement" / "gemini-usage-gate.py"
 def home(tmp_path):
     (tmp_path / "bin").mkdir()
     install_agy(tmp_path / "bin")
-    write_agy_token(tmp_path)  # signed in, unless a test says otherwise
+    write_agy_token(tmp_path)
     return tmp_path
 
 
@@ -47,7 +43,6 @@ def put(home, content):
 
 
 def run(home, payload="{}"):
-    """The cell the helper prints; fails if the render reached the `agy` stub."""
     stdin_text = payload if isinstance(payload, str) else json.dumps(payload)
     p = subprocess.run(
         [sys.executable, str(HELPER)],
@@ -121,7 +116,7 @@ def test_one_unreadable_window_is_marked_beside_the_other(home):
 
 
 def test_unused_windows_show_zero_and_no_countdown(home):
-    """Q15: a fraction of exactly 1 with a 1970 reset is a window nothing has drawn on."""
+    """A fraction of exactly 1 with a 1970 reset is a window nothing has drawn on."""
     put(
         home,
         cache(
@@ -135,8 +130,6 @@ def test_unused_windows_show_zero_and_no_countdown(home):
 
 
 def test_the_cell_shows_the_reading_a_refresh_cached(home):
-    """The cell's only writer is the usage reader: with no cache, one `--refresh` reads `agy` and
-    the next render shows that reading without calling `agy` itself."""
     now = time.time()
     live = reply(
         [

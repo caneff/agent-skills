@@ -1,8 +1,3 @@
-"""Class check (#2653): a run on main that could not run, or said nothing, is never evidence
-about main. Every such way through `main_red.compare`, the call drain makes, reads
-`main not checked:`, blames no side and leaves the main-failed flag unset.
-"""
-
 import drain_seam
 import fixture_identity
 import main_red
@@ -18,7 +13,6 @@ def git(repo, *args):
 
 @pytest.fixture
 def repo(tmp_path):
-    """`(root, main, head)`: a PR that adds `only_pr.py`."""
     root = tmp_path / "repo"
     root.mkdir()
     git(root, "init", "-q")
@@ -100,3 +94,24 @@ def test_a_red_log_that_cannot_be_read_is_no_answer(tmp_path):
 def test_a_red_main_run_that_reported_a_result_sets_the_flag(repo, tmp_path, command):
     line, *_, main_failed = compare(repo, tmp_path, command)
     assert main_failed and "main not checked" not in line, line
+
+
+def test_a_passing_tests_indented_sample_line_is_no_failure():
+    # #3300: unit tests print `  FAIL <name>` as sample output while passing
+    text = "  FAIL 1c back: blank board box\nok 1\nFAIL  capture sentinel\n"
+    assert main_red.results(text) == (["capture sentinel"], [])
+
+
+def test_a_log_whose_only_fail_line_is_a_samples_names_no_failure():
+    assert main_red.results("ok\n  FAIL 1c back: x\nok\n") == ([], [])
+
+
+def test_a_failing_suites_cases_follow_its_note_line():
+    # `tests/all.sh` prints a note at the left edge between the label and the cases
+    text = "FAIL s\ntests/all.sh: exited with status 1\n  FAIL old\n  PASS new\n"
+    assert main_red.results(text) == (["s", "old"], ["new"])
+
+
+def test_the_cases_of_a_failing_suite_end_with_the_next_result_line():
+    text = "FAIL s\n  FAIL old\nPASS t\n  FAIL sample\n"
+    assert main_red.results(text) == (["s", "old"], ["t"])

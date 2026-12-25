@@ -1,7 +1,3 @@
-"""Tests for the frontier reader's tracker reads: the listing, its second read,
-native blockers and landed PRs.
-"""
-
 import json
 import os
 import subprocess
@@ -18,6 +14,7 @@ from frontier_testlib import (
     blocker,
     gh_tracker,
     issue,
+    native_run,
     numbers,
     ticket,
 )
@@ -89,14 +86,6 @@ def test_fetch_landed_refuses_an_answer_that_is_not_a_list():
         F.fetch_landed(gh_tracker(lambda a: {"message": "x"}), "spec-483")
 
 
-def native_run(*pages):
-    def run(args):
-        assert "--paginate" in args and "--slurp" in args, args
-        return list(pages)
-
-    return run
-
-
 def test_fetch_native_blockers_lists_only_open_blocker_numbers():
     got = gh_tracker(native_run([blocker(1), blocker(5, "closed")])).native_blockers(
         issue(2)
@@ -153,8 +142,7 @@ def test_fetch_native_blockers_refuses_an_answer_that_is_not_pages():
 
 class Flaky(tracker_memory.MemoryTracker):
     """A listing that answers `reads` in turn, one per call, the last one
-    repeating: a label edit just before the read made the listing miss a
-    ticket the issue read still shows (#1897)."""
+    repeating."""
 
     def __init__(self, stored, reads, **kw):
         super().__init__(stored, **kw)
@@ -192,8 +180,6 @@ def test_a_re_read_that_names_no_state_fails_the_frontier():
 
 
 def test_a_ticket_the_first_listing_drops_is_still_bucketed():
-    # #1897: slice #1149 vanished from every bucket on the read right after
-    # a label edit, then listed seconds later.
     got = F.frontier(
         "owner/repo",
         "ready-for-agent",
@@ -227,7 +213,6 @@ def test_a_ticket_that_cannot_be_re_read_fails_the_frontier_rather_than_vanish()
 
 
 def _settle_seconds(env_value):
-    """`SETTLE_SECONDS` as a fresh import of frontier.py reads it."""
     env = {k: v for k, v in os.environ.items() if k != "FRONTIER_SETTLE_SECONDS"}
     if env_value is not None:
         env["FRONTIER_SETTLE_SECONDS"] = env_value
@@ -242,8 +227,6 @@ def _settle_seconds(env_value):
 
 
 def test_the_pause_between_the_two_listings_is_three_seconds_unless_the_environment_names_another():
-    # drain's own tests set it low (#1954): without the override each of their
-    # drain runs paid 3 s per frontier read.
     assert _settle_seconds(None) == "3.0"
     assert _settle_seconds("0.05") == "0.05"
 

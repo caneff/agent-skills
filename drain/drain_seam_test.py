@@ -1,7 +1,3 @@
-"""Tests for `drain`: the per-change run. The seam and the sandbox:
-`drain/drain_sandbox.py`.
-"""
-
 import os
 import subprocess
 import sys
@@ -19,9 +15,7 @@ from drain_testlib import handed, pr_comments
 def test_each_merge_runs_the_per_change_command_and_no_run_follows_the_last_bundle(sb):
     sb.write_state({1: {}, 2: {}})
     sb.set_seam('echo run >> "$SEAM_LOG"')
-    r = sb.drain(
-        "--max", "2"
-    )  # main never moves past either PR: the merge still runs it
+    r = sb.drain("--max", "2")
     assert [m[0] for m in sb.state()["merged"]] == [[1], [2]], r.stdout
     assert sb.seam_runs() == ["run", "run"], r.stdout
     logs = [p.name for p in Path(sb.tmp, "logs").iterdir()]
@@ -42,12 +36,11 @@ CHAINED = "sh note.sh first && sh note.sh second"
 
 
 def noting(sb):
-    """A `note.sh` on main that logs its arguments to `$SEAM_LOG`."""
     write(Path(sb.repo, "note.sh"), 'echo "$*" >> "$SEAM_LOG"\n')
 
 
 def test_a_chained_narrowed_command_is_run_once_and_never_to_list(sb):
-    # #2240: `--list` appended to a chain reaches its last command only.
+    # `--list` appended to a chain reaches its last command only.
     sb.write_state({1: {}})
     noting(sb)
     sb.set_seam("false", narrowed=CHAINED)
@@ -83,7 +76,6 @@ def test_a_repo_that_declares_no_per_change_command_merges_nothing_and_says_why(
 
 
 def test_a_pr_that_edits_its_own_seam_section_is_gated_by_mains(sb):
-    # C8: the command is read from the base, so a PR cannot choose its own gate.
     sb.write_state({1: {}})
     sb.set_seam('echo base >> "$SEAM_LOG"')
     pr_agents = '## End-to-end seam\n\n- **Seam**: `echo pr >> "$SEAM_LOG"`\n- **Blind to**: the live editor\n'
@@ -166,10 +158,6 @@ def test_an_npm_that_cannot_start_is_a_failed_build_not_a_crash(sb):
 
 
 def gate_repo(sb, listed, declared=True):
-    """Commit to main a `tests/all.sh` stub and an `AGENTS.md` declaring it as
-    the `Seam`, with the narrowed `--changed origin/main` form as `Narrowed`
-    when `declared`. With `--list` the stub prints `listed` and logs its
-    arguments to `$SEAM_LOG`; otherwise it fails the suite `SEAM_RED` names."""
     Path(sb.repo, "tests").mkdir(parents=True, exist_ok=True)
     write(
         str(Path(sb.repo, "tests", "all.sh")),
@@ -214,9 +202,7 @@ LISTED = "selector: listed 1 suite from `bash tests/all.sh --changed origin/main
 def test_a_green_seam_leaves_its_listing_on_the_pr_and_the_merge_lands(sb):
     sb.write_state({1: {}})
     gate_repo(sb, ["alpha/a.test.sh"])
-    r = sb.drain(
-        "--once"
-    )  # main has not moved past the PR: a repo that declares a narrowed line still gets its run
+    r = sb.drain("--once")
     assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout
     assert pr_comments(sb) == [LISTED]
 
@@ -282,7 +268,7 @@ def test_a_relative_log_dir_still_gives_the_seam_its_selector_listing(sb):
 
 
 def test_a_red_runs_log_is_kept_beside_the_live_one_the_green_run_writes(sb):
-    # #2803: run 1 is the PR's red, run 2 main's comparison, run 3 the retry's green.
+    # Run 1 is the PR's red, run 2 main's comparison, run 3 the retry's green.
     sb.write_state({1: {}})
     sb.set_seam(
         'echo run >> "$SEAM_LOG"; n=$(($(wc -l < "$SEAM_LOG"))); '
@@ -302,7 +288,6 @@ def test_a_red_runs_log_is_kept_beside_the_live_one_the_green_run_writes(sb):
 
 @pytest.mark.parametrize("failure", ["red", "install"])
 def test_a_failed_runs_hand_off_reason_names_the_kept_log(sb, failure):
-    # #2803: a red command, and an install that fails before any command runs.
     sb.write_state({1: {}})
     env = None
     if failure == "red":
@@ -318,7 +303,7 @@ def test_a_failed_runs_hand_off_reason_names_the_kept_log(sb, failure):
 
 @pytest.mark.parametrize("red", [False, True])
 def test_the_selector_comment_names_what_the_run_itself_reused(sb, red):
-    # #3078: posted after the command, so the row the run wrote is there to read.
+    # Posted after the command, so the row the run wrote is there to read.
     sb.write_state({1: {}})
     gate_repo(sb, ["alpha/a.test.sh"])
     log = Path(sb.tmp, "seam-runs.jsonl")
@@ -353,7 +338,6 @@ def test_a_deferred_run_posts_no_comment_so_its_last_line_stays_the_reason(sb):
 
 
 def _scratch_fails(monkeypatch, said, code=1):
-    """`scratch_run.run_in_scratch_tree` writing `said` to the log, then failing."""
 
     def fake(root, main, cmd, log, wall, head=None):
         Path(log).write_text(said)

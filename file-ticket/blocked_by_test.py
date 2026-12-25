@@ -1,16 +1,9 @@
-"""Runs `/file-ticket`'s own issue template through the frontier reader (#911).
+"""`/file-ticket`'s issue template, classified by `implement-spec/frontier.py`, its reader.
 
-The seam is what the skill writes — the issue body — so this test takes the
-body template out of `file-ticket/SKILL.md` and classifies it with
-`implement-spec/frontier.py`, the reader that consumes it. A ticket this skill
-files must land in `unblocked` or `blocked`, never `unresolved` (one carve-out: a
-cross-repo blocker reads `unresolved` until its native edge exists, which
-the last cases pin): on
-`agent-skills` seven of the eight unresolved `ready-for-agent` tickets on
-2026-09-20 were filed ad hoc during builds, each costing a controller a
-decision by hand.
-
-This file asserts the template actually parses.
+A ticket the skill files must land in `unblocked` or `blocked`, never `unresolved` (a
+cross-repo blocker reads `unresolved` until its native edge exists): on `agent-skills`
+seven of the eight unresolved `ready-for-agent` tickets on 2026-09-20 were filed ad hoc
+during builds, each costing a controller a decision by hand.
 """
 
 import re
@@ -23,8 +16,6 @@ SKILL = ROOT / "file-ticket" / "SKILL.md"
 sys.path.insert(0, str(ROOT / "implement-spec"))
 import frontier as F
 
-# The `gh issue create` heredoc in § Create it: the body runs from the quoted
-# `EOF` opener to the terminator on its own line.
 TEMPLATE = re.compile(r"--body \"\$\(cat <<'EOF'\n(?P<body>.*?)\nEOF\n", re.DOTALL)
 
 BODY = (
@@ -41,18 +32,12 @@ def template():
 
 
 def filed(body):
-    """The body `/file-ticket` would create, with its `<body>` placeholder
-    filled the way a real filing fills it."""
     return template().replace("<body>", body)
 
 
 def classify(body, states=None, deps=None):
-    """Which bucket the frontier reader puts this filed ticket in. No native
-    dependency data: the fallback grammar is what the body has to satisfy.
-
-    `"no bucket"` rather than a traceback if the fixture ever stops being a
-    ticket the reader ranks at all — a failed check is one line here, the
-    way `frontier.py` gives a failed read one line."""
+    """The frontier reader's bucket for this filed ticket. No native dependency data by
+    default: the fallback grammar is what the body has to satisfy."""
     states = states or {}
     issue = {
         "number": 42,
@@ -72,8 +57,6 @@ NONE_LINE = "- None — can start immediately."
 
 
 def blocked_body():
-    """The blocker form the skill documents: the `None` line replaced by one
-    bare reference per blocking issue."""
     return filed(BODY).replace(NONE_LINE, "- #890")
 
 
@@ -82,7 +65,6 @@ def cross_repo_body():
 
 
 def test_template_as_shipped_is_unblocked():
-    # No blockers is a statement, not silence.
     assert classify(filed(BODY)) == "unblocked"
 
 
@@ -95,17 +77,12 @@ def test_blocker_since_closed_is_unblocked():
 
 
 def test_prose_reference_without_the_section_reads_as_none_not_as_its_prose():
-    # Only the section answers. The same body without it carries `#906` in
-    # its prose, which the reader does not parse: it reads as silence, and
-    # silence is `unblocked` (#2060), which is why the skill cannot leave the
-    # section to the filer's judgement: a real blocker named only in prose
-    # dispatches early.
+    # Only the section answers: a blocker named only in prose reads as silence, silence is
+    # `unblocked`, and the ticket dispatches early.
     assert classify(BODY, {906: "open"}) == "unblocked"
 
 
 def test_blockquoted_evidence_heading_does_not_speak_for_the_ticket():
-    # A quoted scrap of another ticket, `> ` per line, so the appended
-    # section still answers.
     quoted = filed(
         BODY + "\n\nThe ticket it came from says:\n\n> ## Blocked by\n>\n> - #906"
     )
@@ -113,16 +90,15 @@ def test_blockquoted_evidence_heading_does_not_speak_for_the_ticket():
 
 
 def test_bare_evidence_heading_makes_the_ticket_ambiguous():
-    # The same scrap pasted bare is what the skill's quoting rule exists to
-    # stop: two visible declarations, so neither is read as the ticket's own.
+    # Two visible declarations, so neither is read as the ticket's own: what the skill's
+    # quoting rule exists to stop.
     bare = filed(BODY + "\n\nThe ticket it came from says:\n\n## Blocked by\n\n- #906")
     assert classify(bare, {906: "open"}) == "unresolved"
 
 
 def test_unterminated_evidence_fence_swallows_the_section():
-    # Everything after the open fence is quoted, the appended section too, so
-    # a ticket with a real blocker reads as silent, and silence is
-    # `unblocked` (#2060): it would dispatch before its blocker lands.
+    # Everything after the open fence is quoted, the appended section too: a real blocker
+    # reads as silence and the ticket would dispatch before it lands.
     swallowed = blocked_body().replace("## Blocked by", "```\nboom\n\n## Blocked by")
     assert classify(swallowed, {890: "open"}) == "unblocked"
 
@@ -133,9 +109,8 @@ def test_fenced_evidence_below_the_body_is_quoted_material():
 
 
 def test_cross_repo_blocker_without_a_native_edge_is_unresolved():
-    # The skill writes the full `owner/repo#N` form, which the grammar
-    # refuses on purpose: never gated on an unrelated local #N, never
-    # unblocked.
+    # Only a native edge answers the full `owner/repo#N` form: never gated on an unrelated
+    # local #N, never unblocked.
     assert classify(cross_repo_body(), {906: "open"}) == "unresolved"
 
 

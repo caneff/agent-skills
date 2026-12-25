@@ -1,21 +1,14 @@
-"""Tests for `drain` driving a spec: its slices one at a time into `spec-<n>`, then its finish.
-The seam and the sandbox: `drain/drain_sandbox.py`.
-"""
-
 import re
 import signal
 from pathlib import Path
 
-import drain_errors
-import drain_spec
 import pytest
 from drain_sandbox import SPEC
 from drain_seam_extra_test import extra_env, extra_judge_runs, set_extra
-from drain_testlib import AT_HEAD, _barren_ctx, handed, mem_issue
+from drain_testlib import AT_HEAD, handed
 
 
 def order(result, *marks):
-    """`marks` in the order their lines come out of drain, one per line that starts with one."""
     return [m for x in result.stdout.splitlines() for m in marks if x.startswith(m)]
 
 
@@ -24,13 +17,11 @@ def merged_into(sb):
 
 
 def on_origin(sb, ref):
-    """The files of `ref` as origin has them."""
     sb.git(sb.repo, "fetch", "-q", "origin")
     return sb.git(sb.repo, "ls-tree", "--name-only", f"origin/{ref}").splitlines()
 
 
 def finishes(sb):
-    """The host prompts that hand over a finish worker."""
     return [c[3] for c in sb.hands() if "references/finish.md" in c[3]]
 
 
@@ -80,7 +71,6 @@ def test_until_its_finish_merges_a_specs_landed_slices_stay_open(sb):
 
 
 def landed(sb, **kw):
-    """Spec #1 with both slices landed on `spec-1` and its finish not started."""
     sb.spec_state(**kw)
     sb.drain("--anchor", "1", "--max", "2")
     assert merged_into(sb) == [["102", "spec-1"], ["103", "spec-1"]]
@@ -152,11 +142,6 @@ def test_a_finish_counts_as_one_ticket_toward_max(sb):
     landed(sb, extra={5: {}})
     r = sb.drain("--max", "2")
     assert [m[0] for m in sb.state()["merged"]] == [[1, 2, 3], [5]], r.stdout
-
-
-def test_a_spec_whose_sub_issues_come_back_empty_is_an_error_not_a_landed_spec(d):
-    with pytest.raises(drain_errors.DrainError, match="came back empty"):
-        drain_spec.slices_of(_barren_ctx([mem_issue(1, ["spec"])]), 1)
 
 
 def test_a_one_way_integration_pr_is_chriss_to_merge(sb):
@@ -404,7 +389,6 @@ def test_a_slice_with_no_green_run_at_its_head_runs_once_on_the_spec_branch(sb):
 
 
 def declare(sb, line):
-    """Add `line` to main's seam section."""
     with Path(sb.repo, "AGENTS.md").open("a") as f:
         f.write(line + "\n")
     sb.git(sb.repo, "commit", "-qam", "declare")

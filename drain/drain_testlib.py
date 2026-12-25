@@ -1,4 +1,3 @@
-"""Helpers more than one `drain` suite uses."""
 # test-only: the drain suites'
 
 import contextlib
@@ -21,7 +20,6 @@ from drain_sandbox import HERE, SPEC, write
 
 
 def ticket_render_module():
-    """`implement/ticket_render_program.py`, whose `FETCH_RE` finds the ticket render in the skill."""
     spec = importlib.util.spec_from_file_location(
         "ticket_render_program",
         Path(HERE).parent / "implement" / "ticket_render_program.py",
@@ -85,7 +83,7 @@ def deferred_notes(sb, pr=101):
 
 def _cross_spec_state(sb, upstream, landed=True):
     """Spec #10 has a clear slice #11 and a slice #12 blocked by #21, a slice of spec #20 that is
-    merged into `spec-20` (its PR body says `Closes #21`) and still open (#2166)."""
+    merged into `spec-20` (its PR body says `Closes #21`) and still open."""
     sb.write_state(
         {
             10: SPEC,
@@ -117,8 +115,6 @@ _UPSTREAM_BUCKETS = {
 
 
 class SteppedClock:
-    """A stand-in for drain's `time`: `sleep` advances one tick, whatever it is asked."""
-
     def __init__(self):
         self.tick = 0
 
@@ -131,9 +127,9 @@ class SteppedClock:
 
 @contextlib.contextmanager
 def session(tmp_path, ws, body):
-    """A live process standing in for a worker's `claude` session, running in `ws` and running
-    the script `body`. The script is a file, so the session's own command line never carries the
-    marker a harness shell's does. Yields once the script has touched `ready`."""
+    """A live process standing in for a worker's `claude` session: `body` run from a file in
+    `ws`, so its command line never carries the marker a harness shell's does. Yields once the
+    script has touched `ready`."""
     ws.mkdir(parents=True, exist_ok=True)
     script, ready = tmp_path / "session.sh", tmp_path / "ready"
     script.write_text(body.replace("READY", str(ready)) + "\nwait\n")
@@ -159,8 +155,7 @@ SHELL = f"bash -c 'touch READY; sleep 30; :' {SNAPSHOT} &"
 
 
 class ResumeRig:
-    """An idle worker with no PR on a stepped clock, `herdr agent prompt`
-    recorded, not run."""
+    """An idle worker with no PR on a stepped clock; `herdr agent prompt` is recorded, not run."""
 
     def __init__(self, d, ctx, monkeypatch, grace=3, pr_at=None):
         self.clock, self.prompts, self.said = SteppedClock(), [], []
@@ -191,7 +186,7 @@ class ResumeRig:
 
 def wait_outcome(ctx, branch, agent, bundle):
     """`wait_for_worker`'s outcome, a failed build returned as its error text, so a
-    test's own `== "pr"` is what goes red (#2573)."""
+    test's own `== "pr"` is what goes red."""
     try:
         return drain_worker.wait_for_worker(ctx, branch, agent, bundle)
     except drain_errors.DrainError as exc:

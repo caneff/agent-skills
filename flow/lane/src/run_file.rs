@@ -29,10 +29,8 @@ pub struct Clump {
     /// `kind` is `subagent`; a clump with no `kind` (a run file older than the
     /// field) is a subagent when its workspace is `agent-<agent>`.
     pub subagent: bool,
-    /// Landed or closed.
     pub settled: bool,
     pub pr_up: bool,
-    /// The `subagent_branch`, `subagent-<name>` when set.
     pub subagent_branch: Option<String>,
 }
 
@@ -44,8 +42,6 @@ pub struct Run {
     pub clumps: Vec<Clump>,
 }
 
-/// A string or null field: `Some` for a non-blank string, `None` for null or
-/// absent; anything else, a blank string included, is an `Err`.
 fn string_or_null(c: &Value, key: &str) -> Result<Option<String>, String> {
     match c.get(key) {
         None | Some(Value::Null) => Ok(None),

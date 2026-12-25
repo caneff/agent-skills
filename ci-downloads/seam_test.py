@@ -1,6 +1,3 @@
-"""Tests for ci-downloads reading the gate a repo declares in its
-`## End-to-end seam` section (#3225). The helpers are audit_test's."""
-
 import json
 
 import pytest

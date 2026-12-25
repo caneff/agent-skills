@@ -131,13 +131,10 @@ def settled(entry):
 
 
 def reconcile(run, live_agents):
-    """Split a run's clumps five ways against the agents that are alive:
-    the live workers to re-announce to, the subagents to resume by message
-    (herdr lists none, so `live_agents` says nothing about one), the vanished
-    ones a controller has to reconcile by hand, the landings, and the clumps
-    closed with no landing. A
-    landed or closed clump is in neither working bucket however its worker
-    looks: its outcome is final.
+    """Split a run's clumps five ways against the live agents: live workers,
+    subagents to resume by message (herdr lists none, so `live_agents` says nothing
+    about one), vanished workers, landings, and clumps closed with no landing. A
+    landed or closed clump is in neither working bucket however its worker looks.
     """
     live = set(live_agents)
     announce, message, vanished, landed, closed = [], [], [], [], []
@@ -178,10 +175,6 @@ def resume(run_id, live_agents, controller=None, root=None):
 
 
 def session_workers(repo, root=None):
-    """Every unsettled subagent worker of every run file whose target is
-    `repo`, plain and slice, as `(run_id, clump)` pairs, plus the run files
-    that could not be read: a run file this code refuses is reported, never
-    skipped, because a skipped one reads as a worker that is not there."""
     workers, unreadable = [], []
     for target, run, error in run_files(root):
         if error is not None:
@@ -198,9 +191,6 @@ def session_workers(repo, root=None):
 
 
 def render_session_workers(workers, unreadable):
-    """The session's workers as a resumed controller reads them: one line per
-    worker with its agent id, tickets, state and run, under the line that says
-    how to wake them. An empty list says so, so silence is never the answer."""
     if not workers:
         lines = ["no unsettled subagent workers in this repo's run files"]
     else:
@@ -244,8 +234,6 @@ def render(run):
 
 
 def render_job(record):
-    """A clump's job state as a controller reads it back, including the state
-    that is not a fact: nothing on record."""
     if record is None:
         return "job: not declared"
     if record["state"] == "running":
@@ -262,10 +250,8 @@ def tickets_of(entry):
 
 
 def render_resume(state):
-    """What resume owes the controller: the live
-    workers to re-announce itself to, the subagents to resume by message, the
-    vanished ones to reconcile by hand, the landings already banked, and the
-    clumps closed with no landing."""
+    """What resume owes the controller: one line per clump, in `reconcile`'s
+    five buckets."""
     lines = [f"run {state['run_id']}  controller {state['controller'] or '-'}"]
     lines.extend(
         f"re-announce  {entry['agent']}  {tickets_of(entry)}  {entry['workspace']}"
@@ -294,8 +280,7 @@ def render_resume(state):
 
 def parse_tickets(text):
     """`901,902` or `901 902`. ASCII digits only: `int()` reads `9_01` and
-    `+901` as 901, and a run file that says 901 where the brief said `9_01` is
-    a wrong answer rather than a lenient one."""
+    `+901` as 901, a ticket the brief never named."""
     parts = text.replace(",", " ").split()
     if not parts or not all(_TICKET.match(part) for part in parts):
         raise RunFileError(f"not a ticket list: {text!r}")
@@ -415,8 +400,6 @@ def main(argv):
     back.add_argument("--controller", help="the controller's current name")
 
     args = parser.parse_args(argv[1:])
-    # One seam per caller: in-process callers pass `root`, the CLI resolves the
-    # environment once here and passes it down.
     root = env_root()
     try:
         if args.command == "start":

@@ -1,4 +1,3 @@
-//! Tests: caches, and ignored files under `.scratch/` beside them.
 
 use super::*;
 
@@ -19,8 +18,6 @@ fn a_worktree_holding_only_caches_is_removed_and_they_are_listed() {
 
 #[test]
 fn a_worktree_holding_only_pants_workdir_logs_is_removed_without_discard() {
-    // Pants's workdir `.pants.d/` held the only ignored files in two drains,
-    // and each worktree came out only on `--discard`.
     let c = Cleanup::new();
     let (r, wt) = lane_workspace(&c, "r33", "implement-33");
     std::fs::write(r.join(".git/info/exclude"), ".pants.d/\n").unwrap();
@@ -52,8 +49,6 @@ fn caches_git_lists_by_their_contents_or_as_a_symlink_are_still_caches() {
 
 #[test]
 fn an_ignored_file_under_a_folder_merely_named_like_a_cache_is_refused() {
-    // Deny by default: `target/` here is neither ignored itself nor marked
-    // fully ignored by its own .gitignore, so `run.log` is work.
     let c = Cleanup::new();
     let (r, wt) = lane_workspace(&c, "r30", "implement-30");
     std::fs::write(r.join(".git/info/exclude"), "*.log\n").unwrap();
@@ -67,8 +62,6 @@ fn an_ignored_file_under_a_folder_merely_named_like_a_cache_is_refused() {
 
 #[test]
 fn scratch_alongside_many_caches_is_listed_by_name_apart_from_the_cache_count() {
-    // Scratch and caches are two distinctly labelled lines, every scratch file named, so `.scratch/` never hides in the cache list's
-    // "and N more" tail.
     let c = Cleanup::new();
     let (r, wt) = lane_workspace(&c, "r31", "implement-31");
     ignored_dirs(&r, &wt, &[".scratch", "node_modules", "target", ".venv", ".pytest_cache", ".ruff_cache", ".mypy_cache"]);
@@ -82,11 +75,10 @@ fn scratch_alongside_many_caches_is_listed_by_name_apart_from_the_cache_count() 
 
 #[test]
 fn scratch_is_never_elided_behind_bulk_modified_and_untracked_names() {
-    // dirty_text's name list must put ignored first in the chain: chained
-    // after modified and untracked, 5+ of those names fill first_names'
-    // NAMES_SHOWN and .scratch/ (the scarcest, least-recoverable class) falls
-    // into "and N more" with nothing else naming it. Only an unlanded branch
-    // refuses over scratch now, hence `--force`.
+    // Ignored names must lead dirty_text's list: after 5+ modified and
+    // untracked names, `.scratch/` would fall into "and N more" with nothing
+    // naming it. Only an unlanded branch refuses over scratch, hence
+    // `--force`.
     let c = Cleanup::new();
     let (r, wt) = unlanded_workspace(&c, "r32", "implement-32");
     ignored_dirs(&r, &wt, &[".scratch"]);
@@ -100,8 +92,6 @@ fn scratch_is_never_elided_behind_bulk_modified_and_untracked_names() {
 
 #[test]
 fn six_or_more_ignored_names_are_summarised_by_directory() {
-    // A refusal once printed 3,206 ignored paths (#2624): past NAMES_SHOWN
-    // they are a count, the top directories and a few examples.
     let c = Cleanup::new();
     let (r, wt) = lane_workspace(&c, "r33", "implement-33");
     ignored_dirs(&r, &wt, &["z1", "z2", "z3", "z4", "z5", "z6"]);

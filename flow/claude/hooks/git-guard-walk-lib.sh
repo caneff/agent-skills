@@ -1,16 +1,10 @@
 # shellcheck shell=bash
-# Sourced by block-dangerous-git.sh, never run: judging a push, a forced
-# worktree removal and a `gh pr create` where each one runs (#3091). It reads
-# the hook's COMMAND, SCAN, command views, hooks_dir, lead_dir, tokenizer_unsure
-# and `cd_re`; a check it wraps either returns or exits 2.
-#
-# `lead_dir` reads one literal leading `cd <absolute path> &&`. A command with
-# more cds, or a `-C`/`--repo` word that is a variable, goes to
-# git-guard-read.py's `walk` (git_guard_walk.py): it places each push, removal
-# and create in the directory current at its position, with a literal `NAME=...`
-# resolved. Each is then judged as its own command, `cd "<dir>" && <statement>`,
-# by the check as if that were all the command said. Text the walk cannot place
-# goes to the check unchanged, which refuses as it always did.
+# Sourced by block-dangerous-git.sh, never run; a check it wraps either returns
+# or exits 2. `lead_dir` reads one literal leading `cd <absolute path> &&`. A
+# command with more cds, or a `-C`/`--repo` word that is a variable, goes to
+# git-guard-read.py's `walk`, and each push, removal and create it places is
+# judged as its own command, `cd "<dir>" && <statement>`. Text the walk cannot
+# place goes to the check unchanged, which refuses.
 
 WALK_STATE=   # owned here: "" not run, ok, or failed
 WALK_DIRS=() WALK_SEGS=()
@@ -33,9 +27,7 @@ walk_read() {
   WALK_STATE=ok
 }
 
-# Run the check function $1, in each place the walk puts what it judges when
-# the command is one `lead_dir` cannot read.
-position_check() { # <check function>
+position_check() {
   local plain walk=0 i
   plain=$(unquoted "$COMMAND")
   if grep -qE "$cd_re" <<<"$plain"; then lead_dir || walk=1; fi

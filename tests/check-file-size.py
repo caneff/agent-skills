@@ -6,37 +6,30 @@ and a file already over it may not grow.
     check-file-size.py [--changed <base>]
     check-file-size.py --recipe <path>    print how to split that file
 
-Run from the repo root (`tests/file-size.test.sh` does). Two checks:
+Run from the repo root (`tests/file-size.test.sh` does). Three checks:
 
 - **The change.** A file over the cap that is new, or larger than it was at
   the merge base of HEAD and `<base>` (default: `origin/<default>`, from
-  `origin/HEAD`), fails unless the list excuses it: which form of entry does
-  is rule 1 of `docs/agents/ratchet.md`. A rename keeps its old size.
+  `origin/HEAD`), fails unless the list excuses it (rule 1 of
+  `docs/agents/ratchet.md`). A rename keeps its old size.
 - **The tree.** A file over the cap and not listed in
   `tests/file-size-exceptions.txt` fails, and so does a listed path with no
-  over-cap file behind it. An entry whose `#` has no reason after it fails by
-  name.
+  over-cap file behind it, or an entry with no reason after its `#`.
+- **The split.** A change that takes an over-cap file under the cap, or drops
+  its entry, and adds files under its directory is judged by
+  `tests/check_split.py`.
 
-Capped are code and Markdown: a suffix in `CAPPED`, or no suffix and a `#!`
-first line.
-Exempt: generated and vendored files
-(`docs/agents/review-generated-paths.txt`), every file under a directory
-named in `.skill-lock.json` (its `skills` keys) or `.extra-skills.json` (its
-keys), the skills copied in from other people's repos (`OURS` excepted: the
-lock still names `implement`, but that code is this repo's own now, and
-`skills-safe-update` reads the lock, so it keeps the key), anything under a
-`fixtures` or `*_golden` directory, `docs/research/` notes (its code is not
-exempt) and the append-only logs in `LOGS`.
-
-- **The split.** A change that takes an over-cap file under it, or drops its
-  entry, and adds files under its directory is judged by
-  `tests/check_split.py`: no other file may still import a moved name from
-  the old file, and no piece may import another's underscore name. A split
-  in a language it does not read prints "not judged".
+Capped: a suffix in `CAPPED`, or no suffix and a `#!` first line. Exempt:
+generated and vendored files (`docs/agents/review-generated-paths.txt`), every
+file under a directory named in `.skill-lock.json` (its `skills` keys) or
+`.extra-skills.json` (its keys), anything under a `fixtures` or `*_golden`
+directory, `docs/research/` notes (its code is not exempt) and the logs in
+`LOGS`. `OURS` is not exempt: the lock still names `implement`, because
+`skills-safe-update` reads the lock, but that code is this repo's own now.
 
 Exit 0 when it ran and found nothing, 1 otherwise, a base, a list or a lock
-file it could not read or parse included: a check that did not run is never
-a pass."""
+file it could not read or parse included: a check that did not run is never a
+pass."""
 
 import argparse
 import json
@@ -151,8 +144,7 @@ def is_capped_kind(path):
 
 
 def vendored_dirs():
-    """The directories copied in from other repos, named by the two lock files.
-    A lock file that is missing or unparseable raises, so the check fails
+    """A lock file that is missing or unparseable raises, so the check fails
     instead of reading it as "nothing is vendored"."""
     names = set()
     for lock, key in ((SKILL_LOCK, "skills"), (EXTRA_LOCK, None)):
@@ -190,7 +182,6 @@ def generated_excludes():
 
 
 def over_cap():
-    """`{path: bytes}` of the tracked files the cap applies to that exceed it."""
     listed = git("ls-files", "-z", "--", ".", *generated_excludes()).split("\0")
     found = {}
     vendored = vendored_dirs()
@@ -271,7 +262,6 @@ def problems(base):
 
 
 def split_report(base):
-    """`(refusals, notes)` of the split check against the merge base."""
     return check_split.split_report(git("merge-base", base, "HEAD").strip(), CAP)
 
 

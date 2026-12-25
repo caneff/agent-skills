@@ -1,10 +1,3 @@
-"""The setup-python-deep-modules templates, laid into a fresh repo (#2447).
-
-The skill tells a model to copy these files; this copies them and runs the
-result: the example's own test passes, `lint-imports` passes, fails on each
-deliberate private import, and passes again once it is gone.
-"""
-
 import os
 import subprocess
 import sys
@@ -26,7 +19,6 @@ def fill(name):
 
 
 def build(root, tests_dir):
-    """A src-layout repo with a `tests/` tree, or with tests beside the code."""
     package = root / "src" / "app"
     example = package / "example"
     example.mkdir(parents=True)
@@ -71,7 +63,6 @@ def lint(root):
 
 
 def test_example_templates_pass_setup_python_repo_ruff(tmp_path):
-    """Templates satisfy sibling `/setup-python-repo` ruff check and format."""
     build(tmp_path, tests_dir=False)
     snippet = PY_REPO_SNIPPET.read_text().replace(
         "[project]\n", '[project]\nname = "app"\nversion = "0"\n', 1
@@ -87,7 +78,6 @@ def test_example_templates_pass_setup_python_repo_ruff(tmp_path):
 
 
 def test_runner_ignores_hostile_shell_env(tmp_path, monkeypatch):
-    """Inherited `COLUMNS` and `PYTEST_ADDOPTS` never break the test helpers."""
     monkeypatch.setenv("COLUMNS", "30")
     monkeypatch.setenv("PYTEST_ADDOPTS", "-k nonexistent_filter_xyz")
     test = build(tmp_path, tests_dir=True)

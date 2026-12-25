@@ -1,7 +1,3 @@
-"""render-brief.py: where a brief is written, the line that names it, and the
-sidecar names and finding ids of a later round. Seam: the CLI, as in
-`render_brief_test.py`."""
-
 import json
 
 import pytest
@@ -10,7 +6,6 @@ from render_brief_support import render, render_line, section
 pytestmark = pytest.mark.usefixtures("home")
 
 
-# One ticket-numbered path, one dispatch line, never an overwritten brief.
 def test_a_render_writes_the_brief_to_a_ticket_numbered_path_and_prints_one_line_naming_it(
     wt, diff, home
 ):
@@ -80,7 +75,6 @@ def test_a_ticket_number_holding_a_zero_is_accepted(wt, diff, home):
     assert code == 0 and "brief-2400-standards.md" in line, (line, err)
 
 
-# A second review round names its own files and continues the first round's finding ids.
 def cache_dir(home, repo="skills"):
     path = home / repo
     path.mkdir(parents=True, exist_ok=True)
@@ -254,7 +248,6 @@ def test_an_earlier_sidecar_without_its_marker_is_refused(wt, diff, home):
 def test_the_standards_brief_names_its_own_rules_wanted_sidecar(
     wt, diff, home, round_flags, name
 ):
-    """#2422: a file of its own, never the findings sidecar, whose every line owes a disposition."""
     code, brief, err = render(wt, diff, *round_flags)
     assert code == 0, err
     output = brief.split("## Output")[1]

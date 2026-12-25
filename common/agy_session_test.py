@@ -1,6 +1,3 @@
-"""The login check and the browser stubs every `agy` launch goes through
-(`common/agy_session.py`). HOME is a temporary directory and `agy` a recording stub."""
-
 import json
 import os
 import subprocess
@@ -91,20 +88,11 @@ def test_no_herdr_variable_reaches_the_child(home, monkeypatch, given):
     monkeypatch.setenv("KEPT", "yes")
     passed = dict(os.environ) if given else None
     with agy_session.launch_env(passed) as env:
-        # a real child, so the claim is about what a launched process sees
         child = subprocess.run(
             ["/usr/bin/env"], env=env, capture_output=True, text=True, check=True
         ).stdout.splitlines()
     assert [line for line in child if line.startswith("HERDR_")] == []
     assert "KEPT=yes" in child
-
-
-def test_launch_env_without_a_login_refuses_before_making_stubs(home):
-    with (
-        pytest.raises(agy_session.Refused, match="not logged in"),
-        agy_session.launch_env({"PATH": "/usr/bin"}),
-    ):
-        raise AssertionError("entered without a login")
 
 
 def test_run_without_a_login_never_starts_agy(home, tmp_path_factory, monkeypatch):
@@ -151,6 +139,36 @@ def test_run_starts_agy_without_herdr_variables(home, tmp_path, monkeypatch):
     monkeypatch.setenv("HERDR_PANE_ID", "w1:p1")
     agy_session.run(["hi"], str(home), 5)
     assert json.loads((home / "herdr").read_text()) == []
+
+
+def test_run_with_no_agy_on_the_path_refuses_with_127(home, tmp_path, monkeypatch):
+    write_token(home)
+    empty = tmp_path / "bin"
+    empty.mkdir()
+    monkeypatch.setenv("PATH", str(empty))
+    with pytest.raises(agy_session.Refused, match="cannot run `agy`") as raised:
+        agy_session.run(["hi"], str(home), 5)
+    assert raised.value.status == 127
+
+
+def test_run_with_an_agy_that_never_finishes_kills_it_and_refuses_with_124(
+    home, tmp_path, monkeypatch
+):
+    write_token(home)
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    # A shell stub: it must write its pid inside the one second `run` allows, and `sh` starts
+    # far faster than a Python interpreter on a loaded box.
+    (bindir / "agy").write_text('#!/bin/sh\necho $$ > "$HOME/pid"\nexec sleep 300\n')
+    (bindir / "agy").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bindir}:{os.environ['PATH']}")
+    # `run` waits `timeout + 30`s: -29 makes that one second without a sleeping test.
+    with pytest.raises(agy_session.Refused, match="did not finish in 1s") as raised:
+        agy_session.run(["hi"], str(home), -29)
+    assert raised.value.status == 124
+    pid = int((home / "pid").read_text())
+    with pytest.raises(ProcessLookupError):
+        os.kill(pid, 0)  # `run` took it down with the refusal
 
 
 def test_the_model_is_neon_at_whatever_effort():

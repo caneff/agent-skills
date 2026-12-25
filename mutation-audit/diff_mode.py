@@ -3,15 +3,12 @@
 
     diff_mode.py --diff <base>
 
-Run inside the repo. The change is `<merge base of base and HEAD>..HEAD`.
-Python files go through cosmic-ray narrowed by `cr-filter-git`, in a throwaway
-worktree of HEAD, because cosmic-ray edits the file it mutates in place; `.mjs`
-and `.js` files go through StrykerJS with `--mutate <file>:<from>-<to>`.
+Run inside the repo. The change is `<merge base of base and HEAD>..HEAD`. Python runs in
+a throwaway worktree of HEAD, because cosmic-ray edits the file it mutates in place.
 
-Survivors are JSON rows on stdout, one finding each; what was and was not
-checked is on stderr, one `diff:` line per file. Survivors are information and
-exit 0. Exit 3 is INCONCLUSIVE: some file could not be judged. Why cosmic-ray
-and not mutmut: `docs/research/2026-12-12-diff-scoped-mutation-trial.md`.
+Survivors are JSON rows on stdout and exit 0; what was and was not checked is on stderr,
+one `diff:` line per file. Exit 3 is INCONCLUSIVE: some file could not be judged. Why
+cosmic-ray and not mutmut: `docs/research/2026-12-12-diff-scoped-mutation-trial.md`.
 """
 
 import json
@@ -49,7 +46,6 @@ _GIT_PLAIN_DIFF = {"GIT_CONFIG_COUNT": str(len(_GIT_CONFIG))} | {
     for n, pair in enumerate(_GIT_CONFIG.items())
     for part, value in zip(("KEY", "VALUE"), pair, strict=True)
 }
-# What Stryker's `--mutate` reads as a pattern or a list, not as a file name.
 _GLOB_RE = re.compile(r"[\[\]{}()*?!,]")
 
 
@@ -91,7 +87,6 @@ def _head_worktree(top):
     with tempfile.TemporaryDirectory() as tmp:
         try:
             with shellcmd.scratch_worktree(top, "HEAD", str(Path(tmp, "tree"))) as tree:
-                # Untracked installs the tests may need; a worktree has neither.
                 for name in (".venv", "node_modules"):
                     if Path(top, name).is_dir() and not Path(tree, name).exists():
                         Path(tree, name).symlink_to(Path(top, name))
@@ -146,7 +141,6 @@ def judge_dump(path, dump, ranges):
 
 
 def _python_file(top, base, path, tests, ranges):
-    """(rows, mutants judged) for one changed Python module."""
     cosmic = auditlib.python_tool("cosmic-ray", "COSMIC_RAY_BIN")
     git_filter = auditlib.python_tool("cr-filter-git", "CR_FILTER_GIT_BIN")
     python = str(Path(cosmic).parent / "python")
@@ -179,7 +173,6 @@ def _python_file(top, base, path, tests, ranges):
 
 
 def _js_file(path, ranges):
-    """(rows, mutants judged) for one changed `.mjs`/`.js` module."""
     if _GLOB_RE.search(path):
         raise audit.Inconclusive(
             "Stryker reads it as a pattern, so its line ranges cannot be given"
@@ -200,8 +193,6 @@ def _js_file(path, ranges):
 
 
 def run_diff(base):
-    """Mutate the change since `base` in the repo at the cwd. Prints the rows
-    and the per-file lines; returns the exit status."""
 
     def say(text):
         print(f"diff: {text}", file=sys.stderr)

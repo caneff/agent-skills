@@ -1,18 +1,16 @@
 // The failure signature ADR 0003 rules a watch on a still-running job matches:
 // the early wake. What a match means once the run has ended is that ADR's rule.
-// Matched against a progress line (`<timestamp> <text>`) with `grep -P` (#1894).
+// Matched against a progress line (`<timestamp> <text>`) with `grep -P`.
 // A line whose text opens, indentation aside, with a pass mark (✔ ✓ ok) never
-// matches, whatever it names: a passing test title may say Error or Killed.
-// Any other line matches on:
+// matches: a passing test title may say Error or Killed. Any other line
+// matches on:
 //   - Traceback, REJECTED, bad_alloc or Killed, anywhere in an unindented text
-//     that does not open with pytest's `>` frame marker. An indented or
-//     `>`-marked line is test source that pytest echoes into the output
-//     (#2373). The cost: a real Traceback or Killed printed indented inside
-//     nested output no longer wakes early; the end-of-run wake still reports
-//     the run's exit status, though not that line;
+//     that does not open with pytest's `>` frame marker: an indented or
+//     `>`-marked line is test source pytest echoes. The cost: a real Traceback
+//     printed indented in nested output no longer wakes early;
 //   - `not ok`, anywhere, indented or not: TAP subtests indent a real failure;
-//   - `Error` or a `<name>Error:` (`TypeError: x`) that opens its text. Mid-line
-//     it is often benign log text (`skipped because it changed: Error: same`);
+//   - `Error` or a `<name>Error:` that opens its text: mid-line it is often
+//     benign log text;
 //   - a ✖ that opens its text and names something, which the bare summary
 //     header `✖ failing tests:` does not.
 // An `rc=` never matches: job-run's own exit comes from `job-run --status`, so

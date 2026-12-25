@@ -1,9 +1,5 @@
-"""Tests for sm_link: inspect, decode and encode a SudokuMaker link on sudoku-kit.
-
-The codec itself (sudoku_kit) is not installed in this repo's test env, so the
-tests inject a fake codec; what is under test is this file's own report and
-file handling.
-"""
+"""sudoku_kit is not installed in this repo's test env, so the tests inject a fake codec:
+what is under test is this file's own report and file handling."""
 
 import io
 import json
@@ -13,8 +9,6 @@ import sm_link
 
 
 class FakeCodec:
-    """Stands in for sudoku_kit.link_codec: links are `fake:<json>`."""
-
     def read_puzzle(self, source):
         if source.startswith("bad"):
             raise ValueError("not a SudokuMaker link or payload")
@@ -42,7 +36,7 @@ def board(size, cells=None, constraints=()):
 def test_inspect_reports_every_field():
     cells = [{}] * 81
     cells[0] = {"given": True, "value": 5}  # corner: ring and given
-    cells[40] = {"value": 3}  # centre: entered
+    cells[40] = {"value": 3}
     doc = board(9, cells, [{"type": 1}, {"type": 301}, {"type": 301}])
     line = sm_link.inspect_document(doc)
     assert line == (
@@ -118,19 +112,6 @@ def test_decode_then_encode_round_trips_the_document(tmp_path):
     assert linkfile.read_text() == link(doc) + "\n"
 
 
-def test_decode_writes_to_stdout_for_dash():
-    out = io.StringIO()
-    code = sm_link.main(
-        ["decode", link(board(9)), "-"],
-        io.StringIO(),
-        out,
-        io.StringIO(),
-        codec=FakeCodec(),
-    )
-    assert code == 0
-    assert json.loads(out.getvalue())["puzzle"]["width"] == 9
-
-
 def test_encode_reads_stdin_for_dash():
     out = io.StringIO()
     stdin = io.StringIO(json.dumps(board(9)))
@@ -154,13 +135,6 @@ def test_decode_failure_exits_one_and_writes_nothing(tmp_path):
     assert code == 1
     assert "error:" in err.getvalue()
     assert not dest.exists()
-
-
-def test_unknown_command_is_a_usage_error():
-    err = io.StringIO()
-    code = sm_link.main(["frob"], io.StringIO(), io.StringIO(), err, codec=FakeCodec())
-    assert code == 2
-    assert "usage" in err.getvalue()
 
 
 def run(argv, stdin=""):

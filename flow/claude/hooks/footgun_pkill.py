@@ -1,5 +1,4 @@
-"""Guard 5 of block-footguns.py (`pkill -f`, #2626). Its rules are in that
-docstring."""
+"""Guard 5 of block-footguns.py (`pkill -f`). Its rules are in that docstring."""
 
 import re
 from pathlib import Path
@@ -16,12 +15,10 @@ from footgun_shell import (
     strip_heredocs,
 )
 
-# pkill's short options whose value is the rest of the word, else the next one.
 PKILL_VALUE = set("dFgGPrstuU")
 
 
 def matches_full_line(args):
-    """True when these pkill arguments hold `-f` or `--full`."""
     i = 0
     while i < len(args):
         a = args[i]
@@ -43,7 +40,6 @@ def matches_full_line(args):
     return False
 
 
-# Programs and keywords that run the command named after their options.
 LAUNCHERS = PREFIX | WRAPPERS | {"setsid", "watch", "xargs", "job-run"}
 
 

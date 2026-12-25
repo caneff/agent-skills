@@ -2,71 +2,50 @@
 """`selector_check.py command|list|comment|seam-section|extra-ran`:
 the repo's per-change command, and the evidence a merge leaves on its PR.
 
-`command --root <dir>` prints the command every per-change run uses: the
-`**Narrowed**` command in `<dir>` (AGENTS.md § End-to-end seam) if one is
-declared, else its `**Seam**` command. It exits
-1, printing nothing on stdout and the gap on stderr, when there is no `AGENTS.md` or no such section,
-when the section declares neither line, or when the line it would use names no
-command: a guessed command is the absent answer read as a benign one
-(`AGENTS.md` § Recurring defect classes, class 1). With `--rev <rev>` it reads
-`AGENTS.md` as committed at `<rev>` instead of the working tree: a merge's run
-passes its base, so a PR that edits its own seam section does not choose the
-command that gates it. `list` and `comment` take the same `--rev`.
+`command --root <dir>` prints the `**Narrowed**` command in `<dir>`'s AGENTS.md
+§ End-to-end seam, else its `**Seam**` command. Exit 1, nothing on stdout and
+the gap on stderr, when there is no such file, section, line or command: a
+guessed command is the absent answer read as a benign one (`AGENTS.md` §
+Recurring defect classes, class 1). `--rev <rev>` reads `AGENTS.md` as committed
+there: a merge passes its base, so a PR that edits its own seam section does not
+choose the command that gates it. `list` and `comment` take the same `--rev`.
 
-`--base <ref>` (all three, #1895) replaces the ref after `--changed` in the
-declared command, so a slice on a spec's integration branch diffs against
-`spec-<p>` and not the default branch: without it each landed slice widens
-every later run. A command with no `--changed` is printed as declared.
+`--base <ref>` (all three) replaces the ref after `--changed`, so a slice diffs
+against `spec-<p>`: without it each landed slice widens every later run.
 
-`ci --root <dir> [--rev <rev>]` (#2277) exits 0 printing `declared` when the
-seam section carries the line `- **CI**: runs the seam on PRs into spec-<p>`,
-and 1 with the reason on stderr for anything else (`ci_in`). `command --slice`
-is a slice's run: for a declared repo it prints no command, says so on stderr
-and exits 0; for any other it prints the section's `**Slice**` command when it
-declares one (#2601, `--base` rewrites its `--changed` ref as for `Narrowed`),
-else the command as always. A `Slice` line naming no command exits 1.
+`command --slice` prints no command, says so on stderr and exits 0 for a repo
+whose CI is declared; else the section's `**Slice**` command when it declares
+one, else the command as always. A `Slice` line naming no command exits 1.
 
-`slice --root <dir> [--rev <rev>]` (#2601) exits 0 printing `declared` when the
-seam section carries a usable `**Slice**` line, and 1 with the reason on stderr
-for anything else: the merge reads it from the base to know a slice scope is
-declared, since `command --slice` prints a command either way.
+`ci --root <dir> [--rev <rev>]` exits 0 printing `declared` when the section
+carries `- **CI**: runs the seam on PRs into spec-<p>`, else 1 with the reason
+on stderr. `slice --root <dir> [--rev <rev>]` does the same for a usable
+`**Slice**` line.
 
-`deploy --root <dir> --before <sha>` (#2296) runs the repo's `Deploy` line for a
-merge `drain` did not make (`run_deploy`).
+`deploy --root <dir> --before <sha>` runs the repo's `Deploy` line for a merge
+`drain` did not make.
 
-`seam-section --root <dir> --base-rev <a> --head-rev <b>` (#1911) compares the
-`## End-to-end seam` section's gate text (`gate_text`, #1975) at `<b>` with
-its text at the merge base of the two, so it answers whether the PR edited it
-(#3134): exit 0 printing `same`, 1 printing `differs`, 2 with the reason on
-stderr when either cannot be read or has no section. A merge takes the
-worker's green run only on a 0 (class 1).
+`seam-section --root <dir> --base-rev <a> --head-rev <b>` compares the section's
+gate text at `<b>` with its text at the merge base: exit 0 printing `same`, 1
+printing `differs`, 2 with the reason on stderr when either cannot be read or
+has no section. A merge takes the worker's green run only on a 0 (class 1).
 
-`extra-ran --head <sha> --command <cmd> [--root <dir> --rev <rev>]` (#2066) reads a "PR up" report or PR
-body on stdin and answers whether it vouches for one extra run (#1898) at that
-head. The worker writes one line per extra run, exactly
+`extra-ran --head <sha> --command <cmd> [--root <dir> --rev <rev>]` reads a "PR
+up" report or PR body on stdin. The worker writes one line per extra run, exactly
 
     Extra run at: <40-char sha> | <command> | <k> pass, <f> fail
 
-Exit 0 printing `<k> pass, <f> fail` when a line names `<cmd>` whole at
-`<sha>` with `<k>` above zero and `<f>` zero, and no other line for that
-command at that sha says otherwise. Exit 1 with the reason on stderr for
-anything else: no line, a sha that is not a full one, another sha, no pass
-count, a failure. Given `--root` and `--rev`, it also exits 1 when the seam
-section of `AGENTS.md` at `<rev>` has a block naming `<cmd>` that says the run
-is never skipped (`never_skipped`): a repo that wants the run at every merge
-says so there. Only a vouched run may be skipped at the merge; on every other
-answer it runs (class 1).
+Exit 0 printing `<k> pass, <f> fail` when a line names `<cmd>` whole at `<sha>`
+with `<k>` above zero and `<f>` zero, and no other line for it says otherwise;
+1 with the reason on stderr for anything else. With `--root` and `--rev` it
+also exits 1 when the seam section at `<rev>` says `<cmd>` is never skipped
+(`never_skipped`). Only a vouched run may be skipped at the merge (class 1).
 
-`list --root <dir> --state <file>` runs the listing command in `<dir>` and
-records its exit status and output in `<file>`, after removing whatever an
-earlier run left there. `comment --root <dir> --state <file> [--pr <n>
---repo <owner/name>]` prints the record and, given a PR, posts it; it is run
-after the gating run, in the tree that run used, so it can name the suites the
-run reused (`cache:`).
-
-The declaration is read by `seam_declaration.py`, the listing and its comment are
-`seam_listing.py` (which says what `list` and `comment` record), the gate text and
-extra runs are `seam_gate.py`, and the deploy is `seam_deploy.py`.
+`list --root <dir> --state <file>` runs the listing command and records its exit
+status and output in `<file>`, removing what an earlier run left. `comment
+--root <dir> --state <file> [--pr <n> --repo <owner/name>]` prints the record
+and, given a PR, posts it; it runs after the gating run, in that run's tree.
+What they record: `seam_listing.py`.
 """
 
 import argparse

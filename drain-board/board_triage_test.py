@@ -1,6 +1,3 @@
-"""Triage all against the fixture world and the fake `herdr`: which repos queue and in what
-order, one session open at a time, and the next opening on Next or when the session ends."""
-
 import threading
 import time
 import urllib.request
@@ -46,7 +43,7 @@ def test_a_repo_with_no_triage_count_is_not_queued(world, get, herdr):
 
 
 def test_triage_all_before_the_counts_arrive_says_so(world, get, herdr):
-    (world.repos["alpha"] / "issues.json").unlink()  # gh never answers for alpha
+    (world.repos["alpha"] / "issues.json").unlink()
     urllib.request.urlopen(f"http://127.0.0.1:{get.port}/api/state").read()
     time.sleep(0.5)  # beta's count arrives; alpha's never does
     code, text = post(get, "", path="/api/triage-all")
@@ -141,11 +138,11 @@ def test_the_current_session_ending_opens_the_next_repo_and_not_before(
     herdr.state(agents=[{"name": "triage-beta"}])
     fast()
     post(fast, "", path="/api/triage-all")
-    time.sleep(0.4)  # many polls with the session still listed
+    time.sleep(0.4)
     assert len(starts(herdr)) == 1
     herdr.state(agents=[])
     assert wait_for(lambda: len(starts(herdr)) == 2)
     assert starts(herdr)[1].split()[2] == "triage-alpha"
     herdr.state(agents=[])
     time.sleep(0.4)
-    assert len(starts(herdr)) == 2  # the last session ending opens nothing
+    assert len(starts(herdr)) == 2

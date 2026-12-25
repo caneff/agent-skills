@@ -1,5 +1,3 @@
-"""Tests for test-audit's tree scan and its `--gate` CLI."""
-
 import os
 import shutil
 import tempfile
@@ -11,8 +9,6 @@ from audit_test_support import main_stderr, quiet_main
 
 
 def test_scan_path_keeps_a_leading_dot_slash_in_the_printed_path(tmp_path, monkeypatch):
-    """a `./`-rooted scan prints `./test_x.py`, not `test_x.py`: findings echo
-    the root exactly as the caller spelled it (`Path` would drop the `./`)."""
     (tmp_path / "test_x.py").write_text("def test_x():\n    pass\n", encoding="utf-8")
     (tmp_path / "prose.test.sh").write_text(
         "grep -q 'a sentence' SKILL.md\n", encoding="utf-8"
@@ -23,8 +19,6 @@ def test_scan_path_keeps_a_leading_dot_slash_in_the_printed_path(tmp_path, monke
 
 
 def test_scan_path_prunes_dot_dirs():
-    """scan_path walks via auditlib.walk_source, so .tox is pruned like every
-    other audit."""
     tmp = tempfile.mkdtemp()
     try:
         Path(tmp, ".tox").mkdir(parents=True)
@@ -36,8 +30,6 @@ def test_scan_path_prunes_dot_dirs():
 
 
 def test_gate_counts_fixture_duplicates_and_keeps_the_rest_report_only():
-    # gate mode: the duplicate-name case joins assertion-free; the rest of the
-    # exact-match smells stay report-only. Its own fixtures exemption and count.
     tmp = tempfile.mkdtemp()
     try:
         Path(tmp, "fixtures").mkdir(parents=True)
@@ -69,7 +61,6 @@ def test_gate_counts_fixture_duplicates_and_keeps_the_rest_report_only():
 
 
 def test_gate_fails_assertion_free_never_a_fixture_and_refuses_a_missing_root():
-    # gate mode: assertion-free only (the duplicate-name case is below), and never a fixture.
     tmp = tempfile.mkdtemp()
     try:
         Path(tmp, "fixtures").mkdir(parents=True)
@@ -77,15 +68,11 @@ def test_gate_fails_assertion_free_never_a_fixture_and_refuses_a_missing_root():
             f.write("def test_x():\n    compute()\n")
         with Path(tmp, "test_taut.py").open("w", encoding="utf-8") as f:
             f.write("def test_x():\n    x = compute()\n    assert x == x\n")
-        # a deliberate specimen and a report-only smell: neither fails a build
         assert gate(tmp)[0] == [], gate(tmp)
         assert [smell for _, _, smell in scan_path(tmp)] != [], (
             "the report pass still sees both"
         )
 
-        # ...but the exemption is counted and reported. `fixtures` matches any
-        # directory of that name at any depth, so without this line a repo
-        # could park hollow tests under one and never see it.
         assert gate(tmp)[1] == {"assertion-free": 1}, gate(tmp)
         code, err = main_stderr(["audit.py", "--gate", tmp])
         assert code == 0, (code, err)
@@ -101,13 +88,8 @@ def test_gate_fails_assertion_free_never_a_fixture_and_refuses_a_missing_root():
         Path(tmp, "test_hollow.py").unlink()
         assert quiet_main(["audit.py", "--gate", tmp]) == 0
 
-        # A root that does not exist was not checked, so the gate must not
-        # report success: EXIT_UNABLE, distinct from both 0 (clean) and 1
-        # (hollow tests found), so a typo in a repo's wiring reads differently
-        # from a real finding. Each guard is witnessed by its own message:
-        # `os.access` also rejects a missing path, so a status-only assertion
-        # would leave the existence branch passing with its constraint
-        # stripped.
+        # The message is asserted too: `os.access` also rejects a missing path, so the
+        # status alone would pass with the existence check gone.
         missing = str(Path(tmp, "no-such-dir"))
         code, err = main_stderr(["audit.py", "--gate", missing])
         assert code == EXIT_UNABLE, (code, err)
@@ -121,20 +103,16 @@ def test_gate_fails_assertion_free_never_a_fixture_and_refuses_a_missing_root():
 
 
 def test_gate_refuses_an_unreadable_root_and_skips_an_unreadable_file():
-    # A root that exists but cannot be read was not checked either -- the same
-    # lie, reached by EACCES instead of ENOENT. Its own root, never one
-    # earlier assertions gate on: a hollow fixture parked under such a root is
-    # what makes those assertions pass.
-    #
-    # Skipped for uid 0, which is granted access whatever the mode, so the tree
-    # would scan and the gate would find the fixture.
+    # Its own root, never one earlier assertions gate on: a hollow fixture parked under such a
+    # root is what makes those assertions pass.
+    # Skipped for uid 0, which is granted access whatever the mode, so the tree would scan.
     if os.geteuid() != 0:
         denied = tempfile.mkdtemp()
         try:
             with Path(denied, "test_hollow.py").open("w", encoding="utf-8") as f:
                 f.write("def test_x():\n    compute()\n")
-            # Readable but not listable, then not readable at all: both leave
-            # the walk with nothing, so both must refuse rather than report clean.
+            # 0o444 lists the names but opens no file; 0o000 lists nothing. Both scan to
+            # zero files.
             for mode in (0o444, 0o000):
                 Path(denied).chmod(mode)
                 code, err = main_stderr(["audit.py", "--gate", denied])
@@ -145,11 +123,8 @@ def test_gate_refuses_an_unreadable_root_and_skips_an_unreadable_file():
             Path(denied).chmod(0o755)
             shutil.rmtree(denied)
 
-        # An unreadable *file* under a readable root is skipped, not raised.
-        # audit.mjs's scanFile has always caught this; without the mirror the
-        # exception reached `main` and the process exited 1, which under the
-        # gate's contract means "hollow tests found". Skipping it still leaves
-        # the file unexamined -- that wider hole is the documented follow-up.
+        # Skipped, not raised: a raise would exit 1, which the gate reads as hollow tests found.
+        # The file stays unexamined; that gap is known.
         locked = tempfile.mkdtemp()
         try:
             path = Path(locked, "test_locked.py")

@@ -1,6 +1,3 @@
-"""What the closing-check suites share: the generator, a repo's seam declaration
-and the `body(...)` seam.
-"""
 # test-only: the closing-ticket suites'
 
 import os

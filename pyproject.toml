@@ -1,6 +1,5 @@
-# Not a package: this file only pins the Python test tools that tests/all.sh
-# runs every `*_test.py` suite with, and the ones the audits run (ruff,
-# mutmut, radon, vulture, ty), locked by uv.lock.
+# Not a package: this file only pins the Python tools the suites and audits run
+# with, locked by uv.lock.
 [project]
 name = "agent-skills"
 version = "0"
@@ -34,6 +33,6 @@ python-preference = "only-system"
 [tool.pytest.ini_options]
 # Suites run in parallel, one pytest per file; none reads a cache back.
 addopts = "-p no:cacheprovider"
-# Every suite imports from common/ with no sys.path line of its own (#2848).
+# Every suite imports from common/ with no sys.path line of its own.
 # tests/suite-edges.py reads this list too.
 pythonpath = ["common"]

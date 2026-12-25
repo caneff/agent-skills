@@ -7,23 +7,17 @@ whatever `ruff.toml` excludes.
     check-ruff.py [--changed <base>]
 
 Run from the repo root (`tests/ruff.test.sh` does). ruff is the one the
-lockfile pins, run from the project's own locked environment
-(`pinned_gate.pinned`), never `uvx` or one on PATH. `CHECK_RUFF_PROJECT`
-names the uv project to run it from (default: the checkout holding this
-file); the gate's tests point a scratch repo at this checkout with it.
+lockfile pins (`pinned_gate.pinned`), never `uvx` or one on PATH.
+`CHECK_RUFF_PROJECT` names the uv project to run it from (default: the checkout
+holding this file).
 
-`--changed <base>` lints the Python files the diff `<base>...HEAD` touches. A
-change to what decides the verdict for every file (the ruff config, the
-pinned version, this checker, the excluded set) lints the whole repo
-instead. A diff with no Python file in it passes, and says so.
+`--changed <base>` lints the Python files the diff `<base>...HEAD` touches; a
+change to a `WIDENING` file lints the whole repo instead. A diff with no Python
+file in it passes, and says so.
 
-ruff resolves the file set once (`ruff check --show-files`, which applies
-`ruff.toml`'s excludes), and both passes run on exactly that set, so each
-success line counts the files ruff read.
-
-Exit 0 when ruff ran both and found nothing, 1 otherwise: a violation, a
-ruff or uv that could not run, a diff git could not produce. A check that did
-not run is never a pass (defect class 1)."""
+Exit 0 when ruff ran both and found nothing, 1 otherwise: a violation, a ruff
+or uv that could not run, a diff git could not produce. A check that did not
+run is never a pass (defect class 1)."""
 
 import argparse
 import os
@@ -50,7 +44,6 @@ WIDENING = (
 
 
 def resolved(ruff, files):
-    """The files ruff reads of `files`, after `ruff.toml`'s excludes."""
     r = subprocess.run(
         [
             ruff,

@@ -1,4 +1,3 @@
-//! `--backend agy` (subagent-only, model tiers, Gemini quota gate, and shared caps).
 
 use super::*;
 
@@ -64,8 +63,6 @@ fn omitting_backend_picks_agy_when_antigravity_agent_is_non_empty_even_with_clau
     f.reset_home(true);
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
     let scenario = with(&default_scenario(), &[("ANTIGRAVITY_AGENT", "1"), ("CLAUDECODE", "1")]);
-    // The backend is agy, so the claude-only model default is refused; the
-    // dispatch otherwise goes through as a subagent prep.
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "--model", "sonnet", "395"], &scenario);
     assert!(refused(&out, &f.calls(), &repo, "395", "--model for --backend agy must be flash|pro|inherit"), "{}", out_text(&out));
 }

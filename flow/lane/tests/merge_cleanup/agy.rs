@@ -1,5 +1,3 @@
-//! Tests: `agy` `share` worktrees, run-file `subagent-*` branch cleanup,
-//! and `--reap` / stale-report scope under `~/.gemini/antigravity-cli/worktrees/`.
 
 use super::*;
 

@@ -1,10 +1,6 @@
-//! Tests: a stale-sibling report that names what is left.
 
 use super::*;
 
-/// The siblings: an idle leftover, one with work ahead of main, one with a
-/// worker the run file shows live, one dirty, one holding only ignored files,
-/// and a folder git no longer tracks.
 fn with_siblings(c: &Cleanup, r: &std::path::Path) -> std::path::PathBuf {
     let wts = r.join(".claude/worktrees");
     c.worktree_add(r, &["--detach", s(&wts.join("agent-old")), "origin/main"]);

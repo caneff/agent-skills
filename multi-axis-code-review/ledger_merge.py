@@ -1,5 +1,3 @@
-"""`harvest`: merging what it read into the ledger without losing what `append` wrote."""
-
 from __future__ import annotations
 
 import sys
@@ -38,11 +36,10 @@ def _known(field) -> bool:
 
 
 def _keep_known(old: dict, new: dict) -> dict:
-    """`new`, a harvest's rebuild of the row `old` that `append` wrote, kept `append`. When the
-    rebuild read every source `old` counted, its known cost fields and model win, since it may
-    also hold a retry or a transcript that grew after the append; otherwise `old`'s known
-    ones win. `old`'s findings, or a finding's outcome with the label mappings, fill in what `new`
-    reads as unknown."""
+    """`new`, a harvest's rebuild of the row `old` that `append` wrote, kept
+    `append`. When the rebuild read every source `old` counted, its known cost and
+    model win, since it may hold a retry or a transcript that grew; otherwise
+    `old`'s win. `old`'s findings and outcomes fill in what `new` reads as unknown."""
     complete = set(old["status"]["sources"]) <= set(new["status"]["sources"])
     status = {
         **new["status"],
@@ -103,10 +100,10 @@ def _keep_known(old: dict, new: dict) -> dict:
 
 
 def merge_harvest(ledger: dict, rows: list[dict]) -> tuple[int, list[dict]]:
-    """Replace every earlier harvest row with `rows`, never losing a row `append` wrote: the
-    review cache is pruned after 14 days, so a later harvest may have nothing to rebuild it
-    from. A rebuilt appended row stays `append`, so that later harvest keeps it, re-splitting only
-    its overlap credit. Returns (rows written, the overlap matches of every ticket an appended row is on)."""
+    """Replace every earlier harvest row with `rows`, never losing a row `append`
+    wrote: the review cache is pruned after 14 days, so a later harvest may have
+    nothing to rebuild it from. Returns (rows written, the overlap matches of every
+    ticket an appended row is on)."""
     for k in [k for k, r in ledger.items() if r.get("origin") == "harvest"]:
         del ledger[k]
     written, matches = 0, []
@@ -162,7 +159,7 @@ def cmd_harvest(args) -> int:
         update_ledger(args.ledger, harvest_into)
         facts, written, rescored = merged[0]
         seen = {_match_key(m) for m in facts["matches"]}
-        for m in rescored:  # a match with an appended row the harvest could not rebuild
+        for m in rescored:
             if _match_key(m) not in seen:
                 seen.add(_match_key(m))
                 facts["matches"].append(m)

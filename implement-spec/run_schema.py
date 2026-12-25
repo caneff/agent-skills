@@ -1,41 +1,28 @@
-"""What a run file may hold: the shapes and value checks `run_store.load`
-reads one against and `run_records` writes through. The file itself:
-`runfile.py`."""
-
 import re
 from pathlib import Path
 
-# An abbreviated or full git object name. `HEAD`, a branch name or a sha with
-# a stray space or newline is not a landing: the run file is what a later
-# reader checks a landing against, and a name that moves answers a different
-# question.
+# An abbreviated or full git object name. `HEAD` or a branch name is refused: a
+# later reader checks a landing against this, and a name that moves answers a
+# different question.
 _SHA = re.compile(r"[0-9a-f]{7,40}\Z")
 
 
-# What a run file must carry to be read as one at all, top level and per
-# clump. The file outlives the code that wrote it, so a shape this module does
-# not recognise says so here rather than raising a KeyError three calls later,
-# inside the first read a resumed controller does.
+# What a run file must carry to be read at all. The file outlives the code that
+# wrote it, so an unknown shape is refused here, not as a KeyError three calls
+# later in a resumed controller's first read.
 _KEYS = ("run_id", "controller", "clumps")
 _CLUMP_KEYS = ("tickets", "workspace", "agent", "landed")
 
 
-# A clump's parallel-job state. `None` is "nothing on record" — only a file
-# written before jobs were recorded has it, since registration records `none`
-# — which is not the same fact as "no job": a worker that never declared and
-# a worker that declared none read alike to a controller charging cores, and
-# silence read as zero is a dispatch into a box already at 25.8 load. Absent
-# from a pre-jobs file, so it is filled in on load rather than demanded.
+# A clump's parallel-job state. `None` is "nothing on record", which only a
+# pre-jobs file has; it is not "no job": silence read as zero cores is a
+# dispatch into a box already at 25.8 load. Filled in on load, not demanded.
 _JOB_STATES = ("running", "none", "done")
 
 
-# What a clump registered for the first time records: its worker has launched
-# nothing yet.
 NEW_CLUMP_JOB = {"state": "none", "cores": 0}
 
 
-# The outcomes `implement/references/review.md` § Review 's dispositions
-# sidecar can carry; any other is refused, since a skipped line hides a finding.
 SIDECAR_OUTCOMES = ("fixed", "moved", "disputed")
 
 
@@ -43,7 +30,6 @@ SIDECAR_OUTCOMES = ("fixed", "moved", "disputed")
 # controller's session, which herdr never lists.
 PANE, SUBAGENT = "pane", "subagent"
 
-# Which CLI runs the clump's worker: Claude Code (`claude`) or Antigravity (`agy`).
 CLAUDE, AGY = "claude", "agy"
 BACKENDS = (CLAUDE, AGY)
 SUBAGENT_BRANCH_PREFIX = "subagent-"
@@ -54,8 +40,8 @@ SUBAGENT_BRANCH_PREFIX = "subagent-"
 AGENT_TREE_PREFIX = "agent-"
 
 
-# The holds a ruling could waive. `shared-file` still loads from a file written
-# before #2357, which ended that hold; `waive` takes only the second.
+# `shared-file` is no longer a hold but still loads from an old run file's
+# waiver; `waive` takes only `open-blocker`.
 HOLDS = ("shared-file", "open-blocker")
 WAIVABLE = ("open-blocker",)
 
@@ -66,7 +52,6 @@ class RunFileError(Exception):
 
 
 def positive_int(value, what):
-    """A whole number of at least one, never a bool (`True` is an `int`)."""
     if isinstance(value, bool) or not isinstance(value, int) or value < 1:
         raise RunFileError(f"not a {what}: {value!r}")
     return value
@@ -150,8 +135,6 @@ def close_reason(reason):
 
 
 def ruling_reason(reason, what):
-    """A ruling's reason: non-empty text on one line, with no line break (a
-    CommonMark line ends at LF or a lone CR)."""
     if (
         not isinstance(reason, str)
         or not reason.strip()
@@ -190,8 +173,6 @@ def validate_run(run, run_id, target):
         raise RunFileError(
             f"{target} holds clumps as {type(run['clumps']).__name__}, not a list"
         )
-    # Every field, not just the keys: a resumed controller meeting a run file
-    # the code no longer recognises needs a diagnostic.
     try:
         if run["run_id"] != run_id:
             raise RunFileError(
@@ -210,8 +191,7 @@ def validate_run(run, run_id, target):
             ticket_numbers(entry["tickets"])
             named(entry["workspace"], "workspace path")
             named(entry["agent"], "herdr agent name")
-            # Filled in from the worktree's name: a run file written before
-            # kinds were recorded.
+            # A run file written before backends were recorded ran on `claude`.
             backend = entry.get("backend")
             if backend is None:
                 backend = CLAUDE
@@ -238,13 +218,10 @@ def validate_run(run, run_id, target):
             # Filled in rather than demanded: a run file written before jobs
             # were recorded is still that controller's run.
             entry["job"] = job_record(entry.get("job"))
-            # Filled in the same way: the PR a worker's "PR up" named, or
-            # `None` when none reached the controller.
             pr = entry.get("pr_up")
             entry["pr_up"] = None if pr is None else pr_number(pr)
             if entry["landed"] is not None:
                 checked_sha(entry["landed"])
-            # Filled in the same way: a clump closed with no landing.
             closed = entry.get("closed")
             entry["closed"] = None if closed is None else close_reason(closed)
             if entry["landed"] is not None and closed is not None:
@@ -260,7 +237,6 @@ def validate_run(run, run_id, target):
                 f"holds a target repo that is not an absolute path: {repo!r}"
             )
         run["repo"] = repo
-        # Filled in the same way: a run file from before waivers has none.
         waivers = run.get("waivers", [])
         if not isinstance(waivers, list):
             raise RunFileError(f"holds waivers as {type(waivers).__name__}")

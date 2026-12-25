@@ -1,9 +1,8 @@
-"""The one place a Python suite names a fixture git identity (#1144, #1728).
+"""The one place a Python suite names a fixture git identity.
 
 A suite that wrote `user.email`/`user.name` into the real checkout, or built
 its own `GIT_AUTHOR_*` set, has put `t <t@t>` on a real worker's commit.
-`configure` writes only into a repo under the caller's own temp root;
-`env` and `c_args` hand out the same identity for the env and `-c` forms.
+`configure` writes only into a repo under the caller's own temp root.
 `tests/fixture-identity-sites.test.sh` fails any other writer.
 """
 # test-only: the fixture git identity of the suites

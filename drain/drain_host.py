@@ -1,5 +1,3 @@
-"""The repo's host session when it is lost (spec #2583). The contract: `drain/CONTRACT.md`."""
-
 import sys
 from pathlib import Path
 
@@ -11,20 +9,20 @@ import drain_config
 import drain_dispatch
 import drain_errors
 import drain_shell
+import drain_slices
 import runfile
 from scratch_run import one_line
 
 
 def restart_text(ctx, anchor, kind=drain_config.TICKET):
-    """What a host session started again is told about a bundle: its run file, where its
-    worker is listed, and how to start a worker that died with the old session again: in the
-    dead worker's kept worktree, which holds the bundle's branch and its commits,
-    since a new isolation worktree could not check that branch out (git refuses a branch
+    """What a host session started again is told about a bundle: its run file, and to start a
+    worker that died with the old session again in the dead worker's kept worktree, since a
+    new isolation worktree could not check the bundle's branch out (git refuses a branch
     another worktree holds). A first prompt that was not kept, or a clump that cannot be read,
     is said in the text, never left out."""
     backend = drain_config.backend_of(ctx)
     is_agy = backend == drain_config.AGY
-    branch = drain_claims.branch_of(anchor, kind)
+    branch = drain_slices.branch_of(anchor, kind)
     missing = "its run file has no clump for it"
     run = drain_dispatch.scoped_run_id(ctx, anchor)
     try:
@@ -94,8 +92,8 @@ def restart_text(ctx, anchor, kind=drain_config.TICKET):
 
 
 def restart(ctx, anchor, kind):
-    """Start the lost host session again, resuming its claude session when one is recorded
-    (`ensure_host`), and hand it the bundle's run file to continue from. Said, never silent."""
+    """Start the lost host session again (`ensure_host`) and hand it the bundle's run file to
+    continue from. Said, never silent."""
     host = drain_dispatch.ensure_host(ctx)
     try:
         drain_dispatch.prompt(ctx, host, restart_text(ctx, anchor, kind))

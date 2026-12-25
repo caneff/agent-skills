@@ -1,7 +1,7 @@
 # all.sh: prose-check (runs the commands docs/agents/issue-tracker.md documents)
 """The Read and List commands of the tracker doc run, and return what /triage
 reads: who wrote the issue and each comment, when, and whether a comment is
-minimized (#2344).
+minimized.
 
 The documented `--json` fields and `--jq` program are run with real `jq` over a
 fixture issue. Blind to: whether `gh` itself still offers a field.

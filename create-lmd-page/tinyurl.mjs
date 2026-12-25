@@ -1,15 +1,14 @@
 #!/usr/bin/env node
-// Shortens one link at tinyurl.com through a Chrome it drives over CDP (#2589), for the Penpa+ links LMD
-// cannot hold: it saves a long one as an empty href (docs/research/2026-11-06-lmd-upload-and-submit-forms.md).
+// Shortens one link at tinyurl.com through a Chrome it drives over CDP, for the Penpa+ links LMD cannot
+// hold: it saves a long one as an empty href (docs/research/2026-11-06-lmd-upload-and-submit-forms.md).
 //
 //   node tinyurl.mjs --endpoint http://127.0.0.1:9334 --url <long link> [--base-url https://tinyurl.com]
 //     [--timeout-ms 30000]
 //
 // In real use Windows `node.exe` runs it against the stream browser on 9334; the caller checks the stream
-// gate first. In one new tab it opens tinyurl's `api-create.php?url=<link>`, which answers with the short
-// link as text and needs no login and no form. It then asks the short link for its redirect and prints the
-// short link, alone on one line, only when `Location` is the long link exactly. Anything else exits 1 with
-// "tinyurl: <error>" on stderr and prints no link; a usage error exits 2.
+// gate first. It opens tinyurl's `api-create.php?url=<link>`, which needs no login, then prints the short
+// link, alone on one line, only when its redirect's `Location` is the long link exactly. Anything else
+// exits 1 with "tinyurl: <error>" on stderr and prints no link; a usage error exits 2.
 import { parseArgs } from "node:util";
 import { DriverError, fail, timeoutFrom, UsageError, withTab } from "./cdp.mjs";
 

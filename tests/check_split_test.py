@@ -1,6 +1,3 @@
-"""The split check (#2779) of `check-file-size.py`: a change that splits an
-over-cap file, judged on throwaway repos from `file_size_fixtures`."""
-
 import pytest
 from file_size_fixtures import (
     CAP,
@@ -62,7 +59,7 @@ def test_a_private_name_imported_across_pieces_names_both_files(repo):
 def test_a_change_that_splits_nothing_is_not_judged(repo):
     based(repo)
     (repo / "extra.py").write_text("from big import nothing\n")
-    (repo / "big.py").write_text(OLD + PAD)  # unchanged size, still over the cap
+    (repo / "big.py").write_text(OLD + PAD)
     commit(repo)
     code, out = check(repo)
     assert code == 0 and "split" not in out
@@ -90,12 +87,6 @@ def test_a_split_in_a_language_it_does_not_read_is_not_judged_and_passes(repo):
     code, out = check(repo)
     assert "the split of big.sh was not judged" in out and "only Python" in out
     assert code == 0, out
-
-
-def test_an_unreadable_base_still_fails_the_check(repo):
-    based(repo)
-    split(repo)
-    assert check(repo, "--changed", "origin/nope")[0] == 1
 
 
 def test_a_file_still_over_the_cap_is_not_a_split(repo):

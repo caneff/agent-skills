@@ -1,6 +1,4 @@
-//! The tail the controller runs after squash-merging a worker's PR: tear
-//! the workspace down, delete the branch local and remote, fast-forward the
-//! primary checkout. The contract is the `--help` text, `help.txt`.
+//! The contract is the `--help` text, `help.txt`.
 
 mod args;
 mod branch;
@@ -33,8 +31,7 @@ fn die(msg: impl AsRef<str>) -> ExitCode {
     ExitCode::FAILURE
 }
 
-/// `--quiet`: set once in `main`, read by `skip`, which the free functions
-/// call as well as `Cleanup`.
+/// A static, not a `Cleanup` field: free functions call `skip` too.
 static QUIET: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn quiet() -> bool {
@@ -55,36 +52,22 @@ struct Cleanup {
     dry: bool,
     force: bool,
     discard: bool,
-    /// `--unlock-agent`: the subagent whose worktree lock this run may lift.
     unlock_agent: Option<String>,
     keep_e2e: bool,
     home: String,
-    /// Worktrees this run passed the guard for, dry runs included.
     removal_targets: Vec<String>,
-    /// Set by `clear_ticket_if_closed` when its `gh issue edit` fails,
-    /// after the git cleanup it ran alongside already succeeded. Kept
-    /// separate from `cleanup_branch`'s own bool, which callers read as
-    /// "the branch and worktree are gone" — folding this into it made a
-    /// fully cleaned branch look like a survivor, both in the sweep table
-    /// and in the single-branch `report_stale` gate. `cleanup_branch` resets
-    /// this itself at the start of every call, so a caller doing more than
-    /// one branch reads it right after each call with no reset of its own.
-    /// Step 8 sets it too when the worker's run-file clump cannot be settled
-    /// (a claim the run file holds), and says so on stderr naming the clump;
-    /// its own flag would need the sweep's table to read it (#2583).
+    /// A claim clear or run-file settle failed after the git cleanup
+    /// succeeded. Separate from `cleanup_branch`'s bool, which callers read as
+    /// "the branch and worktree are gone": folded in, a fully cleaned branch
+    /// looked like a survivor. `cleanup_branch` resets it at the start of
+    /// every call.
     claim_clear_failed: bool,
-    /// Same shape as `claim_clear_failed`, for a denied or failed `git push
-    /// origin --delete`. The local branch and worktree are still gone by
-    /// the time this can be true, so it does not make `cleanup_branch`
-    /// return false either — it only fails the exit code and, via
-    /// `clear_ticket_if_closed`'s wording, stops that function from calling
-    /// git cleanup complete when it wasn't.
+    /// The same for a denied or failed `git push origin --delete`: it fails
+    /// the exit code, never `cleanup_branch`'s return.
     remote_delete_failed: bool,
 }
 
 impl Cleanup {
-    /// On a dry run, say what would run; otherwise announce it and run it
-    /// with its output passed through.
     fn step(&self, what: &str, program: &str, args: &[&str]) -> bool {
         if self.dry {
             safe_println!("would {what}: {program} {}", args.join(" "));
@@ -94,8 +77,8 @@ impl Cleanup {
         run_status(program, args)
     }
 
-    /// `step` for bookkeeping nobody acts on — pruning, the fast-forward:
-    /// under `--quiet` it runs without a word.
+    /// `step` for bookkeeping nobody acts on (pruning, the fast-forward):
+    /// silent under `--quiet`.
     fn chatter_step(&self, what: &str, program: &str, args: &[&str]) -> bool {
         if quiet() && !self.dry {
             return run_status(program, args);
@@ -104,26 +87,24 @@ impl Cleanup {
     }
 }
 
-/// This process's working directory, symlinks resolved. Empty when there is
-/// none to read — a cwd that has itself been deleted — which `in_tree` then
-/// matches nothing against.
+/// Symlinks resolved. Empty when the cwd has itself been deleted, which
+/// `in_tree` then matches nothing against.
 fn cwd_path() -> String {
     env::current_dir().and_then(|p| p.canonicalize()).map(|p| p.display().to_string()).unwrap_or_default()
 }
 
-/// A path with its symlinks resolved, or as given when it cannot be. Both
-/// sides of the cwd comparison go through this: git reports a worktree by
-/// the path it was added under, which a repo reached through a symlink
-/// spells differently from the cwd's resolved form.
+/// Symlinks resolved, or the path as given when it cannot be. Both sides of
+/// the cwd comparison go through this: git reports a worktree by the path it
+/// was added under, which a symlinked repo spells differently from the
+/// resolved cwd.
 fn resolved(p: &str) -> String {
     resolved_under(p).unwrap_or_else(|| p.to_string())
 }
 
-/// A path resolved for a containment test: symlinks followed, and a
-/// directory that is already gone resolved through its parent — git still
-/// registers a workspace whose folder was deleted, and that one is still a
-/// candidate. `None` when not even the parent resolves, which is a path
-/// this run cannot prove is inside anything.
+/// A path resolved for a containment test: symlinks followed, and a directory
+/// already gone resolved through its parent, since git still registers a
+/// workspace whose folder was deleted. `None` when not even the parent
+/// resolves: a path this run cannot prove is inside anything.
 fn resolved_under(p: &str) -> Option<String> {
     if let Ok(r) = std::fs::canonicalize(p) {
         return Some(r.display().to_string());
@@ -160,9 +141,6 @@ fn main() -> ExitCode {
     };
 
     if a.sweep {
-        // One reach per run: --sweep walks every repo under a root, --reap
-        // one repo's own workspaces, and a line asking for both has not said
-        // which.
         if a.reap {
             return die("--reap and --sweep are different forms");
         }
@@ -194,9 +172,8 @@ fn main() -> ExitCode {
         if !a.branch.is_empty() || !a.pr.is_empty() {
             return die("--reap takes no branch or PR");
         }
-        // The reaper has no override and never gains one: these two are the
-        // ways the single-branch form skips a guard, and a run that acts on
-        // workspaces nobody named must not be able to reach either.
+        // The reaper has no override and never gains one: a run that acts on
+        // workspaces nobody named must not reach a flag that skips a guard.
         if a.discard {
             return die("--discard takes one branch, not --reap");
         }
@@ -209,8 +186,6 @@ fn main() -> ExitCode {
         if a.force {
             return die("--force takes one branch, not --reap");
         }
-        // --root is --sweep's reach. Silently ignored here, it would read as
-        // a reaper pointed somewhere it never looks.
         if !a.root.is_empty() {
             return die("--root takes --sweep, not --reap");
         }
@@ -241,26 +216,20 @@ fn main() -> ExitCode {
     if branch.is_empty() {
         return die("name a branch, a PR number or URL, or pass --sweep");
     }
-    // The one listing this cleanup reads: the dry run's blockers and every
-    // step after them ask it, rather than each listing for itself.
     let listing = worktree::list(&repo);
     if a.dry {
         c.report_blockers(&repo, listing.as_ref(), &branch);
     }
     let ok = match &listing {
         Ok(listing) => c.cleanup_branch(&repo, &branch, listing),
-        // A listing git cannot produce stops the run: with no primary to
-        // anchor on, nothing knows which checkout holds what.
         Err(e) => {
             eprintln!("merge-cleanup: {e}");
             false
         }
     };
     if let (true, Ok(listing)) = (ok, &listing) {
-        // report_stale is about this repo's other worktrees, not whether
-        // the ticket's claim or its remote branch got cleared — it still
-        // runs when git cleanup succeeded, even if claim_clear_failed or
-        // remote_delete_failed will fail the exit.
+        // Still runs when the claim clear or remote delete failed:
+        // report_stale is about this repo's other worktrees.
         c.report_stale(&[(&repo, listing)]);
     }
     if ok && !c.claim_clear_failed && !c.remote_delete_failed { ExitCode::SUCCESS } else { ExitCode::FAILURE }

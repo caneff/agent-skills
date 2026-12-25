@@ -1,5 +1,3 @@
-"""The fixture repo both performance suites audit."""
-
 import shutil
 
 import pytest

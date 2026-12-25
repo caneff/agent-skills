@@ -1,5 +1,3 @@
-"""Shared `job-run` and `agy` command-shell liveness scans for `drain` and `implement` (#3015, #3075)."""
-
 import os
 from pathlib import Path
 
@@ -53,8 +51,6 @@ def read_stat_fields(stat_path):
 
 
 def is_agy_proc(pid, proc_dir=Path("/proc"), cache=None):
-    """Whether `pid` in `proc_dir` is an `agy` process (`comm == "agy"` or `argv[0]` basename is
-    `agy`); `cache` (a dict) memoizes the answer for one scan."""
     if cache is not None and pid in cache:
         return cache[pid]
     p = Path(proc_dir) / str(pid)
@@ -75,7 +71,7 @@ def is_agy_proc(pid, proc_dir=Path("/proc"), cache=None):
 def live_agy_shell(
     workspace, proc_dir=Path("/proc"), exclude_pids=(), max_age_seconds=None
 ):
-    """PID of a live `agy` command shell whose cwd is inside `workspace`, else None (#3019 P2).
+    """PID of a live `agy` command shell whose cwd is inside `workspace`, else None.
 
     Matches a direct child of an `agy` process (`ppid == agy_pid`) that is its own session leader
     (`pid == sid`), regardless of `comm` or `argv[0]` (bash exec-optimizes simple commands). With

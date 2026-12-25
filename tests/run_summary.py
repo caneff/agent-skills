@@ -15,11 +15,8 @@ one JSON object per run, the last `TESTS_RUN_KEEP` (default 50) kept:
     suites      [{label, verdict "pass"|"fail", wall, cpu}] for the suites reported;
                 wall and cpu are null when unmeasured
 
-`tests/all.sh` writes the record `incomplete` at the start and rewrites it at
-exit, so a run killed part-way (even by SIGKILL) stays `incomplete` and never
-reads as a pass; a gate failure or a failing suite is `fail`. Suites that
-`tests/all.sh` starts get a scratch `TESTS_RUN_DIR`, so a nested run never
-writes here. A damaged line is skipped. Report-only: nothing here fails a run.
+A run killed part-way stays `incomplete` and never reads as a pass. A damaged
+line is skipped. Report-only: nothing here fails a run.
 """
 
 import argparse

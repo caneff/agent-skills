@@ -1,4 +1,3 @@
-//! What the command line asks for, checked before anything is read.
 
 use super::*;
 
@@ -14,11 +13,8 @@ pub(super) fn read(args: &Args) -> Result<Request, ExitCode> {
     if args.ns.is_empty() {
         return Err(die("name one issue number"));
     }
-    // Parsed, not just digit-checked, and then rendered back: an issue
-    // number is the number, so `007` and `7` are one ticket. Compared as
-    // text they are two, and the clump would claim and brief the same issue
-    // twice — the outcome the repeat check below exists to prevent — while
-    // `007` also named the branch, the workspace and the agent.
+    // Parsed and rendered back, so `007` and `7` are one ticket: compared as
+    // text the clump would claim and brief the same issue twice.
     let mut numbers: Vec<u64> = Vec::new();
     for n in &args.ns {
         match n.parse::<u64>() {
@@ -26,16 +22,12 @@ pub(super) fn read(args: &Args) -> Result<Request, ExitCode> {
             _ => return Err(die("name one issue number")),
         }
     }
-    // Ascending, so the lowest names the branch, the workspace and the
-    // agent however the clump was typed.
     numbers.sort_unstable();
     if let Some(dup) = numbers.windows(2).find(|w| w[0] == w[1]) {
         return Err(die(format!("#{} is named twice", dup[0])));
     }
     let ns: Vec<String> = numbers.iter().map(u64::to_string).collect();
     let n = ns[0].clone();
-    // Several numbers are one worker, one branch and one PR: a choice the
-    // caller makes out loud, never one a stray second number makes for it.
     if args.clump && ns.len() < 2 {
         return Err(die("--clump names several issues; this names one"));
     }
@@ -54,8 +46,6 @@ pub(super) fn read(args: &Args) -> Result<Request, ExitCode> {
             _ => Backend::Claude,
         },
     };
-    // Pane mode is gone (#2912): the dispatching session starts the worker
-    // itself, so --subagent is the one way to dispatch and names that.
     if args.spec {
         return Err(die("--spec only goes with --branch-only: run a spec with `drain --repo <checkout> --anchor <n>`"));
     }
@@ -69,8 +59,8 @@ pub(super) fn read(args: &Args) -> Result<Request, ExitCode> {
         if !valid_run_id(id) {
             return Err(die(format!("not a run id: {id:?} (letters, digits, dash, dot, underscore, starting with a letter or digit)")));
         }
-        // A well-formed id naming no run would tell the worker a run file
-        // is under it when none is, and its job declaration would be lost.
+        // A well-formed id naming no run would point the worker at a run file
+        // that is not there, losing its job declaration.
         let file = run_file_path(id);
         if !file.is_file() {
             return Err(die(format!("no run file for --run {id}: {} is not a file", file.display())));

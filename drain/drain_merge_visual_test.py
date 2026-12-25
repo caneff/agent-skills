@@ -1,5 +1,3 @@
-"""Tests for `drain`: the visual check. The seam and the sandbox: `drain/drain_sandbox.py`."""
-
 import json
 import os
 import re
@@ -9,7 +7,6 @@ from pathlib import Path
 import pytest
 from drain_sandbox import read, write
 
-# --- the visual check before a merge (#2087) ---
 VISUAL_CMD = (
     "mkdir -p {out}; if [ -e work-1.txt ]; then echo head; else echo base; fi > {out}/board-light.png; "
     'echo shot >> "$VISUAL_LOG"; cp {out}/board-light.png {out}/board-dark.png'
@@ -17,7 +14,6 @@ VISUAL_CMD = (
 
 
 def set_visual(sb, command=VISUAL_CMD, paths="`work-*.txt`"):
-    """Commit to main an `AGENTS.md` whose seam section declares a `Visual` command and its paths."""
     sb.set_seam("true")
     text = read(Path(sb.repo, "AGENTS.md"))
     if command:
@@ -52,7 +48,7 @@ def test_a_visual_pr_whose_every_pair_passes_is_judged_with_both_sides_and_merge
     set_visual(sb)
     r = sb.drain("--once", env=visual_env(sb))
     assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout
-    assert read(Path(sb.tmp, "visual.log")).split() == ["shot"] * 2  # base, then head
+    assert read(Path(sb.tmp, "visual.log")).split() == ["shot"] * 2
     (run,) = judge_runs(sb)
     assert run["argv"][2:] == ["--permission-mode", "auto"]
     prompt = run["prompt"]
@@ -65,7 +61,7 @@ def test_a_visual_pr_whose_every_pair_passes_is_judged_with_both_sides_and_merge
         _,
         base,
         head,
-    ) in pairs:  # the two sides really differ, and the head is the PR merged into main
+    ) in pairs:
         assert (read(base).strip(), read(head).strip()) == ("base", "head")
     comment = [b for _, b in sb.state()["pr_comments"] if b.startswith("visual check:")]
     assert len(comment) == 1 and "board-light.png: pass" in comment[0]
@@ -91,10 +87,7 @@ def test_a_single_regression_or_unsure_pair_hands_the_pr_to_chris_with_the_image
         r"^- board-dark.png: base (\S+) head (\S+)$", judge_runs(sb)[0]["prompt"], re.M
     )
     assert str(Path(pair[0]).parent) in reason and str(Path(pair[1]).parent) in reason
-    assert (
-        Path(pair[0]).exists() and Path(pair[1]).exists()
-    )  # the images outlive the run
-    # nothing goes back to the worker: no nudge, one dispatch, and the PR is still open
+    assert Path(pair[0]).exists() and Path(pair[1]).exists()
     assert not sb.prompts()
     assert len(sb.dispatch_runs()) == 1
     assert "ready-for-human" in sb.labels(1)
@@ -172,9 +165,7 @@ def test_a_surface_only_one_side_rendered_is_a_hand_off(sb):
     sb.drain("--once", env=visual_env(sb))
     assert "merged" not in sb.state()
     assert "b.png: unsure: rendered only on the head" in sb.handed_comment(1)[0]
-    (run,) = judge_runs(
-        sb
-    )  # the judge is asked about the pair both sides rendered, and only that
+    (run,) = judge_runs(sb)
     assert re.findall(r"^- (\S+): base ", run["prompt"], re.M) == ["a.png"]
 
 
@@ -264,7 +255,7 @@ def test_a_closed_ticket_that_cannot_be_read_is_a_hand_off_not_a_judge_without_i
 def test_a_relative_log_dir_still_keeps_the_images_the_scratch_tree_wrote(
     sb, monkeypatch
 ):
-    monkeypatch.chdir(sb.tmp)  # drain's cwd, where a relative log dir lands
+    monkeypatch.chdir(sb.tmp)
     sb.write_state({1: {}})
     set_visual(sb)
     r = sb.drain("--once", env=visual_env(sb, DRAIN_LOG_DIR="rel-logs"))

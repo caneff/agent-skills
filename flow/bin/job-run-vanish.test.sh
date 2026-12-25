@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
-# Contract test for job-run's admission against a sibling run whose directory is removed while
-# admission reads it (#3098): multi-axis-code-review/witness-cap.sh deletes its run's directory
-# the moment the run ends. A `cat` shim removes the sibling's directory the first time the named
-# file is read, which is exactly that race; the launch beside it must still go through.
-# Run: bash flow/bin/job-run-vanish.test.sh
+# multi-axis-code-review/witness-cap.sh deletes its run's directory the moment the run ends,
+# so admission can read a sibling that vanishes. The `cat` shim removes the sibling's
+# directory the first time the named file is read, which is that race; the launch beside
+# it must still go through.
 set -uo pipefail
 # shellcheck source=flow/bin/job-run-testlib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/job-run-testlib.sh" || exit 1
@@ -22,7 +21,6 @@ exec $real_cat "\$@"
 SHIM
 chmod +x "$tmp/vanish-bin/cat"
 
-# One case per file the sibling loses; the parent case writes a parent first.
 for lost in parent memory unit; do
   rm -rf "$jobs_dir"; rm -f "$tmp/vanished"
   "$job_run" --name sib --await-memory 30 -- sh -c 'echo started; sleep 20' >/dev/null 2>&1 &
@@ -37,8 +35,6 @@ for lost in parent memory unit; do
   pkill -P "$pid" 2>/dev/null; kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
 done
 
-# A memory file that is there but unreadable is not a vanished run: its cap stays reserved, so
-# the launch is refused, not admitted past it.
 rm -rf "$jobs_dir"
 "$job_run" --name sib --await-memory 30 -- sh -c 'echo started; sleep 20' >/dev/null 2>&1 &
 pid=$!

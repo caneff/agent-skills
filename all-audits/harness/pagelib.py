@@ -1,16 +1,9 @@
 #!/usr/bin/env python3
-"""The one owner of the audit-report page shell.
+"""The one owner of the audit-report page shell: nothing else writes a `<head>`
+or copies assets.
 
-Every page the harness renders — the sweep index, the mutation sub-index, a
-setup-failure page, landed — is the same document: doctype, a head linking
-visual-teach's base spine plus the components it uses, and a `<main>` holding
-kicker / h1 / lede / body. `page()` is that document and `copy_assets()` puts
-the linked files where the relative hrefs point. Nothing else writes a
-`<head>`, and nothing else copies assets.
-
-Callers own escaping: `kicker`, `h1`, `lede` and `body` are inserted as HTML
-so a caller can put markup in a heading. Escape untrusted text with
-`html.escape` before passing it.
+Callers own escaping: `kicker`, `h1`, `lede` and `body` are inserted as HTML.
+Escape untrusted text with `html.escape` before passing it.
 """
 
 import datetime
@@ -34,13 +27,10 @@ VISUAL_TEACH_ASSETS = os.path.normpath(
 
 
 def page(title, kicker, h1, lede, body, *, prefix="", extra_css=""):
-    """The full HTML document, as a string.
-
-    `prefix` is the relative path from the page to the folder holding
-    `assets/` ("../" for a page one directory down); `extra_css` is the
-    page's own `<style>` block, empty for a page that only needs the base.
-    An empty `kicker`, `h1` or `lede` renders no element at all.
-    """
+    """The full HTML document, as a string. `prefix` is the relative path from
+    the page to the folder holding `assets/` ("../" one directory down);
+    `extra_css` is the page's own `<style>` block. An empty `kicker`, `h1` or
+    `lede` renders no element."""
     head = [
         '<!doctype html>\n<html lang="en">\n<head>\n',
         '<meta charset="utf-8">\n',
@@ -64,9 +54,8 @@ def page(title, kicker, h1, lede, body, *, prefix="", extra_css=""):
 
 def copy_assets(dest, components=("callout",)):
     """Copy the assets `page()` links into `dest/assets/`, replacing what is
-    there. `dest` is the folder holding the page — an index over a collection
-    with no reports still gets its own assets this way, rather than hoisting
-    a sibling report's copy."""
+    there. `dest` is the folder holding the page: an index over a collection
+    with no reports gets its own assets, never a sibling report's copy."""
     assets = pathlib.Path(dest, "assets")
     _replace_tree(pathlib.Path(VISUAL_TEACH_ASSETS, "base"), assets / "base")
     for name in components:
@@ -85,10 +74,8 @@ def _replace_tree(src, dest):
     shutil.copytree(src, dest)
 
 
-# Polls until every `.vt-mermaid` holds an svg (mermaid renders async) or the
-# budget runs out, then reports each block that is not a clean render. A block
-# with no svg, an empty `<svg><g></g></svg>` skeleton left after a mermaid
-# runtime crash, or Mermaid's "Syntax error" box counts as failed.
+# A block with no svg, the empty `<svg><g></g></svg>` skeleton a mermaid runtime
+# crash leaves, or Mermaid's "Syntax error" box counts as failed.
 _MERMAID_JS = """(async () => {
   const blocks = [...document.querySelectorAll('.vt-mermaid')];
   const end = Date.now() + %d;
@@ -105,12 +92,10 @@ _MERMAID_JS = """(async () => {
 
 
 def check_mermaid(report_path, *, timeout=20):
-    """Render `report_path` headless and return `{"total": n, "failed": [i, ...]}`.
-
-    `failed` holds the 0-based index of every `.vt-mermaid` block that shows
-    Mermaid's "Syntax error" box or never rendered an svg. Mermaid fails at
-    parse time in the browser, so only a render sees it (#1665). Raises if
-    `shot-scraper` is missing or answers something unreadable: a check that
+    """Render `report_path` headless and return `{"total": n, "failed": [i, ...]}`,
+    the 0-based indexes of the `.vt-mermaid` blocks that did not render cleanly.
+    Mermaid fails at parse time in the browser, so only a render sees it. Raises
+    if `shot-scraper` is missing or answers something unreadable: a check that
     could not run is not a clean report.
     """
     if not pathlib.Path(report_path).is_file():
@@ -160,10 +145,10 @@ OPEN_WAIT = 5.0
 
 
 def _unattended():
-    """Why nobody is waiting for this run's pages (#2729), or None.
-    `AUDITS_NO_OPEN=0` says somebody is; any other value of it says nobody is.
-    Unset or empty, a run from a workspace under `.claude/worktrees/` (a
-    worker's) or in a headless Claude session is unattended."""
+    """Why nobody is waiting for this run's pages, or None. `AUDITS_NO_OPEN=0`
+    says somebody is; any other value says nobody is. Unset or empty, a run from
+    a workspace under `.claude/worktrees/` or in a headless Claude session is
+    unattended."""
     setting = os.environ.get("AUDITS_NO_OPEN")
     if setting:
         return None if setting == "0" else f"AUDITS_NO_OPEN={setting}"
@@ -179,12 +164,10 @@ def _unattended():
 
 
 def open_report(path):
-    """Open the report at `path` for the owner. On WSL that is the personal
-    Chrome profile, with no fallback to another opener; elsewhere `open` or
-    `xdg-open`. Raises RuntimeError when nothing was started, an unattended run
-    (`_unattended`) included, or the opener failed within `OPEN_WAIT` seconds;
-    one still running then is left to run. A zero exit from the opener does not
-    prove a window appeared."""
+    """Open the report at `path`: on WSL the personal Chrome profile, with no
+    fallback; elsewhere `open` or `xdg-open`. Raises RuntimeError when nothing
+    was started (an unattended run included) or the opener failed within
+    `OPEN_WAIT` seconds. A zero exit does not prove a window appeared."""
     if not pathlib.Path(path).is_file():
         raise RuntimeError(f"no such report: {path}")
     path = str(pathlib.Path(path).resolve())
@@ -217,13 +200,12 @@ def open_report(path):
 
 
 def report_dir(skill, where="."):
-    """Make and return `<root>/.scratch/<skill>-<timestamp>/`, where `<root>` is
-    the top of the git workspace holding `where`, or `where` itself outside git.
+    """Make and return `<root>/.scratch/<skill>-<timestamp>/`, `<root>` being the
+    top of the git workspace holding `where`, or `where` itself outside git.
 
-    In a git workspace the folder is git-ignored when this returns: a repo that
-    does not ignore `.scratch/` gets the entry in its local `info/exclude`, so
-    no tracked file changes. Raises RuntimeError when `where` is no folder, git
-    cannot answer, or the folder still would not be ignored."""
+    A repo that does not ignore `.scratch/` gets the entry in its local
+    `info/exclude`, so no tracked file changes. Raises RuntimeError when `where`
+    is no folder, git cannot answer, or the folder still would not be ignored."""
     where = pathlib.Path(where).absolute()
     if not where.is_dir():
         raise RuntimeError(f"no such folder: {where}")
@@ -244,8 +226,6 @@ def report_dir(skill, where="."):
 
 
 def _fresh_dir(scratch, skill):
-    """A new `<skill>-<timestamp>` folder under `scratch`, numbered when two
-    runs share a second."""
     scratch.mkdir(exist_ok=True)
     stem = f"{skill}-{datetime.datetime.now():%Y%m%d-%H%M%S}"
     made, n = scratch / stem, 1

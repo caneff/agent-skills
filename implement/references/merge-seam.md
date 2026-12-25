@@ -118,7 +118,9 @@ But in a repo with no `pull_request` workflow it accepts CLEAN with no
 check at all, so a declaration with no CI behind it would merge unrun. Read
 `gh pr view <pr> --repo <owner/name> --json statusCheckRollup --jq length`
 first: `0` means CI ran nothing on this head, and the slice takes the
-rules above.
+rules above. A spec's integration PR into the default branch is read the same
+way (#3282): the declaration is read from the default branch, and with no check
+on its head the PR takes the seam run, never CI's word.
 
 **Selector evidence** (#1537, #1593). The nightly backstop tells a failing
 suite some merge selected from one no merge did (#1596) by each PR's last

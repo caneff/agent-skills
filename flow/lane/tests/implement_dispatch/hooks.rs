@@ -1,10 +1,8 @@
-//! The identity guard: install, hooks path and redispatch.
 
 use super::*;
 
-/// A `core.hooksPath` that cannot be used is reported with its value, its
-/// scope and the command that unsets it, not as a bare permission error.
-/// Returns the refusal text; `set` installs the bad value and returns its path.
+/// `set` installs the bad value and returns its path. Returns the repo, that
+/// path and the refusal text.
 fn dispatch_on_a_bad_hooks_path(set: impl Fn(&Fixture, &std::path::Path) -> std::path::PathBuf) -> (std::path::PathBuf, std::path::PathBuf, String) {
     let f = Fixture::new();
     f.reset_home(true);
@@ -42,7 +40,7 @@ fn dispatch_installs_the_identity_guard_and_a_worktree_commit_is_refused() {
 
 /// A relative `core.hooksPath` resolves per worktree. One naming no directory
 /// inside the primary cannot be made absolute, so the dispatch refuses before
-/// the claim (#2421, #2499, #3228).
+/// the claim.
 #[test]
 fn a_relative_hooks_path_naming_no_directory_is_refused() {
     let f = Fixture::new();
@@ -56,7 +54,7 @@ fn a_relative_hooks_path_naming_no_directory_is_refused() {
 
 #[test]
 fn a_hooks_path_that_cannot_be_created_is_reported_with_the_unset_command() {
-    // /proc takes no new directories, the way /home/agent/... failed on this box.
+    // /proc takes no new directories.
     let (repo, bad, text) = dispatch_on_a_bad_hooks_path(|_, repo| {
         let p = std::path::PathBuf::from("/proc/lane-1327-no-hooks");
         set_local_hooks_path(&p, repo);
@@ -79,7 +77,6 @@ fn a_hooks_path_git_cannot_resolve_is_reported_with_the_unset_command() {
     assert_names_the_hooks_path(&bad, "local", &format!("git -C '{}' config --unset core.hooksPath", repo.display()), &text);
 }
 
-/// The ticket's own failure: the dir exists and this user cannot write it.
 /// `/proc/sys` takes no new files, so `create_dir_all` succeeds and only the
 /// write probe refuses.
 #[test]
@@ -94,8 +91,6 @@ fn an_existing_unwritable_hooks_path_is_reported_with_the_unset_command() {
     assert_names_the_hooks_path(&bad, "local", &format!("git -C '{}' config --unset core.hooksPath", repo.display()), &text);
 }
 
-/// The ticket never found where the bad value came from; a global one is as
-/// likely as a local one, and its unset command is a different line.
 #[test]
 fn a_global_hooks_path_is_reported_with_the_global_unset_command() {
     let (_, bad, text) = dispatch_on_a_bad_hooks_path(|f, _| {
@@ -106,20 +101,9 @@ fn a_global_hooks_path_is_reported_with_the_global_unset_command() {
     assert_names_the_hooks_path(&bad, "global", "git config --global --unset core.hooksPath", &text);
 }
 
-/// A repo already carrying the previous build's pre-commit wrapper (before
-/// #2499) from an earlier dispatch must be recognised as the lane's own and
-/// replaced in place, not displaced (it is still rewritten so a lost
-/// executable bit is repaired, #1054). The hazard this guards (review
-/// finding C2 on #1006's own diff, reproduced as a fork bomb): the pre-commit wrapper's own body
-/// hard-codes the name it displaces a foreign hook to (`pre-commit.foreign`)
-/// — so if a code change ever alters the wrapper's bytes without changing
-/// what it actually needs to (here: an earlier draft added `"$@"` to the
-/// guard's `exec` line, which pre-commit never uses), every already-
-/// dispatched repo's own wrapper reads as "foreign" on the next dispatch,
-/// gets displaced to `pre-commit.foreign`, and that displaced copy's body —
-/// unaware it is not `pre-commit` any more — still checks for and calls
-/// `pre-commit.foreign`, i.e. itself: self-reference, then recursion, then a
-/// forked process for every commit.
+/// The wrapper's body runs `pre-commit.foreign`, so displacing an earlier
+/// build's copy to that name would make it call itself: a fork bomb on every
+/// commit. It is rewritten in place, which also repairs a lost executable bit.
 #[test]
 fn a_repo_carrying_the_previous_builds_pre_commit_wrapper_has_it_replaced_not_displaced_on_redispatch() {
     let f = Fixture::new();
@@ -145,10 +129,6 @@ fn a_repo_carrying_the_previous_builds_pre_commit_wrapper_has_it_replaced_not_di
     refuses_a_foreign_email_commit(&repo, "395");
 }
 
-/// A wrapper whose bytes still match but whose executable bit was cleared
-/// after install: git silently ignores a non-executable hook, so a
-/// byte-identical wrapper must still be repaired on the next dispatch, not
-/// taken as "already ours" and left inert.
 #[test]
 fn a_byte_identical_wrapper_that_lost_its_executable_bit_is_repaired_on_redispatch() {
     let f = Fixture::new();
@@ -172,9 +152,6 @@ fn a_byte_identical_wrapper_that_lost_its_executable_bit_is_repaired_on_redispat
     refuses_a_foreign_email_commit(&repo, "396");
 }
 
-/// The pre-push wrapper of the build before #2499, in a repo already
-/// dispatched, is replaced in place; displaced it would call itself on every
-/// push (#1006 C2).
 #[test]
 fn a_repo_carrying_the_previous_builds_pre_push_wrapper_has_it_replaced_not_displaced_on_redispatch() {
     let f = Fixture::new();

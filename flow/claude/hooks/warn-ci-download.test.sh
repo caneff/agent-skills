@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Contract test for warn-ci-download.sh: a synthetic PostToolUse event for a
-# file edit on stdin -> the warning printed as additionalContext, or nothing.
-# The hook never denies: every case must exit 0 with no permission decision.
 set -uo pipefail
 here=$(dirname "$(readlink -f "$0")")
 hook="$here/warn-ci-download.sh"
@@ -10,7 +7,7 @@ trap 'rm -rf "$tmp"' EXIT
 fails=0
 
 mkdir -p "$tmp/repo/.github/workflows" "$tmp/repo/.github/actions/a" "$tmp/repo/docs"
-workflow() { # <path> <command>
+workflow() {
   printf 'on: push\njobs:\n  t:\n    runs-on: u\n    steps:\n      - run: %s\n' "$2" > "$1"
 }
 workflow "$tmp/repo/.github/workflows/bad.yml" "pip install ruff"
@@ -22,7 +19,6 @@ printf 'runs:\n  using: composite\n  steps:\n    - run: wget https://x.test\n   
 printf '#!/bin/sh\nwget https://x.test\n' > "$tmp/repo/.github/actions/a/a.sh"
 printf -- '- x\n' > "$tmp/repo/.github/actions/a/data.yml"
 
-# answer <tool> <file path> [hook] -> the hook's stdout; a non-zero exit fails.
 answer() {
   local out rc
   jq -n --arg t "$1" --arg p "$2" '{hook_event_name:"PostToolUse",tool_name:$t,tool_input:{file_path:$p}}' > "$tmp/in.json"
@@ -31,7 +27,7 @@ answer() {
   printf '%s' "$out"
 }
 context() { printf '%s' "$1" | jq -r 'select(.hookSpecificOutput.hookEventName == "PostToolUse") | .hookSpecificOutput.additionalContext'; }
-check() { # <name> <answer> <substring>
+check() {
   local got
   got=$(context "$2")
   if [[ "$got" != *"$3"* ]]; then echo "FAIL: $1 — want '$3', got: ${2:0:400}"; fails=1
@@ -55,15 +51,12 @@ silent "a non-YAML file under actions says nothing" "$(answer Write "$tmp/repo/.
 silent "an event with no file path says nothing" "$(answer Edit "")"
 check "a workflow the checker cannot read is said, not passed" \
   "$(answer Write "$tmp/repo/.github/workflows/broken.yml")" "not checked"
-# A copy of the hook with no checker beside its repo path.
 mkdir -p "$tmp/tree/flow/claude/hooks"
 cp "$hook" "$tmp/tree/flow/claude/hooks/"
 check "a missing checker is said, not passed" \
   "$(answer Edit "$tmp/repo/.github/workflows/good.yml" "$tmp/tree/flow/claude/hooks/warn-ci-download.sh")" "not checked"
 
-# A copy of the hook beside a stub checker, for what a real one cannot be made
-# to do on demand.
-stub() { # <name> <python body> -> the copied hook's path
+stub() {
   mkdir -p "$tmp/$1/flow/claude/hooks" "$tmp/$1/ci-downloads"
   cp "$hook" "$tmp/$1/flow/claude/hooks/"
   printf '%s\n' "$2" > "$tmp/$1/ci-downloads/audit.py"
@@ -77,7 +70,6 @@ slow=$(CI_DOWNLOAD_TIMEOUT=1 answer Edit "$tmp/repo/.github/workflows/good.yml" 
 check "a timed-out checker says it timed out" "$slow" "timed out after 1 s"
 silent "a data file under actions says nothing" "$(answer Write "$tmp/repo/.github/actions/a/data.yml")"
 
-# Local gates (#2584): ruff is a locked dev dependency of this repo.
 mkdir -p "$tmp/local/.git" "$tmp/local/tests" "$tmp/local/.claude/hooks" "$tmp/local/.githooks" "$tmp/local/src"
 printf '[dependency-groups]\ndev = ["ruff==0.6.9"]\n' > "$tmp/local/pyproject.toml"
 printf '[[package]]\nname = "ruff"\nversion = "0.6.9"\n' > "$tmp/local/uv.lock"
@@ -92,7 +84,6 @@ printf 'a:\n    uvx ruff\n' > "$tmp/local/x.just"
 for gate in tests/all.sh .claude/hooks/h.sh .githooks/pre-commit x.just; do
   check "$gate warns" "$(answer Write "$tmp/local/$gate")" "\`uvx ruff\`"
 done
-# The hook's filter and gatefiles.is_gate name the same files.
 for gate in JUSTFILE .Justfile x.just .JUSTFILE X.JUST tests/a.sh tests/a.py hooks/a.sh .githooks/pre-push \
   .githooks/README .githooks/.gitkeep .husky/commit-msg .husky/a.sh .githooks/a.md src/a.sh; do
   mkdir -p "$tmp/parity/$(dirname "$gate")"

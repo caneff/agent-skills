@@ -1,13 +1,6 @@
 #!/usr/bin/env python3
 """`review_launch.py --ticket <n> [--ticket <m>...] [--backend claude|agy] [--review-model pro|inherit]`:
-everything before a review wave's subagent calls, in one call (#2866).
-
-In order: the usage gate (`claude-usage-gate.py` on `claude`,
-`implement/gemini-usage-gate.py --percent` on `agy`), the ticket read with its
-comments (the jq program of `implement/SKILL.md` § The brief, run from there),
-the diff capture (the blocks of `references/capture.md`, run from there) and
-`render-brief.py` for each axis. It prints the prompt each `Agent` call (or
-`invoke_subagent` call on `agy`, using `--review-model`) takes, unedited.
+everything before a review wave's subagent calls, in one call.
 
 The base is `origin/<default>`, or `origin/spec-<p>` when the branch records
 one. Exit 0: spawn all three. Exit 20: the usage gate says capped, nothing was
@@ -93,16 +86,12 @@ def usage_gate(backend):
 
 
 def base_ref(worktree):
-    """The fixed point, fetched: the recorded integration branch, else the
-    remote's default branch."""
     git(worktree, "fetch", "--quiet", "origin")
     branch = git(worktree, "branch", "--show-current")
     return f"origin/{recorded_base(worktree, branch)}"
 
 
 def render_ticket(worktree, tickets):
-    """The path of the spec file: every ticket of the clump, body and trusted
-    comments, rendered as in `implement/SKILL.md` § The brief."""
     skill = (IMPLEMENT / "SKILL.md").read_text(encoding="utf-8")
     programs = {m["program"] for m in FETCH_RE.finditer(skill)}
     if len(programs) != 1:
@@ -132,7 +121,6 @@ def render_ticket(worktree, tickets):
 
 
 def capture_block(needle):
-    """The one fenced block of `references/capture.md` holding `needle`."""
     text = (HERE / "references" / "capture.md").read_text(encoding="utf-8")
     blocks = [
         b for b in re.findall(r"^```\n(.*?)^```$", text, re.M | re.S) if needle in b
@@ -145,8 +133,6 @@ def capture_block(needle):
 
 
 def capture(worktree, ticket, base):
-    """`(patch path, stat line, diff command)` of the diff, captured by the
-    documented blocks with this checkout's own scripts."""
     script = capture_block("review_ledger.py cache-dir") + capture_block(
         'diff "$fixed_point"...HEAD'
     )
@@ -159,7 +145,6 @@ def capture(worktree, ticket, base):
         )
         if found != 1:
             raise LaunchError(f"the capture block sets `{name}=<...>` {found} times")
-    # The excludes the block built, for the command the brief carries.
     script += "printf 'pathspecs:%s\\n' \"${excludes[*]@Q}\"\n"
     out = shellcmd.run(["bash", "-c", script], cwd=worktree).stdout.splitlines()
     stat = next((ln for ln in out if ln.startswith("captured: ")), None)

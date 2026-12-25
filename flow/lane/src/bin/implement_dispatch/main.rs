@@ -1,7 +1,4 @@
-//! What the dispatcher runs for the `/implement` lane: claim a ticket and
-//! print the prompt the dispatching session hands to a background subagent,
-//! then stop. It never waits on the worker. The contract is the `--help`
-//! text, `help.txt`.
+//! The dispatcher of the `/implement` lane; its contract is the `--help` text, `help.txt`.
 
 mod args;
 mod base;

@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# The PR-create policy, and a fork's cached verdict and merge
-# (git-guard-ownership-lib.sh), and the worker PR route
-# (git-guard-worker-lib.sh).
-# Run: bash flow/claude/hooks/git-guard-pr-create.test.sh
 set -uo pipefail
 # shellcheck source=git-guard-testlib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/git-guard-testlib.sh" || exit 1
@@ -10,9 +6,6 @@ export STUB_LOGIN=caneff STUB_OWNER=caneff
 
 make_fork_fixtures
 
-# `gh pr create` is gated on the PR's base: every repo the command names, and
-# unless the create names its own, every repo gh could default to (each
-# remote, a fork's parent, a set-default repo).
 rm -rf "$XDG_CACHE_HOME"
 RUN_CWD="$fork" run "owned fork: gh pr new, gh's alias, blocked" 2 \
   "gh pr new --title t" "! gh pr create"
@@ -53,8 +46,6 @@ RUN_CWD="$fork" run "owned fork: gh pr create handed to bash -c blocked" 2 \
 RUN_CWD="$fork" run "gh pr create named in a commit message allowed" 0 \
   "git commit -m \"docs: then run gh pr create\""
 
-# One literal leading `cd <absolute path> &&` moves the base lookup to that
-# checkout (#2374), whatever the session directory's own ownership is.
 foreign="$tmp/foreign"
 git init -q -b main "$foreign"
 git -C "$foreign" remote add origin https://github.com/swaroopg92/penpa-edit.git
@@ -83,7 +74,7 @@ a cd path that does not exist|cd $tmp/nope && gh pr create --title t
 a backgrounded cd chain|cd $solo && true & gh pr create --title t
 CASES
 # Naming the repo settles the base, not whose checkout gh runs in: a cd this
-# guard cannot read could be into a worker workspace (#3067).
+# guard cannot read could be into a worker workspace.
 while IFS='|' read -r name cmd; do
   RUN_CWD="$solo" run "gh pr create naming its repo refused: $name" 2 "$cmd" "cannot tell where"
 done <<CASES
@@ -102,7 +93,6 @@ rm -rf "$XDG_CACHE_HOME"
 RUN_CWD="$solo" run "leading cd, ownership lookup failed: blocked" 2 \
   "cd $solo && gh pr create --title t" "could not verify ownership"
 export STUB_LOGIN=caneff
-# An expansion in the repo the create names could be any repo (#2374).
 while IFS='|' read -r name cmd; do
   RUN_CWD="$solo" run "gh pr create refused: $name" 2 "$cmd" "shell expansion"
 done <<'CASES'
@@ -122,13 +112,9 @@ for cmd in $'gh pr create --body "a\nb" --repo $R' \
     "$cmd" "shell expansion"
 done
 
-# A non-fork owned repo is unchanged: push and PR both allowed.
 RUN_CWD="$solo" run "owned non-fork: push allowed" 0 "git push origin main"
 RUN_CWD="$solo" run "owned non-fork: gh pr create allowed" 0 "gh pr create --title t --body b"
 
-# The cache keys a verdict on the slug it judged: an owned verdict on the fork
-# (from the pushes above) must never clear its parent, as a PR base or a
-# merge, when gh is down.
 rm -rf "$XDG_CACHE_HOME"
 RUN_CWD="$fork" run "owned fork: push earns a cached verdict" 0 "git push origin master"
 export STUB_LOGIN=
@@ -137,9 +123,6 @@ RUN_CWD="$fork" run "owned fork, gh down: the fork's verdict does not clear a PR
   "gh pr create --title t" "BLOCKED"
 RUN_CWD="$fork" run "owned fork, gh down: the fork's verdict does not clear a merge on its parent" 2 \
   "gh pr merge 3 --squash" "BLOCKED"
-# An entry written under the old fork->parent rule holds the parent, not its
-# own slug: someone else's fork of an owned repo was cached as owned. It must
-# be re-asked, not trusted.
 mkdir -p "$XDG_CACHE_HOME/claude-git-guard"
 printf 'caneff/solo\n' > "$XDG_CACHE_HOME/claude-git-guard/someone-else@fork"
 git -C "$fork" remote add theirs https://github.com/someone-else/fork.git
@@ -148,9 +131,6 @@ RUN_CWD="$fork" run "old fork->parent cache entry does not clear a push to the f
 export STUB_LOGIN=caneff
 RUN_CWD="$fork" run "someone else's fork of an owned repo: push blocked" 2 \
   "git push theirs master" "someone-else/fork"
-# A merge judges origin's base, a fork's parent, except a standalone fork
-# (flow/claude/WORKFLOW.md § Gate 1). Here origin is made the gh default (#1716),
-# so origin decides.
 notmine="merges a PR on a repo you don't own."
 rm -rf "$XDG_CACHE_HOME"
 RUN_CWD="$fork" run "fork without the gh-default marker: merge judged as the parent's" 2 \
@@ -174,8 +154,6 @@ git -C "$fork" config remote.origin.gh-resolved swaroopg92/penpa-edit
 RUN_CWD="$fork" run "origin's gh default naming the parent is not the marker" 2 \
   "gh pr merge 12 --squash" "$notmine"
 git -C "$fork" config --unset remote.origin.gh-resolved
-# A worker's PR goes through implement/pr_tail.py, which holds the Door check
-# (#3067): a bare create is refused in a worker workspace.
 rm -rf "$XDG_CACHE_HOME"
 git -C "$solo" commit -q --allow-empty -m init
 wt="$solo/.claude/worktrees/agent-1"

@@ -1,4 +1,4 @@
-"""Guard 4 of block-footguns.py (replacing the settings.json symlink, #2047).
+"""Guard 4 of block-footguns.py (replacing the settings.json symlink).
 Its rules are in that docstring."""
 
 import os

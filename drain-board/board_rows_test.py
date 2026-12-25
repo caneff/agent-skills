@@ -1,6 +1,3 @@
-"""The row model `board_state.build` sends: status, step, times, done bundles and the
-buttons that apply, for running, stalled, queued, finished, idle and unknown drains."""
-
 import time
 
 import board_state
@@ -141,5 +138,5 @@ def test_hovercards_are_prefetched_for_handed_and_deferred_done_bundles_too():
     counts = {"/r/a": {"ready": 1, "human": 0, "triage": {"total": 0}}}
     jobs = [job(lines), job(lines, repo="/r/unlisted")]
     state = board_state.build([("a", "/r/a")], jobs, counts, NOW)
-    assert len(state["rows"]) == 2  # the unlisted repo's tickets answer no hovercard
+    assert len(state["rows"]) == 2
     assert board_server.shown_tickets(state) == {("/r/a", 7), ("/r/a", 8), ("/r/a", 9)}

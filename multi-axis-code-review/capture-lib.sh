@@ -1,8 +1,8 @@
 # shellcheck shell=bash
 # Sourced, never run: the capture functions of
-# multi-axis-code-review/references/capture.md.
-# They live here, not in SKILL.md, because of #1693; the reason is stated in
-# tests/skill-md-no-positional.test.sh.
+# multi-axis-code-review/references/capture.md. They take positional
+# parameters, which a SKILL.md block may not
+# (tests/skill-md-no-positional.test.sh).
 #
 # The caller's shell has set `dir`, `n`, `worktree`, `generated` and `excludes`
 # (capture.md's preamble) before it sources this file.
@@ -17,10 +17,10 @@ capture_stat() { # <range>: the one stat line every axis prompt carries
     "$(git -C "$worktree" diff --shortstat "$1" -- . "${excludes[@]}")" "$count" "$list"
 }
 
-# The publish protocol, stated once for both capture modes. Each mode sets its
-# own `patch` stem, takes a temp path from new_capture, writes into it, then
-# hands both to publish_capture, which appends the temp path's random suffix.
-new_capture() { mktemp "$dir/.diff-$n.XXXXXX"; }   # unique per invocation; prints the path
+# The publish protocol, stated once for both capture modes: each sets its own
+# `patch` stem, writes into a temp path from new_capture, then hands both to
+# publish_capture, which appends the temp path's random suffix.
+new_capture() { mktemp "$dir/.diff-$n.XXXXXX"; }
 publish_capture() { # <tmp> <stem>: fail on an empty write here, not inside three sub-agents
   [ -s "$1" ] || { rm -f "$1"; echo "capture for $2 is empty" >&2; return 1; }
   # The suffix is mktemp's, unique per invocation; a shell pid is only per shell,

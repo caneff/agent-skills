@@ -1,6 +1,3 @@
-"""What `agy`'s transcript says a session did: `verify`, and `tool_calls`, its one reader of
-tool calls. The limits it checks against, and their evidence, are `agy_session.py`'s."""
-
 import json
 import re
 from pathlib import Path

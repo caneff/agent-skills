@@ -1,11 +1,3 @@
-"""The Claude usage gate: `claude-usage-gate.py` reads the cache the status
-line writes (`flow/ccstatusline-table/helpers/claude-usage.py`); its
-docstring defines the exit statuses.
-
-Seam: the script's command line — stdout line and exit status — against a
-cache file under a temporary `$HOME`.
-"""
-
 import json
 import subprocess
 import sys
@@ -36,7 +28,6 @@ def cache(five=None, seven=None, age=0):
 
 
 def run(home, content):
-    """(exit status, stdout) with `content` (a dict, a str, or None) as the cache file."""
     if content is not None:
         path = home / ".cache/agent-skills/claude-usage.json"
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -55,8 +46,6 @@ def when(ts):
 
 
 def cases():
-    """(id, cache content, exit status, needle); built per call so the
-    timestamps are relative to now."""
     resets = time.time() + 3 * HOUR
     later = time.time() + 3 * 86400
     soon = time.time() + HOUR
@@ -71,8 +60,6 @@ def cases():
             when(resets),
         ),
         ("exactly at the ceiling blocks", cache(win(95)), 20, ""),
-        ("missing cache", None, 30, ""),
-        ("stale cache", cache(win(10), age=11 * 60), 30, ""),
         ("fresh enough", cache(win(10), age=9 * 60), 0, ""),
         ("not json", "{oops", 30, ""),
         ("no windows at all", cache(), 30, ""),

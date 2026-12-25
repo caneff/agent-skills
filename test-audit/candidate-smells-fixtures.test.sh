@@ -1,15 +1,11 @@
 #!/usr/bin/env bash
-# Pins what both pass-one scanners report on the candidate-smell fixtures:
-# private-API access, a stub that is also asserted called, and a
-# vacuous loop assertion, each beside its nearest negatives, which must stay
-# unreported. Line numbers are the fixtures' own, so edit a fixture and this
-# file together.
+# Expected line numbers are the fixtures' own: edit a fixture and this file together.
 set -euo pipefail
 cd "$(cd "$(dirname "$0")" && pwd)"
 python3 ../common/scratch_run.py install . 900
 
 fail=0
-check() { # <label> <expected> <actual>
+check() {
   if [ "$2" != "$3" ]; then
     printf 'FAIL %s\n--- expected\n%s\n--- actual\n%s\n' "$1" "$2" "$3" >&2
     fail=1
@@ -32,8 +28,7 @@ $ts:55: stub asserted called
 $ts:77: vacuous loop assertion
 $ts:84: vacuous loop assertion" "$(node audit.mjs "$ts" 2>/dev/null | sort -t: -k2,2n)"
 
-# All three are report-only: a copy of each fixture outside fixtures/ must pass
-# the gate, which fails only on an assertion-free or duplicate-named test.
+# Copied out of fixtures/, which the gate exempts: all three smells are report-only.
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir "$tmp/.git"

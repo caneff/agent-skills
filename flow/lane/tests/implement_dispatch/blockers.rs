@@ -1,4 +1,3 @@
-//! Open blockers and their waiver.
 
 use super::*;
 
@@ -57,37 +56,6 @@ fn a_blocker_that_is_another_ticket_of_the_clump_is_not_a_refusal() {
 }
 
 #[test]
-fn an_open_native_blocker_is_refused() {
-    let f = Fixture::new();
-    f.reset_home(true);
-    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
-    let scenario = with(&default_scenario(), &[("GH_BLOCKED_BY_395", "88")]);
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &scenario);
-    assert!(refused(&out, &f.calls(), &repo, "395", "#88"), "{}", out_text(&out));
-}
-
-#[test]
-fn a_native_blocker_read_that_fails_is_a_refusal_not_no_blockers() {
-    let f = Fixture::new();
-    f.reset_home(true);
-    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
-    let scenario = with(&default_scenario(), &[("GH_BLOCKED_BY_FAIL_395", "1")]);
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &scenario);
-    assert!(refused(&out, &f.calls(), &repo, "395", "blockers"), "{}", out_text(&out));
-}
-
-#[test]
-fn a_blocker_that_cannot_be_read_is_a_refusal() {
-    let f = Fixture::new();
-    f.reset_home(true);
-    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
-    // No GH_ISSUE_77 row and the default trio would answer it: an empty row is the fake's "no issue".
-    let scenario = with(&default_scenario(), &[("GH_BODY_395", BLOCKED_BODY), ("GH_ISSUE_77", "")]);
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &scenario);
-    assert!(refused(&out, &f.calls(), &repo, "395", "#77"), "{}", out_text(&out));
-}
-
-#[test]
 fn an_open_blocker_waiver_in_the_run_file_dispatches_past_the_blocker() {
     let (_f, out, _) = blocked_dispatch(r#"[{"ticket":395,"hold":"open-blocker","reason":"build on the stub"}]"#, true);
     assert!(out.status.success(), "{}", out_text(&out));
@@ -135,10 +103,54 @@ fn a_tbd_blocked_by_section_is_refused_as_unresolved_not_none() {
     assert!(refused(&out, &f.calls(), &repo, "395", "unresolved"), "{}", out_text(&out));
 }
 
+/// `implement-spec/foreign_blocker_cases.json`, the table `frontier.py`'s
+/// `frontier_foreign_test.py` runs too: one rule, two readers.
 #[test]
-fn a_cross_repo_blocked_by_ref_is_refused_as_unresolved() {
-    let (f, out, repo) = body_dispatch("x\n\n## Blocked by\n\n- other/repo#77\n");
-    assert!(refused(&out, &f.calls(), &repo, "395", "unresolved"), "{}", out_text(&out));
+fn a_cross_repo_ref_is_answered_by_its_native_edge() {
+    let table: serde_json::Value =
+        serde_json::from_str(include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../implement-spec/foreign_blocker_cases.json"))).unwrap();
+    for case in table.as_array().unwrap() {
+        let name = case["name"].as_str().unwrap();
+        let f = Fixture::new();
+        f.reset_home(true);
+        let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+        let body = format!("x\n\n## Blocked by\n\n{}\n", case["body"].as_str().unwrap().replace("{repo}", "caneff/sudokumaker-custom-constraints"));
+        let edges: Vec<String> = case["edges"].as_object().unwrap().iter().map(|(b, s)| format!("{b}:{}", s.as_str().unwrap())).collect();
+        let edges = edges.join(" ");
+        let local = format!("{}\tenhancement\t", case["local"].as_str().unwrap_or("").to_uppercase());
+        let scenario = with(&default_scenario(), &[("GH_BODY_395", &body), ("GH_BLOCKED_BY_395", &edges), ("GH_ISSUE_77", &local)]);
+        let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &scenario);
+        let text = out_text(&out);
+        match case["want"].as_str().unwrap() {
+            "unblocked" => assert!(out.status.success(), "{name}: {text}"),
+            "blocked" => assert!(refused(&out, &f.calls(), &repo, "395", "blocked by open"), "{name}: {text}"),
+            "unresolved" => assert!(refused(&out, &f.calls(), &repo, "395", "unresolved"), "{name}: {text}"),
+            want => panic!("{name}: no such answer {want}"),
+        }
+    }
+}
+
+#[test]
+fn a_native_blocker_row_that_cannot_be_read_is_a_refusal() {
+    // No state GitHub has, no `owner/repo`, no number.
+    for row in ["other/repo#7:unheard", "88:unheard", "elsewhere#7", "other/repo#null"] {
+        let f = Fixture::new();
+        f.reset_home(true);
+        let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+        let scenario = with(&default_scenario(), &[("GH_BLOCKED_BY_395", row)]);
+        let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &scenario);
+        assert!(refused(&out, &f.calls(), &repo, "395", "blockers"), "{row}: {}", out_text(&out));
+    }
+}
+
+#[test]
+fn a_closed_native_blocker_whose_repo_cannot_be_read_is_met() {
+    let f = Fixture::new();
+    f.reset_home(true);
+    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
+    let scenario = with(&default_scenario(), &[("GH_BLOCKED_BY_395", "elsewhere#7:closed")]);
+    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &scenario);
+    assert!(out.status.success(), "{}", out_text(&out));
 }
 
 #[test]

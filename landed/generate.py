@@ -165,12 +165,12 @@ def log_args(range_arg):
     if m:
         n, unit = int(m.group(1)), {"d": "days", "w": "weeks"}[m.group(2)]
         return [f"-{CAP}", f"--since={n} {unit} ago"]
-    return [range_arg]  # rev range, verbatim
+    return [range_arg]
 
 
 def github_base(repo):
     """The repo's GitHub URL for commit links, or None: a repo with no origin (or one git cannot
-    read) is listed without links, since its commits were already read by `collect`."""
+    read) is listed without links."""
     try:
         slug = origin_slug(str(repo))
     except CmdError:
@@ -332,9 +332,7 @@ def main(argv=None):
         name = repo.name
         try:
             commits = collect(repo, range_arg)
-        except (
-            CmdError
-        ) as e:  # shown, never read as an empty repo or another branch's commits
+        except CmdError as e:
             tabs.append(
                 f'<button class="tab zero" data-pane="{name}">{name} <span class="tn">!</span></button>'
             )

@@ -76,8 +76,6 @@ MIN_NAME = 4
 
 
 def is_test(path):
-    """A test file's top-level names are its own helpers: nothing imports
-    them, so another file using the same word is not a stale reference."""
     base = Path(path).name
     return (
         base.startswith("test_")
@@ -89,7 +87,6 @@ def is_test(path):
 
 
 def defined(path, text):
-    """Names `text`, one line of `path`, defines at top level."""
     names = set()
     for pattern in DEFINITIONS.get(Path(path).suffix, ()):
         match = pattern.match(text)
@@ -99,7 +96,6 @@ def defined(path, text):
 
 
 def default_base(root):
-    """`origin/<default>` as the repo records it; a repo with none recorded is a GitError."""
     try:
         return shellcmd.default_branch(root)
     except shellcmd.CmdError as e:
@@ -168,7 +164,6 @@ PATH_BEFORE, BASENAME_BEFORE, NAME_BEFORE = (
 
 
 def hits(repo, pattern):
-    """(file, line, text) for each tracked line `pattern` matches."""
     result = git(repo, "grep", "-n", "-I", "-E", "-e", pattern, ok=(0, 1))
     if result.returncode == 1:
         return []
@@ -209,7 +204,7 @@ def main(argv=None):
         for name, source in sorted(removed.items()):
             rows = hits(root, whole(name, NAME_BEFORE))
             if any(name in defined(path, text) for path, _, text in rows):
-                continue  # still defined somewhere: moved, not gone
+                continue
             for path, line, _ in rows:
                 print(f"{path}:{line}: {name} (removed from {source})")
                 found += 1

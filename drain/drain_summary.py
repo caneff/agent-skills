@@ -10,9 +10,8 @@ import drain_shell
 
 
 def summary(result):
-    """The result lines, `passed over:` for each ready ticket left, and the
-    closing `ended:` line. It is not a `stopped:` line and does not change the
-    exit code."""
+    """The result lines, `passed over:` per ready ticket left, and the closing `ended:` line,
+    which is not a `stopped:` line and does not change the exit code."""
     lines = []
     if result.merged:
         lines.append("merged:")

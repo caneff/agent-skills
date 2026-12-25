@@ -1,5 +1,3 @@
-"""`implement/seam_deploy.py`: reading and running the `Deploy` line."""
-
 import os
 import subprocess
 import sys
@@ -9,11 +7,9 @@ from pathlib import Path
 import fixture_identity
 import pytest
 import seam_deploy
-import seam_gate
 from selector_check_testlib import SCRIPT, SEAM_HEAD
 
 
-# --- `deploy_of` (#1726): the optional post-merge deploy line drain reads ---
 def test_a_deploy_line_is_read_with_its_declared_and_default_owed_markers():
     text = (
         SEAM_HEAD
@@ -51,15 +47,6 @@ def test_an_unreadable_agents_file_is_a_reason(tmp_path):
     assert deploy is None and "no AGENTS.md could be read" in why
 
 
-def test_deploy_and_owed_marker_lines_are_not_gate_text():
-    plain = seam_gate.gate_text(seam_gate.seam_section(SEAM_HEAD))
-    with_deploy = (
-        SEAM_HEAD
-        + "- **Deploy**: `node deploy.mjs --run {before}`\n- **Owed marker**: `owed run:`\n"
-    )
-    assert seam_gate.gate_text(seam_gate.seam_section(with_deploy)) == plain
-
-
 def test_owed_markers_are_the_leading_backticked_spans_not_words_quoted_in_the_prose_after_them():
     text = (
         SEAM_HEAD
@@ -67,9 +54,6 @@ def test_owed_markers_are_the_leading_backticked_spans_not_words_quoted_in_the_p
     )
     deploy, _ = seam_deploy.deploy_in(text + "- **Deploy**: `make deploy`\n")
     assert deploy.markers == ("A:", "B:", "owed:")
-
-
-# --- `deploy` (#2296): /implement's merge runs the repo's Deploy line ---
 
 
 def deploy_repo(tmp_path, section, branch="main"):

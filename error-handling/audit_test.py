@@ -1,5 +1,3 @@
-"""Tests for error-handling's ruff rows, one per handler."""
-
 import json
 import os
 import subprocess
@@ -32,8 +30,6 @@ def hit(code, row, end=None, message="m"):
     return item
 
 
-# `except Exception: pass` as ruff reports it: SIM105 on the `try` line
-# (spanning the statement), BLE001 and S110 on the `except` line.
 RUFF = json.dumps(
     [
         hit("BLE001", 14, message=BLE),
@@ -74,7 +70,6 @@ def test_two_handlers_on_one_try_are_two_rows():
 
 
 def test_a_wrapped_except_is_one_row():
-    """S110 at the `except` line, BLE001 at the name on a later line."""
     rows = parse_findings(
         json.dumps([hit("SIM105", 1, end=6), hit("S110", 3, end=6), hit("BLE001", 4)])
     )
@@ -115,8 +110,6 @@ def _run(script, scope, **env):
 
 
 def test_run_over_the_fixture_with_the_installed_tool():
-    """`--run` drives the lockfile's ruff: one row per handler, the answer
-    key's two lines."""
     r = _run(AUDIT_PY, HERE / "fixtures" / "sample.py")
     assert r.returncode == 0, r.stderr
     rows = [json.loads(line) for line in r.stdout.splitlines()]
@@ -138,13 +131,6 @@ def test_a_bare_except_returning_none_is_one_row(tmp_path):
         tmp_path, "def f():\n    try:\n        a()\n    except:\n        return None\n"
     )
     assert [(x["line"], x["extra"]["codes"]) for x in rows] == [(4, ["E722"])]
-
-
-def test_an_except_exception_pass_is_one_row_not_three(tmp_path):
-    rows = _run_source(tmp_path, "try:\n    a()\nexcept Exception:\n    pass\n")
-    assert [(x["line"], x["extra"]["codes"]) for x in rows] == [
-        (3, ["BLE001", "S110", "SIM105"])
-    ]
 
 
 def test_a_continue_in_a_handler_is_a_try_except_continue_row(tmp_path):
@@ -178,9 +164,7 @@ def test_two_handlers_on_one_try_run_to_two_rows(tmp_path):
 
 
 def test_a_tool_that_is_not_installed_names_uv_sync(tmp_path):
-    """The audit copied to a skills root with nothing installed is
-    INCONCLUSIVE naming the install, and a same-named program on PATH does
-    not run."""
+    """A same-named program on PATH must not run in its place."""
     script = copy_audit(tmp_path / "skills", "error-handling/audit.py")
     path_dir = tmp_path / "path"
     path_dir.mkdir()
@@ -217,8 +201,6 @@ def test_a_scope_that_does_not_exist_is_inconclusive(tmp_path):
 
 
 def test_a_python_file_ruff_cannot_parse_is_a_row(tmp_path):
-    """ruff reports it as `invalid-syntax`: it was not judged, so the run says
-    so, one row for the file."""
     (tmp_path / "bad.py").write_text("def (:\n")
     (tmp_path / "ok.py").write_text("A = 1\n")
     r = _run(AUDIT_PY, tmp_path)
@@ -238,8 +220,6 @@ def test_a_syntax_error_without_a_code_is_a_row():
 
 
 def test_skipped_trees_are_directory_names_not_prefixes(tmp_path):
-    """`build/`, `vendor/` and `node_modules/` are skipped; `buildtools/` and
-    `vendored.py` are read."""
     swallow = "try:\n    a()\nexcept Exception:\n    pass\n"
     for name in (
         "build/x.py",

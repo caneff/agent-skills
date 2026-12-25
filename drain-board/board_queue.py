@@ -24,7 +24,7 @@ def queue_file():
     return Path(base).expanduser() / "queue.json"
 
 
-HOLD_FALLBACK_SECONDS = 300  # a rate limit whose reset GitHub did not say
+HOLD_FALLBACK_SECONDS = 300
 HOLD_MINIMUM_SECONDS = 5  # so the hold's end is always a change the queue loop sees
 
 
@@ -38,9 +38,8 @@ class QueueUnreadable(Exception):
 
 
 def read():
-    """The queued repo paths, first to start first; empty when there is no queue file.
-    Raises `QueueUnreadable` for a file that exists and does not read as a list of paths,
-    so a write never replaces a queue it could not read."""
+    """The queued repo paths, first to start first; empty with no queue file. A file that
+    does not read as a list of paths raises `QueueUnreadable`."""
     path = queue_file()
     try:
         queued = json.loads(path.read_text())
@@ -68,8 +67,8 @@ def write(queued):
 
 def read_hold():
     """`{reason, until}` of the rate-limit hold, or None when there is none or it has
-    passed. Raises `QueueUnreadable` for a file that exists and does not read as one: a
-    hold that cannot be read is not a lifted hold."""
+    passed. Raises `QueueUnreadable` for a file that does not read as one: an
+    unreadable hold is not a lifted hold."""
     path = hold_file()
     try:
         held = json.loads(path.read_text())
@@ -97,8 +96,6 @@ def held():
 
 
 def set_hold(text):
-    """Stop trying repos until GitHub's rate limit lifts, which `gh api -i user` says
-    (`board_limits.rate_limit_reset`). Returns the reason shown on the board."""
     now = time.time()
     reset = board_limits.rate_limit_reset()
     known = reset is not None
@@ -117,11 +114,10 @@ def memory_refused(code, text):
 
 
 def drain_all(rows):
-    """Start every eligible repo of `rows` (state rows) in plan order. Returns
-    `{started, queued, refused, held}`: repos started, repos now waiting (on memory or a
-    GitHub rate limit), `{repo, text}` for a start refused for any other reason, and the
-    rate-limit hold's reason or None. A repo counts as started once its drain is past its
-    first GitHub read; one GitHub refuses stops the pass there."""
+    """Start every eligible repo of `rows` (state rows) in plan order. Returns `{started,
+    queued, refused, held}`: repos started, repos now waiting (on memory or a GitHub rate
+    limit), `{repo, text}` for any other refusal, and the rate-limit hold's reason or
+    None. One GitHub refuses stops the pass there."""
     result = {"started": [], "queued": [], "refused": [], "held": None}
     with LOCK:
         waiting = read()
@@ -135,9 +131,7 @@ def drain_all(rows):
 
         stopped = hold is not None
         for path in board_state.drain_all_plan(rows):
-            if (
-                stopped
-            ):  # job-run said no for memory or GitHub for quota: the rest wait, untried
+            if stopped:
                 wait_in_queue(path)
                 continue
             code, text = board_actions.start_drain(path)
@@ -159,11 +153,11 @@ def drain_all(rows):
 
 
 def advance():
-    """Try the queued repos in order. One `job-run` accepts and the next is tried; one it
-    refuses for memory, or a job-run that could not be run or did not answer, stops the
-    pass with the rest kept; so does a drain GitHub's rate limit refused, which also holds
-    the queue until the limit's reset time; any other refusal (a drain already live there,
-    a repo no longer listed) drops that repo. Returns the repos started."""
+    """Try the queued repos in order; returns the repos started. A refusal for memory, or
+    a job-run that could not be run or did not answer, stops the pass with the rest kept;
+    so does a GitHub rate-limit refusal, which also holds the queue until the limit's
+    reset. Any other refusal (a drain already live there, a repo no longer listed) drops
+    that repo."""
     started = []
     with LOCK:
         waiting = read()

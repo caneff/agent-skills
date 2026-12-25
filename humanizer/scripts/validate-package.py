@@ -155,7 +155,6 @@ if missing_patterns:
         f"{pattern_count}: {missing_patterns}"
     )
 
-# Every word of SKILL.md is read on each use, so the budget is in words.
 skill_words = len(SKILL.split())
 if skill_words > 5500:
     raise SystemExit(f"Keep SKILL.md at 5,500 words or fewer; it has {skill_words}")

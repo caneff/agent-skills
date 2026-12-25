@@ -1,9 +1,9 @@
 """A `$(... timeout ...)` keeps `timeout`'s status, and kills an interactive shell
-outright (#3020).
+outright.
 
 # all.sh: repo-wide (reads every tracked shell file)
 
-On #3010 `timeout -k 1 5 bash -i -c ...` inside `$(...)` with `$?` dropped read a
+`timeout -k 1 5 bash -i -c ...` inside `$(...)` with `$?` dropped read a
 timed-out probe as an answer: `bash -i` ignores SIGTERM, resumed and printed.
 So, in every tracked shell file:
 
@@ -38,7 +38,6 @@ COMPARED = re.compile(
 
 
 def timed(call):
-    """The words from `timeout` on, or None when `call` does not run it."""
     argv = words(call)
     for i, word in enumerate(argv):
         if word.rsplit("/", 1)[-1] == "timeout" and runs_next(argv[:i]):
@@ -61,7 +60,6 @@ def runs_next(before):
 
 
 def interactive(argv):
-    """Whether the command `timeout` runs is a shell given `-i`."""
     for i, word in enumerate(argv):
         if word.rsplit("/", 1)[-1] in SHELLS:
             return any(re.fullmatch(r"-[a-zA-Z]*i[a-zA-Z]*", w) for w in argv[i + 1 :])
@@ -74,7 +72,6 @@ def killed(argv):
 
 
 def bears_status(stmt, call, pipefail):
-    """Whether `call`'s exit status can become `stmt`'s."""
     cmd = stmt.get("Cmd", {})
     if cmd is call:
         return True
@@ -150,7 +147,6 @@ def waived(lines, stmt):
 
 
 def findings(tree, text):
-    """The line of each `$(... timeout ...)` that breaks either rule."""
     errexit = sets_errexit(tree, text)
     pipefail = "pipefail" in text
     lines = text.split("\n")

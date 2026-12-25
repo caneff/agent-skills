@@ -1,7 +1,6 @@
-/* Each component file is self-contained so it can be copied on its own. */
 (function () {
-/* Cross-origin-safe theme bridge: works even over file://, where a parent
-   iframe cannot reach contentDocument to set the theme directly. */
+/* Theme bridge by postMessage: over file:// a parent iframe cannot reach
+   contentDocument to set the theme directly. */
 function wireThemeBridge(win) {
   win.addEventListener("message", function (e) {
     var t = e.data && e.data.vtTheme;
@@ -51,7 +50,6 @@ function slugify(s) {
     .replace(/-+/g, "-");
 }
 
-/* Skips headings that already carry an anchor (hand-authored demos). */
 function wireAnchors() {
   var seen = {};
   document.querySelectorAll("h2, h3").forEach(function (h) {
@@ -135,8 +133,7 @@ function init() {
   }
 }
 
-/* Shared structural guard: warns and returns false if `block` is missing any
-   of `selectors` — every component used to define its own copy of this. */
+/* Warns and returns false if `block` is missing any of `selectors`. */
 function ensure(block, selectors) {
   var blockClass =
     Array.from(block.classList).find(function (c) {
@@ -158,11 +155,9 @@ function ensure(block, selectors) {
   return ok;
 }
 
-/* Shared ready-state loop: every component used to hand-roll its own
-   "run now or on DOMContentLoaded" check. Pass a selector to wire each
-   matching element (errors per-element are caught and warned); pass a
-   falsy selector to run `fn` once, with no element, for global setup
-   (e.g. math's document-wide KaTeX pass). */
+/* Pass a selector to wire each matching element (errors per-element are
+   caught and warned); pass a falsy selector to run `fn` once, with no element,
+   for global setup (e.g. math's document-wide KaTeX pass). */
 function register(selector, fn, name) {
   function run() {
     if (!selector) {

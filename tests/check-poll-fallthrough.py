@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""The poll-fallthrough gate (#3029, defect class 1). A suite that waits in a
-loop and runs out of tries goes on as if the thing it waited for had happened;
-so does one whose regex precondition skips the wait with no failing way out.
+"""The poll-fallthrough gate (defect class 1). A suite that waits in a loop and
+runs out of tries goes on as if the thing it waited for had happened; so does
+one whose regex precondition skips the wait with no failing way out.
 
-Checked: every tracked `*.test.sh`. A polling loop is a `for`, `while` or
-`until` (shfmt reads `until` as a while) that runs `sleep` and either leaves
-early on `break`, `return 0` or `exit 0`, or, for `while` and `until`, counts
-its tries in the condition.
+Checked: every tracked `*.test.sh`. A polling loop runs `sleep` and either
+leaves early (`break`, `return 0`, `exit 0`) or, for `while` and `until`, counts
+its tries in its condition.
 
 Flagged:
 - a polling loop whose next statement, in the same list, cannot fail when the
@@ -21,12 +20,11 @@ Flagged:
   with no other branch that fails, an `&&` list with no failing `||` after it,
   an `||` list holding it, or `|| exit 0` (or `return 0`) before it.
 
+
 Not checked: a loop written inside a string or a heredoc, whether the failure
 names the state it waited for, and whether the test after a loop is of the
 thing the loop waited for. Waive a finding on a line of the statement, with the
 reason: `# poll-fallthrough: <why>`.
-
-    check-poll-fallthrough.py
 
 Run from the repo root (`tests/poll-fallthrough.test.sh` does). The parser is the
 `shfmt` the lockfile pins; `CHECK_POLL_FALLTHROUGH_PROJECT` names the uv project
@@ -71,7 +69,6 @@ def is_nonzero_exit(argv):
 
 
 def fails(node):
-    """Whether anything under `node` reports a failure."""
     for call in calls(node):
         argv = words(call)
         if argv[0] in REPORTERS or argv[0] == "false" or is_nonzero_exit(argv):
@@ -86,7 +83,6 @@ def fails(node):
 
 
 def is_counted(cond):
-    """Whether a loop condition counts, so the loop can run out."""
     return any(
         child.get("Type") == "ArithmCmd"
         or child.get("Op") in COUNTS
@@ -96,7 +92,6 @@ def is_counted(cond):
 
 
 def is_polling(node):
-    """Whether this loop sleeps and can end without what it waited for."""
     if node.get("Type") not in LOOPS:
         return False
     argvs = [words(call) for call in calls(node.get("Do"))]
@@ -117,7 +112,6 @@ def is_negated(node):
 
 
 def is_checked(stmt):
-    """Whether `stmt`, coming after a loop, can fail on what the loop left."""
     cmd = stmt.get("Cmd", {})
     kind = cmd.get("Type")
     if kind == "BinaryCmd":
@@ -153,14 +147,12 @@ def is_regex(node):
 
 
 def branches(clause):
-    """The statement lists of an `if`, its `elif`s and its `else`."""
     while clause:
         yield clause.get("Then", [])
         clause = clause.get("Else")
 
 
 def unchecked_loops(tree):
-    """The statements of polling loops with no checking statement after them."""
     checked = set()
     stmts = []
     for node in nodes(tree):
@@ -181,7 +173,6 @@ def is_quiet_exit(stmt):
 
 
 def silent_guards(tree):
-    """The `=~` guards that can skip a polling loop without failing."""
     named = set()  # `&&` lists a failing `||` follows
     for node in nodes(tree):
         cmd = node.get("Cmd", {})
@@ -218,7 +209,6 @@ def silent_guards(tree):
 
 
 def check(path, tree, text):
-    """`path:line: ...` for each unwaived finding in `path`."""
     lines = text.split("\n")
     found = [
         (stmt, "this polling loop runs out without failing")

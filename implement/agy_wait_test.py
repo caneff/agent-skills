@@ -1,9 +1,8 @@
-"""`implement/agy_wait.py`: exit states, done-file, PR detection and fail-closed
-CLI tests."""
 # ruff: noqa: F811  (`wait_env` is a fixture imported from agy_wait_testlib)
 
 import os
 import sys
+import types
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -70,7 +69,6 @@ def test_idle_ignores_stale_done_file_older_than_launch(wait_env):
 
 
 def test_pr_is_fresh_launch_second_boundary():
-    """P2/C1: 1s GitHub createdAt truncation accepts same-second PRs and rejects prior seconds."""
     # 2025-12-20T12:00:00.800Z -> launch second is 2025-12-20T12:00:00Z
     launch_sec = int(datetime(2025, 12, 20, 12, 0, 0, tzinfo=UTC).timestamp())
     launch_ns = launch_sec * 1_000_000_000 + 800_000_000
@@ -103,7 +101,6 @@ def test_idle_exits_on_open_pr_for_branch(wait_env):
 
 
 def test_idle_ignores_stale_pr_created_before_launch(wait_env):
-    """#3141 D1: an open PR older than launch must not end the wait on idle or after a job."""
     stale_pr = {
         "number": 41,
         "url": "https://github.com/caneff/agent-skills/pull/41",
@@ -269,7 +266,6 @@ def test_herdr_error_exits_nonzero(wait_env):
 
 
 def test_missing_or_file_worktree_exits_nonzero(wait_env):
-    """C3: nonexistent or non-directory --worktree fails closed even without --branch."""
     missing = wait_env["tmp_path"] / "does-not-exist"
     r1, _ = wait_env["run"](worktree=missing, wait_statuses=["idle"])
     assert r1.returncode == 1
@@ -285,7 +281,7 @@ def test_missing_or_file_worktree_exits_nonzero(wait_env):
 
 
 def test_unreadable_jobs_dir_exits_nonzero(wait_env):
-    """C5: jobs_dir OSError (e.g. NotADirectoryError) must fail closed, not read as no job."""
+    """An unreadable jobs directory must not read as no job."""
     jobs_dir = wait_env["jobs_dir"]
     jobs_dir.rmdir()
     jobs_dir.write_text("not a dir\n")
@@ -303,7 +299,6 @@ def test_unreadable_jobs_dir_exits_nonzero(wait_env):
     ],
 )
 def test_git_or_non_github_origin_fails_closed(wait_env, kwargs):
-    """C5: git failure or non-GitHub origin with --branch must fail closed."""
     r, _ = wait_env["run"](
         "--branch",
         "implement-42",
@@ -328,7 +323,6 @@ def test_gh_error_exits_nonzero_instead_of_idle_no_pr(wait_env):
 
 
 def test_done_file_stat_oserror_fails_closed(wait_env):
-    """C5: non-FileNotFoundError stat error (NotADirectoryError) must fail closed."""
     blocker = wait_env["tmp_path"] / "blocker"
     blocker.write_text("file\n")
     r, _ = wait_env["run"](
@@ -360,3 +354,28 @@ def test_invalid_timeout_rejected_with_usage_error(wait_env, bad_timeout):
 def test_empty_branch_rejected_with_usage_error(wait_env):
     r, _ = wait_env["run"]("--branch", "   ")
     assert r.returncode == 2
+
+
+@pytest.mark.parametrize(
+    ("clock", "cap", "raised"),
+    [
+        ((0, 5), 1, agy_wait.TimeoutWaitError),  # failed after its own limit ran out
+        ((0, 0.1), 1, agy_wait.WaitError),  # failed early: herdr itself broke
+        ((0, 999), None, agy_wait.WaitError),  # no limit was set, so none ran out
+    ],
+)
+def test_a_failed_herdr_wait_is_a_timeout_only_when_its_own_limit_ran_out(
+    monkeypatch, clock, cap, raised
+):
+    ticks = iter(clock)
+    monkeypatch.setattr(
+        agy_wait, "time", types.SimpleNamespace(monotonic=lambda: next(ticks))
+    )
+
+    def failing(cmd, ok=None, timeout=None):
+        raise agy_wait.shellcmd.CmdError("herdr: it failed")
+
+    monkeypatch.setattr(agy_wait.shellcmd, "herdr", failing)
+    with pytest.raises(agy_wait.WaitError) as caught:
+        agy_wait.herdr_wait("agy-pane", ("done",), timeout_cap=cap)
+    assert type(caught.value) is raised
