@@ -73,8 +73,10 @@ def audit(
     timeout: int | float,
     on_start: Callable[[], None] = lambda: None,
     model: str | None = None,
+    conversation: str | None = None,
 ) -> str | None:
     """Start one `agy` audit session in `repo`; None on success, else why it failed.
+    With a `conversation` id it passes `--conversation <id>`, continuing that session.
 
     argv is `agy -p <prompt> --model <model or agy_session.MODEL> --output-format json
     --print-timeout <timeout>s --mode accept-edits --settings <audit_settings()>`,
@@ -101,6 +103,8 @@ def audit(
             "--mode", "accept-edits",
             "--settings", audit_settings(),
         ]  # fmt: skip
+        if conversation:
+            argv += ["--conversation", conversation]
         with (
             agy_session.launch_env(
                 {**shellcmd.scrubbed_env(), "PWD": repo, "AUDITS_NO_OPEN": "1"}
@@ -158,6 +162,22 @@ def audit(
     ):
         return _not_success(result)
     return None
+
+
+def conversation_id(log: str) -> str | None:
+    """The `conversation_id` of the last JSON answer in the `agy` output `log`, or None
+    when it names none or cannot be read."""
+    try:
+        said = Path(log).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    found = None
+    for line in said.splitlines():
+        with contextlib.suppress(ValueError, KeyError, TypeError):
+            cid = json.loads(line)["conversation_id"]
+            if isinstance(cid, str) and cid:
+                found = cid
+    return found
 
 
 def bypass_reason(log: str) -> str | None:

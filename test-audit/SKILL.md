@@ -251,26 +251,10 @@ def test_create_user_returns_expected_user():
 Two fields instead of four. `id` and `created_at` are still generated —
 just no longer this test's problem.
 
-## Verify against the fixture
-
-`~/.agents/skills/test-audit/fixtures/` carries eleven files.
-`test_pricing.py`, `test_checkout_e2e.py`, `test_user_service.py`,
-`test_prose_assertions.py`, `prose_assertion.test.sh`,
-`test_candidate_smells.py` and `vitest_candidate_smells.test.ts` span the
-Cut/Rewrite/Keep buckets; `~/.agents/skills/test-audit/fixtures/answer-key.md`
-has the pass-two bucket for each of their tests, and a run over them should
-reproduce that table. `candidate-smells-fixtures.test.sh` pins what pass one
-reports on those two, each smell beside its nearest negatives.
-`test_pytest_smells.py`, `vitest_smells.test.js`,
-`test_exact_match_smells.py` and `vitest_exact_match_smells.test.js` exist for
-pass one's scanners to flag; the answer key does not cover them.
-`exact-match-fixtures.test.sh` pins what both scanners report on the last two,
-each smell beside its nearest negative.
-
 ## Run
 
-1. **Start clean, scope.** Confirm a clean working tree first (`git status`).
-   Then scope: audit `$ARGUMENTS` if given; with no argument, scope defaults
+1. **Scope.** This report edits nothing, so a dirty tree does not matter.
+   Scope: audit `$ARGUMENTS` if given; with no argument, scope defaults
    per `~/.agents/skills/all-audits/SKILL.md`'s Scope section. Either way, skip vendored, generated, and dependency
    trees (`node_modules`, `dist`, `.venv`, build output, lockfiles) and any
    `worktrees/` tree — a git worktree mirrors the whole repo, so scanning it

@@ -30,7 +30,7 @@ judgment pass below reads those rows and reassigns the real bucket.
   registered by decorator or string lookup (`@app.route(...)`,
   `getattr(self, f"handle_{kind}")`).
 - **`unsure`** — vulture flagged it, and it isn't a clean fit for either bucket
-  above: a low-confidence hit (see below), or a name that *could* be reached
+  above: a name that *could* be reached
   by something outside the repo (a public library export with unknown
   external callers) but shows no concrete dynamic-dispatch evidence in this
   codebase. Default here when the judgment call isn't clean — false "dead"
@@ -93,8 +93,9 @@ run worked.
 
    **JavaScript.** When the scope holds JavaScript, pass one is knip, the
    tool `package.json` and `package-lock.json` at the skills repo root pin
-   (`knip` and `typescript`; run `npm ci` there once — never `npx`, which
-   downloads at run time):
+   (`knip` and `typescript`; already installed there, and a missing one is
+   reported per `~/.agents/skills/all-audits/SKILL.md` § Pinned tools; never
+   `npx`, which downloads at run time):
    ```sh
    python3 ~/.agents/skills/dead-code/audit.py --knip <scope> --report-dir <report-dir> > .scratch/dead-code/knip-rows.jsonl
    ```
@@ -143,17 +144,3 @@ run worked.
      No per-hit cards. Call out the `dynamic` finds in a `vt-callout` — the
      ones a naive vulture-only read would have wrongly told the user to
      delete.
-
-## Verify against the fixture
-
-JavaScript: `fixtures/js/` holds a dead export (`lib.js:deadExport`), a dead
-file (`orphan.js`) and a file reached only by a `<script>` tag (`page.js`).
-`fixtures/js/answer-key.md` has knip's captured output and the verdicts;
-`audit_test.py` runs the real knip over it and checks the mechanical rows.
-
-`~/.agents/skills/dead-code/fixtures/sample.py` carries four dead symbols (an unused import,
-an uncalled function, an uncalled class, and its uncalled method) and two
-dynamically-reached ones (a `main()` entrypoint, a `@pytest.fixture`).
-`~/.agents/skills/dead-code/fixtures/answer-key.md` has the captured vulture output and the
-expected bucket for each. Running this skill over `~/.agents/skills/dead-code/fixtures/`
-should reproduce that table.

@@ -97,7 +97,7 @@ def multi_mode(repos, out, only, short, force, second_opinion=False, backend=CLA
     Exits 1 if any repo failed; a refused repo is reported, not a failure. A
     repo that crashes is that repo's failure, and the rest still run. The
     multi-repo index is rewritten after each repo and opened once, at the end."""
-    sweep_jobs()  # a bad SWEEP_JOBS stops the run before any repo is touched
+    sweep_jobs(backend)  # a bad SWEEP_JOBS stops the run before any repo is touched
     if second_opinion:
         agy_limits()
     if backend == AGY:
@@ -151,7 +151,7 @@ def _write_page_or_say(sweep_id, rows):
 
 def load_mode(issue, repo_name):
     """`load ISSUE [REPO]`: rebuild the stored sweep's index so it can be
-    triaged, with the failed and unchanged audits' notes it was swept with and
+    triaged, with the failed audits' notes it was swept with and
     its stored synthesis; no `claude` runs. Prints `stored:`, `checkout:` and
     `index:`; exits 1 naming the issue and the path when the sweep or its
     collection is missing."""

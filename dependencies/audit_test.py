@@ -288,10 +288,15 @@ def test_cli_exits_non_zero_with_no_stdout_when_a_tool_is_missing(tmp_path):
         [sys.executable, str(HERE / "audit.py"), "--run", str(tmp_path)],
         capture_output=True,
         text=True,
-        env={**os.environ, "PATH": str(tmp_path / "empty")},
+        env={
+            **os.environ,
+            "PATH": str(tmp_path / "empty"),
+            "DEPTRY_BIN": str(tmp_path / "empty" / "deptry"),
+        },
     )
     assert r.returncode == 2 and r.stdout == "", r.stdout + r.stderr
     assert "deptry" in r.stderr
+    assert "uv sync" in r.stderr
 
 
 @pytest.mark.parametrize(
@@ -318,3 +323,36 @@ def test_an_empty_container_of_the_wrong_kind_is_not_an_empty_report(
 )
 def test_a_report_with_nothing_in_it_is_an_empty_list(parse, text):
     assert parse(text) == []
+
+
+def test_python_tools_default_to_the_skills_pinned_copies(monkeypatch):
+    """With no `path` override deptry and pip-audit are looked up under the
+    skills repo's `.venv/bin`, never on PATH (#3270)."""
+    import audit
+
+    monkeypatch.delenv("DEPTRY_BIN", raising=False)
+    monkeypatch.delenv("PIP_AUDIT_BIN", raising=False)
+    for name, var in (("deptry", "DEPTRY_BIN"), ("pip-audit", "PIP_AUDIT_BIN")):
+        found = audit._pinned(name, var, None)
+        assert found.endswith(f"/.venv/bin/{name}")
+        assert audit._pinned(name, var, "/x") == name
+
+
+def test_run_python_starts_the_pinned_deptry_and_pip_audit(tmp_path, monkeypatch):
+    """The call site, not just `_pinned`: with no `path`, `_run_python` hands
+    `run_tool` the skills repo's `.venv/bin` copies (#3270)."""
+    import audit
+
+    monkeypatch.delenv("DEPTRY_BIN", raising=False)
+    monkeypatch.delenv("PIP_AUDIT_BIN", raising=False)
+    started = []
+
+    def stop(name, *_args, **_kw):
+        started.append(name)
+        raise ToolFailed("stop")
+
+    monkeypatch.setattr(audit, "run_tool", stop)
+    (tmp_path / "pyproject.toml").write_text("[project]\nname='x'\n")
+    with pytest.raises(ToolFailed):
+        audit._run_python(str(tmp_path), None)
+    assert started and started[0].endswith("/.venv/bin/deptry")
