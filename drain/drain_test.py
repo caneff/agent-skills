@@ -57,7 +57,7 @@ def test_a_failed_hand_off_still_prints_the_bundle_ended_line_for_the_stopped_bu
         "work",
         lambda ctx, anchor, others, resumed, started, *_: (
             started.append(1),
-            (None, "red seam"),
+            (None, drain_errors.Failure("red seam")),
         )[1],
     )
     result = drain.drain(ctx, 5, "--max 5")
@@ -88,7 +88,7 @@ def test_every_bundle_of_a_drain_gets_the_same_set_of_rerun_heads(monkeypatch):
 
     def work(ctx, anchor, others, resumed, started, kind, reran, tries):
         seen.append(reran)
-        return None, "red seam"
+        return None, drain_errors.Failure("red seam")
 
     monkeypatch.setattr(drain_work, "work", work)
     ctx = type("Ctx", (), {"log_dir": "/logs", "repo": "o/r", "want": None})()

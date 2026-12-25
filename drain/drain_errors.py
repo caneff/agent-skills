@@ -1,3 +1,4 @@
+import dataclasses
 import sys
 from pathlib import Path
 
@@ -39,14 +40,21 @@ class SeamRed(DrainError):
         self.main_failed = main_failed
 
 
-class SeamReason(str):
-    """The hand-off reason of a `SeamRed`, carrying what the stop line says of main."""
+@dataclasses.dataclass(frozen=True)
+class Failure:
+    """A failed bundle as drain's loop carries it; text is made only where it is posted or
+    printed. `door`: a `DoorHold`, so the build did not fail and `record_bundle` ends the run
+    of failures on it, as a merge does. `on_main`, `only_pr`, `main_failed`: what the stop
+    line says of main, from a `SeamRed`."""
 
-    def __new__(cls, text, red):
-        reason = super().__new__(cls, text)
-        reason.on_main, reason.only_pr = red.on_main, red.only_pr
-        reason.main_failed = red.main_failed
-        return reason
+    text: str
+    door: bool = False
+    on_main: tuple = ()
+    only_pr: tuple = ()
+    main_failed: bool = False
+
+    def __str__(self):
+        return self.text
 
 
 class Deferred(Exception):
@@ -65,11 +73,6 @@ class Hold(DrainError):
 class DoorHold(Hold):
     """The PR body does not call the change two-way: the merge is Chris's, as a
     `ready-for-human` ticket's is."""
-
-
-class DoorReason(str):
-    """The hand-off reason of a `DoorHold`. The build did not fail, so
-    `record_bundle` ends the run of failures on it, as a merge does."""
 
 
 class VisualHold(Hold):

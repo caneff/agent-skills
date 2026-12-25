@@ -294,13 +294,13 @@ def test_a_door_hold_ends_the_run_of_failures_and_its_words_alone_do_not_2424(
     ctx = type("Ctx", (), {"log_dir": "/logs"})()
     prog = drain_bundles.Progress(None)
     prog.failures = 1
-    door = drain_errors.DoorReason("one-way door: money spent")
+    door = drain_errors.Failure("one-way door: money spent", door=True)
     assert (
         drain_bundles.record_bundle(ctx, prog, 1, drain_config.TICKET, None, door)
         is None
     )
     assert prog.failures == 0
-    said = "visual check: the page reads one-way door:"
+    said = drain_errors.Failure("visual check: the page reads one-way door:")
     assert (
         drain_bundles.record_bundle(ctx, prog, 2, drain_config.TICKET, None, said)
         is None
