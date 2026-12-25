@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The two list forms of `witness-check.sh` (#2866), which hands them here:
+"""The two list forms of `witness-check.sh`, which hands them here:
 
     witness-check.sh --list <mutations.json> <flags every mutation takes>
     witness-check.sh --dispose <dispositions.json> --repo <repo> --ticket <n> [--ledger <path>]

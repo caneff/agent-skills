@@ -1,20 +1,9 @@
-"""An `agy` sweep waits out the Gemini quota instead of failing on it (#3199).
+"""An `agy` sweep waits out the Gemini quota instead of failing on it.
 
-`QuotaPacer.wait` runs before every `agy` start: it reads the live windows
-(`implement/gemini-usage-gate.py` `live_windows`, the one reader) and, with the
-five-hour window under `LOW_PERCENT` remaining, sleeps until its reset and reads
-again. One lock covers the read and the sleep, so while the sweep is paused no
-other audit starts, and the usage read is the only `agy` run. Audits already
-running are left to finish.
-
-A run that `agy` stopped on quota is reported with `stopped()`: the next `wait` then
-holds until the exhausted window resets, or `STOP_BACKOFF` seconds when no reading
-names one, so the rerun is never at once.
-
-A weekly window that is out is waited on only when it resets within `MAX_WAIT`;
-past that `wait` returns the reason the sweep ends with, as a quota refusal
-always did. A read that fails is said and never read as quota left or as quota
-out: the audit starts.
+`QuotaPacer.wait` runs before every `agy` start; one lock covers its usage read
+and its sleep, so no other audit starts while the sweep is paused. With no
+reading naming a reset, a stopped run is retried after `STOP_BACKOFF` seconds.
+A failed read is never taken as quota left or out: the audit starts.
 """
 
 import importlib.util
@@ -23,21 +12,19 @@ import threading
 import time
 from pathlib import Path
 
-LOW_PERCENT = 25  # percent of the five-hour window that must remain to start an audit
-MAX_WAIT = 6 * 3600  # seconds: the longest reset the sweep waits for
-MAX_REPEATS = 2  # a quota stop is rerun this many times, then it is the audit's failure
-RESET_MARGIN = 5  # seconds past the reset time before the next read
-STOP_BACKOFF = (
-    1800  # seconds a quota stop holds the sweep when no reading names a reset
-)
+LOW_PERCENT = 25
+MAX_WAIT = 6 * 3600
+MAX_REPEATS = 2
+RESET_MARGIN = 5
+STOP_BACKOFF = 1800
 NAP = 60  # seconds: the longest single sleep, so a suspended box wakes on time
 
 GATE = Path(__file__).resolve().parent.parent / "implement" / "gemini-usage-gate.py"
 
 
 def live_windows():
-    """`live_windows()` of the usage gate: (weekly, five-hour), each (percent used,
-    reset epoch) and the five-hour one None with no reading; raises on no weekly one."""
+    """(weekly, five-hour), each (percent used, reset epoch); five-hour is None
+    with no reading. Raises with no weekly one."""
     spec = importlib.util.spec_from_file_location("gemini_gate", GATE)
     gate = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(gate)
@@ -45,7 +32,6 @@ def live_windows():
 
 
 def stop_backoff():
-    """`STOP_BACKOFF`, or `SWEEP_AGY_QUOTA_BACKOFF` seconds (0 allowed) when set."""
     raw = os.environ.get("SWEEP_AGY_QUOTA_BACKOFF", str(STOP_BACKOFF))
     try:
         seconds = float(raw)
@@ -86,7 +72,7 @@ class QuotaPacer:
                 now = self.clock()
                 try:
                     weekly, five = self.read()
-                except Exception as exc:  # an unread window is neither headroom nor out
+                except Exception as exc:
                     self.say(
                         f"agy usage read failed ({type(exc).__name__}: {exc});"
                         f" starting {name}" + (" after a hold" if held else "")

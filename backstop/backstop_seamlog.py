@@ -1,7 +1,3 @@
-"""What a night reads off the seam's log besides its outcome: the CPU budget,
-always-on and time budget lines, and the count of nights not judged.
-`seam_report` is the way in."""
-
 import collections
 import re
 import sys
@@ -31,17 +27,14 @@ def over_budget(log):
         return []
 
 
-# `tests/all.sh` prints the always-on word count on every run (#2016); an
-# overrun is read from that line.
+# `tests/all.sh` prints the always-on word count on every run; an overrun is
+# read from that line.
 _ALWAYS_ON = re.compile(
     r"^always-on: total (\d+) words(?:, incomplete: .*)?, over its budget of (\d+)$"
 )
 
 
 def always_on_overrun(log):
-    """`(words, budget)` when the seam's always-on line in `log` says the count
-    is over its budget, else None. An unreadable log or a missing line names
-    none: the count is a report, never a reason to hold a night back."""
     try:
         with log.open(errors="replace") as f:
             for m in map(_ALWAYS_ON.match, f.read().splitlines()):
@@ -64,8 +57,8 @@ def always_on_uncounted(log):
         return False
 
 
-# `tests/all.sh` prints its time-budget verdict on a full run that passed
-# (#2071); a loaded box is not judged (Chris's ruling on #2071).
+# `tests/all.sh` prints its time-budget verdict on a full run that passed; a
+# loaded box is not judged (Chris's ruling).
 _TIME_BUDGET = re.compile(r"^time budget: (.*)$")
 
 
@@ -115,10 +108,6 @@ def count_unjudged(ctx, verdict):
 class SeamReport(
     collections.namedtuple("SeamReport", "ctx over words uncounted verdict")
 ):
-    """What one night's seam log says. `over`, `words` and `verdict` are
-    `over_budget`, `always_on_overrun` and `time_budget_line`; `uncounted` is
-    `always_on_uncounted`, False when there is an overrun."""
-
     def record_unjudged(self):
         """`(nights, why)` when the time budget has not been judged that many
         nights in a row, else None. It writes the count, so a green night

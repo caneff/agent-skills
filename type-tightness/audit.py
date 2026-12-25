@@ -4,10 +4,9 @@
 (`--js <repo>`). The rule each pass applies, and what the judgment pass does
 with the rows, is SKILL.md's (§ Triage into buckets & categories, § Run).
 
-`scan_text` is pure (text and language in, rows out). It never judges whether
-a reason is a good one: a present reason is a present reason. This file reads
-no ignore file; the repo's `.audit-ignore.md` reaches the audit through the
-driver's prompt.
+`scan_text` never judges whether a reason is a good one: a present reason is a
+present reason. This file reads no ignore file; the repo's `.audit-ignore.md`
+reaches the audit through the driver's prompt.
 """
 
 import ast
@@ -77,8 +76,6 @@ _PY_MARKER = re.compile(
     r"(?P<name>pytest\.mark\.(?:skipif|skip|xfail)|unittest\.(?:skipIf|skipUnless|skip|expectedFailure)"
     r"|pytest\.(?:skip|xfail))\b"
 )
-# Markers whose reason may be the first positional argument, and those whose
-# reason is the second (the first is the condition).
 _PY_REASON_ARG = {
     "pytest.skip": 0,
     "pytest.xfail": 0,
@@ -114,7 +111,6 @@ def _reason(rest):
 
 
 def _comment_above(lines, i):
-    """True when line i-1 is a comment with prose and no directive of its own."""
     if i == 0:
         return False
     prev = lines[i - 1]
@@ -160,8 +156,6 @@ def _row(file, line, name, has_code_slot, has_code, has_reason):
 
 
 def _marker_call(lines, i, col):
-    """The marker call starting at `lines[i][col]`, through its closing
-    parenthesis even when a formatter wrapped it, else the marker alone."""
     text, j = lines[i][col:], i
     while text.count("(") > text.count(")") and j + 1 < len(lines) and j - i < 20:
         j += 1
@@ -175,9 +169,8 @@ def _marker_call(lines, i, col):
 
 
 def _marker_reason(name, call):
-    """True when the marker call states a reason: a `reason=`/`msg=` keyword,
-    or the positional argument `_PY_REASON_ARG` names, holding a non-empty
-    string or a name (a reason kept in a variable is still a reason)."""
+    """A reason kept in a variable is still a reason: only an empty or non-string
+    literal is not one."""
     try:
         node = ast.parse(call.strip(), mode="eval").body
     except SyntaxError:
@@ -317,7 +310,6 @@ _CJS_NAME = re.compile(
 
 
 def _braced(text, start):
-    """The text of the balanced `{...}` opening at `text[start]`, else None."""
     depth = 0
     for i in range(start, len(text)):
         depth += {"{": 1, "}": -1}.get(text[i], 0)
@@ -328,7 +320,7 @@ def _braced(text, start):
 
 def explicit_any_rows(text, file):
     """One row per JSDoc tag whose `{type}` names `any`. The compiler accepts
-    these, so no tool reports them: this reads the JSDoc blocks."""
+    these, so no tool reports them."""
     rows = []
     for block in _JSDOC_BLOCK.finditer(text):
         for tag in _JSDOC_TAG.finditer(block.group()):
@@ -379,12 +371,10 @@ def _exported(lines, line, names):
 
 def parse_tsc(output, texts, root="."):
     """Rows for the implicit-any parameters of exported functions in tsc's
-    `--pretty false` output; `texts` maps `root`-relative file -> source, and
-    tsc's paths, relative to the directory it ran in, are resolved against
-    `root` (real paths both, so a scope reached through a symlink matches).
-    Pure but for that path resolution. Other diagnostics, and files outside
-    `texts`, are not this audit's. Output with no diagnostic line at all
-    raises `TscFailed`: tsc exits 1 only after reporting something."""
+    `--pretty false` output. tsc's paths are relative to the directory it ran
+    in and are resolved against `root` by real path, so a scope reached through
+    a symlink matches. Output with no diagnostic line raises `TscFailed`: tsc
+    exits 1 only after reporting something."""
     parsed = [m for m in map(_TSC_LINE.match, output.splitlines()) if m]
     if not parsed:
         raise TscFailed(f"tsc exited 1 with no diagnostic line: {output[:200]!r}")
@@ -413,8 +403,7 @@ def parse_tsc(output, texts, root="."):
 
 def scan_js(root, tsc_bin=None):
     """Rows for the JavaScript under `root`: explicit `any` in JSDoc, implicit
-    any on exported functions (the pinned tsc, check-JS, no emit, a throwaway
-    config outside the repo), or one `no-jsdoc-types` summary when no JSDoc
+    any on exported functions, or one `no-jsdoc-types` summary when no JSDoc
     type exists anywhere. Raises `TscFailed` when tsc is missing or broken."""
     root = os.path.realpath(root)
     texts = {}

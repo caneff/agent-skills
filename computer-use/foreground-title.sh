@@ -36,13 +36,13 @@ if [ -n "$target" ]; then
       ;;
   esac
   script=$(wslpath -w "$here/foreground-title.ps1") || die "wslpath failed"
-  # Which windows hold the title already: the launch's own window is preferred
-  # over these, so a stale copy is not confirmed in its place.
+  # Windows already holding the title: the launch's own window is preferred,
+  # so a stale copy is not confirmed in its place.
   old=$("$powershell" -NoProfile -ExecutionPolicy Bypass -File "$script" -List "$expected" </dev/null) ||
     die "could not list the open windows"
   old=${old//[$'\r\n']/}
-  # Backgrounded: a chrome.exe that starts Chrome stays up as long as it does.
-  # Its exit status proves nothing about a window (#1625); the title does.
+  # Backgrounded: a chrome.exe that starts Chrome stays up as long as it does,
+  # and its exit status proves nothing about a window.
   "$chrome" --profile-directory=Default "$target" >/dev/null 2>&1 &
   ps_args=(-Raise "$expected")
   [ -z "$old" ] || ps_args+=(-Old "$old")

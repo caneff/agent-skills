@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# mutation-audit's single-diff witness mode. One patch and one
-# covering test command go in; one outcome line (`red`, `green` or `unknown`)
-# and the suite's own message come out, from a throwaway worktree, with the
-# reviewed checkout left exactly as found.
 # BASH_SOURCE rather than `git rev-parse --show-toplevel`, and GIT_* scrubbed:
 # a caller's leaked GIT_DIR/GIT_WORK_TREE would point git at the caller's repo.
 set -uo pipefail
@@ -23,9 +19,7 @@ trap 'git -C "$scratch/repo" worktree prune 2>/dev/null; rm -rf "$scratch"' EXIT
 ) >/dev/null 2>&1 || { echo "FAIL: could not build the fixture repo" >&2; exit 1; }
 repo="$scratch/reviewed"
 
-# Patches made with `git diff` in the fixture itself, then reverted, so each
-# applies at the fixture's HEAD exactly as a reviewer's would.
-make_patch() { # <name> <sed expression on mod.py>
+make_patch() {
   sed -i "$2" "$repo/mod.py" &&
     git -C "$repo" diff >"$scratch/$1.patch" &&
     git -C "$repo" checkout -q -- mod.py
@@ -51,12 +45,12 @@ chmod +x "$scratch/bin/ps" "$scratch/bin/herdr"
 # job-run's admission reads free memory; a roomy fake keeps a loaded box from refusing the suite.
 printf 'MemAvailable: 67108864 kB\n' >"$scratch/meminfo.roomy"
 export JOB_RUN_MEMINFO="$scratch/meminfo.roomy"
-run() { # <out-name> <args...>: runs the tool from inside the reviewed tree
+run() {
   local name="$1"; shift
   ( cd "$repo" && HOME="$scratch/home" PATH="$scratch/bin:$PATH" bash "$tool" "$@" ) >"$scratch/$name.out" 2>&1
   printf '%s\n' "$?" >"$scratch/$name.rc"
 }
-expect() { # <out-name> <outcome>
+expect() {
   if ! grep -qx "outcome: $2" "$scratch/$1.out"; then
     echo "FAIL: $1 did not report 'outcome: $2'" >&2; cat "$scratch/$1.out" >&2; fail=1
   fi
@@ -64,7 +58,6 @@ expect() { # <out-name> <outcome>
     { echo "FAIL: $1 exited $(cat "$scratch/$1.rc"), not 0" >&2; fail=1; }
 }
 
-# A patch that breaks the asserted behaviour: red, with the suite's own message.
 run red --patch "$scratch/breaks.patch" --test 'python3 test_mod.py' --no-ledger
 expect red red
 ! grep -q 'cannot count the working agents' "$scratch/red.out" ||
@@ -72,37 +65,28 @@ expect red red
 grep -q 'MUTANT-mod' "$scratch/red.out" ||
   { echo "FAIL: the red outcome did not carry the assertion's own message" >&2; cat "$scratch/red.out" >&2; fail=1; }
 
-# A patch the test cannot see: green, the hollow-witness answer.
 run green --patch "$scratch/inert.patch" --test 'python3 test_mod.py' --no-ledger
 expect green green
 
-# A patch that does not apply never reached the suite: unknown, never red,
-# though the run that tried it exited non-zero (defect class 1).
 run stale --patch "$scratch/stale.patch" --test 'python3 test_mod.py' --no-ledger
 expect stale unknown
-# Its own reason is shown, so a patch that did not apply reads differently from
-# a command that never ran.
 grep -q 'the patch does not apply at HEAD' "$scratch/stale.out" ||
   { echo "FAIL: an unknown outcome did not carry the reason the suite was never reached" >&2; cat "$scratch/stale.out" >&2; fail=1; }
 
-# A covering command that does not exist never ran: unknown, not a red whose
-# message is "command not found".
+# A covering command that does not exist never ran: not a red whose message is "command not found".
 run noexec --patch "$scratch/breaks.patch" --test '/nonexistent/covering-suite' --no-ledger
 expect noexec unknown
 
-# A relative --patch still applies: the mutate runs in another directory.
 ( cd "$scratch" && HOME="$scratch/home" PATH="$scratch/bin:$PATH" bash "$tool" --patch breaks.patch \
     --test 'python3 test_mod.py' --worktree "$repo" --no-ledger ) >"$scratch/rel.out" 2>&1
 grep -qx 'outcome: red' "$scratch/rel.out" ||
   { echo "FAIL: a relative --patch path did not reach the witness" >&2; cat "$scratch/rel.out" >&2; fail=1; }
 
-# The memory flags reach the witness check, which refuses a cap of 0 and a wait of 0 with exit 2.
 for flag in --memory --await-memory; do
   run "bad$flag" --patch "$scratch/breaks.patch" --test 'python3 test_mod.py' --no-ledger "$flag" 0
   [ "$(cat "$scratch/bad$flag.rc")" = 2 ] && grep -q -e "^witness check: $flag needs" "$scratch/bad$flag.out" ||
     { echo "FAIL: $flag 0 did not reach the witness check's refusal (exit $(cat "$scratch/bad$flag.rc"))" >&2; cat "$scratch/bad$flag.out" >&2; fail=1; }
 done
-# A witness check whose report has no line for the id is refused, never an outcome.
 mkdir -p "$scratch/stub/mutation-audit" "$scratch/stub/multi-axis-code-review"
 cp "$tool" "$scratch/stub/mutation-audit/"
 printf '#!/usr/bin/env bash\necho "someone-else: red — not our id"\n' >"$scratch/stub/multi-axis-code-review/witness-check.sh"
@@ -112,7 +96,6 @@ stub_rc=0
 { [ "$stub_rc" -eq 1 ] && ! grep -q '^outcome:' "$scratch/noline.out"; } ||
   { echo "FAIL: a report with no line for the id was not refused (exit $stub_rc)" >&2; cat "$scratch/noline.out" >&2; fail=1; }
 
-# The reviewed tree is untouched by every run above.
 [ "$(cat "$repo/mod.py")" = "$(printf 'def f():\n    return 1')" ] ||
   { echo "FAIL: a witness run wrote its patch into the reviewed tree" >&2; fail=1; }
 [ -z "$(git -C "$repo" status --porcelain)" ] ||
@@ -120,8 +103,6 @@ stub_rc=0
 [ "$(git -C "$repo" worktree list | wc -l)" -eq 2 ] ||
   { echo "FAIL: a witness run left a throwaway worktree registered" >&2; git -C "$repo" worktree list >&2; fail=1; }
 
-# Inside a review it writes the same ledger row the witness check does, typed
-# call-site-mutation when asked.
 run ledger --patch "$scratch/breaks.patch" --test 'python3 test_mod.py' --id cs-mod --call-site \
   --repo skills --ticket 1 --round 1 --ledger "$scratch/ledger.jsonl"
 expect ledger red
@@ -133,8 +114,6 @@ print(" ".join(":".join(str(r.get(k)) for k in ("mutation_id", "type", "outcome"
 [ "$row" = 'cs-mod:call-site-mutation:red' ] ||
   { echo "FAIL: the ledger holds '$row', wanted one cs-mod call-site-mutation red row" >&2; fail=1; }
 
-# No ledger arguments and no --no-ledger is refused, not a run that silently
-# drops its cost row.
 run noledger --patch "$scratch/breaks.patch" --test 'python3 test_mod.py'
 [ "$(cat "$scratch/noledger.rc")" = 2 ] ||
   { echo "FAIL: a run with no ledger arguments exited $(cat "$scratch/noledger.rc"), not 2" >&2; cat "$scratch/noledger.out" >&2; fail=1; }

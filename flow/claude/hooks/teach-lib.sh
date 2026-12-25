@@ -2,18 +2,15 @@
 # Shared body of the teaching hooks (teach-*.sh): PreToolUse(Bash) hooks that
 # answer a trigger command with a section of a pointer doc as
 # additionalContext, once per session per section, and never block. Sourced,
-# never run.
-#
-# The section text is read from the doc when the hook fires, never copied
-# into a hook, so the doc stays its only source. A section that cannot be
-# read, and a lib that cannot be loaded, are said out loud in the context: an
-# empty answer would read as "nothing to teach" (defect class 1,
-# docs/agents/defect-classes.md).
+# never run. The section text is read from the doc when the hook fires, so the
+# doc stays its only source. A section that cannot be read, and a lib that
+# cannot be loaded, are said out loud: an empty answer would read as "nothing
+# to teach" (defect class 1, docs/agents/defect-classes.md).
 
 teach_dir="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
 TEACH_DOCS="$(dirname "$teach_dir")"
 TEACH_EVENT=${TEACH_EVENT:-PreToolUse}
-# teach_fail <message>: say why nothing can be taught, without jq, and stop.
+# printf, not jq: this is also what reports a missing jq.
 teach_fail() {
   printf '{"hookSpecificOutput": {"hookEventName": "%s", "additionalContext": "Teaching hook error: %s"}}\n' \
     "$TEACH_EVENT" "$1"
@@ -25,9 +22,9 @@ teach_fail() {
 command -v jq >/dev/null 2>&1 \
   || teach_fail "jq is not on PATH, so no teaching hook can read its input or answer."
 
-# One jq call for every field, NUL-separated so a command keeps its newlines.
-# A subagent's calls carry its parent's session id, so the agent id joins the
-# key: a reviewer's `ps` must not spend the main session's section.
+# NUL-separated so a command keeps its newlines. A subagent's calls carry its
+# parent's session id, so the agent id joins the key: a reviewer's `ps` must
+# not spend the main session's section.
 mapfile -d '' -t teach_fields < <(jq -j '(.tool_input.command // ""), "\u0000",
   (.cwd // ""), "\u0000", (.session_id // "no-session"), "\u0000", (.agent_id // ""), "\u0000",
   (.source // ""), "\u0000"' 2>/dev/null)
@@ -38,12 +35,9 @@ TEACH_SOURCE=${teach_fields[4]-}
 TEACH_CONTEXT=""
 TEACH_PENDING=()
 
-# The words the shell would run, one command per line: heredoc bodies,
-# comments and quoted text dropped, since a trigger in any of them is data (a
-# `$(...)` inside double quotes is kept: it runs). Then split at every separator, with leading `VAR=value` assignments and the
-# words that only introduce a command (`if`, `{`, `sudo`, `time`, ...) taken
-# off. Built on the first `runs` that gets past its word gate, since the scan
-# costs time on a long command.
+# TEACH_RUN: the words the shell would run, one command per line, with leading
+# assignments and introducer words (`if`, `sudo`, ...) taken off. Built on
+# first use, since the scan costs time on a long command.
 TEACH_SCAN=""
 TEACH_RUN=""
 teach_parse() {
@@ -56,12 +50,11 @@ teach_parse() {
     | sed -E ':a; s/^[[:space:]]+//; s/^([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*|if|then|else|elif|do|while|until|!|\{|sudo|time|env|nohup|exec|command)([[:space:]]+|$)//; ta')
 }
 
-# runs <word>...: some command in the line starts with exactly these words.
 runs() {
   local w re="(^|[^A-Za-z0-9_.-])$1([^A-Za-z0-9_.-]|\$)"
   [[ "$TEACH_COMMAND" =~ $re ]] || return 1
   teach_parse
-  re="^([^[:space:]]*/)?$1"   # a path-prefixed call (/usr/bin/xdg-open) runs it too
+  re="^([^[:space:]]*/)?$1"
   shift
   for w in "$@"; do re+="[[:space:]]+$w"; done
   printf '%s\n' "$TEACH_RUN" | grep -qE "$re([[:space:]]|\$)"
@@ -95,9 +88,6 @@ section() {
     END { if (!found) exit 1; if (out == "") exit 3; printf "%s", out }' "$TEACH_DOCS/$1"
 }
 
-# teach <doc> <heading> <why this command>: add the section to the context,
-# unless this session has already been shown it. The section, or the error saying why it is missing, counts as shown only
-# once teach_emit has printed it.
 teach() {
   local doc=$1 heading=$2 why=$3 key="$1#$2" text rc
   shown "$key" && return 0
@@ -114,12 +104,10 @@ teach() {
 
 teach_add() { TEACH_CONTEXT+="${TEACH_CONTEXT:+$'\n\n'}$1"; }
 
-# Prints the PreToolUse answer when there is anything to say, then records
-# what it printed as shown: a hook killed before this point (a timeout) has
-# shown nothing and spends nothing. A denial of the same call (a permission
-# prompt, a parallel blocking hook) does not drop the context: the model still
-# read it, so printing is the right moment to record
-# (docs/research/2026-10-04-teaching-hook-live-firing.md). Always exit 0: a
+# Records what it printed as shown only after printing: a hook killed before
+# this point (a timeout) has shown nothing and spends nothing. A denial of the
+# same call does not drop the context: the model still read it
+# (docs/research/2026-10-04-teaching-hook-live-firing.md). Always exits 0: a
 # teaching hook never blocks a command.
 teach_emit() {
   local key

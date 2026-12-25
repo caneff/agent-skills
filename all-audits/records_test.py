@@ -1,5 +1,3 @@
-"""Tests for the sweep driver: records."""
-
 import json
 import subprocess
 from pathlib import Path
@@ -18,11 +16,8 @@ from driver_testlib import (  # noqa: F401
 
 
 def test_init_git_repo_ignores_leaked_git_dir(tmp_path):
-    """_init_git_repo must write only inside its own temp dir even when
-    the caller's shell leaked GIT_DIR/GIT_WORK_TREE pointing at a real
-    repo — regression witness for the 2026-09-07 incident, where a leaked
-    GIT_DIR made `git init` on a /tmp path silently reinitialize that other
-    repo instead and rewrite its .git/config."""
+    """A leaked GIT_DIR made `git init` on a /tmp path silently reinitialize that
+    other repo and rewrite its .git/config (incident of 2026-09-07)."""
     victim, target = _mkdirs(tmp_path, "victim", "target")
     clean_env = procs.scrubbed_env()
     subprocess.run(["git", "init", "-q", victim], check=True, env=clean_env)
@@ -74,8 +69,6 @@ def test_init_git_repo_ignores_leaked_git_dir(tmp_path):
 
 
 def test_head_sha_ignores_leaked_git_dir(tmp_path):
-    """The driver's own git calls must read the repo they were handed:
-    under a leaked GIT_DIR, head_sha() returned the other repo's SHA."""
     victim, repo = _mkdirs(tmp_path, "victim", "repo")
     _init_git_repo(victim)
     # a second commit, so the victim's HEAD can never coincide with the
@@ -86,7 +79,7 @@ def test_head_sha_ignores_leaked_git_dir(tmp_path):
         check=True,
         env=clean_env,
     )
-    Path(victim, "untracked.py").write_text("x = 2\n")  # victim reads dirty
+    Path(victim, "untracked.py").write_text("x = 2\n")
     _init_git_repo(repo)
     sha = records.head_sha(repo)
 
@@ -99,8 +92,6 @@ def test_head_sha_ignores_leaked_git_dir(tmp_path):
 
 
 def test_a_corrupt_record_file_loads_as_empty_never_crashes(tmp_path):
-    """A truncated record file (an interrupted mutation-mode write) must read
-    as "no record", never crash the run."""
     path = str(Path(tmp_path, "record.json"))
     Path(path).write_text('{"mutation_modules": {"a.py": {"s')
     assert records.load_record(path) == {}

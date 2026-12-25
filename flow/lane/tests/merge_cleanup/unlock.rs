@@ -1,8 +1,6 @@
-//! Tests: `--unlock-agent`.
 
 use super::*;
 
-/// The reason Claude Code gives the lock on a subagent's isolation worktree.
 fn lock_as(c: &Cleanup, r: &std::path::Path, wt: &std::path::Path, reason: &str) {
     c.git_ok(&["-C", s(r), "worktree", "lock", "--reason", reason, s(wt)]);
 }
@@ -16,7 +14,6 @@ fn unlock_agent_unlocks_and_removes_the_worktree_that_agent_locked() {
     assert!(run.ok && !wt.exists() && !c.has_branch(&r, "caneff/merged-one"), "{}", run.text());
 }
 
-/// The lock's reason as git lists it, `None` for an unlocked worktree.
 fn lock_of(c: &Cleanup, r: &std::path::Path, wt: &std::path::Path) -> Option<String> {
     let listing = c.git_out(&["-C", s(r), "worktree", "list", "--porcelain"]);
     let all = lane::worktree::Worktrees::parse(&listing).unwrap();

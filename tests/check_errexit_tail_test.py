@@ -1,8 +1,3 @@
-"""The errexit-tail gate (#2559): its suite run in a scratch repo that holds the
-gate's files and the shell under test, and once through `bash tests/all.sh`.
-
-Every red asserts the checker's own `file:line` message (defect class 3)."""
-
 import os
 import subprocess
 
@@ -185,5 +180,5 @@ def test_the_clean_report_counts_only_the_files_checked(repo):
     out = r.stdout + r.stderr
     assert r.returncode == 0, out
     # clean.sh and the gate's suite turn errexit on; off.sh, all.sh and the
-    # settings-env-names.sh that all.sh reads (#3207) do not.
+    # settings-env-names.sh that all.sh reads do not.
     assert "check-errexit-tail: 2 errexit files clean, 3 without errexit" in out, out

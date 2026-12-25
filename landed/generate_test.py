@@ -1,8 +1,3 @@
-"""Tests for the landed page generator — builds a tmp git repo with a
-couple of commits and checks the rendered page, not by running the CLI
-against the real ~/src workspace.
-"""
-
 import hashlib
 import os
 import re
@@ -15,8 +10,6 @@ import fixture_identity
 import generate
 import pytest
 
-# A caller's leaked GIT_DIR/GIT_WORK_TREE would redirect every call below at
-# that repo instead of the tmp one; scrub them out of the subprocess env.
 _GIT_ENV_LEAKS = (
     "GIT_DIR",
     "GIT_WORK_TREE",
@@ -104,7 +97,7 @@ def test_page_contains_commit_subjects_and_hashes(repo, tmp_path):
 
 def test_page_has_one_h2_per_day(tmp_path, monkeypatch):
     # Author dates are pinned, so a run across local midnight cannot move a commit
-    # onto another day: two commits on one day, a third a day later.
+    # onto another day.
     repo = _init_repo(str(tmp_path / "dated"))
     for i, when in enumerate(
         [
@@ -125,12 +118,10 @@ def test_page_has_one_h2_per_day(tmp_path, monkeypatch):
     out = str(tmp_path / "landed.html")
     generate.main(["--roots", repo, "--out", out, "100"])
     page = Path(out).read_text(encoding="utf-8")
-    assert page.count('<h2 class="day"') == 2  # three commits, two days
+    assert page.count('<h2 class="day"') == 2
 
 
 def test_page_links_the_shell_assets_and_writes_them_beside_it(repo, tmp_path):
-    """The page comes from the harness shell, which links assets/ —
-    so the generator delivers those files next to the page it wrote."""
     out = str(tmp_path / "landed.html")
     generate.main(["--roots", repo, "--out", out, "100"])
     page = Path(out).read_text(encoding="utf-8")
@@ -238,7 +229,6 @@ def test_render_commit_marks_about_one_in_ten_by_hash():
 
 
 def test_render_commit_mark_ignores_diff_size_and_holds_across_runs():
-    # A rebuild on every push must not move the mark, and size must not earn it.
     for i in range(50):
         h = hashlib.sha1(str(i).encode()).hexdigest()
         small = generate.render_commit(_commit(full_hash=h), None, 5000)

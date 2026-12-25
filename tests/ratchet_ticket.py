@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
-"""Keeps the repo's one standing ratchet ticket open (#2430,
-`docs/agents/ratchet.md`). Run from the checkout root.
+"""Keeps the repo's one standing ratchet ticket open (`docs/agents/ratchet.md`).
+Run from the checkout root.
 
 The loop (`flow/claude/OPERATIONS.md` § Adding a loop): the `Deploy` line
 (`AGENTS.md` § End-to-end seam) triggers it after each merge. It reads the
 exception list and the open issues, and writes at most one `ready-for-agent`
-issue, which `drain` or a dispatch picks up; a human re-enters at that
-ticket's PR, or at an `owed:` line. A lock on the list stops two runs on this
-box filing at once, and an open issue carrying `MARKER` stops it filing again.
+issue. A lock on the list stops two runs on this box filing at once, and an
+open issue carrying `MARKER` stops it filing again.
 
 A failure prints an `owed:` line and exits 0: the merge's report carries the
 line, and a missing ticket is no reason to stop a drain."""
@@ -72,7 +71,6 @@ def owed(listed):
 
 
 def file_if_none_open(tracker):
-    """What was done, in one line."""
     with Path(LIST).open() as f:
         fcntl.flock(f, fcntl.LOCK_EX)
         listed = entries(f.read())

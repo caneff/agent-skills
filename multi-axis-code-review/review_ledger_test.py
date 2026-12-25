@@ -1,7 +1,3 @@
-"""Tests for review_ledger.py's harvest subcommand. Every test runs a subcommand's command line on a fixture tree
-and reads what comes out: ledger rows, the review file, or the report. Nothing here calls the module's functions,
-and every run points HOME at a temp dir so no default path can reach the real ~/.cache."""
-
 import json
 
 import pytest
@@ -163,7 +159,6 @@ class TestHarvest:
         assert row["type"] == "verification"
         # not-fixed with neither a reason nor a text is not readable as leftover or disputed.
         assert row["findings"][0]["outcome"] == "unknown"
-        # The file-name mapping is the row's own, not only the review file's.
         assert {"from": "verify", "to": "verification (axis in filename)"} in row[
             "status"
         ]["mappings"]
@@ -207,7 +202,6 @@ class TestHarvest:
         ],
     )
     def test_oe_and_standards_are_one_reviewer(self, env, row_id):
-        # OE1 and S2 share no file, but an OE match with its own standards report would not be overlap.
         f = env.rows()[row_id]["findings"][0]
         assert (f["overlap"], f["k"]) == ("unique", 1), row_id
 
@@ -262,9 +256,6 @@ class TestHarvest:
 
 
 class TestMappingLabel:
-    """A drifted label is data: one holding the review file's own ` -> ` separator is listed whole, not split at
-    the wrong arrow."""
-
     def test_label_containing_an_arrow_is_listed_whole(self, env):
         cache = env.tmp / "cache"
         write_jsonl(
@@ -282,8 +273,6 @@ class TestMappingLabel:
 
 
 class TestVerificationOverlap:
-    """The verification pass never counts toward overlap for a round-1 finding it re-checks."""
-
     @pytest.fixture
     def env(self, env):
         skills = env.tmp / "cache" / "skills"

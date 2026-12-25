@@ -1,5 +1,3 @@
-"""The tool-latency and shipped-runtime lenses, run under `--time`."""
-
 import json
 import shlex
 import statistics
@@ -20,8 +18,7 @@ from perf_base import (
     is_number,
 )
 
-# The one home of the shipping-repo list: the repos whose page or script the
-# shipped-runtime lens times.
+# The one home of the shipping-repo list.
 SHIPPING_REPOS = {
     "sudokupad-scripts",
     "penpa-edit",

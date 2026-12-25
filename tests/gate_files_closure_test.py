@@ -1,14 +1,9 @@
-"""Every gate suite's `GATE_FILES` (#3054) holds the repo-local imports of its
-scripts: `gate_fixture.make_repo` copies `SHARED_FILES + GATE_FILES` and
-nothing else, so a new `import` in a gate script is a `ModuleNotFoundError` in
-every test of that suite until the file is listed.
+"""Every gate suite's `GATE_FILES` holds the repo-local imports of its scripts:
+`gate_fixture.make_repo` copies `SHARED_FILES + GATE_FILES` and nothing else, so
+a new `import` in a gate script is a `ModuleNotFoundError` in every test of that
+suite until the file is listed.
 
-A repo-local import is a module that is a `.py` file in `tests/`,
-`all-audits/harness/` or `common/`, the directories the gate scripts put on
-`sys.path`. A suite is any `*_test.py` that imports `make_repo` from
-`gate_fixture`; one with no `GATE_FILES` literal fails the check rather than
-being skipped. Imports are read by `suite-edges.py`'s own reader
-(`edge_sources.py`), as text."""
+A suite with no `GATE_FILES` literal fails the check rather than being skipped."""
 
 import ast
 from pathlib import Path
@@ -31,7 +26,6 @@ def uses_make_repo(suite):
 
 
 def gate_files(suite):
-    """The string tuple a suite assigns to `GATE_FILES`, or None."""
     for node in ast.parse(suite.read_text()).body:
         if isinstance(node, ast.Assign):
             targets, value = node.targets, node.value
@@ -45,7 +39,6 @@ def gate_files(suite):
 
 
 def local_imports(script, root, search=SEARCH):
-    """Root-relative paths of the repo-local modules `script` imports."""
     names = imported_modules(script.read_text()) or set()
     return {
         f"{d}/{n}.py" for n in names for d in search if (root / d / f"{n}.py").is_file()
@@ -53,7 +46,6 @@ def local_imports(script, root, search=SEARCH):
 
 
 def missing(suite, root, shared=SHARED_FILES, search=SEARCH):
-    """`(script, import)` pairs the suite's scratch repo would lack."""
     have = set(shared) | set(gate_files(suite))
     return [
         (rel, dep)
@@ -87,7 +79,6 @@ def test_gate_files_hold_their_local_imports():
 
 
 def plant(tmp_path, scripts, gate):
-    """A scratch repo: `scripts` {path: text}, one suite listing `gate`."""
     for rel, text in scripts.items():
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / rel).write_text(text)

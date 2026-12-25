@@ -1,6 +1,3 @@
-"""What the board suites share: a running board's state once the counts are in, its
-event stream and page token, and the fixture helpers `stamp`, `row` and `label`."""
-
 # test-only: the drain board suites' shared helpers
 
 import json

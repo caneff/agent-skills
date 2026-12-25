@@ -1,6 +1,3 @@
-"""Drain all against the fixture world and a fake `job-run` whose admission the test sets:
-who starts, who queues in ready order, the queue surviving a restart, and a drain ending."""
-
 import json
 import threading
 import time
@@ -75,8 +72,6 @@ GH_API_USER = """elif sys.argv[1:4] == ["api", "-i", "user"]:
 
 @pytest.fixture
 def busy(world, tmp_path):
-    """Five repos with 1 to 5 ready tickets (so the ready order is eps, delta, gamma,
-    beta, alpha), and a job-run admitting `busy.admit(n)` more starts."""
     names = ["alpha", "beta", "gamma", "delta", "eps"]
     for n in names[2:]:
         world.repos[n] = tmp_path / "src" / n
@@ -88,9 +83,7 @@ def busy(world, tmp_path):
     for i, n in enumerate(names):
         world.issues(n, [READY] * (i + 1) + [BLOCKED])
     (tmp_path / "bin" / "job-run").write_text(ADMITTING_JOB_RUN)
-    gh = (
-        tmp_path / "bin" / "gh"
-    )  # the fixture gh, plus a `gh api -i user` that can be limited
+    gh = tmp_path / "bin" / "gh"
     gh.write_text(
         gh.read_text().replace(
             "else:\n    print(open", GH_API_USER + "else:\n    print(open", 1
@@ -150,7 +143,6 @@ def short(world, result):
 
 @pytest.fixture
 def fast_server(world):
-    """`start()` makes a server whose queue worker advances every 50 ms."""
     servers = []
 
     def start():
@@ -186,7 +178,7 @@ def test_a_repo_with_nothing_ready_or_a_live_drain_is_skipped(world, get, busy):
     world.drain(
         "drain-eps",
         world.repos["eps"],
-        [("2999-01-01T00:00:00Z", "bundle started: #5 X  pane p")],
+        [("2999-01-01T00:00:00Z", "bundle started: #5 X  host session p-host")],
         alive="alive",
     )
     busy.admit(9)
@@ -209,7 +201,7 @@ def test_a_drain_ending_starts_the_next_queued_repo(
     busy.admit(1)  # job-run has room, but no drain has ended: nothing is tried
     time.sleep(0.5)
     assert busy.tried() == ["drain-eps", "drain-delta"]
-    world.drain(  # a drain ends
+    world.drain(
         "drain-other",
         world.repos["alpha"],
         [(stamp(0), "ended: --once reached")],
@@ -220,7 +212,7 @@ def test_a_drain_ending_starts_the_next_queued_repo(
             break
         time.sleep(0.05)
     assert busy.tried()[2] == "drain-delta"
-    for _ in range(100):  # and the queue file moved on
+    for _ in range(100):
         queued = queued_of(state_of(port))
         if queued["delta"] is None:
             break
@@ -279,7 +271,7 @@ def test_a_queue_pass_that_raises_does_not_stop_the_queue(
 def test_a_restarted_server_still_holds_the_queue(world, get, busy, fast_server):
     busy.admit(1)
     drain_all(get.port)
-    state = state_of(fast_server())  # a second server, as after a restart
+    state = state_of(fast_server())
     assert queued_of(state)["delta"] == 1
 
 
@@ -334,7 +326,7 @@ def test_a_rate_limited_drain_stops_the_pass_and_holds_the_rest_untried(
         "started": [],
         "queued": ["eps", "delta", "gamma", "beta", "alpha"],
     }
-    assert busy.tried() == ["drain-eps"]  # the rest were never tried
+    assert busy.tried() == ["drain-eps"]
     assert result["refused"] == []
     assert (
         "rate limit" in result["held"] and "API rate limit exceeded" in result["held"]
@@ -357,12 +349,12 @@ def test_advance_waits_for_the_reset_and_then_tries_the_queue(world, get, busy):
     busy.rate_limited(time.time() + 3600)
     drain_all(get.port)
     busy.lift()
-    assert board_queue.advance() == []  # a drain ended, the limit has not reset
+    assert board_queue.advance() == []
     assert busy.tried() == ["drain-eps"]
     board_queue.hold_file().write_text(
         json.dumps({"reason": "x", "until": time.time() - 1})
     )
-    assert len(board_queue.advance()) == 5  # reset passed: the queue is tried
+    assert len(board_queue.advance()) == 5
     assert get()["drain_hold"] is None
 
 
@@ -386,7 +378,7 @@ def test_a_drain_that_exits_non_zero_for_another_reason_is_not_started(
     assert result["started"] == []
     assert result["held"] is None
     assert "not owned" in result["refused"][0]["text"]
-    assert len(busy.tried()) == 5  # not a quota stop: every repo is still tried
+    assert len(busy.tried()) == 5
 
 
 def test_a_running_drain_whose_ticket_title_names_a_limit_is_started(world, get, busy):
@@ -412,7 +404,7 @@ def test_drain_all_during_a_hold_tries_nothing(world, get, busy):
 
 def test_advance_refused_for_quota_sets_the_hold_and_keeps_the_queue(world, get, busy):
     busy.admit(1)
-    drain_all(get.port)  # eps starts, the rest wait for memory
+    drain_all(get.port)
     busy.admit(9)
     busy.rate_limited(time.time() + 3600)
     assert board_queue.advance() == []
@@ -456,7 +448,7 @@ def test_a_successful_probe_gives_no_reset_so_the_hold_is_the_fallback(
     world, get, busy
 ):
     busy.admit(9)
-    busy.flag("ratelimited")  # the drain is refused, yet fake `gh api -i user` succeeds
+    busy.flag("ratelimited")
     result = drain_all(get.port)
     hold = json.loads(board_queue.hold_file().read_text())
     assert hold["until"] > time.time() + board_queue.HOLD_FALLBACK_SECONDS - 30

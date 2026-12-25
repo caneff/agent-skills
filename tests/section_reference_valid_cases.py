@@ -1,4 +1,3 @@
-"""The tracked files of each repo the section-reference checker must accept."""
 # test-only: the section-reference checker suite's
 
 VALID = {

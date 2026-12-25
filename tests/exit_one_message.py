@@ -1,5 +1,3 @@
-"""The reader behind `exit_one_message_test.py`: which failed-run asserts stand alone."""
-
 # test-only: exit_one_message_test.py's reader
 
 import ast
@@ -13,12 +11,12 @@ VACUOUS = ("all", "bool", "isinstance", "len", "repr", "str")
 
 
 def bare_failed_runs(source, path=None):
-    """Line numbers of the asserts in `source` that expect `<run>` to have failed and are
-    joined by no assert, in the same function and on the same binding of `<run>`, that a
-    traceback would fail. An `in` match on stderr is not one: a traceback prints the failing
-    source line, so it can hold the word; `"Traceback" not in <run>.stderr` beside it is,
-    where `<run>` is shown to be a Python run (`_PythonRuns`): a Node or shell crash never
-    prints "Traceback". `path` is where `source` lives; without it no import is followed."""
+    """Line numbers of the asserts in `source` that expect `<run>` to have failed with
+    no assert beside them (same function, same binding of `<run>`) that a traceback
+    would fail. An `in` match on stderr is not one: a traceback prints the failing
+    source line, so it can hold the word. `"Traceback" not in <run>.stderr` is one
+    only for a Python run (`_PythonRuns`): a Node or shell crash never prints
+    "Traceback". Without `path` no import is followed."""
     found = set()
     tree = ast.parse(source)
     python_runs = _PythonRuns(tree, path)
@@ -47,15 +45,14 @@ def _in_function(function, python_runs):
 
 
 class _PythonRuns:
-    """Whether a run is a Python one, read from the source: its argv starts with
-    `sys.executable`, `python` or `python3`, itself or through the helpers it was
-    returned by, in the file or imported with `from` from beside it. A run that is not
-    read this way is not shown to be Python."""
+    """Whether a run is shown to be Python: its argv starts with `sys.executable`,
+    `python` or `python3`, directly or through helpers in the file or imported with
+    `from` from beside it. Anything else is not shown to be Python."""
 
     def __init__(self, tree, path):
         imported = _imported(tree, path)
         self.trees = [tree, *imported.values()]
-        self.names = {  # name -> the module `source` imports it from
+        self.names = {
             alias.asname or alias.name: (imported[node.module], alias.name)
             for node in ast.walk(tree)
             if isinstance(node, ast.ImportFrom) and node.module in imported
@@ -63,7 +60,6 @@ class _PythonRuns:
         }
 
     def python(self, run, function, line):
-        """True when `run`, bound at `line` of `function`, is a Python run."""
         if isinstance(run, ast.Call):
             return self._python_call(run, function, frozenset()) is True
         if not isinstance(run, ast.Name):
@@ -91,8 +87,6 @@ class _PythonRuns:
         return None
 
     def _python_named(self, name, method, seen):
-        """`_python_call` over what `name` can be: any method of that name, or the function
-        the file defines, else the one it imports."""
         trees = self.trees
         if not method:
             own = [f for f in _definitions(trees[0], False) if f.name == name]
@@ -135,7 +129,6 @@ class _PythonRuns:
         return False if python and unread else python
 
     def _python_argv(self, node, scope):
-        """True when the command `node` starts with a Python interpreter."""
         if isinstance(node, (ast.List, ast.Tuple)):
             return bool(node.elts) and self._python_argv(node.elts[0], scope)
         if isinstance(node, ast.Starred):
@@ -145,7 +138,7 @@ class _PythonRuns:
         if isinstance(node, ast.Name):
             values = [a.value for a in _assigns(scope, node.id)]
             if not values and node.id not in _parameters(scope):
-                values = [  # a module-level constant
+                values = [
                     a.value
                     for tree in self.trees
                     for a in tree.body
@@ -165,7 +158,6 @@ def _parameters(scope):
 
 
 def _all(answers):
-    """False if any is False, True if one is True and none False, else None."""
     answers = [a for a in answers if a is not None]
     return all(answers) if answers else None
 
@@ -185,7 +177,6 @@ def _definitions(tree, method):
 
 
 def _assigns(scope, name):
-    """The assignments in `scope` that bind `name`, alone or in a tuple."""
     return [
         a
         for a in ast.walk(scope)
@@ -199,7 +190,6 @@ def _assigns(scope, name):
 
 
 def _imported(tree, path):
-    """{module name: parsed module} for each `from <name> import` of a file beside `path`."""
     if path is None:
         return {}
     files = {
@@ -215,7 +205,6 @@ def _imported(tree, path):
 
 
 def _failed_runs(test):
-    """The `<run>`s that `test` expects to have failed: `returncode == 1`, `!= 0`, or bare."""
     for node in ast.walk(test):
         if not isinstance(node, ast.Compare):
             continue
@@ -230,7 +219,6 @@ def _failed_runs(test):
 
 
 def _truths(test):
-    """`test` and the operands of its `and`/`or`: what is asserted for its truthiness."""
     if isinstance(test, ast.BoolOp):
         for value in test.values:
             yield from _truths(value)
@@ -275,7 +263,6 @@ def _mentions(tree, run, names, streams=STREAMS):
 
 
 def _read_from(run, assigns, start, end, streams=STREAMS):
-    """Names holding something cut from `run`'s output."""
     names = set()
     for a in sorted(assigns, key=lambda a: a.lineno):
         if start <= a.lineno < end and _mentions(a.value, run, names, streams):
@@ -286,7 +273,6 @@ def _read_from(run, assigns, start, end, streams=STREAMS):
 
 
 def _searches_stderr(test, run, errors):
-    """True when `test` is an `in` match over what `run` wrote to stderr, `any()` included."""
 
     def read(node):
         return _mentions(node, run, errors, ("stderr",))

@@ -1,10 +1,6 @@
-"""What the pinned-tool seam gates share (`tests/check-ruff.py`,
-`tests/check-shellcheck.py`): the files a run checks, narrowed to a diff, and
-the tool binary the project's lockfile pins. `error-handling/shell_audit.py`
-also reads the pinned shellcheck through `pinned`, and turns its exit into
-its own failed-audit error. `tests/check-errexit-tail.py` and
-`tests/check-poll-fallthrough.py` share the shfmt tree helpers, as do the
-`*_test.py` checks that read shell commands.
+"""What the pinned-tool gates share: the files a run checks, narrowed to a diff,
+the tool binary the project's lockfile pins, and the shfmt tree helpers.
+`error-handling/shell_audit.py` reads the pinned shellcheck through `pinned` too.
 
 Every refusal exits through `sys.exit` with the gate's own prefix and the
 cause it found. A check that did not run is never a pass (defect class 1)."""
@@ -33,7 +29,6 @@ def is_shell(prefix, path):
 
 
 def changed_paths(prefix, base):
-    """The paths the diff `<base>...HEAD` touches."""
     r = subprocess.run(
         ["git", "diff", "--name-only", "-z", "--no-renames", f"{base}...HEAD"],
         capture_output=True,

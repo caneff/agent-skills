@@ -1,7 +1,3 @@
-"""A night on the local seam: green, red with its ticket and selector verdicts,
-inconclusive and refused. Harness and seam: `backstop_sandbox`.
-"""
-
 import json
 
 import pytest
@@ -239,7 +235,7 @@ def test_repo_owned_by_someone_else_is_refused_before_anything_runs(sb):
 
 
 def test_a_repo_whose_owner_is_on_the_owned_list_runs(sb):
-    """`chinstrap45` is not the login, but it is on `common/owned-owners.txt` (#2005)."""
+    """`chinstrap45` is not the login, but it is on `common/owned-owners.txt`."""
     listed = sb.tmp / "hosts" / "github.com" / "chinstrap45" / "repo.git"
     listed.parent.mkdir(parents=True)
     listed.symlink_to(sb.origin)
@@ -251,7 +247,7 @@ def test_a_repo_whose_owner_is_on_the_owned_list_runs(sb):
 
 
 def test_an_unreadable_owned_list_is_refused_as_inconclusive(sb):
-    """A lost `common/owned-owners.txt` refuses even the login's own repo (#2005)."""
+    """A lost `common/owned-owners.txt` refuses even the login's own repo."""
     wrapper = sb.tmp / "no-list-backstop.py"
     write(
         wrapper,
@@ -274,7 +270,6 @@ def test_an_unreadable_owned_list_is_refused_as_inconclusive(sb):
 
 
 def test_an_origin_that_is_not_on_github_is_refused_before_anything_runs(sb):
-    """A remote with no `github.com/<owner>/<name>` in it names no repo to file in or to own."""
     elsewhere = sb.tmp / "elsewhere" / "repo.git"
     elsewhere.parent.mkdir(parents=True)
     elsewhere.symlink_to(sb.origin)
@@ -316,7 +311,7 @@ def test_an_unexpected_crash_is_an_inconclusive_night_not_a_red_one(sb):
 
 
 def test_a_backstop_that_cannot_import_its_neighbours_is_inconclusive(sb):
-    """A copy of backstop.py with no drain/ beside it: the import fails."""
+    """A copy of backstop.py with none of its neighbours beside it: the import fails."""
     lone = sb.tmp / "lone" / "backstop" / "backstop.py"
     write(lone, read(BACKSTOP))
     out = sb.run("green", script=lone)
@@ -327,8 +322,6 @@ def test_a_backstop_that_cannot_import_its_neighbours_is_inconclusive(sb):
 
 
 def test_a_backstop_night_never_loads_drain(sb):
-    """Run the backstop under a wrapper that reports whether `drain` ended up in `sys.modules`;
-    the night goes green and drain was never imported."""
     seen = sb.tmp / "modules.txt"
     wrapper = sb.tmp / "wrap.py"
     write(
@@ -390,11 +383,7 @@ def test_only_direct_commits_since_green_make_the_suite_unknown(sb):
     assert sb.misses() == []
 
 
-# The cache-miss tag (#3079): a failing suite a merge's `cache:` listing names.
-
-
 def reused(*addresses):
-    """The `cache:` section `selector_check.py comment` appends."""
     return "\n\n" + reuse_text(list(addresses))
 
 

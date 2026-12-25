@@ -1,4 +1,4 @@
-"""Run IDs are scoped by repo (#3093): two repos draining one ticket number never share a run file."""
+"""Run IDs are scoped by repo: two repos draining one ticket number never share a run file."""
 
 import copy
 import subprocess

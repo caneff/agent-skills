@@ -1,7 +1,3 @@
-"""A sweep on `agy` alone (#2932): `driver.py` run as a subprocess with the fake
-`agy` on PATH and a `claude` that fails the test on any call, under a temporary
-HOME holding a fake agy token."""
-
 import json
 import os
 import subprocess
@@ -24,9 +20,6 @@ HERE = Path(__file__).absolute().parent
 
 
 class Box:
-    """A tmp repo, a bin dir whose `claude` records and fails every call, and
-    the env the driver runs in."""
-
     def __init__(self, tmp_path, token=True):
         self.tmp, self.bin = _mkdirs(tmp_path, "tmp", "bin")
         self.out = str(Path(self.tmp, "out"))
@@ -53,7 +46,7 @@ class Box:
             "XDG_DATA_HOME": str(tmp_path / "data"),
             "AUDITS_NO_OPEN": "1",
             "AUDITS_NO_SYNTH": "1",
-            "SWEEP_AGY_QUOTA_BACKOFF": "0",  # no real half hour after a quota stop
+            "SWEEP_AGY_QUOTA_BACKOFF": "0",
             "FAKE_AGY_STARTS": str(self.starts),
         }
 
@@ -100,7 +93,7 @@ def test_backend_agy_runs_every_audit_on_agy_and_no_claude(tmp_path):
 @pytest.mark.parametrize(
     "marks",
     [
-        {"CLAUDECODE": ""},  # a bare terminal
+        {"CLAUDECODE": ""},
         {"ANTIGRAVITY_AGENT": "1"},  # agy started from a Claude Code session
     ],
 )
@@ -132,7 +125,11 @@ def test_an_agy_that_cannot_run_fails_the_sweep_with_why(tmp_path, token, env, r
     assert "FAILED audits: dead-code" in r.stderr
     assert reason in r.stdout and reason in box.index(), r.stdout
     # a quota stop is run again, twice, before it is the audit's failure (#3199)
-    assert box.agy_starts() == ([f"/dead-code {box.tmp}"] * 3 if token else [])
+    starts = box.agy_starts()
+    assert len(starts) == (3 if token else 0)
+    if token:  # the first start is the audit, each rerun resumes it
+        assert starts[0] == f"/dead-code {box.tmp}"
+        assert all(s.startswith("The Gemini quota") for s in starts[1:])
 
 
 def test_a_third_quota_stop_fails_each_audit_and_skips_none(tmp_path):
@@ -145,7 +142,7 @@ def test_a_third_quota_stop_fails_each_audit_and_skips_none(tmp_path):
         SWEEP_JOBS="1",
     )
     assert r.returncode == 1 and "Traceback" not in r.stderr, r.stdout + r.stderr
-    assert len(box.agy_starts()) == 9  # three starts each, none skipped
+    assert len(box.agy_starts()) == 9
     assert "skipped: agy quota reached" not in box.index()
     assert "FAILED audits: dead-code, mechanism-audit, orphan-files" in r.stderr
 
@@ -160,8 +157,59 @@ def test_an_audit_stopped_once_on_quota_runs_again_and_the_sweep_exits_0(tmp_pat
         FAKE_AGY_COUNTER=str(tmp_path / "counter"),
     )
     _ok(r, box)
-    assert box.agy_starts() == [f"/dead-code {box.tmp}"] * 2
+    assert len(box.agy_starts()) == 2
     assert 'href="dead-code/report.html"' in box.index()
+
+
+def _quota_once(box, **env):
+    flags = Path(box.tmp, "flags")
+    r = box.sweep(
+        "dead-code",
+        "--backend",
+        "agy",
+        FAKE_AGY_QUOTA_FIRST="1",
+        FAKE_AGY_COUNTER=str(Path(box.tmp, "counter")),
+        FAKE_AGY_FLAGS=str(flags),
+        FAKE_AGY_CONVERSATIONS=str(Path(box.tmp, "conversations")),
+        FAKE_AGY_PROMPTS=str(Path(box.tmp, "prompts")),
+        **env,
+    )
+    return r, flags.read_text().splitlines(), box.agy_starts()
+
+
+def test_an_audit_cut_off_on_quota_resumes_its_conversation(tmp_path):
+    box = Box(tmp_path)
+    r, flags, starts = _quota_once(box)
+    _ok(r, box)
+    assert len(flags) == 2 and "--conversation" not in flags[0]
+    first, second = Path(box.tmp, "conversations").read_text().split()
+    assert first == second and flags[1].endswith(f"--conversation {first}")
+    assert 'Model: "pro"' in Path(box.tmp, "prompts").read_text()  # the first start's
+    assert starts[0] == f"/dead-code {box.tmp}"
+    assert starts[1].startswith("The Gemini quota cut this audit off")
+    assert 'href="dead-code/report.html"' in box.index()  # the manifest was written
+
+
+def test_a_quota_stop_whose_log_names_no_conversation_starts_afresh(tmp_path):
+    box = Box(tmp_path)
+    r, flags, starts = _quota_once(box, FAKE_AGY_NO_ID="1")
+    assert len(starts) == 2, r.stdout
+    assert not any("--conversation" in f for f in flags)
+    assert starts[1] == starts[0] == f"/dead-code {box.tmp}", r.stdout
+
+
+def test_an_agy_sweep_runs_one_audit_at_a_time_unless_sweep_jobs_says_more(tmp_path):
+    only = "dead-code,mechanism-audit,orphan-files"
+    for jobs, expected in ((None, 1), ("3", 3)):
+        (tmp_path / str(jobs)).mkdir()
+        box = Box(tmp_path / str(jobs))
+        inflight = Path(box.tmp, "inflight")
+        env = {"FAKE_AGY_INFLIGHT": str(inflight)}
+        if jobs:
+            env["SWEEP_JOBS"] = jobs
+        _ok(box.sweep(only, "--backend", "agy", **env), box)
+        counts = [int(n) for n in (inflight / "counts").read_text().split()]
+        assert len(counts) == 3 and max(counts) == expected, (jobs, counts)
 
 
 def test_a_failed_audit_does_not_keep_an_earlier_report_as_its_own(tmp_path):
@@ -191,7 +239,6 @@ def test_the_synthesis_lede_comes_from_agy_or_says_why_not(tmp_path, answer, sho
     r = box.sweep("dead-code", "--backend", "agy", AUDITS_NO_SYNTH="0", **answer)
     _ok(r, box)
     assert shown in box.index()
-    # `index` over the same collection starts no claude either
     again = box.drive(
         "index",
         box.tmp,

@@ -1,8 +1,3 @@
-"""Tests for `scratch_run.install_node_deps` in a real git repo with linked worktrees (#3155): when
-node_modules is the primary checkout's, when it is the worktree's own, and that nothing done in a
-worktree reaches through the link. `npm` is a stub on PATH that logs where it ran and installs
-what the lockfile lists; `HOME` and the git config are the test's own."""
-
 import json
 import os
 import re
@@ -44,7 +39,6 @@ time.sleep(float(os.environ.get("NPM_SLOW", 0)))
 
 
 def manifests(version="1.0.0", folder="", scripts=None, **extra):
-    """The two manifests of a package that depends on `x` at `version`."""
     packages = {
         "": {},
         "node_modules/x": {"version": version},
@@ -164,7 +158,6 @@ def test_a_package_the_primary_cannot_serve_gets_its_own_install(primary, files)
 
 
 def stale(name, primary):
-    """`primary`'s lock changed after its install, by one field of `x` or by a package added."""
     changed = {
         "version": manifests("2.0.0"),
         "resolved": manifests(
@@ -237,7 +230,6 @@ def test_an_installer_that_is_killed_takes_npm_with_it(primary, monkeypatch, tmp
 
 
 def wait_for(answer):
-    """The first true `answer()` within 10 s, else its last."""
     deadline = time.monotonic() + 10
     while not (got := answer()) and time.monotonic() < deadline:
         time.sleep(0.05)
@@ -286,7 +278,7 @@ def test_npm_ci_never_runs_through_a_link(primary):
 
 
 def test_concurrent_callers_wait_for_one_install(primary, monkeypatch):
-    """tests/all.sh starts its node suites at once (#1845, #2011): each must return to a finished
+    """tests/all.sh starts its node suites at once: each must return to a finished
     tree, from the primary and from two worktrees alike."""
     monkeypatch.setenv("NPM_SLOW", "1")
     trees = [primary, *(worktree(primary, n) for n in ("a", "b"))] * 2

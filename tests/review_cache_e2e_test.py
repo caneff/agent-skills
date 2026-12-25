@@ -1,21 +1,11 @@
-"""End-to-end test for spec #1735 (review ledger and briefs, 2026-11-13 sweep).
+"""End-to-end test for the review-cache key and briefs (2026-11-13 sweep).
 
-The spec moved the review-cache key into `multi-axis-code-review/review_cache.py` and
-refactored the ledger's worst functions and render-brief's `render`, with every output kept
-byte-identical. This drives the shipped scripts as subprocesses, from a linked worktree
-(`implement-9`) of a throwaway repo named `agent-skills`, with HOME in a temp dir:
-
-  1. Every importer of the key names one directory for that checkout,
-     `<HOME>/.cache/agent-reviews/skills`: `review_ledger.py cache-dir`,
-     fix-check's `reviews_dir`, and the directory render-brief writes its brief into (#1774).
-  2. fanout-brief and render-brief load without the ledger (#1774).
-  3. render-brief's three axis briefs are byte-identical to what the renderer wrote before
-     the split (#1777): `review_cache_e2e_golden/` was written by render-brief at 84c70295,
-     with the temp directory masked as `<TMP>`. A deliberate change to a brief's text
-     rewrites them.
-  4. The ledger report over every row family is byte-identical to the pre-refactor ledger's
-     (#1775, #1776): `multi-axis-code-review/review_ledger_golden/families.*`, also written at
-     84c70295. The harvest-fixture pin beside it covers the harvest path.
+Drives the shipped scripts as subprocesses, from a linked worktree
+(`implement-9`) of a throwaway repo named `agent-skills`, with HOME in a temp dir.
+The goldens (`review_cache_e2e_golden/`,
+`multi-axis-code-review/review_ledger_golden/families.*`) were written at
+84c70295 with the temp directory masked as `<TMP>`; a deliberate change to a
+brief's text rewrites them.
 
 Seam: `bash tests/all.sh`, which runs this file.
 

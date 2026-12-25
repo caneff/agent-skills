@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Guards the witness check's concurrency across calls: --slots and the box bound
-# (#957, #1325, #2233).
 set -euo pipefail
 # shellcheck source=witness-check-testlib.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/witness-check-testlib.sh"
@@ -9,7 +7,7 @@ herdr_listing 30 >"$scratch/herdr.busy"
 
 # Two calls started together. A two-phase barrier, not a timing window: only a sibling that
 # reaches the barrier too is a sibling still running, and neither passes unless both ran at once.
-pair() { # <name> <slots args...>: two concurrent calls, each noting whether it saw the other running
+pair() {
   local name="$1"; shift
   local id other ticks="${pair_ticks:-40}" calls=()
   rm -f "$scratch/$name".*
@@ -58,7 +56,7 @@ shim="$scratch/bin-busy" pair busy
 check "a full box refused or overlapped instead of running the calls one after another" \
   bash -c '[ ! -e "$1/busy.a.overlap" ] && grep -q MUTANT-busya "$1/busy.a.out" && grep -q MUTANT-busyb "$1/busy.b.out"' _ "$scratch"
 
-# A queue formed on a busy box speeds up when the box frees (#2233). The box frees only after
+# A queue formed on a busy box speeds up when the box frees. The box frees only after
 # both calls have read it busy and one is running, so only a recount can start the second.
 mkdir -p "$scratch/bin-frees"
 cat >"$scratch/bin-frees/herdr" <<STUB
@@ -82,7 +80,6 @@ check "the box was never freed: two busy reads and a running call did not happen
 check "a call queued on a busy box did not start when the box freed" \
   bash -c '[ -e "$1/frees.a.overlap" ] && [ -e "$1/frees.b.overlap" ]' _ "$scratch"
 
-# --- C1: a flock that fails for a reason other than contention must not wait forever ---
 mkdir -p "$scratch/bin-noflock"; cp "$scratch/bin/ps" "$scratch/bin-noflock/ps"
 printf '#!/usr/bin/env bash\nexit 127\n' >"$scratch/bin-noflock/flock"; chmod +x "$scratch/bin-noflock/flock"
 rc=0; out="$(shim="$scratch/bin-noflock" timeout 20 bash -c "$(declare -f run); checker='$checker' home='$home' repo='$repo' shim='$scratch/bin-noflock' scratch='$scratch'; run \"\$repo\" --id fl1 --file m1.py --old 'assert 1 == 1' --new 'assert 1 == 2' --test 'exit 1' --no-ledger")" || rc=$?

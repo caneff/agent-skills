@@ -1,6 +1,3 @@
-//! The fake's own contract: it rejects any subcommand missing from its typed
-//! allowlist, exiting non-zero (a stub that accepted a subcommand that does
-//! not exist hid a command that fails for real).
 
 use std::process::Command;
 

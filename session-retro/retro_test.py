@@ -1,6 +1,3 @@
-"""`retro.py`, run as the skill runs it: a transcript tree in, a rendering and
-friction-log lines out."""
-
 import json
 import os
 import re
@@ -12,7 +9,6 @@ import fixture_identity
 import pytest
 
 SCRIPT = Path(__file__).with_name("retro.py")
-# No git config of the machine's reaches the fixtures or the script under test.
 ENV = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull}
 CATEGORIES = [
     "navigation-pointers",
@@ -180,7 +176,6 @@ def repo(tmp_path):
 
 
 def log(root, skills, category="tool-economy", what="ran grep twice", cost="one turn"):
-    """Run `log` with the skills repo's primary checkout pointed at `skills`."""
     return retro(
         "log",
         "--repo",
@@ -228,7 +223,7 @@ def test_log_for_another_repo_names_it_and_writes_nothing_in_it(tmp_path):
     out = log(root, skills=skills)
     assert out.returncode == 0, out.stderr
     lines = path.read_text().splitlines()
-    assert lines[:2] == ["# Friction log", ""]  # the header, then exactly one line
+    assert lines[:2] == ["# Friction log", ""]
     assert len(lines) == 3
     assert ", thing: [tool-economy]" in lines[2]
     assert [p.name for p in root.iterdir()] == [".git"]
@@ -278,8 +273,6 @@ def test_log_reaches_the_skills_checkout_of_a_removed_worktree(tmp_path):
 
 
 def test_log_defaults_to_the_checkout_the_script_lives_in(tmp_path, monkeypatch):
-    # No override, and run from a folder that is no repo: the destination is
-    # still this script's own repo, never the audited one or the cwd's.
     monkeypatch.delenv("SESSION_RETRO_SKILLS", raising=False)
     monkeypatch.chdir(tmp_path)
     import retro as module

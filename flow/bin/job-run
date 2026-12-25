@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 # job-run — run a job so that its death leaves a record.
 #
-# Usage and the contract: job-run-help.txt beside this file, which --help prints.
-# The code is this file (arguments and the run's lifecycle) and the job-run-*.sh
-# files beside it, found beside this file's real path since job-run is run
-# through an installed link.
+# Usage and the contract: job-run-help.txt beside this file, which --help prints. The code
+# is this file and the job-run-*.sh files beside its real path (job-run is run through an
+# installed link).
 set -uo pipefail
 
 PROGRESS_CAP=$((10 * 1024 * 1024))
@@ -18,12 +17,11 @@ DEFAULT_MEMORY=2560M
 
 die() { echo "job-run: $*" >&2; exit 1; }
 
-# A part that is absent or has lost a function stops the run before anything
-# starts: without its admission or check functions a job would run uncapped and
-# unchecked.
+# A part that is absent or has lost a function stops the run: without its admission or
+# check functions a job would run uncapped and unchecked.
 self=$(readlink -f "${BASH_SOURCE[0]}") || die "cannot resolve ${BASH_SOURCE[0]}"
 libdir=${self%/*}
-load() { # load <part> <function>...
+load() {
   local file="$libdir/job-run-$1.sh"; shift
   # shellcheck source=/dev/null
   source "$file" && declare -F "$@" >/dev/null || die "cannot load $file; nothing was run"
@@ -62,18 +60,16 @@ done
 
 jobs_dir="$HOME/.cache/agent-jobs"
 
-# A run name is one directory name under jobs_dir and nothing else. Unchecked it
-# is a path traversal — `--name ../../x` writes a run outside the cache — and
-# "never inside a repo" has to be enforced, not merely claimed.
-check_name() { # check_name <value> [<flag>]
+# A run name is one directory name under jobs_dir: unchecked, `--name ../../x` writes a run
+# outside the cache.
+check_name() {
   case "$1" in
     *[!A-Za-z0-9._-]*) die "${2:---name} may hold only letters, digits, dot, dash and underscore: '$1'" ;;
     .|..)              die "${2:---name} may not be '$1'" ;;
   esac
 }
 
-# A line from job-run itself, to the caller and to progress.
-say() { # say <line>
+say() {
   printf '%s\n' "$1"
   TZ=UTC printf '%(%Y-%m-%dT%H:%M:%SZ)T [job-run] %s\n' -1 "$1" >> "$dir/progress"
 }
@@ -135,7 +131,6 @@ fi
 check_name "$name"
 [ "$group_given" = 1 ] && { [ -n "$group" ] || die "--group may not be empty"; check_name "$group" --group; }
 [ $# -gt 0 ] || die "no command: put it after --"
-# A server has no wall-clock limit; the shell's JOB_RUN_TIMEOUT does not apply.
 if [ -n "$port" ]; then
   case "$port" in *[!0-9]*|0*) die "--serve needs a port number, 1 to 65535: '$port'" ;; esac
   [ "$port" -le 65535 ] || die "--serve needs a port number, 1 to 65535: '$port'"
@@ -156,16 +151,14 @@ dir="$jobs_dir/$name"
 HARD=("$@")
 harden "$@"
 
-# --- the memory cap -----------------------------------------------------------
 [ "$cap" -gt 0 ] || refuse_uncapped
 scope_for "$cap"
 
-# A name collision against a live pid is a refusal, never a quietly different
-# name: the path the caller predicted has to be the path that exists. Against a
-# dead pid the directory is reused, because a rerun after a kill is the common
-# case and must just work.
-# The lock spans the name check, the admission and the new run's own record, so
-# two launches at once cannot both be admitted into the same free memory.
+# A name that collides with a live pid is refused, never quietly renamed: the path the
+# caller predicted has to be the path that exists. Against a dead pid the directory is
+# reused, since a rerun after a kill is the common case.
+# The lock spans the name check, the admission and the new run's own record, so two
+# launches at once cannot both be admitted into the same free memory.
 mkdir -p "$jobs_dir" || die "cannot create $jobs_dir"
 exec 9> "$jobs_dir/.lock" || die "cannot open $jobs_dir/.lock"
 flock -w 60 9 || die "another launch has held $jobs_dir/.lock for 60 s"
@@ -198,10 +191,9 @@ fi
 
 mkdir -p "$dir" || die "cannot create $dir"
 
-# The previous run's pid and exit record go together, then the new pid lands: a
-# `--wait` racing this start sees `starting`, never the old run's verdict.
-# Everything a reader pairs with the pid lands before it, so a new pid never
-# sits beside the previous run's output or owner.
+# The previous run's pid and exit record go together, then the new pid lands last: a
+# `--wait` racing this start sees `starting`, never the old run's verdict, and a new pid
+# never sits beside the previous run's output or owner.
 reset_record
 if [ -n "$unit" ]; then
   printf '%s\n' "$cap" > "$dir/memory"
@@ -220,11 +212,10 @@ export JOB_PROGRESS="$dir/progress"
 export JOB_PIPESTATUS="$dir/pipestatus"
 rm -f "$JOB_PIPESTATUS"
 
-# Tee, not capture: every line goes on to the caller unchanged — a wrapped job
-# has to look exactly like the unwrapped one to whatever reads its output — and a
-# timestamped copy goes to progress. Past the cap the copy stops and the
-# pass-through does not; a `head -c` here would SIGPIPE the job it is supposed to
-# be recording, so the cap is counted rather than enforced by a closed pipe.
+# Tee, not capture: every line goes on to the caller unchanged, since a wrapped job has to
+# look exactly like the unwrapped one, and a timestamped copy goes to progress. Past the
+# cap the copy stops and the pass-through does not: a `head -c` here would SIGPIPE the
+# job, so the cap is counted, not enforced by a closed pipe.
 tee_through() {
   # bash's own printf for the timestamp, not a `date` fork per line: forking
   # capped the tee at roughly a thousand lines a second, slow enough that a
@@ -254,10 +245,9 @@ rc=0 child="" recorded=0 timed_out=0 over_memory=0 unasked=0
 record() {
   [ "$recorded" = 1 ] && return
   recorded=1
-  # The cause comes from what the job returned, never from what the wrapper was
-  # asked to do: a job that ran to completion while a TERM was on its way is a
-  # job that exited. rc above 128 is a death by signal, named rather than left
-  # as arithmetic for the reader.
+  # The cause comes from what the job returned, never from what the wrapper was asked to
+  # do: a job that ran to completion while a TERM was on its way is a job that exited. rc
+  # above 128 is a death by signal, and is named.
   local cause=exit signame
   if [ -e "$dir/stop" ]; then
     cause=stopped
@@ -268,8 +258,6 @@ record() {
   elif [ "$rc" -gt 128 ] 2>/dev/null; then
     signame=$(kill -l $((rc - 128)) 2>/dev/null) && [ -n "$signame" ] && cause="$signame"
   fi
-  # A pipeline named only when its saved PIPESTATUS explains this rc: more than
-  # one stage, the rightmost failing stage is not the last, and its code is rc.
   # An rc of 141 is a SIGPIPE stop, not a failure: a reader closed its pipe early
   # (`yes | head -1`), though `exit 141` or `kill -PIPE` reads the same.
   local codes=() k note=""
@@ -303,7 +291,6 @@ record() {
     end_slice "$slice"
   fi
   [ -n "$note" ] && printf '%s [job-run] %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$note" >> "$JOB_PROGRESS"
-  # One write, renamed into place, so a reader never sees the record half made.
   # unattributed=1 is the field a caller reads when systemd could not say whether
   # the cap killed a failed run; the note's prose is for people.
   {
@@ -314,13 +301,10 @@ record() {
   } | write_exit "$dir"
 }
 
-# Forward the signal to the job and go on waiting. A job that ignores it keeps
-# the wrapper alive, which is the truth: a signal sent to the wrapper is only
-# forwarded. The one thing job-run enforces is the time limit below.
+# Forward the signal and go on waiting: a job that ignores it keeps the wrapper alive.
 stop() { [ -n "$child" ] && kill -"$1" "$child" 2>/dev/null; }
-# `--stop` ends the whole tree, not the direct child alone: TERM, then KILL
-# after the grace. The pids are taken before the TERM, since a process whose
-# parent died is no longer found under it.
+# `--stop` ends the whole tree, not the direct child alone. The pids are taken before the
+# TERM, since a process whose parent died is no longer found under it.
 doomed="" killer=""
 stop_tree() {
   local p
@@ -337,9 +321,8 @@ trap 'rm -f "$pipe"; record' EXIT
 
 tee_through < "$pipe" &
 cap_pid=$!
-# The job's stdin: /dev/null by default, so a reader sees EOF. With --stdin it is
-# this shell's own (bash would give an async command /dev/null regardless), so a
-# job fed through a pipe sees what the unwrapped job would.
+# The job's stdin is /dev/null by default, so a reader sees EOF. With --stdin it is this
+# shell's own; bash would give an async command /dev/null regardless.
 if [ "$pass_stdin" = 1 ]; then exec 3<&0; else exec 3</dev/null; fi
 # systemd-run --scope execs the command, so $child is the job itself and signals,
 # stdin and the exit status are its own.
@@ -360,10 +343,7 @@ if [ -n "$port" ]; then
   publisher=$!
 fi
 
-# Wall-clock limit. The watchdog is a subshell that sleeps, then signals the
-# job's whole tree; `timed_out` is its only report. It is killed, sleep and all,
-# the moment the job ends, so a short job leaves nothing behind.
-tree() { # tree <pid> ; the pid and every descendant, one per line
+tree() {
   local k; echo "$1"
   for k in $(pgrep -P "$1" 2>/dev/null); do tree "$k"; done
 }
@@ -393,11 +373,9 @@ while :; do
   break
 done
 if [ -n "$killer" ]; then
-  # A survivor of the TERM is waited for until the KILL lands.
   any_doomed || { pkill -P "$killer" 2>/dev/null; kill "$killer" 2>/dev/null; }
   wait "$killer" 2>/dev/null
 fi
-# A publish in flight finishes before the run is recorded ended.
 [ -n "$publisher" ] && wait "$publisher" 2>/dev/null
 [ -e "$dir/published" ] && withdraw
 # An OOM kill leaves the scope failed with Result=oom-kill; it stays loaded
@@ -417,10 +395,9 @@ if [ -n "$wd" ]; then
   if [ -e "$dir/timed_out" ]; then rc=124; timed_out=1; fi
   rm -f "$dir/timed_out"
 fi
-# Drain the tee, but bounded: a grandchild that inherited the pipe and outlived
-# the job would otherwise hold the exit record hostage for as long as it runs,
-# which is exactly the silence this script exists to end. Cutting the drain
-# short is said out loud, so a missing tail is never a silent one.
+# Drain the tee, but bounded: a grandchild that inherited the pipe and outlived the job
+# would otherwise hold the exit record for as long as it runs. Cutting the drain short
+# is said in progress, so a missing tail is never a silent one.
 for _ in $(seq 1 20); do kill -0 "$cap_pid" 2>/dev/null || break; sleep 0.1; done
 if kill -0 "$cap_pid" 2>/dev/null; then
   kill "$cap_pid" 2>/dev/null

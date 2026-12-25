@@ -1,9 +1,8 @@
-// A hand-rolled CDP client for the scripts here that drive a Chrome: lmd_driver.mjs and tinyurl.mjs. Every
-// request, the connection and each page load has the caller's deadline; a JavaScript dialog on the page is
-// dismissed and is a failure; the tab is closed on every exit. Node builtins only.
+// CDP client for lmd_driver.mjs and tinyurl.mjs, Node builtins only. Every request, the connection and
+// each page load has the caller's deadline; a JavaScript dialog on the page is dismissed and is a failure;
+// the tab is closed on every exit.
 export class DriverError extends Error {}
 export const fail = (msg) => { throw new DriverError(msg); };
-// A bad command line, which the scripts exit 2 on.
 export class UsageError extends Error {}
 export function timeoutFrom(raw) {
   const ms = Number(raw);
@@ -11,7 +10,6 @@ export function timeoutFrom(raw) {
   return ms;
 }
 
-// One HTTP call to Chrome's CDP endpoint, with the deadline; the body is read inside it too.
 async function cdpHttp(endpoint, url, timeoutMs, init = {}) {
   try {
     const r = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
@@ -22,7 +20,6 @@ async function cdpHttp(endpoint, url, timeoutMs, init = {}) {
   }
 }
 
-// Opens a new tab, runs `run` on it and closes it, whatever happened.
 export async function withTab(endpoint, timeoutMs, run) {
   const created = await cdpHttp(endpoint, `${endpoint}/json/new?about:blank`, timeoutMs, { method: "PUT" });
   if (!created.ok) fail(`CDP ${endpoint}/json/new answered ${created.status} ${created.body}`);
@@ -39,9 +36,6 @@ export async function withTab(endpoint, timeoutMs, run) {
   }
 }
 
-// One CDP session on a tab's websocket, hand-rolled on Node's global WebSocket like twitch-rules-scroller's
-// e2e client (e2e/chrome-windows.mjs withCdp): no dependency. Every wait has a deadline, and every wait ends
-// at once when the session ends: the socket closed, or the page opened a dialog.
 async function withSession(url, timeoutMs, run) {
   let ws;
   try { ws = new WebSocket(url); } catch (e) { fail(`CDP gave a websocket URL that cannot be opened, ${url}: ${e.message}`); }
@@ -51,7 +45,6 @@ async function withSession(url, timeoutMs, run) {
   let endSession;
   const ended = new Promise((_, rej) => { endSession = rej; });
   ended.catch(() => {});
-  // Waits for `start` to settle its promise, for at most timeoutMs; `start` returns its own cleanup.
   const bounded = (start, late) => {
     let timer, cleanup;
     return Promise.race([
@@ -100,7 +93,6 @@ async function withSession(url, timeoutMs, run) {
     if (errorText) fail(`cannot open ${to}: ${errorText}`);
     await loaded;
   };
-  // Runs `expression`, which submits a form, and waits for the page it leads to.
   const submit = async (expression, what) => {
     const loaded = waitFor("Page.loadEventFired", what);
     await evaluate(expression);

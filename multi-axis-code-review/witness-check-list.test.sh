@@ -1,13 +1,11 @@
 #!/usr/bin/env bash
-# `witness-check.sh --list` and `--dispose` (#2866): one call runs a worker's whole mutation
-# pass through the single-mutation form, and one call records every green's disposition.
 set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/witness-check-testlib.sh"
 
 list="$scratch/list.json"
 ll="$scratch/list-ledger.jsonl"
 KL=(--repo skills --ticket 3 --ledger "$ll")
-call() { # <args...>: the list forms take no --worktree of their own, so call the script as-is
+call() { # not `run`, which puts --worktree first
   ( cd "$repo" && HOME="$home" PATH="$scratch/bin:$PATH" bash "$checker" "$@" 2>&1 )
 }
 
@@ -37,7 +35,6 @@ rc=0; out="$(call --dispose "$dispositions" "${KL[@]}")" || rc=$?
 check "the disposition was not recorded (exit $rc):
 $out" grep -qxF 'disposition g1: recorded' <<<"$out"
 check "no disposition row for g1 in the ledger" grep -q '"accepted"' "$ll"
-# A red has nothing to dispose: the ledger's refusal is the call's exit status.
 printf '[{"id": "r1", "disposition": "accepted", "reason": "why"}]' >"$dispositions"
 rc=0; out="$(call --dispose "$dispositions" "${KL[@]}")" || rc=$?
 check "disposing a red did not fail (exit $rc):
@@ -45,8 +42,7 @@ $out" [ "$rc" -ne 0 ]
 check "the refusal is not named:
 $out" grep -q 'disposition r1: REFUSED' <<<"$out"
 
-# The list is checked whole before anything runs.
-refused() { # <description> <json>
+refused() {
   printf '%s' "$2" >"$list"
   local rc=0 out
   out="$(call --list "$list" --worktree "$repo" --test 'echo x' --no-ledger)" || rc=$?

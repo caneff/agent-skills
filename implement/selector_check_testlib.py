@@ -1,6 +1,3 @@
-"""What the seam modules' suites share: the script under test, the seam
-section's text, the throwaway repos and the script runners.
-"""
 # test-only: the selector-check and seam suites'
 
 import os

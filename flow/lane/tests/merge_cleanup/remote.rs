@@ -1,4 +1,3 @@
-//! Tests: failed, denied and hung remote operations.
 
 use super::*;
 
@@ -60,8 +59,6 @@ fn add_kill(c: &Cleanup, tools_dir: &str) {
 
 #[test]
 fn a_hung_remote_branch_lookup_is_killed_at_its_bound_and_fails_the_run() {
-    // `ls-remote` hits the network, and with no bound a stalled origin hangs
-    // merge-cleanup for as long as git does.
     let c = Cleanup::new();
     let r = c.mkfixture("r16");
     let origin = c.root().join("r16.origin.git");
@@ -78,8 +75,6 @@ fn a_hung_remote_branch_lookup_is_killed_at_its_bound_and_fails_the_run() {
 
 #[test]
 fn a_hung_step_is_killed_at_its_bound_and_fails_the_run() {
-    // A step's command (here the remote delete) must be bounded, with or
-    // without --quiet, or a hung push hangs merge-cleanup.
     for (i, quiet) in [false, true].into_iter().enumerate() {
         let c = Cleanup::new();
         let name = format!("r18-{i}");

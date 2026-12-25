@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""SessionStart hook: run quiet skill-symlink and backup sync, matching Claude."""
 
 from __future__ import annotations
 
@@ -40,10 +39,9 @@ def run_housekeeping(repo_root: Path | None = None) -> None:
 
 
 def shadow_problems(event: dict) -> list[str]:
-    """One PROBLEM line per repo-local skill that shares a global skill's name,
-    in the repo holding the session's cwd (#2558). A payload with no cwd, a
-    check that fails, and a scan that says it did not run are each a PROBLEM
-    line, never an empty list."""
+    """One PROBLEM line per repo-local skill that shares a global skill's name, in the repo
+    holding the session's cwd. A payload with no cwd, a check that fails and a scan that says
+    it did not run are each a PROBLEM line, never an empty list."""
     script = REPO_ROOT / "skills-sync" / "skills-sync.sh"
     cwd = event.get("cwd")
     if not isinstance(cwd, str) or not cwd:

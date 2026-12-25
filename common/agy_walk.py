@@ -1,13 +1,11 @@
 """What a walk may read, and the check of what it did read.
 
-A walk (`fresh-eyes --walk`, #2304) reads with tools anywhere on the box. `walk_settings`
-hands `agy` per-session `permissions` that allow every read and command (commands: #2800) and
-deny nothing (ruled 2026-12-14, #2637), so no read is stopped. After the run,
+A walk (`fresh-eyes --walk`) reads with tools anywhere on the box: its settings allow every read
+and command and deny nothing (ruled 2026-12-14). After the run,
 `agy_transcript.verify(walk_cwd=...)` refuses a transcript with a tool call or command line that
-names a secret store (`secret_why`, its constants `SECRET_*` and `secret_name`; symlinks followed)
-or a directory with one beneath it, after the model read it. The run's own saved output passes
-(`own_output`). It reads a command line's words, not the shell: a secret a command reads without
-naming it (a script, a glob that hides the name, `cd x && cat credentials`) is not seen.
+names a secret store, or a directory with one beneath it: after the model read it. The check
+reads a command line's words, not the shell: a secret a command reads without naming it (a
+script, a glob that hides the name, `cd x && cat credentials`) is not seen.
 """
 
 from __future__ import annotations
@@ -47,7 +45,6 @@ SECRET_HOME_FILES = (
 WINDOWS_USERS = Path("/mnt/c/Users")
 # Absolute: the running `agy`'s own environment can hold tokens.
 SECRET_ABS_DIRS = ("/proc",)
-# By name, anywhere: a dotenv file, a credentials or token file, a key.
 SECRET_NAME = re.compile(
     r"^\.env"
     r"|(^|[._-])(credentials?|tokens?)([._-]|$)"
@@ -60,7 +57,6 @@ READING_TOOLS = ("read_file", "list_dir", "grep_search", "find_by_name")
 # A source file named after what it handles (`auth/token.py`) holds code, not a credential. Not
 # `.txt` or `.sh`: a `token.txt` is a token, and a `.env.py` stays a dotenv file (`secret_name`).
 NOT_A_SECRET_SUFFIX = (".py", ".js", ".ts", ".md", ".rs", ".go", ".html", ".css")
-# A directory named so holds secrets, whatever its files are called.
 SECRET_DIR_NAME = re.compile(r"^(\.env.*|credentials?|tokens?)$", re.IGNORECASE)
 
 
@@ -69,8 +65,8 @@ PATH_ARGS = ("Path", "AbsolutePath", "DirectoryPath", "SearchPath", "TargetFile"
 
 
 def secret_name(name: str) -> bool:
-    """Whether a file's own name marks it a secret (`SECRET_NAME`), a source file excepted
-    (`NOT_A_SECRET_SUFFIX`); a `.key`, `.pem` or `.env*` is one whatever its suffix."""
+    """Whether a file's own name marks it a secret (`SECRET_NAME`), a source file
+    excepted (`NOT_A_SECRET_SUFFIX`)."""
     if not SECRET_NAME.search(name):
         return False
     lower = name.lower()
@@ -78,7 +74,6 @@ def secret_name(name: str) -> bool:
 
 
 def homes() -> list[Path]:
-    """HOME and each Windows user's home, where the `SECRET_HOME_*` lists apply."""
     try:
         windows = sorted(p for p in WINDOWS_USERS.iterdir() if p.is_dir())
     except OSError:  # not WSL, or the drive is not mounted
@@ -141,7 +136,7 @@ def spans_secret(path: str, cwd: str) -> str | None:
     for candidate in {spelled, Path(os.path.realpath(spelled))}:
         if not os.path.isdir(  # noqa: PTH112
             candidate
-        ):  # never raises, whatever a command's word holds
+        ):
             continue
         for home in homes():
             for rel in (*SECRET_HOME_DIRS, *SECRET_HOME_FILES):
@@ -205,14 +200,11 @@ def secret_read(
     calls: list, cwd: str, cid: str | None = None, own_records: bool = False
 ) -> str | None:
     """Why some tool call of a walk ({"name", "args"} dicts from the transcript) is not shown to
-    stay out of every secret store, or None. No tool is refused for its name (#2351). A path
-    argument, a `run_command`'s command line and any other value that is plainly a path
-    (`other_paths`) are read with `secret_why` and `spans_secret` from `cwd`; a reading tool that
+    stay out of every secret store, or None. No tool is refused for its name. A reading tool that
     names no path, or a command with no command line, is refused: an absent answer is never a
-    clean one. The run may read back its own saved output: `cid` is its conversation, taken from
-    the run and never from a path (`own_output`). With `own_records` a None says that no
-    call names a store but in `agy`'s records of this same run, which hold only what its calls,
-    all read here, brought in."""
+    clean one. `cid` is the run's conversation, taken from the run and never from a path
+    (`own_output`). With `own_records` a None says that no call names a store but in `agy`'s
+    records of this same run, which hold only what its calls, all read here, brought in."""
     unshown = "so it is not shown to read no secret store"
     for call in calls:
         if not isinstance(call, dict):

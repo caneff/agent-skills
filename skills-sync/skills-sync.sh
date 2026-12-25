@@ -24,14 +24,12 @@ is_body() { [ -d "$1" ] && { [ -f "$1/SKILL.md" ] || [ -f "$1/.claude-plugin/plu
 
 scan() {
   local fix="$1" d n want tgt
-  # claude/ entries: the load-bearing pattern. Must be a symlink -> ../../.agents/skills/<n>
   for d in "$CLAUDE"/*; do
     n=${d##*/}; want="../../.agents/skills/$n"
     if [ -L "$d" ]; then
       if ! is_body "$d"; then
         if is_body "$AGENTS/$n"; then
-          # the canonical body is healthy — this link just isn't pointed at
-          # it (misaimed, or its own target vanished); relinking converges
+          # the canonical body is healthy, so relinking converges
           echo "BROKEN_LINK $n"
           [ "$fix" = fix ] && ln -sfn "$want" "$d"
         elif [ -d "$AGENTS/$n" ]; then
@@ -41,7 +39,6 @@ scan() {
         else
           echo "BROKEN_LINK $n"
           if [ "$fix" = fix ]; then
-            # no body to point at — prune the dead symlink (only ever a symlink here)
             rm "$d"; echo "  removed dead link $n" >&2
           fi
         fi
@@ -55,7 +52,6 @@ scan() {
     elif is_body "$d"; then
       echo "NOT_SYMLINK $n"
       if [ "$fix" = fix ]; then
-        # Refuse if a canonical body already exists — moving would clobber it
         if [ -e "$AGENTS/$n" ]; then
           echo "  skip-fix $n: $AGENTS/$n already exists, resolve by hand" >&2
         else
@@ -107,25 +103,14 @@ self_test() {
   mk() { mkdir -p "$1"; echo 'name: x' > "$1/SKILL.md"; }
   mkplug() { mkdir -p "$1/.claude-plugin"; echo '{}' > "$1/.claude-plugin/plugin.json"; }
 
-  # clean: body + correct symlink (should produce nothing)
   mk "$AGENTS/ok";   ln -s "../../.agents/skills/ok" "$CLAUDE/ok"
-  # NO_SYMLINK: body, no claude link
   mk "$AGENTS/nolink"
-  # NOT_SYMLINK: real dir in claude, no agents body
   mk "$CLAUDE/realdir"
-  # WRONG_TARGET: symlink resolves (target has SKILL.md) but points at the wrong body
   mk "$AGENTS/wrong"; ln -s "../../.agents/skills/ok" "$CLAUDE/wrong"
-  # BROKEN_LINK: claude link to missing body
   ln -s "../../.agents/skills/dead" "$CLAUDE/dead"
-  # clean: a function-hook plugin body (plugin.json, no SKILL.md) + correct
-  # symlink; Claude Code loads these from the skills dir
   mkplug "$AGENTS/hookplug"; ln -s "../../.agents/skills/hookplug" "$CLAUDE/hookplug"
-  # NO_SYMLINK for a plugin body too
   mkplug "$AGENTS/hooknolink"
-  # NOT_A_BODY: claude link resolves to a directory with no marker file
   mkdir -p "$AGENTS/nomarker"; ln -s "../../.agents/skills/nomarker" "$CLAUDE/nomarker"
-  # NOT_A_BODY: claude link resolves to a directory whose plugin.json is a
-  # dangling symlink
   mkdir -p "$AGENTS/danglejson/.claude-plugin"
   ln -s "/no/such/target" "$AGENTS/danglejson/.claude-plugin/plugin.json"
   ln -s "../../.agents/skills/danglejson" "$CLAUDE/danglejson"
@@ -136,13 +121,9 @@ self_test() {
 
   # NO_SYMLINK on the body that sorts last, which ends scan's last loop
   mk "$AGENTS/zz-last"
-  # SHADOWS_GLOBAL: a repo-local skill under either layout with a global name
   mk "$SRC_ROOT/repo-a/.claude/skills/ok"
   mk "$SRC_ROOT/repo-b/.agents/skills/nolink"
-  # a global name that only ~/.claude/skills holds still counts
   mk "$SRC_ROOT/repo-b/.claude/skills/realdir"
-  # not reported: a name no global skill has, a directory that is no skill, and
-  # a repo link to the global body itself, which runs the same skill
   mk "$SRC_ROOT/repo-a/.claude/skills/local-only"
   mkdir -p "$SRC_ROOT/repo-a/.claude/skills/wrong"
   mkdir -p "$SRC_ROOT/repo-c/.claude/skills"; ln -s "$AGENTS/ok" "$SRC_ROOT/repo-c/.claude/skills/ok"
@@ -172,7 +153,6 @@ SHADOWS_GLOBAL realdir ($SRC_ROOT/repo-b/.claude/skills/realdir)"
   local fixed out2 missing
   fixed=$(run --fix) || { echo "FAIL: --fix exited $?"; fail=1; }
   out2=$(run) || { echo "FAIL: dry run after --fix exited $?"; fail=1; }
-  # no ~/src to read is said, not passed off as "no shadows"
   missing=$(SRC_ROOT="$T/no-such-dir" run 2>&1) || { echo "FAIL: run without SRC_ROOT exited $?"; fail=1; }
   grep -qF "shadows not checked: $T/no-such-dir " <<<"$missing" || { echo "FAIL: unreadable SRC_ROOT was not reported"; fail=1; }
   for code in "NO_SYMLINK nolink" "NOT_SYMLINK realdir" "WRONG_TARGET wrong (../../.agents/skills/ok)" "BROKEN_LINK misaimed"; do
@@ -185,17 +165,13 @@ SHADOWS_GLOBAL realdir ($SRC_ROOT/repo-b/.claude/skills/realdir)"
   grep -q " hookplug\$" <<<"$out2" && { echo "FAIL: plugin 'hookplug' reported after --fix"; fail=1; }
   [ -L "$CLAUDE/hooknolink" ] || { echo "FAIL: hooknolink symlink not created"; fail=1; }
   [ "$(readlink "$CLAUDE/misaimed")" = "../../.agents/skills/misaimed" ] || { echo "FAIL: misaimed not relinked to its healthy canonical body"; fail=1; }
-  # --fix must never converge on a non-body by relinking to itself
   grep -q "^NOT_A_BODY nomarker\$" <<<"$out2" || { echo "FAIL: 'NOT_A_BODY nomarker' missing after --fix"; fail=1; }
   grep -q "^NOT_A_BODY danglejson\$" <<<"$out2" || { echo "FAIL: 'NOT_A_BODY danglejson' missing after --fix"; fail=1; }
   [ -L "$CLAUDE/nomarker" ] || { echo "FAIL: nomarker link removed by --fix"; fail=1; }
   [ -L "$CLAUDE/danglejson" ] || { echo "FAIL: danglejson link removed by --fix"; fail=1; }
-  # shadows are report-only: --fix still lists them and moves nothing
   [ "$(shadow_lines "$fixed")" = "$want_shadows" ] || { echo "FAIL: --fix did not list the shadows"; fail=1; }
   [ -f "$SRC_ROOT/repo-a/.claude/skills/ok/SKILL.md" ] && [ ! -L "$SRC_ROOT/repo-a/.claude/skills/ok" ] || { echo "FAIL: --fix touched a repo-local skill"; fail=1; }
 
-  # --shadows-for: only the repo holding the directory, nothing else printed,
-  # and a repo link to the global body still no shadow
   mkdir -p "$SRC_ROOT/repo-a/sub/dir" "$SRC_ROOT/repo-b/x"
   local only
   only=$(run --shadows-for "$SRC_ROOT/repo-a/sub/dir") || { echo "FAIL: --shadows-for exited $?"; fail=1; }
@@ -204,15 +180,12 @@ SHADOWS_GLOBAL realdir ($SRC_ROOT/repo-b/.claude/skills/realdir)"
   [ -z "$only" ] || { echo "FAIL: repo-c linking the global body printed: $only"; fail=1; }
   only=$(run --shadows-for "$T") || { echo "FAIL: --shadows-for outside exited $?"; fail=1; }
   [ -z "$only" ] || { echo "FAIL: a directory in no repo printed: $only"; fail=1; }
-  # repo-a must not match a sibling that merely shares its name as a prefix
   mkdir -p "$SRC_ROOT/repo-a-other"
   only=$(run --shadows-for "$SRC_ROOT/repo-a-other") || true
   [ -z "$only" ] || { echo "FAIL: prefix sibling matched repo-a: $only"; fail=1; }
   run --shadows-for >/dev/null 2>&1 && { echo "FAIL: --shadows-for with no dir exited 0"; fail=1; }
-  # an empty dir argument is refused by the guard, not read as "here"
   only=$(run --shadows-for "" 2>&1) || true
   grep -q "usage: skills-sync.sh --shadows-for" <<<"$only" || { echo "FAIL: --shadows-for '' was not refused with the usage line"; fail=1; }
-  # a repo that is itself a symlink still matches a session in its real path
   mkdir -p "$T/real/linked/.claude/skills/ok/sub"; echo 'name: x' > "$T/real/linked/.claude/skills/ok/SKILL.md"
   ln -s "$T/real/linked" "$SRC_ROOT/linked"
   for from in "$SRC_ROOT/linked" "$T/real/linked"; do

@@ -1,5 +1,3 @@
-"""The ledger file: rows, lock, corrections, read and write."""
-
 from __future__ import annotations
 
 import fcntl
@@ -66,18 +64,15 @@ def check_correctable(target: dict | None, row_id: str) -> None:
 
 
 def fold_corrections(rows: list[dict]) -> list[dict]:
-    """The ledger as every reader sees it, worker dispositions folded in too: a
-    `worker-disposition` row becomes its worker-mutation row's `disposition` (the
-    highest-numbered wins), and one naming anything else raises ValueError, never dropped.
-    Each `correction` row supersedes the mutation row
-    it names by id, the highest-numbered correction of a row winning. The superseded row's
-    outcome is replaced and the row keeps a `corrected` note; the correction rows themselves are
-    not returned. A correction applies only to the row as it stood when it was written
-    (`target_sha256`): a mutation re-run under the same id replaces that row, and a correction
-    made against the old one is listed in the new row's `stale_corrections` and changes nothing,
-    since the new run's outcome is the newer fact. A correction whose target is absent, is not a
-    mutation row or carries an outcome no mutation has raises ValueError, never reads as nothing:
-    the false row would then stand unnoticed."""
+    """The ledger as every reader sees it. A `worker-disposition` row becomes its
+    worker-mutation row's `disposition`, and a `correction` row replaces the outcome
+    of the mutation row it names, which keeps a `corrected` note; the
+    highest-numbered wins and neither kind of row is returned. A correction applies
+    only to the row as it stood when written (`target_sha256`): after a re-run under
+    the same id it is listed in the new row's `stale_corrections` and changes
+    nothing. A disposition or correction whose target is absent or of the wrong
+    type, or a correction with an outcome no mutation has, raises ValueError: read
+    as nothing, the false row would stand unnoticed."""
     held = {
         r.get("row_id"): r
         for r in rows
@@ -151,13 +146,13 @@ def fold_corrections(rows: list[dict]) -> list[dict]:
     return folded
 
 
-MAX_WALL_SECONDS = 86_400  # one day: no review or mutation runs that long (#2113)
+MAX_WALL_SECONDS = 86_400  # one day: no review or mutation runs that long
 
 
 def bound_wall_clock(rows: list[dict]) -> list[dict]:
     """`rows` with any known wall clock over `MAX_WALL_SECONDS` served as `unknown`, with the
-    reason: a value that large is a timestamp written where a duration belongs (#2113), and a
-    sum over it is wrong. The ledger file is not edited (#1658)."""
+    reason: a value that large is a timestamp written where a duration belongs, and a
+    sum over it is wrong. The ledger file is not edited."""
     bounded = []
     for r in rows:
         wall = (r.get("cost") or {}).get("wall_clock")
@@ -200,7 +195,6 @@ def _ledger_lock(path: Path):
 
 
 def _replace(path: Path, data: bytes) -> None:
-    """Put `data` at `path` whole: a reader sees the old file or the new one."""
     tmp = path.with_name(path.name + f".{os.getpid()}.tmp")
     with tmp.open("wb") as f:
         f.write(data)
@@ -210,11 +204,11 @@ def _replace(path: Path, data: bytes) -> None:
 
 
 def update_ledger(path: Path, change) -> None:
-    """The one writer of rows: `change` edits {row_id: row} in place, under a lock, and the
-    result replaces the file whole. `harvest` and `append` both come through here because three
-    reviewers finish together and a harvest can overlap them; two plain read-modify-writes lose a row.
-    A ledger that is not valid JSON, or holds an unknown row type, raises ValueError and is left
-    as found."""
+    """The one writer of rows: `change` edits {row_id: row} in place, under a lock,
+    and the result replaces the file whole. Three reviewers finish together and a
+    harvest can overlap them; two plain read-modify-writes lose a row. A ledger
+    that is not valid JSON, or holds an unknown row type, raises ValueError and is
+    left as found."""
     with _ledger_lock(path):
         rows = {r["row_id"]: r for r in read_ledger_raw(path)} if path.exists() else {}
         change(rows)

@@ -1,18 +1,13 @@
 """The weekly-quota guard of one `agy` session (`agy_session.run(budget=...)`).
 
-Spend: with a `Budget`, the weekly reading is taken every `every` seconds while the session runs
-and once more after it. Spend is the rise in percent used since `before`; a reading of a new
-window adds that window's whole use to what was already spent. The reading is the account's, so
-other Gemini use during the session counts as this run's spend. Over `points`, the session's
-process group is killed and `OverBudget` raised. The weekly figure is not monotonic: inside one
-window a reading below the highest seen is stale, not failed, and the highest stays the spend. A
-failed reading (none or an exception) never counts as under budget: LOST_READINGS of them in a
-row kill the session and raise `Unmetered`. Fewer in a row leave the session running until the
-next one. The refusal names each failed reading's case and values: the exception or "no reading".
-Each reading while the session runs prints one `heartbeat:` line to stdout (elapsed/limit, points
-spent of budget, a failed reading's reason); the points lag, as usage posts in lumps late.
-After the session ends, one good reading is required, retried up to LOST_READINGS times, so a run
-that cannot be shown under budget is refused however far it got.
+The weekly reading is taken every `every` seconds while the session runs. Spend is the rise in
+percent used since `before`; a reading of a new window adds that window's whole use. The reading
+is the account's, so other Gemini use during the session counts as this run's spend. Over
+`points`, the session's process group is killed and `OverBudget` raised. A failed reading (none
+or an exception) never counts as under budget: LOST_READINGS in a row kill the session and raise
+`Unmetered`. Each reading prints one `heartbeat:` line to stdout; its points lag, as usage posts
+in lumps late. After the session ends one good reading is required, retried up to LOST_READINGS
+times, so a run that cannot be shown under budget is refused however far it got.
 """
 
 from __future__ import annotations
@@ -57,16 +52,13 @@ class Budget:
         self.spent, self.after, self.breach = None, None, None
         self._base, self._window = before
         self._used, self._carried = self._base, 0.0
-        self._why = []  # the reasons of the failed readings in a row
+        self._why = []
 
     def take(self) -> Refused | None:
-        """One reading: the refusal it brings, or None."""
         why = "no reading"
         try:
             now = self.read()
-        except (
-            Exception
-        ) as exc:  # an unread reading is a failed one, whatever stopped it
+        except Exception as exc:
             now, why = None, f"{type(exc).__name__}: {exc}"
         if now is not None:
             used, resets = now
@@ -104,7 +96,6 @@ class Budget:
         )
 
     def heartbeat(self, elapsed: float, limit: float) -> str:
-        """The line one reading prints (the module docstring says why its points lag)."""
         spent = "no good reading yet" if self.spent is None else f"{self.spent:g}"
         line = (
             f"heartbeat: {elapsed:.0f}s/{limit:g}s, {spent} points of {self.points:g} "
@@ -117,8 +108,8 @@ class Budget:
     def watch(
         self, pid: int, done: threading.Event, limit: float, started: float
     ) -> None:
-        """Read until `done`, printing each reading's `heartbeat` against `limit` seconds from
-        `started`; on a refusal keep it in `breach` and kill process group `pid`."""
+        """Read until `done`, printing each reading's `heartbeat`; on a refusal keep
+        it in `breach` and kill process group `pid`."""
         while not done.wait(self.every):
             self.breach = self.take()
             if not self.breach:

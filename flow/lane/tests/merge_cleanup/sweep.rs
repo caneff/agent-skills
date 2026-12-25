@@ -1,4 +1,3 @@
-//! Tests: `--sweep`.
 
 use super::*;
 
@@ -14,8 +13,6 @@ fn a_dry_run_sweep_labels_its_plan_never_asks_and_deletes_nothing() {
 
 #[test]
 fn a_sweep_with_stdin_not_a_terminal_prints_the_plan_refuses_and_deletes_nothing() {
-    // A closed or piped stdin is told apart from an answered no, and no
-    // question is asked that nobody can answer.
     for piped in [None, Some("y\n")] {
         let c = Cleanup::new();
         let root = sweep_root(&c);
@@ -35,7 +32,6 @@ fn a_sweep_with_stdin_not_a_terminal_prints_the_plan_refuses_and_deletes_nothing
 
 #[test]
 fn a_sweep_answered_n_at_the_terminal_deletes_nothing_reports_stale_and_exits_zero() {
-    // A deliberate no is not a failure, and still shows the stale list.
     let c = Cleanup::new();
     let root = sweep_root(&c);
     let other = root.join("other");
@@ -70,7 +66,6 @@ fn a_sweep_with_yes_cleans_counts_and_reports() {
 
 #[test]
 fn a_sweep_piped_through_cat_still_shows_the_question_and_y_cleans() {
-    // The question goes to the terminal, not into the pipe.
     let c = Cleanup::new();
     let root = sweep_root(&c);
     let run = c.mc_tty(Tools::Full, &["--sweep", "--root", s(&root)], "y\n");
@@ -100,7 +95,6 @@ fn dev_default_repo(c: &Cleanup) -> (std::path::PathBuf, std::path::PathBuf) {
     (root, r)
 }
 
-/// `b`, one commit of its own, pushed and squash-merged into `dev`.
 fn land_on_dev(c: &Cleanup, r: &std::path::Path, b: &str) {
     c.git_ok(&["-C", s(r), "checkout", "-q", "-b", b, "main"]);
     std::fs::write(r.join(b.replace('/', "_")), "x\n").unwrap();
@@ -117,7 +111,6 @@ fn on_origin(c: &Cleanup, r: &std::path::Path, b: &str) -> bool {
 
 #[test]
 fn a_sweep_keeps_a_long_lived_branch_that_is_not_the_default_and_says_why() {
-    // `main` here, and every other long-lived shape.
     let c = Cleanup::new();
     let (root, r) = dev_default_repo(&c);
     let others = ["master", "develop", "release-2", "prod-eu"];

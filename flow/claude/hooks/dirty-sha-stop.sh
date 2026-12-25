@@ -1,19 +1,11 @@
 #!/usr/bin/env bash
-# Stop hook (#2715): a session may not report HEAD's sha over a dirty tree.
-#
-# Contract: read the Stop event JSON on stdin. When its `last_assistant_message`
-# contains a 7-40 hex token that is a prefix of the cwd's `git rev-parse HEAD`,
-# and `git status --porcelain` in the cwd is non-empty, print
-# {"decision":"block","reason":...} listing the dirty paths, so the session
-# commits them or says which are not its own work.
-# A background subagent worker's stop is judged by subagent-stop-hold.py (a
-# subagent never fires this hook); every top-level session, `drain`'s hosted
-# spec run included, is judged here.
-# Passes silently for: a cwd that is not a git repo, a clean tree, a reply
-# naming no HEAD sha.
-# Blocks once: a stop already continued by a hook (`stop_hook_active`) passes,
-# and is logged when the tree is still dirty. A missing jq, or an event whose
-# `last_assistant_message` is not a string, also passes but is logged to
+# Stop hook: a session may not report HEAD's sha over a dirty tree. A reply
+# reports it when it holds a 7-40 hex token that is a prefix of the cwd's HEAD.
+# Blocks once, listing the dirty paths; a stop a hook already continued passes,
+# and is logged when the tree is still dirty. Every top-level session is judged
+# here, `drain`'s hosted spec run included; a subagent never fires this hook:
+# subagent-stop-hold.py judges those. A missing jq, or an event whose
+# `last_assistant_message` is not a string, passes but is logged to
 # ~/.claude/dirty-sha-stop.log, never silent.
 set -u
 log="$HOME/.claude/dirty-sha-stop.log"
@@ -22,8 +14,7 @@ note() { mkdir -p "$(dirname "$log")"; printf '%s\t%s\t%s\n' "$(date -u +%FT%TZ)
 command -v jq >/dev/null 2>&1 || { note "jq-missing" "every stop passes unchecked"; exit 0; }
 event="$(cat)"
 cwd="$(jq -r '.cwd // ""' <<<"$event" 2>/dev/null)"
-# The Stop event carries the reply itself. An event without it is logged,
-# never taken for "no reply".
+# The Stop event carries the reply itself.
 reply="$(jq -r '.last_assistant_message // ""' <<<"$event" 2>/dev/null)" || {
   note "event-unreadable" "the Stop event was not JSON; every stop on it passes unchecked"
   exit 0

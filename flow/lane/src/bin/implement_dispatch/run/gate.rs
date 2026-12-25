@@ -1,5 +1,3 @@
-//! What is settled after the fetch and before the claim: caps, base,
-//! blockers and tier.
 
 use super::*;
 
@@ -33,23 +31,18 @@ pub(super) fn check(args: &Args, request: &Request, site: &Site, tickets: &[Tick
     if !remote_branch_exists(&primary, &default).map_err(die)? {
         return Err(die(format!("no origin/{default} to branch from")));
     }
-    // The live count is what stops a burst of dispatches (#1904, #2152): a
-    // worker shows in its run file, which the session writes right after this
-    // run prints the prompt.
+    // The live count is what stops a burst of dispatches: a worker shows in its
+    // run file only after this run prints the prompt.
     let (_lock, why) = check_caps(&primary, &default).map_err(die)?;
     if let Some(why) = why {
         return Err(die_at_cap(why));
     }
-    // Where the workspace branches from, settled before the claim so a
-    // refusal here still leaves nothing claimed.
+    // Settled before the claim, so a refusal here leaves nothing claimed.
     let base = slice_base(&primary, &slug, &ns).map_err(die_refusal)?;
-    // Blockers, now that the base is known: on a slice, a blocker that landed
-    // on the integration branch is met though its issue stays open.
     let landed = match &base {
         Base::Slice { spec } => landed_on(&slug, spec).map_err(die_read_failed)?,
         _ => Vec::new(),
     };
-    // What a waiver let past: the report's line and the brief's note.
     let (mut waived_lines, mut waived_note) = (Vec::new(), String::new());
     for (t, body) in bodies {
         let blockers = open_blockers(&slug, t, body.as_deref(), &ns, &landed).map_err(die_refusal)?;
@@ -66,22 +59,11 @@ pub(super) fn check(args: &Args, request: &Request, site: &Site, tickets: &[Tick
             waived_note.push_str(&format!(" -- Waived: #{t} is dispatched ahead of open {} by ruling: {reason}. Do not park on it.", each.join(", ")));
         }
     }
-    // The clump lands as one diff. Light is the docs-only tier, so one
-    // ticket that is not docs-only makes the whole diff code — the same
-    // reading as a worker raising light to heavy the moment its diff turns
-    // out to hold code.
-    // A clump is always heavy, whatever its labels say. Light tier pushes
-    // straight to the default branch with no PR, and the merged PR's
-    // closingIssuesReferences is the only authoritative record of which
-    // tickets a landing closed — so a light clump lands with nothing for
-    // merge-cleanup to read, and every ticket but the branch's own keeps its
-    // claim. That is the state this rule exists to end, so the tier that
-    // cannot carry a clump does not get one. The cost is real and small: a
-    // docs-only clump gets a PR it would not have had alone. One ticket is
-    // unchanged — its documentation label still decides its tier. A slice
-    // of a spec is never light either, whatever its label says: light tier
-    // lands with no PR, the wrong shape for a slice, which merges into its
-    // spec's integration branch by PR.
+    // A clump is always heavy: light tier lands with no PR, and the merged PR's
+    // closingIssuesReferences is the only record of which tickets a landing
+    // closed, so a light clump would leave every ticket but the branch's own
+    // claimed. A slice merges into its spec's integration branch by PR, so it is
+    // never light.
     let tier = if tickets.len() == 1 && tickets[0].documentation && !matches!(base, Base::Slice { .. }) { "light" } else { "heavy" };
 
     Ok(Gate { base, facts: Facts { default, tier, waived_lines, waived_note } })

@@ -1,5 +1,3 @@
-"""The code-patterns lens: Python source read, not run."""
-
 import ast
 import sys
 from pathlib import Path
@@ -58,7 +56,6 @@ def _names(node):
 
 
 def _inside(nodes):
-    """Every node under `nodes`, not descending into a def, class or lambda."""
     stack = list(nodes)
     while stack:
         node = stack.pop()
@@ -68,8 +65,6 @@ def _inside(nodes):
 
 
 def _variant_names(loop_targets, body):
-    """Names whose value can change per iteration: the loop target and every
-    name bound from one, to a fixed point."""
     variant = set(loop_targets)
     changed = True
     while changed:
@@ -96,8 +91,6 @@ def _variant_names(loop_targets, body):
 
 
 def _loops(tree):
-    """`(loop node, targets, body nodes, iter exprs)` for each for, while and
-    comprehension in `tree`."""
     for node in ast.walk(tree):
         if isinstance(node, (ast.For, ast.AsyncFor)):
             yield node, _names(node.target), node.body + node.orelse

@@ -5,7 +5,7 @@ description: Review the changes since a fixed point (commit, branch, tag, or mer
 
 Review of the diff between `HEAD` and a fixed point the user supplies — or of
 the union of a list of landed shas (`references/capture.md` § Sha-list mode) — along
-three axes (it was two until #732; callers still saying "two-axis" mean this):
+three axes:
 
 - **Standards** — does the code conform to this repo's documented coding standards?
 - **Spec** — does the code faithfully implement the originating issue / spec?
@@ -58,7 +58,7 @@ Look for the originating spec, in this order:
 1. Issue references in the commit messages (`#123`, `Closes #45`, GitLab `!67`, etc.) — fetch via the workflow in `docs/agents/issue-tracker.md`.
 2. A path the user passed as an argument.
 3. A spec file under `docs/`, `specs/`, or `.scratch/` matching the branch name or feature.
-4. If nothing is found, ask the user where the spec is. If they say there isn't one, the **Spec** sub-agent will skip and report "no spec available".
+4. If nothing is found, ask the user where the spec is. If they say there isn't one, spawn no **Spec** sub-agent and say so in the final report (step 4).
 
 ### 3. Identify the standards sources
 
@@ -86,9 +86,9 @@ before you go on.
 
 Spawn all three with the plain `Agent` tool, `subagent_type: diff-reviewer`, fire-and-return: no `name`, no teammate messaging. This is what makes the result reach *you* as the agent's completion notification — even when you yourself are a subagent of some other caller, provided the reviewer never stops with a background shell of its own live (`docs/research/2026-12-16-nested-agent-report-routing.md`). A named background teammate parks its report for `SendMessage`/`ListAgents` instead, and when you're a subagent nothing is polling for that: the report idles or lands nowhere.
 
-Pass `model: opus` to all three. Review is Opus-tier and the user reads every line before merge, so a miss is caught downstream — do not let them inherit the session model.
+Pass `model: opus` to all three. Review is Opus-tier — do not let them inherit the session model. Nobody reads the diff before the merge on a repo Chris owns, so a miss here lands.
 
-The `diff-reviewer` agent definition (`flow/claude/agents/diff-reviewer.md`, installed at `~/.claude/agents/diff-reviewer.md` by `flow/install.sh`) carries the standing brief and points back at this file and `references/standards-baseline.md`, so a prompt passes only what is specific to this diff. If `diff-reviewer` is not among the available agent types, run `bash flow/install.sh` and it will be; failing that, spawn without `subagent_type` and paste § 3, `references/standards-baseline.md` and the axis brief in full — the reviews still run, at the cost of the paste.
+The `diff-reviewer` agent definition (`flow/claude/agents/diff-reviewer.md`, installed at `~/.claude/agents/diff-reviewer.md` by `flow/install.sh`) carries the standing brief and points back at this file and `references/standards-baseline.md`, so a prompt passes only what is specific to this diff. If `diff-reviewer` is not among the available agent types, run `bash ~/.agents/skills/flow/install.sh` and it will be; failing that, spawn without `subagent_type` and paste § 3, `references/standards-baseline.md` and the axis brief in full — the reviews still run, at the cost of the paste.
 
 **Settled decisions.** This is the one home for the rule; every caller passes the list and points here rather than rewording it. Every prompt carries a settled-decisions list: what the owner already ruled on — at a grill, in the issue's `**Settled:**` comments, or in an earlier round — one line each. With nothing settled, say so — "settled decisions: none" — rather than dropping the line, so the reviewer knows the list is empty and not forgotten. A reviewer that re-raises a settled decision costs a round the fixer spends re-arguing it, and a reviewer with the issue in reach reads those comments itself before writing a finding.
 
@@ -136,8 +136,8 @@ python3 ~/.agents/skills/multi-axis-code-review/render-brief.py --axis <axis> \
   --diff <the exact path the capture printed> --diff-command "<the capture's command>" \
   [--commit "<sha subject>"]... [--spec <path or pointer> | --no-spec] \
   [--ruling "<text>"]... [--choice "<text>"]... [--claim "<id>: <text>"]... \
-  [--round <K> [--first-id <ordinal>]] \\
-  [--workers <k>] [--ceiling <seconds>] [--test-command "<cmd>"] \\
+  [--round <K> [--first-id <series><ordinal>]...] \
+  [--workers <k>] [--ceiling <seconds>] [--test-command "<cmd>"] \
   [--capture-stat "<the capture's printed stat line>"]
 ```
 

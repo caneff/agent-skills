@@ -1,8 +1,3 @@
-"""Tests for `audit.py --run` and its CLI results path, against stub tools.
-
-The parsers and candidate selection are tested in `audit_test.py`.
-"""
-
 import json
 import os
 import signal
@@ -28,14 +23,10 @@ AUDIT_PY = str(Path(__file__).resolve().parent / "audit.py")
 
 
 def _run_cli(argv, path_dirs, cwd=None, extra_env=None):
-    """Run audit.py as a subprocess with PATH limited to `path_dirs`; returns
-    (returncode, stdout, stderr)."""
-    # PATH is exactly `path_dirs`: the interpreter is run by absolute path. The
-    # tools are named through MUTMUT_BIN and STRYKER_BIN, pointed at the first
-    # dir (a stub when the test put one there), so the real pinned binaries
-    # never run in a stubbed test.
-    # MUTATION_CONCURRENCY is dropped first: a value exported in the shell
-    # running the gate must not change the default these tests assert.
+    # PATH is exactly `path_dirs`, and MUTMUT_BIN/STRYKER_BIN point at its first dir (a stub when
+    # the test put one there), so the real pinned binaries never run in a stubbed test.
+    # MUTATION_CONCURRENCY is dropped: a value exported in the shell running the gate must not
+    # change the default these tests assert.
     base = {k: v for k, v in os.environ.items() if k != "MUTATION_CONCURRENCY"}
     tools = (
         {
@@ -80,15 +71,12 @@ def _stub_mutmut(dirpath, run_exit, results_text, results_exit=0, hang=False):
 
 
 def test_inconclusive_when_mutmut_cannot_run():
-    """A box without mutmut must say so, exit 3, and print no findings —
-    never the empty output of a clean run."""
     with tempfile.TemporaryDirectory() as empty, tempfile.TemporaryDirectory() as cwd:
         code, out, err = _run_cli(["--run", "sample.py"], [empty], cwd)
         assert code == 3, (code, out, err)
         assert "INCONCLUSIVE" in err and "mutmut" in err, err
         assert out == "", out
 
-    # mutmut present but `mutmut run` fails.
     with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as cwd:
         _stub_mutmut(d, 1, "")
         code, out, err = _run_cli(["--run", "sample.py"], [d], cwd)
@@ -96,7 +84,6 @@ def test_inconclusive_when_mutmut_cannot_run():
         assert "INCONCLUSIVE" in err and "mutmut run failed" in err, err
         assert out == "", out
 
-    # A results file with no mutant lines at all is inconclusive, not clean.
     with tempfile.TemporaryDirectory() as cwd:
         empty_results = str(Path(cwd) / "r.txt")
         Path(empty_results).touch()
@@ -106,19 +93,15 @@ def test_inconclusive_when_mutmut_cannot_run():
 
 
 def test_run_inconclusive_on_each_broken_mutmut_output():
-    """Each way `mutmut results` can be unusable names its own cause."""
     with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as cwd:
-        # mutmut ran and reported nothing: the run path must not read it as clean.
         _stub_mutmut(d, 0, "no mutants here")
         code, out, err = _run_cli(["--run", "sample.py"], [d], cwd)
         assert code == 3 and out == "", (code, out, err)
         assert "no mutant lines" in err, err
-        # `mutmut results` itself fails.
         _stub_mutmut(d, 0, "    sample.x_clamp__mutmut_1: survived", results_exit=1)
         code, out, err = _run_cli(["--run", "sample.py"], [d], cwd)
         assert code == 3 and out == "", (code, out, err)
         assert "mutmut results failed" in err, err
-        # A hung mutmut is bounded, and says so.
         _stub_mutmut(d, 0, "", hang=True)
         code, out, err = _run_cli(
             ["--run", "sample.py"], [d], cwd, extra_env={"MUTATION_AUDIT_TIMEOUT": "2"}
@@ -128,8 +111,6 @@ def test_run_inconclusive_on_each_broken_mutmut_output():
 
 
 def test_unmodelled_status_is_inconclusive():
-    """A mutant status the parser neither counts as killed nor emits (timeout,
-    suspicious, skipped) must not pass as a clean run."""
     for status in ("timeout", "suspicious", "skipped"):
         line = f"    sample.x_clamp__mutmut_1: {status}"
         with tempfile.TemporaryDirectory() as cwd:
@@ -143,7 +124,6 @@ def test_unmodelled_status_is_inconclusive():
                 and status in err
                 and "sample.x_clamp__mutmut_1" in err
             ), err
-    # Mixed with killed mutants it is still inconclusive: the unknown one is unaccounted for.
     try:
         parse_mutmut_results(
             "    sample.x_a__mutmut_1: killed\n    sample.x_a__mutmut_2: timeout"
@@ -164,7 +144,6 @@ def test_run_reports_findings_when_mutmut_present():
         assert [r["extra"]["mutant"] for r in rows] == ["sample.x_clamp__mutmut_1"], (
             rows
         )
-        # An all-killed run is a real clean run: exit 0, no rows, no INCONCLUSIVE.
         _stub_mutmut(d, 0, "    sample.x_is_adult__mutmut_1: killed")
         code, out, err = _run_cli(["--run", "sample.py"], [d], cwd)
         assert (code, out) == (0, ""), (code, out, err)
@@ -172,12 +151,11 @@ def test_run_reports_findings_when_mutmut_present():
 
 
 def _stub_stryker(dirpath, report_text, exit_code=0, hang=False):
-    """A stand-in `stryker` (a Python script run by this interpreter) that records
-    its argv and cwd, then writes `report_text` where the config file it was
-    handed says the JSON reporter should (writes no file when it is `None`).
-    `hang` leaves an orphaned grandchild running and waits: its parent has
-    exited, so a walk of the process tree cannot reach it and only the group
-    kill can. Its pid goes to `child.pid`."""
+    """A stand-in `stryker` that records its argv and cwd, then writes `report_text`
+    where the config file it was handed says (no file when it is `None`). `hang`
+    leaves an orphaned grandchild running and waits: its parent has exited, so a
+    walk of the process tree cannot reach it and only the group kill can. Its pid
+    goes to `child.pid`."""
     stub = Path(dirpath) / "stryker"
     orphan = (
         "import subprocess, sys\n"
@@ -208,9 +186,6 @@ def _stub_stryker(dirpath, report_text, exit_code=0, hang=False):
 
 
 def test_run_js_target_through_stryker():
-    """`--run x.mjs` runs the installed StrykerJS on x.mjs and only its
-    sibling x.test.mjs, writes nothing into the audited checkout, and reports
-    the survivors; every way it cannot judge exits 3."""
     with (JS_FIXTURES / "stryker-report.json").open(encoding="utf-8") as f:
         report = f.read()
     with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as cwd:
@@ -242,7 +217,6 @@ def test_run_js_target_through_stryker():
         listing = sorted(p.name for p in Path(cwd).iterdir())
         assert listing == ["sample.mjs", "sample.test.mjs"], listing
 
-        # No sibling test file: nothing to run against.
         (Path(cwd) / "sample.test.mjs").unlink()
         code, out, err = _run_cli(["--run", "sample.mjs"], [d], cwd)
         assert (
@@ -253,7 +227,6 @@ def test_run_js_target_through_stryker():
         ), (code, out, err)
         (Path(cwd) / "sample.test.mjs").touch()
 
-        # Stryker fails, or writes no report.
         _stub_stryker(d, report, exit_code=1)
         code, out, err = _run_cli(["--run", "sample.mjs"], [d], cwd)
         assert code == 3 and out == "" and "stryker run failed" in err, (code, out, err)
@@ -271,18 +244,16 @@ def test_run_js_target_through_stryker():
             out,
             err,
         )
-        # A parseable report with nothing judged is not a clean run either.
         _stub_stryker(d, stryker_report("Ignored", "CompileError"))
         code, out, err = _run_cli(["--run", "sample.mjs"], [d], cwd)
         assert code == 3 and out == "" and "no judged mutant" in err, (code, out, err)
-        # An all-killed run is a real clean run.
         _stub_stryker(d, stryker_report("Killed", "Timeout"))
         code, out, err = _run_cli(["--run", "sample.mjs"], [d], cwd)
         assert (code, out) == (0, ""), (code, out, err)
 
-        # A hung Stryker is bounded, and its whole process group dies with it.
-        # Killing only the direct child leaves the grandchild holding the
-        # output pipe open, so the run would not return until it exits (20 s).
+        # The whole process group must die: killing only the direct child leaves the
+        # grandchild holding the output pipe open, so the run would not return until it
+        # exits (20 s).
         _stub_stryker(d, report, hang=True)
         started = time.monotonic()
         code, out, err = _run_cli(
@@ -309,7 +280,6 @@ def test_run_js_target_through_stryker():
 
 
 def _stryker_args(d, cwd, extra_env=None):
-    """Run `--run sample.mjs` against the stub stryker; return (code, err, argv)."""
     _stub_stryker(d, "{}")
     for name in ("sample.mjs", "sample.test.mjs"):
         (Path(cwd) / name).touch()
@@ -319,9 +289,6 @@ def _stryker_args(d, cwd, extra_env=None):
 
 
 def test_stryker_concurrency_is_bounded_and_overridable():
-    """`--concurrency` is always passed (why: SKILL.md § Whole-repo mode):
-    2 by default, `MUTATION_CONCURRENCY` when set, and a value that
-    is not a positive integer stops the run before Stryker starts."""
     with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as cwd:
         _code, _err, args = _stryker_args(d, cwd)
         assert args[args.index("--concurrency") + 1] == "2", args
@@ -335,7 +302,6 @@ def test_stryker_concurrency_is_bounded_and_overridable():
 
 
 def test_mutmut_max_children_is_bounded_and_overridable():
-    """mutmut gets the same knob and default as Stryker, as `--max-children`."""
     with tempfile.TemporaryDirectory() as d:
         _stub_mutmut(d, 0, "    sample.x_f__mutmut_1: killed")
         _run_cli(["--run", "sample.py"], [d])
@@ -363,9 +329,8 @@ def test_mutmut_max_children_is_bounded_and_overridable():
     [("sample.py", "mutmut", "uv sync"), ("sample.mjs", "stryker", "npm ci")],
 )
 def test_a_missing_install_names_the_install_command(tmp_path, target, tool, install):
-    """With nothing installed the run is INCONCLUSIVE naming the command that
-    installs the tool. A same-named program on PATH, and `uvx` and `npx`, are
-    there and must not run: the audits never fetch and never borrow."""
+    """A same-named program on PATH, and `uvx` and `npx`, are there and must not run:
+    the audits never fetch and never borrow."""
     root, path_dir, cwd = (tmp_path / n for n in ("skills", "path", "cwd"))
     for d in (path_dir, cwd):
         d.mkdir()

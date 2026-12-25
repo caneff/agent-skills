@@ -1,24 +1,13 @@
 #!/usr/bin/env python3
 """Shared upstream-tree lookups for safe-update.sh and skills-status.sh.
 
-Owns: reading `.skill-lock.json` + `.extra-skills.json` into one item list,
-the two `gh api` calls that resolve a repo's head commit and tree map, and a
-per-repo cache so a repo's tree is fetched at most once per invocation.
+Root-tree quirk: `gh api repos/<repo>/git/trees/<sha>?recursive=1` never lists the repo
+root itself (needed for a skill living at the repo's top level, dir==""), and the
+response's own `.sha` field is the commit sha, not a tree sha. The root entry is seeded
+instead from `commits/HEAD`'s `.commit.tree.sha`.
 
-Root-tree quirk: `gh api repos/<repo>/git/trees/<sha>?recursive=1` never
-lists the repo root itself (needed for a skill living at the repo's top
-level, dir==""), and the *response's own* `.sha` field is the commit sha,
-not a tree sha, so it can't fill the gap either. The root entry is seeded
-instead from `commits/HEAD`'s `.commit.tree.sha`, fetched in the same call
-that gets the head commit sha.
-
-Subcommands: `status` (skills-status.sh's report), `prelock` (safe-update.sh's
-pre-update hash dump), `sync-extras` (safe-update.sh's hand-installed-skill
-sync).
-
+Subcommands: `status` (skills-status.sh), `prelock` and `sync-extras` (safe-update.sh).
 `synced.py` owns the one-skill sync; `load_items` reads its record.
-
-Tests: `upstream_test.py`.
 """
 
 import argparse
@@ -41,8 +30,7 @@ def _default_gh_runner(*args):
     return subprocess.run(("gh", *args), capture_output=True)
 
 
-# Every `gh api` call in this module goes through this one indirection, so
-# tests can swap in canned responses instead of touching the network.
+# The one indirection every `gh api` call goes through, so tests can swap in canned responses.
 _gh_runner = _default_gh_runner
 
 
@@ -123,7 +111,6 @@ def prelock_lines(lock_path, extras_path):
 
 
 def commit_head(owner, repo):
-    """Return (head sha, root tree sha) for a repo's default branch, or None."""
     r = gh(
         "api", f"repos/{owner}/{repo}/commits/HEAD", "--jq", '.sha+" "+.commit.tree.sha'
     )
@@ -134,11 +121,8 @@ def commit_head(owner, repo):
 
 
 def upstream_tree(owner, repo, cache):
-    """{"head": sha, "tree": {"<dir-in-repo>": tree-sha, ...}} or None on failure.
-
-    `cache` is a dict the caller keeps across calls so a repo already looked
-    up this invocation isn't fetched twice.
-    """
+    """{"head": sha, "tree": {"<dir-in-repo>": tree-sha, ...}, "trees_failed": bool},
+    or None when the head lookup failed. A None is cached in `cache` too."""
     key = (owner, repo)
     if key in cache:
         return cache[key]
@@ -148,9 +132,8 @@ def upstream_tree(owner, repo, cache):
         return None
     head, root_tree = ch
     tree = {"": root_tree}
-    # The root entry never needs the recursive trees call (the old inline
-    # code skipped it for root-path extras); a failed trees call only makes
-    # the non-root dirs unknown, so it is recorded rather than fatal.
+    # A failed trees call leaves only the non-root dirs unknown, so it is
+    # recorded rather than fatal.
     r = gh("api", f"repos/{owner}/{repo}/git/trees/{head}?recursive=1")
     trees_failed = r.returncode != 0
     if not trees_failed:
@@ -227,7 +210,7 @@ def status_rows(base, lock_path, extras_path, synced_path=None):
 def sync_extras(extras_path):
     """Sync every hand-installed skill in .extra-skills.json from its github
     upstream; rewrites the manifest's treeSha for whatever it updates.
-    Returns the report lines (mirrors the old inline script's prints)."""
+    Returns the report lines."""
     manifest = json.loads(Path(extras_path).read_text())
     cache = {}
     out = []

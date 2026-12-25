@@ -1,5 +1,3 @@
-"""Fixtures the `common/` suites share."""
-
 import pytest
 
 

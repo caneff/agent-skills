@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# Contract test for dirty-sha-stop.sh (#2715): a synthetic Stop event on stdin,
-# the last reply in the event, and a scratch git repo as the event's cwd -> a
-# {"decision":"block"} on stdout when the last reply names HEAD's sha over a
-# dirty tree, and nothing otherwise. Runs offline.
-# Run: bash flow/claude/hooks/dirty-sha-stop.test.sh
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -28,8 +23,6 @@ worker="PR up at $head_short"
 fails=0
 OUT=""
 check() { # <label> <want: block|pass> <last reply text> <cwd> [stop_hook_active]
-  # Runs the hook; stdout and stderr land in $OUT. A pass is exit 0 and no
-  # output at all (acceptance criterion 3), a block is the decision JSON.
   local res rc got=pass
   res=$(jq -nc --arg t "$3" --arg c "$4" --argjson a "${5:-false}" \
           '{last_assistant_message:$t, cwd:$c, stop_hook_active:$a}' | bash "$hook" 2>&1; echo "rc=${PIPESTATUS[1]}")
@@ -56,8 +49,6 @@ nogit="$tmp/nogit"; mkdir "$nogit"
 check "non-repo cwd passes" pass "$short" "$nogit"
 check "missing cwd passes" pass "$short" "$tmp/gone"
 
-# A git that cannot read the tree is not a clean tree: block, say so, and let
-# a continued stop through with a log line.
 bad="$tmp/bad"; git init -q -b main "$bad"; fixture_identity "$bad" "$tmp" || exit 2
 git -C "$bad" commit -q --allow-empty -m base
 badreply="Landed as $(git -C "$bad" rev-parse --short HEAD)."
@@ -70,13 +61,11 @@ check "a failing git status on a continued stop passes" pass "$badreply" "$bad" 
 grep -q status-failed "$HOME/.claude/dirty-sha-stop.log" 2>/dev/null \
   && echo "PASS a failing status is logged" || { echo "FAIL no status-failed log line"; fails=1; }
 
-# An event with no last_assistant_message is logged, not read as "no reply".
 rm -f "$HOME/.claude/dirty-sha-stop.log"
 out=$(jq -nc --arg c "$repo" '{cwd:$c, last_assistant_message:null}' | bash "$hook" 2>&1); rc=$?
 { [ "$rc" = 0 ] && [ -z "$out" ]; } && echo "PASS an event without the reply passes silently on stdout" || { echo "FAIL no-reply event: rc=$rc $out"; fails=1; }
 grep -q no-last-message "$HOME/.claude/dirty-sha-stop.log" 2>/dev/null   && echo "PASS an event without the reply is logged" || { echo "FAIL no no-last-message log line"; fails=1; }
 
-# Without jq the hook cannot read anything: it logs, never stays silent.
 rm -f "$HOME/.claude/dirty-sha-stop.log"
 mkdir -p "$tmp/nojq"
 for c in bash mkdir date dirname readlink; do ln -s "$(command -v "$c")" "$tmp/nojq/$c"; done

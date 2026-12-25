@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The mechanical half of the session-retro skill (#2444).
+"""The mechanical half of the session-retro skill.
 
 `render <session>` writes one session's whole transcript, the sub-agents'
 included, as one readable file: every record a person or a model wrote into the
@@ -10,7 +10,7 @@ session's cwd, the sub-agent and unreadable-line counts and the output's length.
 
 `log` appends one tagged line to the skills repo's
 `docs/agents/friction-log.md`, the one log the weekly retro reads, naming the
-repo `--repo` audited, and writes nothing else (#2541).
+repo `--repo` audited, and writes nothing else.
 """
 
 import argparse

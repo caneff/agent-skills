@@ -1,5 +1,3 @@
-"""Tests for review_cache.py (#1774): the one rule for where a repo's review files live."""
-
 import pytest
 import review_cache as rc
 
@@ -10,8 +8,6 @@ def test_a_directory_that_is_no_repo_raises_cache_dir_error(tmp_path):
 
 
 def test_a_cwd_git_cannot_enter_raises_cache_dir_error_not_os_error(tmp_path):
-    """#1735 C1: a regular file or a missing directory as the checkout is a CacheDirError, the one
-    failure every caller handles, never the OSError subprocess raises before git starts."""
     plain = tmp_path / "plain"
     plain.write_text("")
     for cwd in (plain, tmp_path / "missing"):

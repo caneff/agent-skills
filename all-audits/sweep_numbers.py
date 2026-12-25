@@ -1,16 +1,11 @@
-"""The per-sweep numbers (#2081): a few size and speed figures each sweep
-records, and how each changed since the last stored sweep of the repo.
+"""The per-sweep numbers: a few size and speed figures each sweep records, and
+how each changed since the last stored sweep of the repo.
 
 Report only: nothing is gated on them. A number whose source did not run is
-`{"missing": why}`, never 0, and a change is never computed from a missing
-side (`AGENTS.md` § Recurring defect classes, class 1). A test count that
-skipped a kind of test file it cannot read is `{"partial": n, "uncounted":
-{kind: files}}`, never shown as the full count.
-
-`gather` reads one swept checkout and its collection; `document` adds the
-last stored sweep's numbers; `rows` is the one rendering both the sweep index
-and the audit record print. The document is stored as `sweep-numbers.json`
-in the collection, so it travels into the stored sweep.
+`{"missing": why}`, never 0, and a change is never computed from a missing side
+(`AGENTS.md` § Recurring defect classes, class 1). A test count that skipped a
+kind of test file it cannot read is `{"partial": n, "uncounted": {kind:
+files}}`, never shown as the full count.
 """
 
 import json
@@ -40,7 +35,7 @@ from seam_declaration import command_of, declaration
 FILE = "sweep-numbers.json"
 SEAM_TIMEOUT_S = 3600
 CRAP_TOP = 10
-NO_SEAM_ENV = "SWEEP_NO_SEAM"  # =1: the sweep does not run the repo's full seam
+NO_SEAM_ENV = "SWEEP_NO_SEAM"
 
 LANGUAGES = {
     ".py": "Python",
@@ -60,8 +55,6 @@ LANGUAGES = {
     ".yml": "YAML",
     ".yaml": "YAML",
 }
-# The test files this counts, and what one test in each looks like. A `.rs`
-# file counts its `#[test]` functions, wherever cargo keeps them.
 _COUNTED = (
     (
         re.compile(r"(^|/)(test_[^/]*|[^/]*_test)\.py$"),
@@ -94,10 +87,8 @@ def is_partial(value):
 
 
 def _text(checkout, path):
-    """The file's text, or None for a file that is binary, unreadable or not
-    a regular file."""
     full = Path(checkout, path)
-    try:  # os.path answered False on EACCES; Path raises
+    try:  # Path raises on EACCES
         if not full.is_file() or full.is_symlink():
             return None
     except OSError:
@@ -110,8 +101,6 @@ def _text(checkout, path):
 
 
 def lines_by_language(checkout, tracked):
-    """{language: lines} over the tracked files, `Other` for an extension not
-    listed."""
     counts = {}
     for path in tracked:
         text = _text(checkout, path)
@@ -123,8 +112,6 @@ def lines_by_language(checkout, tracked):
 
 
 def _uncounted_kind(path):
-    """`test_*.rb` or `*.test.sh` for a source file named like a test of a
-    kind `_COUNTED` does not read, else None."""
     name = path.rsplit("/", 1)[-1]
     match = _TEST_NAME.search(name)
     if not match or not name.endswith(_SOURCE):
@@ -165,8 +152,6 @@ def _kinds(uncounted):
 
 
 def declared_seam(checkout):
-    """The command on the `**Seam**` line (AGENTS.md § End-to-end seam), or
-    None."""
     try:
         text = Path(checkout, "AGENTS.md").read_text(encoding="utf-8", errors="replace")
     except OSError:
@@ -193,12 +178,10 @@ def _load_1min():
 def seam_seconds(
     checkout, timed=True, run=_run_shell, clock=time.monotonic, load=_load_1min
 ):
-    """`(seconds, load)`: the seconds the repo's declared full seam takes
-    and the 1-minute load it ran under. The seconds are missing when the
-    sweep is not a full default one (`timed` off), no seam is declared, it
-    is switched off, the load is above perf_base's limit, or the run timed
-    out or went red (a failing run's time is not the seam's). The load is
-    None when it was never read."""
+    """`(seconds, load)`: the seconds the repo's declared full seam takes and the
+    1-minute load it ran under. The seconds are missing whenever no clean full
+    run was timed: a failing run's time is not the seam's. The load is None
+    when it was never read."""
     if not timed:
         return missing(
             "timed only on a default full sweep, not --only or --short"
@@ -228,8 +211,6 @@ def seam_seconds(
 
 
 def clone_percent(manifests_dir, ran):
-    """The percentage `duplication` put in its manifest's
-    `numbers.clone_percent`."""
     if "duplication" not in ran:
         return missing("duplication did not run this sweep")
     path = Path(manifests_dir, "duplication", "manifest.json")

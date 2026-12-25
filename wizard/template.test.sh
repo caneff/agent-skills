@@ -1,15 +1,13 @@
 #!/usr/bin/env bash
-# The wizard template's prompt helper, run with piped stdin (no tty): one
-# `ask` serves visible and secret input, a re-run offers the .env value, and
-# Enter keeps it. Sources only the library above the STAGES marker. Piped
-# stdin cannot see `read -s`; template_tty_test.py types at a pty for that.
+# Sources only the library above the STAGES marker. Piped stdin cannot see
+# `read -s`; template_tty_test.py types at a pty for that.
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 work=$(mktemp -d) || exit 1
 trap 'rm -rf "$work"' EXIT
 sed '/^# STAGES/,$d' "$here/template.sh" >"$work/lib.sh"
 fail=0
-check() { # name expected actual
+check() {
   [[ "$2" == "$3" ]] || { echo "FAIL: $1: expected [$2] got [$3]"; fail=1; }
 }
 run() { # stdin-text, then ask args; prints $KEY_VAL

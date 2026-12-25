@@ -6,28 +6,16 @@
                     [--finding <worker>:<id>=<text>]... [--ruled <worker>:<id>=<text>]...
                     [--workers <k>] [--ceiling <seconds>]
 
-`--assign` is given once per worker and states the whole split, so every
-worker's brief names the same ownership map; `--for` picks the worker this
-brief is for. Writes the whole prompt to
-`~/.cache/agent-reviews/<repo>/fanout-<ticket>-<worker>[-<n>].md` and prints
-one line naming that path: the dispatch prompt, sent to `Agent` unedited, the
-way `multi-axis-code-review/render-brief.py` is. The file is created
-exclusively, so a second render of the same ticket and worker takes `-2`,
-`-3`, never another dispatch's file. `<repo>` goes through the ledger's
-`fold_repo`, the one key every cache file uses.
+`--assign` is given once per worker and states the whole split; `--for` picks
+the worker this brief is for. Writes the prompt to
+`~/.cache/agent-reviews/<repo>/fanout-<ticket>-<worker>[-<n>].md`, created
+exclusively (a second render takes `-2`, `-3`), and prints one line naming that
+path: the dispatch prompt, sent to `Agent` unedited.
 
-`--finding` and `--ruled` hand a fix-round worker its task: one finding by
-id, for the worker it names, listed only in that worker's brief. `--ruled`
-marks a finding the controller has ruled on, flag-if-you-disagree. The brief
-then asks for `fixed` or `disputed` per id, in a section of its own that item 5
-of the skeleton's report points to, and caps any test run at `--workers`
-workers (default 1) and `--ceiling` seconds (default 600). The renderer cannot
-see the review sidecars: passing every id is the caller's. What it refuses is
-listed once, in `RULES` (the `--help` epilog).
-
-The no-git-write, no-subagent and mutation rules and the report shape live in
-`briefs/fanout-worker.md`, read here, never retyped; only the per-id findings
-report, which depends on the findings given, is built here.
+`--finding` and `--ruled` hand a fix-round worker one finding by id, listed only
+in that worker's brief; `--ruled` marks one the controller has ruled on. The
+renderer cannot see the review sidecars: passing every id is the caller's.
+Refusals are listed in `RULES` (the `--help` epilog).
 
 Exit 0 and the dispatch line on stdout; 2 on a bad input, with nothing written
 and nothing on stdout.
@@ -50,13 +38,10 @@ class BadInput(Exception):
 
 
 def overlaps(p, q):
-    """Whether paths `p` and `q` name one file: equal, or one a directory holding the other."""
     return p == q or q.startswith(p + "/") or p.startswith(q + "/")
 
 
 def parse_assignments(specs):
-    """{worker: [files]} in the order given, each path normalized; refuses a malformed, empty or
-    overlapping split. One worker is a valid split (a fix round with a single sub-worker)."""
     owners = {}
     for spec in specs:
         name, sep, rest = spec.partition("=")
@@ -121,10 +106,8 @@ def check_sub_ids(fid, worker, seen, parts):
 
 
 def parse_findings(flagged, owners):
-    """{worker: [Finding]} from `--finding`/`--ruled` specs `<worker>:<id>=<text>`.
-
-    Empty when none were given (a brief with no task); otherwise every assigned worker needs one.
-    """
+    """{worker: [Finding]}. Empty when none were given (a brief with no task);
+    otherwise every assigned worker needs one."""
     found = {w: [] for w in owners}
     seen = {}
     parts = {}
@@ -168,7 +151,6 @@ def parse_findings(flagged, owners):
     return found
 
 
-# A command segment whose first word is one of these runs no test, whatever its arguments say.
 NO_TEST_WORDS = {
     "true",
     "false",
@@ -187,9 +169,9 @@ NO_TEST_WORDS = {
 
 
 def is_pytest_only_script(words, cwd):
-    """`python[3] <file>.py` where the file, read from `cwd` (or absolute), defines pytest-style
-    tests and has no `__main__` runner: plain python imports it and runs none of them. A file that
-    cannot be read is not caught."""
+    """`python[3] <file>.py` where the file defines pytest-style tests and has no
+    `__main__` runner: plain python imports it and runs none of them. A file
+    that cannot be read is not caught."""
     if not words or not re.fullmatch(r"python3?(\.\d+)?", posixpath.basename(words[0])):
         return False
     if len(words) < 2 or not words[1].endswith(".py"):
@@ -203,11 +185,10 @@ def is_pytest_only_script(words, cwd):
 
 
 def no_test_cause(cmd, worktree):
-    """A static answer, not a run: why `cmd` runs no tests, or None. It runs none when every segment
-    (split on `&&`, `||`, `;` and `|`) starts, past any `VAR=value` prefix, with a no-op such as
-    `true`, `echo` or `cd`, or runs plain `python3` on a pytest file with no `__main__` runner (read
-    from the directory an earlier `cd` moved to). A runner that selects nothing (`pytest -k nomatch`)
-    or a non-test command (`ruff check`) is beyond it."""
+    """Why `cmd` runs no tests, or None, judged statically: every segment (split on
+    `&&`, `||`, `;`, `|`) starts, past any `VAR=value` prefix, with a no-op, or runs
+    plain `python3` on a pytest file with no `__main__` runner. A runner that
+    selects nothing (`pytest -k nomatch`) is beyond it."""
     cwd, script = worktree, None
     for segment in re.split(r"&&|\|\||;|\|", cmd):
         words = [

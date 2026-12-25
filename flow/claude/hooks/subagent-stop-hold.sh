@@ -1,5 +1,4 @@
 #!/bin/bash
-# SubagentStop hook: hold a silent-stopping subagent worker once (#2907).
 # Runs subagent-stop-hold.py beside it, whose docstring is the contract. Every
 # failure exits 0, so a stop this hook cannot judge goes through; a crash of the
 # judge is appended to ~/.claude/subagent-stop-hold.log, not sent to /dev/null.

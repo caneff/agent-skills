@@ -6,78 +6,64 @@ with the reason on stderr blocks; every other path of the guard exits 0.
 It is also the shell reader for three other hooks, each reading a command on
 stdin: `--c-scripts` prints the `-c` scripts for flag-masked-exit.sh
 (`script_records` gives the format), `--starts-job-run` exits 0 or 3 for
-wrap-background-jobs.sh (`starts_job_run`), and `--git-hook-bypass` exits 3 or
-0 for block-dangerous-git.sh (`hook_bypass`, #2421).
+wrap-background-jobs.sh, and `--git-hook-bypass` exits 3 or 0 for
+block-dangerous-git.sh.
 
-1. A bare `rg` the shell function cannot reach (#1860, #2377). `rg <pattern>`
-   with no path reads stdin when stdin is not a tty, and the harness's stdin is
-   a socket, so the call hangs until its timeout (a controller sat mid-merge
-   about 6 hours). The script `BASH_ENV` names defines an `rg` function that
-   gives the real rg /dev/null there, so a plain command word `rg` in a bash
-   that reads `BASH_ENV` passes. Refused, when `rg` has no path operand and
-   nothing supplies its stdin (a pipe into it, `<`, `<<<`, a heredoc): another
-   program starts it (`xargs`, `env`, `timeout`, `nohup`, `sudo`, `command`,
-   `exec`, `job-run`), it is a path (`/usr/bin/rg`), its shell reads no
-   `BASH_ENV` (`sh -c`, `dash -c`, `bash -p`, `env -i bash`, or after `unset
-   BASH_ENV` or a `POSIXLY_CORRECT=`), or this harness's
-   `BASH_ENV` defines no such function (Antigravity), which refuses every bare
-   call. `--files` and the version/help flags read no pattern and never stdin,
-   so they pass.
+1. A bare `rg` the shell function cannot reach. `rg <pattern>` with no path reads stdin
+   when stdin is not a tty, and the harness's stdin is a socket, so the call hangs until
+   its timeout (a controller sat mid-merge about 6 hours). The script `BASH_ENV` names
+   defines an `rg` function that gives the real rg /dev/null, so a plain `rg` in a bash
+   that reads `BASH_ENV` passes. Refused, when `rg` has no path operand and nothing
+   supplies its stdin (a pipe into it, `<`, `<<<`, a heredoc): another program starts it
+   (`xargs`, `env`, `timeout`, `job-run`), it is a path (`/usr/bin/rg`), its shell reads
+   no `BASH_ENV` (`sh -c`, `bash -p`, `env -i bash`, or after `unset BASH_ENV` or a
+   `POSIXLY_CORRECT=`), or this harness's `BASH_ENV` defines no such function
+   (Antigravity). `--files` and the version/help flags never read stdin, so they pass.
 
-2. A truncate-then-read `open()` (#1704). `open(p,'w').write(open(p).read())`
-   empties p when the first `open` runs, before the read. Refused when a
-   Python `open(P, <mode with w>)` is followed, in the same statement (a
-   `with` header's statement includes its body), by a reading `open(P ...)`
-   of the same literal argument. Read into a variable first, then write. A
-   read of a differently spelled path, or after the statement ends, is not
-   seen: this guard stops a drifting agent, not a determined one.
+2. A truncate-then-read `open()`. `open(p,'w').write(open(p).read())` empties p when the
+   first `open` runs, before the read. Refused when a write-mode `open(P, ...)` is
+   followed in the same statement (a `with` header's statement includes its body) by a
+   reading `open(P ...)` of the same literal argument. A read of a differently spelled
+   path, or after the statement ends, is not seen: this guard stops a drifting agent,
+   not a determined one.
 
-3. A backtick command substitution (#1923). Claude Code's built-in safety check
-   cannot parse the legacy form, so it refuses the whole call as a possible
-   dangerous `rm` even when nothing is removed (`$((`date +%s`-started))`).
-   Refused when a backtick pair bash would run sits in a command, in double
-   quotes, in a `$(...)` body, in a `bash -c` script or in an unquoted-delimiter
-   heredoc body, with the `$(...)` rewrite in the message. A backtick in single
-   quotes, a quoted-delimiter heredoc, a comment or after a backslash is text
-   and passes.
+3. A backtick command substitution. Claude Code's built-in safety check cannot parse the
+   legacy form, so it refuses the whole call as a possible dangerous `rm` even when
+   nothing is removed. Refused wherever bash would run the pair; a backtick in single
+   quotes, a quoted-delimiter heredoc, a comment or after a backslash is text and passes.
 
-4. A command that replaces the `~/.claude/settings.json` symlink (#2047). That
-   path links into `flow/claude/settings.json`; `mv`, `install`, `ln`,
-   `cp --remove-destination` and `sed -i` / `perl -i` (without sed's
-   `--follow-symlinks`) put a plain file where the link was and detach the
-   live config from the repo. Refused when the destination operand is that path,
-   written literally, as `~/`, `$HOME/` or `${HOME}/`, or as the `~/.claude`
-   directory a `settings.json` is moved into. Plain `cp`, a redirect, and any
-   edit of the real file under `flow/claude/` write through the link and pass.
-   A relative spelling after a `cd` is not seen.
+4. A command that replaces the `~/.claude/settings.json` symlink. That path links into
+   `flow/claude/settings.json`; `mv`, `install`, `ln`, `cp --remove-destination` and
+   `sed -i` / `perl -i` (without sed's `--follow-symlinks`) put a plain file where the
+   link was and detach the live config from the repo. The destination counts written
+   literally, as `~/`, `$HOME/` or `${HOME}/`, or as the `~/.claude` directory a
+   `settings.json` is moved into. Plain `cp`, a redirect, and any edit
+   of the real file write through the link and pass. A relative spelling after a `cd` is
+   not seen.
 
-5. `pkill -f` (#2626). It matches whole command lines, and the shell running
-   the call holds the pattern in its own, so it kills that shell (exit 144).
-   Refused: `-f`, alone or in a cluster, or `--full`, on a `pkill` that runs,
-   behind a launcher and its options or in a heredoc fed to a shell too; and
-   on a `pgrep` in a call that also runs `kill`, which signals the same
-   shell. A `pgrep -f` that only lists passes.
+5. `pkill -f`. It matches whole command lines, and the shell running the call holds the
+   pattern in its own, so it kills that shell (exit 144). Refused as `-f`, alone or in a
+   cluster, or `--full`, behind a launcher or in a heredoc fed to a shell too, and so
+   is a `pgrep -f` in a call that also runs `kill`, which signals the same shell. A
+   `pgrep -f` that only lists passes.
 
-6. A permission-skipping flag (#2714): `--dangerously-skip-permissions`, or
-   `--permission-mode` or `defaultMode` set to `bypassPermissions`, anywhere in
-   the command, quoted text and heredoc bodies included. It is checked before
-   guard 3. `tests/permission_flag_test.py` is its broader counterpart for
-   tracked code.
+6. A permission-skipping flag: `--dangerously-skip-permissions`, or `--permission-mode` or
+   `defaultMode` set to `bypassPermissions`, anywhere in the command, quoted text and
+   heredoc bodies included. It is checked before guard 3. `tests/permission_flag_test.py`
+   is its broader counterpart for tracked code.
 
-7. `gh run watch` or `gh pr checks --watch` with no `-i`/`--interval`, or one
-   below 30 (#3050). gh polls the shared REST budget every 3 s (10 s for
-   `pr checks`), and two long watches used all 5,000 requests an hour and
-   refused every agent. Read through the tokenizer, so a watch inside
-   `job-run ... -- bash -c '...'` counts. A non-numeric interval is refused:
-   it cannot be shown to be 30 or more. `--help` is not a watch.
+7. `gh run watch` or `gh pr checks --watch` with no `-i`/`--interval`, or one below 30.
+   gh polls the shared REST budget every 3 s (10 s for `pr checks`), and two long watches
+   used all 5,000 requests an hour and refused every agent. Read through the tokenizer, so
+   a watch inside `job-run ... -- bash -c '...'` counts. A non-numeric interval is
+   refused: it cannot be shown to be 30 or more. `--help` is not a watch.
 
-A failure of the guard itself is said out loud (a systemMessage, exit 0): a
-guard that crashed quietly would read as a command with nothing wrong in it.
-It does not block on its own fault, since none of these shapes is a loss that
-justifies refusing every Bash call. A `footgun_*` module that fails to import
-is such a fault: guard 6, which needs none of them, still blocks, and the other
-guards do not run. The three reader modes exit 1 with the traceback instead,
-since their exit 0 means "nothing found".
+A failure of the guard itself is said out loud (a systemMessage, exit 0): a guard that
+crashed quietly would read as a command with nothing wrong in it. It does not block on its
+own fault, since none of these shapes is a loss that justifies refusing every Bash call. A
+`footgun_*` module that fails to import is such a fault: guard 6, which needs none of them,
+still blocks, and the other guards do not run. The three reader modes exit 1 with the
+traceback instead, since their exit 0 means "nothing found".
 """
 
 import json
@@ -105,7 +91,6 @@ else:
 
 
 def backtick_bodies(scan):
-    """The text between each unquoted backtick pair in `scan`."""
     ticks = []
     for _ in scan_commands(scan, ticks=ticks):
         pass
@@ -131,11 +116,7 @@ SKIPS_PERMISSIONS = re.compile(
 )
 
 
-# ---- main ----
-
-
 def main():
-    # A reader mode's exit 0 means "nothing found", so it fails instead.
     if BROKEN and sys.argv[1:]:
         raise BROKEN
     if sys.argv[1:] == ["--c-scripts"]:
@@ -144,11 +125,8 @@ def main():
             sys.stdout.write("".join(f"{field}\0" for field in record))
         return 0
     if sys.argv[1:] == ["--starts-job-run"]:
-        # Exit 0 when the command is already under job-run, else 3.
         return 0 if starts_job_run(sys.stdin.read()) else 3
     if sys.argv[1:] == ["--git-hook-bypass"]:
-        # Exit 3, naming it on stdout, when the command skips the git hooks;
-        # 0 when it does not. Anything else is a failed scan to the caller.
         found = hook_bypass(sys.stdin.read())
         if found:
             print(found)
@@ -241,7 +219,7 @@ def main():
             )
             return 2
         return 0
-    except Exception as e:  # the guard's own fault is reported, never silent
+    except Exception as e:
         print(
             json.dumps(
                 {

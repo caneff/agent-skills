@@ -1,7 +1,3 @@
-"""A repo with CI: the night reads the scheduled gate run and runs no seam.
-Harness and seam: `backstop_sandbox`.
-"""
-
 import pytest
 from backstop_sandbox import (
     failed_night,
@@ -11,13 +7,11 @@ from backstop_sandbox import (
     write,
 )
 
-# A repo with CI: the caller names its full-gate workflow with `--workflow`.
 WORKFLOW = "on:\n  pull_request:\n  schedule:\n    - cron: '17 3 * * *'\njobs: {}\n"
 GATE = ("--workflow", "ci.yml")
 
 
 def gh_log(*lines):
-    """`gh run view --log-failed` output: job, step and timestamp before each line."""
     return "\n".join(
         f"check\tGate (check)\t2026-10-16T03:20:0{i}.1234567Z {x}"
         for i, x in enumerate(lines)
@@ -56,7 +50,6 @@ def ci_run(
 
 @pytest.fixture
 def ci(sb):
-    """A sandbox whose repo has CI; the sha the workflow landed at."""
     sb.ci_sha = sb.commit("add CI (#5)", {".github/workflows/ci.yml": WORKFLOW})
     return sb
 
@@ -123,8 +116,6 @@ def test_ci_repo_red_names_the_runs_failed_suites_with_verdicts(ci):
 
 
 def test_a_red_run_already_reported_is_not_reported_again(ci):
-    """The ticket is closed and no newer run exists: the same red run read on
-    a later night files nothing and counts no second miss."""
     ci_run(ci, ci.ci_sha, "success")
     assert ci.run("green", flags=GATE).returncode == 0
     m7 = ci.commit("feature (#7)", {"f": "x\n"})
@@ -198,7 +189,6 @@ def test_ci_run_list_that_fails_is_inconclusive(ci):
 
 
 def test_ci_green_night_does_not_report_an_old_local_seam_log(ci):
-    """The local log a failed CI night left is not this night's."""
     ci.state_dir.mkdir(parents=True, exist_ok=True)
     write(
         ci.state_dir / "full-seam-me__repo.log",

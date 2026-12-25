@@ -15,8 +15,7 @@ ROOT = Path(
     os.environ.get("PATH_REFERENCES_ROOT", Path(__file__).resolve().parent.parent)
 ).resolve()
 
-# Reuse the section-reference check's fence and code-span readers: one reading
-# of what is prose and what is code, not two.
+# One reading of what is prose and what is code, not two.
 _spec = importlib.util.spec_from_file_location(
     "check_section_references", Path(__file__).with_name("check-section-references.py")
 )
@@ -71,8 +70,6 @@ def tracked_markdown(files: set[str]) -> list[str]:
 
 
 def path_candidate(span: str) -> str | None:
-    """The repo-relative path a backticked span names, or None when the span
-    is not path-shaped or is out of scope."""
     if "/" not in span or OUT_OF_SCOPE_CHARS.search(span) or "://" in span:
         return None
     if span.startswith(("/", "-", "./", "../")) or "..." in span:

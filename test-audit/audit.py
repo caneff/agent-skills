@@ -1,35 +1,6 @@
 #!/usr/bin/env python3
-"""Pass one of test-audit: mechanical grep for the syntactically detectable smells.
-
-Scans pytest-style test files and emits `file:line: <smell>` candidates for the
-judgment pass (SKILL.md) to sort into Cut/Rewrite/Keep. This script never
-classifies — it only surfaces candidates.
-
-Ten detectors, nine small AST checks and one shell-source check:
-  1. assertion-free   — no assert / pytest.raises / self.assert*, or only a
-                         trivial `assert True` / `assert x is not None`.
-  2. tautology         — `assert x == x` (same expression both sides).
-  3. mock-the-world     — many Mock/MagicMock/patch constructs, few real calls.
-  4. interaction-only   — the only checks are `assert_called*` / `.called`.
-  5. empty/skipped      — `pass`-body test, or `@skip` with no reason.
-  6. prose-assertion    — a test whose only assertions are that a prose file
-                         (Markdown, a SKILL.md) contains or lacks a string.
-                         Python tests are judged per function, `*.test.sh`
-                         per file. A test that runs any code is never flagged
-                         here: what it reads is the judgment pass's business.
-  7. dead assertion   — a statement after the first call inside a
-                         `with pytest.raises(...)` block: it never runs.
-  8. lost test         — a second `def test_x` at one module or class scope
-                         replaces the first; a `Test*` class that defines
-                         `__init__` is never collected.
-  9. broad exception   — `pytest.raises(Exception)` / `BaseException` with no
-                         `match=`: it passes on the wrong error.
- 10. non-strict xfail  — `@pytest.mark.xfail` without `strict=True`, when the
-                         nearest pytest config does not set `xfail_strict`.
-
-Wherever a detector keys off the `assert` name prefix, leading underscores are
-stripped first: `_assert_*` is the private-helper spelling of a delegated
-assertion (#678).
+"""Pass one of test-audit: emits `file:line: <smell>` candidates for the judgment
+pass (SKILL.md) and never classifies them. The detectors are in audit_smells.py.
 
 ponytail: pytest-only. Framework detection is filename convention
 (`test_*.py`/`*_test.py`) plus excluding unittest.TestCase methods (a
@@ -170,9 +141,8 @@ def scan_file(path):
         with Path(path).open(encoding="utf-8", errors="replace") as f:
             source = f.read()
     except OSError:
-        # A file we cannot read is skipped, mirroring audit.mjs's scanFile.
-        # Without this an unreadable file raised through `main` and the process
-        # exited 1, which under the gate's contract means "hollow tests found".
+        # Skipped, as audit.mjs's scanFile does: a raise would exit 1, which the
+        # gate's contract reads as hollow tests found.
         return []
     try:
         tree = ast.parse(source, filename=path)
@@ -243,31 +213,22 @@ GATE_SMELLS = {
     LOST_DUPLICATE: "duplicate-name",
 }
 
-# Exit status contract: 0 clean, 1 hollow tests found, 2 unable to check. Only
-# gate mode ever returns 1 -- a report never fails a build -- but 0 and 2 mean
-# the same in both. A root that does not exist gets 2 and never 0 --
-# a gate that reports success while it scanned nothing is a lie, and it fails
-# silently and permanently once wired into a repo's build.
+# Exit status: 0 clean, 1 hollow tests found (gate mode only: a report never fails a
+# build), 2 unable to check. A missing root gets 2, never 0: a gate that reports success
+# having scanned nothing fails silently and permanently once wired into a repo's build.
 EXIT_UNABLE = 2
 
 
 def _under_fixtures(path):
-    """True when `path` lies under a `fixtures/` directory.
-
-    A fixture is a deliberate specimen of the smell -- this skill's own
-    `fixtures/test_pytest_smells.py` exists to be flagged -- so the gate
-    never counts one. The report pass still sees them; only the gate skips."""
+    """A fixture is a deliberate specimen of the smell, so the gate never counts one; the report
+    pass still sees them."""
     return "fixtures" in path.replace(os.sep, "/").split("/")
 
 
 def gate(root):
-    """`(findings, suppressed)` -- the `GATE_SMELLS` findings that fail a build,
-    and how many the fixtures exemption dropped, per `GATE_SMELLS` label.
-
-    The count is returned, and reported by `main`, because `_under_fixtures`
-    matches a `fixtures` segment at any depth: without it a repo could park
-    hollow tests under any directory it named `fixtures` and never see that
-    the gate had stopped looking at them."""
+    """`(findings, suppressed)`: the `GATE_SMELLS` findings that fail a build, and how many the
+    fixtures exemption dropped, per label. The count is reported because `_under_fixtures`
+    matches at any depth: a repo could otherwise park hollow tests under one and never see it."""
     gated = [f for f in scan_path(root) if f[2] in GATE_SMELLS]
     findings = [f for f in gated if not _under_fixtures(f[0])]
     suppressed = {}
@@ -277,12 +238,10 @@ def gate(root):
     return findings, suppressed
 
 
-# `--prose-gate` (#1959): Chris ruled out tests whose only assertions check that
-# a document contains a sentence (#1414, "wording is shit tests"), and the
-# ruling slid twice, so the seam enforces it. The baseline is empty (#1963);
-# an entry whose test is gone or no longer flagged fails the gate as stale,
-# and none is added -- write a test that runs the code the rule governs, or no
-# test when the rule is prose only.
+# A test whose only assertions check that a document contains a sentence is
+# banned. The baseline is empty and stays so: write a test that runs the code
+# the rule governs, or no test when the rule is prose only. An entry whose test
+# is gone or no longer flagged fails the gate as stale.
 PROSE_BASELINE = set()
 
 PROSE_GATE_ADVICE = (
@@ -293,8 +252,6 @@ PROSE_GATE_ADVICE = (
 
 
 def prose_tests(path):
-    """`(scanned, [(lineno, test name)])` for one test file: whether it was
-    read and parsed as a test file at all, and its prose-assertion tests."""
     with Path(path).open(
         encoding="utf-8", errors="replace"
     ) as f:  # unreadable raises: the gate fails, never skips
@@ -316,9 +273,6 @@ def prose_tests(path):
 
 
 def prose_gate(root):
-    """`(findings, scanned)`: `(path, lineno, name)` per prose-assertion test
-    outside `fixtures/` and `PROSE_BASELINE`, and how many test files were
-    read. Zero files read is the caller's failure, not a clean tree."""
     paths = [_join(root, rel) for rel in auditlib.walk_source(root)]
     paths += [_join(root, rel) for rel in auditlib.walk_source(root, suffix=".test.sh")]
     findings, scanned, flagged = [], 0, set()
@@ -334,8 +288,6 @@ def prose_gate(root):
             for lineno, name in found
             if (rel, name) not in PROSE_BASELINE
         )
-    # A baseline entry whose test is gone or is no longer a prose assertion is
-    # stale, and left in it would excuse a future test of the same name.
     findings.extend(
         (rel, 1, f"{name} (stale PROSE_BASELINE entry: delete it)")
         for rel, name in sorted(PROSE_BASELINE - flagged)
@@ -375,21 +327,13 @@ def main(argv):
     prose_mode = argv[1:2] == ["--prose-gate"]
     rest = argv[2:] if gate_mode or prose_mode else argv[1:]
     root = rest[0] if rest else "."
-    # Refuse a root that does not exist before scanning it. Walking a missing
-    # directory finds nothing, and "nothing" is indistinguishable from a clean
-    # tree -- so a typo in a repo's wiring would make its gate permanently
-    # green.
     if not root or not Path(root).exists():
         print(
             f"test-audit: no such path: {root} -- nothing was scanned.", file=sys.stderr
         )
         return EXIT_UNABLE
-    # The same lie by a different errno: a root that exists but cannot be read
-    # walks to zero files, which is indistinguishable from a clean tree. Only
-    # the root is checked here -- an unreadable directory deeper in the tree is
-    # still swallowed by `os.walk`. A directory needs X_OK as well: R_OK
-    # alone lists it, but opening the files inside it still fails, so the
-    # walk yields nothing.
+    # X_OK too: R_OK alone lists a directory whose files cannot be opened. Only
+    # the root is checked; `os.walk` still swallows an unreadable one deeper down.
     needed = os.R_OK | os.X_OK if Path(root).is_dir() else os.R_OK
     if not os.access(root, needed):
         print(

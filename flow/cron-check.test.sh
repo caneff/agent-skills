@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Contract test for cron-check.sh: a fake `crontab` on PATH and a fixture HOME
-# whose job records the real job-run writes, so nothing reads the live crontab
-# or ~/.cache/agent-jobs. Run: bash flow/cron-check.test.sh
 set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 check="$here/cron-check.sh"
@@ -10,7 +7,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"; [ -z "${wrapper:-}" ] || kill "$wrapper" 2>/dev/null' EXIT
 fails=0
 
-fixture() { # fixture <name> -> sets HOME_DIR, TAB, BIN
+fixture() {
   HOME_DIR="$tmp/$1/home"; TAB="$tmp/$1/crontab"; BIN="$tmp/$1/bin"
   mkdir -p "$HOME_DIR" "$BIN"; : > "$TAB"
   printf '#!/usr/bin/env bash\n[ "$1" = -l ] || exit 2\ncat "%s"\n' "$TAB" > "$BIN/crontab"
@@ -20,13 +17,12 @@ tab() { printf '%s\n' "$@" >> "$TAB"; }
 line() { echo "* * * * * job-run --name cron-$1 -- x  # job:$1 every:$2"; }
 # Free memory is fixed, so a launch here is never refused on a loaded box.
 printf 'MemAvailable:   %s kB\n' $((64 * 1024 * 1024)) > "$tmp/meminfo"
-ran() { # ran <tag> <exit code>: one real job-run record
+ran() {
   HOME="$HOME_DIR" JOB_RUN_MEMINFO="$tmp/meminfo" bash "$jobrun" --memory 4G --name "cron-$1" -- sh -c "exit $2" >/dev/null 2>&1
 }
 record() { echo "$HOME_DIR/.cache/agent-jobs/cron-$1"; }
 aged() { sed -i 's/^ended=.*/ended=2020-01-01T00:00:00Z/' "$(record "$1")/exit"; }
 run() { out=$(HOME="$HOME_DIR" PATH="$BIN:$PATH" bash "$check" "$@" 2>&1); rc=$?; }
-# says <name> <regex per expected output line>...: exactly those lines, exit 0
 says() {
   local name=$1 n=0 re; shift
   if [ "$rc" != 0 ]; then echo "FAIL: $name: exit $rc: $out"; fails=1; return; fi

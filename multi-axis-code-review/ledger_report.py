@@ -1,5 +1,3 @@
-"""`report`: summarise, columns, rendering."""
-
 from __future__ import annotations
 
 import json
@@ -24,7 +22,6 @@ DEFAULT_WEIGHTS = {"hard": 3, "judgement": 1, "high": 3, "medium": 2, "low": 1}
 
 
 def _row_value(row: dict, weights: dict, split: str) -> tuple[float, int]:
-    """(weighted value, findings whose severity has no weight) of one row."""
     value, unweighted = 0.0, 0
     for f in row["findings"]:
         if f["outcome"] not in VALUE_OUTCOMES or f["overlap"] == "restated":
@@ -84,7 +81,6 @@ _TYPE_DEFAULTS = {
 
 
 def _review_columns(mine: list[dict], per_row: list) -> dict:
-    """Every type that holds findings: their count, value, shares and rates."""
     findings = [f for r in mine for f in r["findings"]]
     value, unweighted = (
         sum(v for _, v, _, _ in per_row),
@@ -110,7 +106,6 @@ def _review_columns(mine: list[dict], per_row: list) -> dict:
 
 
 def _mutation_columns(mine: list[dict]) -> dict:
-    # The red rate leaves the `unknown` outcomes out, like the finding rates; they are counted beside it.
     outcomes = Counter(r.get("outcome") for r in mine)
     known_outcomes = outcomes["red"] + outcomes["green"]
     return {
@@ -123,13 +118,11 @@ def _gemini_columns(mine: list[dict]) -> dict:
     usage = [r["cost"].get("usage_delta", {}) for r in mine]
     known_usage = [u["delta"] for u in usage if u["status"] == "known"]
     return {
-        # Usage change in percentage points over the passes whose change is known; the rest are
-        # counted beside it, never added as zero.
         "usage_percent": sum(known_usage) if known_usage else None,
         "unknown_usage_rows": sum(u["status"] == "unknown" for u in usage),
-        # A refused Gemini pass (usage limit, failed run) found nothing because it reviewed nothing:
-        # counted in `refused_rows`, never here, which holds only Gemini passes that read the diff and
-        # found no finding; a Claude row's empty sidecar is `unknown`, so that column is n/a for them.
+        # A refused Gemini pass reviewed nothing: it is counted in `refused_rows`, never
+        # here, which holds only passes that read the diff and found nothing. A Claude
+        # row's empty sidecar is `unknown`, so the column is n/a for them.
         "clean_rows": sum(
             _findings_state(r) == "known" and not r["findings"] for r in mine
         ),
@@ -147,8 +140,8 @@ def _cost_columns(t: str, mine: list[dict], per_row: list, oe_value: dict) -> di
         if c.get("wall_clock", {}).get("status") == "known"
     ]
     priced = [(r, v, d) for r, v, _, d in per_row if d is not None]
-    # Value per dollar divides only the value of rows whose cost and findings are both
-    # known by those rows' dollars: an unknown row is left out, never counted as free.
+    # Value per dollar counts only rows whose cost and findings are both known:
+    # an unknown row is left out, never counted as free.
     rated = []
     for r, v, d in priced:
         if _findings_state(r) == "known":
@@ -187,7 +180,6 @@ def _cost_columns(t: str, mine: list[dict], per_row: list, oe_value: dict) -> di
 
 
 def _type_columns(t: str, mine: list[dict], per_row: list, oe_value: dict) -> dict:
-    """One type's report row: the columns of its family laid over the defaults."""
     skipped = sum(_findings_state(r) == "skipped" for r in mine)
     cols = {
         "type": t,
@@ -216,10 +208,10 @@ def _type_columns(t: str, mine: list[dict], per_row: list, oe_value: dict) -> di
 
 
 def worker_join(rows: list[dict]) -> dict:
-    """Reviewer greens (witness and call-site mutations) joined to the worker's reds by target,
-    (repo, ticket, file, sha256 of `--old`): a reviewer green at a target the worker already showed red is the
-    one a worker mutation did not prevent. A green with no known target is counted apart, never
-    joined by guess."""
+    """Reviewer greens joined to the worker's reds by target (repo, ticket, file,
+    sha256 of `--old`): a reviewer green where the worker already showed red is one
+    a worker mutation did not prevent. A green with no known target is counted
+    apart, never joined by guess."""
 
     def key(r):
         return (r["repo"], r["ticket"], r["target"]["file"], r["target"]["old_sha256"])
@@ -318,7 +310,6 @@ def summarise(
 
 
 def _cell(x, spec=""):
-    """A count or value cell; n/a when the type has none (a mutation type holds no findings)."""
     return "n/a" if x is None else format(x, spec)
 
 

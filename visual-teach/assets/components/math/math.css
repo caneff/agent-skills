@@ -4,8 +4,7 @@
   color: var(--vt-ink);
 }
 
-/* vt-eq: centered display-equation variant with its own type sizing.
-   Combine with vt-math: class="vt-math vt-eq" for a prominent formula. */
+/* Combine with vt-math: class="vt-math vt-eq". */
 .vt-eq {
   text-align: center;
   font-size: 1.35rem;

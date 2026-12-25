@@ -1,10 +1,3 @@
-"""The shellcheck gate (#2068), tested through its seam: `bash tests/all.sh`
-(and `--changed <base>`) in a scratch repo that holds the gate's files and the
-shell under test (`gate_fixture` builds it).
-
-Every red asserts shellcheck's own message or the checker's, never a bare
-non-zero exit (defect class 3)."""
-
 import pytest
 from gate_fixture import bare_project, commit, make_repo, path_without_uv, rev
 from gate_fixture import seam as gate_seam
@@ -117,7 +110,6 @@ def test_the_seam_fails_when_uv_is_not_on_path(repo, tmp_path):
 
 @pytest.fixture
 def old_error(repo):
-    """An error already on the base, so only a run that checks it goes red."""
     (repo / "old.sh").write_text("#!/bin/bash\n" + PLANTED)
     (repo / "uv.lock").write_text("version = 1\n")
     commit(repo, "an error already on the base")

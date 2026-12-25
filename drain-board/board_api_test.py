@@ -1,6 +1,3 @@
-"""The drain board's HTTP API against a fixture world: a temp job folder, a REPOS list,
-and a fake `gh` and `job-run` on PATH that answer from files."""
-
 import json
 import socket
 import sys
@@ -27,11 +24,11 @@ def test_a_row_per_active_repo_counts_only_unblocked_ready_and_the_triage_split(
         [
             {"labels": label("ready-for-agent"), "blockedBy": blocked_by()},
             {"labels": label("ready-for-agent"), "blockedBy": blocked_by((1, "OPEN"))},
-            {  # blocked only by a closed issue: ready
+            {
                 "labels": label("ready-for-agent"),
                 "blockedBy": blocked_by((2, "CLOSED")),
             },
-            {  # claimed by a running drain: frontier.py leaves it out, so does the board
+            {
                 "labels": label("ready-for-agent", "in-progress"),
                 "assignees": [{"login": "caneff"}],
                 "blockedBy": blocked_by(),
@@ -61,7 +58,7 @@ def test_a_drain_finished_two_days_ago_shows_finished_and_its_done_tickets(world
         "drain-alpha",
         world.repos["alpha"],
         [
-            (stamp(2.1), "bundle started: #5 Fix it  pane alpha-5"),
+            (stamp(2.1), "bundle started: #5 Fix it  host session alpha-host"),
             (stamp(2.0), "bundle ended: #5  merged  https://x/pull/9  abc"),
             (stamp(2.0), "ended: queue empty"),
         ],
@@ -76,7 +73,7 @@ def test_a_drain_finished_four_days_ago_is_idle_with_no_done_tickets(world, get)
         "drain-alpha",
         world.repos["alpha"],
         [
-            (stamp(4.1), "bundle started: #5 Fix it  pane alpha-5"),
+            (stamp(4.1), "bundle started: #5 Fix it  host session alpha-host"),
             (stamp(4.0), "bundle ended: #5  merged  https://x/pull/9  abc"),
         ],
         exit_info={"rc": "0", "cause": "exit", "ended": stamp(4.0)},
@@ -91,7 +88,10 @@ def test_a_live_drain_shows_running_and_its_bundle_in_flight(world, get):
         world.repos["beta"],
         [
             (stamp(0.1), "bundle ended: #3  merged  https://x/pull/2  abc"),
-            (stamp(0.05), "bundle started: #7 Two fixes; #8 More  pane beta-7"),
+            (
+                stamp(0.05),
+                "bundle started: #7 Two fixes; #8 More  host session beta-host",
+            ),
         ],
         alive="alive drain-beta pid=1",
     )
@@ -124,7 +124,7 @@ def test_a_bundle_names_each_ticket_once(world, get):
     world.drain(
         "drain-beta",
         world.repos["beta"],
-        [(stamp(0.05), "bundle started: #7 A; #7 A again  pane beta-7")],
+        [(stamp(0.05), "bundle started: #7 A; #7 A again  host session beta-host")],
         alive="alive drain-beta pid=1",
     )
     assert row(get(), "beta")["view"]["bundle"]["tickets"] == [7]
@@ -136,11 +136,11 @@ def test_a_blocked_by_gh_did_not_shape_as_nodes_leaves_the_counts_unknown(world)
 
 
 def test_a_bundle_started_line_lists_its_own_tickets_not_title_mentions(world, get):
-    # the line drain writes (drain_work.announce), as sudokupad-scripts' real progress holds it
+    # the line drain writes (drain_work.announce), shaped as a real progress file holds it
     line = (
         "bundle started: #1733 Tests: every top-level suite name says which script it tests (#1714); "
         "#1734 Header contract checks cover the Logic Masters scripts (#1714); "
-        "#1736 Move redraw-probe to docs/research (#1714)  pane sudokupad-scripts-1733"
+        "#1736 Move redraw-probe to docs/research (#1714)  host session twitch-rules-scroller-host"
     )
     world.drain(
         "drain-beta",
@@ -206,11 +206,11 @@ def test_a_drain_whose_status_job_run_cannot_give_is_unknown_never_finished(worl
     world.issues(
         "alpha", [{"labels": label("ready-for-agent"), "blockedBy": blocked_by()}]
     )
-    world.drain(  # no exit file, and the fake job-run has no answer for it
+    world.drain(
         "drain-alpha",
         world.repos["alpha"],
         [
-            (stamp(0.001), "bundle started: #4 Fix it  pane a"),
+            (stamp(0.001), "bundle started: #4 Fix it  host session a-host"),
             (stamp(0.001), "step: build implement-4"),
         ],
     )
@@ -266,12 +266,12 @@ def test_the_event_stream_sends_the_state_on_connect_then_one_event_per_progress
     world.drain(
         "drain-beta",
         world.repos["beta"],
-        [(stamp(0.1), "bundle started: #7 Fix  pane b")],
+        [(stamp(0.1), "bundle started: #7 Fix  host session b-host")],
         alive="alive drain-beta pid=1",
     )
     first = events()
     assert row(first, "beta")["view"]["bundle"]["tickets"] == [7]
-    with pytest.raises(socket.timeout):  # unchanged files: nothing arrives
+    with pytest.raises(socket.timeout):
         events(timeout=0.5)
     with (world.jobs / "drain-beta" / "progress").open("a") as f:
         f.write(f"{stamp(0)} bundle ended: #7  merged  https://x/pull/9  abc\n")
@@ -336,7 +336,7 @@ def test_ticket_for_a_failed_lookup_is_an_error_body_not_a_traceback(world, get)
         (f"/api/ticket?repo={alpha}&number=99", 502),
         (f"/api/ticket?repo={alpha}&number=x", 400),
         (f"/api/ticket?repo={alpha}&number=%C2%B2", 400),  # a digit, not an ASCII one
-        ("/api/ticket?repo=/etc&number=1", 400),  # gh never runs in an unknown repo
+        ("/api/ticket?repo=/etc&number=1", 400),
     ):
         with pytest.raises(urllib.error.HTTPError) as err:
             get(query)

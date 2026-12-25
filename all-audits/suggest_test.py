@@ -1,5 +1,3 @@
-"""Tests for the sweep driver: suggest."""
-
 import json
 import os
 import subprocess
@@ -14,8 +12,6 @@ from driver_testlib import DRIVER, _unreadable_dir  # noqa: F401
 
 
 def _suggest_fixture(tmp, clones):
-    """`clones` maps a directory name under <tmp>/src to the origin URL it
-    carries; returns (roots dir, env with the fake gh on PATH)."""
     here = str(Path(__file__).absolute().parent)
     bindir, roots = str(Path(tmp, "bin")), str(Path(tmp, "src"))
     Path(bindir).mkdir(parents=True)
@@ -109,8 +105,6 @@ def test_suggest_names_a_repo_with_no_local_checkout_as_skipped(tmp_path):
 
 
 def test_a_checkout_whose_origin_git_cannot_read_is_skipped_and_named(tmp_path, capsys):
-    """#1730 S1: a checkout `origin_slug` raises on is left out of the map,
-    and the skip names it on stderr, so a failed read is never a silent "no origin"."""
     tmp = str(tmp_path)
     roots, _ = _suggest_fixture(tmp, {"alpha": "https://github.com/caneff/alpha.git"})
     broken = str(Path(roots, "broken"))
@@ -123,8 +117,6 @@ def test_a_checkout_whose_origin_git_cannot_read_is_skipped_and_named(tmp_path, 
 
 
 def test_local_checkouts_skips_unreadable_directories(tmp_path, _unreadable_dir):  # noqa: F811
-    """A root under an unreadable directory, and a checkout directory that
-    cannot be read, are both left out: neither crashes the sweep."""
     roots = tmp_path / "roots"
     (roots / "sealed").mkdir(parents=True)
     (roots / "sealed").chmod(0)

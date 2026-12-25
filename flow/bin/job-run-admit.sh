@@ -1,15 +1,11 @@
 # shellcheck shell=bash
-# job-run's retention and the memory cap: what a launch may claim. Sourced
-# by job-run, never run.
 
 # The scope is gone when the job ends; the slice around it stays until stopped,
 # and keeps the peak. One slice per job, and no dash past `app-`, which systemd
 # would read as another level of nesting. $$ is the wrapper's pid here too.
 slice_name() { echo "app-jobrun$$_$EPOCHSECONDS.slice"; }
 
-# The most memory a job's slice ever held, in MiB rounded up; nothing when no
-# scope was ever made in it or systemd does not answer.
-job_peak() { # job_peak <slice>
+job_peak() {
   local b
   b=$(systemctl --user show -p MemoryPeak --value "$1" 2>/dev/null)
   [[ $b =~ ^[1-9][0-9]*$ ]] && echo $(((b + 1048575) / 1048576))
@@ -19,16 +15,16 @@ job_peak() { # job_peak <slice>
 # that outlived its job) is left for a later launch's sweep. Only a slice with
 # no control group, or one that reads as empty, is stopped: an events file that
 # cannot be read says nothing about what is in it.
-end_slice() { # end_slice <slice>
+end_slice() {
   local cg
   cg=$(systemctl --user show -p ControlGroup --value "$1" 2>/dev/null) || return 0
   [ -n "$cg" ] && ! grep -qsx 'populated 0' "/sys/fs/cgroup$cg/cgroup.events" && return 0
   systemctl --user stop "$1" 2>/dev/null
 }
 
-# Slices whose wrapper is gone (killed, or ended with a child still running),
-# whichever HOME recorded them: a temp HOME's records are deleted with it, and
-# its slices stayed active for good (#3028).
+# Slices whose wrapper is gone (killed, or ended with a child still running), whichever
+# HOME recorded them: a temp HOME's records are deleted with it, and its slices would stay
+# active for good.
 sweep_slices() {
   local s p
   while read -r s _; do
@@ -37,17 +33,14 @@ sweep_slices() {
   done < <(systemctl --user list-units --plain --no-legend 'app-jobrun*.slice' 2>/dev/null)
 }
 
-# Retention, on every start, so nobody has to remember it: a run directory
-# nothing has touched for 14 days goes — measured on the newest file inside the
-# run, because appending to progress never updates the directory's own mtime
-# and keying on that would prune the killed records first. That kills the
-# stale-read directly: an agent reading a progress file a job left under this
-# name weeks ago.
-# A live run is never pruned however old, and a prune that cannot finish must
-# not stop the job it was launched alongside.
-# One find reads the whole cache: one per directory took 32 s over 1,676 of them
-# (#3028). It only clears a directory as fresh; a stale one is asked about again
-# on its own, so a find that fails part-way removes nothing by that.
+# Retention, on every start: a run directory nothing has touched for 14 days goes, so no
+# agent reads a progress file a job left under this name weeks ago. Age is the newest file
+# inside the run: appending to progress never updates the directory's own mtime, and
+# keying on that would prune killed records first. A live run is never pruned, and a prune
+# that cannot finish must not stop the job it was launched alongside.
+# One find reads the whole cache: one per directory took 32 s over 1,676 of them. It only
+# clears a directory as fresh; a stale one is asked about again on its own, so a find that
+# fails part-way removes nothing.
 prune() {
   local d n f
   local -A fresh=()
@@ -65,24 +58,23 @@ prune() {
   return 0
 }
 
-# The job's user-bus address, one that reaches nothing (#2896). Over the bus a
-# Chromium asks systemd for a scope of its own and leaves the job's cap. Unset
-# is not enough: libdbus and sd-bus then fall back to $XDG_RUNTIME_DIR/bus.
-# systemd-run and systemctl --user reach the manager through its private
-# socket, so a job-run inside the job still caps. The launch and require_cap's
-# probe both set it as a prefix, never through a function: a backgrounded
-# function is a subshell, and the job's pid must be the job's own (#2896).
+# The job's user-bus address, one that reaches nothing. Over the bus a Chromium asks
+# systemd for a scope of its own and leaves the job's cap. Unset is not enough: libdbus and
+# sd-bus then fall back to $XDG_RUNTIME_DIR/bus. systemd-run and systemctl --user reach the
+# manager through its private socket, so a job-run inside the job still caps. The launch
+# and require_cap's probe both set it as a prefix, never through a function: a
+# backgrounded function is a subshell, and the job's pid must be the job's own.
 # shellcheck disable=SC2034 # read by job-run's launch
 NO_BUS=unix:path=/nonexistent
 
 # The one spelling of a capped scope: the check reads what the launch runs.
-scope_for() { # scope_for <bytes> ; sets SCOPE
+scope_for() {
   SCOPE=(systemd-run --user --scope --quiet -p MemoryMax="$1" -p MemorySwapMax=0)
 }
 
 # <n>M or <n>G in bytes, or a failure for anything else. Seven digits at most:
 # more would wrap shell arithmetic to a cap of 0 or less.
-size_bytes() { # size_bytes <size>
+size_bytes() {
   local bytes
   [[ $1 =~ ^([1-9][0-9]{0,6})([MG])$ ]] || return 1
   bytes=$((BASH_REMATCH[1] * 1024 * 1024))
@@ -90,11 +82,10 @@ size_bytes() { # size_bytes <size>
   echo "$bytes"
 }
 
-# Asks the kernel what a capped scope really holds: a box with no delegated
-# memory controller accepts the property and enforces nothing. The cap must be
-# read in a cgroup of its own, since a caller that is itself a capped job would
-# otherwise answer with the cap it inherited. Leaves the scope's answer in got.
-capped_scope_works() { # capped_scope_works <bytes>
+# A box with no delegated memory controller accepts the cap and enforces nothing, so the
+# kernel is asked what a capped scope really holds: in a cgroup of its own, since a caller
+# that is itself a capped job would answer with the cap it inherited. Sets `got`.
+capped_scope_works() {
   local own SCOPE
   scope_for "$1"
   own=$(sed -n 's/^0:://p' /proc/self/cgroup)
@@ -108,7 +99,6 @@ require_cap() {
     || die "cannot cap this job's memory at $memory (systemd-run --user --scope answered: ${got//$'\n'/ }). To run it uncapped, pass --memory 0"
 }
 
-# MemAvailable in kB, or a failure when it cannot be read.
 mem_available_kb() {
   local kb
   kb=$(awk '$1 == "MemAvailable:" { print $2 }' "${JOB_RUN_MEMINFO:-/proc/meminfo}" 2>/dev/null)
@@ -116,16 +106,13 @@ mem_available_kb() {
   echo "$kb"
 }
 
-# Whether a launch at the default cap could be admitted: a capped scope can be
-# made and free memory can be read. Also what --can-cap answers.
 can_cap() {
   local got
   mem_available_kb >/dev/null && capped_scope_works "$(size_bytes "$DEFAULT_MEMORY")"
 }
 
-# No cap is the fallback for an outage, not a choice (#2903): it is refused, with
-# exit status 2, while a capped launch could be admitted. A caller that fell back
-# during an outage cannot go on passing it once capping returns.
+# No cap is the fallback for an outage, not a choice: a caller that fell back during one
+# cannot go on passing it once capping returns.
 refuse_uncapped() {
   can_cap || return 0
   echo "job-run: capping works here, so this job is not run uncapped. Pass --memory <size> (as <n>M or <n>G) to run it under a cap; --memory 0 is only for when a capped scope cannot be made or free memory cannot be read" >&2
@@ -135,7 +122,7 @@ refuse_uncapped() {
 # What a live --await-memory run may still claim: its cap less the anonymous
 # memory it already holds, which MemAvailable no longer counts. A scope that
 # cannot be read holds nothing, so the whole cap stays reserved.
-unclaimed() { # unclaimed <run dir>
+unclaimed() {
   local c cg used=0 left
   # A run another launch has just removed (witness-cap deletes its own) has no
   # files left: return 2, and the caller skips it, rather than die on a read.
@@ -148,24 +135,19 @@ unclaimed() { # unclaimed <run dir>
   echo $((left > 0 ? left : 0))
 }
 
-# The unit of the job this process runs inside, empty outside any job-run. A
-# nested job-run gets a sibling scope, so its own record is what names the
-# parent (#3000).
+# The unit of the job this process runs inside, empty outside any job-run. A nested
+# job-run gets a sibling scope, so only its own record names the parent.
 outer_unit() { sed -n 's/^0::.*\/\(job-run-[^/]*\.scope\).*/\1/p' /proc/self/cgroup; }
 
-# Whether a run was admitted under a cap and is still running.
 live_capped() { [ -s "$1/memory" ] && [ ! -e "$1/exit" ] && alive "$1"; }
 
-# Measures what admission compares: free memory, what the reserving runs can
-# still claim (reserved) and who holds it (held). Sets all three in the caller's scope, so a
-# caller declares them local. Only a run launched with --await-memory reserves
-# (#2988): those are the heavy jobs that must not all grow to their caps at
-# once. Drains, board and serve runs never grow towards theirs, and what they
-# really use is already out of MemAvailable. A run waiting for memory has no
-# `memory` file yet, so it is never among them.
-# What a reservation leaves out: the jobs above a nested launch (#3000), and,
-# for everyone else, the caps of a job's live admitted descendants (#3136). The
-# rule is in job-run-help.txt.
+# Sets free, reserved (what the reserving runs can still claim) and held (who holds it) in
+# the caller's scope, so a caller declares them local. Only a run launched with
+# --await-memory reserves: those are the heavy jobs that must not all grow to their caps
+# at once. Drains, board and serve runs never grow towards theirs, and what they use is
+# already out of MemAvailable. A run waiting for memory has no `memory` file yet, so it is
+# never among them. A reservation leaves out the jobs above a nested launch and the caps
+# of a job's live admitted descendants; the rule is in job-run-help.txt.
 admit_measure() {
   local d left u p c a n rc
   local -A waived=() covered=() parent_of=() capof=()
@@ -213,7 +195,6 @@ admit_measure() {
   done
 }
 
-# MemTotal in kB, or a failure when it cannot be read.
 mem_total_kb() {
   local kb
   kb=$(awk '$1 == "MemTotal:" { print $2 }' "${JOB_RUN_MEMINFO:-/proc/meminfo}" 2>/dev/null)
@@ -221,10 +202,9 @@ mem_total_kb() {
   echo "$kb"
 }
 
-# What --memory-status prints, read-only: the figures admission compares, in MiB.
-# used is the total less what a new launch could still claim (free less reserved),
-# so it counts memory held by running jobs and by what live runs may still grow into.
-memory_status() { # memory_status <argc>
+# What --memory-status prints, read-only, in MiB. used is the total less what a new launch
+# could still claim (free less reserved), so it counts what live runs may still grow into.
+memory_status() {
   local free reserved held total claim
   [ "$1" = 1 ] || die "--memory-status takes nothing else"
   admit_measure
@@ -237,16 +217,13 @@ memory_status() { # memory_status <argc>
 
 admit_fits() { [ $((cap + reserved)) -le "$free" ]; }
 
-# --await-memory also holds a launch while the 1-minute load is at or above the
-# limit (#3193; job-run-help.txt has the rule). JOB_RUN_LOAD_LIMIT=0 turns the
-# load wait off; any other value that is not a whole number stops the launch.
 load_limit() {
   local l=${JOB_RUN_LOAD_LIMIT:-}
   [ -n "$l" ] || { echo $(( $(nproc) * 3 / 4 > 0 ? $(nproc) * 3 / 4 : 1 )); return; }
   case "$l" in *[!0-9]*) die "JOB_RUN_LOAD_LIMIT must be a whole number (0 turns the load wait off): '$l'" ;; esac
   echo "$l"
 }
-load_now() { # the 1-minute load average, whole part
+load_now() {
   local l=""
   read -r l _ < "${JOB_RUN_LOADAVG:-/proc/loadavg}" 2>/dev/null
   l=${l%%.*}
@@ -260,8 +237,6 @@ load_busy() {
   now=$(load_now) || die "cannot read the load average (${JOB_RUN_LOADAVG:-/proc/loadavg}); --await-memory cannot tell whether the box is busy"
   [ "$now" -ge "$limit" ]
 }
-# Whether a launch may start now: it fits in memory and, under --await-memory,
-# the box is not busy.
 admit_ok() { admit_fits && { [ -z "$await" ] || ! load_busy; }; }
 
 admit_refusal() {
@@ -286,13 +261,11 @@ reset_record() {
   return 0
 }
 
-# --await-memory: a run that does not fit waits and rechecks instead of
-# refusing. It holds a run directory while it waits (so --status can read it and
-# its name is taken) but no `memory` file, so it claims nothing. The admission
-# lock is let go between rechecks, or no other launch could pass it. Runs under
-# the lock on entry and returns under it.
+# --await-memory: a run that does not fit waits and rechecks. While waiting it holds a run
+# directory (so --status can read it and its name is taken) but no `memory` file, so it
+# claims nothing. The admission lock is let go between rechecks, or no other launch could
+# pass it. Entered and left under the lock.
 now() { printf '%(%s)T' -1; }
-# What --status reads: the numbers, and the deadline it counts down to.
 wait_write() {
   printf 'cap=%sM\nclaimable=%sM\nfree=%sM\nload=%s\nload_limit=%s\ndeadline=%s\n' \
     $((cap >> 20)) $((reserved >> 20)) $((free >> 20)) "$(load_now || echo '?')" "$(load_limit)" "$deadline" > "$dir/waiting.new" \

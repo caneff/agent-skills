@@ -1,9 +1,9 @@
 import { test, expect } from 'claude-code/testing'
 
 // Runs one Bash command through the mod and reports what reached the engine
-// beneath it (`ran`, the command as the engine saw it, undefined if the call
-// was denied) and the answer text. No assertion lives here: each test states
-// its own, so a call that never ran fails on `expect`, never on a TypeError.
+// beneath it (`ran`, undefined if the call was denied) and the answer text. No
+// assertion lives here, so a call that never ran fails on `expect`, never on a
+// TypeError.
 const run = async ($: any, on: any, command: string) => {
   let ran: string | undefined
   on('tool.call', { tool: 'Bash' }, (_$: any, e: any) => {

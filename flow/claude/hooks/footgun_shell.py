@@ -1,6 +1,3 @@
-"""The command reading every guard of block-footguns.py shares: prefixes and
-wrappers, `-c` scripts, heredoc bodies and what a command finally launches."""
-
 import re
 from pathlib import Path
 
@@ -25,11 +22,10 @@ PREFIX = {
 }
 
 
-# Wrappers that run the next command with their own options before it.
 WRAPPERS = {"timeout", "nice", "stdbuf", "ionice"}
 WRAPPER_ARG = re.compile(r"-.*|\d+[smhd]?$")
 SHELLS = {"bash", "sh", "zsh", "dash", "ksh"}
-MAX_DEPTH = 5  # how deep a script inside a script is followed
+MAX_DEPTH = 5
 
 
 def strip_prefix(words):
@@ -80,8 +76,6 @@ def prefix_of(words, rest):
 
 
 def changes_bash_env(words):
-    """True when this command leaves later child shells without `BASH_ENV`:
-    a bare assignment, or `unset` / `export` of it or of posix mode."""
     if all(ASSIGNMENT.match(w) for w in words):
         return any(w.startswith(LOSING) for w in words)
     rest = strip_prefix(words)
@@ -93,7 +87,6 @@ def changes_bash_env(words):
 
 
 def drops_bash_env(skipped):
-    """True when the words run before a shell take `BASH_ENV` away from it."""
     names = [Path(w).name for w in skipped]
     if "sudo" in names or any(w.startswith(LOSING) for w in skipped):
         return True
@@ -109,8 +102,6 @@ def drops_bash_env(skipped):
 
 
 def reads_bash_env(name, opts):
-    """True when the `<name> <opts> -c` shell reads `BASH_ENV`: bash, outside
-    privileged and posix mode."""
     return name == "bash" and not any(
         o in ("--posix", "posix") or re.fullmatch(r"-[A-Za-z]*p[A-Za-z]*", o)
         for o in opts
@@ -118,16 +109,16 @@ def reads_bash_env(name, opts):
 
 
 def scan_commands(scan, depth=0, ticks=None, reads=True, kept=True):
-    """Every (words, piped, stdin, reads) in `scan`, including a `$(...)` body
-    the script of a `bash -c` and the words of an `eval`, which run as commands too. `reads` is true
-    when the shell running that command read `BASH_ENV`; `kept`, when the
+    """Every (words, piped, stdin, reads) in `scan`, including a `$(...)` body,
+    the script of a `bash -c` and the words of an `eval`, which run as commands
+    too. `reads`: the shell running that command read `BASH_ENV`; `kept`: the
     variable is still in its environment."""
     bodies, scripts = [], []
     for words, piped, stdin in commands(tokenize(scan, bodies, ticks)):
         yield words, piped, stdin, reads
         kept = kept and not changes_bash_env(words)
         rest = strip_prefix(words)
-        if rest[:1] == ["eval"] and len(rest) > 1:  # `eval git push --force`
+        if rest[:1] == ["eval"] and len(rest) > 1:
             scripts.append((" ".join(rest[1:]), reads, kept))
         call = shell_c_call(rest)
         if call:
@@ -140,7 +131,6 @@ def scan_commands(scan, depth=0, ticks=None, reads=True, kept=True):
             yield from scan_commands(text, depth + 1, ticks, child_reads, child_kept)
 
 
-# An xargs option cluster whose value is the next word.
 XARGS_VALUE = re.compile(
     r"-[0rtpox]*[adEILnPs]|--(arg-file|delimiter|max-args|max-procs|max-chars)"
 )

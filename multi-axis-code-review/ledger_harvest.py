@@ -1,5 +1,3 @@
-"""Harvest of a review cache: sidecar reading, one row per run, and the review file."""
-
 from __future__ import annotations
 
 import sys
@@ -28,7 +26,6 @@ from sidecar_records import find_sidecar_files, load_jsonl
 
 
 def _read_sidecar(path: Path, skipped: list) -> tuple[list[dict], int]:
-    """(dict lines, number of unreadable lines); the loss is recorded in `skipped`."""
     rows = load_jsonl(path, _dict_line)
     nonblank = sum(
         1 for line in path.read_text(errors="replace").splitlines() if line.strip()
@@ -59,7 +56,6 @@ def _claim_row_id(
 
 
 def _select_pairs(cache: Path, only: tuple[str, int] | None) -> list[tuple[str, str]]:
-    """Every (cache directory, file name) a harvest reads; `only` narrows to one repo's ticket."""
     pairs = find_sidecar_files(cache)  # FileNotFoundError when the cache is missing
     if not pairs:
         raise ValueError(f"no findings or dispositions sidecars under {cache}")
@@ -75,7 +71,6 @@ def _select_pairs(cache: Path, only: tuple[str, int] | None) -> list[tuple[str, 
 def _read_dispositions(
     cache: Path, repo_dir: str, names: list[str], facts: HarvestFacts
 ) -> dict[str, dict[str, dict]]:
-    """Pass 1: each `dispositions-<group>.jsonl` of one cache directory, as {group: {id: line}}."""
     dispositions: dict[str, dict[str, dict]] = {}
     for name in sorted(names):
         if not name.startswith("dispositions-"):
@@ -215,13 +210,11 @@ def harvest_cache(
     only: tuple[str, int] | None = None,
     held: dict[str, str] | None = None,
 ) -> tuple[list[dict], dict]:
-    """(rows, review-file facts) for a whole cache tree. `transcripts` is the tree the
-    Claude reviewers' cost is read from; None means there is none, for the reason `missing`.
-    `only` is (repo, ticket): harvest just that ticket's sidecars and transcripts, which is
-    what `append` does, so its rows are the ones a full harvest writes. `held` maps each
-    transcript an appended row already counts to that row's id: no other row is costed from it
-    Two passes per cache directory: dispositions, then findings files; then the transcripts cost
-    the rows."""
+    """(rows, review-file facts) for a whole cache tree. `transcripts` is the tree
+    the Claude reviewers' cost is read from; None means there is none, for the
+    reason `missing`. `only` is (repo, ticket): just that ticket, as `append` does,
+    so its rows are the ones a full harvest writes. `held` maps each transcript an
+    appended row already counts to that row's id: no other row is costed from it."""
     pairs = _select_pairs(cache, only)
     by_repo: dict[str, list[str]] = {}
     for repo_dir, name in pairs:

@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Test for issue-counts. Stubs `gh` with fixtures so the label tally and the
-# Ready count (implement-spec/frontier.py, run for real) are checked offline.
-# The REST fixtures carry gh's real shape: `issue_dependencies_summary`.
-# Run: bash flow/bin/issue-counts.test.sh
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export FRONTIER_SETTLE_SECONDS=0
@@ -57,7 +53,6 @@ if [ "$got" != "$want" ]; then
   echo "FAIL"; echo "  want: $want"; echo "  got:  $got"; exit 1
 fi
 
-# A read that fails is an error with no counts, never "0 ready".
 for broken in list-exit list-silent list-garbled repo queue; do
   if out=$(FAIL=$broken PATH="$stub:$PATH" bash "$stub/issue-counts" --status 2>/dev/null) || [ -n "$out" ]; then
     echo "FAIL: $broken read failed but issue-counts answered: $out"; exit 1

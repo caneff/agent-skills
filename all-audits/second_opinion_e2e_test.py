@@ -1,23 +1,8 @@
-"""The second opinion end to end: an agy second opinion in audit sweeps
-(from spec #2476).
-
-The spec's acceptance criteria, driven through the entry points a person
-reaches (`driver.py sweep`, `multi`, `load` and `index`, each a subprocess) with
-a fake `claude` and a fake `agy` first on PATH, under a temporary HOME holding a
-fake agy token file. A thin wrapper in front of each fake picks that audit's
-findings log and failure, so one sweep carries a different case per audit:
-
-- flag off: the claude argv and prompt are the literal ones of backend_test, and
-  no agy starts, writes a file or shows on the index;
-- flag on: one agy start per planned audit; each row links both reports; a
-  shared, a Claude-only and an agy-only finding land in their lists; an audit
-  with no findings log reads "not compared: no findings log"; a failing agy
-  audit shows its named reason and the sweep exits 0; a failing Claude audit
-  still exits 1;
-- logged out: no agy starts and each row says why;
-- an audit rerun at the same sha starts both backends again;
-- `multi --second-opinion`, then `load` and `index` on the stored sweep: the
-  same agy statuses and links, and no process started.
+"""The second opinion end to end, through the entry points a person reaches
+(`driver.py sweep`, `multi`, `load` and `index`, each a subprocess) with a fake
+`claude` and a fake `agy` first on PATH. A thin wrapper in front of each fake
+picks that audit's findings log and failure, so one sweep carries a different
+case per audit.
 
 What a green run does NOT cover (the seam, `bash tests/all.sh`, is blind to it):
 - a real `agy`: the fake answers the shapes the code expects, so a changed
@@ -76,7 +61,6 @@ def _write_rows(path, rows):
 
 
 def _bin(tmp_path):
-    """A bin dir whose `claude` and `agy` are the wrappers over the fakes."""
     bin_dir = tmp_path / "bin_dir"
     bin_dir.mkdir()
     for side in ("claude", "agy"):
@@ -93,8 +77,6 @@ def _bin(tmp_path):
 
 
 def _per_audit(tmp_path):
-    """dead-code: one shared, one Claude-only, one agy-only finding. The other
-    two audits write no findings log; orphan-files' agy run exits 3."""
     d = tmp_path / "per_audit"
     d.mkdir(exist_ok=True)
     _write_rows(d / "claude-dead-code.jsonl", [_row("shared.py"), _row("claude.py")])
@@ -124,7 +106,6 @@ def _sweep(tmp_path, only=ONLY, flag=True, token=True, **env):
 
 
 def _norm(path, base):
-    """A start log with its sweep's directory masked and its starts sorted."""
     text = Path(path).read_text().replace(str(base), "REPO")
     return sorted(t.strip() for t in text.split("\n/"))
 

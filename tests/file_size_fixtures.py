@@ -1,6 +1,5 @@
-"""Shared names of the file-size gate's suites: throwaway repos whose
-`origin/main` is the base a change is judged against, and `check-file-size.py`
-run on them as a command. A helper module, so no suite imports another."""
+"""Shared fixtures of the file-size gate's suites: a helper module, so no suite
+imports another."""
 # test-only: the file-size gate suites' shared fixtures
 
 import subprocess

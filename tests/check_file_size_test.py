@@ -1,6 +1,3 @@
-"""The file-size cap (#2430): `check-file-size.py` run on throwaway repos whose
-`origin/main` is the base a change is judged against."""
-
 import subprocess
 
 import pytest

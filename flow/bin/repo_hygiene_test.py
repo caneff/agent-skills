@@ -1,10 +1,3 @@
-"""Contract tests for flow/bin/repo-hygiene (#2013).
-
-Each test runs the command as Chris would, against a throwaway git repo with a
-bare origin and a stub `gh` on PATH that answers from fixture files. Nothing
-touches a real repo or the network.
-"""
-
 import json
 import os
 import shutil
@@ -114,8 +107,6 @@ class World:
         (self.fix / f"fail-{noun}").write_text("")
 
     def run(self, *args, gh=True):
-        """Run with a built environment: no real HOME, GH_* or GIT_* leaks in, and `gh` is the
-        stub or absent, whatever is installed on the host."""
         tools = self.tmp / "tools"
         tools.mkdir(exist_ok=True)
         for t in ("git", "du", "find"):
@@ -156,7 +147,6 @@ def section(out, name):
 
 
 def open_pr(number, head="x", days=0, mergeable="MERGEABLE"):
-    """One `gh pr list` row, last updated `days` ago."""
     updated = datetime.now(UTC) - timedelta(days=days)
     return {
         "number": number,

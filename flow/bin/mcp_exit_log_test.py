@@ -1,9 +1,3 @@
-"""Contract tests for flow/bin/mcp-exit-log (#2349).
-
-Each test runs the wrapper the way the MCP registration does, as a process in
-front of a stand-in server, with HOME pointed at a temp directory.
-"""
-
 import json
 import os
 import re
@@ -18,7 +12,6 @@ SCRIPT = Path(__file__).with_name("mcp-exit-log")
 
 
 def argv(server_code):
-    """The wrapper's command line in front of a Python stand-in server."""
     return [sys.executable, str(SCRIPT), "srv", sys.executable, "-c", server_code]
 
 

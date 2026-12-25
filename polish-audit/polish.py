@@ -1,4 +1,4 @@
-"""polish-audit's scripted parts (#2083): which lenses run on a repo, which
+"""polish-audit's scripted parts: which lenses run on a repo, which
 paths a fork-owned repo limits them to, the findings check and the designer
 lens's report.
 
@@ -99,8 +99,6 @@ class ForkRootError(Exception):
 
 
 def fork_root(root):
-    """`root` checked as a fork checkout whose `.gitattributes` sets `merge=ours`
-    on at least one pattern; raises ForkRootError naming what is missing."""
     path = Path(root) / ".gitattributes"
     if not path.is_file():
         raise ForkRootError(
@@ -163,13 +161,10 @@ def _designer_problems(row):
 
 
 def _null_or_text(value):
-    """Null, or a non-empty string: an absent key is neither."""
     return value is None or (isinstance(value, str) and bool(value))
 
 
 def _designer_round(row):
-    """The round a designer row carries; None for a row of another lens and for
-    a round that is no integer from 1 to DESIGNER_ROUNDS."""
     extra = row.get("extra")
     if not isinstance(extra, dict) or extra.get("lens") != DESIGNER:
         return None
@@ -219,7 +214,6 @@ def _row_problems(row, root):
         # asked of it.
         return problems
     if lens == DESIGNER:
-        # Cites the running product too, so no fork-owned scope either.
         return problems + _designer_problems(row)
     if row.get("bucket") in ("observed", "opinion"):
         problems.append(
@@ -255,11 +249,10 @@ def _row_problems(row, root):
 
 
 def check_findings(path, root=None):
-    """Problems in the findings file at `path`, as `line N: <what>` strings, plus
-    `round N: <what>` for a designer round over its cap; [] means every row
-    parses under the schema. An unparseable line is a
-    problem, never skipped. A missing file raises OSError. `root`, a fork
-    checkout from `fork_root`, also holds every read-only row's paths to the
+    """Problems in the findings file at `path` as `line N: <what>` strings, plus `round
+    N: <what>` for a designer round over its cap; [] means every row parses. An
+    unparseable line is a problem, never skipped. A missing file raises OSError. `root`,
+    a fork checkout from `fork_root`, also holds every read-only row's paths to the
     paths it marks `merge=ours`."""
     problems = []
     rounds = Counter()
@@ -321,9 +314,6 @@ def _report_row(number, extra, picture):
 
 
 def _report_rows(path, folder):
-    """The `extra` of every row of the designer log at `path`, in file order.
-    Raises ReportError on a log `check` refuses, a row of another lens and an
-    evidence screenshot that is not there."""
     problems = check_findings(path)
     if problems:
         raise ReportError("\n".join(problems))
@@ -363,7 +353,6 @@ def _round_tables(extras, folder):
 
 
 def _notes_block(notes):
-    """The run notes, folded; with none given, a line that says so on the page."""
     if notes is None:
         return "<p>No run notes given: what was not covered is not stated.</p>"
     try:
@@ -375,11 +364,11 @@ def _notes_block(notes):
 
 
 def render_report(path, notes=None):
-    """Write the designer lens's report for the log at `path` to `report.html`
-    beside it, with its assets, and return that path. One table per round, one
-    row per finding, numbered round.rank, the rank being the row's place among
-    its round's rows. Evidence paths are read from the log's folder. Raises
-    ReportError, having written nothing, on a log or notes it cannot show whole."""
+    """Write the designer lens's report for the log at `path` to `report.html` beside
+    it, with its assets, and return that path. Findings are numbered round.rank, the
+    rank being the row's place among its round's rows. Evidence paths are read from the
+    log's folder. Raises ReportError, having written nothing, on a log or notes it
+    cannot show whole."""
     folder = Path(path).resolve().parent
     extras = _report_rows(path, folder)
     if not extras and notes is None:

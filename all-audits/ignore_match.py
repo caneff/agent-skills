@@ -1,6 +1,6 @@
 """The `match` lines of a repo's `.audit-ignore.md`, and the post-filter that
-drops the findings they name from a sweep's logs (#2213). The format and what
-a line drops: `harness/IGNORE-FILE.md` § `match`. Prose is never interpreted.
+drops the findings they name from a sweep's logs. Format: `harness/IGNORE-FILE.md`
+§ `match`. Prose is never interpreted.
 """
 
 import collections
@@ -26,12 +26,10 @@ Ignore = collections.namedtuple("Ignore", "matches errors")
 
 
 def load(repo, audit_names):
-    """The `Ignore` of `repo`'s ignore file; both lists empty without one.
-
-    A line that reads as a `match` line but does not parse, names an audit
-    outside `audit_names`, or sits inside a code fence is an error string
-    naming its line number, and no `Match`.
-    """
+    """The `Ignore` of `repo`'s ignore file; both lists empty without one. A line
+    that reads as a `match` line but does not parse, names an audit outside
+    `audit_names`, or sits inside a code fence is an error string naming its
+    line number, and no `Match`."""
     path = Path(repo, IGNORE_FILE)
     if not path.is_file():
         return Ignore([], [])
@@ -84,7 +82,6 @@ def load(repo, audit_names):
 
 
 def _hit(row, matches):
-    """The first of `matches` that drops `row`, or None."""
     bucket = str(row.get("bucket", "")).lower()
     for m in matches:
         if bucket in KEPT_BUCKETS.get(m.audit, ()):

@@ -1,12 +1,8 @@
-//! Tests: the claims of every ticket a merged PR closes.
 
 use super::*;
 
 #[test]
 fn every_ticket_the_merged_pr_closes_has_its_claim_cleared() {
-    // A clump lands as one PR closing several tickets. Every one is cleared,
-    // not only the branch's own ticket; otherwise the rest keep a stale
-    // in-progress label and assignee that someone clears by hand.
     let c = Cleanup::new();
     let r = c.mkfixture("r20");
     c.mk_implement_branch(&r, "60");
@@ -27,13 +23,8 @@ fn every_ticket_the_merged_pr_closes_has_its_claim_cleared() {
 
 #[test]
 fn a_clump_with_mixed_width_ticket_numbers_sorts_shorter_before_longer() {
-    // #983: the comment on the sort claims length-then-text is why the keys
-    // are digit strings, but no fixture had mixed widths to prove it. "10"
-    // sorts before "9" lexicographically; a plain `tickets.sort()` would
-    // report "cleared #10, #9" here. Named for what the sort actually does
-    // (shorter before longer, then lexicographic within a width) rather than
-    // "ascending numeric order", which it only equals for digit strings
-    // without leading zeros.
+    // As text "10" sorts before "9", so a plain `tickets.sort()` would report
+    // 10 first.
     let c = Cleanup::new();
     let r = c.mkfixture("r20c");
     c.mk_implement_branch(&r, "9");
@@ -50,9 +41,8 @@ fn a_clump_with_mixed_width_ticket_numbers_sorts_shorter_before_longer() {
 
 #[test]
 fn a_branch_number_too_long_for_a_u64_still_has_its_claim_cleared() {
-    // #903: the ticket set is digit strings, not parsed numbers, because
-    // merge-cleanup reads an existing branch name and must not drop it.
-    // 23 digits: past u64::MAX (20 digits, 18446744073709551615).
+    // 23 digits, past u64::MAX: tickets stay digit strings, since a branch
+    // name too long to parse must not be dropped.
     let n = "12345678901234567890123";
     let c = Cleanup::new();
     let r = c.mkfixture("r20b");
@@ -85,7 +75,6 @@ fn a_clump_ticket_in_another_repo_is_never_edited() {
     assert!(run.ok, "{}", run.text());
     assert!(c.calls().contains("gh issue edit 63 --repo"), "{}", c.calls());
     assert!(!c.calls().contains("gh issue edit 64"), "{}", c.calls());
-    // Named, not silently dropped: a claim this run leaves alone has to say so.
     assert!(run.has("skipped clearing caneff/elsewhere#64 (another repo"), "{}", run.text());
 }
 
@@ -124,9 +113,6 @@ fn one_clump_tickets_failed_edit_fails_the_run_and_names_only_that_ticket() {
 
 #[test]
 fn a_failed_pr_list_fails_the_run_instead_of_reading_as_a_pr_that_closed_nothing() {
-    // The clump's list could not be read, so the run does not get to say it
-    // cleared the clump: an empty answer and a failed one must not look the
-    // same, or the siblings stay claimed under a success report.
     let c = Cleanup::new();
     let r = c.mkfixture("r25");
     c.mk_implement_branch(&r, "70");
@@ -138,14 +124,11 @@ fn a_failed_pr_list_fails_the_run_instead_of_reading_as_a_pr_that_closed_nothing
     assert!(!run.ok, "a failed lookup must fail the run: {}", run.text());
     assert!(run.stderr.contains("could not read which tickets PR #7 closes (gh pr view failed)"), "{}", run.text());
     assert!(run.stderr.contains("re-run: gh pr view 7 --repo"), "the message names the read to redo: {}", run.text());
-    // The branch's own ticket is still known, so it still clears.
     assert!(c.calls().contains("gh issue edit 70 --repo"), "{}", c.calls());
 }
 
 #[test]
 fn an_unparseable_pr_list_answer_fails_the_run_too() {
-    // Worse than a transient: a non-JSON answer is not retried into
-    // correctness by anything else in the run.
     let c = Cleanup::new();
     let r = c.mkfixture("r26");
     c.mk_implement_branch(&r, "71");
@@ -188,9 +171,6 @@ fn only_the_pr_that_landed_this_tip_decides_the_clump_not_every_pr_the_branch_na
 
 #[test]
 fn a_wrong_shape_pr_answer_fails_the_run_like_an_unparseable_one() {
-    // Valid JSON of the wrong shape is the same defect as no JSON at all:
-    // read as "closes nothing", it clears the branch ticket, reports success
-    // and leaves the clump claimed.
     for (scenario, want) in [("wrong-shape", "no closingIssuesReferences array"), ("no-number", "a closing reference has no issue number")] {
         let c = Cleanup::new();
         let r = c.mkfixture(&format!("r28-{scenario}"));
@@ -207,9 +187,6 @@ fn a_wrong_shape_pr_answer_fails_the_run_like_an_unparseable_one() {
 
 #[test]
 fn a_pr_that_closes_nothing_still_clears_the_branchs_own_ticket() {
-    // A one-ticket PR whose closing reference never registered, and the
-    // --force path where no merged PR was read at all: the branch name is
-    // still the ticket.
     let c = Cleanup::new();
     let r = c.mkfixture("r24");
     c.mk_implement_branch(&r, "69");
@@ -240,8 +217,6 @@ fn an_open_tickets_label_and_assignee_are_left_alone() {
 
 #[test]
 fn a_closed_ticket_with_no_in_progress_label_is_left_alone() {
-    // Already cleared, or never carried the label: nothing to remove, and
-    // nothing for `gh issue edit` to error on over an undefined label.
     let c = Cleanup::new();
     let r = c.mkfixture("r7");
     c.mk_implement_branch(&r, "44");
@@ -267,8 +242,6 @@ fn a_failed_issue_read_is_reported_not_swallowed() {
 
 #[test]
 fn a_closed_specs_claim_is_cleared_when_its_integration_branch_is_cleaned_up() {
-    // #1814: spec-<p> is the integration branch; its closed spec issue kept
-    // `in-progress` after the cleanup deleted the branch.
     let c = Cleanup::new();
     let r = c.mkfixture("r5s");
     c.mk_integration_branch(&r, "1729");

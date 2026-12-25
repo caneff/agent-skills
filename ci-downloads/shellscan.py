@@ -1,11 +1,7 @@
-"""The shell half of ci-downloads' checker: read a script's commands and name
-the ones that download a tool."""
-
 import re
 from pathlib import Path
 
 SHELLS = {"sh", "bash", "zsh", "dash"}
-# Commands that run what a substitution handed them (`bash -c "$(curl …)"`).
 EVALUATORS = SHELLS | {"eval", "source"}
 # Put in the word that holds a `$(…)` or `<(…)` which runs curl.
 CURL_INSIDE = "\0curl"
@@ -13,8 +9,6 @@ KEYWORDS = {
     "if", "then", "else", "elif", "do", "while", "until", "!", "{",
     "time", "exec", "command", "nohup", "builtin",
 }  # fmt: skip
-# Programs whose argument list, first in an array literal of a test file, may
-# download (argvscan.py).
 ARGV_PROGRAMS = {
     "uv", "uvx", "npx", "bunx", "npm", "pnpm", "yarn", "pip", "pip3", "wget",
     "playwright", "go", "cargo",
@@ -29,10 +23,9 @@ NPM_VALUE_FLAGS = {
     "--prefix", "-C", "--workspace", "-w", "--cache", "--loglevel",
     "--registry", "--omit", "--include",
 }  # fmt: skip
-# Which findings apply where. A local gate keeps these: its `setup` recipe may
-# well install a browser or a binary once, which a CI step must not do on every
-# run. A CI step has every finding but `uvx` and `npm ci`, which starts from
-# nothing there.
+# A local gate keeps these: its `setup` recipe may well install a browser or a
+# binary once, which a CI step must not do on every run. A CI step has every
+# finding but `uvx` and `npm ci`, which starts from nothing there.
 LOCAL_ONLY_FINDINGS = {"uvx-fetch", "npm-ci", "uv-run-with"}
 LOCAL_FINDINGS = LOCAL_ONLY_FINDINGS | {
     "npx-fetch", "pip-install", "curl-pipe-shell",
@@ -67,8 +60,6 @@ class Quoted(str):
 
 
 class _Level:
-    """The command being read at one nesting level of a script."""
-
     def __init__(self, found, line):
         self.found, self.start = found, line
         self.pipeline, self.words, self.word = [], [], None
@@ -119,8 +110,6 @@ class _Level:
 
 
 def _arithmetic_end(s, i):
-    """The index after the `))` closing the `((` or `$((` at `s[i]`, or None
-    when it is not arithmetic."""
     start = s.index("((", i)
     depth = 0
     for k in range(start, len(s)):
@@ -131,8 +120,6 @@ def _arithmetic_end(s, i):
 
 
 def _expansion(s, i, line, level):
-    """Read the arithmetic or substitution starting at `s[i]` into the current
-    word; `(i, line)` after it, or None when neither starts there."""
     if s.startswith("$((", i):
         end = _arithmetic_end(s, i)
         if end:
@@ -168,7 +155,6 @@ def _double_quoted(s, i, line, level):
 
 
 def _heredoc_bodies(s, i, line, heredocs):
-    """Skip the bodies that start at `s[i]`, one per pending terminator."""
     while heredocs and i < len(s):
         end = s.find("\n", i)
         end = len(s) if end < 0 else end
@@ -180,7 +166,6 @@ def _heredoc_bodies(s, i, line, heredocs):
 
 
 def _operator(s, i, level):
-    """Read the control operator at `s[i]`; the index after it, or None."""
     if s.startswith(("||", "&&"), i):
         level.end_pipeline()
         return i + 2
@@ -194,9 +179,26 @@ def _operator(s, i, level):
     return None
 
 
+def _ansi_quote(s, i):
+    """True when the `$` at `s[i]` opens a `$'...'`: a `'` follows and the
+    `$`s before it do not pair into `$$` (the pid)."""
+    if s[i + 1 : i + 2] != "'":
+        return False
+    run = 0
+    while s[i - run - 1 : i - run] == "$":
+        run += 1
+    return run % 2 == 0
+
+
+def _ansi_end(s, i):
+    """The index of the `'` closing a `$'...'` whose body starts at `s[i]`,
+    or len(s) when it never closes."""
+    while i < len(s) and s[i] != "'":
+        i += 2 if s[i] == "\\" else 1
+    return min(i, len(s))
+
+
 def _scan(s, i, line, in_substitution, found):
-    """Scan from `s[i]` on line offset `line`; return `(i, line)` after the
-    closing paren of a substitution, or at the end."""
     level = _Level(found, line)
     heredocs = []
     depth = 0
@@ -215,6 +217,15 @@ def _scan(s, i, line, in_substitution, found):
             else:
                 level.add(s[i + 1 : i + 2], line)
             i += 2
+        elif c == "$" and _ansi_quote(s, i):
+            # `$'...'`: a backslash escapes the next character, so `\'` does
+            # not close it (as flow/claude/hooks/footgun_tokenize.py reads it).
+            end = _ansi_end(s, i + 2)
+            level.begin_quote()
+            level.add(s[i + 2 : end], line, quoted=True)
+            level.end_quote()
+            line += s.count("\n", i, end)
+            i = end + 1
         elif c == "'":
             end = s.find("'", i + 1)
             end = len(s) if end < 0 else end
@@ -280,7 +291,7 @@ def command(words):
         elif head == "timeout":
             words.pop(0)
             skip_flags(words, TIMEOUT_FLAGS)
-            del words[:1]  # the duration
+            del words[:1]
         elif head in RUNNERS and words[1:2] in (["run"], ["exec"]):
             del words[:2]
             skip_flags(words, VALUE_FLAGS)
@@ -315,7 +326,6 @@ def leading(words):
 
 
 def _take_flags(words):
-    """Pop the leading flags (and the values of valued ones) off `words`."""
     flags = []
     while words and words[0].startswith("-"):
         flags.append(words.pop(0))
@@ -335,11 +345,11 @@ def _uv_run_with(words):
     if not words or Path(words[0]).name != "uv":
         return None
     del words[0]
-    flags = _take_flags(words)  # before `run`
+    flags = _take_flags(words)
     if words[:1] != ["run"]:
         return None
     del words[0]
-    flags += _take_flags(words)  # before the program
+    flags += _take_flags(words)
     if "--offline" in flags or not any(f.startswith("--with") for f in flags):
         return None
     return (
@@ -350,8 +360,6 @@ def _uv_run_with(words):
 
 
 def _found(words, listed):
-    """Every finding of one command: its `uv run --with`, which `command()`
-    strips, and the download of the program it then runs."""
     found = [_uv_run_with(words), _download(*command(words), listed)]
     return [f for f in found if f]
 
@@ -361,7 +369,6 @@ def _subcommand(args):
 
 
 def _operands(args, valued):
-    """`args` without flags, the values of `valued` flags, and redirections."""
     args, kept = list(args), []
     while args:
         arg = args.pop(0)
@@ -379,8 +386,6 @@ def _package(spec):
 
 
 def _npx(args, listed):
-    """The finding for an `npx` call, or None. `listed()` is the names the
-    repo's dependencies provide."""
     args = list(args)
     packages, offline = [], False
     while args and args[0].startswith("-"):
@@ -417,7 +422,6 @@ def _npx(args, listed):
 
 
 def _uvx(args):
-    """The finding for `uvx <tool>` (`uv tool run` alike), or None."""
     args = list(args)
     while args and args[0].startswith("-"):
         flag = args.pop(0)
@@ -453,7 +457,6 @@ def _npm_install(args):
 
 
 def _download(name, args, listed):
-    """`(category, reason)` when this command downloads a tool, else None."""
     sub = _subcommand(args)
     if _package(name) == "playwright" and sub in ("install", "install-deps"):
         return f"playwright-{sub}", f"`playwright {sub}` downloads on every run"
@@ -498,11 +501,11 @@ def downloads(script, listed):
 
 
 def quoted_commands(script, listed):
-    """`(line offset, category, string)` for each quoted string in a script
-    whose first word is a download command, the same set `downloads` flags.
-    Nothing here knows whether the string runs: it may be a message, a
-    fixture, or a command kept as data to run later. A string in a command
-    that is itself that download is `downloads`' finding, not repeated."""
+    """`(line offset, category, string)` for each quoted string in a script whose
+    first word is a download command. Nothing here knows whether the string
+    runs: it may be a message, a fixture, or a command kept as data. A string in
+    a command that is itself that download is `downloads`' finding, not
+    repeated."""
     for pipeline in pipelines(script):
         for words, _ in pipeline:
             own = {f[0] for f in _found(words, listed)}

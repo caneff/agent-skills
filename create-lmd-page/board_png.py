@@ -16,7 +16,7 @@ LIMIT = 800
 
 
 def fit(png):
-    """Shrink `png` in place, keeping its aspect ratio, until both sides are <= LIMIT. Returns (w, h)."""
+    """Shrink `png` in place until both sides are <= LIMIT. Returns (w, h)."""
     from PIL import Image
 
     with Image.open(png) as im:
@@ -30,8 +30,9 @@ def fit(png):
 
 
 def keeps_grid(link):
-    """False when the link turns SudokuPad's grid off (`?setting-nogrid=true` or `=1`). render_real honours
-    a link's own setting only on its link path, and this renders the saved scl, so the link's must be passed."""
+    """False when the link turns SudokuPad's grid off (`?setting-nogrid=true` or `=1`).
+    This renders the saved scl, where render_real ignores the link's own setting, so it
+    must be passed."""
     values = parse_qs(urlsplit(link).query).get("setting-nogrid", [])
     return not any(v.lower() in ("true", "1") for v in values)
 

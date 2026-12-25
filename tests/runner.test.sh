@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# Test for how `tests/all.sh` runs the suites it selected: concurrently, with
-# `all.sh: serial` suites alone, under the TESTS_JOBS default, printing a failing
-# suite's output in full and naming one that overran its CPU budget. Every case
-# runs the real tests/all.sh in a shadow repo of fake suites (all-fixture.sh).
-# Which suites `--changed` selects is changed.test.sh.
 set -uo pipefail
 # shellcheck source=all-fixture.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/all-fixture.sh"
@@ -12,7 +7,7 @@ printed() { has "  $1"; } # a line of a failing suite's output, which tests/all.
 # Concurrency: two suites that each wait for the other's marker finish only if
 # they run at the same time. The same pair under one job is the control that
 # shows the fixture can fail.
-rendezvous() { # <file> <my marker> <their marker>
+rendezvous() {
   cat >"$1" <<FIXTURE
 #!/usr/bin/env bash
 # a mid-line mention of all.sh: serial must not make this suite serial
@@ -30,26 +25,20 @@ out=$(cd "$shadow/repo" && TESTS_JOBS=1 bash tests/all.sh 2>&1); rc=$?
 check "...and the same pair fails under one job (the fixture can go red)" "$([ "$rc" = 1 ] && printed never-met; echo $?)"
 rm -f "$shadow/mine" "$shadow/theirs"
 
-# A serial suite runs after the concurrent ones: the concurrent suite touches
-# `done` as its last act, and the serial one fails unless `done` already exists.
 fresh
 rm -f "$shadow/done"
 printf '#!/usr/bin/env bash\nsleep 1; touch "%s/done"\n' "$shadow" >"$shadow/repo/a/a.test.sh"
 printf '#!/usr/bin/env bash\n# all.sh: serial (test fixture)\n[ -e "%s/done" ] || { echo ran-before-concurrent; exit 1; }\n' "$shadow" >"$shadow/repo/b/b.test.sh"
 out=$(cd "$shadow/repo" && TESTS_JOBS=4 bash tests/all.sh 2>&1); rc=$?
 check "an 'all.sh: serial' suite runs after the concurrent ones finished" "$([ "$rc" = 0 ]; echo $?)"
-# Control: the same pair without the serial marker overlaps and goes red.
 rm -f "$shadow/done"
 sed -i '/all.sh: serial/d' "$shadow/repo/b/b.test.sh"
 out=$(cd "$shadow/repo" && TESTS_JOBS=4 bash tests/all.sh 2>&1); rc=$?
 check "...and without the marker the same suite starts early and fails (the fixture can go red)" "$([ "$rc" = 1 ] && printed ran-before-concurrent; echo $?)"
 
-# TESTS_JOBS unset (#1808): a linked worktree is a worker's, and an undeclared
-# nproc-wide run there is a parallel job charged at zero, so the default caps at
-# 4 and says so. The primary checkout keeps nproc, and an explicit TESTS_JOBS
-# wins in both. Four suites that each wait for the other three finish only when
-# four ran at once, and five such suites cannot all be in flight under a cap of 4.
-peak_suites() { # <file>: the suites a rendezvous run needs at once, one marker each
+# Five suites that each wait until all five are running cannot finish under the
+# linked-worktree cap of 4.
+peak_suites() {
   cat >"$1" <<FIXTURE
 #!/usr/bin/env bash
 touch "$shadow/up.\$\$"
@@ -58,13 +47,13 @@ echo never-reached-$2
 exit 1
 FIXTURE
 }
-fresh_many() { # <k>: k suites that each wait until all k are running
+fresh_many() {
   fresh; rm -f "$shadow"/up.*
   for i in $(seq "$1"); do mkdir -p "$shadow/repo/m$i"; peak_suites "$shadow/repo/m$i/m.test.sh" "$1"; done
   git -C "$shadow/repo" add -A; git -C "$shadow/repo" commit -qm many
 }
 # A stub nproc pins the core count at 32, so the uncapped default runs all five
-# at once on any box and the cap case cannot pass for want of cores (C1).
+# at once on any box and the cap case cannot pass for want of cores.
 mkdir -p "$shadow/bin"; printf '#!/bin/sh\necho 32\n' >"$shadow/bin/nproc"; chmod +x "$shadow/bin/nproc"
 fresh_many 5
 git -C "$shadow/repo" worktree add -q --detach "$shadow/linked" HEAD
@@ -87,14 +76,10 @@ rm -f "$shadow/later-ran"
 out=$(cd "$shadow/repo" && TESTS_JOBS=1 bash tests/all.sh 2>&1); rc=$?
 check "a failing suite stops the suites after it from starting" "$([ "$rc" = 1 ] && [ ! -e "$shadow/later-ran" ]; echo $?)"
 
-# Two failing suites (#1984). The full seam stops at the first; a narrowed run
-# (--changed) starts every selected suite and names every failure.
-# Each call's commits carry their own clock, so two fixtures never share a sha
-# by landing in the same second: a case that read one fixture's `base` in the
-# next one passed on a fast box and failed across a second boundary (#2033).
+# Each call's commits carry their own clock, so two fixtures never share a sha by
+# landing in the same second.
 tick=1700000000
-# `two_failing [narrowed]`: a and b both fail, t passes; sets $out and $rc.
-# `narrowed` runs `--changed` on this fixture's own base.
+# two_failing [narrowed]: a and b both fail, t passes; sets $out and $rc.
 two_failing() {
   tick=$((tick + 100))
   local -x GIT_AUTHOR_DATE="@$tick +0000" GIT_COMMITTER_DATE="@$tick +0000"
@@ -123,7 +108,6 @@ check "...runs both and prints each one's output" "$(grep -q a-output <<<"$out" 
 check "...and closes by naming every failed suite" "$(grep -qx 'failed suites: a/a.test.sh b/b.test.sh' <<<"$out"; echo $?)"
 check "...with the passing suite still reported" "$(has_pass tests/t.test.sh; echo $?)"
 
-# A suite that exits 0 but prints a failure line is a failure too, and is not also counted as a pass.
 fresh
 printf '#!/usr/bin/env bash\necho "FAIL inner"; exit 0\n' >"$shadow/repo/a/a.test.sh"
 git -C "$shadow/repo" add -A; git -C "$shadow/repo" commit -qm sig; base=$(git -C "$shadow/repo" rev-parse HEAD)
@@ -141,11 +125,8 @@ printf '#!/usr/bin/env bash\necho line-one; echo line-two; exit 1\n' >"$shadow/r
 out=$(cd "$shadow/repo" && bash tests/all.sh 2>&1); rc=$?
 check "a failing suite fails the run and prints all of its output" "$([ "$rc" = 1 ] && has 'FAIL a/a.test.sh' && printed line-one && printed line-two; echo $?)"
 
-# The CPU budget (#1606): a suite that burns CPU past it is measured and named
-# on its PASS line, and does not fail the run (load on a shared box inflates CPU
-# time, so a pass/fail line on it was flaky). The nightly backstop reports the
-# overruns. The burner counts its own process CPU time (a wall-clock loop would
-# measure whatever the box gives it). `TESTS_CPU_BUDGET` only lowers a budget.
+# The burner counts its own process CPU time: a wall-clock loop would measure
+# whatever the box gives it.
 fresh
 cat >"$shadow/repo/a/a.test.sh" <<'FIXTURE'
 #!/usr/bin/env bash
@@ -163,9 +144,9 @@ check "...and the run does not print a FAIL line" "$(grep -q '^FAIL' <<<"$out"; 
 out=$(cd "$shadow/repo" && bash tests/all.sh 2>&1); rc=$?
 check "the same suite within the default budget passes, its CPU time on the PASS line" "$([ "$rc" = 0 ] && has_pass a/a.test.sh && ! grep -q 'over its' <<<"$out"; echo $?)"
 
-# The preflights name a missing tool (#3100). A PATH without the tool: every PATH
-# directory, with the tool's own links left out of a copy of the one that held it.
-path_without() { # <tool>
+# A PATH without the tool: each directory that held it is replaced by a copy
+# of links to everything else in it.
+path_without() {
   local d out=() copy n=0
   IFS=: read -ra dirs <<<"$PATH"
   for d in "${dirs[@]}"; do

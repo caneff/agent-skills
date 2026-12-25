@@ -1,7 +1,3 @@
-"""The second opinion's comparison (#2481): the pure function, then
-`driver.py sweep --second-opinion` as a subprocess with both fakes copying set
-findings files."""
-
 import json
 import sys
 from pathlib import Path
@@ -46,7 +42,6 @@ def test_file_and_category_must_match_but_bucket_need_not(tmp_path):
 def test_matching_is_one_to_one_nearest_line_first(tmp_path):
     c = _compare(tmp_path, [_row(line=10), _row(line=12)], [_row(line=11)])
     assert len(c.both) == 1 and len(c.claude_only) == 1 and c.agy_only == []
-    # the agy row at 12 is nearer to claude 12 than claude 10 is to it
     c = _compare(tmp_path, [_row(line=10), _row(line=12)], [_row(line=12)])
     assert [r["line"] for r in c.both] == [12]
     assert [r["line"] for r in c.claude_only] == [10]
@@ -139,7 +134,7 @@ def test_a_sweep_without_the_flag_renders_no_comparison(tmp_path):
 def test_a_log_that_cannot_be_read_is_not_a_missing_one(tmp_path):
     only = _log(tmp_path, "c.jsonl", [_row()])
     unreadable = tmp_path / "a.jsonl"
-    unreadable.mkdir()  # exists, but opening it raises IsADirectoryError
+    unreadable.mkdir()
     c = second_opinion.compare(only, unreadable, ())
     assert c is not None and "IsADirectoryError" in c.error
     text = second_opinion.render(c)

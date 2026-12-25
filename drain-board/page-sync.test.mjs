@@ -1,4 +1,3 @@
-// The drain board's page across updates: the idle footer, the filter and a press's pending word.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { mount } from "./page.mjs";
@@ -47,7 +46,6 @@ test("a filter click hides rows without re-sorting, and an update applies the fi
   assert.deepEqual(order(doc), ["c", "a", "b"], "clearing the filter puts every row back in its place");
 });
 
-// A press on Drain for repo a, with the server accepting it, then the states that follow.
 const pressed = async (before, after) => {
   const doc = page().window.document;
   const timers = [];

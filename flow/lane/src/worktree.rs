@@ -1,8 +1,3 @@
-//! A repo's worktrees, as one `git worktree list --porcelain` read: the
-//! primary checkout first, then every linked worktree, each with the branch it
-//! has checked out. The lane's commands take one snapshot and ask it what they
-//! need — the primary checkout every linked worktree shares its hooks dir
-//! with, which worktree holds a branch — rather than each listing for itself.
 
 use crate::runner::{run, stdout_bounded};
 use std::time::Duration;
@@ -28,10 +23,8 @@ pub struct Worktrees {
 }
 
 impl Worktrees {
-    /// The one porcelain parser. `None` when the text names no worktree.
-    /// Lines other than `worktree`, `branch` and `locked` (`HEAD`,
-    /// `detached`, `prunable`, a stderr warning appended by the caller) say
-    /// nothing a reader needs and are skipped.
+    /// The one porcelain parser. `None` when the text names no worktree. Lines
+    /// other than `worktree`, `branch` and `locked` are skipped.
     pub fn parse(porcelain: &str) -> Option<Self> {
         let mut entries: Vec<Worktree> = Vec::new();
         for line in porcelain.lines() {
@@ -81,10 +74,8 @@ fn held<'a>(entries: &'a [Worktree], branch: &str) -> Option<&'a str> {
     entries.iter().find(|w| w.branch.as_deref() == Some(branch)).map(|w| w.path.as_str())
 }
 
-/// The worktrees of the repo at `repo`. `Err` says why there is no listing: a
-/// `git worktree list` that failed (its own message included) is a different
-/// answer from one that succeeded and named no worktree, and neither is
-/// ever read as an empty listing (#1762).
+/// The worktrees of the repo at `repo`. `Err` is a listing that failed or
+/// named no worktree, never an empty listing.
 pub fn list(repo: &str) -> Result<Worktrees, String> {
     let out = run("git", &["-C", repo, "worktree", "list", "--porcelain"])
         .map_err(|e| format!("git worktree list could not run in {repo}: {e}"))?;
@@ -94,9 +85,8 @@ pub fn list(repo: &str) -> Result<Worktrees, String> {
     named(repo, &out.combined)
 }
 
-/// `list`, bounded: `implement-dispatch` calls it first, before it has even
-/// resolved the origin slug, so a hang or any git failure here fails loud,
-/// with git's own words, rather than reading as "not a git repo".
+/// `list`, bounded: a hang or any git failure is an `Err` with git's own
+/// words, never read as "not a git repo".
 pub fn list_timeout(repo: &str, timeout: Duration) -> Result<Worktrees, String> {
     named(repo, &stdout_bounded("git", &["-C", repo, "worktree", "list", "--porcelain"], timeout)?)
 }
@@ -181,8 +171,6 @@ worktree /elsewhere/locked\nHEAD 4444444444444444444444444444444444444444\nbranc
         assert_eq!(w.holding("refs/heads/main"), None);
     }
 
-    /// A symlinked repo root makes two spellings of one workspace differ;
-    /// `canonical_workspace_path` is the compare key both converge on.
     #[test]
     fn canonical_workspace_path_matches_across_a_symlinked_root() {
         let tmp = tempfile::TempDir::new().unwrap();
@@ -196,7 +184,6 @@ worktree /elsewhere/locked\nHEAD 4444444444444444444444444444444444444444\nbranc
         assert_eq!(canonical_workspace_path(&via_real), canonical_workspace_path(&via_link));
     }
 
-    /// A path already torn down is still a usable compare key.
     #[test]
     fn canonical_workspace_path_falls_back_when_the_path_is_gone() {
         assert_eq!(canonical_workspace_path("/no/such/path/at/all"), "/no/such/path/at/all");
