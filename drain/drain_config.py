@@ -97,10 +97,8 @@ FRONTIER_RETRY_SECONDS = float(os.environ.get("DRAIN_FRONTIER_RETRY_SECONDS", 45
 # How long one `herdr agent get` may take: a herdr that hangs would otherwise stall
 # an unattended drain with no message. Test hook, not an option.
 HERDR_SECONDS = float(os.environ.get("DRAIN_HERDR_SECONDS", 30))
-# Where `job-run` keeps one directory per run; a test points it elsewhere.
-JOBS_DIR = os.environ.get(
-    "DRAIN_JOBS_DIR", str(Path("~/.cache/agent-jobs").expanduser())
-)
+# Where `job-run` keeps one directory per run; a test patches it.
+JOBS_DIR = str(Path("~/.cache/agent-jobs").expanduser())
 # How old a worker's background shell may be and still count as live work (#2350): the
 # 10-minute per-test-file limit of the repo whose run hung. An older one is as good as hung,
 # so the idle grace runs.

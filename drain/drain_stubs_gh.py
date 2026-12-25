@@ -70,8 +70,6 @@ elif args[0] == "api":
                 save()
         out([issues])
     elif m and m.group(2):
-        if m.group(1) in os.environ.get("FAIL_PARENT", "").split():  # a transient failure, not a 404
-            sys.stderr.write("fake gh: parent read failed (HTTP 502)\n"); sys.exit(1)
         parent = state["issues"][m.group(1)].get("parent")
         if parent is None:
             sys.stderr.write("gh: Not Found (HTTP 404)\n"); sys.exit(1)

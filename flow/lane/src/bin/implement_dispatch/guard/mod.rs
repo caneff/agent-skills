@@ -222,7 +222,7 @@ pub(crate) fn absolutize_hooks_path(primary: &str) -> Result<(), String> {
 pub(crate) fn install_identity_guard(primary: &str) -> Result<(), String> {
     // Bounded so a timeout reports itself as one rather than folding into
     // the same "cannot resolve" message a real git failure already gets
-    // from `quiet_stdout_timeout`.
+    // from `quiet_stdout_bounded`.
     let dir = quiet_stdout_bounded("git", &["-C", primary, "rev-parse", "--path-format=absolute", "--git-path", "hooks"], git_query_timeout())?
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())

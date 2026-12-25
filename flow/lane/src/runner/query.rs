@@ -56,12 +56,6 @@ impl Quiet {
     }
 }
 
-/// `quiet_stdout`, bounded — see [`super::run_timeout`].
-pub fn quiet_stdout_timeout(program: &str, args: &[&str], timeout: Duration) -> Option<String> {
-    let run = run_quiet(program, args, timeout).ok()?;
-    run.status.success().then(|| run.text())
-}
-
 /// `quiet_ok`, bounded — see [`super::run_timeout`].
 pub fn quiet_ok_timeout(program: &str, args: &[&str], timeout: Duration) -> bool {
     run_quiet(program, args, timeout).map(|run| run.status.success()).unwrap_or(false)
@@ -69,7 +63,7 @@ pub fn quiet_ok_timeout(program: &str, args: &[&str], timeout: Duration) -> bool
 
 /// Bounded read whose caller must be able to tell a genuine "no" — the
 /// command ran, exited non-zero or produced nothing — from the bound
-/// firing: unlike [`quiet_stdout_timeout`], which folds both into `None`,
+/// firing: unlike a bound that folds both into `None`,
 /// indistinguishable from a completed command's own negative answer.
 /// `Ok(None)` is the real negative a caller may read as a fact (no such
 /// ref, no origin remote); `Err` names the program and its arguments and
@@ -147,15 +141,6 @@ mod tests {
 
     // The hang tests exec `sleep` directly; the note above the hang tests in
     // `bounded.rs` says why.
-
-    #[test]
-    fn quiet_stdout_timeout_returns_none_on_a_hang_rather_than_the_bound_never_firing() {
-        use std::time::{Duration, Instant};
-        let start = Instant::now();
-        let got = quiet_stdout_timeout("sleep", &["5"], Duration::from_millis(200));
-        assert!(start.elapsed() < Duration::from_secs(2), "waited {:?} past a 200ms timeout", start.elapsed());
-        assert_eq!(got, None);
-    }
 
     #[test]
     fn quiet_ok_timeout_returns_false_on_a_hang() {

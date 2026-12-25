@@ -1,7 +1,7 @@
 // The drain board's pure functions: sorting, filtering, the tab title and every piece of html.
 // `mount` in page.mjs is the DOM wiring over them. No build step, no framework.
 
-export function escapeHtml(text) {
+function escapeHtml(text) {
   return String(text ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 }
 
@@ -116,14 +116,14 @@ export function issuesLink(slug, kind, inner) {
   return `<a href="https://github.com/${escapeHtml(slug)}/issues?q=${q}">${inner}</a>`;
 }
 
-export function triageCell(triage) {
+function triageCell(triage) {
   if (!triage) return "…";
   const split = `unlabeled ${triage.unlabeled}, needs-triage ${triage["needs-triage"]}, needs-info ${triage["needs-info"]}`;
   return `<span title="${escapeHtml(split)}">${triage.total}</span>`;
 }
 
 // The strip's steps, as short labels. The server names the step; deploy and cleanup share merge's.
-export const STRIP = [
+const STRIP = [
   ["choose", "choose"], ["build", "build"], ["PR checks", "checks"],
   ["seam", "seam"], ["live gate", "live"], ["merge", "merge"],
 ];
@@ -132,7 +132,7 @@ const LAST = STRIP.length - 1;
 const stripIndex = (step) => (["deploy", "cleanup"].includes(step) ? LAST : Math.max(0, STRIP.findIndex(([name]) => name === step)));
 
 // The step as one word: the strip's own label.
-export const stepLabel = (step) => (step ? STRIP[stripIndex(step)][1] : "");
+const stepLabel = (step) => (step ? STRIP[stripIndex(step)][1] : "");
 
 export function renderStrip(step, stalled = false) {
   if (!step) return "";
@@ -189,7 +189,7 @@ export function renderQueue(queue) {
   return `${now}${next}${note}`;
 }
 
-export function tabLink(row) {
+function tabLink(row) {
   return `<a href="#" data-focus="${escapeHtml(row.path)}">${escapeHtml(row.name)}</a>`;
 }
 
@@ -258,7 +258,7 @@ function bareReason(text, printed = []) {
 
 // The reason as html: a pull request's URL is its number, any other URL the word "link" (still one
 // link to the whole URL). URL ends as `URL` in board_state.py does.
-export function linkifyReason(text, printed = []) {
+function linkifyReason(text, printed = []) {
   const parts = bareReason(text, printed).split(/(https?:\/\/[^\s`)]*[^\s`).,;:!?])/);
   const label = (url) => {
     const pull = url.match(/\/pull\/(\d+)/);

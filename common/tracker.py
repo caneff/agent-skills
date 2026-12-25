@@ -46,11 +46,6 @@ def _parsed(args, out):
         ) from None
 
 
-def gh_json(args):
-    """`gh <args>` parsed as JSON (empty output is None). Raises TrackerError when gh cannot answer."""
-    return _parsed(args, gh_text(args))
-
-
 class GhTracker(PullRequests):
     """The issues, PRs and runs of one repo, read and written through `gh`. Every call goes through
     `run(args)`, which returns gh's stdout and is the seam a test of this adapter replaces;

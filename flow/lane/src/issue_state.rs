@@ -59,13 +59,6 @@ pub fn read(slug: &str, n: &str) -> Option<IssueState> {
     Some(parse(&out))
 }
 
-/// Reads issue `n`'s body. `None` when the call fails; the caller decides
-/// what an unreadable body means, since silence must not read as "names no
-/// code".
-pub fn body(slug: &str, n: &str) -> Option<String> {
-    quiet_stdout("gh", &["issue", "view", n, "--repo", slug, "--json", "body", "-q", ".body"])
-}
-
 /// `read`, bounded: `implement-dispatch` is the only caller of this
 /// variant. `Ok(None)` is `gh`'s own real "no such issue"/call-failed
 /// answer, which a caller may still read as "not an open issue"; `Err`
