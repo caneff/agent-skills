@@ -112,6 +112,12 @@ def test_a_log_whose_only_fail_line_is_a_samples_names_no_failure():
     assert main_red.results("ok\n  FAIL 1c back: x\nok\n") == ([], [])
 
 
-def test_the_cases_of_a_failing_suite_end_with_its_block():
-    text = "FAIL s\n  FAIL old\n  PASS new\nnote\n  FAIL sample\n"
+def test_a_failing_suites_cases_follow_its_note_line():
+    # `tests/all.sh` prints a note at the left edge between the label and the cases
+    text = "FAIL s\ntests/all.sh: exited with status 1\n  FAIL old\n  PASS new\n"
     assert main_red.results(text) == (["s", "old"], ["new"])
+
+
+def test_the_cases_of_a_failing_suite_end_with_the_next_result_line():
+    text = "FAIL s\n  FAIL old\nPASS t\n  FAIL sample\n"
+    assert main_red.results(text) == (["s", "old"], ["t"])

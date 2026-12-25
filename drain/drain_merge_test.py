@@ -312,7 +312,7 @@ def test_a_door_hold_ends_the_run_of_failures_and_its_words_alone_do_not_2424(
         is None
     )
     assert prog.failures == 0
-    said = "visual check: the page reads one-way door:"
+    said = drain_errors.Failure("visual check: the page reads one-way door:")
     assert (
         drain_bundles.record_bundle(ctx, prog, 2, drain_config.TICKET, None, said)
         is None

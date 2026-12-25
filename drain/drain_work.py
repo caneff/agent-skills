@@ -211,8 +211,8 @@ def failed_try(
     """`(failure, final)` for a try that raised the `DrainError` `exc`: its line is appended to
     `tries`, and the bundle is announced if no try got that far. `final` says no second try is
     owed: an `IdleAfterResume`, a `Hold`, a second `Conflict`, or a mixed-backend PR (never
-    cross-backend nudge). `counts` is `(resumed_agents, restarted, reran)` with their sizes
-    before the try."""
+    cross-backend nudge). `counts` is `((resumed_agents, restarted, reran), (the sizes
+    those had before the try))`."""
     failure = failure_of(exc)
     (resumed_agents, restarted, reran), (prompted, started_again, reruns) = counts
     also = []
