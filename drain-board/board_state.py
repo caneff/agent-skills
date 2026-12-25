@@ -46,7 +46,7 @@ def bundle_lines(progress):
     for at, text in progress:
         if text.startswith("bundle started:"):
             body = text[len("bundle started:") :].strip()
-            yield "started", at, re.split(r"\s{2}host session ", body)[0]
+            yield "started", at, body.partition("  host session ")[0]
         elif text.startswith("bundle ended:"):
             head, _, rest = text[len("bundle ended:") :].strip().partition("  ")
             yield "ended", at, tickets(head), rest
