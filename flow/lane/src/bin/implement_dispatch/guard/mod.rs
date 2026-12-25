@@ -220,9 +220,8 @@ pub(crate) fn absolutize_hooks_path(primary: &str) -> Result<(), String> {
 /// half is what actually stops a replayed foreign-email commit from ever
 /// reaching `git push`, where that failure begins.
 pub(crate) fn install_identity_guard(primary: &str) -> Result<(), String> {
-    // Bounded so a timeout reports itself as one rather than folding into
-    // the same "cannot resolve" message a real git failure already gets
-    // from `quiet_stdout_bounded`.
+    // Bounded so a timeout reports itself as one, not as the same "cannot
+    // resolve" message a real git failure gets.
     let dir = quiet_stdout_bounded("git", &["-C", primary, "rev-parse", "--path-format=absolute", "--git-path", "hooks"], git_query_timeout())?
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())

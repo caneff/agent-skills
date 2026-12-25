@@ -95,7 +95,6 @@ got=$(PATH="$nojq" bash "$hook" 2>&1 < "$tmp/jq-in.json")
 if [[ "$got" == *"jq is not on PATH"* ]]; then echo "PASS: missing jq is reported"
 else echo "FAIL: missing jq is reported — got: ${got:0:300}"; fails=1; fi
 
-
 # --- the openers and shot-scraper ---
 # The extraction assertions: each heading the context names, plus a sentence
 # from that section's body.
@@ -138,7 +137,6 @@ zed notes.md
 SH")"
 expect_none "trigger as an argument" "$(context "$hook" s3 "which zed")"
 
-
 # --- gh pr view / checks ---
 section=(" § Merge preconditions" "with \`--repo owner/name\`, and runs only after \`gh pr view\` shows the PR")
 
@@ -153,7 +151,5 @@ expect_none "trigger in a grep pattern" "$(context "$hook" s3 "grep -rn 'x; gh p
 expect_none "trigger in a heredoc body" "$(context "$hook" s3 "cat > notes.md <<'EOF2'
 gh pr view 12
 EOF2")"
-
-
 
 finish

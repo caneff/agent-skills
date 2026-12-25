@@ -115,12 +115,12 @@ def read(issues, states=None, parents=None, landed=None, native=None, asked=None
 
 
 def as_stdout(run):
-    """`run`, a `gh_json` stand-in, as the adapter's `gh` stdout seam."""
+    """`run`, a `GhTracker._json` stand-in, as the adapter's `gh` stdout seam."""
     return lambda args: json.dumps(run(args))
 
 
 def gh_tracker(run):
-    """The gh adapter over `run`, a `gh_json` stand-in."""
+    """The gh adapter over `run`, a `GhTracker._json` stand-in."""
     return T.GhTracker("owner/repo", run=as_stdout(run))
 
 

@@ -63,8 +63,7 @@ pub fn quiet_ok_timeout(program: &str, args: &[&str], timeout: Duration) -> bool
 
 /// Bounded read whose caller must be able to tell a genuine "no" — the
 /// command ran, exited non-zero or produced nothing — from the bound
-/// firing: unlike a bound that folds both into `None`,
-/// indistinguishable from a completed command's own negative answer.
+/// firing, which a bare `Option` would fold into the same `None`.
 /// `Ok(None)` is the real negative a caller may read as a fact (no such
 /// ref, no origin remote); `Err` names the program and its arguments and
 /// must never be read that way.
