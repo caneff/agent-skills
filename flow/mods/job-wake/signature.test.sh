@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The job-wake mod's failure signature as real `grep -P` applies it to progress
-# lines (#2373). The mod's own suite stands a JS RegExp in for grep, so this is
-# the only run of the pattern through the engine the mod uses.
+# lines. The mod's own suite stands a JS RegExp in for grep, so this is the
+# only run of the pattern through the engine the mod uses.
 set -uo pipefail
 cd "$(dirname "$0")" || exit 1
 src=hooks/signature.ts

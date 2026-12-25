@@ -1,8 +1,3 @@
-"""Tests for `drain` around a plain bundle's subagent worker (spec #2583): its run file's
-clump through cleanup, the kept worktree it leaves, a restarted host, the spec-run cap wait
-and the reads that must fail closed. The seam and the sandbox: `drain/drain_sandbox.py`.
-"""
-
 import json
 import subprocess
 from pathlib import Path
@@ -132,7 +127,6 @@ def test_a_spec_claimed_while_drain_was_starting_it_stops_the_drain(sb):
 
 @pytest.fixture
 def plain(ctx, monkeypatch, tmp_path):
-    """`ctx` on a git checkout, with run `drain-o__r-1` holding #1's subagent clump."""
     cache = tmp_path / "spec-run"
     monkeypatch.setenv("SPEC_RUN_CACHE_DIR", str(cache))
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
@@ -261,7 +255,6 @@ def test_agy_gemini_quota_gate_refusal_stops_drain_without_claiming(sb):
 
 
 def test_agy_resume_and_nudge_both_prompt_host_to_send_message(sb):
-    # Resume path: idle worker with no PR past grace.
     sb.write_state({1: {}})
     r = sb.drain(
         "--backend",
@@ -281,7 +274,6 @@ def test_agy_resume_and_nudge_both_prompt_host_to_send_message(sb):
     assert "conversationId" in resume_prompt[3]
     assert "SendMessage" not in resume_prompt[3]
 
-    # Nudge path: attempt 1 opens a PR whose seam fails, triggering attempt 2 nudge().
     sb2_calls = len(sb.herdr_calls())
     sb.write_state({2: {}})
     sb.set_seam("false")

@@ -23,7 +23,7 @@ never a narrower one. Then it opens its PR with `pr.md` § The PR's one call,
 which passes `pr.md` § Before the PR step 5's pre-report gate.
 No review wave, no `dispositions-<n>.jsonl`, and no
 review row in the review ledger, not even a skip row: a skip row would read as
-an ablated review in the escape count. Rows typed `worker-mutation`
+an ablated review. Rows typed `worker-mutation`
 (`implement/SKILL.md` § Build)
 are not review rows and are still written. A slice's base is `origin/spec-<p>`
 wherever `review.md` and `pr.md` diff or count from `origin/<default>` or the
@@ -33,8 +33,8 @@ landed on `spec-<p>`. The merge check reads the same recorded key:
 `slice of spec-<p>, no review wave`, as long as `origin/spec-<p>` exists; a
 key naming an integration branch that is gone is refused. It also reads the
 base of any open PR from `implement-<n>` off GitHub and refuses one that does
-not target `spec-<p>`. The pre-report gate's clean-tree, ancestor and
-`.scratch/` checks still run.
+not target `spec-<p>`. The pre-report gate's clean-tree and ancestor checks
+still run.
 
 **Under `drain`** nobody reads the "PR up": `drain` checks the PR itself
 against `drain/CONTRACT.md` § A spec parent, and a question goes to Chris.

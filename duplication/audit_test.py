@@ -1,5 +1,3 @@
-"""Tests for duplication's jscpd parser."""
-
 import json
 
 from audit import main, parse_jscpd, parse_jscpd_json

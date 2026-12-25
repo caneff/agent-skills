@@ -68,15 +68,10 @@ def run(args, cwd):
 
 
 def word(name):
-    """`name` as a whole word: `guard` is not found in `vanguard` or `guard-lib`."""
     return re.compile(rf"(?<![\w-]){re.escape(name)}(?![\w-])")
 
 
-# --- transcripts ---
-
-
 def records(lines, *needles):
-    """The JSON records among the lines holding any of `needles`."""
     for line in lines:
         if any(n in line for n in needles):
             try:
@@ -106,8 +101,6 @@ def text_of(content):
 
 
 def read_transcripts(projects, since, until):
-    """(any record in the window, {tool_use_id: (hook or None, reason,
-    command)}, Counter of slash commands run)."""
     if not Path(projects).is_dir():
         raise HarnessError(f"no transcript directory at {projects}")
     refusals, runs, seen, any_record = {}, Counter(), set(), False
@@ -118,7 +111,6 @@ def read_transcripts(projects, since, until):
         return low <= str(record.get("timestamp", ""))[:10] <= high
 
     for path in sorted(Path(projects).rglob("*.jsonl")):
-        # A file last written before the window holds no record inside it.
         if path.stat().st_mtime < midnight.timestamp():
             continue
         lines = path.read_text(encoding="utf-8", errors="replace").split("\n")
@@ -154,8 +146,6 @@ def read_transcripts(projects, since, until):
 
 
 def normalize(reason, command):
-    """The reason's first sentence with the refused command and other one-off
-    values removed, so like refusals group."""
     reason = reason.removeprefix("BLOCKED: ")
     if reason.startswith("'"):
         # A guard echoes the command, or a cut of it, in quotes before its words.
@@ -175,11 +165,7 @@ def normalize(reason, command):
     return re.split(r"(?<=[^.])\.(?: |$)", reason)[0][:160]
 
 
-# --- components ---
-
-
 def registered_hooks(repo):
-    """{script name: events it is registered for}, from settings.json."""
     settings = json.loads((repo / "flow/claude/settings.json").read_text())
     hooks = defaultdict(set)
     for event, groups in settings.get("hooks", {}).items():
@@ -237,8 +223,6 @@ def hook_files(repo, name, entry_points):
 
 
 def gate_suites(repo):
-    """{label: path} for every suite `tests/all.sh --list` names; a folder's
-    path ends in `/`."""
     suites = {}
     for label in run(["bash", "tests/all.sh", "--list"], repo).split("\n"):
         path = label.removesuffix("Cargo.toml") or label
@@ -253,11 +237,7 @@ def gate_suites(repo):
     return suites
 
 
-# --- git, friction, GitHub ---
-
-
 def commits(repo, since, until):
-    """[(files, fix-like?)] for HEAD's commits inside the window."""
     log = ["git", "log", "--no-renames", "--name-only", "--format=%x01%ct%x09%s"]
     found = []
     for chunk in run(log, repo).split("\x01")[1:]:
@@ -270,7 +250,6 @@ def commits(repo, since, until):
 
 
 def touching(log, paths):
-    """(commits, fix-like ones) touching any of `paths` (a `/` end is a folder)."""
 
     def hit(file):
         return any(file == p or (p[-1] == "/" and file.startswith(p)) for p in paths)
@@ -299,8 +278,6 @@ def naming(entries, name):
 
 
 def search_issues(repo, since, until):
-    """(issues with "Filed from" in the body created in the window, None or why
-    that list is short). One batched search, 100 a page, never retried."""
     try:
         owners = " ".join(f"user:{o}" for o in sorted(owned_owners()))
     except OwnersError as exc:
@@ -326,7 +303,6 @@ def search_issues(repo, since, until):
 
 
 def outcomes(issues, why_partial, name):
-    """The filed / fixed / wontfix / open cells for one audit."""
     if issues is None:
         return ["?"] * 4
     counts = Counter()
@@ -343,9 +319,6 @@ def outcomes(issues, why_partial, name):
             counts["fixed"] += 1
     mark = "≥" if why_partial else ""
     return [f"{mark}{counts[k]}" for k in ("filed", "fixed", "wontfix", "open")]
-
-
-# --- report ---
 
 
 def blocks_by_hook(sources, refusals):

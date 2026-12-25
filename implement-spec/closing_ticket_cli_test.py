@@ -1,4 +1,3 @@
-"""`closing_ticket.py`'s command line refusing a default branch it cannot read."""
 # ruff: noqa: F811  (`repo` is a fixture imported from closing_ticket_testlib)
 
 import subprocess

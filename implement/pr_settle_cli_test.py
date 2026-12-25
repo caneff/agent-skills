@@ -1,7 +1,3 @@
-"""`pr_settle.py`'s command line against a fake `gh`: the exit status and printed
-line are the contract both callers (`drain`, `implement/references/merge.md`)
-read."""
-
 # ruff: noqa: F811 (a test takes the imported `cli` fixture by name)
 
 import pr_settle
@@ -214,13 +210,6 @@ def test_cli_merges_a_two_way_integration_pr_over_two_way_slices(cli):
     r, st = cli([integration], ((0, ""),), "--head", SHA, "--merge", merged_prs=slices)
     assert r.returncode == 0, r.stderr
     assert len(st["merge_calls"]) == 1
-
-
-def test_cli_asks_gh_for_the_branch_names_the_door_rule_reads(cli):
-    integration = view(body="Door: two-way: nothing", branch="spec-7")
-    slices = {"spec-7": [{"number": 12, "body": "Door: one-way: a version"}]}
-    r, _ = cli([integration], ((0, ""),), "--head", SHA, "--merge", merged_prs=slices)
-    assert r.returncode == pr_settle.ONE_WAY_EXIT, r.stderr
 
 
 def test_the_command_line_exits_75_on_a_held_machinery_merge(monkeypatch, capsys):

@@ -1,8 +1,5 @@
 #!/usr/bin/env bash
-# Test for tests/fixture-identity.sh, the one copy of the fixture-repo
-# containment guard every identity-writing suite sources (#1144, #1173). Each
-# caller only ever takes the pass path, so this suite is what provokes the
-# refusal: neutralise the guard and these checks go red, not the callers.
+# Callers only ever take the pass path, so this suite is what provokes the refusal.
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 . "$here/fixture-identity.sh"
@@ -28,15 +25,11 @@ check "repo outside the root is refused" 1 $?
 check "refused repo is left without an email" "" "$(git -C "$outside/repo" config --local user.email)"
 grep -q "not under $tmp" "$tmp/err"; check "refusal names the root" 0 $?
 
-# A path that is no repo at all: `git -C` fails, and the guard must read that
-# empty answer as a refusal, never fall through to a write in the cwd's repo.
 before=$(git -C "$here" config --local user.email)
 fixture_identity "$tmp/missing" "$tmp" 2>"$tmp/err"
 check "missing repo is refused" 1 $?
 check "cwd checkout's email is untouched" "$before" "$(git -C "$here" config --local user.email)"
 
-# An empty or missing root resolves to "", and "/*" would admit any repo:
-# both are refused, and the repo is left unwritten.
 git init -q "$outside/other"
 fixture_identity "$outside/other" "" 2>"$tmp/err"
 check "empty root is refused" 1 $?
@@ -44,8 +37,6 @@ fixture_identity "$outside/other" "$tmp/no-such-dir" 2>"$tmp/err"
 check "missing root is refused" 1 $?
 check "repo under a bad root is left without an email" "" "$(git -C "$outside/other" config --local user.email)"
 
-# fixture_env: the env form of the same identity (GIT_AUTHOR_*/GIT_COMMITTER_*),
-# so a suite that commits through env never spells its own (#1728).
 ( fixture_env
   [ "$GIT_AUTHOR_EMAIL" = t@example.invalid ] && [ "$GIT_COMMITTER_EMAIL" = t@example.invalid ] \
     && [ "$GIT_AUTHOR_NAME" = t ] && [ "$GIT_COMMITTER_NAME" = t ] )

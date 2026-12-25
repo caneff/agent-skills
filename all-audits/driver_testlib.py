@@ -1,4 +1,3 @@
-"""Setup and helpers shared by the sweep driver's test files."""
 # test-only: the sweep driver suites'
 
 import contextlib
@@ -61,12 +60,10 @@ def _sweep_with_fake_claude(tmp, cache_dir, bin_dir, only, extra_args=(), **extr
         ("claude", "fake_claude_fixture.sh"),
         ("gh", "fake_gh_fixture.sh"),
     ):
-        if not os.path.lexists(
-            str(Path(bin_dir, name))
-        ):  # a second run reuses the same bin_dir
+        if not os.path.lexists(str(Path(bin_dir, name))):
             Path(bin_dir, name).symlink_to(str(Path(here, fixture)))
-    # The ceiling variable is dropped from the ambient env so a shell that
-    # already exports it cannot make the driver's own setting look unneeded.
+    # Dropped, so a shell that already exports it cannot make the driver's own
+    # setting look unneeded.
     ambient = {
         k: v
         for k, v in os.environ.items()
@@ -103,8 +100,6 @@ def _sweep_with_fake_claude(tmp, cache_dir, bin_dir, only, extra_args=(), **extr
 
 @contextlib.contextmanager
 def _leaked_git_env(victim):
-    """Run the body with GIT_DIR/GIT_WORK_TREE pointing at `victim`, the way a
-    caller's shell (or a git hook) leaks them into the driver."""
     saved = {k: os.environ.get(k) for k in procs.GIT_REDIRECT_VARS}
     os.environ["GIT_DIR"] = str(Path(victim, ".git"))
     os.environ["GIT_WORK_TREE"] = victim
@@ -119,8 +114,7 @@ def _leaked_git_env(victim):
 
 
 def _init_git_repo(path):
-    # A caller's leaked GIT_DIR/GIT_WORK_TREE would redirect these calls at
-    # that repo instead of `path` — scrub them from the child env.
+    # A leaked GIT_DIR/GIT_WORK_TREE would redirect these calls at the caller's repo.
     env = procs.scrubbed_env()
     subprocess.run(["git", "-C", path, "init", "-q"], check=True, env=env)
     fixture_identity.configure(path, tempfile.gettempdir(), env=env)
@@ -132,15 +126,12 @@ def _init_git_repo(path):
 
 
 def _fake_tools_env(tmp, **extra_env):
-    """An env whose PATH has the fake `claude` and a succeeding `uv`; `tmp`
-    holds both the cache and the fake binaries."""
     here = str(Path(__file__).absolute().parent)
     if not os.path.lexists(str(Path(tmp, "claude"))):
         Path(tmp, "claude").symlink_to(str(Path(here, "fake_claude_fixture.sh")))
         with Path(tmp, "uv").open("w") as f:
             f.write("#!/bin/sh\nexit 0\n")
         Path(tmp, "uv").chmod(0o755)
-    # The ceiling is dropped from the ambient env, as in `_sweep_with_fake_claude`.
     ambient = {
         k: v
         for k, v in os.environ.items()
@@ -157,9 +148,6 @@ def _fake_tools_env(tmp, **extra_env):
 
 
 def _mutation_with_fake_claude(repo, tmp, out, **extra_env):
-    """Mutation mode over `solver.py` with the fake `claude` and a `uv` that
-    succeeds, so the module reaches its audit. `tmp` holds both the cache and
-    the fake binaries."""
     return subprocess.run(
         [
             sys.executable,
@@ -217,7 +205,6 @@ def _mutation_repo(path, modules):
 
 
 def _mutation_no_modules(repo, tmp, **extra_env):
-    """`mutation` with neither `--modules` nor `--all` over a repo, fake claude and uv on PATH."""
     return subprocess.run(
         [
             sys.executable,
@@ -234,10 +221,6 @@ def _mutation_no_modules(repo, tmp, **extra_env):
 
 
 def _fake_openers(tmp):
-    """Opener stubs in `tmp` (first on the fake-tools PATH): a Chrome named by
-    `AUDITS_CHROME`, a `wslpath` that answers the path unchanged, and
-    `xdg-open`/`open`. Each appends the page it was given to `opened.txt`.
-    Returns (that path, the env to merge in)."""
     opened = str(Path(tmp, "opened.txt"))
     stubs = {
         "xdg-open": f'echo "$1" >> {opened}',
@@ -447,9 +430,6 @@ def _stored_sweeps(tmp, name):
     return sorted(str(p) for p in Path(root).iterdir()) if Path(root).is_dir() else []
 
 
-# --- the multi-repo index (#1721) -- ------------------------------------------
-
-
 def _multi_page_dirs(tmp):
     base = str(Path(tmp, "data", "all-audits", "multi"))
     return (
@@ -460,7 +440,6 @@ def _multi_page_dirs(tmp):
 
 
 def _page_rows(page_html):
-    """{repo: (status, row html)} from the page's `<tr data-repo=..>` rows, in order."""
     rows = re.findall(
         r'<tr data-repo="([^"]+)" data-status="([^"]+)">(.*?)</tr>', page_html, re.S
     )

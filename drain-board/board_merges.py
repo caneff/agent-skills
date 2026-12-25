@@ -17,8 +17,8 @@ def merges_file():
 
 
 def load():
-    """`{repo path: {(epoch, tickets)}}`; a file that is missing or does not read as that
-    is empty, and the progress files still give their own merges."""
+    """`{repo path: {(epoch, tickets)}}`. An unreadable file is empty, not an error: the
+    progress files still give their own merges."""
     try:
         raw = json.loads(merges_file().read_text())
         return {
@@ -31,8 +31,7 @@ def load():
 
 def remember(jobs, now):
     """The merged bundles per repo: those in `jobs`' progress and those seen before, the
-    ones older than `KEEP_SECONDS` dropped. Written back only when that changed; a failed
-    write is not an error, as with the saved counts."""
+    ones older than `KEEP_SECONDS` dropped. A failed write is not an error."""
     with LOCK:
         saved = load()
         merged = board_state.merges_of(jobs)

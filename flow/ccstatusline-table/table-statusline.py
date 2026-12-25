@@ -1,14 +1,4 @@
 #!/usr/bin/env python3
-"""Bordered ASCII-table statusline for Claude Code and Antigravity CLI (agy).
-
-Reads the session JSON on stdin and draws a real box-drawing grid: data rows
-sharing one set of column dividers, so the ``│`` lines up top-to-bottom like
-a table.
-
-Data comes from the JSON directly (model, context_window, git) plus the
-segment helper scripts, which each read the same JSON on stdin and print one
-value. We fan the raw stdin bytes out to each.
-"""
 
 from __future__ import annotations
 
@@ -41,7 +31,6 @@ CFG = Path(__file__).resolve().parent / "helpers"
 
 
 def run(cmd: list[str], stdin: bytes, cwd: str | None = None) -> str:
-    """Run a helper, feed it the session JSON, return its trimmed stdout."""
     try:
         out = subprocess.run(
             cmd, input=stdin, capture_output=True, timeout=1.5, cwd=cwd
@@ -78,9 +67,7 @@ def pad(s: str, width: int) -> str:
 def parse_usage_fields(line: str) -> tuple[str, str, str, str]:
     """Split `usage-segment.sh all`'s tab-separated line into its 4 fields.
 
-    Pads with blanks on the right so a trailing empty field (dropped by a
-    plain ``.split`` when nothing follows the last tab) still comes back as
-    "", matching the single-field modes' "blank when absent" contract.
+    Pads with blanks: a failed helper gives an empty line, which is four blank fields.
     """
     weekly, wreset, session, breset = (line.split("\t") + [""] * 4)[:4]
     return weekly, wreset, session, breset
@@ -89,11 +76,9 @@ def parse_usage_fields(line: str) -> tuple[str, str, str, str]:
 def git(cwd: str) -> tuple[str, str, str]:
     """Return (branch-cell, changes-cell, main-repo-root) for the repo at cwd.
 
-    The root is the *main* worktree's directory even when cwd is a linked
-    worktree (``.claude/worktrees/...``), so the path cell shows the repo, not
-    the worktree. git-common-dir points at the main repo's ``.git`` from any
-    worktree; its parent is that main root. Falls back to ``--show-toplevel``
-    (the blind-test toast's convention). All blank if cwd is not a git repo.
+    The root is the main worktree's directory even when cwd is a linked worktree, so the
+    path cell shows the repo: git-common-dir's parent, falling back to ``--show-toplevel``.
+    All blank if cwd is not a git repo.
     """
 
     def g(args: list[str]) -> str:
@@ -155,13 +140,11 @@ def context_tokens(transcript: str) -> int | None:
 
 
 def context_window_tokens(data: dict) -> tuple[bool, int | None]:
-    """Read context tokens from stdin's `context_window.current_usage` (agy).
+    """Context tokens from stdin's `context_window.current_usage` (agy), as ``(handled, tokens)``.
 
-    Returns ``(handled, tokens)``. ``handled`` is False when `context_window`
-    or `current_usage` is absent (or when a non-agy payload passes null
-    `current_usage`) so callers fall back to `transcript_path`. A malformed
-    block, empty/unrecognized usage dict, or invalid count returns
-    ``(True, None)`` rather than looking like a new session.
+    ``handled`` is False when `context_window` or `current_usage` is absent or null, so
+    callers fall back to `transcript_path`. A malformed block or count is ``(True, None)``,
+    which must not look like a new session.
     """
     if "context_window" not in data or data["context_window"] is None:
         return False, None
@@ -200,15 +183,12 @@ def context_window_tokens(data: dict) -> tuple[bool, int | None]:
 
 
 def frame_color(tokens: int | None) -> str:
-    """Green → yellow (≥140k) → red (≥180k) by absolute context size.
-
-    None (unreadable transcript) is orange, distinct from the purple of a
-    session with no data yet.
-    """
+    """Frame colour by absolute context size. None (unreadable transcript) is orange, distinct
+    from the purple of a session with no data yet."""
     if tokens is None:
         return ORANGE
     if tokens <= 0:
-        return PURPLE  # no data yet
+        return PURPLE
     if tokens >= 180_000:
         return RED
     if tokens >= 140_000:
@@ -217,12 +197,8 @@ def frame_color(tokens: int | None) -> str:
 
 
 def table(rows: list[list[tuple[str, str]]], frame: str) -> str:
-    """Render equal-column (text, color) rows as a colored box-drawing grid.
-
-    Rounded corners; frame color signals context fill; each cell painted in its
-    own color. Widths are measured on the raw text, so the color codes never
-    shift the borders.
-    """
+    """Render equal-column (text, color) rows as a box-drawing grid. Widths are measured on the
+    raw text, so the color codes never shift the borders."""
     cols = max(len(r) for r in rows)
     rows = [r + [("", FG)] * (cols - len(r)) for r in rows]
     w = [max(dwidth(r[c][0]) for r in rows) for c in range(cols)]
@@ -254,15 +230,13 @@ def write_usage_cache(data: object) -> None:
         spec.loader.exec_module(mod)
         mod.write_cache(data, time.time())
     except (OSError, ImportError, SyntaxError) as e:
-        # claude-usage-gate reads this cache; a failure here leaves it stale.
+        # A failure leaves that cache stale, so it is said.
         print(
             f"table-statusline: claude-usage cache not written: {e!r}", file=sys.stderr
         )
 
 
 def herdr_json(*args: str) -> dict:
-    """One `herdr` call's `result` object; raises RuntimeError naming the call
-    and the cause on a failure of any kind."""
     call = "herdr " + " ".join(args)
     try:
         done = subprocess.run(
@@ -278,7 +252,7 @@ def herdr_json(*args: str) -> dict:
 
 
 def not_main_banner(width: int) -> str | None:
-    """#3214: in a herdr tab that is not the workspace's first, a hot pink line
+    """In a herdr tab that is not the workspace's first, a hot pink line
     `NOT MAIN <tab label>` padded to `width`; None outside herdr and on a failed
     lookup, which names its cause on stderr. Lookup rules: README."""
     pane_id = os.environ.get("HERDR_PANE_ID")
@@ -331,8 +305,6 @@ def main() -> None:
         tokens = context_tokens(transcript)
     frame = frame_color(tokens)
 
-    # Two windows, "percent reset" each (reset = leading unit), 7d then 5h:
-    # "94% 2d · 6% 3h".
     def lead(reset: str) -> str:
         m = re.match(r"\d+[dhm]", reset)
         return m.group() if m else reset
@@ -371,7 +343,7 @@ def main() -> None:
 
     def ctx_cell() -> str:
         if tokens is None:
-            return "Ctx ?"  # unreadable transcript
+            return "Ctx ?"
         return f"Ctx {tokens / 1000:.1f}k" if tokens else "Ctx —"
 
     def gemini_cell() -> str:
@@ -386,9 +358,6 @@ def main() -> None:
     )
     cells = [
         (PURPLE, model_cell),
-        # Project name only, matching the blind-test toast's `Path(cwd).name`
-        # convention; fed the main root so a linked worktree collapses to the
-        # project name too, not the worktree's.
         (CYAN, lambda: Path(root or cwd).name),
         (ORANGE, ctx_cell),
         *quota_cells,

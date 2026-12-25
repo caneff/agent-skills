@@ -1,4 +1,3 @@
-"""What the performance mechanical-pass suite and recording suite both read."""
 # test-only: the performance suites' shared fixtures
 
 import json

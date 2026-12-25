@@ -1,4 +1,3 @@
-"""Tests for the run file: resume, rendering and the command line."""
 # ruff: noqa: F811  (a test parameter naming an imported fixture)
 
 import re
@@ -6,7 +5,7 @@ from pathlib import Path
 
 import pytest
 import runfile
-from run_fixtures import SHA_A, drop_repo_field
+from run_fixtures import SHA_A, drop_repo_field, make_pane
 from runfile_testlib import (  # noqa: F401  (fixtures are requested by name)
     AGENT_ID,
     AGENT_TREE,
@@ -41,8 +40,6 @@ def test_a_landed_clump_is_never_re_announced_even_if_its_agent_is_alive(three_c
 
 
 def test_a_closed_clump_is_reported_closed(three_clumps):
-    # A closed clump (found already fixed on main, or a nested spec run)
-    # landed no PR here and has no worker to re-announce to.
     root = three_clumps
     runfile.close("run-1", 903, "duplicate of #1202, already fixed on main", root=root)
     got = runfile.resume("run-1", ["agent-a", "agent-b"], root=root)
@@ -77,8 +74,6 @@ def test_close_from_the_cli_is_what_resume_reads_back(three_clumps, cli):
 def test_resume_writes_the_controllers_current_agent_name_into_the_run_file(
     three_clumps,
 ):
-    # The restart that renamed the controller is the whole reason this file
-    # exists: every live worker's brief carries the dead name.
     root = three_clumps
     got = runfile.resume("run-1", ["agent-a"], controller="run-ctl-f3", root=root)
     assert got["controller"] == "run-ctl-f3", got
@@ -92,9 +87,7 @@ def test_resume_without_a_new_name_leaves_the_recorded_controller_alone(three_cl
     assert runfile.load("run-1", root=root)["controller"] == "run-ctl-1a"
 
 
-def test_a_run_killed_mid_flight_is_recovered_by_a_second_process(cli):
-    # The round trip across process boundaries: nothing of the run survives
-    # in memory, only the file.
+def test_a_run_killed_mid_flight_is_recovered_by_a_second_process(cache, cli):
     assert (
         cli(
             "start",
@@ -133,6 +126,7 @@ def test_a_run_killed_mid_flight_is_recovered_by_a_second_process(cli):
         == 0
     )
     assert cli("land", "run-1", "--clump", "905", "--sha", SHA_A).returncode == 0
+    make_pane("run-1", cache, 901, 905)
 
     got = cli("resume", "run-1", "--live", "agent-a", "--controller", "run-ctl-f3")
     assert got.returncode == 0, got.stderr
@@ -143,7 +137,7 @@ def test_a_run_killed_mid_flight_is_recovered_by_a_second_process(cli):
     assert "landed" in out and SHA_A in out, out
 
 
-def test_the_cli_reports_a_vanished_worker_by_its_herdr_agent_name(cli):
+def test_the_cli_reports_a_vanished_worker_by_its_herdr_agent_name(cache, cli):
     cli("start", "--repo", REPO, "run-1")
     cli(
         "clump",
@@ -155,6 +149,7 @@ def test_the_cli_reports_a_vanished_worker_by_its_herdr_agent_name(cli):
         "--agent",
         "agent-b",
     )
+    make_pane("run-1", cache, 903)
     got = cli("resume", "run-1", "--live", "agent-a")
     assert "vanished" in got.stdout and "agent-b" in got.stdout, got.stdout
     assert "re-announce" not in got.stdout, got.stdout
@@ -187,17 +182,11 @@ def test_a_refusal_is_one_stderr_line_and_a_nonzero_exit(cli):
     assert "Traceback" not in got.stderr, got.stderr
 
 
-# A doubled separator is not in this list: `901,,902` names exactly two
-# tickets and no other reading of it exists. `int()` accepts `9_01` and
-# `+901`; `str.isdigit()` is true for `²` (which `int()` then rejects) and for
-# `٩` (which `int()` accepts as 9) — one is a traceback, the other is a
-# ticket the brief never named.
+# A doubled separator is not in this list: `901,,902` names exactly two tickets.
 @pytest.mark.parametrize(
     "bad", ["9_01", "+901", "901.0", " ", "-901", "0x385", "²", "٩" + "01"]
 )
 def test_the_cli_refuses_a_ticket_list_python_would_read_creatively(cache, cli, bad):
-    # A run file that says #901 when the brief said `9_01` is a wrong answer,
-    # not a lenient one.
     cli("start", "--repo", REPO, "run-1")
     got = cli(
         "clump", "run-1", "--tickets", bad, "--workspace", "/w/a", "--agent", "agent-a"
@@ -208,9 +197,6 @@ def test_the_cli_refuses_a_ticket_list_python_would_read_creatively(cache, cli, 
 
 
 def test_run_file_md_usage_block_mirrors_the_runfile_docstring():
-    """run-file.md's usage block is runfile.py's docstring usage: a
-    subcommand in one and not the other is drift. Both must also list every
-    subcommand the parser defines."""
 
     def usage(text):
         return [
@@ -246,6 +232,7 @@ def test_show_names_each_clumps_kind(cache, cli):
     runfile.start("run-1", root=cache, repo=REPO)
     runfile.clump("run-1", [901], AGENT_TREE, AGENT_ID, root=cache)
     runfile.clump("run-1", [902], "/w/implement-902", "repo-902", root=cache)
+    make_pane("run-1", cache, 902)
     out = cli("show", "run-1").stdout
     assert f"subagent {AGENT_ID}  {AGENT_TREE}" in out, out
     assert "pane repo-902  /w/implement-902" in out, out
@@ -260,6 +247,7 @@ def test_resume_without_a_run_id_lists_every_unsettled_subagent_of_the_repo(cach
     runfile.clump("spec-2", [3], "/w/.claude/worktrees/agent-c3", "c3", root=cache)
     runfile.land("spec-2", 3, SHA_A, root=cache)
     runfile.clump("spec-2", [4], "/w/implement-4", "pane-4", root=cache)
+    make_pane("spec-2", cache, 4)
     out = cli("resume", "--repo", REPO).stdout.splitlines()
     assert out[0] == "resume by `SendMessage` to the agent id:", out
     rows = out[1:]

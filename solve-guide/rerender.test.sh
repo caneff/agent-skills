@@ -1,16 +1,4 @@
 #!/usr/bin/env bash
-# rerender.sh at its command line, through the real kit.sh: a stand-in
-# sudoku-kit checkout (no dependencies, so no network) and a fake
-# `solve-guide` on PATH that records its arguments and writes out/guide.html.
-# Each run copies the page to the next free guide-r<n>.html; a refused guide
-# file passes its exit status through and copies nothing; --pdf prints the
-# copy through print_pdf.py (a fake shot-scraper writes the PDF).
-# Grids: when the work directory holds requests.json, the fake solve-guide
-# answers as the real one does with --grids: it writes grids/grids.json and
-# exits 6 listing each id with no grids/<id>.png. A stand-in sudokupad-render
-# checkout (its package on PYTHONPATH) logs each screenshot() launch and
-# writes the PNGs, so the tests see which grids were drawn, from what puzzle
-# and actions, and that a wording-only edit draws none.
 # Blind to: the library's own checks and drawing, sudokupad-render's own
 # cosmetics and SudokuPad itself, and Chrome.
 set -u

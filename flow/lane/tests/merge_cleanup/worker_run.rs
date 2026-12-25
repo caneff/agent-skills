@@ -1,5 +1,3 @@
-//! Tests: a subagent worker is read from, and settled in, the run file; and
-//! its own `worktree-agent-<id>` branch goes with it.
 
 use super::*;
 
@@ -64,6 +62,17 @@ fn a_plain_worker_the_run_file_shows_working_is_refused() {
 }
 
 #[test]
+fn a_light_worker_that_recorded_its_landing_is_cleaned_up() {
+    let c = Cleanup::new();
+    let (r, wt) = plain_worker(&c, "w5", "65");
+    let tip = c.git_out(&["-C", s(&r), "log", "-1", "--format=%H", "origin/main"]);
+    runfile(&c, &["land", "plain-65", "--clump", "65", "--sha", &tip]);
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "--unlock-agent", "a1b2", "implement-65"], &ENV);
+    assert!(run.ok && !wt.exists() && !c.has_branch(&r, "implement-65"), "{}", run.text());
+    assert_eq!(run_json(&c, "65")["clumps"][0]["landed"], tip, "{}", run.text());
+}
+
+#[test]
 fn a_dry_run_leaves_the_clump_unsettled() {
     let c = Cleanup::new();
     let (r, wt) = plain_worker(&c, "w3", "63");
@@ -83,7 +92,6 @@ fn a_clump_that_cannot_be_settled_fails_the_run_and_names_the_command() {
     assert!(!run.ok && run.stderr.contains("could not settle clump #64 in run plain-64"), "{}", run.text());
 }
 
-/// `worktree-agent-a1b2`, as Claude Code makes it, at origin/main.
 fn agent_branch(c: &Cleanup, r: &std::path::Path) {
     c.git_ok(&["-C", s(r), "branch", "worktree-agent-a1b2", "origin/main"]);
 }
@@ -156,8 +164,8 @@ fn a_fetch_that_fails_is_named_when_no_squash_commit_is_found() {
 
 #[test]
 fn a_merged_slice_workers_clump_lands_at_the_squash_commit_on_its_spec_branch() {
-    // #3034: the spec base lives in the branch's config, which goes with the
-    // branch, so settling must not read it after the delete.
+    // The spec base lives in the branch's config, which goes with the branch,
+    // so settling must not read it after the delete.
     let c = Cleanup::new();
     let r = c.mkfixture("w9");
     c.mk_slice_branch(&r, "69", "900");

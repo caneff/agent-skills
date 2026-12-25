@@ -31,30 +31,26 @@ With `--base <rev>`, a file whose change in `<rev>...HEAD` is comment lines alon
 with an empty list. The suites in `SLOW` are held to their own folder and edges.
 
 **Edges are between files, not directories.** An edge `F -> T` means tracked
-source file `F` (`SCANNED`, or a `#!` line naming one of those languages) has
-a line, with comments, docstrings and commit-message lines removed, that
-reaches tracked file `T` in another directory: a `sys.path`, `..`, `parent`,
-`__file__`, `source` / `.`, `pardir`, `include_str`, `importlib` or
-root-variable (`ROOT`, `root`) line where the directory appears as a path
-segment or a component of a path built in code (`PATH_SEGMENT`, `BUILT_PATH`)
-on that line or the two after it (a call split over lines). What follows the
-directory (`X/sub/file.py`, `"X" / "file.py"`) names the target file or the
-files under it; a directory named with nothing after it is every file under it,
-except for a `.py` source that puts the directory on `sys.path`, which reaches
-only the modules it imports from there. An `import` is an edge
-too, so a change reaches a module's importers by chaining: to the module beside
-the importer, else to every tracked module of that name, since the `sys.path`
-line that finds it may be another file's. Python written inside a shell file
-imports the same way, and a file name written in source names every file so
-called under its own top-level directory. In a test file
-(`*_test.py`, `conftest.py`) an `import` whose module sits in a folder of
-`pyproject.toml`'s pytest `pythonpath` is an edge as well (#2848), and so is each
-`conftest.py` above it, which pytest loads unasked. A changed path git no longer
-tracks is a target like any other: what still names it is what its removal breaks.
+source file `F` has a line, with comments, docstrings and commit-message lines
+removed, that reaches tracked file `T` in another directory: a line matching
+`HINT` where the directory appears as a path segment or a component of a path
+built in code (`PATH_SEGMENT`, `BUILT_PATH`) on that line or the two after it
+(a call split over lines). What follows the directory names the target file or
+the files under it; a bare directory is every file under it, except for a `.py`
+source that puts the directory on `sys.path`, which reaches only the modules it
+imports from there. An `import` is an edge too: to the module beside the
+importer, else to every tracked module of that name, since the `sys.path` line
+that finds it may be another file's. Python written inside a shell file imports
+the same way, and a file name written in source names every file so called
+under its own top-level directory. In a test file an `import` whose module sits
+in a folder of `pyproject.toml`'s pytest `pythonpath` is an edge as well, and so
+is each `conftest.py` above it, which pytest loads unasked. A changed path git
+no longer tracks is a target like any other: what still names it is what its
+removal breaks.
 
 A changed file is run for by every suite of its own top-level directory, and in
 other directories by the suites in its reverse closure: those that (transitively)
-reach it (#3135). A crate's or a mod's suite is in the closure when any file under
+reach it. A crate's or a mod's suite is in the closure when any file under
 it is. A file in the closure that no suite of its own directory is seen to reach
 stands for one this finder cannot link to it, so it keeps every suite there. The
 closure does not pass *through* a suite reached only as part of a whole directory
@@ -95,9 +91,6 @@ HINT = re.compile(
     r"sys\.path|pardir|\.\.|\bparents?\b(?!=)|__file__|include_str|importlib|\bsource\b|^\s*\.\s|ROOT|root\b"
 )
 SCANNED = (".py", ".sh", ".rs", *C_LIKE)
-# Types this finder knows: the scanned sources, prose and data. Anything else
-# (an image, a binary, a file with neither an extension nor a `#!` line)
-# cannot be placed, so in a directory with suites it runs the full seam.
 KNOWN = (
     *SCANNED,
     ".md",
@@ -113,9 +106,8 @@ KNOWN = (
     ".svg",
     ".csv",
 )
-# The script `tests/all.sh` runs a suite of this name through.
 LANES = {".test.mjs": "tests/lane-node.sh", "/Cargo.toml": "tests/lane-cargo.sh"}
-SPAN = 3  # a hint line and the two after it (a call split over lines)
+SPAN = 3
 RUNNER = (
     "tests/all.sh",
     "tests/suite-edges.py",
@@ -168,9 +160,6 @@ def placeable(path):
     return bool(known) or not os.path.lexists(path)
 
 
-# ---- what a reaching line names ---------------------------------------------
-
-
 def reaches(span, top):
     name = re.escape(top)
     return bool(
@@ -201,10 +190,10 @@ def tails(span, top):
 
 def resolve(top, tail, by_top):
     """The tracked files under `top` that a reference with this tail names: the
-    file, the files under that directory, or those a variable part could name.
-    A bare directory (no tail) is every file under it. A tail that names
-    nothing tracked names nothing: a file a test writes into a scratch tree, or
-    a path inside a fixture repository, is not this repo's file."""
+    file, the files under that directory, or those a variable part could name;
+    no tail is every file under `top`. A tail that names nothing tracked (a file
+    a test writes into a scratch tree, a path inside a fixture repository) names
+    nothing."""
     files = by_top.get(top, [])
     tail = VARIABLE.split(tail, 1)[0]
     if not tail:
@@ -305,8 +294,6 @@ def scan(files, gone=()):
                 if conftest in known_set:
                     add(path, conftest, f"{path}: pytest loads {conftest}")
         if home:
-            # A file named in source is read or run by it: any of that name under
-            # the same top-level directory, wherever a variable puts the folder.
             code = "\n".join(lines)
             named = [(w, by_name.get(w, ())) for w in set(WORD.findall(code))]
             named += [
@@ -334,8 +321,6 @@ def scan(files, gone=()):
                         continue
                     targets = resolve(top, tail, by_top)
                     if imports and "sys.path" in span:
-                        # A directory put on sys.path is reached through what the
-                        # file imports from it, not through every file in it.
                         reached = edges.get(path, {})
                         targets = [f for f in targets if f in reached] or targets
                     for t in targets:
@@ -344,13 +329,9 @@ def scan(files, gone=()):
     return edges, unnamed
 
 
-# ---- selection --------------------------------------------------------------
-
-
 def closure(changed, back, unnamed, suites, barred=()):
-    """The changed files plus every file that transitively reaches one, not
-    passing through a suite reached only as part of a directory, nor through an
-    unchanged file under a `barred` prefix. `back` is the edges reversed."""
+    """`back` is the edges reversed; an unchanged file under a `barred` prefix is
+    not passed through."""
     kept = set(changed)
     work = list(kept)
     while work:
@@ -368,8 +349,8 @@ def closure(changed, back, unnamed, suites, barred=()):
 
 
 def suites_in(kept, suites):
-    """The suites whose own file is in `kept`, or whose folder holds a kept file
-    when the suite is a crate (labelled by its `Cargo.toml`) or a mod (by its folder)."""
+    """A crate (labelled by its `Cargo.toml`) or a mod (by its folder) is in when
+    its folder holds a kept file."""
     folders = {str(d) for f in kept for d in Path(f).parents}
     return {s for s in suites if s in kept or s.removesuffix("/Cargo.toml") in folders}
 

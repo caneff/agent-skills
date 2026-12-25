@@ -1,21 +1,16 @@
-// The drain board's page: `mount`, the thin DOM wiring over render.mjs's pure functions.
 import { COLUMNS, countsAgeNote, drainAllMessage, formatElapsed, nextSort, renderCard, renderCores, renderIdle, renderMemory, renderQueue, renderRow, rowTone, renderSummary, renderTicket, sortRows, stable, tableRows, tabTitle } from "./render.mjs";
 
 const RETRY_MS = 3000;
-// A press the server accepted but whose drain never shows in the state is given up after this.
 const PENDING_MS = 20000;
 
-// `fetchFn` reads a hovercard's ticket. `writeClipboard` is what a Copy button calls.
-// `EventSourceCtor` is the browser's EventSource, which a test
-// stubs: a stream the browser gave up on (readyState CLOSED) is reopened after `RETRY_MS`; one it
-// is still retrying is left alone.
+// A stream the browser gave up on (readyState CLOSED) is reopened after `RETRY_MS`; one it is
+// still retrying is left alone.
 export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, writeClipboard = (text) => globalThis.navigator.clipboard.writeText(text), setTimer = setTimeout, setTick = (f) => setInterval(f, 1000).unref?.() } = {}) {
   const expanded = new Set();
-  // repo path -> { text, before }: a press awaiting the state, and the row's status when pressed
   const pending = new Map();
-  const rowData = new Map(); // repo path -> the row as last received, to find what changed
-  const shownHtml = new Map(); // repo path -> the html in the table now
-  let order = null; // repo paths as displayed: set on load and a header click, kept across updates
+  const rowData = new Map();
+  const shownHtml = new Map();
+  let order = null;
   let flashing = new Set();
   let state = null, sort = { key: null, direction: "asc" };
   let filter = null, idleOpen = false, idleHtml = null;
@@ -54,10 +49,7 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
         shownHtml.set(r.path, html);
       }
     }
-    // The "quiet" separator is not a row of any repo: out while rows move, back before the trailing
-    // run of quiet rows when something above it is not quiet.
     tbody.querySelector("tr.sep")?.remove();
-    // Move a row only when it is out of place.
     let prev = null;
     for (const r of rows) {
       for (const tr of group(r.path)) {
@@ -128,11 +120,9 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
       doc.querySelector("#idle-footer").innerHTML = idle;
       idleHtml = idle;
     }
-    // Only the collapsed row's count cells grey; the detail row carries no data-repo.
     const onSaved = new Set(state.rows.filter((r) => r.counts_saved_at != null).map((r) => r.name));
     doc.querySelectorAll("#repos tbody tr[data-repo]").forEach((tr) => tr.classList.toggle("saved-counts", onSaved.has(tr.dataset.repo)));
   };
-  // The server puts the first state in the page, so the first paint needs no request.
   const first = doc.querySelector("#first-state")?.textContent;
   if (first && first.trim() && !first.includes("__BOARD_STATE__")) {
     state = JSON.parse(first);
@@ -170,7 +160,6 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
     };
     return source;
   };
-  // A control POST with the page's token; resolves to `{ ok, text }`, the server's answer.
   const send = async (url, repo, extra = {}) => {
     const response = await fetchFn(url, {
       method: "POST",
@@ -182,7 +171,7 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
   const say = (text) => {
     const el = doc.querySelector("#action-message");
     el.textContent = text;
-    el.title = text; // the line is cut at the window's edge; the whole text is its tooltip
+    el.title = text;
   };
   const attempt = async (url, repo, extra) => {
     try {
@@ -217,7 +206,6 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
     }
     say(answer.text);
   };
-  // The elapsed times tick here, between updates.
   setTick(() => {
     const now = Date.now() / 1000;
     doc.querySelectorAll("[data-since]").forEach((el) => {
@@ -240,7 +228,6 @@ export function mount(doc, fetchFn, { EventSourceCtor = globalThis.EventSource, 
     if (!expanded.delete(path)) expanded.add(path);
     render();
   });
-  // A dismissal shows at once; the server's next state agrees, since it wrote the file first.
   doc.querySelector("#needs-you").addEventListener("click", async (event) => {
     const copy = event.target.closest?.("button[data-copy]");
     if (copy) {

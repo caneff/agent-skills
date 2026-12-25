@@ -1,41 +1,24 @@
-//! The text of the hook wrappers the lane installs, and how an installed one is recognised.
 
 use super::pre_commit::is_stale_lane_wrapper;
 
-/// What the lane installs as a hook slot (`pre-commit`, `pre-push`). Never a
-/// substring or a text match on the *foreign* hook it replaces (a hook that
-/// only echoed the guard's name, called it on an unreachable branch, or
-/// suppressed its exit with `|| true` all read as "invokes the guard" under
-/// a substring check). The wrapper runs whatever it displaced first —
-/// preserving that hook's own behavior — then always runs the guard itself,
-/// outside the displaced hook's own text, so nothing in that text can
-/// suppress the guard's exit code. Ownership of the slot is byte-identity
-/// with this exact text — never a marker or any other text match on the
-/// *current* file either: a marker-based check reopens that very hole,
-/// since a foreign hook that merely carries the marker phrase in a comment
-/// would then read as "ours" and skip the takeover — the guard installs
-/// nowhere and never runs. A stale prior version of this text (from an
-/// earlier build of the lane) is therefore foreign too and gets displaced
-/// like any other hook, except the build before #2499, whose code
+/// What the lane installs as a hook slot (`pre-commit`, `pre-push`). It runs
+/// whatever it displaced, then always runs the guard itself, outside the
+/// displaced hook's text, so nothing in that text can suppress the guard's
+/// exit code. Whether a foreign hook already calls the guard is never read
+/// from its text: one that only echoes the guard's name, calls it on an
+/// unreachable branch or ends it with `|| true` passes a substring check.
+/// Ownership of a slot is identity of code (`is_this_wrapper`), never a
+/// marker or substring match on the current file either: a foreign hook
+/// carrying the marker in a comment would read as ours, the takeover would
+/// be skipped and the guard would never run. An older build's wrapper is
+/// therefore foreign and displaced like any hook, harmlessly, except the one
 /// `legacy_hook_wrapper` keeps: displaced, it would run `<slot>.foreign`,
-/// itself. Any older text is displaced harmlessly, since the earliest
-/// pre-commit wrapper's only body was `exec ".../commit-identity-guard"`. Both hook slots share this one wrapper
-/// shape — the guard name and the foreign-displacement name are its only
-/// per-slot parameters, plus `buffer_stdin` for pre-push. A `pre-push`
-/// hook's ref list arrives on stdin, not in `"$@"` (git pre-push protocol)
-/// — sharing that one stream naively between a displaced foreign hook and
-/// the guard means a foreign hook that reads stdin (a real check, not only
-/// a spoof) drains it before the guard ever sees a line, and the guard's
-/// empty `while read` then exits 0 having refused nothing (verified with a
-/// stdin-reading foreign hook: the guard saw 0 refs). `buffer_stdin` copies
-/// stdin to a temp file first and feeds that file to both, so draining one
-/// read cannot starve the other. `pre-commit` never gets this treatment: git
-/// does not feed it anything on stdin, and reading stdin there risks hanging
-/// an interactive `git commit` on the open terminal — so its wrapper, and
-/// its exec of the guard, stay the original two-argument-free shape
-/// (its code changed only in how the displaced hook is run, #2499, which is
-/// why `legacy_hook_wrapper` exists; it matters for `is_ours` below
-/// on an already-dispatched repo).
+/// itself.
+/// `buffer_stdin` is for pre-push: its ref list arrives on stdin, so a foreign
+/// hook that reads it leaves the guard nothing to check (seen: the guard got
+/// 0 refs). The wrapper copies stdin to a temp file and feeds both. pre-commit
+/// gets nothing on stdin, and reading it there can hang an interactive
+/// `git commit` on the terminal.
 pub(crate) fn hook_wrapper(guard_name: &str, foreign_name: &str, buffer_stdin: bool) -> String {
     let run_foreign = RUN_FOREIGN.replace("FOREIGN", foreign_name);
     if buffer_stdin {
@@ -49,7 +32,7 @@ pub(crate) fn hook_wrapper(guard_name: &str, foreign_name: &str, buffer_stdin: b
     }
 }
 
-/// The shell function the wrapper runs a displaced hook through (#2499): a
+/// The shell function the wrapper runs a displaced hook through: a
 /// shell script is sourced by a shell whose `$0` and arguments are exactly
 /// what git gave the slot, so a hook that reads its own name (husky's stub
 /// picks `.husky/<basename "$0">`) still finds it. Sourced, not passed to
@@ -73,8 +56,8 @@ const RUN_FOREIGN: &str = r#"run_foreign() {
 }
 "#;
 
-/// The wrapper before #2499, which ran a displaced hook from its own path.
-/// Kept only to recognise that code in repos already dispatched.
+/// The older wrapper, which ran a displaced hook from its own path. Kept only
+/// to recognise that code in repos already dispatched.
 pub(super) fn legacy_hook_wrapper(guard_name: &str, foreign_name: &str, buffer_stdin: bool) -> String {
     if buffer_stdin {
         format!(

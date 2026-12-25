@@ -1,6 +1,3 @@
-"""The PR creation policy section of flow/bin/repo-hygiene (#2627), against the
-stub `gh` of repo_hygiene_test.py."""
-
 import pytest
 from repo_hygiene_test import section, world
 
@@ -8,7 +5,6 @@ __all__ = ["world"]  # the fixture, imported for pytest to find
 
 
 def public_repo(name, policy="collaborators_only", **over):
-    """One row of `GET /users/{owner}/repos`, which lists public repos only."""
     row = {
         "full_name": f"caneff/{name}",
         "archived": False,

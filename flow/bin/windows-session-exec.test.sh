@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Contract test for windows-session-exec: the WSL_INTEROP the launched program
-# gets, and its stdio left alone, on interop-test-fixture.sh's sockets and stub.
-# Run: bash flow/bin/windows-session-exec.test.sh
 set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 launcher="$here/windows-session-exec"
@@ -17,7 +14,7 @@ sys.exit(int(os.environ.get("PROGRAM_EXIT", "0")))
 PROG
 chmod +x "$tmp/program"
 
-run() { # run <WSL_INTEROP, empty for unset> [args...]: the launcher on the program, stdin "in"
+run() {
   local interop=$1 set_interop=(-u WSL_INTEROP); shift
   [ -z "$interop" ] || set_interop=(WSL_INTEROP="$interop")
   printf 'in' | env -u BASH_ENV "${set_interop[@]}" STUB_DIR="$DIR" \

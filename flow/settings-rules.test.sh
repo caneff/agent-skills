@@ -1,32 +1,28 @@
 #!/usr/bin/env bash
-# Run: bash flow/settings-rules.test.sh
 set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 settings="${SETTINGS_RULES_SETTINGS:-$here/claude/settings.json}"
 fails=0
-has() { # has <list: allow|ask> <rule>
+has() {
   if jq -e --arg l "$1" --arg r "$2" '.permissions[$l] | index($r)' "$settings" >/dev/null 2>&1
   then echo "PASS: permissions.$1 holds $2"
   else echo "FAIL: permissions.$1 has no $2"; fails=1; fi
 }
-lacks() { # lacks <list: allow|ask> <rule>
+lacks() {
   if jq -e --arg l "$1" --arg r "$2" '.permissions[$l] | index($r)' "$settings" >/dev/null 2>&1
   then echo "FAIL: permissions.$1 still holds $2"; fails=1
   else echo "PASS: permissions.$1 dropped $2"; fi
 }
 
-# The live e2e lock, narrowed by Chris's ruling: only an e2e.sh run carrying
-# --main-monitor or --cursor-bench (which implies it inside the harness, #3073)
-# is an `ask` rule, since that run takes over Chris's monitor; a virtual-monitor
-# run needs no go. Anchored at the start of a subcommand: a leading `*` matched
-# `e2e.sh` and `--main-monitor` anywhere in a command, so a heredoc quoting a
-# repo's AGENTS.md was denied in a `-p` run. Asserted by
-# behaviour: samples are matched against permissions.ask the way the harness
-# matches a Bash rule (code.claude.com/docs/en/permissions: `*` = any text,
-# the rule must match the whole subcommand). This models one subcommand; it
-# does not split compound commands on `&&`, `;`, `|` or newlines as the
-# harness does first, so a sample is one already-split subcommand (the heredoc
-# is one command).
+# Ruled by Chris: only an e2e.sh run carrying --main-monitor or --cursor-bench
+# (which implies it inside the harness) is an `ask` rule, since that run takes
+# over his monitor. Rules are anchored at the start of a subcommand: a leading
+# `*` matched `e2e.sh` and `--main-monitor` anywhere in a command, so a heredoc
+# quoting a repo's AGENTS.md was denied in a `-p` run. Samples are matched the
+# way the harness matches a Bash rule (code.claude.com/docs/en/permissions: `*`
+# = any text, the rule must match the whole subcommand), one already-split
+# subcommand each: this does not split compound commands as the harness does
+# first.
 matcher_py='import fnmatch, json, sys
 ask = json.loads(sys.stdin.read())
 patterns = [r[5:-1] for r in ask if r.startswith("Bash(") and r.endswith(")")]
@@ -65,14 +61,13 @@ then echo "PASS: ask rules match every e2e.sh --main-monitor and --cursor-bench 
 else echo "FAIL: e2e ask rules:"; echo "$e2e_check"; fails=1; fi
 
 # Every --main-monitor e2e.sh rule has its --cursor-bench twin, and no twin is
-# left over (#3073): a new start form added for one flag only goes red here.
+# left over: a new start form added for one flag only goes red here.
 if jq -e '.permissions.ask | map(select(test("e2e\\.sh"))) as $e
     | ($e | map(select(contains("--main-monitor")) | sub("--main-monitor"; "--cursor-bench")) | sort) as $want
     | ($want | length) > 0 and $want == ($e | map(select(contains("--cursor-bench"))) | sort)' "$settings" >/dev/null 2>&1
 then echo "PASS: the --cursor-bench e2e.sh ask rules match the --main-monitor ones one for one"
 else echo "FAIL: the --cursor-bench e2e.sh ask rules do not match the --main-monitor ones"; fails=1; fi
 
-# The auto-mode virtual-monitor allow entry excludes both flags (#3073).
 if jq -e '[.autoMode.allow[] | select(startswith("twitch-rules-scroller live e2e runs on the virtual monitor"))]
     | length == 1 and (.[0] | contains("except `--main-monitor` or `--cursor-bench`"))' "$settings" >/dev/null 2>&1
 then echo "PASS: the virtual-monitor allow entry excludes --main-monitor and --cursor-bench"
@@ -94,22 +89,20 @@ if jq -e '[.hooks.SessionStart[].hooks[].command] | any(test("install-check\\.sh
 then echo "PASS: SessionStart runs install-check.sh --quiet"
 else echo "FAIL: no SessionStart hook runs install-check.sh --quiet"; fails=1; fi
 
-# Transcripts are kept 120 days (#2427): the 30-day default deletes retro and
-# ablation evidence before `docs/agents/ablations.md` and the weekly
+# Transcripts are kept 120 days: the 30-day default deletes retro and ablation
+# evidence before `docs/agents/ablations.md` and the weekly
 # `flow/harness_cost.py` report can use it.
 if jq -e '.cleanupPeriodDays == 120' "$settings" >/dev/null 2>&1
 then echo "PASS: cleanupPeriodDays is 120"
 else echo "FAIL: cleanupPeriodDays is not 120"; fails=1; fi
 
-# Every hook script is wired: each flow/claude/hooks/*.sh that is not a
-# library (*lib.sh, which covers *-lib.sh and *-testlib.sh) or a test
+# Every flow/claude/hooks/*.sh that is not a library (*lib.sh) or a test
 # (*.test.sh) is named by some `command` under settings.json's `hooks` key.
 # Matched on the file name, so a repo path and a ~/.claude/hooks/ link both
-# count. A script run some other way goes in the allowlist, one line of
-# reason each (none today). On 2026-10-04 the whole Stop entry vanished and
-# every suite stayed green.
+# count. A script run some other way goes in the allowlist with its reason. On
+# 2026-10-04 the whole Stop entry vanished and every suite stayed green.
 hook_allowlist=()   # entries: "<script>.sh  # why it is not in settings.json"
-unwired_hooks() { # unwired_hooks <settings.json> <hooks dir>: prints each unwired script
+unwired_hooks() {
   local cmds f name seen=0
   cmds=$(jq -c '[.hooks // {} | .[] | .[] | .hooks[]? | .command // empty]' "$1" 2>&1) \
     || { echo "unreadable settings: $cmds"; return; }
@@ -124,7 +117,7 @@ unwired_hooks() { # unwired_hooks <settings.json> <hooks dir>: prints each unwir
   done
   [ "$seen" = 1 ] || echo "no hook scripts found in $2"
 }
-check_hooks_wired() { # check_hooks_wired <settings.json> <hooks dir>
+check_hooks_wired() {
   local unwired
   unwired=$(unwired_hooks "$1" "$2")
   if [ -z "$unwired" ]
@@ -135,9 +128,7 @@ hooks_dir="$here/claude/hooks"
 check_hooks_wired "$settings" "$hooks_dir"
 
 # Killing OBS or the stream rig waits for Chris's go (twitch-rules-scroller
-# AGENTS.md; #2043). Asserted by behaviour, matched the way the e2e rules
-# above are, and anchored at the start of a subcommand like them (the
-# no-leading-`*` check above covers these rules too).
+# AGENTS.md). Matched and anchored the way the e2e rules above are.
 kill_check=$(jq -c '.permissions.ask' "$settings" 2>&1 | python3 -c "$matcher_py"'
 ps = "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"
 cmd = "/mnt/c/Windows/System32/cmd.exe"

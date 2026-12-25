@@ -1,44 +1,38 @@
 # shellcheck shell=bash
-# Sourced, never run. Three jobs: it moves WSL_INTEROP off a dead socket, it
-# defines a `claude` function that does that again at launch (#1625), and it
-# defines the `rg` function at the end of the file (#2377).
+# Sourced, never run. It moves WSL_INTEROP off a dead socket, and defines the `claude` and
+# `rg` functions below.
 #
-# Why the first: a process tree outliving its Windows session keeps a
-# WSL_INTEROP whose socket is gone, and every Windows call from it then lands in session 0 with no error: nothing
-# appears on the desktop and the clipboard reads empty.
+# A process tree outliving its Windows session keeps a WSL_INTEROP whose socket is gone,
+# and every Windows call from it then lands in session 0 with no error: nothing appears on
+# the desktop and the clipboard reads empty.
 #
-# Two carriers: `env.BASH_ENV` in claude/settings.json reaches a Claude Code
-# Bash tool call and `!` command, which skip ~/.bashrc's interactive part, and
-# the line flow/install.sh appends to ~/.bashrc reaches a new herdr pane shell.
-# flow/install-check.sh names either one missing.
+# Two carriers: `env.BASH_ENV` in claude/settings.json reaches a Claude Code Bash tool call
+# and `!` command, which skip ~/.bashrc's interactive part, and the line flow/install.sh
+# appends to ~/.bashrc reaches a new herdr pane shell. flow/install-check.sh names either
+# one missing.
 #
-# BASH_ENV runs this before every non-interactive bash, including `bash -u`
-# scripts and ones whose stdout or stdin is another program's. So it prints
-# nothing, survives -u, keeps stdin from its probes, leaves no name behind but
-# `rg`, `claude` and the repoint function `claude` calls. Bash does not apply
-# -e while it reads this file, so a failed test here is harmless.
+# BASH_ENV runs this before every non-interactive bash, including `bash -u` scripts and
+# ones whose stdout or stdin is another program's. So it prints nothing, survives -u, keeps
+# stdin from its probes, and leaves no name behind but `rg`, `claude` and the repoint
+# function. Bash does not apply -e while it reads this file.
 #
 # What each case costs:
-# - WSL_INTEROP is a socket: one file test, no Windows process. A live socket
-#   reaching session 0 stays, since telling that takes a Windows process.
-# - Dead or unset (both land in session 0, measured 2026-11-03), a socket
-#   already found this boot: one file read, no Windows process.
-# - Otherwise it asks PowerShell for the session behind each socket under
-#   /run/WSL, newest first, and takes the first non-zero one: session 0 is
-#   Windows' services session and every other is a user's. A liveness test
-#   cannot choose here: of seven live sockets, three reached session 0.
-#   Each probe gets 2 s (0.25 s measured) and all of them 3 s, plus 1 s to kill
-#   a probe ignoring its timeout, so the most a shell waits is 4 s. That stays
-#   under the shortest hook timeout, 5 s, so a hook is never killed in here.
-# - Nothing found: the variable stays as it was and the command runs unchanged.
-#   The record holds that verdict so later shells skip the wait:
-#   `no-user-session` when every socket answered, for 60 s, and `unanswered`
-#   when a probe failed or time ran out, for 10 s, since the next try may work.
+# - WSL_INTEROP is a socket: one file test. A live socket reaching session 0 stays, since
+#   telling that takes a Windows process.
+# - Dead or unset (both land in session 0, measured 2026-11-03), a socket already found
+#   this boot: one file read.
+# - Otherwise PowerShell is asked for the session behind each socket under /run/WSL, newest
+#   first, and the first non-zero one wins (session 0 is Windows' services session). A
+#   liveness test cannot choose: of seven live sockets, three reached session 0. Each probe
+#   gets 2 s (0.25 s measured) and all of them 3 s, plus 1 s to kill a probe ignoring its
+#   timeout: 4 s at most, under the shortest hook timeout, 5 s.
+# - Nothing found: the variable stays as it was. The record holds that verdict so later
+#   shells skip the wait: `no-user-session` when every socket answered, for 60 s, and
+#   `unanswered` when a probe failed or time ran out, for 10 s, since the next try may work.
 #   Shells started together each probe; that costs one probe each, and no lock.
 #
-# The record is `<epoch> <socket or verdict>`, in the runtime tmpfs because a
-# socket's path means nothing after a WSL restart. The WSL_INTEROP_* overrides
-# are the test's seams.
+# The record is `<epoch> <socket or verdict>`, in the runtime tmpfs because a socket's path
+# means nothing after a WSL restart. The WSL_INTEROP_* overrides are the test's seams.
 __wsl_interop_repoint() {
   [ -S "${WSL_INTEROP:-}" ] && return 0
   local socket_dir="${WSL_INTEROP_SOCKET_DIR:-/run/WSL}"
@@ -96,17 +90,13 @@ __wsl_interop_repoint() {
 }
 __wsl_interop_repoint
 
-# A shell's socket can die long after the shell started: a herdr pane outlives
-# the Windows session it was opened in. A `claude` started or resumed there
-# would keep the dead socket for its whole life, and its own clipboard read
-# (image paste) and every Windows MCP server it starts would land in session 0.
-# So `claude` repoints this shell first, by the same rules and limits as above,
-# then runs the real binary. A function, not a file on PATH: a Claude Code
-# self-update rewrites ~/.local/bin/claude, and a pane shell gets this file
-# from ~/.bashrc, which is how herdr resumes a session. Defined only where
-# claude is on PATH, so `command -v claude` still answers honestly; the same
-# `function` spelling as rg below. flow/install-check.sh names an interactive
-# shell where `claude` is not this function.
+# A shell's socket can die long after the shell started: a herdr pane outlives the Windows
+# session it was opened in. A `claude` started or resumed there would keep the dead socket
+# for life, and its clipboard read (image paste) and every Windows MCP server it starts
+# would land in session 0. So `claude` repoints this shell first, by the rules above.
+# A function, not a file on PATH: a Claude Code self-update rewrites ~/.local/bin/claude.
+# Defined only where claude is on PATH, so `command -v claude` still answers honestly.
+# flow/install-check.sh names an interactive shell where `claude` is not this function.
 if type -P claude >/dev/null; then
   function claude {
     __wsl_interop_repoint
@@ -116,14 +106,12 @@ else
   unset -f __wsl_interop_repoint
 fi
 
-# `rg <pattern>` with no path reads stdin when stdin is readable, and the
-# harness's stdin is a socket nobody closes, so the call hangs (#1860). On a
-# socket the real rg gets /dev/null and searches the current directory; a pipe,
-# a file or a tty reaches it untouched. claude/hooks/block-footguns.py refuses
-# the bare calls a shell function cannot reach. Defined only where rg is on
-# PATH, so `command -v rg` still answers honestly. `function`, not `rg()`: an
-# `rg` alias in an interactive shell would break that spelling. The hook finds
-# the function by a line starting `function rg`: keep that spelling.
+# `rg <pattern>` with no path reads stdin when stdin is readable, and the harness's stdin
+# is a socket nobody closes, so the call hangs. On a socket the real rg gets /dev/null; a
+# pipe, a file or a tty reaches it untouched. claude/hooks/block-footguns.py refuses the
+# bare calls a shell function cannot reach, and finds this function by a line starting
+# `function rg`: keep that spelling (an `rg` alias would also break `rg()`). Defined only
+# where rg is on PATH, so `command -v rg` still answers honestly.
 if type -P rg >/dev/null; then
   function rg {
     if [ -S /dev/stdin ]; then
@@ -134,7 +122,7 @@ if type -P rg >/dev/null; then
   }
 fi
 
-# `pipefail` for a Claude Code Bash call (#3091, #3120; policy and the reason
+# `pipefail` for a Claude Code Bash call (policy and the reason
 # for the `$0` test: flow/claude/SHELL-SAFETY.md § Reading a gate exit status).
 # claude/hooks/flag-masked-exit.sh reads this file for a non-comment line
 # holding `set -o pipefail`: keep that spelling.

@@ -1,10 +1,3 @@
-"""Tests for mutation-audit's parsers and candidate selection, in process.
-
-One pytest function per behaviour, so a failure names the behaviour that broke.
-These were `audit.py`'s `_selfcheck` checks. The `--run` suite is
-`audit_run_test.py`.
-"""
-
 import contextlib
 import io
 import json
@@ -49,8 +42,6 @@ def test_parsing():
 
     assert rows[1]["extra"]["mutant"] == "sample.x_clamp__mutmut_2"
 
-    # `no tests` is mutmut's own marker that no test reaches the mutant —
-    # a no-coverage survivor, distinct from a covered-but-under-asserted one.
     nc = rows[2]
     assert nc["bucket"] == "no-coverage", nc
     assert nc["extra"]["mutant"] == "sample.x_scale__mutmut_1"
@@ -66,33 +57,26 @@ def test_candidate_selection():
     paths = [
         "pkg/widget.py",
         "pkg/test_widget.py",
-        "pkg/helper.py",  # no sibling test -> not a candidate
+        "pkg/helper.py",
         "pkg/__init__.py",
         "pkg/gadget.py",
         "pkg/gadget_test.py",
-        "pkg/fixtures/sample.py",  # fixture dir -> skipped
+        "pkg/fixtures/sample.py",
         "pkg/fixtures/test_sample.py",
         "vendor/lib/thing.py",
         "vendor/lib/test_thing.py",
-        "pkg/test_widget_orphan.py",  # a test file itself -> not a candidate
+        "pkg/test_widget_orphan.py",
     ]
     candidates = suggest_candidates(paths)
     assert candidates == ["pkg/gadget.py", "pkg/widget.py"], candidates
 
     assert suggest_candidates([]) == []
-    assert (
-        suggest_candidates(["only.py"]) == []
-    )  # no sibling test -> no candidates, not an error
+    assert suggest_candidates(["only.py"]) == []
 
-    # no_test_modules is the strict inverse of suggest_candidates' sibling
-    # filter: the same worthy-module set, kept only when NO sibling test
-    # exists. widget/gadget have tests; helper is worthy but testless; the
-    # rest (init, fixture, vendor, test files) aren't worthy modules at all.
     assert no_test_modules(paths) == ["pkg/helper.py"], no_test_modules(paths)
     assert no_test_modules([]) == []
-    assert no_test_modules(["only.py"]) == ["only.py"]  # worthy, no sibling test
-    assert no_test_modules(["pkg/test_only.py"]) == []  # a test file is not worthy
-    # The two partition the worthy universe: no module is in both.
+    assert no_test_modules(["only.py"]) == ["only.py"]
+    assert no_test_modules(["pkg/test_only.py"]) == []
     assert not (set(suggest_candidates(paths)) & set(no_test_modules(paths)))
 
 
@@ -135,7 +119,6 @@ def test_cli_path():
                 f.write("# module\n")
             with (pkg_dir / f"test_mod_{i}.py").open("w", encoding="utf-8") as f:
                 f.write("# test\n")
-        # Two worthy modules with no sibling test — the no-test case.
         lonely_count = 2
         for i in range(lonely_count):
             with (pkg_dir / f"lonely_{i}.py").open("w", encoding="utf-8") as f:
@@ -153,14 +136,10 @@ def test_cli_path():
             main(["audit.py", "--no-tests", tmpdir])
         report = json.loads(buf.getvalue())
         assert report["no_tests"] == ["pkg/lonely_0.py", "pkg/lonely_1.py"], report
-        # total = worthy source modules = tested pairs + the testless ones.
         assert report["total"] == pair_count + lonely_count, report
 
 
 def test_stryker_parsing():
-    """The captured StrykerJS report (`fixtures/js/stryker-report.json`, a real
-    run of `sample.mjs`) maps survivors to `rewrite`, `NoCoverage` to
-    `no-coverage`, and counts `Killed` into the tally."""
     with (JS_FIXTURES / "stryker-report.json").open(encoding="utf-8") as f:
         text = f.read()
     rows = parse_stryker_report(text)
@@ -186,13 +165,9 @@ def test_stryker_parsing():
 
 
 def test_stryker_timeout_counts_killed_and_unjudged_statuses_stop():
-    """`Timeout` is a kill (a hung mutant was caught); a `RuntimeError` mutant
-    was never tested, so it must not pass as killed (the shared-sandbox trap),
-    and a report with no mutant at all is not a clean run."""
     assert parse_stryker_report(stryker_report("Killed", "Timeout")) == []
     rows = parse_stryker_report(stryker_report("Timeout", "Killed", "Survived"))
     assert len(rows) == 1 and rows[0]["extra"]["killed_count"] == 2, rows
-    # Stryker's own score leaves CompileError and Ignored out of the tally.
     assert (
         parse_stryker_report(stryker_report("Killed", "CompileError", "Ignored")) == []
     )
@@ -203,7 +178,6 @@ def test_stryker_timeout_counts_killed_and_unjudged_statuses_stop():
             assert status in str(e), e
         else:
             raise AssertionError(f"{status} mutant was accepted")
-    # Nothing judged is not a clean run: no mutant, or only unjudged ones.
     for bad in (
         "",
         "not json",
@@ -252,7 +226,6 @@ def test_js_candidate_selection():
         assert [json.loads(l)["candidate"] for l in buf.getvalue().splitlines()] == [
             "x.mjs"
         ], buf.getvalue()
-        # The no-test stat counts JS modules in the same universe.
         for name in ("lone.mjs", "x.test.mjs"):
             (Path(root) / name).touch()
         buf = io.StringIO()

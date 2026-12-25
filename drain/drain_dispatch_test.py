@@ -1,7 +1,3 @@
-"""Tests for `drain`: the bundle chooser and the dispatch. The seam and the sandbox:
-`drain/drain_sandbox.py`.
-"""
-
 from pathlib import Path
 
 import drain_config
@@ -238,7 +234,6 @@ def test_the_choosers_bundle_is_cut_to_bundle_max(sb):
 
 
 def test_a_pr_over_bundle_max_is_a_failed_build(sb):
-    # The bundle comments name three tickets, one more than the cap, and the PR closes all three.
     sb.write_state({1: {}, 2: {}, 3: {}})
     sb.drain(
         "--once",
@@ -298,8 +293,6 @@ def test_a_candidate_count_is_never_read_as_a_ticket(sb):
 
 
 def test_a_bundle_comment_left_by_an_earlier_drain_touches_nothing(sb):
-    # Ticket 5 is another worker's live ticket; the old note naming it
-    # predates this drain's claim of ticket 1, so a failed bundle leaves it be.
     sb.write_state(
         {1: {}, 5: {"labels": ["in-progress"]}}, comments=[["1", "drain bundle: 5"]]
     )

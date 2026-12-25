@@ -67,7 +67,7 @@ summary, and the caller repeats it in its own report. An `append` that never
 ran leaves a row only if a later `harvest` runs while the
 sidecar still exists: that `harvest` writes one per axis sidecar, costed from
 the reviewer's transcript (`unknown` when none can be attributed, never
-zero), and rebuilds it on every later `harvest`. A sidecar is pruned after 13
+zero), and rebuilds it on every later `harvest`. A sidecar is pruned after 14
 days, and a review outside a spec runs no `harvest`, so that row can be lost.
 
 **The Standards reviewer also writes the rules it wanted** (#2422):
@@ -75,8 +75,8 @@ days, and a review outside a spec runs no `harvest`, so that row can be lost.
 find, each with the hunk that prompted it. They are not findings: no
 disposition and no ledger row. The prune in [`capture.md`](capture.md) never deletes one that holds a line. A
 candidate becomes a standard only on its second occurrence
-(`docs/agents/process-redesign.md`, the "7. Learn" row). No reader counts them
-yet: caneff/second-brain-v2#175 adds it to the weekly retro.
+(`docs/agents/process-redesign.md`, the "7. Learn" row). The weekly
+retro in second-brain-v2 counts them (`.claude/scripts/retro.py`).
 
 **A witness check ends with one `append` per mutation** (#1270). The script
 under *Isolation* in [`witness.md`](witness.md) runs `review_ledger.py append --type witness-mutation`

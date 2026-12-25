@@ -1,5 +1,3 @@
-"""Linux `/proc` scan helpers for `drain_worker`'s live shell detection."""
-
 import os
 import sys
 from pathlib import Path
@@ -17,8 +15,6 @@ def _proc_cwd(pid):
 
 
 def _matches_marker_shell(pid, root, own_cwd, uptime, ticks):
-    """Whether `/proc/<pid>` is a young Claude `SHELL_MARKER` shell in `root` (checking the
-    parent's cwd, and `pid`'s when `own_cwd`)."""
     try:
         if drain_config.SHELL_MARKER not in Path(f"/proc/{pid}/cmdline").read_bytes():
             return False
@@ -41,7 +37,7 @@ def _matches_marker_shell(pid, root, own_cwd, uptime, ticks):
 
 def live_shell(workspace, own_cwd=False):
     """Whether a Bash tool shell or `agy` command shell, at most `BACKGROUND_SHELL_SECONDS`
-    old, has a session running in `workspace` (or below it) (#2350, #3019 P2)."""
+    old, has a session running in `workspace` (or below it)."""
     root = os.path.realpath(workspace)
     try:
         uptime = float(Path("/proc/uptime").read_text().split()[0])

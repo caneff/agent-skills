@@ -1,5 +1,3 @@
-// What the mod does when it cannot read, send or find something, and after a
-// reload.
 import { test, expect } from 'claude-code/testing'
 import { POLL, ALIVE, DONE, START, job, world, bash } from './harness'
 
@@ -88,7 +86,6 @@ test('a watched run whose directory is gone is dropped without a wake or a log',
   await bash($, w, START, () => {
     w.jobs.hunt = job('100', ALIVE)
   })
-  // The pid file still answers; `job-run --status` says the run is unknown.
   w.at('hunt').status = [12, 'unknown hunt: no run directory']
   await w.clock.advance(POLL * 3)
   expect(w.wakes).toEqual([])

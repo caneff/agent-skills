@@ -1,13 +1,12 @@
-"""How a PR's check rollup reads: which checks are pending or failed, which are
-advisory, and whether the repo has CI at all. `pr_settle.settle` asks them.
+"""How a PR's check rollup reads, for `pr_settle.settle`.
 
 A cancelled check run with a later passing run of the same check on the head
 is not a failed check (`superseded`).
 
 A check the PR's base branch declares advisory (`- **Advisory checks**:` in
-its `AGENTS.md` § End-to-end seam, `advisory_checks`) is not waited on and
-not a failed check, an UNSTABLE from such checks alone merges as CLEAN does,
-and `--merge` names a red one in a PR comment (#2888).
+its `AGENTS.md` § End-to-end seam) is not waited on and not a failed check; an
+UNSTABLE from such checks alone merges as CLEAN does, and `--merge` names a red
+one in a PR comment.
 """
 
 import re
@@ -29,8 +28,6 @@ PENDING_CONTEXT = {"PENDING", "EXPECTED"}
 
 
 def identity_and_end(check):
-    """`((name, workflow), completion time)` of a completed check run, or None
-    when any of the three is absent or unreadable."""
     name, workflow = check.get("name"), check.get("workflowName")
     if check.get("status") != "COMPLETED" or not name or not workflow:
         return None
@@ -45,8 +42,8 @@ def identity_and_end(check):
 
 def superseded(check, rollup):
     """Whether `check` was cancelled and the same check (name and workflow) has
-    a passing run on this head that completed later (#2376). Who cancelled it
-    is not judged. A field either run lacks reads as not superseded."""
+    a passing run on this head that completed later. Who cancelled it is not
+    judged. A field either run lacks reads as not superseded."""
     mine = identity_and_end(check)
     if check.get("conclusion") != "CANCELLED" or mine is None:
         return False
@@ -71,10 +68,10 @@ def without(rollup, advisory):
 
 
 def advisory_checks(tracker, base):
-    """The check names `tracker`'s repo declares advisory in `AGENTS.md` as
-    committed on the PR's base branch `base`, which the PR cannot edit (#2888).
-    A file or line that cannot be read makes no check advisory, said on stderr:
-    every check is then waited on, which is the strict answer."""
+    """The check names declared advisory in `AGENTS.md` as committed on the PR's
+    base branch `base`, which the PR cannot edit. A file or line that cannot be
+    read makes no check advisory, said on stderr: every check is then waited
+    on, which is the strict answer."""
     try:
         text = tracker.file_text("AGENTS.md", base)
     except tracker_core.TrackerError as exc:
@@ -87,10 +84,9 @@ def advisory_checks(tracker, base):
 
 
 def classify_checks(rollup):
-    """`(pending, failed)`: the check objects still running and those that
-    completed badly, read from a `statusCheckRollup`. A cancelled check run
-    that a later passing run supersedes (`superseded`) is in neither. The one
-    place that rule lives: `classify` and `failed_run_ids` derive from it."""
+    """`(pending, failed)` check objects from a `statusCheckRollup`. A cancelled
+    run that a later passing run supersedes (`superseded`) is in neither: the one
+    place that rule lives, which `classify` and `failed_run_ids` derive from."""
     pending, failed = [], []
     for check in rollup:
         if check.get("__typename") == "StatusContext" or (
@@ -101,9 +97,7 @@ def classify_checks(rollup):
                 failed.append(check)
             elif state in PENDING_CONTEXT:
                 pending.append(check)
-            elif (
-                state != "SUCCESS"
-            ):  # a state this table has never seen is a failure, as for a CheckRun
+            elif state != "SUCCESS":
                 failed.append(check)
             continue
         if check.get("status") != "COMPLETED":
@@ -164,8 +158,8 @@ def trigger_block(text):
 
 def runs_on_pull_request(tracker):
     """Whether any workflow of `tracker`'s repo is triggered by `pull_request` (or
-    `pull_request_target`) in its `on:` block. Fails closed: a lookup that cannot answer is
-    True, since an unreadable answer must never read as "no CI"."""
+    `pull_request_target`). Fails closed: a lookup that cannot answer is True,
+    never "no CI"."""
     try:
         texts = tracker.workflow_texts()
     except tracker_core.TrackerError:

@@ -32,7 +32,7 @@
     border-color 0.15s;
 }
 /* Expand the hit area to 44×44 (WCAG 2.5.5) without growing the visible
-   ~22px button — the compact code-header keeps its tight look. */
+   ~22px button. */
 .vt-code-copy::after {
   content: "";
   position: absolute;
@@ -66,7 +66,6 @@
   white-space: pre; /* block code keeps its newlines + scrolls (overrides inline nowrap) */
 }
 
-/* Prism token theme — written entirely in --vt-* tokens; flips with dark mode automatically */
 .token.comment,
 .token.prolog,
 .token.doctype,
@@ -126,7 +125,6 @@
   color: color-mix(in srgb, var(--vt-good) 60%, var(--vt-accent));
 }
 
-/* manual token-emphasis inline variant (pcode) */
 code.vt-pcode {
   background: var(--vt-accent-soft);
   color: var(--vt-accent);

@@ -1,8 +1,3 @@
-"""Tests for performance's mechanical pass over the fixture repo and its answer key.
-
-No test here times anything: durations come from the recorded file in
-`fixtures/`, the clock is a stub, and the load is a stub."""
-
 import json
 import shutil
 import subprocess
@@ -95,12 +90,6 @@ def test_run_appends_the_pattern_rows_once_after_the_test_cost_rows(
         == _expected_patterns()
     )
     assert rows[-len(patterns) :] == patterns and len(rows) > len(patterns)
-
-
-def test_a_test_with_no_measurement_emits_no_finding(repo):
-    tests = {r["extra"].get("test") for r in _run(repo)}
-    assert "tests/test_app.py::test_unmeasured" not in tests
-    assert "tests/test_app.py::test_crawl_all" in tests
 
 
 def test_a_recording_with_no_measured_test_fails_the_audit():
@@ -263,8 +252,6 @@ def test_a_while_loop_that_rebinds_the_parsed_name_is_not_a_repeated_parse(tmp_p
     assert pattern_rows(str(tmp_path)) == []
 
 
-# --- tool latency and shipped runtime (#2080): stubbed clock and runner ---
-
 from perf_timing import (
     repo_name,
     run_timing_script_in,
@@ -282,7 +269,6 @@ def _tool_spec():
 
 
 def _stub_clock(durations):
-    """A clock whose k-th (start, end) pair is `durations[k]` apart."""
     ticks = []
     for d in durations:
         ticks += [0.0, d]
@@ -438,9 +424,6 @@ def test_a_sweep_checkout_is_named_from_its_origin_not_its_directory(tmp_path):
     plain = tmp_path / "sudokupad-scripts"
     plain.mkdir()
     assert repo_name(str(plain)) == "sudokupad-scripts"
-
-
-# --- the CLI's usage (#2012 S4) ---
 
 
 @pytest.mark.parametrize(

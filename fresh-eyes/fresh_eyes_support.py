@@ -1,8 +1,6 @@
 # test-only: the fresh_eyes_*test.py suites' helper
-"""The world the `fresh_eyes_*test.py` suites run `fresh_eyes.py` in.
-
-Every run gets `HOME` set to a temporary directory and a stub `agy` as the
-first thing on `PATH`, so no real `agy`, cache or login is ever reached.
+"""The world the `fresh_eyes_*test.py` suites run `fresh_eyes.py` in: `HOME` is a temporary
+directory and a stub `agy` is first on `PATH`, so no real `agy`, cache or login is ever reached.
 """
 
 import json

@@ -1,5 +1,3 @@
-// How smells.mjs reads a test file: parsing, tree walking, which calls are
-// tests, which runner the file uses, and what counts as an assertion.
 import { extname } from "node:path";
 
 let parse;
@@ -22,9 +20,7 @@ function parseSource(source, path) {
   } else {
     plugins.push("jsx");
   }
-  // No errorRecovery: an unparseable file throws, smellsInSource
-  // catches it and skips the file — the parity with audit.py's
-  // SyntaxError → skip.
+  // No errorRecovery: an unparseable file must throw so smellsInSource skips it, as audit.py does.
   return parse(source, { sourceType: "module", plugins });
 }
 
@@ -63,59 +59,28 @@ function memberCallee(node) {
 
 const TEST_ROOTS = new Set(["it", "test"]);
 const SUITE_ROOTS = new Set(["describe", "it", "test"]);
-// node:test and Playwright hang a growing family of non-test member calls off
-// the same root as their tests (`test.after(...)`, `test.describe(...)`,
-// `test.use(...)`), so a root match alone collects each as a test in its own
-// right -- a lifecycle hook or config call as an assertion-free/empty/skipped
-// test, a suite alias as a duplicate of every finding inside it. A
-// denylist, not an allowlist: a missed entry is a visible false positive, an
-// allowlist's missed entry silently drops a real test. An unlisted runner
-// variant (`concurrent`, `failing`, `sequential`) stays collected, and so
-// does `it.skip`/`test.todo`.
+// node:test and Playwright hang hooks and config calls off the test root
+// (`test.after(...)`, `test.use(...)`). A denylist, not an allowlist: a missed
+// entry is a visible false positive; an allowlist's would silently drop a real test.
 const HOOK_METHODS = new Set(["after", "before", "beforeEach", "afterEach", "beforeAll", "afterAll"]);
-// `describe`/`suite` are real evidence a file organizes tests this way (kept
-// in the suite gate below) but are not themselves a test -- their nested
-// tests are audited individually.
+// `describe`/`suite` count as evidence of a test file (the suite gate) but are not tests themselves.
 const SUITE_ALIAS_METHODS = new Set(["describe", "suite"]);
-// Playwright's config, fixture and annotation calls (`use`, `setTimeout`,
-// `extend`, `configure`, `slow`), `info()` (returns a value, declares
-// nothing), and `step` -- unlike the rest of this set `step` does take a
-// title+callback, but it's a sub-step of an enclosing test, not a test in its
-// own right, so it's excluded outright like the others rather than left to
-// the zero-argument rule below.
+// Playwright config, fixture and annotation calls. `step` takes a title and callback
+// but is a sub-step of its enclosing test, so it is excluded outright.
 const CONFIG_METHODS = new Set(["step", "use", "setTimeout", "slow", "extend", "configure", "info"]);
 
-/** Does this `it.<method>`/`test.<method>`/`describe.<method>` member call
- * carry any evidence that the file organizes tests this way -- a real test,
- * or a describe/suite alias? Never a hook or config call. `roots` defaults to
- * `TEST_ROOTS` for isTestCall's use (a describe.only/describe.each modifier
- * is suite evidence, never a test in its own right); the suite gate in
- * isVitestFile passes `SUITE_ROOTS` so `describe.only(...)`/`describe.each`
- * still count there. One predicate either way, so the two cannot disagree
- * about what a `test.<method>` call means. */
+/** `roots` is `TEST_ROOTS` for isTestCall; isVitestFile's suite gate passes
+ * `SUITE_ROOTS` so `describe.only`/`describe.each` count there. One predicate, so
+ * the two cannot disagree about what a `test.<method>` call means. */
 function isTestFrameworkMember(mem, roots = TEST_ROOTS) {
   return !!(mem && roots.has(mem.root) && !HOOK_METHODS.has(mem.method) && !CONFIG_METHODS.has(mem.method));
 }
 
-// `skip` can't simply join the HOOK_METHODS/CONFIG_METHODS denylist above --
-// `it.skip('title', fn)` is a real (skipped) test and must stay collected --
-// but Playwright's `skip` also has a second, callback-free shape, used
-// in-body to conditionally skip the *enclosing* test: `test.skip(cond,
-// 'why')`, `cond` a boolean or a fixture-reading predicate function
-// (`test.skip(({ browserName }) => browserName === 'webkit', 'why')`). Only
-// `skip` has this second shape -- `todo`/`only` don't take a condition, so
-// they're left out rather than inheriting a narrowing they don't need.
-//
-// The two shapes put a string in different positions: a real test's last
-// argument is always its callback, inline or a named reference
-// (`it.skip('t', fn)`, `it.skip(computedTitle, sharedFn)`); the bare
-// annotation's last argument is always its trailing reason string, whatever
-// the condition looks like (`test.skip(cond, 'why')`, `test.skip(fnCond,
-// 'why')`). Checking the *last* argument, not the first, is what keeps a
-// computed/non-literal title (`it.skip(c.name, fn)`) from being mistaken
-// for the annotation shape. A single argument (`test.skip(cond)`,
-// `it.skip('title')`) stays ambiguous either way and is left as a test,
-// matching prior behavior.
+// `it.skip('title', fn)` is a real test, but Playwright's `test.skip(cond, 'why')`
+// annotates the enclosing test; only `skip` has that shape (`todo`/`only` take
+// no condition). They differ in the last argument: a callback versus a reason
+// string. The first cannot tell them apart, because a title may be computed. A
+// single argument is ambiguous and stays a test.
 const MODIFIER_METHODS = new Set(["skip"]);
 
 function isReasonArg(node) {
@@ -128,10 +93,8 @@ function isTestCall(node) {
   if (bare && TEST_ROOTS.has(bare)) return true;
   const mem = memberCallee(node);
   if (!isTestFrameworkMember(mem) || SUITE_ALIAS_METHODS.has(mem.method)) return false;
-  // A zero-argument `test.<method>()` call is an in-body annotation
-  // (`test.fixme()`, `test.slow()`), never a test definition -- `.fixme`
-  // isn't in the denylist above because `test.fixme('title', fn)` is still a
-  // real (skipped) test.
+  // A zero-argument `test.<method>()` is an in-body annotation (`test.fixme()`).
+  // `fixme` is not in the denylist: `test.fixme('title', fn)` is still a real test.
   if (node.arguments.length === 0) return false;
   if (MODIFIER_METHODS.has(mem.method) && node.arguments.length > 1 && isReasonArg(node.arguments[node.arguments.length - 1]))
     return false;
@@ -160,20 +123,12 @@ function testCalls(tree) {
   return found;
 }
 
-// A file is audited only when it identifies as vitest or node:test, the
-// runners in scope -- rule: references/scan.md "JS/TS reach";
-// remaining blind spot: references/gates.md.
-//
-// Importing the runner is the signal that matters. The older guard was the
-// assertion vocabulary alone, which costs exactly the file the gate most
-// wants to catch: one whose every test is assertion-free has no assertion
-// anywhere to be recognized by. The import does not reopen that floodgate,
-// because it is the stronger evidence of the two -- a homegrown harness
-// imports its own `ok()`/`eq()`, never `vitest` or `node:test`.
-//
-// It does raise the cost of an assertion the vocabulary cannot see, from a
-// skipped file to a build-blocking false finding. `assertBindings` below is
-// what pays that cost.
+// A file is audited only when it identifies as vitest or node:test -- rule:
+// references/scan.md "JS/TS reach"; remaining blind spot: references/gates.md.
+// The runner import is the signal: assertion vocabulary alone misses the file
+// whose every test is assertion-free. The price is that an assertion the
+// vocabulary cannot see becomes a build-blocking false finding; `assertBindings`
+// pays it.
 
 function importsFrom(tree, module) {
   let found = false;
@@ -191,9 +146,6 @@ function isVitestFile(tree) {
     if (n.type !== "CallExpression") return;
     const bare = calleeName(n);
     const mem = memberCallee(n);
-    // A hook or config call carries no evidence the file names tests this
-    // way -- the shared predicate, not a raw root match, is what keeps this
-    // gate and isTestCall from disagreeing.
     if ((bare && SUITE_ROOTS.has(bare)) || isTestFrameworkMember(mem, SUITE_ROOTS)) hasSuite = true;
     if (bare === "expect") hasExpect = true;
   });
@@ -221,16 +173,13 @@ function memberPath(node) {
 
 const EQ_MATCHERS = new Set(["toBe", "toEqual", "toStrictEqual"]);
 
-/**
- * An `expect(...).matcher(...)` assertion is a CallExpression whose callee is a
- * MemberExpression rooted (through any chained `.not`/`.resolves`/...) at an
- * `expect(...)` call. Returns { expectCall, matcher, matcherCall } or null.
- */
+/** `{ expectCall, matcher, matcherCall }` for an `expect(...).matcher(...)` call,
+ * through any chained `.not`/`.resolves`; else null. */
 function asExpectAssertion(node) {
   if (node.type !== "CallExpression" || node.callee.type !== "MemberExpression") return null;
   const matcher = identifierName(node.callee.property);
   let obj = node.callee.object;
-  while (obj && obj.type === "MemberExpression") obj = obj.object; // walk past .not/.resolves
+  while (obj && obj.type === "MemberExpression") obj = obj.object;
   if (obj && obj.type === "CallExpression" && calleeName(obj) === "expect") {
     return { expectCall: obj, matcher, matcherCall: node };
   }
@@ -241,30 +190,20 @@ const ASSERT_EQ_MATCHERS = new Set(["equal", "strictEqual", "deepEqual", "deepSt
 
 const ASSERT_MODULES = new Set(["node:assert", "node:assert/strict", "assert", "assert/strict"]);
 
-/** The name an import specifier reads from the module -- `x` in
- * `import { x as y }`, and in its string form `import { "x" as y }` -- or null
- * for a default or namespace import, which reads the module whole. */
+/** `x` in `import { x as y }` or `import { "x" as y }`; null for a default or
+ * namespace import. */
 function importedName(spec) {
   if (spec.type !== "ImportSpecifier") return null;
   return identifierName(spec.imported) || spec.imported.value;
 }
 
 /**
- * The local names a file binds to node:assert, as `{ roots, matchers }`:
- *
- *   - `roots` are called as `<root>.<matcher>(...)`. `assert` is always one,
- *     with or without an import, because node's test context hangs the same
- *     API off `t.assert` and the trailing `assert.<matcher>` is what matches.
- *     A renamed default or namespace import (`import a from 'node:assert'`)
- *     joins it.
- *   - `matchers` are named imports called bare:
- *     `import { strictEqual } from 'node:assert'`.
- *
- * Both spellings are ordinary node:test style, and both were invisible while
- * the vocabulary was the literal `assert.*` alone. That was survivable when a
- * file had to show an `assert.*` call to be audited at all; once the runner
- * import admits the file, an unrecognized assertion turns a correct
- * test into a build-blocking `assertion-free` finding.
+ * The local names a file binds to node:assert, as `{ roots, matchers }`.
+ * `roots` are called as `<root>.<matcher>(...)`; `assert` is always one, because
+ * node's test context hangs the same API off `t.assert`, and a renamed default
+ * or namespace import joins it. `matchers` are named imports called bare.
+ * Unrecognized, either spelling turns a correct test into a build-blocking
+ * `assertion-free` finding.
  */
 function assertBindings(tree) {
   const roots = new Set(["assert"]);
@@ -272,8 +211,8 @@ function assertBindings(tree) {
   walk(tree, (n) => {
     if (n.type !== "ImportDeclaration" || !ASSERT_MODULES.has(n.source.value)) return;
     for (const spec of n.specifiers) {
-      // `strict` and `default` are namespace-like: they carry the whole
-      // matcher set and are called as `<local>.<matcher>(...)`, not bare.
+      // `strict` and `default` carry the whole matcher set: called as
+      // `<local>.<matcher>(...)`, not bare.
       const imported = importedName(spec);
       if (imported === null || imported === "strict" || imported === "default") {
         roots.add(spec.local.name);
@@ -285,23 +224,16 @@ function assertBindings(tree) {
   return { roots, matchers };
 }
 
-// A file that binds nothing: `assert.*` still reads as an assertion, which is
-// what the snippet tests in audit.test.mjs parse without an import.
 const NO_ASSERT_BINDINGS = { roots: new Set(["assert"]), matchers: new Set() };
 
-/**
- * A `node:assert` call: `assert.equal(a, b)`, node's test-context spelling
- * `t.assert.equal(a, b)`, a named import called bare (`strictEqual(a, b)`), or
- * the bare `assert(x)` shorthand for `assert.ok(x)`. Returns { matcher, args }
- * or null.
- */
+/** `{ matcher, args }` for a `node:assert` call: `assert.equal(a, b)`,
+ * `t.assert.equal(a, b)`, a named import called bare, or `assert(x)` as
+ * `assert.ok(x)`; else null. */
 function assertCallInfo(node, bindings = NO_ASSERT_BINDINGS) {
   if (node.type !== "CallExpression") return null;
   const c = node.callee;
   const path = memberPath(c);
-  // `assert.equal(...)`, node's test-context `t.assert.equal(...)`, and the
-  // strict spelling of either (`assert.strict.equal(...)`), which slots a
-  // `strict` segment between the binding and the matcher.
+  // `assert.strict.equal(...)` slots a `strict` segment between the binding and the matcher.
   if (path && path.length >= 2) {
     let root = path.length - 2;
     if (path[root] === "strict" && root > 0) root -= 1;
@@ -310,16 +242,13 @@ function assertCallInfo(node, bindings = NO_ASSERT_BINDINGS) {
     }
   }
   const bare = identifierName(c);
-  // `assert(x)` -- and the same shorthand through any other root binding --
-  // is node:assert's spelling of `assert.ok(x)`.
   if (bare && bindings.roots.has(bare)) return { matcher: "ok", args: node.arguments };
   if (bare && bindings.matchers.has(bare)) return { matcher: bare, args: node.arguments };
   return null;
 }
 
-// Every assertion in a test body, `expect(...)` chains and `assert.*` calls
-// alike, normalized to { isEq, actual, expected } — the shape both the
-// assertion-free and tautology detectors need, regardless of vocabulary.
+// Every assertion in a test body, `expect(...)` chains and `assert.*` calls alike,
+// normalized to { isEq, actual, expected }.
 function assertionsIn(func, bindings) {
   const out = [];
   walk(func.body, (n) => {

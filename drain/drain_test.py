@@ -1,7 +1,3 @@
-"""Tests for `drain`: the top loop: limits, progress lines and the closing summary. The
-seam and the sandbox: `drain/drain_sandbox.py`.
-"""
-
 import os
 import select
 import subprocess
@@ -109,7 +105,7 @@ def test_the_bundle_is_announced_while_its_worker_is_still_building(sb):
         ready, _, _ = select.select([proc.stdout], [], [], 20)
         assert ready, "no line from drain while its worker was still working"
         line = proc.stdout.readline()
-        while not line.startswith("bundle started"):  # the progress lines come first
+        while not line.startswith("bundle started"):
             line = proc.stdout.readline()
         assert "merged" not in sb.state(), (
             "the bundle merged while its worker was held working"
@@ -171,7 +167,7 @@ def test_a_refused_dispatch_announces_no_bundle(sb):
 
 
 def test_runs_on_a_repo_whose_owner_is_on_the_owned_list(sb):
-    """`chinstrap45` is not the login `me`, but it is on `common/owned-owners.txt` (#2005)."""
+    """`chinstrap45` is not the login `me`, but it is on `common/owned-owners.txt`."""
     sb.set_origin("ChinStrap45/repo")
     r = sb.drain("--once")
     assert "not owned" not in r.stderr, r.stderr
@@ -186,7 +182,6 @@ def test_the_login_owns_its_repo_whatever_the_case_of_the_origin(sb):
 
 
 def test_refuses_any_repo_when_the_owned_list_cannot_be_read(sb):
-    """A lost `common/owned-owners.txt` refuses even the login's own repo (#2005)."""
     sb.write_state({1: {}})
     missing = str(Path(sb.tmp, "missing-list"))
     code = (
@@ -315,7 +310,6 @@ def test_a_spec_drain_cannot_start_is_named_when_the_run_ends_on_a_limit(sb):
 
 def test_a_limit_exit_lists_what_is_ready_now_not_what_was_ready_at_the_last_read(sb):
     sb.write_state({1: {}, 2: {}})
-    # ticket 2 is claimed by another worker while drain builds ticket 1
     r = sb.drain("--once", env={"TAKE_AFTER_BUILD": "2"})
     assert "passed over: #2 claimed (in-progress)" in r.stdout.splitlines()
     assert "ready, not started" not in r.stdout

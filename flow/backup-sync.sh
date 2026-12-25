@@ -1,55 +1,46 @@
 #!/usr/bin/env bash
-# backup-sync — copy-only backups for files a repo symlink can't hold (the
-# live file lives on the Windows side of WSL, or its writer replaces a link
-# with a regular file). Walks a manifest of repo<->live pairs; one line per
-# file.
+# backup-sync — copy-only backups for files a repo symlink can't hold (the live file
+# is on the Windows side of WSL, or its writer replaces a link with a regular file).
+# Walks a manifest of repo<->live pairs; one line per file.
 #
 #   backup-sync.sh            repo <- live   (refresh the snapshots)
 #   backup-sync.sh --commit   repo <- live, then commit any that changed (hook use)
 #   backup-sync.sh --restore  live <- repo   (write the snapshots onto this machine;
 #                             a SEED_ONLY entry only where no live file exists)
 #
-# --commit does the copy step and returns. A file with something to commit goes
-# to one detached background run (#3204) that holds neither the hook's stdout
-# nor its stderr: the run tests, commits and pushes, and saves each refusal in
-# <git dir>/backup-sync/refused/ for the next --commit to print, until the file
-# commits or no longer differs. One run lives at a time (a lock the --commit
-# that starts it hands on), and a run that dies before it ends is reported by
-# the next --commit as a refusal, never read as success.
+# --commit does the copy step and returns. A file with something to commit goes to one
+# detached background run that holds neither the hook's stdout nor its stderr: it tests,
+# commits and pushes, and saves each refusal in <git dir>/backup-sync/refused/ for the
+# next --commit to print, until the file commits or no longer differs. One run lives at
+# a time, and a run that dies is reported by the next --commit as a refusal.
 #
-# The run stages the manifest paths plus claude/settings.json (symlinked by
-# install.sh: a harness write lands straight in it, so it still needs committing
-# even though nothing here copies it), and nothing else — it never sweeps an
-# unrelated working-tree edit into its commit. It holds back a file that fails a
-# check: a settings.json that drops a hook entry (settings-hook-drops.sh,
-# #2004), a red suite that reads it, or a repo copy changed since the last
-# backup (#2633). stdout carries only those refusals, each starting "NOT ",
-# since the SessionStart hook shows it to the session; progress goes to stderr
-# (to <git dir>/backup-sync/last-run.log in the background run).
-# Never exits nonzero for one, or for a missing live file (a SessionStart hook
-# must not break the session).
+# The run stages the manifest paths plus claude/settings.json (symlinked by install.sh, so
+# a harness write lands straight in it) and nothing else. It holds back a settings.json
+# that drops a hook entry (settings-hook-drops.sh), a file a red suite reads, and a repo
+# copy changed since the last backup. stdout carries only those refusals, each starting
+# "NOT ", since the SessionStart hook shows it to the session; progress goes to stderr
+# (<git dir>/backup-sync/last-run.log in the background run). Never exits nonzero for
+# one, or for a missing live file: a SessionStart hook must not break the session.
 set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# repo-relative path  ->  live path (first glob match wins). Add a line per file.
-# Whole-file copies — keep secrets out of every listed file. Machine-local
-# secrets belong in settings.local.json, which is symlinked (by install.sh)
-# and never copied here.
+# repo-relative path -> live path (first glob match wins). Whole-file copies: keep secrets
+# out of every listed file. Machine-local secrets belong in settings.local.json, which is
+# symlinked by install.sh and never copied here.
 declare -A COPIES=(
   ["vscode/settings.json"]="/mnt/c/Users/*/AppData/Roaming/Code/User/settings.json"
   ["agy/settings.json"]="$HOME/.gemini/antigravity-cli/settings.json"
 )
-# Entries --restore must never overwrite. agy writes its own grants and trusted
-# folders into settings.json, and replaces a symlink there with a regular file
-# (#2413). Each live path here is one literal path, not a glob.
+# Entries --restore must never overwrite: agy writes its own grants and trusted folders
+# into settings.json and replaces a symlink there with a regular file. Each live path here
+# is one literal path, not a glob.
 declare -A SEED_ONLY=(["agy/settings.json"]=1)
-# What gets backed up for each live file: the file itself, except agy's, which
-# drops trusted folders under a .claude/worktrees/ or .scratch/ directory. agy
-# writes every folder it is told to trust into its live settings, and those
-# folders are gone once their work merges (#3003). The copy is byte-identical
-# when nothing is dropped; JSON python cannot read is backed up as it stands.
+# What gets backed up for each live file: the file itself, except agy's, which drops
+# trusted folders under a .claude/worktrees/ or .scratch/ directory: agy records every
+# folder it is told to trust, and those are gone once their work merges. JSON python
+# cannot read is backed up as it stands.
 snap_dir=$(mktemp -d); trap 'rm -rf "$snap_dir"' EXIT
-snapshot() { # snapshot <rel> <live> -> the path to back up
+snapshot() {
   [ "$1" = agy/settings.json ] || { echo "$2"; return; }
   local out="$snap_dir/${1//\//_}"
   if python3 - "$2" "$out" <<'PY_EOF'
@@ -94,21 +85,19 @@ declare -A SUITES=(
 # touched it stands in; with neither, nothing matches and the copy is refused.
 SUBJECT="chore(flow): auto-backup live settings"
 state="$(git -C "$here" rev-parse --absolute-git-dir)/backup-sync"
-remember() { # remember <rel>
+remember() {
   mkdir -p "$state" && git -C "$here" hash-object "$here/$1" >"$state/${1//\//_}"
 }
-last_synced() { # last_synced <rel>
+last_synced() {
   local commit
   cat "$state/${1//\//_}" 2>/dev/null && return
   commit=$(git -C "$here" log -1 --format=%H --fixed-strings --grep="$SUBJECT" -- "$1")
   [ -n "$commit" ] && git -C "$here" rev-parse --verify -q "$commit:./$1"
 }
 
-# Runs each suite that reads <rel> from the repo root; prints each one that did
-# not pass with why, and returns 1 for any. A suite starts without the variables
-# the env block of claude/settings.json names (settings-env-names.sh, #3207); a
-# block that cannot be read fails every file, never "nothing to clear".
-red_suites() { # red_suites <rel>
+# A suite starts without the variables the env block of claude/settings.json names
+# (settings-env-names.sh); a block that cannot be read fails every file, never "nothing to clear".
+red_suites() {
   local suite run rc why bad="" name names unset_args=()
   if ! names=$(bash "$here/settings-env-names.sh" "$here/claude/settings.json" 2>&1); then
     echo " (${names#settings-env-names: })"
@@ -130,14 +119,12 @@ red_suites() { # red_suites <rel>
 }
 mode=${1:-}
 declare -A held=()
-# The background run (--commit-run, below) starts after the copy step.
 copy_rels=("${!COPIES[@]}")
 [ "$mode" != --commit-run ] || copy_rels=()
 for rel in "${copy_rels[@]}"; do
   repo="$here/$rel"
   if [ "$mode" = --restore ] && [ -n "${SEED_ONLY[$rel]:-}" ]; then
     live=${COPIES[$rel]}
-    # A dangling link is not "no live file": say so, and leave it.
     if [ -L "$live" ] && [ ! -e "$live" ]; then
       echo "skip $rel: $live is a dangling link, left alone" >&2
     elif [ ! -e "$live" ]; then
@@ -168,37 +155,31 @@ for rel in "${copy_rels[@]}"; do
   fi
 done
 
-# claude/settings.json is symlinked, not copied: install.sh points
-# ~/.claude/settings.json straight at this file, so a harness write (a
-# plugin toggle, /config, "always allow") lands in it directly. Nothing
-# copies it, but it still has to reach main automatically, so --commit
-# stages it alongside the COPIES manifest even though only the manifest
-# entries were just synced above.
 commit_rels=("${!COPIES[@]}" claude/settings.json)
 refused="$state/refused"
 refusal_file() { echo "$refused/${1//\//_}"; }
-refuse() { # refuse <rel> <line>...: save what the next --commit prints
+refuse() {
   local rel=$1; shift
   mkdir -p "$refused" && printf '%s\n' "$@" >>"$(refusal_file "$rel")"
+}
+refuse_all() { # refuse_all <why> <rel>...: the same refusal for each path
+  local why=$1 rel; shift
+  for rel in "$@"; do refuse "$rel" "NOT committed: $rel, $why"; done
 }
 has_change() { # has_change <rel>: something to commit (a failed status counts)
   local changed
   ! changed=$(git -C "$here" status --porcelain -- "$1") || [ -n "$changed" ]
 }
 
-# The background run: for each file it was given, the checks and suites, then
-# one commit and push. It never prints: a refusal goes to refuse().
-commit_run() { # commit_run <rel>...
+commit_run() {
   local rel drops tested red rels=()
   for rel in "$@"; do
     rm -f "$(refusal_file "$rel")"
-    # Refuse a settings.json that drops a hook (#2004); unreadable counts too.
     if [ "$rel" = claude/settings.json ] &&
       ! drops=$(bash "$here/settings-hook-drops.sh" "$here" 2>&1); then
       refuse "$rel" "NOT committed: claude/settings.json (restore it, or commit it by hand)" "$drops"
       continue
     fi
-    # The suites run only for a file with something to commit.
     if has_change "$rel"; then
       tested=$(git -C "$here" hash-object "$here/$rel")
       if ! red=$(red_suites "$rel"); then
@@ -216,15 +197,20 @@ commit_run() { # commit_run <rel>...
   done
   # An empty list would hand git no pathspec, which commits everything staged.
   [ ${#rels[@]} -gt 0 ] || return 0
-  git -C "$here" add -- "${rels[@]}" 2>/dev/null || true
+  local err
+  if ! err=$(git -C "$here" add -- "${rels[@]}" 2>&1); then
+    refuse_all "git add failed: ${err%%$'\n'*}" "${rels[@]}"
+    return 0
+  fi
   if ! git -C "$here" diff --cached --quiet -- "${rels[@]}" 2>/dev/null; then
-    git -C "$here" commit -q -m "$SUBJECT" -- "${rels[@]}"
+    if ! err=$(git -C "$here" commit -q -m "$SUBJECT" -- "${rels[@]}" 2>&1); then
+      refuse_all "git commit failed: ${err%%$'\n'*}" "${rels[@]}"
+      return 0
+    fi
     echo "committed backup snapshot" >&2
-    # A commit that never leaves the machine is not a backup, and it leaves main
-    # ahead of origin, which is what makes the next push refuse to
-    # fast-forward. Push only from main: the commit above went onto whatever
-    # HEAD is, so pushing main from another branch would push the wrong thing.
-    # A rejected push only warns. Rebasing the user's main from a
+    # A commit that never leaves the machine is no backup, and it leaves main ahead of origin,
+    # so the next push refuses to fast-forward. Push only from main: the commit went onto
+    # whatever HEAD is. A rejected push only warns: rebasing the user's main from a
     # SessionStart hook is worse than leaving the drift visible.
     if [ "$(git -C "$here" symbolic-ref --quiet --short HEAD)" = main ]; then
       timeout 20 git -C "$here" push -q origin main ||
@@ -259,7 +245,6 @@ if [ "$mode" = --commit ]; then
   else
     locked=""
   fi
-  # What an earlier run refused stays until the file commits or no longer differs.
   for rel in "${commit_rels[@]}"; do
     [ -f "$(refusal_file "$rel")" ] || continue
     if has_change "$rel"; then cat "$(refusal_file "$rel")"; else rm -f "$(refusal_file "$rel")"; fi

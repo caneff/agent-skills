@@ -1,5 +1,3 @@
-"""The page shell an author copies is the bare frame (#2368)."""
-
 import re
 from pathlib import Path
 

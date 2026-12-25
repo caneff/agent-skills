@@ -1,7 +1,3 @@
-"""Tests for `drain`: liveness of subagent slices. The seam and the sandbox:
-`drain/drain_sandbox.py`.
-"""
-
 import json
 import os
 import subprocess
@@ -20,8 +16,6 @@ AGENT_ID = "a503d30c019106b32"
 
 @pytest.fixture
 def subagent_run(d, ctx, tmp_path, monkeypatch):
-    """A spec run whose slice #2 is a subagent: a real run file naming this checkout, and
-    the agent's isolation worktree. herdr knows no pane for any slice."""
     import runfile
 
     root = tmp_path / "repo"

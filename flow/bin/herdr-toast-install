@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
-# Link the herdr toast scripts from this directory into ~/.local/bin and point
-# the herdrfocus: URL handler at the real file. Windows cannot follow a WSL
-# symlink over \\wsl.localhost, so everything Windows reads is addressed by
-# its flow/bin path, never by the ~/.local/bin link. Safe to re-run.
+# Link the herdr toast scripts into ~/.local/bin and point the herdrfocus: URL handler at
+# the real file: Windows cannot follow a WSL symlink over \\wsl.localhost, so everything
+# Windows reads is addressed by its flow/bin path. Safe to re-run.
 #
-# Refuses from a linked worktree or a path under /tmp: both are disposable, and
-# the links and the registry value would outlive them (2026-09-21: a review
-# mutation run from /tmp left the real handler pointing at a deleted path).
-# HERDR_TOAST_ALLOW_TMP=1 lifts the /tmp refusal only, for the fixture test.
+# Refuses from a linked worktree or a path under /tmp: the links and the registry value
+# would outlive them (2026-09-21: a review mutation run from /tmp left the real handler
+# pointing at a deleted path). HERDR_TOAST_ALLOW_TMP=1 lifts the /tmp refusal only, for
+# the fixture test.
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 dest="$HOME/.local/bin"
@@ -26,11 +25,10 @@ for n in $names; do
   if [ -d "$dest/$n" ] && [ ! -L "$dest/$n" ]; then echo "refusing: $dest/$n is a real directory" >&2; exit 1; fi
 done
 
-# Registry first: flow/bin's files exist whether or not the links do, so a
-# failure here leaves ~/.local/bin exactly as it was and the old handler still
-# working. wslpath gives the same \\wsl.localhost\<distro>\... form the shim uses.
-# reg.exe is called directly (not through powershell.exe) so the \" escapes
-# reach it as the literal quotes a path with a space needs.
+# Registry first: flow/bin's files exist whether or not the links do, so a failure here
+# leaves ~/.local/bin as it was and the old handler working. reg.exe is called directly,
+# not through powershell.exe, so the \" escapes reach it as the literal quotes a path with
+# a space needs.
 unc=$(wslpath -w "$here")
 reg.exe add 'HKCU\Software\Classes\herdrfocus\shell\open\command' /ve \
   /d "wscript.exe //B //Nologo \"${unc}\herdr-focus.vbs\" \"%1\"" /f >/dev/null

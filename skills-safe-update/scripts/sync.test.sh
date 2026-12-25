@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# `safe-update.sh sync <skill>` end to end (#2547): one skill merged on a ticket
-# branch with the new upstream hash recorded in the branch, and the live lock
-# moved only once the record is on the default branch. A local git repo stands
-# in for github through fake_gh.py. No network, no real npx.
 set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$here/safe-update.sh"
@@ -32,7 +28,6 @@ mkdir -p "$WORK/up/skills/foo"; seq_lines > "$WORK/up/skills/foo/SKILL.md"
 git -C "$WORK/up" add -A; git -C "$WORK/up" commit -qm v1
 OLD=$(git -C "$WORK/up" rev-parse HEAD:skills/foo)
 
-# the primary checkout holds v1 plus a local edit; the lock sits beside it
 P="$WORK/home/.agents/skills"; LOCK="$WORK/home/.agents/.skill-lock.json"
 mkdir -p "$P/foo"; git init -q -b trunk "$P"
 cp "$WORK/up/skills/foo/SKILL.md" "$P/foo/SKILL.md"

@@ -126,7 +126,7 @@ closed.
    asked and not yet answered, a question you mean to refuse included.
 
    ```
-   cd <absolute primary checkout> && merge-cleanup --repo <absolute primary checkout> implement-<n>
+   cd <absolute primary checkout> && merge-cleanup --repo <absolute primary checkout> --unlock-agent <agent id> implement-<n>
    ```
 
    Its live-session guard refuses a worker still `working`; an idle one it

@@ -1,8 +1,8 @@
-"""#2296: every `selector_check.py deploy` line `implement/references/` hands a
+"""Every `selector_check.py deploy` line `implement/references/` hands a
 controller or Chris at a merge runs the repo's `Deploy` line as written.
 
 The hand-over's reload reminder and the shared run-close live step are prose
-only (#1414): no test here pins their wording."""
+only: no test here pins their wording."""
 
 import re
 import shlex

@@ -1,7 +1,4 @@
 #!/usr/bin/env python3
-# Emits abbreviated thinking effort for ccstatusline, wrapped in parens: e.g. "(M)".
-# Source order: stdin effort.level -> stdin model.effort (agy) ->
-# ~/.claude/settings.json effortLevel (skipped for product == "antigravity").
 import json
 import sys
 from pathlib import Path

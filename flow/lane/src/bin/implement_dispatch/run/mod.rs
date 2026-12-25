@@ -1,6 +1,3 @@
-//! `run()`, cut into its stages in the order a dispatch takes them: the
-//! request, the site and its tickets, the gate before the claim, the claim
-//! and the report.
 
 mod claim;
 mod gate;
@@ -34,8 +31,6 @@ pub(crate) fn run() -> Result<(), ExitCode> {
         return branch_step(&repo, &args.ns[0]);
     }
     if args.await_slot {
-        // Anything that only means something to a dispatch is refused, never
-        // silently dropped.
         let extra = !args.ns.is_empty() || args.backend.is_some() || args.model.is_some() || args.run.is_some() || args.clump || args.subagent;
         if extra {
             return Err(die("--await-slot takes only --repo <path>"));
@@ -56,12 +51,9 @@ pub(crate) fn run() -> Result<(), ExitCode> {
     let claim = Claim { tickets: &tickets, slug: &site.slug, wt: &site.wt };
     let dispatch = Dispatch { args: &args, request: &request, site: &site, tickets: &tickets, base: &base, facts: &facts };
 
-    // The session's own `Agent` call makes the worker's workspace and branch,
-    // so the claim and, for a slice, the base key are all there is to prepare.
     report::subagent(&dispatch, &claim)
 }
 
-/// What the report stage reads.
 struct Dispatch<'a> {
     args: &'a Args,
     request: &'a Request,

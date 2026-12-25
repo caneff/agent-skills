@@ -1,7 +1,3 @@
-"""Tests for `drain`: what is ready and what is passed over. The seam and the sandbox:
-`drain/drain_sandbox.py`.
-"""
-
 import drain_errors
 import drain_queue
 import pytest
@@ -50,8 +46,6 @@ def test_anchor_that_is_not_ready_or_is_blocked_is_refused_before_any_work(sb):
 
 
 def test_a_ready_slice_is_never_the_anchor_and_never_joins_a_bundle(sb):
-    # A slice is built inside its spec run only, even one older than every
-    # lone ticket and one the chooser asks for.
     spec = {"labels": ["spec"], "body": "the spec"}
     sb.write_state({1: {"parent": 9}, 2: {}, 3: {"parent": 9}, 4: {}, 9: spec})
     r = sb.drain("--once", env={"TAKE": "3"})

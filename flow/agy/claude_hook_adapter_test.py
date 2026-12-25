@@ -1,5 +1,3 @@
-"""Contract tests for how `claude_hook_adapter.py` runs a Claude hook under `agy`."""
-
 from __future__ import annotations
 
 import io
@@ -122,7 +120,6 @@ def test_claude_adapter_footgun_and_post_execution(
     assert out["decision"] == "deny"
     assert "rg" in out["reason"]
 
-    # Exercise main(["post", ...]) -> _run_post with a stub script to witness execution.
     sys.path.insert(0, str(HOOKS_DIR))
     import claude_hook_adapter
 
@@ -152,7 +149,6 @@ def test_claude_adapter_footgun_and_post_execution(
     assert recorded["tool_input"]["command"] == "git push"
     assert recorded["cwd"] == str(tmp_path)
 
-    # Erroring tool calls skip post hooks without running the script.
     marker.unlink()
     err_payload = json.dumps(
         {

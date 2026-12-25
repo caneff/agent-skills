@@ -1,12 +1,9 @@
-//! Whether a branch is merged, or moot.
 
 use super::*;
 
-/// What proved a branch merged: the sha it is landed up to, the proof, and
-/// the merged PR's number when a PR is what proved it. The number matters
-/// past the display string: a branch name can carry several merged PRs over
-/// its life, and only the one whose head is this tip says which tickets
-/// this landing closed.
+/// What proved a branch merged. `pr` matters past display: a branch name can
+/// carry several merged PRs over its life, and only the one whose head is this
+/// tip says which tickets this landing closed.
 pub(super) struct Merged {
     pub(super) at: String,
     pub(super) by: String,
@@ -20,22 +17,17 @@ pub(super) struct Merged {
 }
 
 impl Cleanup {
-    /// Step 2 — is this branch actually merged? The tracker is the
-    /// authority: a squash merge leaves none of the branch's commits in the
-    /// default branch, so an ancestor test alone would call every squashed
-    /// branch unmerged. But a merged PR proves only the sha it merged at: a
-    /// branch that kept going after its PR is merged up to that head and
-    /// unlanded past it, so the tip must equal a merged PR's head. (A sweep
-    /// once took "a PR from this branch once merged" as merged and deleted
-    /// 87 unlanded commits.) Without gh, fall back to the ancestor test —
-    /// fetching first, since it reads origin/<default> and a stale ref
-    /// there deletes a branch that is not merged.
+    /// Step 2: is this branch merged? The tracker is the authority: a squash
+    /// merge leaves none of the branch's commits in the default branch, so an
+    /// ancestor test alone calls every squashed branch unmerged. A merged PR
+    /// proves only the sha it merged at, so the tip must equal a merged PR's
+    /// head. (A sweep once took "a PR from this branch once merged" as merged
+    /// and deleted 87 unlanded commits.) Without gh, falls back to the
+    /// ancestor test, fetching first: a stale origin/<default> deletes a
+    /// branch that is not merged.
     ///
-    /// A slice lands on its spec's integration branch first: the base
-    /// `implement-dispatch` recorded, `spec-<p>`, counts as a landing
-    /// alongside the default branch. Only those two do — a PR into any
-    /// other base, or a lone ticket's PR into some `spec-*`, is not this
-    /// branch's landing.
+    /// A slice's recorded base `spec-<p>` counts as a landing alongside the
+    /// default branch; a PR into any other base does not.
     pub(super) fn is_merged(&self, path: &str, b: &str) -> Option<Merged> {
         let default = default_branch(Path::new(path));
         let slice_of = recorded_spec_base(path, b);
@@ -59,11 +51,11 @@ impl Cleanup {
                 if h.is_empty() {
                     continue;
                 }
-                // A PR head the local tip is behind (`gh pr update-branch` moved
-                // the remote) still holds every commit of the tip, so it is the
-                // tip's landing; a tip past or beside it is not. `h` may be a
-                // commit only origin holds, so fetch first, once; a fresh branch
-                // is an ancestor of everything, so it needs work of its own.
+                // A PR head the local tip is behind (`gh pr update-branch`
+                // moved the remote) holds every commit of the tip, so it is
+                // the tip's landing. `h` may be a commit only origin holds, so
+                // fetch first, once; a fresh branch is an ancestor of
+                // everything, so it needs work of its own.
                 if h != tip {
                     let own = *own_work.get_or_insert_with(|| {
                         quiet_ok("git", &["-C", path, "fetch", "-q", "origin"]);
@@ -77,8 +69,6 @@ impl Cleanup {
                 if into == default || slice {
                     return Some(Merged { at: h.to_string(), by: format!("PR #{n}"), pr: Some(n.to_string()), slice, into: into.to_string() });
                 }
-                // Said, so the not-merged refusal does not read as "no PR merged":
-                // GitHub shows this one merged, into a base that is no landing.
                 let landing = slice_of.as_deref().map_or(format!("which is not {default}, and {b} has no recorded spec base"), |s| format!("which is neither {default} nor its recorded base {s}"));
                 eprintln!("merge-cleanup: PR #{n} merged {b} into {into}, {landing}");
             }
@@ -98,14 +88,13 @@ impl Cleanup {
         None
     }
 
-    /// A branch `is_merged` refused that has nothing to lose: its ticket,
-    /// `implement-<n>`'s, is closed, and neither `refs/heads/<b>` nor a
-    /// fetched `origin/<b>` holds a commit past `origin/<base>`, the
-    /// recorded spec base else the default branch. The remote tip counts
-    /// because step 5 deletes it and only the local tip is recorded under
-    /// `refs/deleted`. The sentence naming those facts, or `None` when any
-    /// does not read as true: an unreadable ticket, count or ref is never
-    /// "moot". A branch with a commit ahead keeps the refusal and `--force`.
+    /// A branch `is_merged` refused that has nothing to lose: its
+    /// `implement-<n>` ticket is closed, and neither `refs/heads/<b>` nor a
+    /// fetched `origin/<b>` holds a commit past `origin/<base>`. The remote
+    /// tip counts because step 5 deletes it and only the local tip is recorded
+    /// under `refs/deleted`. Returns the sentence naming those facts, or
+    /// `None` when any does not read as true: an unreadable ticket, count or
+    /// ref is never "moot".
     pub(super) fn moot_without_commits(&self, path: &str, b: &str) -> Option<String> {
         let n = ticket_number(b)?;
         if !on_path("gh") {
@@ -130,9 +119,6 @@ impl Cleanup {
     }
 }
 
-/// Does the branch hold work of its own: moved off its fork point by a
-/// commit of its own, never a fast-forward sync? False, with the reason said,
-/// otherwise: no ancestor test can show such a branch landed.
 fn has_own_work(path: &str, b: &str) -> bool {
     let tip = quiet_stdout("git", &["-C", path, "rev-parse", "--verify", "-q", &format!("refs/heads/{b}")]).unwrap_or_default();
     match fork_point(path, b) {
@@ -154,18 +140,16 @@ fn has_own_work(path: &str, b: &str) -> bool {
 }
 
 /// The spec integration branch `implement-dispatch` recorded `b` as a slice
-/// of: `branch.<b>.base` when it reads `spec-<digits>`, the only base
-/// dispatch records. Any other value is a key set by hand, and no slice.
-/// `implement/fix_check.py`'s `SPEC_BASE` reads the same key with the same
-/// shape; a change to one is a change to both.
+/// of: `branch.<b>.base` when it reads `spec-<digits>`. Any other value was
+/// set by hand and is no slice. `implement/fix_check.py`'s `SPEC_BASE` reads
+/// the same key and shape: change both together.
 pub(super) fn recorded_spec_base(path: &str, b: &str) -> Option<String> {
     let base = quiet_stdout("git", &["-C", path, "config", "--get", &format!("branch.{b}.base")])?;
     digits_after("spec-", &base)?;
     Some(base)
 }
 
-/// What follows `prefix` in `s`, when it is a non-empty run of digits: the
-/// one shape of `implement-<n>` and `spec-<p>` alike.
+/// What follows `prefix` in `s`, when it is a non-empty run of digits.
 pub(super) fn digits_after<'a>(prefix: &str, s: &'a str) -> Option<&'a str> {
     let n = s.strip_prefix(prefix)?;
     (!n.is_empty() && n.chars().all(|c| c.is_ascii_digit())).then_some(n)
@@ -184,17 +168,15 @@ fn fork_point(path: &str, b: &str) -> Option<String> {
     }
 }
 
-/// Whether `b`'s own reflog holds a commit entry: `commit:`, `commit
-/// (amend):`, `commit (merge):`, `commit (initial):`. A fast-forward or
-/// rebase sync writes `merge`/`rebase` entries, never `commit`. `false`
-/// when the reflog cannot be read.
+/// Whether `b`'s reflog holds a `commit` entry: a fast-forward or rebase sync
+/// writes `merge`/`rebase` entries, never `commit`. `false` when the reflog
+/// cannot be read.
 fn has_own_commit(path: &str, b: &str) -> bool {
     quiet_stdout("git", &["-C", path, "reflog", "show", "--format=%gs", &format!("refs/heads/{b}")]).is_some_and(|log| log.lines().any(|l| l.starts_with("commit")))
 }
 
-/// The ticket a plain `implement-<n>` branch was cut for: the digits after
-/// `implement-`. `implement-spec-<n>` and any other branch name have no
-/// ticket to clear.
+/// The digits after `implement-`. `implement-spec-<n>` and any other name have
+/// no ticket to clear.
 pub(super) fn ticket_number(b: &str) -> Option<&str> {
     digits_after("implement-", b)
 }

@@ -1,4 +1,3 @@
-//! Tests: `--help`, argument refusals and a run without herdr.
 
 use super::*;
 
@@ -18,9 +17,6 @@ fn help_prints_the_header_and_exits_zero() {
 
 #[test]
 fn help_states_the_cache_exemption_as_a_conjunction() {
-    // The help names one way in, not two: `is_cache` needs both a name in
-    // CACHE_DIRS and — when that component is not the entry — a `*`
-    // .gitignore on it.
     let c = Cleanup::new();
     let run = c.mc(Tools::Full, &["--help"], &[]);
     assert!(run.ok);
@@ -37,8 +33,6 @@ fn help_states_the_cache_exemption_as_a_conjunction() {
 
 #[test]
 fn a_star_gitignore_alone_does_not_make_an_ignored_directory_a_cache() {
-    // The rule the help states: a directory not named in CACHE_DIRS that
-    // ignores itself wholly is still work.
     let c = Cleanup::new();
     let (r, wt) = lane_workspace(&c, "r31", "implement-31");
     std::fs::create_dir_all(wt.join("build")).unwrap();

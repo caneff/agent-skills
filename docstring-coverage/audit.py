@@ -1,12 +1,9 @@
 #!/usr/bin/env python3
 """Pass one of docstring-coverage: parse ruff D1xx JSON into findings rows.
 
-`parse_findings` pulls one finding row per ruff D1xx hit (private and
-already-documented symbols are naturally absent from that output — ruff's
-own rule semantics do the filtering, no hand-filter here). It never judges
-document vs skip — that's the judgment pass (SKILL.md)
-reading these rows and re-bucketing them.
-"""
+One row per ruff D1xx hit. Private and already-documented symbols are
+absent from ruff's output by its own rule semantics, so nothing is filtered
+here; document versus skip is the judgment pass's call (SKILL.md)."""
 
 import json
 import sys
@@ -30,15 +27,9 @@ _CATEGORY = {
 
 
 def parse_findings(ruff_json):
-    """Parse ruff's D1xx JSON into findings rows.
-
-    Pure: raw captured ruff JSON text in, a list
-    of findings-schema dict rows out. No subprocess, no filesystem. `bucket`
-    defaults to "document" — a ruff D1xx hit is a real missing-docstring
-    candidate by construction, same reasoning error-handling's parser uses
-    for a caught-and-dropped exception. `failure` is empty — the
-    document-vs-skip verdict is the judgment pass's job.
-    """
+    """Raw ruff D1xx JSON text -> findings rows. Pure. `bucket` is
+    "document": a D1xx hit is a missing-docstring candidate by construction;
+    `failure` is left empty for the judgment pass."""
     rows = []
     for item in json.loads(ruff_json):
         category = _CATEGORY.get(item["code"])

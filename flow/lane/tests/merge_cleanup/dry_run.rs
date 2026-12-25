@@ -1,4 +1,3 @@
-//! Tests: dry-run blockers, worktree listing failures, `--quiet` and stale siblings.
 
 use super::*;
 
@@ -100,8 +99,6 @@ fn a_dry_run_names_a_live_session_as_a_blocker_and_changes_nothing() {
 
 #[test]
 fn a_dry_run_on_a_branch_not_yet_merged_still_names_its_blockers() {
-    // The PR-up case: the worker runs the dry run before the merge, so the
-    // blockers print ahead of the merged check that refuses the rest.
     let c = Cleanup::new();
     let r = c.mkfixture("r42");
     let wt = r.join(".claude/worktrees/implement-1032c");
@@ -114,9 +111,7 @@ fn a_dry_run_on_a_branch_not_yet_merged_still_names_its_blockers() {
 
 #[test]
 fn a_dry_run_that_cannot_list_worktrees_names_that_as_a_blocker() {
-    // A failed listing is not "no workspace, so none".
     let c = Cleanup::new();
-    // The blocker carries git's own words, not just "failed".
     let (r, _wt) = lane_workspace(&c, "r46", "implement-1032g");
     fail_worktree_list(&c, "full");
     let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/merged-one", "--dry-run"], &[]);
@@ -124,9 +119,6 @@ fn a_dry_run_that_cannot_list_worktrees_names_that_as_a_blocker() {
     assert_eq!(blocker_lines(&run), vec![want], "{}", run.text());
 }
 
-/// A `git` that fails `worktree list` alone, so every other git call the
-/// run makes still answers: a failure elsewhere would refuse the run for a
-/// reason that is not the listing.
 fn fail_worktree_list(c: &Cleanup, tools_dir: &str) {
     let script = format!(
         "#!/bin/sh\ncase \" $* \" in\n  *' worktree list '*) echo 'fatal: listing refused' >&2; exit 128 ;;\nesac\nexec \"{}\" \"$@\"\n",
@@ -137,8 +129,6 @@ fn fail_worktree_list(c: &Cleanup, tools_dir: &str) {
 
 #[test]
 fn a_cleanup_that_cannot_list_worktrees_stops_naming_git() {
-    // #1762: the primary checkout read as "" when the listing failed, and
-    // the run went on to delete both branches with no primary to anchor on.
     let c = Cleanup::new();
     let r = c.mkfixture("r47");
     fail_worktree_list(&c, "full");
@@ -152,9 +142,8 @@ fn a_cleanup_that_cannot_list_worktrees_stops_naming_git() {
 
 #[test]
 fn a_single_branch_cleanup_lists_worktrees_once() {
-    // #1767: the primary checkout, the holder, the files guard's declared
-    // names, the destructive recheck and the stale report each listed for
-    // themselves, so one cleanup read several snapshots of a changing tree.
+    // Several listings in one cleanup would be several snapshots of a changing
+    // tree.
     let c = Cleanup::new();
     let (r, wt) = lane_workspace(&c, "r49", "implement-1767");
     let log = c.root().join("worktree-list.log");
@@ -179,7 +168,6 @@ fn a_single_branch_cleanup_lists_worktrees_once() {
 
 #[test]
 fn a_reap_that_cannot_list_worktrees_stops_naming_git() {
-    // #1762: a failed listing read as "nothing to reap" and exited 0.
     let c = Cleanup::new();
     let r = reap_repo(&c, "r48", &["130"]);
     fail_worktree_list(&c, "full");
@@ -192,8 +180,6 @@ fn a_reap_that_cannot_list_worktrees_stops_naming_git() {
 
 #[test]
 fn a_sweep_that_cannot_list_worktrees_stops_naming_git() {
-    // C2 on #1734: a sweep row whose listing failed is a FAILED row naming
-    // git's words, never one cleaned with no primary to anchor on.
     let c = Cleanup::new();
     let root = sweep_root(&c);
     let other = root.join("other");
@@ -250,7 +236,6 @@ fn a_directory_holding_only_nested_worktrees_is_not_stale() {
 
 #[test]
 fn a_directory_holding_a_nested_worktree_and_a_leftover_is_still_stale() {
-    // Only a directory holding nothing but worktrees is exempt.
     let c = Cleanup::new();
     let (r, _wt) = lane_workspace(&c, "r47", "implement-1032h");
     let parent = r.join(".claude/worktrees/other-repo");

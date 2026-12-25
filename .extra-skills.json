@@ -1,9 +1,4 @@
 {
-  "prompt-master": {
-    "repo": "nidhinjs/prompt-master",
-    "path": "",
-    "treeSha": "915547c40acd21b20b9bf8fdd86c75fe86c890a2"
-  },
   "humanizer": {
     "repo": "blader/humanizer",
     "path": "",

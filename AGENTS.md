@@ -15,15 +15,6 @@ when someone types its command, never off model inference. It is the norm
 here, not an exception — most `SKILL.md` files carry it — so it says nothing
 about whether a skill is live.
 
-A **parked** skill is marked two ways and only these two: a `Parked: ` prefix
-on its `description:`, and a `> **Parked**` banner under the frontmatter
-saying what is retired and what will revive it. Both are prose. Unparking
-removes both and touches no frontmatter key.
-
-Anything claiming to detect parked state matches exactly the parked files and
-no live skill; that property is the test. Treating the frontmatter key as a
-marker would flag most live skills.
-
 ### Recurring defect classes
 
 Three shapes have each been caught more than four times here since
@@ -58,7 +49,7 @@ Single-context: one `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agen
 
 - **Seam**: `bash tests/all.sh`
 - **Narrowed**: `bash tests/all.sh --changed origin/main` — the suites under every top-level directory the diff touches, everything under `tests/`, the suites elsewhere that reach a changed file, and every suite marked `# all.sh: repo-wide`; `tests/suite-edges.py`'s docstring states what narrows that further and what widens it to the full seam
-- **Blind to**: anything a human reads rather than a test asserts: whether a model follows a skill's prose, whether a present `SKILL.md` instruction is also unambiguous, and the harness behaviours around them (a hook denying a step, a worker spinning on no-op tool calls, a pane closing before a question is answered, #925)
+- **Blind to**: anything a human reads rather than a test asserts: whether a model follows a skill's prose, whether a present `SKILL.md` instruction is also unambiguous, and the harness behaviours around them (a hook denying a step, a worker spinning on no-op tool calls)
 - **Deploy**: `python3 tests/ratchet_ticket.py`, which keeps the standing ratchet ticket open (`docs/agents/ratchet.md`)
 
 The gate runs the repo's shell and Python suites. The grammar and its reader: `implement-spec/references/closing-ticket.md`.

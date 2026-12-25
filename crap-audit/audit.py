@@ -1,23 +1,12 @@
 #!/usr/bin/env python3
-"""Pass one of crap-audit: score every function's CRAP (Change Risk Anti-
-Patterns), CC² × (1 − coverage)³ + CC, from already-captured radon and
-coverage.py JSON. No subprocess in `normalize` or `score` — both take
-already-captured JSON, which is what makes them fixture-testable offline.
+"""Pass one of crap-audit: every function's CRAP, CC² × (1 − coverage)³ +
+CC, from captured radon and coverage.py JSON. `normalize` and `score` run no
+subprocess, so fixtures test them offline.
 
-`normalize` joins radon's per-function complexity to coverage.py's
-per-function coverage on (file, start line) — coverage.py's
-`functions[*].start_line` matches radon's `lineno` exactly (verified in
-`docs/research/crap-python-tooling.md`, `research/crap-python-tooling`
-branch, commit `a95d390`), so no name-matching is needed even
-though the two tools spell nested-function names differently (radon: a bare
-name inside `closures`; coverage.py: a dotted qualname). A function entirely
-absent from coverage.json (its file was never imported by the test run)
-counts as 0% covered on both axes.
-
-`score` applies the formula, buckets findings against the floor, and
-suggests the two gate values. The judgment pass (bucket beyond score-band,
-real prose) is a later skill, not this file.
-"""
+`normalize` joins the two on (file, start line): coverage.py's `start_line`
+equals radon's `lineno` (verified on the `research/crap-python-tooling`
+branch, commit `a95d390`), so nested-function names never need matching. A
+function absent from coverage.json counts as 0% covered."""
 
 import json
 import sys
@@ -33,21 +22,15 @@ UNDER_FLOOR_SAMPLE = 5
 
 def _flatten_radon(entries):
     """Radon `cc -j` entries -> unique (name, lineno, complexity) rows.
-
-    radon lists a class method both flat at top level and under its class's
-    `methods`, so a row is kept once per (name, lineno); the first wins.
-    """
+    radon lists a class method both at top level and under its class's
+    `methods`; the first wins."""
     return list(dict.fromkeys(_walk_radon(entries)))
 
 
 def _walk_radon(entries):
-    """Recurse radon `cc -j` entries into (name, lineno, complexity) rows.
-
-    Skips `class` entries themselves (their complexity is a rollup, not a
-    function) but descends into a class's `methods`. Recurses into
-    `closures` too, or a nested (non-method) function is silently dropped —
-    radon only lists it there, never as a flattened top-level entry.
-    """
+    """Radon `cc -j` entries -> (name, lineno, complexity) rows. A `class`
+    entry is a rollup, so only its `methods` are taken; `closures` are
+    walked because radon lists a nested function nowhere else."""
     rows = []
     for entry in entries:
         if entry["type"] in ("function", "method"):
@@ -59,22 +42,17 @@ def _walk_radon(entries):
 
 
 def normalize(radon_json, coverage_json):
-    """Captured radon + coverage.py JSON -> language-neutral function rows.
-
-    One row per function: file, name, line, complexity, statement_coverage,
-    branch_coverage (both 0-100 floats; branch_coverage is coverage.py's own
-    reported value, which is 100.0 for a function with zero branches — the
-    branch term is trivially satisfied, so callers get statement-only
-    coverage for free via min() without a special case here).
-    """
+    """Captured radon + coverage.py JSON -> one row per function: file,
+    name, line, complexity, statement_coverage, branch_coverage (0-100
+    floats). coverage.py reports 100.0 branch coverage for a function with
+    no branches, so min() needs no special case."""
     rows = []
     files = coverage_json.get("files", {})
     matched_files = 0
     for file, entries in radon_json.items():
-        # coverage.py's `""` entry is the whole-module summary, always
-        # `start_line: 1`, emitted last — join on it and every function
-        # defined on line 1 silently inherits the module's coverage instead
-        # of its own.
+        # coverage.py's `""` entry is the module summary, always
+        # `start_line: 1`: joined on, a function defined on line 1 would
+        # inherit the module's coverage.
         by_line = {
             func["start_line"]: func["summary"]
             for cov_name, func in files.get(file, {}).get("functions", {}).items()
@@ -104,15 +82,10 @@ def normalize(radon_json, coverage_json):
             "invocations. Every function would silently read as 0% covered; "
             "refusing to score on that."
         )
-    # A *partial* mismatch: some radon files didn't match, but not all did.
-    # Two legal reasons a radon file has no coverage.json entry: it was never
-    # imported by the test run (real 0%, e.g. this repo's own untested.py
-    # fixture) or it's outside coverage's `source` scope on purpose. Neither
-    # of those leftover coverage-only files shares a basename with the
-    # unmatched radon file — a real distinct file has no reason to. If a
-    # basename does collide, it's the same file spelled two ways (one
-    # radon's, one coverage's), not a genuinely untested one, and every
-    # function in it would silently read as 0% covered.
+    # A radon file with no coverage entry is legal: never imported (real 0%)
+    # or outside coverage's `source`. But one whose basename matches a
+    # coverage-only file is the same file spelled two ways, and every
+    # function in it would read as 0% covered.
     unmatched_radon = set(radon_json) - set(files)
     unmatched_coverage_basenames = {Path(f).name for f in set(files) - set(radon_json)}
     collided = {
@@ -130,33 +103,14 @@ def normalize(radon_json, coverage_json):
 
 def normalize_ts(report_json):
     """Captured `@barney-media/crap-typescript-core` `--format json` report ->
-    the same language-neutral function rows `normalize` produces.
-
-    The report only exposes the already-combined `cov`/`covKind` per method
-    (`covKind` names which axis -- stmt or branch -- was the lower/measured
-    one), never both raw percentages, because the package's own
-    `combineCoverageMetrics` does exactly `min(measured percents)` (verified
-    by reading `coverageNormalization.js` in the published package), the same
-    rule `score()`'s `_effective_coverage` applies. So a row's non-dominant
-    axis is filled with 100.0 (does not affect the min) rather than
-    reconstructed -- reusing `score()` unchanged still reproduces the tool's
-    own `crap` value exactly.
-
-    `cov is None` (`covKind == "N/A"` for a missing/unparseable/ambiguous
-    coverage report) is the same missing-data rule as `normalize`'s Python
-    path: 0% both axes. `cov == 100` with `covKind == "N/A"` is the other
-    "N/A" case -- structural_na, nothing to instrument at all (e.g. an
-    ambient signature) -- trivially satisfied, 100% both axes, same
-    treatment as a branchless Python function reporting 100% branch
-    coverage.
-    """
+    the rows `normalize` produces. The report gives only the lower axis
+    (`cov`, `covKind`), so the other is filled with 100.0, which cannot win
+    `score()`'s min. `cov is None` is missing data: 0% both axes. `cov == 100`
+    with `covKind == "N/A"` is nothing to instrument: 100% both axes."""
     rows = []
     for method in report_json["methods"]:
         cov = method["cov"]
         kind = method["covKind"]
-        # `axis` names which of stmt/branch was actually measured; the other
-        # is filled with 100.0 only so it can't win min() in score() — it is
-        # not a real number and score() must not report it as one.
         if cov is None:
             stmt_cov = branch_cov = 0.0
             axis = "both"
@@ -166,7 +120,7 @@ def normalize_ts(report_json):
         elif kind == "branch":
             stmt_cov, branch_cov = 100.0, float(cov)
             axis = "branch"
-        else:  # "N/A" with cov not None -> structural_na
+        else:
             stmt_cov = branch_cov = 100.0
             axis = "both"
         rows.append(
@@ -184,7 +138,6 @@ def normalize_ts(report_json):
 
 
 def _effective_coverage(row):
-    """min(statement, branch) as a 0-1 fraction."""
     return min(row["statement_coverage"], row["branch_coverage"]) / 100.0
 
 
@@ -193,8 +146,6 @@ def _crap(complexity, coverage):
 
 
 def _category(complexity, coverage):
-    """Dominant ingredient: whether the coverage penalty or the flat
-    complexity term drives more of the score."""
     penalty = complexity**2 * (1 - coverage) ** 3
     return "low-coverage" if penalty >= complexity else "high-complexity"
 
@@ -204,13 +155,8 @@ def _bucket(crap):
 
 
 def _recommend(complexity, category):
-    """The advice follows the finding's category. `low-coverage`: write tests,
-    and also simplify when complexity alone meets the classic gate, since
-    full coverage still leaves CRAP at or above it. `high-complexity`:
-    simplify.
-
-    CRAP at coverage=1.0 collapses to bare complexity — the (1-cov)^3
-    penalty term vanishes — so `projected_crap` is just `complexity`."""
+    """`projected_crap` is bare complexity: at full coverage the penalty term
+    vanishes."""
     if category == "high-complexity":
         action = "simplify"
     elif complexity >= CLASSIC_GATE:
@@ -221,22 +167,16 @@ def _recommend(complexity, category):
 
 
 def score(rows, floor=FLOOR):
-    """Score every row; split into findings (>= floor) vs under-floor;
-    suggest two adoptable gate values off the full ranking.
-
-    Returns {findings, under_floor: {count, sample}, gates, ranking}.
-    `ranking` always carries every row (the calibration asset); `findings`
-    and `under_floor.sample` are the two views a reader actually reads.
-    """
+    """Score every row. Returns {findings, under_floor: {count, sample},
+    gates, ranking}; `ranking` carries every row, `findings` only those at
+    or above `floor`."""
     ranking = []
     for row in rows:
         coverage = _effective_coverage(row)
         crap = _crap(row["complexity"], coverage)
-        # `coverage_axis` (TS rows only) names which axis was actually
-        # measured — the other was filled with a synthetic 100.0 so it
-        # can't win score()'s min(); that synthetic number must never be
-        # reported as a real percentage anywhere the row is emitted, ranking
-        # included, so it's nulled here rather than only at the findings step.
+        # `coverage_axis` (TS rows) names the measured axis; the other holds a
+        # synthetic 100.0, nulled here so it is never reported as a real
+        # percentage, ranking included.
         axis = row.get("coverage_axis", "both")
         ranking.append(
             {
@@ -294,9 +234,8 @@ def score(rows, floor=FLOOR):
 
 
 def _parse_default(radon_text, coverage_text):
-    """The two-file default path's `parse`, as `run_cli` expects: one row
-    out, the whole `score()` result, so `run_cli` prints it as one JSON
-    object."""
+    """`run_cli`'s `parse` for the two-file path: a one-element list, so
+    the whole `score()` result prints as one JSON object."""
     return [score(normalize(json.loads(radon_text), json.loads(coverage_text)))]
 
 

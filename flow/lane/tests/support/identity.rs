@@ -1,10 +1,8 @@
-//! The one place a Rust suite names a fixture git identity (#1144, #1728).
+//! The one place a Rust suite names a fixture git identity.
 //!
 //! `fixture_identity` writes `user.email`/`user.name` into `repo` only when its
 //! toplevel sits under `root`, the caller's own temp dir: a bare `git config`
-//! after a failed setup once wrote the real checkout's config. Included by
-//! `tests/support/mod.rs` and, through `#[path]`, by `src/git_origin.rs`'s
-//! unit tests; its own tests are `tests/fixture_identity.rs`.
+//! after a failed setup once wrote the real checkout's config.
 //! `tests/fixture-identity-sites.test.sh` fails any other writer.
 #![allow(dead_code)]
 

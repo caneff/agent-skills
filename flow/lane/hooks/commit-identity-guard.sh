@@ -2,12 +2,12 @@
 # lane commit-identity guard. Installed as hooks/commit-identity-guard by
 # implement-dispatch, which also makes pre-commit call it. Refuses a commit
 # whose author or committer email is not the checkout's configured
-# user.email, so the failure lands at commit time with the work still
-# uncommitted, not at GitHub's email-privacy block after.
+# user.email, so the failure lands at commit time, not at GitHub's
+# email-privacy block after.
 # Legitimate other identity: COMMIT_IDENTITY_OVERRIDE="<why>" git commit ...
 # (the reason is required and is printed).
 # The configured value is read with `-c` overrides stripped, since those are
-# exactly what this guards against.
+# what this guards against.
 
 if [ -n "${COMMIT_IDENTITY_OVERRIDE:-}" ]; then
   echo "commit-identity guard: override in effect — $COMMIT_IDENTITY_OVERRIDE" >&2
@@ -23,7 +23,7 @@ fi
 # A fixture identity (t@t, t@example.*, name t) configured on a real checkout
 # matches itself, so the comparison below would pass it. Suites build their
 # fixtures under a temp root and run the real hooks there, so only a checkout
-# outside every temp root (${TMPDIR:-/tmp}, /tmp, /var/tmp) is refused (#1728).
+# outside every temp root (${TMPDIR:-/tmp}, /tmp, /var/tmp) is refused.
 configured_name=$(env -u GIT_CONFIG_PARAMETERS -u GIT_CONFIG_COUNT git config user.name)
 if [ -z "$configured_name" ]; then
   echo "commit-identity guard: refused — no user.name is configured for this checkout; set it in the repo config (git config user.name <name>) before committing." >&2

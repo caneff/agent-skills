@@ -1,7 +1,3 @@
-"""The checks on a PR before it merges: `verify_pr`, CI rerun, visual check. The contract:
-`drain/CONTRACT.md`.
-"""
-
 import os
 import shlex
 import shutil
@@ -64,7 +60,7 @@ def verify_pr(ctx, branch, anchor, kind, reran):
         except pr_settle.FailedCheckError as exc:
             if not rerun_failed_checks(ctx, branch, exc, reran):
                 raise
-            view = settle()  # the one re-run is spent: a second red is the PR's
+            view = settle()
     except pr_settle.SettleError as exc:
         raise unsettled(exc, (exc.view or {}).get("url")) from exc
     base, spec = drain_config.base_name(ctx), ctx.spec
@@ -109,7 +105,7 @@ def verify_pr(ctx, branch, anchor, kind, reran):
             )
     else:
         spec_line = set() if spec is None or drain_config.into_spec(ctx) else {spec}
-        if spec_line - closed:  # a one-slice spec: the slice's PR is the spec's
+        if spec_line - closed:
             raise drain_errors.DrainError(
                 f"{view['url']} does not close spec #{spec}, whose only slice is #{anchor}"
             )
@@ -128,7 +124,7 @@ def verify_pr(ctx, branch, anchor, kind, reran):
     held = run_hold.reason(view["number"], ctx.repo, ctx.tracker)
     if held:  # asked again at the merge; here so a held PR runs no seam
         raise drain_errors.Deferred(held, view)
-    check_merge(ctx, branch, view)
+    check_merge(ctx, branch, view, kind)
     visual_check(ctx, branch, view)
     return view
 
@@ -148,14 +144,10 @@ RERUN_WAIT_SECONDS = float(
 
 
 def rerun_failed_checks(ctx, branch, exc, reran):
-    """Re-run the Actions runs behind a failed check, once per head sha (#2403): a
-    runner fault (a failed apt fetch) is a red check with no code failure, and
-    handing the PR to Chris for it costs a human turn. Then wait until the PR no
-    longer reads the old failure, so the caller's settle sees the re-run, not the
-    red it replaced. True when a re-run was started; False when the PR has a
-    fault besides the red check (a conflict), a failed check has no run to
-    re-run, the head was re-run already, or a re-run call failed. `reran` is the
-    drain's set of `(repo, head sha)` already re-run, added to here."""
+    """Re-run the Actions runs behind a failed check, once per head sha: a runner
+    fault (a failed apt fetch) is a red check with no code failure. Then wait
+    until the PR no longer reads the old failure, so the caller's settle sees the
+    re-run, not the red it replaced. True when a re-run was started."""
     runs = exc.failed_runs
     view = exc.view or {}
     key = (ctx.repo, view.get("headRefOid"))
@@ -163,7 +155,7 @@ def rerun_failed_checks(ctx, branch, exc, reran):
         not runs
         or not key[1]
         or view.get("mergeStateStatus") not in RERUN_SETTLE_STATES
-        or key in reran  # the worker's retry reads the same red head
+        or key in reran
     ):
         return False
     read = pr_settle.gh_reader(branch, ctx.repo, tracker=ctx.tracker)
@@ -194,7 +186,7 @@ def rerun_failed_checks(ctx, branch, exc, reran):
             f"re-run of failed checks refused on {view.get('url') or branch}: {err}"
         )
         return False
-    reran.add(key)  # only a re-run that started is the head's one
+    reran.add(key)
     drain_shell.say(
         f"re-ran failed checks on {view.get('url') or branch}: "
         f"run {', '.join(map(str, runs))} ({exc})"
@@ -210,7 +202,7 @@ def rerun_failed_checks(ctx, branch, exc, reran):
 
 def merge(ctx, view):
     """`pr_settle.merge` of the verified PR `view`, bound to its head. A live run holding a
-    machinery merge (`run_hold`, #2426) is a `Deferred`, as a seam that exits 75 is."""
+    machinery merge (`run_hold`) is a `Deferred`, as a seam that exits 75 is."""
     n = view["number"]
     try:
         pr_settle.merge(
@@ -227,13 +219,14 @@ def merge(ctx, view):
         raise drain_errors.Deferred(exc.line, view) from exc
 
 
-def check_merge(ctx, branch, view):
-    """`drain_seam.seam` on the PR, once: a main that moves under it owes no
-    second run (#3134). A slice whose repo declares that its CI runs the seam (#2277)
-    merges on the checks its head has, with no run here."""
+def check_merge(ctx, branch, view, kind):
+    """`drain_seam.seam` on the PR, once: a main that moves under it owes no second
+    run. A slice, or a spec's integration PR (`kind` SPEC), whose repo declares that
+    its CI runs the seam merges on the checks its head has, with no run here; a head
+    with no check at all takes the run."""
     log = str(Path(ctx.log_dir, f"{branch}-seam.log"))
     if (
-        drain_config.into_spec(ctx)
+        (drain_config.into_spec(ctx) or kind == drain_config.SPEC)
         and view["statusCheckRollup"]
         and seam_declaration.ci_of(ctx.root, ctx.default)[0]
     ):
@@ -261,8 +254,8 @@ def check_merge(ctx, branch, view):
 
 def run_shots(ctx, command, rev, head, out, log):
     """The `Visual` command with `{out}` filled in, in a scratch tree of `rev` (with `head`
-    merged in when given), its images going to the empty directory `out`. A failed run is a
-    `VisualHold`, whatever its exit status: a `DEFER_EXIT` here defers nothing."""
+    merged in when given). A failed run is a `VisualHold`, whatever its exit status: a
+    `DEFER_EXIT` here defers nothing."""
     shutil.rmtree(out, ignore_errors=True)
     # `out` is absolute: the command runs in a scratch tree that is then deleted
     Path(out).mkdir(parents=True)
@@ -282,7 +275,7 @@ def run_shots(ctx, command, rev, head, out, log):
 
 
 def visual_check(ctx, branch, view):
-    """The merge's visual step (#2087), after the seam and before the merge:
+    """The merge's visual step, after the seam and before the merge:
     `drain/CONTRACT.md` says what it does. Anything that goes wrong in it, an
     `OSError` included, is a `VisualHold`, never a retry of the worker."""
     try:
@@ -356,11 +349,11 @@ def visual_check(ctx, branch, view):
 
 def worker_done(ctx, branch, pr):
     """`(merge-cleanup's extra arguments, notes)` for the worker of `branch`. A plain
-    bundle's worker is a subagent (spec #2583): its clump is marked done in its run file
-    first, `pr-up` with the merged PR `pr`, or closed when the bundle closed with none,
-    since merge-cleanup refuses a subagent the run file shows working; and its isolation
-    worktree is locked, so the run takes `--unlock-agent <agent id>`. A run file that cannot
-    be read or written is a note."""
+    bundle's worker is a subagent: its clump is marked done in its run file first, `pr-up`
+    with the merged PR `pr`, or closed when the bundle closed with none, since merge-cleanup
+    refuses a subagent the run file shows working; and its isolation worktree is locked, so
+    the run takes `--unlock-agent <agent id>`. A run file that cannot be read or written is
+    a note."""
     try:
         worker = drain_claims.subagent_clump(ctx, branch)
         if not worker:
@@ -398,8 +391,6 @@ def cleanup_line(ctx, branch):
 
 
 def log_cleanup(ctx, branch, text):
-    """`(path, why)`: append one `merge-cleanup` run's whole output to the branch's cleanup
-    log. `why` is empty, else why nothing was written."""
     path = Path(ctx.log_dir, f"{repo_slug(ctx)}-{branch}-cleanup.log").absolute()
     try:
         with path.open("a") as out:
@@ -411,8 +402,8 @@ def log_cleanup(ctx, branch, text):
 
 def cleanup_notes(ctx, branch, pr=None):
     """`merge-cleanup`, removing the worker's workspace after `worker_done`; `pr` is the
-    merged PR, None when the bundle closed with no PR. A failure is a note, never a reason to
-    build again; the run's whole output goes to `log_cleanup`'s file either way."""
+    merged PR, None when the bundle closed with none. A failure is a note, never a reason to
+    build again."""
     drain_shell.say_where("step", "cleanup", branch)
     extra, notes = worker_done(ctx, branch, pr)
     command = ["merge-cleanup", "--repo", ctx.root, *extra, branch]

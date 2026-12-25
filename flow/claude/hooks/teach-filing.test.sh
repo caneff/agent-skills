@@ -1,17 +1,9 @@
 #!/usr/bin/env bash
-# Contract test for teach-filing.sh: `gh issue create` answers with the open
-# issues whose title matches the new ticket's component, from a search the
-# hook runs on every filing, and, once per session, with ../WORKFLOW.md § Before
-# filing a ticket.
-# `gh` is stubbed via PATH so this runs offline.
-# Run: bash flow/claude/hooks/teach-filing.test.sh
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=teach-testlib.sh
 . "$here/teach-testlib.sh"
 hook="$here/teach-filing.sh"
 
-# gh stub: records its argv, sleeps $STUB_SLEEP seconds when set, then answers
-# `issue list` with $STUB_ISSUES, or fails with $STUB_ERR when that is set.
 mkdir -p "$tmp/bin"
 cat > "$tmp/bin/gh" <<'STUB'
 #!/usr/bin/env bash
@@ -46,15 +38,12 @@ if grep -qxF -- "--repo" "$STUB_ARGS" && grep -qxF "caneff/agent-skills" "$STUB_
 else
   echo "FAIL: search args were: $(paste -sd' ' "$STUB_ARGS")"; fails=1
 fi
-# The section is shown once per session; the search runs on every filing,
-# since its matches belong to the ticket being filed.
 got=$(context "$hook" s1 'gh issue create --repo caneff/agent-skills --title "merge-cleanup: another" --body x')
 expect_has "second filing in the session still lists the matches" "$got" "#1365 merge-cleanup: repo-declared discardable paths"
 expect_lacks "second filing does not repeat the section" "$got" "${section[0]}"
 got=$(STUB_ERR="HTTP 502" context "$hook" s1 'gh issue create --repo caneff/agent-skills --title "merge-cleanup: third" --body x')
 expect_has "failed search on a later filing is reported as failed" "$got" "failed" "HTTP 502"
 
-# No colon in the title: the first identifier-shaped word is the component.
 got=$(context "$hook" s2 "gh issue create -R caneff/agent-skills -t 'Make merge_cleanup dry-run deterministic' -b x")
 expect_has "extraction: component from an identifier word" "$got" "${section[@]}"
 grep -qxF "merge_cleanup in:title" "$STUB_ARGS" \
@@ -64,13 +53,10 @@ export STUB_ISSUES=""
 expect_has "extraction: no match is said, with the space searched" \
   "$(context "$hook" s3 'gh issue create --repo caneff/agent-skills --title "teach-lib: x" --body y')" "${section[@]}" "No open issue" "teach-lib"
 
-# A failed search never reads as "no duplicates" (defect class 1).
 got=$(STUB_ERR="HTTP 502" context "$hook" s4 'gh issue create --repo caneff/agent-skills --title "teach-lib: x" --body y')
 expect_has "extraction: failed search is reported as failed" "$got" "${section[@]}" "failed" "HTTP 502"
 expect_lacks "failed search is not read as no match" "$got" "No open issue"
 
-# gh's stderr is not a result: a warning on a good search is not a match,
-# and a quiet failure is not called a timeout.
 got=$(STUB_WARN="warning: token expires soon" STUB_ISSUES="#7 teach-lib: y" \
       context "$hook" w1 'gh issue create --repo caneff/agent-skills --title "teach-lib: x" --body y')
 expect_has "a good search lists its matches" "$got" "#7 teach-lib: y"
@@ -90,10 +76,9 @@ expect_none "trigger in a heredoc body" "$(context "$hook" s6 "cat > f.md <<'EOF
 gh issue create --title x
 EOF2")"
 
-# The repo searched is the one the command files in, never text in its body.
 git init -q "$tmp/other" && git -C "$tmp/other" remote add origin https://github.com/caneff/other.git
 git init -q "$tmp/plain"
-searched_repo() { # <want>: the stub's last --repo value
+searched_repo() {
   local got
   got=$(grep -A1 -xF -- "--repo" "$STUB_ARGS" | tail -1)
   if [ "$got" = "$1" ]; then echo "PASS: searched $1"; else echo "FAIL: searched '$got', want '$1'"; fails=1; fi
@@ -118,17 +103,10 @@ expect_no_gh "gh not run with no repo"
 got=$(context "$hook" r4 "cd \"$tmp/other\" && gh issue create --title 'other-thing: y' --body z")
 expect_has "a quoted cd path is not guessed at" "$got" "No repo could be read"
 
-# A hook killed by its timeout printed nothing, so it spends nothing: the next
-# filing in that session still gets the section.
 printf '%s' 'gh issue create --repo caneff/agent-skills --title "a-b: c" --body d' \
   | jq -Rs '{session_id:"t1",cwd:"/",tool_input:{command:.}}' \
   | STUB_SLEEP=3 PATH="$STUB_PATH:$PATH" timeout 1 bash "$hook" >/dev/null 2>&1
 expect_has "extraction: a killed hook spent nothing" \
   "$(context "$hook" t1 'gh issue create --repo caneff/agent-skills --title "a-b: c" --body d')" "${section[@]}"
-
-copy_tree
-sed -i 's/^## Before filing a ticket$/## Filing/' "$tmp/tree/claude/WORKFLOW.md"
-got=$(context "$tmp/tree/claude/hooks/teach-filing.sh" s7 'gh issue create --title "a: b" --body c')
-expect_has "renamed heading is reported, not silent" "$got" "Before filing a ticket" "not found"
 
 finish

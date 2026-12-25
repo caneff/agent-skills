@@ -1,5 +1,3 @@
-"""Tests for type-tightness's suppression scan, against the fixture answer key."""
-
 import json
 import os
 import shutil
@@ -85,8 +83,6 @@ def test_cli_exits_nonzero_on_unknown_extension(tmp_path):
     assert r.returncode == 2
 
 
-# --- JavaScript: the pinned TypeScript compiler in check-JS mode (#2075) ---
-
 JS_TYPED = FIX / "js-typed"
 JS_UNTYPED = FIX / "js-untyped"
 
@@ -158,7 +154,6 @@ def test_cli_exits_non_zero_when_the_tool_fails(tmp_path):
 
 
 def test_a_scope_with_no_javascript_has_no_findings(tmp_path):
-    """No JS files means tsc is never needed: nothing to fail on."""
     (tmp_path / "a.py").write_text("x = 1\n")
     assert audit.scan_js(str(tmp_path), tsc_bin="x") == []
 
@@ -253,8 +248,6 @@ def test_functions_exported_away_from_their_declaration_are_exported(tmp_path):
 
 
 def test_the_repo_cli_scans_each_tracked_language(tmp_path):
-    """`audit.py <repo>`, the command SKILL.md step 3b runs: each file is
-    scanned in its own language, so a `.sh` and a `.js` file give their rows."""
     repo = tmp_path / "repo"
     repo.mkdir()
     (repo / "a.py").write_text("import os  # noqa: F401\n")

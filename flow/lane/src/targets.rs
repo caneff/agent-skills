@@ -1,34 +1,20 @@
 //! Which paths a ticket body names, and whether one of them is code.
 //!
-//! `implement-dispatch` reads a ticket's tier off its `documentation` label,
-//! and a label a filer put on by hand is not evidence about the diff (a
-//! `SKILL.md` change can go out light and land on main with no reviewer).
-//! So the body's own targets are read too. What counts as code is written down
-//! (`flow/claude/WORKFLOW.md` § Gate 2); this is the dispatcher's reading of
-//! it. A wrong heavy tier costs one review and a wrong light tier lands code unreviewed, so it
-//! errs toward code wherever a body's tokens let it. A token with a `/` is a
-//! path, and is code unless its extension is prose (`.md .markdown .txt
-//! .rst`): a whitelist. A bare token is the
-//! exception. It is code only by a fixed list of extensions, a blacklist,
-//! because prose is full of dotted words that are not files (`i.e`, `v1.2`,
-//! `user.email`), so a bare token with an unlisted extension (`re.compile`)
-//! reads as prose here, as does a listed product name (`node.js`). A
-//! listed basename is code whatever its extension (`build.gradle`).
-//! Extensionless, a token is code by basename (`Makefile`, `Gemfile`) or
-//! under a script directory (`bin/`, `hooks/`); any other extensionless name
-//! reads as prose too.
+//! A `documentation` label is a filer's claim, not evidence about the diff, so
+//! the body's own targets are read too. This is the dispatcher's reading of
+//! `flow/claude/WORKFLOW.md` § Gate 2. A wrong heavy tier costs one review and
+//! a wrong light tier lands code unreviewed, so it errs toward code. A token
+//! with a `/` is code unless its extension is prose: a whitelist. A bare token
+//! is code only by a listed extension, because prose is full of dotted words
+//! that are not files (`i.e`, `v1.2`, `user.email`).
 
-/// Extensions read as code: § Gate 2's, the ones that wire the harness or CI
-/// (its "hooks, CI config"), and other scripting and config languages.
 const CODE_EXTENSIONS: &[&str] = &[
     "py", "ts", "tsx", "js", "jsx", "mjs", "cjs", "sh", "bash", "rs", "yml", "yaml", "toml", "json", "go", "zsh",
     "fish", "ps1", "psm1", "bat", "cmd", "lua", "ini", "cfg", "conf", "rb", "pl", "php", "java", "kt", "swift",
     "c", "h", "cpp", "hpp", "mk",
 ];
-/// A directory whose extensionless entries are scripts: `bin/implement-dispatch`, a git hook.
+/// Directories whose extensionless entries are scripts.
 const CODE_DIRS: &[&str] = &["bin", "sbin", "hooks", ".githooks", ".husky"];
-/// Extensions read as prose; on a path (a token with a `/`),
-/// any other extension is code.
 const PROSE_EXTENSIONS: &[&str] = &["md", "markdown", "txt", "rst"];
 /// Product names that end in a code extension but are prose. Only the one
 /// the tests exercise; an unlisted one reads as code, the cheap error.
@@ -40,8 +26,7 @@ const CODE_BASENAMES: &[&str] = &["skill.md", "makefile", "dockerfile", "justfil
 
 /// The first path-shaped token in `body` that is code, if any. A token is
 /// path-shaped when it holds only `/ - _ .` besides letters and digits;
-/// trailing sentence punctuation is dropped. It is code by extension, by
-/// filename, or as an extensionless entry under a script directory.
+/// trailing sentence punctuation is dropped.
 pub fn first_code_target(body: &str) -> Option<String> {
     body.replace('\\', "/")
         .split(|c: char| !(c.is_alphanumeric() || "/-_.".contains(c)))
@@ -72,22 +57,17 @@ fn is_code_path(token: &str) -> bool {
 mod tests {
     use super::*;
 
-    /// Each body in the fixture reads as the code target it names, or as none.
     #[test]
     fn the_body_target_fixture_cases_hold() {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/body_targets.json");
         let cases: Vec<serde_json::Value> = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
-        // A fixture that parsed to nothing would pass the loop below for no reason.
         assert!(cases.len() >= 20, "fixture holds only {} cases", cases.len());
         assert!(cases.iter().any(|c| c.get("target").is_some_and(|t| t.is_null())), "fixture has no prose case");
         assert!(cases.iter().any(|c| c.get("target").is_some_and(|t| t.is_string())), "fixture has no code case");
         for c in &cases {
             let body = c["body"].as_str().expect("case body is a string");
-            // `why` names the rule a case pins, so the next editor can tell
-            // what deleting or flipping it would stop guarding.
             let why = c.get("why").and_then(|w| w.as_str()).unwrap_or_default();
             assert!(!why.trim().is_empty(), "case {body:?} has no `why` naming the rule it pins");
-            // `target` is required and is a string or null: a missing or mistyped one is not "expects prose".
             let want = match c.get("target") {
                 Some(serde_json::Value::Null) => None,
                 Some(serde_json::Value::String(t)) => Some(t.as_str()),

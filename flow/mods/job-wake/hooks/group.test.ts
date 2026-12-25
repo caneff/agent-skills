@@ -1,4 +1,3 @@
-// Runs started under one `--group`.
 import { test, expect } from 'claude-code/testing'
 import { JOBS, POLL, ALIVE, DONE, START, job, world, bash, ended } from './harness'
 

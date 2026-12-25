@@ -1,6 +1,3 @@
-"""polish-audit's report renderer (`polish.py render`): the designer log as
-one HTML page."""
-
 from html.parser import HTMLParser
 
 import polish_testlib as lib
@@ -8,8 +5,8 @@ import pytest
 
 
 class _Page(HTMLParser):
-    """The report's table rows, each cell's text split by whether a reader sees
-    it before clicking (outside `<details>`, or in its `<summary>`)."""
+    """Cell text split by whether a reader sees it before clicking: outside `<details>`,
+    or in its `<summary>`."""
 
     def __init__(self, text):
         super().__init__()
@@ -100,7 +97,6 @@ def test_the_report_is_one_row_per_finding_with_the_details_folded(tmp_path):
 
 
 def test_the_report_keeps_the_run_notes_folded(tmp_path):
-    """What the log cannot hold: not covered, did not fit, dropped."""
     notes = tmp_path / "notes.txt"
     notes.write_text("Not covered: <zoom> was not seen\n")
     r = lib.cli("render", _sample_log(tmp_path), "--notes", str(notes))

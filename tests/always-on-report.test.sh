@@ -1,9 +1,6 @@
 #!/usr/bin/env bash
-# `tests/all.sh` prints the always-on word count on every run and never fails
-# the run on it (#2016): the count includes files outside this repo (the
-# vault's Memory/RULES.md), so an overrun nobody here committed must not turn
-# the seam red. Runs the real tests/all.sh in a shadow repo holding one passing
-# suite, the real checker and a CLAUDE.md padded past the budget.
+# The count includes files outside this repo: an overrun nobody here committed
+# must not turn the seam red.
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
 unset TESTS_JOBS TESTS_CPU_BUDGET
@@ -34,8 +31,7 @@ echo x >>"$shadow/repo/a/x.txt"; git -C "$shadow/repo" add -A; git -C "$shadow/r
 out=$(cd "$shadow/repo" && TESTS_RUN_DIR=off bash tests/all.sh --changed "$base" 2>&1); rc=$?
 check "a narrowed run prints it too, and passes" "$([ "$rc" = 0 ] && grep -qxF "always-on: total $words words, over its budget of $budget" <<<"$out"; echo $?)"
 
-# The count line must never carry a FAIL line, even with a dead pointer in the file (the
-# nightly backstop reads a column-0 FAIL as a failed suite): the seam stays green.
+# The nightly backstop reads a column-0 FAIL as a failed suite, so the count line must never carry one.
 printf 'Before you land: read `~/.agents/skills/flow/claude/NOPE.md`.\n' >>"$shadow/repo/flow/claude/CLAUDE.md"
 git -C "$shadow/repo" commit -qam pointer
 out=$(cd "$shadow/repo" && TESTS_RUN_DIR=off bash tests/all.sh 2>&1); rc=$?

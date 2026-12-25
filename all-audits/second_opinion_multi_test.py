@@ -1,7 +1,3 @@
-"""The second opinion through `multi`, the stored sweep and the audit record
-(#2482): `driver.py multi --second-opinion`, then `load` and `index`, as
-subprocesses with the fake `claude`, `agy` and `gh`."""
-
 import re
 import sys
 from pathlib import Path

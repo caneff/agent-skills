@@ -1,6 +1,3 @@
-"""The record of a sweep of a repo's default branch: the record model, and the
-worktree sweep that stores it and files the audit record."""
-
 import dataclasses
 import shutil
 import sys
@@ -47,8 +44,6 @@ def log_tail(path):
 
 
 def _log_rows(path):
-    """A findings log's rows for the audit record: each object, then each
-    corrupt line as a string naming its line number, so the record shows it."""
     log = findings_log.read(path)
     return log.rows + [f"line {n}: {text}" for n, text in log.corrupt]
 
@@ -64,8 +59,6 @@ def _report_headings(collection, name):
 
 
 def record_model(result, sweep_id, sha, clean, stored, has_ignore_file, open_record=""):
-    """The audit record's inputs from what the sweep left on disk. A failed audit
-    gives a failure and no findings."""
     run, plan = result.run, result.plan
     failed = {
         n: f"{result.reasons.get(n) or manifest_failure(run.manifests, n) or 'nonzero exit'}\n{log_tail(str(Path(run.logs, n + '.log')))}"
@@ -169,8 +162,8 @@ def _sweep_origin_default(
     backend,
 ):
     """Sweep a fresh worktree of `repo`'s default branch (`origin/<default>`, as
-    its `origin/HEAD` records it, #2288), store the result, and file the audit
-    record. Returns an Outcome."""
+    its `origin/HEAD` records it), store the result, and file the audit record.
+    Returns an Outcome."""
     name = slug.split("/", 1)[1]
     try:
         shellcmd.git(["-C", repo, "fetch", "origin"])
@@ -218,7 +211,6 @@ def _sweep_checkout(
     second_opinion=False,
     backend=CLAUDE,
 ):
-    """The body of `_sweep_origin_default` once its worktree `wt` exists."""
     label = triage_label(wt)
     refusal = label_refusal(slug, label)  # before any audit starts
     if refusal:
@@ -284,7 +276,7 @@ def _sweep_checkout(
             outcome.reason = (
                 f"{len(result.failed)} audit(s) failed: {', '.join(result.failed)}"
             )
-            why = dict.fromkeys(result.reasons.values())  # agy run: each once
+            why = dict.fromkeys(result.reasons.values())
             if why:
                 outcome.reason += f" ({'; '.join(why)})"
     model.match_errors = ignore.errors

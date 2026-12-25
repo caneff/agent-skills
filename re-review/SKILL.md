@@ -20,7 +20,8 @@ the note after the nearest ruled one.
 
 To count a note's round, walk back: read its own `Answers:` line, open that
 note, and repeat until a note has no `Answers:` line or is the note that was
-ruled. The notes visited, the first one included, are the round.
+ruled. The round is the number of notes visited, counting the
+note you began at and the loop's first note, but not the ruled note.
 
 Every note's first paragraph also carries a bare line `Family: claude` or
 `Family: gemini` (the model family that wrote it, no backticks), beside its

@@ -1,5 +1,3 @@
-"""The drain board's prefetched hovercards and saved counts, over HTTP with a fake gh."""
-
 import json
 import socket
 import threading
@@ -67,16 +65,15 @@ def test_a_shown_ticket_is_prefetched_and_its_hovercard_needs_no_gh_call(
     )
     views = tmp_path / "status" / "views"
     get("/api/state")
-    kept = {(str(alpha), 21), (str(alpha), 22)}  # stored, not only asked of gh
+    kept = {(str(alpha), 21), (str(alpha), 22)}
     wait_for(lambda: kept <= server.tickets.data.keys(), "no prefetch")
     for n in (21, 22):
-        (alpha / f"view-{n}.json").unlink()  # gh can no longer answer for them
+        (alpha / f"view-{n}.json").unlink()
     for n in (21, 22):
         start = time.monotonic()
         t = json.loads(get(f"/api/ticket?repo={alpha}&number={n}"))
-        assert t["title"] == f"T{n}"  # so the hovercard came from the cache
+        assert t["title"] == f"T{n}"
         assert time.monotonic() - start < 0.1
-    # a ticket nothing shows still answers through the gh path
     assert json.loads(get(f"/api/ticket?repo={alpha}&number=23"))["title"] == "T23"
     assert "23" in views.read_text().split()
     server.shutdown()
@@ -114,7 +111,7 @@ def test_after_a_restart_the_saved_counts_and_their_age_are_served_before_gh_ans
     assert row(state, "alpha")["counts_saved_at"] is None
     wait_for(lambda: (tmp_path / "cache" / "counts.json").exists(), "counts not saved")
     first.shutdown()
-    (alpha / "issues.json").unlink()  # gh now fails: only the saved file can answer
+    (alpha / "issues.json").unlink()
     second = board_server.make_server(port=0)
     threading.Thread(target=second.serve_forever, daemon=True).start()
     try:
@@ -138,7 +135,7 @@ def test_an_unreadable_saved_counts_file_gives_no_counts_not_stale_ones(
         "{not json",
         "[]",
         f'{{"{alpha}": {{"counts": {{"ready": 5}}}}}}',
-        json.dumps({str(alpha): {"counts": GOOD_COUNTS}}),  # good counts, no age
+        json.dumps({str(alpha): {"counts": GOOD_COUNTS}}),
         f'{{"{alpha}": {{"at": 5, "counts": "x"}}}}',
     ):
         (cache / "counts.json").write_text(junk)
@@ -157,7 +154,7 @@ def test_an_unreadable_saved_counts_file_gives_no_counts_not_stale_ones(
 def test_a_repo_gh_cannot_read_is_the_only_row_on_saved_counts(world, tmp_path):
     beta = world.repos["beta"]
     world.issues("alpha", label_rows("ready-for-agent"))
-    (beta / "issues.json").unlink()  # gh keeps failing for beta
+    (beta / "issues.json").unlink()
     saved = {
         "ready": 4,
         "human": 0,
@@ -221,11 +218,11 @@ def test_a_closed_ticket_is_read_again_hourly_and_an_open_one_every_ninety_secon
     cache.prefetch(keys)
     wait_for(lambda: sorted(calls) == [1, 2], "first read")
     wait_for(lambda: not cache.pending, "settled")
-    for key in keys:  # both last tried ten minutes ago
+    for key in keys:
         cache.tried[key] = time.time() - 600
     cache.prefetch(keys)
     wait_for(lambda: calls.count(2) == 2 and not cache.pending, "open re-read")
-    assert calls.count(1) == 1  # the closed one waits an hour
+    assert calls.count(1) == 1
     cache.tried[keys[0]] = time.time() - 2 * board_sources.CLOSED_REREAD_SECONDS
     cache.prefetch(keys)
     wait_for(lambda: calls.count(1) == 2, "closed re-read after an hour")
@@ -241,9 +238,9 @@ def test_a_server_shutdown_ends_its_event_streams(world):
     sock.settimeout(5)
     assert b"data:" in sock.recv(65536) or b"data:" in sock.recv(65536)
     server.shutdown()
-    for pool in (server.tickets.pool, server.counts.pool):  # no read starts after it
+    for pool in (server.tickets.pool, server.counts.pool):
         with pytest.raises(RuntimeError):
             pool.submit(print)
-    while True:  # the stream closes: no more events, then end of file
+    while True:
         if sock.recv(65536) == b"":
             break

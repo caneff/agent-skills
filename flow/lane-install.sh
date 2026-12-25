@@ -1,19 +1,9 @@
 #!/usr/bin/env bash
-# Installs whichever of the lane's named binaries (implement-dispatch,
-# merge-cleanup) the crate at flow/lane currently defines, into ~/.local/bin.
-# Never installs the test-only fake (lane-fake) — it is never named here.
-#
-# Shared by install.sh and merge-cleanup's rebuild step, so a failed build is
-# reported the same way from both: this script's stderr carries the
-# compiler's error, and cargo install only replaces a binary once its build
-# succeeds, so a failure here always leaves the previously installed binary
-# in place.
-#
-# #834 (second-model re-run): records the sha it installed from at
-# ~/.local/state/lane/build-sha on every successful install, run by hand or
-# by merge-cleanup's own rebuild step — so merge-cleanup always has a trusted
-# record to compare the tip against, even after a plain `bash
-# flow/lane-install.sh` it never saw.
+# Shared by install.sh and merge-cleanup's rebuild step. cargo install replaces
+# a binary only once its build succeeds, so a failure leaves the installed one
+# in place. Each successful run records the sha it installed from at
+# ~/.local/state/lane/build-sha, so merge-cleanup has a baseline even after a
+# run by hand. The test-only lane-fake is never named here.
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 crate="$here/lane"
@@ -26,14 +16,12 @@ done
 
 cargo install --path "$crate" --root "$HOME/.local" --force "${names[@]}"
 
-# The record is bookkeeping, not part of the install: the binaries are already
-# in place by here, so nothing below may fail the whole install — not an
-# unresolvable HEAD (a checkout with no commits), and not an unwritable
-# ~/.local/state. `git rev-parse HEAD` also echoes the literal "HEAD" on stdout
-# when it fails, so the sha is taken into a variable and the directory made only
-# once git succeeded — a redirect straight to the file records that "HEAD" as
-# the baseline. With no record merge-cleanup rebuilds rather than trusting a
-# stale one, so dropping it is the safe miss.
+# The record is bookkeeping: the binaries are in place by here, so nothing
+# below may fail the install, not an unresolvable HEAD (no commits) and not an
+# unwritable ~/.local/state. `git rev-parse HEAD` echoes the literal "HEAD" on
+# stdout when it fails, so the sha goes into a variable first: a redirect
+# straight to the file records "HEAD" as the baseline. With no record
+# merge-cleanup rebuilds, so dropping it is the safe miss.
 state_dir="$HOME/.local/state/lane"
 record_build_sha() {
   local build_sha

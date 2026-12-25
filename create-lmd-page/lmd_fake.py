@@ -1,15 +1,11 @@
 # test-only: the lmd_driver and tinyurl suites' fake LMD
-"""The fake LMD that `lmd_driver.mjs`'s suites (`lmd_driver_test.py`, `lmd_driver_edit_test.py`) and
-`tinyurl_test.py` drive: the served pages, the headless Chromium and the driver run. It holds no tests.
+"""The fake LMD that `lmd_driver.mjs`'s suites and `tinyurl_test.py` drive: the served pages, the headless
+Chromium and the driver run. It holds no tests.
 
-WSL `node` runs the driver against a headless Chromium, as Windows `node.exe` runs it against the stream
-browser in real use. Chromium loads a fake LMD: the saved copies of the real upload and submit forms
-(`fixtures/`), served by a local HTTP server that records every request and form it gets and answers with
-pages carrying the ids. Each field the driver must set starts in the fake's forms at the value it must not
-send, so a field the driver leaves alone shows in what the fake receives. Chromium is Playwright's
-headless shell, found in Playwright's browser cache under the user's home directory as `node` is found on
-PATH: a tool the machine has, read and never written. With none found a suite fails rather than skips, so
-a green run always drove a browser.
+Each field the driver must set starts in the fake's forms at the value it must not send, so a field the
+driver leaves alone shows in what the fake receives. Chromium is Playwright's headless shell, read from
+Playwright's browser cache and never written. With none found a suite fails rather than skips, so a green
+run always drove a browser.
 
 Blind to: LMD changing its markup after the fixtures were saved, the real stream browser (Windows
 `node.exe`, port 9334, the rig's profile) and its LMD login.
@@ -37,13 +33,10 @@ DRIVER = HERE / "lmd_driver.mjs"
 
 
 def _swap(html, old, new):
-    """`html` with its one `old` replaced by `new`; a fixture that lost `old` fails here, not in a test."""
     assert html.count(old) == 1, (old, html.count(old))
     return html.replace(old, new)
 
 
-# The saved forms, with each field the driver must set started at the value it must not send: "others may
-# use" checked, German text present, a timed activation chosen.
 UPLOAD_PAGE = _swap(
     (HERE / "fixtures" / "lmd-upload.html").read_text(encoding="utf-8"),
     '<input type="checkbox" name="offen">',
@@ -65,7 +58,6 @@ for _old, _new in [
     ),
 ]:
     SUBMIT_PAGE = _swap(SUBMIT_PAGE, _old, _new)
-# A form check of the kind LMD may run: it stops the submit with an alert, which blocks the page's script.
 ALERT_TEXT = "Bitte einen Namen eingeben."
 ALERT_PAGE = _swap(
     SUBMIT_PAGE,
@@ -110,11 +102,11 @@ OLD_HTML = "<p>Old page.</p>"
 
 
 def _edit_page():
-    """The edit form as LMD serves it (#1720's research note: no live copy was readable, so it is the submit
-    fixture with the documented differences): no `Sudoku_JaNein`, submit "Change", every field pre-filled
-    with the puzzle's current values. It inherits SUBMIT_PAGE's German text and its `frei` "ja" with the
-    save-time date fields, so an edit that blanked or reset any of them posts a different value. It holds
-    both `comment` and `frei`, which no live form does: `_edit_shape` cuts it to the shape served."""
+    """The edit form as LMD serves it. No saved copy of the live form exists, so it is the submit fixture
+    with the documented differences (no `Sudoku_JaNein`, submit "Change", every field pre-filled). It keeps
+    SUBMIT_PAGE's `frei` "ja" and save-time dates, so an edit that blanks or resets them posts a different
+    value. It holds both `comment` and `frei`, which no live form does: `_edit_shape` cuts it to the shape
+    served."""
     html = re.sub(
         r"<p>\s*First things first.*?</p>", "", SUBMIT_PAGE, count=1, flags=re.S
     )
@@ -132,12 +124,11 @@ def _edit_page():
         ('name="code" value=""', 'name="code" value="OLDCODE"'),
         ('name="freetags" value=""', 'name="freetags" value="Old Tag"'),
         ('name="einstellen" value="Create"', 'name="einstellen" value="Change"'),
-        # the revision comment an active puzzle's change requires (#1890, read live 2026-11-15), served empty
+        # the revision comment an active puzzle's change requires (read live 2026-11-15), served empty
         (
             '<input type="submit" name="einstellen"',
             '<textarea name="comment" cols="60" rows="3"></textarea>\n<input type="submit" name="einstellen"',
         ),
-        # served already scheduled, so a driver that forced "nein" or emptied the dates shows in what it posts
         (
             '<textarea name="codedescr_en" cols="60" rows="5"></textarea>',
             '<textarea name="codedescr_en" cols="60" rows="5">Old description.</textarea>',
@@ -159,8 +150,8 @@ _COMMENT = r'<textarea name="comment".*?</textarea>'
 
 
 def _edit_shape(shape):
-    """The two edit forms live LMD serves (#2982, read 2026-12-16): an "active" puzzle's has `comment` and no
-    `frei` or date fields, an "inactive" one's the reverse. "neither" is a form LMD is not known to serve."""
+    """The two edit forms live LMD serves (read 2026-12-16): an "active" puzzle's has `comment` and no `frei`
+    or date fields, an "inactive" one's the reverse. "neither" is a form LMD is not known to serve."""
     cut = {
         "active": [_ACTIVATION],
         "inactive": [_COMMENT],
@@ -181,7 +172,6 @@ def _changed_page(id_=EDIT_ID, link=True, notice_text=CHANGED):
 
 FORM_ERROR = "Please enter a name for the puzzle."
 UPLOAD_ERROR = "Die Datei ist zu groß."
-# A one-pixel PNG: the bytes the recorded upload must carry.
 PNG = bytes.fromhex(
     "89504e470d0a1a0a0000000d4948445200000001000000010806000000"
     "1f15c4890000000d49444154789c6360f8cfc0f01f0005fe02fea7d6a4"
@@ -208,9 +198,9 @@ assert _forms == 1, f"upload forms in the fixture: {_forms}"
 
 
 def _upload_page(rows, form=True):
-    """The upload fixture with `rows` (newest first, `(id, name)`) above its two made-up entries; without
-    its upload form when `form` is false, as live LMD serves /Dateien/ right after an upload (seen on
-    live LMD for Check-In: the reload showed only the file list)."""
+    """The upload fixture with `rows` (newest first, `(id, name)`) above its two made-up entries. With
+    `form` false it has no upload form, as live LMD serves /Dateien/ right after an upload (seen for
+    Check-In)."""
     html = "".join(
         f'<tr><td><a href="/Dateien/index.php?id={i}">img</a></td><td>'
         f'<span class="upload_list_gross_name"><a href="/Dateien/index.php?id={i}">{n}</a></span><br>'
@@ -226,13 +216,11 @@ def _upload_page(rows, form=True):
 
 
 class FakeLmd:
-    """The fake LMD's state: what it was sent, and how it answers (set per test)."""
-
     def __init__(self):
-        self.requests = []  # (method, path) for every request
-        self.uploads = []  # each a dict of field -> str, or bytes for the file
-        self.submits = []  # each a dict of field -> list of str
-        self.rows = []  # uploaded files, newest first, (id, name)
+        self.requests = []
+        self.uploads = []
+        self.submits = []
+        self.rows = []
         self.upload_mode = "ok"  # ok | noid | login | nolist (the page after the upload has no file list)
         self.submit_mode = (
             "ok"  # ok | error | noid | nolink | elsewhere | alert | login
@@ -339,7 +327,6 @@ def _handler(lmd):
                 if lmd.submit_mode in ("ok", "nolink"):
                     return self._send(_saved_page(link=lmd.submit_mode == "ok"))
                 if lmd.submit_mode == "elsewhere":
-                    # an id on a page that is not the puzzle's: not the landing "Create" leads to
                     return self._send(
                         "",
                         302,

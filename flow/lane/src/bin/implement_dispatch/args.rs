@@ -1,4 +1,3 @@
-//! The command line: `HELP`, `Args` and `parse_args`.
 
 pub(crate) const HELP: &str = include_str!("help.txt");
 
@@ -6,21 +5,12 @@ pub(crate) struct Args {
     pub(crate) repo: Option<String>,
     pub(crate) backend: Option<String>,
     pub(crate) model: Option<String>,
-    /// The run this dispatch belongs to, put in the brief as `--run
-    /// <id>` so the worker knows a run file is under it.
     pub(crate) run: Option<String>,
-    /// The clump: every ticket named on the command line, in the order
-    /// typed. `--spec`'s one issue arrives here too.
     pub(crate) ns: Vec<String>,
     pub(crate) spec: bool,
-    /// `--clump`: the caller means several numbers to be one worker's work.
     pub(crate) clump: bool,
-    /// `--await-slot`: wait until the caps have room, dispatching nothing.
     pub(crate) await_slot: bool,
-    /// `--subagent`: claim a slice and print its prompt for the controller to
-    /// start itself, making no workspace and no pane.
     pub(crate) subagent: bool,
-    /// `--branch-only`: run a spec's integration-branch step and nothing else.
     pub(crate) branch_only: bool,
 }
 
@@ -95,8 +85,6 @@ pub(crate) fn parse_args(argv: Vec<String>) -> Parsed {
             "-h" | "--help" => return Parsed::Help,
             s if s.starts_with('-') => return Parsed::Err(format!("unknown flag: {s}")),
             _ => {
-                // A clump is several tickets; `--spec` names one spec issue,
-                // never a clump.
                 if spec {
                     return Parsed::Err("one ticket at a time".into());
                 }

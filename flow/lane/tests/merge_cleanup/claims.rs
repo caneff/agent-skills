@@ -1,4 +1,3 @@
-//! Tests: clearing a closed ticket's claim.
 
 use super::*;
 
@@ -21,9 +20,6 @@ fn a_closed_tickets_in_progress_label_and_assignee_are_cleared() {
 
 #[test]
 fn every_actual_assignee_is_removed_not_just_the_callers_own_login() {
-    // `--remove-assignee @me` clears only the identity running cleanup, so a
-    // ticket reassigned to someone else kept its assignee. Read the issue's
-    // real assignees and remove those.
     let c = Cleanup::new();
     let r = c.mkfixture("r10");
     c.mk_implement_branch(&r, "47");
@@ -50,11 +46,6 @@ fn a_closed_ticket_with_no_assignee_only_removes_the_label() {
 
 #[test]
 fn a_failed_edit_exits_non_zero_and_names_the_exact_command_to_re_run() {
-    // The edit's result must not be discarded: an API failure after the
-    // branch and worktree are already gone would report success with no way
-    // to repair the claim later. The caller must see non-zero, with a message
-    // distinguishing "git cleanup completed" from "claim clearing failed,
-    // re-run this".
     let c = Cleanup::new();
     let r = c.mkfixture("r12");
     c.mk_implement_branch(&r, "49");
@@ -99,10 +90,6 @@ fn a_failed_claim_clear_still_reports_stale_siblings() {
 
 #[test]
 fn a_sweep_row_for_a_claim_clear_failure_says_so_distinctly_and_still_fails_the_run() {
-    // The sweep table must not map this case to "FAILED", which reads as "the
-    // branch survived" — exactly what the stderr line exists to rule out. A
-    // branch git fully cleaned gets its own verdict, not the one used for a
-    // branch that is still there.
     let c = Cleanup::new();
     let other = c.mkfixture("src2/other");
     c.mk_implement_branch(&other, "51");
@@ -120,11 +107,6 @@ fn a_sweep_row_for_a_claim_clear_failure_says_so_distinctly_and_still_fails_the_
 
 #[test]
 fn a_denied_remote_delete_is_reported_non_success_but_still_clears_the_claim() {
-    // `step()`'s result on `git push origin --delete` must not be discarded:
-    // a denied delete (branch protection, a race) would leave the remote
-    // branch alive while merge-cleanup still exited 0 and told an operator
-    // "git cleanup completed" on a run where it hadn't. The PR merged either
-    // way, so the claim still clears.
     let c = Cleanup::new();
     let r = c.mkfixture("r14");
     c.mk_implement_branch(&r, "52");
@@ -148,10 +130,9 @@ fn a_denied_remote_delete_is_reported_non_success_but_still_clears_the_claim() {
 
 #[test]
 fn a_denied_remote_delete_changes_the_claim_clear_failure_wording() {
-    // The claim-clear failure message must not unconditionally say "git
-    // cleanup completed": that is false when the remote delete also failed,
-    // and an operator reading it would think only the label needed a re-run,
-    // missing the branch still on origin.
+    // "git cleanup completed" is false when the remote delete also failed: an
+    // operator would re-run only the label edit and miss the branch still on
+    // origin.
     let c = Cleanup::new();
     let r = c.mkfixture("r15");
     c.mk_implement_branch(&r, "53");

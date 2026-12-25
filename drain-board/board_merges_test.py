@@ -1,6 +1,3 @@
-"""Merged today across a drain's restart: `job-run` empties the progress file, the board
-remembers what it saw merge."""
-
 import json
 import threading
 import time
@@ -34,7 +31,7 @@ def test_a_second_drain_of_the_day_keeps_the_first_ones_merges(world):
     progress.write_text(f"{stamp(0)} {MERGED.format(n=3)}\n")
     assert merged_today(port) == (3, 3)
     server.shutdown()
-    server, port = serve()  # and a board restart keeps them
+    server, port = serve()
     assert merged_today(port) == (3, 3)
     server.shutdown()
 

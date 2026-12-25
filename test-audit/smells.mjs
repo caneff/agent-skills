@@ -1,6 +1,3 @@
-// The smells audit.mjs reports: the detectors in `DETECTORS`, the whole-file
-// checks, `smellsIn`, which runs them all over one parsed file, and
-// `smellsInSource`, the entry point audit.mjs calls.
 import {
   parseSource,
   walk,
@@ -22,11 +19,6 @@ import {
   assertionsIn,
 } from "./syntax.mjs";
 
-// Every detector takes the same triple — the test CallExpression, the file
-// source, and the file's node:assert bindings — mirroring audit.py's uniform
-// `detector(func)`. Each pulls what it needs (callback, source) internally, so
-// the scan loop stays a plain
-// `for (smell, detector) if detector(call, source, bindings)`.
 
 function isAssertionFree(call, source, bindings) {
   const cb = testCallback(call);
@@ -46,10 +38,10 @@ function isTautology(call, source, bindings) {
 }
 
 function isEmptyOrSkipped(call) {
-  const mod = testModifier(call); // it.skip / it.todo / it.only
+  const mod = testModifier(call);
   if (mod === "skip" || mod === "todo") return true;
   const cb = testCallback(call);
-  if (!cb) return true; // `it('todo')` with no callback
+  if (!cb) return true;
   return cb.body.type === "BlockStatement" && cb.body.body.length === 0;
 }
 
@@ -68,11 +60,8 @@ const MOCK_CEILING = 3;
 
 const NODE_MOCK_ROOTS = new Set(["fn", "method", "module", "timers"]);
 
-/** A mock-construction call: vitest `vi.fn/vi.mock/vi.spyOn`, node:test
- * `mock.fn/mock.method/mock.module/mock.timers`, or any `t.mock.*` call. Also
- * matches a chained mock-config call on top of one of those (`vi.fn()
- * .mockReturnValue(5)`), so the config half of the chain doesn't get counted
- * as real logic. */
+/** A config call chained on a mock (`vi.fn().mockReturnValue(5)`) matches too,
+ * so the config half is not counted as real logic. */
 function isMockConstructCall(node) {
   if (node.type !== "CallExpression") return false;
   const path = memberPath(node.callee);
@@ -105,9 +94,6 @@ function isMockTheWorld(call, source, bindings) {
   return mockCalls >= MOCK_CEILING && mockCalls > realCalls;
 }
 
-// vitest's spy-call-check matcher family, plus node:test's best-effort
-// equivalent: an `assert.*` whose argument source references `.mock.calls`
-// or `.mock.callCount(`.
 const INTERACTION_MATCHERS = new Set([
   "toHaveBeenCalled",
   "toHaveBeenCalledTimes",
@@ -127,8 +113,7 @@ function isSpyCheck(assertion, source) {
   );
 }
 
-// Every assertion is a spy-call check (reuses assertionsIn() so an outcome
-// assertion mixed in with spy checks correctly stops this from firing).
+// Every assertion is a spy-call check; one outcome assertion clears it.
 function isInteractionOnly(call, source, bindings) {
   const cb = testCallback(call);
   if (!cb) return false;
@@ -149,12 +134,9 @@ const STUB_MATCHERS = new Set([
   "mockImplementationOnce",
 ]);
 
-/** What a chain like `vi.fn().mockReturnValue(1)`, `vi.fn(impl)`,
- * `vi.mocked(get).mockResolvedValue(1)`, `get.mockResolvedValue(1)` or
- * `vi.spyOn(obj, "get").mockReturnValue(1)` stubs, as the source texts
- * `expect(...)` would name it by: `[]` for an anonymous `vi.fn()`, `["get"]`
- * for `vi.mocked(get)` or a mock already named, `["obj.get"]` for a spy.
- * `null` when the chain supplies no input. */
+/** The source texts `expect(...)` would name a stub chain by: `[]` for an
+ * anonymous `vi.fn()`, `["get"]` for `vi.mocked(get)` or a named mock,
+ * `["obj.get"]` for a spy; `null` when the chain supplies no input. */
 function stubNames(chain, source) {
   const text = (x) => source.slice(x.start, x.end);
   let stubs = false;
@@ -174,17 +156,12 @@ function stubNames(chain, source) {
   return stubs ? [text(n)] : null;
 }
 
-/** A vitest mock that supplies input (the `mockReturnValue` / `mockResolvedValue`
- * / `mockRejectedValue` / `mockImplementation` families, `vi.fn(impl)`) and is
- * also checked with a `toHaveBeenCalled*` matcher. `isInteractionOnly` misses
- * this mixed form (scan.md: stub asserted called). */
 function hasCalledStub(call, source, bindings) {
   const cb = testCallback(call);
   if (!cb) return false;
   const stubbed = new Set();
   walk(cb.body, (n) => {
-    // `const get = vi.fn().mockReturnValue(1)`: the declared name is the stub too.
-    // `let g; g = vi.fn(...)` names the stub as well.
+    // A declared or assigned name (`const get = vi.fn()...`, `g = vi.fn(...)`) is the stub too.
     const bound =
       n.type === "VariableDeclarator" && n.id.type === "Identifier" && n.init
         ? [n.id.name, n.init]
@@ -207,25 +184,19 @@ function hasCalledStub(call, source, bindings) {
 
 const VACUOUS_SMELL = "vacuous loop assertion";
 
-// Calls that hand back their argument's contents, so iterating
-// `Object.keys(result)` walks `result`. Any other call is itself an output.
+// `Object.keys(result)` hands back `result`'s contents; any other call is itself an output.
 const PASS_THROUGH_ROOTS = new Set(["Object", "Array"]);
 const VIEW_METHODS = new Set(["entries", "values", "keys"]);
 
 const LITERAL_TYPES = new Set(["ArrayExpression", "ObjectExpression", "StringLiteral", "NumericLiteral", "BooleanLiteral", "NullLiteral"]);
 
-/** A call whose result is the code under test's: not a method on a literal
- * (`[1, 2].map(f)`) and not a call whose every argument is a literal
- * (`Object.keys({ a: 1 })`). */
 function isOutputCall(call) {
   if (call.callee.type === "MemberExpression" && LITERAL_TYPES.has(call.callee.object.type)) return false;
   return !(call.arguments.length > 0 && call.arguments.every((a) => LITERAL_TYPES.has(a.type)));
 }
 
-/** Does iterating `node` walk something the code under test returned: a call's
- * result, or a local name declared from one (`fromCall`)? A literal collection
- * or a name the test never declares (a module constant) is a fixed input and
- * is never empty by accident. */
+/** Does iterating `node` walk what the code under test returned? A literal or a
+ * name the test never declares is a fixed input, never empty by accident. */
 function isOutputIterable(node, fromCall) {
   switch (node.type) {
     case "Identifier":
@@ -254,10 +225,8 @@ function isOutputIterable(node, fromCall) {
   }
 }
 
-/** Every assertion sits in a `for...of`, `for...in` or `.forEach` over what
- * the code under test returned, so an empty result runs none of them and the
- * test passes. An assertion outside such a loop, a length or non-empty check
- * included, clears it. */
+/** Every assertion sits in a loop over what the code under test returned, so an
+ * empty result runs none of them and the test passes. */
 function isVacuousLoop(call, source, bindings) {
   const cb = testCallback(call);
   if (!cb) return false;
@@ -301,21 +270,17 @@ const TS_SUPPRESSION = /@ts-(ignore|expect-error)\b/;
 
 const isMember = (n) => n.type === "MemberExpression" || n.type === "OptionalMemberExpression";
 
-/** Is `member` the matcher half of an `expect(...).toX` chain? A
- * `@ts-expect-error` above `expect(() => f(1)).toThrow()` silences a type
- * error in the argument, not a member access. */
+/** The matcher half of an `expect(...).toX` chain is no private read: a
+ * `@ts-expect-error` above it silences a type error in the argument. */
 function isExpectChain(member) {
   let obj = member.object;
   while (obj && isMember(obj)) obj = obj.object;
   return !!obj && obj.type === "CallExpression" && calleeName(obj) === "expect";
 }
 
-/** `[line, smell]` for each test that reaches past the public surface of what
- * it tests: `(x as any).name`, `x["_name"]`, or a member access on the line
- * under a `@ts-ignore` / `@ts-expect-error`. It reaches into what a caller
- * cannot see, so an internal rename turns the test red though no behavior
- * changed. Candidate only: the judgment pass tells a deliberate type test from
- * a private read. */
+/** `[line, smell]` for each test with `(x as any).name`, `x["_name"]`, or a
+ * member access on the line under a `@ts-ignore` / `@ts-expect-error`. Candidate
+ * only: the judgment pass tells a deliberate type test from a private read. */
 function privateAccess(tree) {
   const found = [];
   for (const call of testCalls(tree)) {
@@ -324,8 +289,7 @@ function privateAccess(tree) {
     const suppressed = (tree.comments || [])
       .filter((c) => TS_SUPPRESSION.test(c.value) && c.start >= cb.start && c.end <= cb.end)
       .map((c) => c.loc.end.line + 1);
-    // A function passed to `expect` is the call whose throw is tested; a
-    // `@ts-expect-error` above it silences a wrong argument, not a member read.
+    // A `@ts-expect-error` above a function passed to `expect` silences a wrong argument, not a member read.
     const tested = [];
     walk(cb.body, (n) => {
       const arg = n.type === "CallExpression" && calleeName(n) === "expect" ? n.arguments[0] : null;
@@ -358,7 +322,6 @@ function privateAccess(tree) {
 
 const BROAD_THROW_MATCHERS = new Set(["toThrow", "toThrowError"]);
 
-/** Is `matcherCall` negated, as in `expect(f).not.toThrow()`? */
 function isNegated(matcherCall) {
   let obj = matcherCall.callee.object;
   while (obj && obj.type === "MemberExpression") {
@@ -368,9 +331,8 @@ function isNegated(matcherCall) {
   return false;
 }
 
-/** A `toThrow()` / `toThrowError()` with no argument: it passes on any error,
- * the wrong one included. `.not.toThrow()` asserts the opposite and is not
- * this smell. */
+/** A `toThrow()` / `toThrowError()` with no argument passes on any error, the
+ * wrong one included. */
 function isBroadThrow(call) {
   const cb = testCallback(call);
   if (!cb) return false;
@@ -397,9 +359,8 @@ const DETECTORS = [
 
 const LOST_DUPLICATE = "lost test (duplicate name)";
 
-/** A `describe`/`suite` call, including a modifier (`describe.only`) and the
- * Playwright alias `test.describe`; not `describe.each(...)(...)`, whose callee
- * is itself a call. */
+/** Covers `describe.only` and Playwright's `test.describe`; not
+ * `describe.each(...)(...)`, whose callee is itself a call. */
 function isDescribeCall(node) {
   if (node.type !== "CallExpression") return false;
   const bare = calleeName(node);
@@ -408,8 +369,6 @@ function isDescribeCall(node) {
   return !!mem && (SUITE_ALIAS_METHODS.has(mem.root) || (TEST_ROOTS.has(mem.root) && SUITE_ALIAS_METHODS.has(mem.method)));
 }
 
-/** The title when it is a literal: a string, or a template with no
- * substitution. Else null -- a computed title is not a repeat of anything. */
 function literalTitle(call) {
   const arg = call.arguments[0];
   if (!arg) return null;
@@ -418,8 +377,6 @@ function literalTitle(call) {
   return null;
 }
 
-/** `[line, smell]` for every test that repeats an earlier test's literal title
- * among the same describe's direct statements. Reported at the repeat. */
 function duplicateTitles(tree) {
   const found = [];
   walk(tree, (n) => {
@@ -444,11 +401,8 @@ function lineOf(node) {
   return node.loc ? node.loc.start.line : 0;
 }
 
-/** `[line, smell]` for every DETECTORS hit in `tree`, plus the checks that read
- * the whole file (duplicate titles; private-API access, which needs the
- * comments) -- the one pipeline
- * smellsInSource and audit.test.mjs's witness checks both run, so a witness
- * can't drift from what production actually does. */
+/** `[line, smell]` for every DETECTORS hit plus the whole-file checks: the one
+ * pipeline smellsInSource and audit.test.mjs's witness checks both run. */
 function smellsIn(tree, source) {
   const bindings = assertBindings(tree);
   const found = [];

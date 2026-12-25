@@ -1,8 +1,3 @@
-"""Class check (#2653): a run on main that could not run, or said nothing, is never evidence
-about main. Every such way through `main_red.compare`, the call drain makes, reads
-`main not checked:`, blames no side and leaves the main-failed flag unset.
-"""
-
 import drain_seam
 import fixture_identity
 import main_red
@@ -18,7 +13,6 @@ def git(repo, *args):
 
 @pytest.fixture
 def repo(tmp_path):
-    """`(root, main, head)`: a PR that adds `only_pr.py`."""
     root = tmp_path / "repo"
     root.mkdir()
     git(root, "init", "-q")

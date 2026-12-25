@@ -1,7 +1,6 @@
-"""The local gates ci-downloads reads beside CI's YAML (#2584): justfiles,
-shell scripts directly under a `tests/` folder, and hook scripts. Which files
-those are, and the shell each one runs. warn-ci-download.sh's path filter
-mirrors `is_gate`; its test holds the two together."""
+"""The local gates ci-downloads reads beside CI's YAML: justfiles, shell scripts
+directly under a `tests/` folder, and hook scripts. warn-ci-download.sh's path
+filter mirrors `is_gate`; its test holds the two together."""
 
 import os
 import re
@@ -94,13 +93,11 @@ def scripts(path, lines):
 
 
 def _recipe(start, block):
-    """One block of recipe lines as a script, unless it is in another language."""
     if block and _is_shell(block[0].strip()):
         yield start, "\n".join(block)
 
 
 def _is_shell(first):
-    """False for a shebang recipe written in another language."""
     return not first.startswith("#!") or bool(
         auditlib.SHELL_SHEBANG.match(first.encode())
     )

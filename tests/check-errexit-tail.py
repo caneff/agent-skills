@@ -1,31 +1,26 @@
 #!/usr/bin/env python3
-"""The errexit-tail gate (#2559). Under `set -e`, `[ ... ] && cmd` as the last
-statement of a function or loop body leaves status 1 when the test is false:
-errexit ignores the `&&` list itself, then the caller of the function exits on
-that status and says nothing.
+"""The errexit-tail gate. Under `set -e`, `[ ... ] && cmd` as the last statement
+of a function or loop body leaves status 1 when the test is false: errexit
+ignores the `&&` list itself, then the function's caller exits on that status
+and says nothing.
 
 Checked: every tracked shell file that turns errexit on, and every file one of
-them sources, matched by the file name at the end of the `.` or `source` path
-(a path held wholly in a variable is not followed).
+them sources, matched by file name (a path held wholly in a variable is not
+followed).
 
 Flagged there: an `&&` list that holds a test (`[`, `[[`, `test`, `((`) left of
 its last `&&`, sitting where its status becomes a function's or a loop body's,
 through `if` branches, `case` arms and groups. A loop in the middle of a body
 is flagged too: its status goes unread only until it becomes the last
-statement. A list that ends in a test is a predicate (`[ -d x ] && [ -f x/y ]`), whose
-status is the answer, and passes.
+statement. A list that ends in a test is a predicate, whose status is the
+answer, and passes.
 
 Fix with `if`, or `|| true`, or a following statement. Where the status is
-wanted, waive it on a line of the statement, with the reason:
-`# errexit-tail: <why>`.
+wanted, waive it on a line of the statement: `# errexit-tail: <why>`.
 
-    check-errexit-tail.py
-
-Run from the repo root (`tests/errexit-tail.test.sh` does). It always reads the
-whole repo. The parser is the `shfmt` the lockfile pins (shfmt-py);
-`CHECK_ERREXIT_TAIL_PROJECT` names the uv project to take it from, as
-`check-shellcheck.py`'s variable does.
-
+Run from the repo root; it always reads the whole repo. The parser is the
+`shfmt` the lockfile pins; `CHECK_ERREXIT_TAIL_PROJECT` names the uv project to
+take it from.
 Exit 0 when every file parsed and nothing was flagged, 1 otherwise."""
 
 import functools
@@ -92,7 +87,6 @@ def last(stmts):
 
 
 def findings(tree):
-    """The flagged statements in every function and loop body."""
     for node in nodes(tree):
         kind = node.get("Type")
         if kind == "FuncDecl":
@@ -102,7 +96,6 @@ def findings(tree):
 
 
 def sourced_names(tree):
-    """The file names this file's `.` and `source` commands end in."""
     for node in nodes(tree):
         if node.get("Type") != "CallExpr" or words(node)[:1] not in (
             ["."],
@@ -116,7 +109,6 @@ def sourced_names(tree):
 
 
 def under_errexit(parsed):
-    """The paths that turn errexit on, and the paths those source."""
     reached = {
         path for path, (tree, text) in parsed.items() if sets_errexit(tree, text)
     }
@@ -131,7 +123,6 @@ def under_errexit(parsed):
 
 
 def check(path, tree, text):
-    """`path:line: ...` for each unwaived finding in `path`."""
     lines = text.split("\n")
     flagged = {(stmt["Pos"]["Line"], stmt["End"]["Line"]) for stmt in findings(tree)}
     return [

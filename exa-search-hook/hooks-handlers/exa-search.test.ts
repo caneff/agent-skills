@@ -1,11 +1,6 @@
-// WebFetch goes to crawl4ai first and, when crawl4ai has no markdown to give,
-// hands the call to the built-in fetch with `next(e)` instead of throwing.
-//
-// The handler is called directly rather than through the engine: the engine
-// skips a hook that throws and runs the built-in fetch anyway, so an
-// engine-level test passes for the throwing handler too (it only logs the
-// notice "tool.call hook skipped: threw HooksError: crawl4ai 500"). Whether
-// the handler itself threw is what these tests pin.
+// The handler is called directly, not through the engine: the engine skips a hook
+// that throws and runs the built-in fetch anyway, so an engine-level test passes
+// for a throwing handler too. Whether the handler itself threw is what these pin.
 import { test, expect } from 'claude-code/testing'
 import { register } from './exa-search'
 
@@ -19,9 +14,6 @@ const webFetchHandler = (): any => {
   return handlers.WebFetch
 }
 
-// Runs the handler against a crawl4ai stand-in. `crawl` returns the fetch
-// answer or throws. Returns what the handler returned and the events `next`
-// received; a thrown handler rejects, which fails the test.
 const run = async (crawl: () => any) => {
   const nexted: any[] = []
   const $ = { http: { fetch: async () => crawl() } }

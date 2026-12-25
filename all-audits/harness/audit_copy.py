@@ -1,4 +1,3 @@
-"""A test's copy of one audit with nothing installed beside it."""
 # test-only: the audit suites'
 
 import shutil

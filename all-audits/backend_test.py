@@ -1,14 +1,11 @@
-"""The audit backend (#2477): a sweep starts exactly the `claude` argv and
-prompt it started before `run_one` took a backend."""
-
 from pathlib import Path
 
 from driver_testlib import _mkdirs, _sweep_with_fake_claude
 
 HARNESS = Path(__file__).resolve().parent / "harness"
 
-# The whole prompt a Claude audit gets, stated literally (#2477): a line
-# added to, or dropped from, every prompt turns this red.
+# The whole Claude audit prompt, stated literally: a line added to or dropped
+# from every prompt turns this red.
 CLAUDE_PROMPT = (
     "/dead-code {repo}\n"
     "Audit the ENTIRE repository at {repo} \u2014 every source file, not a git diff or"

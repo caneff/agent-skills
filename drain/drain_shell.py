@@ -1,6 +1,4 @@
-"""`drain`'s git, tracker and process calls, and its progress line. The contract:
-`drain/CONTRACT.md`.
-"""
+"""`drain`'s git, tracker and process calls and its progress line. See `drain/CONTRACT.md`."""
 
 import ctypes
 import resource
@@ -34,8 +32,7 @@ def git(args, cwd, ok=(0,)):
 
 
 def labels_of(issue):
-    """The label names of a REST or `gh issue view` issue, the one parser
-    (`tracker_core.labels`)."""
+    """The label names of a REST or `gh issue view` issue."""
     try:
         return tracker_core.labels(issue)
     except tracker_core.TrackerError as exc:
@@ -65,8 +62,7 @@ def open_pr(ctx, branch):
 
 
 def relabel(ctx, n, add, also_remove=()):
-    """Move ticket `n` from in-progress to `add` and drop drain's assignment;
-    `also_remove` names labels to drop beside in-progress."""
+    """Move ticket `n` from in-progress to `add`, dropping drain's assignment and `also_remove`."""
     asked(ctx.tracker.relabel, n, [add], [drain_config.CLAIMED, *also_remove], "@me")
 
 
@@ -111,9 +107,7 @@ def utc_in(seconds):
 
 
 def say_where(kind, what, branch, limit=None, seconds=None):
-    """The progress line of a step drain enters (`kind` `step`) or of a change
-    it sees in its worker (`worker`): `<kind>: <what> <branch>`, then
-    `  until <UTC> (<limit>)` when a deadline applies (`drain/CONTRACT.md`
-    § Progress lines)."""
+    """Say `<kind>: <what> <branch>`, then `  until <UTC> (<limit>)` when a deadline applies
+    (`drain/CONTRACT.md` § Progress lines)."""
     until = "" if limit is None else f"  until {utc_in(seconds)} ({limit})"
     say(f"{kind}: {what} {branch}{until}")

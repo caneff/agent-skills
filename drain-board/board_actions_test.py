@@ -1,6 +1,3 @@
-"""The Drain button's endpoint against the fixture world and a fake `job-run` that records
-its argv: the token and Origin checks, the exact line per repo, and a refusal passed on."""
-
 import json
 import re
 import urllib.error
@@ -51,7 +48,7 @@ def recorder(world, tmp_path):
     return Recorder()
 
 
-NO_BODY = object()  # a post with no body of its own sends the repo form
+NO_BODY = object()
 
 
 def post(
@@ -121,7 +118,6 @@ def test_drain_runs_the_exact_job_run_line_named_for_the_checkout_directory(
     world, get, recorder
 ):
     for name in ("alpha", "beta"):
-        # the drain's own output is not the answer, nor kept by the board
         assert post(get, world.repos[name]) == (200, f"started drain-{name}")
     assert recorder.lines() == [
         f"--name drain-{n} --timeout 0 --memory 3G -- drain --repo {world.repos[n]}"
@@ -139,7 +135,7 @@ def test_a_refusal_after_a_slow_launch_is_a_refusal_not_a_start(
     world, get, recorder, monkeypatch
 ):
     monkeypatch.setattr(board_actions, "ADMISSION_SECONDS", 0.2)
-    recorder.hold(1)  # job-run waits on its launch lock, then refuses
+    recorder.hold(1)
     recorder.refuse("job-run: not enough free memory")
     code, text = post(get, world.repos["alpha"])
     assert (code, text) == (409, "job-run: not enough free memory")

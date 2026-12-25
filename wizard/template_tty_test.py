@@ -1,5 +1,5 @@
 """wizard/template.sh's `ask` at a real pseudo-terminal: `--secret` hides
-what is typed, a plain prompt echoes it (#1731, C7).
+what is typed, a plain prompt echoes it.
 
 `template.test.sh` pipes stdin, where `read -s` is unobservable; this suite
 types into a pty after the prompt is up, so the terminal's own echo is what
@@ -30,7 +30,6 @@ def _read_until(fd, needle, deadline):
 
 
 def _echo_off(fd, deadline):
-    """Wait until the line discipline stops echoing, or the deadline passes."""
     while time.monotonic() < deadline:
         if not termios.tcgetattr(fd)[3] & termios.ECHO:
             return True

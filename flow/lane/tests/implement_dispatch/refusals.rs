@@ -1,4 +1,3 @@
-//! Refusals that leave nothing claimed or created.
 
 use super::*;
 
@@ -41,8 +40,8 @@ fn refuses_an_origin_that_names_no_github_owner_name() {
 
 #[test]
 fn a_git_failure_on_the_repo_is_reported_with_gits_own_words_1254() {
-    // Any non-zero `git worktree list` must not print "not a git repo": that
-    // would hide a dubious-ownership or corrupt-repo failure behind it.
+    // Printing "not a git repo" for any non-zero `git worktree list` would
+    // hide a dubious-ownership or corrupt-repo failure.
     let f = Fixture::new();
     f.reset_home(true);
     let not_repo = f.mkfixture("plain", "main").parent().unwrap().join("outside-any-repo");
@@ -59,7 +58,6 @@ fn refuses_when_flock_is_not_on_path() {
     let f = Fixture::new();
     f.reset_home(true);
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
-    // A PATH with the fake dir and every real tool except flock.
     seed_run_file(&f, None, "run-1");
     let noflock = f.tmp.path().join("noflock");
     std::fs::create_dir_all(&noflock).unwrap();

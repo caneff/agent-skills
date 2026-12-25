@@ -1,14 +1,10 @@
-//! The `git` role, and the hangs that stand in for a hung subprocess.
 
 use std::env;
 use std::process::ExitCode;
 
-/// `GIT_HANG`/`GH_HANG`: when set to a non-empty substring found in this
-/// call's joined args, sleeps forever instead of answering — standing in
-/// for a hung `git`/`gh` subprocess. The caller's own OS-level timeout is
-/// what ends the wait by killing this process's group; nothing here ever
-/// returns on its own once triggered, so a test that fails to wire an
-/// actual bound would simply hang instead of getting a false pass.
+/// True when `var` holds a non-empty substring of this call's joined args. The
+/// caller then never returns, so a test that wires no real bound hangs instead
+/// of passing falsely.
 pub(crate) fn hangs_on(var: &str, args: &[String]) -> bool {
     match env::var(var) {
         Ok(pat) if !pat.is_empty() => args.join(" ").contains(&pat),
@@ -22,28 +18,18 @@ pub(crate) fn hang_forever() -> ! {
     }
 }
 
-/// Runs as `git`: a thin proxy over the real binary (`REAL_GIT`, an
-/// absolute path — resolving `"git"` again here would just re-enter this
-/// same proxy, since the fake dir sits ahead of the real PATH), unless
-/// `GIT_HANG` names a substring of this call's args, in which case it hangs
-/// instead of ever reaching the real git. Stdio is inherited, so a caller
-/// piping this process's stdout/stderr (as `implement-dispatch`'s bounded
-/// runner does) sees exactly what the real git would have written.
+/// The `git` role: proxies the real binary at `REAL_GIT` (absolute: `git` by
+/// name would re-enter this proxy) with stdio inherited, unless `GIT_HANG`
+/// matches the args.
 pub(crate) fn run_git(args: &[String]) -> ExitCode {
     if hangs_on("GIT_HANG", args) {
         hang_forever();
     }
-    // No silent "git" fallback: this proxy sits ahead of the real git on
-    // PATH, so resolving "git" by name here would just re-invoke this same
-    // binary, forever, rather than reaching the real thing. A caller that
-    // shadows "git" with this proxy owes it REAL_GIT; refuse loudly
-    // instead of hanging on the caller's behalf.
     let Ok(real) = env::var("REAL_GIT") else {
         eprintln!("lane-fake: invoked as git with no REAL_GIT set; refusing rather than re-entering this proxy");
         return ExitCode::FAILURE;
     };
-    // `GIT_BEFORE_PUSH`: a shell command run just before a `push` reaches
-    // the real git, standing in for another session pushing between this
+    // `GIT_BEFORE_PUSH` stands in for another session pushing between this
     // run's fetch and its push.
     if args.iter().any(|a| a == "push") {
         if let Ok(cmd) = env::var("GIT_BEFORE_PUSH") {

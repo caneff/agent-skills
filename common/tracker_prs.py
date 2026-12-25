@@ -1,12 +1,11 @@
-"""The PR and Actions-run half of `tracker.GhTracker`: `PullRequests` is a base class of it, so a
-caller still asks one tracker. It reads and writes through the `_run`, `_json` and `_view` that
-`GhTracker` defines, and `repo`."""
+"""The PR and Actions-run half of `tracker.GhTracker`: `PullRequests` is its base class, so a
+caller still asks one tracker."""
 
 from collections.abc import Callable
 
 from tracker_core import TrackerError
 
-MERGED_LIMIT = 200  # `gh pr list --limit` for the merged PRs of one branch
+MERGED_LIMIT = 200
 
 
 class PullRequests:
@@ -18,9 +17,8 @@ class PullRequests:
     _view: Callable[..., dict]
 
     def _merged(self, base, fields):
-        """`gh pr list`'s answer for the PRs merged into `base`, which is a list, and not as long
-        as the read's limit: a longer one may be cut off, and a caller that checks every PR must
-        not read a partial answer as a complete one."""
+        """`gh pr list`'s PRs merged into `base`. A full page raises: it may be cut off, and a
+        caller that checks every PR must not read a partial answer as complete."""
         prs = self._json(
             [
                 "pr",
@@ -46,18 +44,15 @@ class PullRequests:
         return [pr for pr in prs if isinstance(pr, dict)]
 
     def merged_bodies(self, base):
-        """The bodies of the PRs merged into `base`."""
         return [pr.get("body") or "" for pr in self._merged(base, "body")]
 
     def merged_prs(self, base):
-        """`[{number, body}]` for the PRs merged into `base`; an entry with no number raises."""
         prs = self._merged(base, "number,body")
         if not all(isinstance(pr.get("number"), int) for pr in prs):
             raise TrackerError("the merged-PR list held an entry with no number")
         return [{"number": pr["number"], "body": pr.get("body") or ""} for pr in prs]
 
     def open_prs(self, head):
-        """`[{number, url, baseRefName}]` for the open PRs from branch `head`."""
         prs = self._json(
             [
                 "pr",
@@ -81,7 +76,7 @@ class PullRequests:
         return self._view("pr", pr, fields)
 
     def pr_comments(self, pr):
-        """The bodies of PR `pr`'s comments, oldest first; a comment with no body reads as ''."""
+        """The bodies of PR `pr`'s comments, oldest first."""
         comments = self._view("pr", pr, "comments").get("comments")
         if not isinstance(comments, list) or not all(
             isinstance(c, dict) for c in comments
@@ -90,7 +85,6 @@ class PullRequests:
         return [c.get("body") or "" for c in comments]
 
     def runs(self, workflow, branch, event="schedule", limit=1):
-        """The newest `limit` runs of `workflow` on `branch` for `event`, as gh's run objects."""
         runs = self._json(
             [
                 "run",
@@ -114,7 +108,6 @@ class PullRequests:
         return runs
 
     def run_failed_log(self, run_id):
-        """The failed steps' log of run `run_id`. An empty log raises: nothing to read is not a log."""
         text = self._run(
             ["run", "view", str(run_id), "--repo", self.repo, "--log-failed"]
         )
@@ -123,12 +116,11 @@ class PullRequests:
         return text.strip()
 
     def rerun_failed(self, run_id):
-        """Re-run the failed jobs of Actions run `run_id` (`gh run rerun --failed`)."""
         self._run(["run", "rerun", str(run_id), "--repo", self.repo, "--failed"])
 
     def search_prs(self, since, limit):
         """The `repository` of up to `limit` PRs the viewer authored since `since` (`YYYY-MM-DD`),
-        across every repo; the caller owns the cut-off check, since `limit` is gh's own cap."""
+        across every repo. `limit` is gh's own cap: the caller checks for a cut-off."""
         rows = self._json(
             [
                 "search",
@@ -150,7 +142,6 @@ class PullRequests:
         return rows
 
     def merge(self, pr, head):
-        """Squash-merge `pr`, only if its head is still `head`."""
         self._run(
             [
                 "pr",

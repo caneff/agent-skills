@@ -1,12 +1,10 @@
 import type { Register } from "claude-code";
-// Experimental function hooks (need CLAUDE_CODE_ENABLE_FUNCTION_HOOKS=1). Both
-// fail-open: if the replacement errors, the hook is skipped and the built-in
-// tool runs. WebFetch also calls `next` itself when crawl4ai gives no markdown;
-// WebSearch still relies on the thrown error.
+// Experimental function hooks (need CLAUDE_CODE_ENABLE_FUNCTION_HOOKS=1). Both fail open:
+// a replacement that throws is skipped and the built-in tool runs. WebSearch relies on
+// that throw.
 export const register: Register = (on, options) => {
-  // WebSearch -> exa MCP search. The exa result has to be reshaped into WebSearch's
-  // own output schema ({ query, results, durationSeconds, searchCount }) — returning
-  // exa's result as-is fails the engine's output-shape check and errors the call.
+  // WebSearch -> exa MCP search, reshaped into WebSearch's own output schema
+  // ({ query, results, durationSeconds, searchCount }).
   on("tool.call", { tool: "WebSearch" }, async ($, e, next) => {
     const started = Date.now();
     const { query } = e as any;
@@ -32,12 +30,10 @@ export const register: Register = (on, options) => {
     };
   });
 
-  // WebFetch -> local crawl4ai container (docker: crawl4ai, port 11235),
-  // readability-fit markdown. Anything but usable markdown (a non-OK answer,
-  // an empty page, the service down or answering something unparseable) hands
-  // the call to the built-in fetch with `next`. A throw would also end in the
-  // built-in fetch (the engine skips the hook) but logs "tool.call hook
-  // skipped: threw HooksError: crawl4ai 500" on every such call.
+  // WebFetch -> local crawl4ai container (docker: crawl4ai, port 11235), readability-fit
+  // markdown. Anything but usable markdown (non-OK, empty page, service down, unparseable)
+  // goes to the built-in fetch with `next`: a throw ends there too, but logs
+  // "tool.call hook skipped: threw HooksError: crawl4ai 500" on every such call.
   on("tool.call", { tool: "WebFetch" }, async ($, e, next) => {
     const { url, prompt } = e as any;
     let md: string | undefined;

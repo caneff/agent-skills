@@ -1,10 +1,8 @@
-//! The session cap (the larger of the run files' workers and the live non-idle
-//! agents), the worker cap (run files), and `--await-slot`.
 
 use super::*;
 
 /// How many unsettled workers or live non-idle agents the box may hold: the
-/// session cap (#2152, `implement/references/pr.md` § The PR).
+/// session cap (`implement/references/pr.md` § The PR).
 /// `IMPLEMENT_SESSION_CAP` overrides it for tests.
 pub(crate) const SESSION_CAP: usize = 28;
 
@@ -17,17 +15,16 @@ pub(crate) fn session_cap() -> Result<usize, String> {
 }
 
 /// The name this command gives the worker of ticket `<n>` in the checkout
-/// named `repo_name`, `<repo>-<n>`: the repo's name is cut so the whole fits
-/// 32 characters. A worker is counted under it, so one repo's workers are
-/// told apart from another's.
+/// named `repo_name`, `<repo>-<n>`, cut to 32 characters. Workers are counted
+/// under it, so one repo's are told apart from another's.
 pub(crate) fn agent_name(repo_name: &str, suffix: &str) -> String {
     let cut = 32usize.saturating_sub(suffix.len());
     let repo_part: String = repo_name.chars().take(cut).collect();
     format!("{repo_part}{suffix}")
 }
 
-/// Whether `name` is an implement worker of the checkout named `repo_name`:
-/// exactly the name this command gives ticket `<n>` there.
+/// Whether `name` is exactly the name this command gives a ticket of the
+/// checkout named `repo_name`.
 pub(crate) fn is_worker_of(name: &str, repo_name: &str) -> bool {
     name.rsplit_once('-').is_some_and(|(_, n)| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()) && agent_name(repo_name, &format!("-{n}")) == name)
 }
@@ -40,11 +37,10 @@ pub(crate) fn cap_lock() -> Result<ClaimLock, String> {
 }
 
 /// The run files' unsettled subagent clumps as the worker names they count
-/// under: the name this command gives the clump's lowest ticket in the run's
-/// repo. A subagent is no process of its own, so its run file is the only
-/// place it shows; a clump of another kind (an old pane clump) counts nothing.
-/// `lane::run_file` reads each file, and a file it refuses is an `Err`, never
-/// zero. Only `*.json` files are read, so lock and temporary files are not.
+/// under: the name of the clump's lowest ticket in the run's repo. A subagent
+/// is no process of its own, so its run file is the only place it shows. A
+/// file `lane::run_file` refuses is an `Err`, never zero. Only `*.json` files
+/// are read, so lock and temporary files are not.
 pub(crate) fn run_file_workers() -> Result<Vec<String>, String> {
     let dir = run_file_path("x").parent().map(Path::to_path_buf).unwrap_or_default();
     let entries = match std::fs::read_dir(&dir) {
@@ -106,8 +102,7 @@ pub(crate) fn parse_worker_cap(text: &str) -> Result<Option<usize>, String> {
 }
 
 /// The worker cap the repo declares on `origin/<default>`, never the primary
-/// checkout's tree. A file that is not there is no cap; a git call that fails
-/// is an `Err`.
+/// checkout's tree. A file that is not there is no cap.
 pub(crate) fn declared_worker_cap(primary: &str, default: &str) -> Result<Option<usize>, String> {
     let rev = format!("origin/{default}");
     let listed = stdout_bounded("git", &["-C", primary, "ls-tree", "--name-only", &rev, "--", DISPATCH_DOC], git_query_timeout())?;
@@ -118,11 +113,9 @@ pub(crate) fn declared_worker_cap(primary: &str, default: &str) -> Result<Option
     parse_worker_cap(&text)
 }
 
-/// The live agents on the box that are not idle: the one counter,
-/// `implement-spec/agents.py live` (herdr's working panes plus the claude/agy
-/// processes no pane accounts for; idle and done sessions do not count, #3113),
-/// not a second copy of the rule. A counter that fails or prints no number is
-/// an `Err`, never zero.
+/// The live agents on the box that are not idle, from the one counter,
+/// `implement-spec/agents.py live`, not a second copy of its rule. A counter
+/// that fails or prints no number is an `Err`, never zero.
 pub(crate) fn live_agents() -> Result<usize, String> {
     let script = format!("{}/.agents/skills/implement-spec/agents.py", env::var("HOME").unwrap_or_default());
     let out = stdout_bounded("python3", &[&script, "live"], std::time::Duration::from_secs(30)).map_err(|e| format!("could not count the live agents (`agents.py live`): {e}"))?;
@@ -131,7 +124,7 @@ pub(crate) fn live_agents() -> Result<usize, String> {
 
 /// Which cap a new worker of `repo_name` would break, as the refusal to
 /// print; `None` when there is room. `agents` is the live non-idle agent
-/// count: the session cap takes the larger of it and the run files' workers.
+/// count.
 pub(crate) fn over_cap(live: &[String], agents: usize, repo_name: &str, worker_cap: Option<usize>) -> Result<Option<String>, String> {
     let cap = session_cap()?;
     if agents > live.len() && agents >= cap {
@@ -175,9 +168,7 @@ pub(crate) fn slot_wait() -> Duration {
 }
 
 /// `--await-slot`: return once a dispatch of this repo would pass the caps. It
-/// takes no slot, so the dispatch that follows counts again. A count that
-/// cannot be taken fails at once; caps still reached after `slot_wait` exit
-/// `AT_CAP_EXIT`, naming the one reached.
+/// takes no slot, so the dispatch that follows counts again.
 pub(crate) fn await_slot(repo: &str) -> Result<(), ExitCode> {
     let primary = worktree::list_timeout(repo, git_query_timeout()).map_err(die)?.primary().to_string();
     let default = git_origin::default_branch_timeout(Path::new(&primary), git_query_timeout()).map_err(die)?;

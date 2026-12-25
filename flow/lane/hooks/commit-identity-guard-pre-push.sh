@@ -2,21 +2,14 @@
 # lane commit-identity pre-push guard. Installed as
 # hooks/commit-identity-guard-pre-push by implement-dispatch, which also
 # makes pre-push call it. The pre-commit guard (commit-identity-guard.sh)
-# only fires on `git commit`, so a rebase, cherry-pick, or other replay can
-# rewrite a commit's author or committer email without going through it — and
-# the lane rebases onto the default branch before every push. This hook
-# re-checks every commit about to be pushed, so a rewritten email is refused
-# here, at the checkout, instead of at GitHub's email-privacy edge.
-# Legitimate other identity: COMMIT_IDENTITY_OVERRIDE="<why>" git push ...
-# (the reason is required and is printed).
-# The configured value is read with `-c` overrides stripped, since those are
-# exactly what this guards against.
-# Checks both AUTHOR and COMMITTER email against the checkout's configured
-# identity, on every commit in the pushed range — including one this
-# checkout never authored, such as an imported commit or one with a distinct
-# original author. That refusal is correct for the lane and expected on an
-# imported/co-authored commit whose author email isn't the checkout's own;
-# use COMMIT_IDENTITY_OVERRIDE there.
+# fires only on `git commit`, so a rebase, cherry-pick or other replay can
+# rewrite a commit's email past it, and the lane rebases before every push.
+# This hook checks author and committer email of every commit about to be
+# pushed against the checkout's configured value, read with `-c` overrides
+# stripped, since those are what it guards against. A commit this checkout
+# never authored (imported, co-authored) is refused too, as intended; use
+#   COMMIT_IDENTITY_OVERRIDE="<why>" git push ...
+# there (the reason is required and is printed).
 
 if [ -n "${COMMIT_IDENTITY_OVERRIDE:-}" ]; then
   echo "commit-identity guard (pre-push): override in effect — $COMMIT_IDENTITY_OVERRIDE" >&2
@@ -29,18 +22,15 @@ if [ -z "$configured" ]; then
   exit 1
 fi
 
-# A fixture identity (t@t, t@example.*, name t) configured on a real checkout
-# matches commits written under it, so the comparison below would pass them.
-# Suites build their fixtures under the temp root and run the real hooks
-# there, so only a checkout outside every temp root (${TMPDIR:-/tmp}, /tmp,
-# /var/tmp) is refused (#1728).
+# A fixture identity configured on a checkout outside every temp root is
+# refused: commit-identity-guard.sh says why, and why an unresolvable root is
+# skipped.
 configured_name=$(env -u GIT_CONFIG_PARAMETERS -u GIT_CONFIG_COUNT git config user.name)
 fixture=
 case "$configured" in t@t|t@example.*) fixture="user.email '$configured'" ;; esac
 [ "$configured_name" = t ] && fixture="${fixture:+$fixture and }user.name 't'"
 if [ -n "$fixture" ]; then
   top=$(cd "$(git rev-parse --show-toplevel)" && pwd -P)
-  # An unresolvable root is skipped, never a match: "/*" admits any path.
   inside=
   for root in "${TMPDIR:-/tmp}" /tmp /var/tmp; do
     r=$(cd "$root" 2>/dev/null && pwd -P) || continue
@@ -61,18 +51,17 @@ saw_a_ref=0
 while read -r local_ref local_sha remote_ref remote_sha; do
   saw_a_ref=1
   [ -z "${local_sha:-}" ] && continue
-  [ "$local_sha" = "$zero" ] && continue  # deleting a ref: nothing is being pushed
+  [ "$local_sha" = "$zero" ] && continue
   # A new branch has no remote sha to exclude; an existing one excludes it.
   # Either way skip what any remote ref already holds, not just $remote_sha:
   # a rebase onto the default branch pulls in GitHub's own squash-merge
   # commits (committer noreply@github.com), already on origin and not ours to
-  # re-check (#1149). Do not simplify this back to $remote_sha..$local_sha.
+  # re-check. Do not simplify this back to $remote_sha..$local_sha.
   exclude=
   [ -n "${remote_sha:-}" ] && [ "$remote_sha" != "$zero" ] && exclude=$remote_sha
   # A remote sha this checkout never fetched means the branch is behind or
-  # diverged: git lists such a ref (it only drops one it already knows to be
-  # non-fast-forward), and rev-list below would die on "bad object". Say the
-  # real cause. Refuse rather than pass: a forced push would send the commits.
+  # diverged, and rev-list below would die on "bad object". Say the real cause,
+  # and refuse: a forced push would send the commits.
   if [ -n "$exclude" ] && ! git cat-file -e "${exclude}^{commit}" 2>/dev/null; then
     echo "commit-identity guard (pre-push): refused — $remote_ref on $remote_name is at $exclude, a commit this checkout has not fetched, so $local_ref is behind or has diverged from it. Run git fetch $remote_name and rebase or merge, then push again." >&2
     bad=1
@@ -106,12 +95,10 @@ while read -r local_ref local_sha remote_ref remote_sha; do
 done
 if [ "$saw_a_ref" -eq 0 ]; then
   # git lists only refs it will send, leaving out one already equal to the
-  # remote's and one it will reject as non-fast-forward. An empty list is a
-  # push with nothing to check; git reports a stale or diverged branch itself
-  # ("rejected ... fetch first" / "non-fast-forward"). The hook is given no
-  # refspec, so it cannot name the branch; git's own message does. A starved
-  # stdin is closed one layer up: the lane's wrapper fails the push when it
-  # cannot buffer the list.
+  # remote's and one it will reject as non-fast-forward, so an empty list is a
+  # push with nothing to check; git reports a stale or diverged branch itself.
+  # A starved stdin is closed one layer up: the lane's wrapper fails the push
+  # when it cannot buffer the list.
   echo "commit-identity guard (pre-push): no ref updates on stdin — nothing to push, nothing to check (the branch is already up to date, or git will reject it itself as non-fast-forward)." >&2
 fi
 exit $bad

@@ -1,5 +1,3 @@
-//! What runs around a removal: stale worktrees, the
-//! fast-forward, the locked tools and the lane rebuild.
 
 use super::*;
 
@@ -12,15 +10,11 @@ const LOCKED_TOOLS: [(&str, &str, &str, &[&str]); 2] = [
 ];
 
 impl Cleanup {
-    /// Other workspaces under `<repo>/.claude/worktrees` (and `agy` worktrees
-    /// under `~/.gemini/antigravity-cli/worktrees` registered for this repo)
-    /// that the guard would clear, no commits ahead of the default branch and
-    /// nothing on disk git does not hold (ignored files and caches included —
-    /// .scratch evidence is work too; an ignored directory with no file beneath
-    /// it is not, so a sibling holding only one is listed here):
-    /// listed for the owner, never removed. A folder under `.claude/worktrees`
-    /// that git no longer tracks as a worktree is listed too, marked. This run's
-    /// removal targets are not "other".
+    /// Other workspaces the guard would clear, with no commits ahead of the
+    /// default branch and nothing on disk git does not hold (.scratch evidence
+    /// is work; an ignored directory with no file beneath it is not): listed
+    /// for the owner, never removed. A folder under `.claude/worktrees` that
+    /// git no longer tracks is listed too, marked.
     fn stale_worktrees(&self, repo: &str, listing: &Worktrees) -> Vec<String> {
         let primary = listing.primary();
         let default = default_branch(Path::new(repo));
@@ -42,8 +36,6 @@ impl Cleanup {
                 continue;
             }
             let mark = if !is_worktree_root(&e) {
-                // A directory holding nothing but worktrees is their
-                // parent, not a leftover.
                 if !is_agy && holds_only_worktrees(&e) {
                     continue;
                 }
@@ -86,8 +78,6 @@ impl Cleanup {
     /// nothing to do never skips the next.
     pub(super) fn fast_forward_and_rebuild(&self, primary: &str, default: &str) {
         self.chatter_step(&format!("fast-forwarding {default} in {primary}"), "git", &["-C", primary, "pull", "--ff-only", "--quiet"]);
-        // A dry run never pulls, so HEAD does not move; nothing past here can
-        // fire without a real pull having happened first.
         if self.dry || !Path::new(&format!("{primary}/flow/lane-install.sh")).is_file() {
             return;
         }
@@ -95,11 +85,10 @@ impl Cleanup {
         self.install_locked_tools(primary);
     }
 
-    /// Install each of `LOCKED_TOOLS` whose lockfile differs from the copy
-    /// its last successful install left in its tree. Never judged by what
-    /// this run's pull moved: a lockfile can arrive by a plain pull or a
-    /// direct push. One lock covers the compare and the install, so a second
-    /// run waits and then reads the first one's record.
+    /// Compared against the copy the last successful install left, never
+    /// against what this run's pull moved: a lockfile can arrive by a plain
+    /// pull or a direct push. One lock covers the compare and the install, so
+    /// a second run waits and then reads the first one's record.
     fn install_locked_tools(&self, primary: &str) {
         let state = format!("{}/.local/state/lane", self.home);
         let lock = std::fs::create_dir_all(&state).and_then(|()| {
@@ -163,15 +152,10 @@ impl Cleanup {
         }
     }
 
-    /// Rebuild the lane binaries when flow/lane moved past the build.
-    /// Compare against a recorded build sha, not this run's own pre-pull
-    /// HEAD — a pull elsewhere can already have landed the tip before this
-    /// run starts. `flow/lane-install.sh` records the sha it installed from
-    /// on every successful install, run by hand or from here, so a missing
-    /// record is untrusted rather than a fallback to this run's own HEAD:
-    /// it rebuilds once regardless of whether this run's pull moved
-    /// anything, the same failure shape the old old_head/new_head check
-    /// missed.
+    /// Rebuilds the lane binaries when flow/lane moved past the build.
+    /// Compares against the sha `flow/lane-install.sh` recorded, not this
+    /// run's pre-pull HEAD: a pull elsewhere can already have landed the tip.
+    /// A missing record is untrusted, so it rebuilds once.
     fn rebuild_lane(&self, primary: &str) {
         let new_head = quiet_stdout("git", &["-C", primary, "rev-parse", "HEAD"]).unwrap_or_default();
         if new_head.is_empty() {
@@ -201,7 +185,6 @@ fn is_worktree_root(dir: &str) -> bool {
     quiet_stdout("git", &["-C", dir, "rev-parse", "--show-toplevel"]).as_deref() == Some(dir)
 }
 
-/// `dir` holds at least one entry, and every entry is a worktree's top.
 fn holds_only_worktrees(dir: &str) -> bool {
     let Ok(entries) = std::fs::read_dir(dir) else { return false };
     let mut any = false;
@@ -215,12 +198,10 @@ fn holds_only_worktrees(dir: &str) -> bool {
     any
 }
 
-/// A step's command with its output passed through, but under `--quiet`
-/// its stdout is dropped: its stderr, where a failure is reported, still
-/// passes through. Bounded: a step is a `git` or `gh` mutation, a worktree
-/// removal or a push among them, so the bound is generous headroom for a
-/// large tree or a slow remote, not an expected latency. Past it the step
-/// is killed, says so, and counts as failed.
+/// Runs a step's command with its output passed through; under `--quiet`
+/// stdout is dropped and stderr, where a failure is reported, still passes.
+/// Bounded with headroom for a large tree or slow remote, not an expected
+/// latency: past it the step is killed, says so, and counts as failed.
 pub(super) fn run_status(program: &str, args: &[&str]) -> bool {
     status_bounded(program, args, quiet(), env_ms_or("LANE_STEP_TIMEOUT_MS", 300_000)).unwrap_or_else(|e| {
         eprintln!("merge-cleanup: {e}");

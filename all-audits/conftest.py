@@ -1,5 +1,3 @@
-"""The HOME sandbox every `all-audits` test runs in."""
-
 import sys
 from pathlib import Path
 
@@ -11,14 +9,13 @@ import stored_sweeps
 
 @pytest.fixture(autouse=True)
 def _sandboxed_home(request, tmp_path_factory, monkeypatch):
-    """#1815: no test reads or writes the machine's stored sweeps or run
-    folders. `HOME` and both XDG roots point at a tmp dir for every test, so a
-    `main(argv)` that routes wrongly into a real sweep prunes and writes there,
-    and a child process inherits the same sandbox through `os.environ`."""
+    """`HOME` and both XDG roots point at a tmp dir for every test and its child
+    processes, so a `main(argv)` routed wrongly into a real sweep prunes and
+    writes there, never in the machine's stored sweeps."""
     if request.path.parent != Path(__file__).parent:
         return None  # harness/ drives a real browser, which needs the real HOME
-    # The default backend follows the caller (#2932). Every test runs as if a
-    # Claude Code session started it, so none depends on the shell that did.
+    # The default backend follows the caller: every test runs as if a Claude
+    # Code session started it, so none depends on the shell that did.
     monkeypatch.setenv("CLAUDECODE", "1")
     monkeypatch.delenv("ANTIGRAVITY_AGENT", raising=False)
     home = str(tmp_path_factory.mktemp("home"))

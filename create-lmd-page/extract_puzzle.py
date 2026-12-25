@@ -2,16 +2,12 @@
 """Pull title/author/rules from a SudokuPad link or id.
 
 Usage: extract_puzzle.py <sudokupad-url-or-id>
-Prints JSON {title, author, rules, dropped_rules, solution, layout} to stdout.
-`solution` is the puzzle's embedded solution string (row-major digits, as
-SudokuPad stores it), or null when the puzzle carries none. `rules` leaves out
-paragraphs about solution checking; `dropped_rules` lists them (empty when none). Exits non-zero if fetch/decode fails.
+Prints JSON {title, author, rules, dropped_rules, solution, layout} to stdout; exits non-zero if
+fetch/decode fails. `solution` is the embedded solution string (row-major digits) or null.
+`rules` leaves out paragraphs about solution checking; `dropped_rules` lists them.
 
-The API returns an lz-string(base64) blob prefixed with a format tag ("scl").
-Two payload shapes exist: SudokuMaker exports are valid JSON with the fields
-under "metadata"; legacy SudokuPad blobs are a JS object literal (unquoted keys,
-`t`/`f` bools) — not strict JSON — so those we string-slice instead of parsing.
-"""
+SudokuMaker exports are JSON with the fields under "metadata"; legacy SudokuPad blobs are a JS
+object literal (unquoted keys, `t`/`f` bools), so those are string-sliced, not parsed."""
 
 import json
 import re
@@ -25,7 +21,6 @@ def puzzle_id(arg):
 
 
 def field(blob, key):
-    # value is single-quoted, may contain \' escapes; read until the unescaped '
     i = blob.find(key + ":'")
     if i < 0:
         return None
@@ -47,12 +42,10 @@ def field(blob, key):
 
 
 def layout_hint(rules_text):
-    """ "two" columns unless the Rules card would stand taller than the image.
-
-    Estimates the card's rendered height (~320px-wide column, ~52 chars/line,
-    21px lines, a bold title line per rule) against a ~450px image block. Taller
-    rules -> "one" column (rules fall below the image at full width).
-    """
+    """`"two"` columns unless the Rules card would stand taller than the image,
+    then `"one"`. The constants estimate the card: a ~320px column (~52
+    chars/line), 21px lines and a bold title line per rule, against a ~450px
+    image."""
     IMG_H, CPL, LINE, GAP, CHROME = 450, 52, 21, 14, 70
     h = CHROME
     for para in filter(str.strip, rules_text.split("\n\n")):
@@ -61,9 +54,9 @@ def layout_hint(rules_text):
     return "one" if h > IMG_H else "two"
 
 
-# A paragraph is about solution checking when a checking word sits within a few words of the
-# solution or answer, in either order, or when it says the grid turns green. Chris keeps that
-# off the LMD page (#2635): LMD's own answer box does the checking.
+# Paragraphs about solution checking (a checking word within a few words of solution/answer,
+# or the grid turning green) stay off the LMD page, Chris's ruling: LMD's own answer box does
+# the checking.
 _CHECK = r"(?:check|verif|validat)\w*"
 _SOLUTION = r"(?:solution|answer)s?"
 _CHECKS_SOLUTION = re.compile(
@@ -84,11 +77,9 @@ def split_rules(rules_text):
 
 
 def parse_blob(data):
-    """{title, author, rules, solution} from a decompressed blob.
-
-    `solution` is None when absent or empty.
-    """
-    try:  # SudokuMaker: valid JSON, fields under "metadata"
+    """{title, author, rules, solution} from a decompressed blob;
+    `solution` is None when absent or empty."""
+    try:  # SudokuMaker export
         m = json.loads(data)["metadata"]
         out = {k: m.get(k) for k in ("title", "author", "rules", "solution")}
     except (ValueError, KeyError, TypeError):  # legacy SudokuPad JS-literal blob

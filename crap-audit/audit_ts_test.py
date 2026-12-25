@@ -1,9 +1,3 @@
-"""Tests for crap-audit's TypeScript path: normalize_ts feeding score(), and
-the CLI's `--ts` mode.
-
-Plain pytest asserts.
-"""
-
 import json
 import subprocess
 import sys
@@ -22,9 +16,6 @@ def _load_ts_fixture():
 
 
 def test_normalize_ts_reproduces_captured_tool_crap_via_unchanged_score():
-    """normalize_ts feeding the imported (not reimplemented) score()
-    reproduces @barney-media/crap-typescript-core's own `crap` field for every
-    measured row: the two coverage definitions agree."""
     report = _load_ts_fixture()
     rows = audit.normalize_ts(report)
     result = audit.score(rows)
@@ -47,9 +38,6 @@ def test_normalize_ts_reproduces_captured_tool_crap_via_unchanged_score():
 
 
 def test_normalize_ts_attributes_the_arrow_function():
-    """The fixture's arrow function is attributed a row at all, with the
-    right file/line/complexity -- normalize_ts must not silently drop
-    arrow-function methods the way a naive declaration-only walk would."""
     report = _load_ts_fixture()
     rows = audit.normalize_ts(report)
     by_name = {r["name"]: r for r in rows}
@@ -64,11 +52,6 @@ def test_normalize_ts_attributes_the_arrow_function():
 
 
 def test_normalize_ts_branch_axis_lands_on_branch_not_statement():
-    """Regression witness: the `kind == "branch"` arm must put the measured
-    `cov` in branch_coverage and the synthetic 100.0 in statement_coverage,
-    not the reverse -- with the fixture's only asymmetric branch row
-    (`inner`, cov=20), swapping the two assignments changes both fields, so
-    this fails if they're ever transposed."""
     report = _load_ts_fixture()
     rows = audit.normalize_ts(report)
     by_name = {r["name"]: r for r in rows}
@@ -79,10 +62,6 @@ def test_normalize_ts_branch_axis_lands_on_branch_not_statement():
 
 
 def test_normalize_ts_missing_coverage_report_counts_as_zero_both_axes():
-    """A method the tool could not attribute any coverage to at all
-    (cov=null, covKind="N/A", e.g. missing_report/unparseable_report/
-    fnmap_conflict) counts as 0% covered on both axes, not skipped and not
-    silently 100%, same as the Python path."""
     report = {
         "status": "failed",
         "threshold": 6,
@@ -107,10 +86,6 @@ def test_normalize_ts_missing_coverage_report_counts_as_zero_both_axes():
 
 
 def test_normalize_ts_structural_na_counts_as_fully_covered_both_axes():
-    """A method with nothing to instrument at all (structural_na, e.g. an
-    ambient/abstract signature) also reports cov=100/covKind="N/A" --
-    distinct from the missing-report case above only by cov not being null.
-    Trivially satisfied, same treatment as a branchless Python function."""
     report = {
         "status": "passed",
         "threshold": 6,
@@ -134,8 +109,6 @@ def test_normalize_ts_structural_na_counts_as_fully_covered_both_axes():
 
 
 def test_ts_findings_validate_against_findings_schema():
-    """score() applied to normalize_ts's rows produces
-    findings-schema-valid rows, same as the Python path."""
     report = _load_ts_fixture()
     rows = audit.normalize_ts(report)
     result = audit.score(rows)
@@ -145,10 +118,6 @@ def test_ts_findings_validate_against_findings_schema():
 
 
 def _assert_axis_nulled(row, measured_axis, measured_value):
-    """The one home for the synthetic-axis-nulling assertion: whichever axis
-    normalize_ts actually measured keeps its value, the other reads None —
-    never the synthetic 100.0 filler `score()`'s min() ignores. Shared by
-    the findings-extra and ranking-row variants of the same check."""
     axes = {"statement_coverage", "branch_coverage"}
     assert row[measured_axis] == measured_value
     unmeasured = (axes - {measured_axis}).pop()
@@ -156,9 +125,6 @@ def _assert_axis_nulled(row, measured_axis, measured_value):
 
 
 def test_ts_findings_never_report_the_synthetic_unmeasured_axis():
-    """normalize_ts fills the non-dominant axis with a synthetic 100.0 so
-    score()'s min() ignores it -- that number must never leak into a
-    finding's extra as if it were measured."""
     report = _load_ts_fixture()
     rows = audit.normalize_ts(report)
     result = audit.score(rows)
@@ -169,10 +135,6 @@ def test_ts_findings_never_report_the_synthetic_unmeasured_axis():
 
 
 def test_ts_ranking_never_reports_the_synthetic_unmeasured_axis():
-    """ranking.jsonl carries every row, not just findings -- the
-    synthetic 100.0 filler must be nulled there too, not only in the
-    findings extra. Otherwise ranking.jsonl (which score() emits verbatim
-    as the calibration asset) leaks a fabricated coverage percentage."""
     report = _load_ts_fixture()
     rows = audit.normalize_ts(report)
     result = audit.score(rows)
@@ -183,9 +145,6 @@ def test_ts_ranking_never_reports_the_synthetic_unmeasured_axis():
 
 
 def test_cli_main_ts_mode_prints_whole_score_result():
-    """The thin CLI's `--ts <report.json>` mode reads the captured tool
-    report and prints the whole score() result -- findings, under_floor,
-    gates, and ranking -- as one JSON object."""
     out = subprocess.run(
         [
             sys.executable,

@@ -1,5 +1,3 @@
-"""Tests for the `spec`, `slice` and `stranded` buckets."""
-
 import frontier as F
 import tracker_core
 from frontier_testlib import (
@@ -41,7 +39,6 @@ def test_a_ticket_with_no_parent_is_ordinary():
 
 
 def test_a_blocked_slice_stays_blocked():
-    # Same ordering as a spec parent: only `slice` carries a verb to copy.
     got = read(
         [issue(491, body=NO_BLOCKERS, blocked_by=1)], parents={491: spec_parent()}
     )
@@ -50,16 +47,12 @@ def test_a_blocked_slice_stays_blocked():
 
 
 def test_a_silent_slice_is_a_slice_not_unresolved():
-    # The handoff removes the slice from a queue's candidate set whatever
-    # its own blockers say; the spec run orders its slices itself.
     got = read([issue(491, body="")], parents={491: spec_parent()})
     assert numbers(got["slice"]) == [491], got
     assert numbers(got["unresolved"]) == [], got
 
 
 def test_an_unreadable_parent_is_unresolved_not_unblocked():
-    # An absent answer is not "no parent": the ticket would dispatch as
-    # ordinary work under a spec nobody could see.
     got = read(
         [issue(491, body=NO_BLOCKERS)],
         parents={491: tracker_core.TrackerError("gh: HTTP 502")},

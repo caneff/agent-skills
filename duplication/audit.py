@@ -1,13 +1,10 @@
 #!/usr/bin/env python3
 """Pass one of duplication: parse jscpd's JSON output into findings rows.
 
-jscpd is JSON-native — `jscpd --reporters json --output <dir> <scope>` writes
-`<dir>/jscpd-report.json` with a `.duplicates[]` array. `parse_jscpd`
-extracts one findings row per duplicate pair; it never judges consolidate vs
-keep — that's the judgment pass (SKILL.md) reading these rows and
-re-bucketing them. `parse_jscpd_json` does the same for the separate
-JSON-only run (`audit.py --json <report>`): one row per pair of different
-files.
+`jscpd --reporters json --output <dir> <scope>` writes `<dir>/jscpd-report.json` with a
+`.duplicates[]` array. `parse_jscpd` makes one row per duplicate pair and never judges
+consolidate vs keep: that is the judgment pass (SKILL.md). `parse_jscpd_json` does the same
+for the JSON-only run (`audit.py --json <report>`): one row per pair of different files.
 """
 
 import json
@@ -21,14 +18,9 @@ import auditlib
 
 
 def parse_jscpd(json_str):
-    """Parse jscpd's JSON report into findings rows.
-
-    Pure: raw jscpd JSON text in, a list of findings-schema dict rows out. No
-    subprocess, no filesystem. `bucket` defaults to "consolidate" — a token
-    clone is a real clone by construction — the judgment pass can downgrade
-    it to "keep" for intentional/acceptable duplication. `failure` is empty;
-    naming the concrete drift is the judgment pass's job.
-    """
+    """jscpd's JSON report as findings rows. `bucket` defaults to "consolidate": a token clone is
+    a real clone, and the judgment pass may downgrade it to "keep". `failure` is left empty
+    for that pass to fill."""
     data = json.loads(json_str)
     rows = []
     for dup in data.get("duplicates", []):
@@ -49,14 +41,10 @@ def parse_jscpd(json_str):
 
 
 def parse_jscpd_json(json_str):
-    """Parse the JSON-only jscpd run into one row per pair of different files.
-
-    Pure, like `parse_jscpd`. The run reports every match, so a pair of files
-    sharing several blocks is several duplicates and a file repeating itself is
-    some more: the repeats inside one file are dropped, and each pair keeps
-    its largest block, the row's `extra.clone_lines`.
-    """
-    largest = {}  # frozenset of the two file names -> the biggest duplicate
+    """The JSON-only jscpd run as one row per pair of different files. The run reports every
+    match: repeats inside one file are dropped, and each pair keeps its largest block, the
+    row's `extra.clone_lines`."""
+    largest = {}
     for dup in json.loads(json_str).get("duplicates", []):
         first, second = dup["firstFile"]["name"], dup["secondFile"]["name"]
         if first == second:

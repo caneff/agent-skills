@@ -1,13 +1,7 @@
 #!/usr/bin/env bash
-# Guards #937: the caller derives the diff once, writes it to a file, and
-# hands every axis that path — so three opus reviewers read one capture
-# instead of each re-running the same `git diff`. The command stays in the
-# prompt as provenance and as the fallback: an axis whose file is missing or
-# empty re-derives and says so, rather than reviewing nothing.
 # Runs the documented capture blocks for real against a scratch repo.
 # BASH_SOURCE rather than `git rev-parse --show-toplevel`, and GIT_* scrubbed:
-# a caller's leaked GIT_DIR/GIT_WORK_TREE would point git at the caller's repo
-# (#620).
+# a caller's leaked GIT_DIR/GIT_WORK_TREE would point git at the caller's repo.
 set -euo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -17,12 +11,8 @@ skill="$here/references/capture.md"
 
 fail=0
 
-# Rule 5 (PR #943 round 2): run the documented block itself, twice, for the
-# same issue number at two distinct revisions, and prove the second capture
-# does not disturb the first. Extracting the fenced block out of capture.md
-# rather than retyping it here is what makes this a witness of the shell a
-# caller actually pastes; a copy in this file would pass forever while the
-# doc drifted.
+# Run the block extracted from capture.md, never a copy of it: a copy here
+# would pass forever while the doc drifted.
 fenced() { # <needle> -> every fenced block of capture.md containing the needle, fences dropped
   awk -v m="$1" '
     /^```/ { if (inb) { if (index(buf, m)) printf "%s", buf; buf = ""; inb = 0 } else inb = 1; next }
@@ -30,9 +20,8 @@ fenced() { # <needle> -> every fenced block of capture.md containing the needle,
   ' "$skill"
 }
 preamble="$(fenced 'review_ledger.py cache-dir')"
-# The preamble names the installed script (`~/.agents/skills/...`), and HOME is
-# scratched below: run this checkout's own copy, so the test witnesses the
-# `cache-dir` the branch ships, not whichever one is installed.
+# The preamble names the installed script and HOME is scratched below: run this
+# checkout's copy, so the test witnesses the `cache-dir` the branch ships.
 installed='~/.agents/skills/multi-axis-code-review'
 preamble="${preamble//"$installed"/$here}"
 block="$(fenced 'diff "$fixed_point"...HEAD')"
@@ -42,12 +31,9 @@ case "$preamble" in
 esac
 [ -n "$block" ] || { echo "FAIL: could not extract the capture block from multi-axis-code-review/references/capture.md" >&2; exit 1; }
 
-# The two capture modes share one publish protocol, stated once in the
-# preamble (#948). Run end-to-end, each suite only catches a break inside its
-# own block; this is the check that fails when the range block and the
-# sha-list block disagree about it — one keeps its own nonce scheme, its own
-# `mv`, or its own retention. Neither mode may restate a step of the
-# protocol, and both must call it.
+# Neither mode may restate a step of the publish protocol, and both must call
+# it: run end-to-end, each suite only catches a break inside its own block, not
+# the two blocks disagreeing.
 range_mode="$block"
 sha_mode="$(fenced 'sha-list review: the commit list is empty')"
 [ -n "$sha_mode" ] || { echo "FAIL: could not extract the sha-list capture block from multi-axis-code-review/references/capture.md" >&2; exit 1; }
@@ -100,8 +86,8 @@ run_block() { # <rev> -> prints the published path
 }
 
 mkdir -p "$scratch/home"
-# #2422: the rules-wanted lines outlive the prune, since a rule counts only on its
-# second occurrence, which can be weeks later. The control file shows the prune ran.
+# A rules-wanted line outlives the prune: a rule counts only on its second
+# occurrence, which can be weeks later. The control file shows the prune ran.
 cache="$(cd "$repo" && HOME="$scratch/home" python3 "$here/review_ledger.py" cache-dir)" || { echo "FAIL: cache-dir" >&2; exit 1; }
 mkdir -p "$cache"
 echo '{"rule": "r"}' >"$cache/rules-wanted-1.jsonl"
@@ -135,7 +121,6 @@ if cmp -s "$first_path" "$second_path"; then
   echo "FAIL: captures of two distinct revisions are byte-identical" >&2
   fail=1
 fi
-# No temp file is left behind to be handed to an axis or to stall merge-cleanup.
 leftovers="$(find "$(dirname "$first_path")" -maxdepth 1 -type f ! -name '*.patch' ! -name 'rules-wanted-*' | wc -l)"
 [ "$leftovers" -eq 0 ] || {
   echo "FAIL: the block left $leftovers non-patch file(s) beside the captures" >&2; fail=1; }
@@ -155,7 +140,6 @@ elif [ ! -s "$tw1" ]; then
   fail=1
 fi
 
-# The range block run in a shell that never ran the preamble refuses by name.
 printf '%s\n' "$block" |
   sed -e "s|^fixed_point=<.*|fixed_point=main|" >"$scratch/nofunc.sh"
 if nofunc_out="$( cd "$repo" && HOME="$scratch/home" n=937 worktree="$repo" dir="$scratch/home" bash "$scratch/nofunc.sh" 2>&1 )"; then
@@ -166,18 +150,15 @@ elif ! printf '%s' "$nofunc_out" | grep -qF 'in this same shell'; then
   fail=1
 fi
 
-# A nonce per invocation means more files, not more lifetime: the same
-# 14-day sweep in the same block still collects a capture under the new key.
 touch -d '20 days ago' "$(dirname "$first_path")/diff-937-deadbee-1234.patch"
 run_block "$rev_c" >/dev/null
 [ ! -e "$(dirname "$first_path")/diff-937-deadbee-1234.patch" ] || {
   echo "FAIL: the block's 14-day sweep no longer collects a capture under the unique key" >&2
   fail=1; }
 
-# #1218: a declared generated path never reaches a reviewer, and a stat line says
-# what was left out. The declaration is the reviewed tree's own
-# docs/agents/review-generated-paths.txt; a commit past rev_c adds a generated
-# file beside a real change and the declaration itself.
+# A declared generated path never reaches a reviewer, and a stat line says what
+# was left out. The declaration is the reviewed tree's own
+# docs/agents/review-generated-paths.txt.
 mkdir -p "$repo/gen" "$repo/docs/agents"
 printf '{"glyph": 1}\n' >"$repo/gen/glyphs.json"
 # CRLF endings and no final newline: a declaration written on Windows must not be read as empty.

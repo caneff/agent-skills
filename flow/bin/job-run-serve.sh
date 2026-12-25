@@ -1,8 +1,5 @@
 # shellcheck shell=bash
-# job-run's serve mode: the tailnet entry and the port's listeners. Sourced
-# by job-run, never run.
 
-# Windows Tailscale, which publishes a --serve port to the tailnet (#2150).
 TAILSCALE=${JOB_RUN_TAILSCALE:-$(command -v tailscale.exe || echo '/mnt/c/Program Files/Tailscale/tailscale.exe')}
 # The timeout bounds a tailnet with Serve switched off, where `serve` waits for
 # a click in the admin console.
@@ -23,13 +20,12 @@ published_state() {
   STATE_SAID=$out
   return 2
 }
-# The addresses listening on $port, one per line; fails when ss cannot say.
 listeners() {
   local out
   out=$(ss -ltnH "sport = :$port" 2>/dev/null) || return 1
   awk '{print $4}' <<< "$out"
 }
-withdraw() { # withdraw ; removes $port's entry, the run dir's record of it with it
+withdraw() {
   local out
   if ! out=$(ts serve --https="$port" off 2>&1); then
     published_state
@@ -41,7 +37,7 @@ withdraw() { # withdraw ; removes $port's entry, the run dir's record of it with
   rm -f "$dir/published" "$dir/url"
 }
 
-unpublished() { # unpublished <what tailscale or job-run said>
+unpublished() {
   say "publish failed; the server is still on http://127.0.0.1:$port. tailscale said:"
   say "${1:-<nothing>}"
 }
@@ -71,8 +67,6 @@ publish() {
   printf '%s\n' "$url" > "$dir/url"
   say "$url"
 }
-# Publishes once the port answers on 127.0.0.1, and only while the job runs. A
-# server that 127.0.0.1 cannot reach is named once, and waited for still.
 publish_when_listening() {
   local held said=0
   while kill -0 "$child" 2>/dev/null; do
@@ -92,11 +86,8 @@ publish_when_listening() {
   done
 }
 
-# --- --stop ---------------------------------------------------------------
-# Withdraws the serve job's tailnet entry, then asks its wrapper to end it. The
-# `stop` file is what tells the wrapper's TERM trap to end the whole tree and
-# to record the run as stopped. A run whose wrapper is gone has only its entry
-# left.
+# The `stop` file tells the wrapper's TERM trap to end the whole tree and to record the run
+# as stopped. A run whose wrapper is gone has only its entry left.
 stop_serve() {
   local pid up argv failed held
   check_name "$stop_name" --stop
