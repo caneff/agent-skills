@@ -66,7 +66,7 @@ def test_a_hovercard_does_not_list_drain_jobs(world, get, slow_drains):
 
 def test_the_served_page_carries_the_first_state(world, get):
     title = "Close </script><b>bold"  # it must not end the page's data block
-    lines = [(stamp(0.001), f"bundle started: #7 {title}  pane a")]
+    lines = [(stamp(0.001), f"bundle started: #7 {title}  host session a-host")]
     world.drain("drain-a", world.repos["alpha"], lines, alive="alive")
     page = get("/").decode()
     match = re.search(
