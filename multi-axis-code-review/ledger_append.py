@@ -270,7 +270,7 @@ def cmd_append(args) -> int:
     return _write_appended(args, mine, refresh)
 
 
-def append_linked(args, command, row_type, link, word, check, fields) -> str | None:
+def append_linked(args, *, command, row_type, link, word, check, fields) -> str | None:
     """Append one row of `row_type` that points at `args.row` through `link`, and return its row
     id; on a refusal print `review_ledger <command>: <why>` and return None. `check(ledger,
     target)` raises `ValueError` when the named row cannot take it; the row must also belong to
@@ -330,12 +330,12 @@ def cmd_correct(args) -> int:
         return 2
     row_id = append_linked(
         args,
-        "correct",
-        CORRECTION_TYPE,
-        "corrects",
-        "correction",
-        lambda ledger, target: check_correctable(target, args.row),
-        lambda target: {
+        command="correct",
+        row_type=CORRECTION_TYPE,
+        link="corrects",
+        word="correction",
+        check=lambda ledger, target: check_correctable(target, args.row),
+        fields=lambda target: {
             "outcome": args.outcome,
             "reason": args.reason.strip(),
             "target_sha256": row_digest(target),
@@ -388,12 +388,12 @@ def cmd_disposition(args) -> int:
 
     row_id = append_linked(
         args,
-        "disposition",
-        DISPOSITION_TYPE,
-        "disposes",
-        "disposition",
-        check,
-        lambda target: {
+        command="disposition",
+        row_type=DISPOSITION_TYPE,
+        link="disposes",
+        word="disposition",
+        check=check,
+        fields=lambda target: {
             "disposition": args.disposition,
             "reason": reason,
             "sha": (args.sha or "").strip() or None,

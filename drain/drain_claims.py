@@ -52,12 +52,13 @@ def other_backend_clump(ctx, branch):
     belongs to another backend, else `None`. A run file that cannot be read raises
     `RunFileError`."""
     found = re.fullmatch(r"implement-(\d+)", branch)
-    loaded = _run_of(ctx, int(found[1])) if found else None
+    n = int(found[1]) if found else None
+    loaded = _run_of(ctx, n) if found else None
     if not loaded:
         return None
-    n = int(found[1])
+    _, run = loaded
     here = drain_config.backend_of(ctx)
-    for entry in loaded[1]["clumps"]:
+    for entry in run["clumps"]:
         if (
             entry["kind"] == runfile.SUBAGENT
             and not runfile.settled(entry)
@@ -78,12 +79,14 @@ def subagent_clump(ctx, branch):
     run file that exists and cannot be read raises `RunFileError`: it is never
     read as no worker."""
     found = re.fullmatch(r"(?:implement|spec)-(\d+)", branch)
-    loaded = _run_of(ctx, int(found[1])) if found else None
+    n = int(found[1]) if found else None
+    loaded = _run_of(ctx, n) if found else None
     if not loaded:
         return None
-    for entry in loaded[1]["clumps"]:
-        if entry["kind"] == runfile.SUBAGENT and int(found[1]) in entry["tickets"]:
-            return loaded[0], entry
+    run_id, run = loaded
+    for entry in run["clumps"]:
+        if entry["kind"] == runfile.SUBAGENT and n in entry["tickets"]:
+            return run_id, entry
     return None
 
 

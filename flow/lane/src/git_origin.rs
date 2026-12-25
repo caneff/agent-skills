@@ -2,7 +2,7 @@
 //! repo's origin. Shells out to `git`, matching bash exactly rather than
 //! parsing `.git` on disk, so behavior tracks the installed git.
 
-use crate::runner::{quiet_ok_bounded, quiet_stdout, quiet_stdout_bounded};
+use crate::runner::{quiet_ok, quiet_ok_bounded, quiet_stdout, quiet_stdout_bounded};
 use std::path::Path;
 use std::time::Duration;
 
@@ -34,9 +34,18 @@ fn slug_of_url(url: &str) -> Option<String> {
 /// The branch `origin/HEAD` names, else `main` or `master` whichever
 /// origin has, else `main`.
 pub fn default_branch(repo: &Path) -> String {
-    // A call that hangs past the generous bound or cannot start reads as no answer,
-    // as it did when each rung was its own unbounded call.
-    default_branch_timeout(repo, Duration::from_secs(60)).unwrap_or_else(|_| "main".to_string())
+    let repo_s = repo.to_string_lossy();
+    if let Some(d) = quiet_stdout("git", &["-C", &repo_s, "symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"]) {
+        if let Some(branch) = head_branch(&d) {
+            return branch;
+        }
+    }
+    for d in ["main", "master"] {
+        if quiet_ok("git", &["-C", &repo_s, "show-ref", "-q", "--verify", &format!("refs/remotes/origin/{d}")]) {
+            return d.to_string();
+        }
+    }
+    "main".to_string()
 }
 
 /// `owner/name` for the gh calls. `None` when there is no origin remote or it is not on github.com.
