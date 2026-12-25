@@ -340,6 +340,9 @@ def test_a_spec_pr_merges_on_ci_only_when_its_head_has_a_check_3282(
     monkeypatch.setattr(seam_declaration, "ci_of", lambda *a: (True, None))
     monkeypatch.setattr(drain_merge.drain_seam, "seam", lambda *a, **k: calls.append(a))
     drain_merge.check_merge(
-        ctx, "spec-1", {"statusCheckRollup": rollup, "headRefOid": "h", "number": 5}, kind
+        ctx,
+        "spec-1",
+        {"statusCheckRollup": rollup, "headRefOid": "h", "number": 5},
+        kind,
     )
     assert bool(calls) is ran

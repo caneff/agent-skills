@@ -372,7 +372,7 @@ def body(
     lines += _after_it_passes(spec, one_slice)
     if not one_slice:
         lines += [
-            f"The end-to-end check is "
+            "The end-to-end check is "
             + ("the new end-to-end test" if in_ci else "that seam")
             + f" run on `{branch}` merged with current `origin/{default}`.",
             "",

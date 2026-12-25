@@ -392,9 +392,7 @@ CI_DECLARED = DECLARED + "- **CI**: runs the seam on PRs into spec-<p>\n"
 
 
 @pytest.mark.parametrize("one_slice", [False, True])
-def test_a_repo_whose_ci_runs_the_seam_asks_for_no_full_local_run_3282(
-    repo, one_slice
-):
+def test_a_repo_whose_ci_runs_the_seam_asks_for_no_full_local_run_3282(repo, one_slice):
     got = body(repo(CI_DECLARED), spec=366, surfaces=[], one_slice=one_slice)
     acceptance = got.split("### Acceptance criteria", 1)[1]
     assert "npm run test:e2e" not in acceptance, acceptance
