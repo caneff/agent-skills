@@ -259,7 +259,7 @@ def work(ctx, anchor, others, resumed, started, kind, reran, tries=None):
     `Conflict` adds a try, its fix round, and a second one ends the tries. Each
     failed try appends its line to `tries`, for the hand-over comment. `reran` is
     the drain's set of heads whose failed checks were re-run."""
-    branch, agent, reason, bundle = (
+    branch, agent, failure, bundle = (
         drain_claims.branch_of(anchor, kind),
         drain_dispatch.host_name(ctx),
         drain_errors.Failure(""),
@@ -299,7 +299,7 @@ def work(ctx, anchor, others, resumed, started, kind, reran, tries=None):
         )
         try:
             if attempt > 1:
-                why = str(conflict) if conflict else str(reason)
+                why = str(conflict) if conflict else str(failure)
                 nudge(ctx, agent, branch, why, kind, conflict and ctx.default)
             elif not resumed:
                 _start_bundle(ctx, anchor, branch, others, kind, bundle)
@@ -326,7 +326,7 @@ def work(ctx, anchor, others, resumed, started, kind, reran, tries=None):
         except drain_errors.Deferred as exc:
             return [defer(ctx, tickets, exc)], None
         except drain_errors.DrainError as exc:
-            reason, final = failed_try(
+            failure, final = failed_try(
                 ctx,
                 exc,
                 branch,
@@ -341,7 +341,7 @@ def work(ctx, anchor, others, resumed, started, kind, reran, tries=None):
                 ((resumed_agents, restarted, reran), (prompted, started_again, reruns)),
             )
             if final:
-                return None, reason
+                return None, failure
             if isinstance(exc, drain_errors.Conflict):
                 conflict, last = exc, 3
             if isinstance(exc, (drain_errors.Conflict, drain_errors.SeamRed)):
@@ -349,7 +349,7 @@ def work(ctx, anchor, others, resumed, started, kind, reran, tries=None):
         else:
             return drain_finish.finish(ctx, anchor, branch, view), None
         attempt += 1
-    return None, reason
+    return None, failure
 
 
 def defer(ctx, tickets, exc):
