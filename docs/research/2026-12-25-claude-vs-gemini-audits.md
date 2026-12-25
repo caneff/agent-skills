@@ -41,7 +41,10 @@ Gemini's leading live-server claims were then timed on this machine (WSL node, n
 | PNG decoder copies a pixel at a time | 101 ms down to 41 ms with direct copies, same pixels |
 | Chat page never drops old messages | true by reading; cost not measured |
 
-The other Gemini `performance` findings were not checked.
+The other 24 fixes and the 10 code findings Gemini marked unsure were then read, and timed where that needed no OBS.
+No claim read was wrong about the code, but none was worth its own ticket: the cost was milliseconds, sat off the path anyone waits on, or belonged to a bench due for deletion.
+Examples: the crop write takes 1 to 9 ms in real rig logs, the notes look 0.008 ms, the rules-font fit 0.9 ms once a second.
+So of Gemini's 30 fixes, three were worth a ticket: the art render, the chat page and the PNG decoder.
 
 ## What to do with it
 
