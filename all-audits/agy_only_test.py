@@ -177,6 +177,8 @@ def _quota_once(box, **env):
         FAKE_AGY_QUOTA_FIRST="1",
         FAKE_AGY_COUNTER=str(Path(box.tmp, "counter")),
         FAKE_AGY_FLAGS=str(flags),
+        FAKE_AGY_CONVERSATIONS=str(Path(box.tmp, "conversations")),
+        FAKE_AGY_PROMPTS=str(Path(box.tmp, "prompts")),
         **env,
     )
     return r, flags.read_text().splitlines(), box.agy_starts()
@@ -187,7 +189,9 @@ def test_an_audit_cut_off_on_quota_resumes_its_conversation(tmp_path):
     r, flags, starts = _quota_once(box)
     _ok(r, box)
     assert len(flags) == 2 and "--conversation" not in flags[0]
-    assert flags[1].split("--conversation ")[1].split()[0].startswith("fake-")
+    first, second = Path(box.tmp, "conversations").read_text().split()
+    assert first == second and flags[1].endswith(f"--conversation {first}")
+    assert 'Model: "pro"' in Path(box.tmp, "prompts").read_text()  # the first start's
     assert starts[0] == f"/dead-code {box.tmp}"
     assert starts[1].startswith("The Gemini quota cut this audit off")
     assert 'href="dead-code/report.html"' in box.index()  # the manifest was written

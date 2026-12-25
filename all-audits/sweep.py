@@ -141,9 +141,10 @@ def _positive_from_env(name, default="4"):
 
 
 def sweep_jobs(backend=CLAUDE):
-    """`SWEEP_JOBS`: how many audits a sweep runs at once: 4 by default, 1 on `agy`,
-    whose audits fan out into subagents that drain one quota window together."""
-    return _positive_from_env("SWEEP_JOBS", "1" if backend == AGY else "4")
+    """`SWEEP_JOBS`: how many audits a sweep runs at once: 4 by default, 1 on `agy`."""
+    if backend == AGY:
+        return _positive_from_env("SWEEP_JOBS", "1")
+    return _positive_from_env("SWEEP_JOBS")
 
 
 def agy_limits():

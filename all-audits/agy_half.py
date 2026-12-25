@@ -64,7 +64,13 @@ RESUME_INSTRUCTION = (
     " do not wait on a subagent or command from before the stop. Then write the report"
     " and write a manifest to {manifest} (as the first message asked)."
 )
-_MANIFEST_PATH = re.compile(r"write a manifest to (\S+)")
+# The words `audit_run.manifest_instruction` puts around the manifest path; the rerun
+# reads the path back between them, so the two share these constants.
+MANIFEST_LEAD = "write a manifest to "
+MANIFEST_TAIL = " \u2014 a JSON object with"
+_MANIFEST_PATH = re.compile(
+    re.escape(MANIFEST_LEAD) + "(.+?)" + re.escape(MANIFEST_TAIL)
+)
 
 
 def denied_reason(log_path):
@@ -95,6 +101,7 @@ def backend(timeout):
         conversation = stopped.pop(log, None)
         manifest = _MANIFEST_PATH.search(prompt)
         if conversation and manifest:
+            print(f"[agy] resuming conversation {conversation}")
             prompt = RESUME_INSTRUCTION.format(manifest=manifest.group(1))
         else:
             conversation = None

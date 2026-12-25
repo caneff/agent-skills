@@ -264,3 +264,10 @@ def test_stamp_gap_states_the_gap_in_the_manifest_and_once_in_the_report(
     assert json.loads(manifest.read_text())["gap"] == gap
     text = report.read_text()
     assert text.count(gap) == 1 and text.endswith("</div>\n</body></html>"), text
+
+
+def test_a_manifest_path_survives_the_round_trip_the_resume_makes():
+    """The resume reads the path back out of the prompt: a space in it must not cut it."""
+    path = "/tmp/an out dir/manifests/dead-code/manifest.json"
+    prompt = audit_run.manifest_instruction(path)
+    assert agy_half._MANIFEST_PATH.search(prompt).group(1) == path

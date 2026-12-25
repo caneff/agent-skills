@@ -556,7 +556,10 @@ def test_audit_reads_an_exit_zero_answer_with_no_status_as_a_failure(home, on_pa
 def test_audit_with_a_conversation_continues_it(home, on_path, tmp_path):
     write_token(home)
     on_path(fake_agy(home, RECORD))
-    assert agy_audit.audit("p", str(home), str(home / "log"), 5, conversation="c-1") is None
+    assert (
+        agy_audit.audit("p", str(home), str(home / "log"), 5, conversation="c-1")
+        is None
+    )
     argv = json.loads((home / "seen").read_text())["argv"]
     assert argv[argv.index("--conversation") + 1] == "c-1"
 

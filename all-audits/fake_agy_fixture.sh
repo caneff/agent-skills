@@ -19,6 +19,7 @@
 # carries it as "response", as a synthesis or prepass answer does.
 # FAKE_AGY_FLAGS=<file>: every start appends its argv less the prompt.
 # FAKE_AGY_PROMPTS=<file>: every start appends its whole prompt.
+# FAKE_AGY_CONVERSATIONS=<file>: every start appends the conversation it ran in.
 # FAKE_AGY_NO_ID=1: the JSON answer names no conversation.
 # FAKE_AGY_INFLIGHT=<dir>: every start appends to <dir>/counts how many starts
 # are running (itself included) and stays running for half a second.
@@ -51,6 +52,7 @@ conversation="fake-$$"
 for i in "${!flags[@]}"; do
   [ "${flags[$i]}" != "--conversation" ] || conversation="${flags[$((i + 1))]}"
 done
+[ -z "${FAKE_AGY_CONVERSATIONS:-}" ] || printf '%s\n' "$conversation" >>"$FAKE_AGY_CONVERSATIONS"
 if [ -n "${FAKE_AGY_INFLIGHT:-}" ]; then
   mkdir -p "$FAKE_AGY_INFLIGHT/live"
   touch "$FAKE_AGY_INFLIGHT/live/$$"
