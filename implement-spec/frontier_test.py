@@ -68,12 +68,6 @@ def test_native_closed_with_tbd_body_is_unresolved():
     assert numbers(got["unresolved"]) == [1], got
 
 
-def test_native_closed_with_cross_repo_body_ref_is_unresolved():
-    body = "## Blocked by\n\n- other/repo#7\n"
-    got = read([issue(1, body=body, blocked_by=0, total_blocked_by=1)])
-    assert numbers(got["unresolved"]) == [1], got
-
-
 def test_no_native_edges_declared_falls_through_to_the_section():
     got = read(
         [issue(1, blocked_by=0, total_blocked_by=0, body="## Blocked by\n\n- #7\n")],

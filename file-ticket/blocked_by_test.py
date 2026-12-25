@@ -109,7 +109,7 @@ def test_fenced_evidence_below_the_body_is_quoted_material():
 
 
 def test_cross_repo_blocker_without_a_native_edge_is_unresolved():
-    # The grammar refuses the full `owner/repo#N` form on purpose: never gated on an unrelated
+    # Only a native edge answers the full `owner/repo#N` form: never gated on an unrelated
     # local #N, never unblocked.
     assert classify(cross_repo_body(), {906: "open"}) == "unresolved"
 

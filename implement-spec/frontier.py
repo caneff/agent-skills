@@ -35,7 +35,12 @@ from body_grammar import (  # noqa: F401 (re-exported: importers read them here)
     unfenced,
     visible,
 )
-from frontier_fetch import fetch_landed, fetch_parent, settled_listing
+from frontier_fetch import (
+    cross_repo_open,
+    fetch_landed,
+    fetch_parent,
+    settled_listing,
+)
 
 CLAIMED_LABEL = tracker_core.CLAIMED_LABEL
 
@@ -121,7 +126,7 @@ def classify(
     state_of,
     parent_of,
     landed_of=None,
-    native_blockers_of=None,
+    native_edges_of=None,
     repo=None,
     issue_of=None,
 ):
@@ -132,10 +137,11 @@ def classify(
     `state_of(number) -> "open" | "closed" | None`; `None` (unreadable) is
     unresolved. `parent_of(ticket) -> issue | None`; a `TrackerError` is
     unresolved too. `landed_of(integration_branch) -> {numbers}` and
-    `native_blockers_of(ticket) -> [number or `owner/repo#N`]` raise
-    `TrackerError` when they cannot answer; with neither no blocker has landed.
-    `issue_of(number) -> issue` reads a blocker's own spec; without it nothing is
-    `upstream`."""
+    `native_edges_of(ticket) -> {number or `owner/repo#N`: "open" | "closed"}`
+    raise `TrackerError` when they cannot answer; with neither no blocker has
+    landed. Without `native_edges_of` a cross-repo ref in the body is
+    unresolved. `issue_of(number) -> issue` reads a blocker's own spec; without
+    it nothing is `upstream`."""
     buckets = {name: [] for name in BUCKETS}
 
     def spec_of(issue):
@@ -196,7 +202,7 @@ def classify(
         blockers could not be read, or came back empty against a summary that
         counted an open one: an unknown blocker is not a met one."""
         try:
-            listed = native_blockers_of(issue)
+            listed = tracker_core.open_blockers(native_edges_of(issue))
         except tracker_core.TrackerError as exc:
             return None, f" (the native blocker list could not be read: {exc})"
         if not listed:
@@ -214,7 +220,7 @@ def classify(
         held = None  # the native answer when it frees the ticket but names a landing
         if native is not None:
             entry["why"] = "native dependencies"
-            if native and native_blockers_of is not None:
+            if native and native_edges_of is not None:
                 landed, failed = landed_numbers(issue)
                 open_native, unread = native_open(issue, landed)
                 if open_native == []:
@@ -259,10 +265,16 @@ def classify(
                 "once, so which one is its own is ambiguous"
             )
             return "unresolved", True
-        references, why = section_blockers(stated)
+        references, why = section_blockers(stated, repo)
         if references is None:
             entry["why"] = why
             return "unresolved", True
+        cross = [r for r in references if tracker_core.is_foreign_blocker(r)]
+        foreign, unanswered = cross_repo_open(issue, cross, native_edges_of)
+        if unanswered:
+            entry["why"] = unanswered
+            return "unresolved", True
+        references = [r for r in references if r not in cross]
         entry["blockers"] = references
         states = [(n, state_of(n)) for n in references]
         unreadable = [n for n, state in states if state is None]
@@ -278,10 +290,10 @@ def classify(
         if open_blockers:
             landed, failed = landed_numbers(issue)
             open_blockers = [n for n in open_blockers if n not in landed]
-        if open_blockers:
+        if open_blockers or foreign:
             entry["blockers"] = open_blockers
             entry["why"] = "`Blocked by` names an open ticket"
-            return still_blocked(issue, entry, open_blockers, failed), True
+            return still_blocked(issue, entry, open_blockers, failed, foreign), True
         entry["why"] = "`Blocked by` names only closed or landed tickets"
         return "unblocked", True
 
@@ -348,12 +360,20 @@ def frontier(repo, label, tracker=None):
             parents[n] = fetch_parent(tracker, ticket, issue_of)
         return parents[n]
 
+    edges = {}  # by ticket number, kept as `parents` is
+
+    def native_edges_of(ticket):
+        n = ticket["number"]
+        if n not in edges:
+            edges[n] = tracker.native_edges(ticket)
+        return edges[n]
+
     return classify(
         settled_listing(tracker, label),
         state_of,
         parent_of,
         landed,
-        tracker.native_blockers,
+        native_edges_of,
         repo=repo,
         issue_of=issue_of,
     )

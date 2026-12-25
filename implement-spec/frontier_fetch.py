@@ -78,3 +78,31 @@ def settled_listing(tracker, label):
         if state == "open" and label in tracker_core.labels(now):
             kept.append(now)
     return sorted(kept, key=lambda i: i["number"])
+
+
+def cross_repo_open(issue, references, native_edges_of):
+    """`(open ones, why)` of the cross-repo `references` in `issue`'s body, each
+    answered by its native edge to that same issue. `why` names the ones no
+    edge answers, whose state this reader has no other way to read, else it is
+    empty. `native_edges_of` is `frontier.classify`'s, `None` included."""
+    if not references:
+        return [], ""
+    named = ", ".join(references)
+    if native_edges_of is None:
+        return [], f"`Blocked by` names {named}, and no native edge was read"
+    try:
+        edges = native_edges_of(issue)
+    except tracker_core.TrackerError as exc:
+        return [], (
+            f"`Blocked by` names {named}, and the native edges that would "
+            f"answer it could not be read: {exc}"
+        )
+    # GitHub's owner and repo names ignore case
+    states = {str(blocker).lower(): state for blocker, state in edges.items()}
+    unmatched = [r for r in references if r.lower() not in states]
+    if unmatched:
+        return [], (
+            f"`Blocked by` names {', '.join(unmatched)}, with no native edge "
+            "to answer it (add one with `gh issue edit --add-blocked-by`)"
+        )
+    return [r for r in references if states[r.lower()] == "open"], ""

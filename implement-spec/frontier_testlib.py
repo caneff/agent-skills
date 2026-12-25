@@ -51,8 +51,9 @@ def read(issues, states=None, parents=None, landed=None, native=None, asked=None
     """`frontier(repo, label)` over a fixture list. `states`: blocker -> state; a
     missing number could not be read. `parents`: ticket -> parent issue, `None`, or
     an exception to raise. `landed`: `spec-<p>` branch -> tickets merged into it;
-    `native`: ticket -> native blocker numbers; either may hold an exception.
-    `asked` collects the integration branches looked up."""
+    `native`: ticket -> open native blockers, or `{blocker: state}` to name closed
+    ones too; either may hold an exception. `asked` collects the integration
+    branches looked up."""
     broken, stored = {}, {}
     for number, state in (states or {}).items():
         stored[number] = {"number": number, "state": state, "labels": []}
@@ -69,7 +70,7 @@ def read(issues, states=None, parents=None, landed=None, native=None, asked=None
             }
     for number, answer in (native or {}).items():
         if isinstance(answer, Exception):
-            broken[f"native_blockers:{number}"] = str(answer)
+            broken[f"native_edges:{number}"] = str(answer)
         else:
             stored[number] = {
                 **stored.get(number, {"number": number, "state": "open", "labels": []}),
@@ -163,6 +164,16 @@ def blocker(number, state="open", repo="owner/repo"):
         "state": state,
         "repository_url": f"https://api.github.com/repos/{repo}",
     }
+
+
+def native_run(*pages):
+    """A `GhTracker._json` stand-in answering the native blocker list with `pages`."""
+
+    def run(args):
+        assert "--paginate" in args and "--slurp" in args, args
+        return list(pages)
+
+    return run
 
 
 def ticket(number, **kw):

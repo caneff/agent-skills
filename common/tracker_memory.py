@@ -9,6 +9,7 @@ from tracker_core import (
     add_edges,
     blocker_refs,
     labels,
+    open_blockers,
     read_text,
     with_blocked_by,
 )
@@ -16,12 +17,12 @@ from tracker_core import (
 
 class MemoryTracker:
     """`GhTracker`'s answers from a list of REST issue dicts. An issue may carry `parent` (a
-    number), `blockers` (open native blocker numbers) and `events` (its timeline). `prs` are
-    `{number, url, head}`; `merged` maps a base branch to its merged PR bodies; `files` maps `(ref,
-    path)` to a file's text; `identity` is the `(owner, name)` every checkout answers. `broken` maps
-    an operation name (`op` or `op:<key>`, the key a ticket number or base branch) to the message it
-    raises. A written comment is also appended to its issue's own `comments`, as `issue_view` reads
-    it back."""
+    number), `blockers` (open native blockers, or `{blocker: state}`) and `events` (its timeline).
+    `prs` are `{number, url, head}`; `merged` maps a base branch to its merged PR bodies; `files`
+    maps `(ref, path)` to a file's text; `identity` is the `(owner, name)` every checkout answers.
+    `broken` maps an operation name (`op` or `op:<key>`, the key a ticket number or base branch) to
+    the message it raises. A written comment is also appended to its issue's own `comments`, as
+    `issue_view` reads it back."""
 
     def __init__(
         self,
@@ -91,9 +92,16 @@ class MemoryTracker:
         parent = self._issues.get(ticket["number"], {}).get("parent")
         return self._issues[parent] if parent else None
 
+    def native_edges(self, ticket):
+        """The stored `blockers`, in the form `GhTracker.native_edges` returns."""
+        self._check("native_edges", ticket["number"])
+        stored = self._issues.get(ticket["number"], {}).get("blockers", [])
+        return dict(
+            stored if isinstance(stored, dict) else dict.fromkeys(stored, "open")
+        )
+
     def native_blockers(self, ticket):
-        self._check("native_blockers", ticket["number"])
-        return list(self._issues.get(ticket["number"], {}).get("blockers", []))
+        return open_blockers(self.native_edges(ticket))
 
     def sub_issues(self, number):
         self._check("sub_issues", number)
