@@ -19,6 +19,11 @@
 # appends its prompt's first line / whole prompt / argv less the prompt.
 # FAKE_AGY_RESPONSE=<text>: the "response" of a prompt asking for no manifest.
 # FAKE_AGY_BYPASS=1: the transcript's run_command has BypassSandbox true.
+# FAKE_AGY_CONVERSATIONS=<file>: every start appends the conversation it ran in.
+# FAKE_AGY_NO_ID=1: the JSON answer names no conversation.
+# FAKE_AGY_INFLIGHT=<dir>: every start appends to <dir>/counts how many starts are
+# running (itself included) and stays running for half a second.
+# `--conversation <id>` continues that conversation, as agy does.
 # FAKE_AGY_NO_TRANSCRIPT=1: write no transcript.
 # FAKE_OPEN_PAGELIB=<pagelib.py>: run `pagelib.py open` on the report, as an
 # audit told not to open its page might; a refusal is ignored.
@@ -40,11 +45,24 @@ fi
 [ -z "${FAKE_AGY_PROMPTS:-}" ] || printf '%s\n' "$prompt" >>"$FAKE_AGY_PROMPTS"
 
 conversation="fake-$$"
+for i in "${!flags[@]}"; do
+  [ "${flags[$i]}" != "--conversation" ] || conversation="${flags[$((i + 1))]}"
+done
+[ -z "${FAKE_AGY_CONVERSATIONS:-}" ] || printf '%s\n' "$conversation" >>"$FAKE_AGY_CONVERSATIONS"
+if [ -n "${FAKE_AGY_INFLIGHT:-}" ]; then
+  mkdir -p "$FAKE_AGY_INFLIGHT/live"
+  touch "$FAKE_AGY_INFLIGHT/live/$$"
+  trap 'rm -f "$FAKE_AGY_INFLIGHT/live/$$"' EXIT
+  ls "$FAKE_AGY_INFLIGHT/live" | wc -l >>"$FAKE_AGY_INFLIGHT/counts"
+  sleep 0.5
+fi
 response=""
 if [ -n "${FAKE_AGY_RESPONSE:-}" ] && ! printf '%s' "$prompt" | grep -q 'write a manifest to'; then
   response=", \"response\": \"$FAKE_AGY_RESPONSE\""
 fi
-printf '{"conversation_id": "%s", "status": "SUCCESS"%s}\n' "$conversation" "$response"
+id="\"conversation_id\": \"$conversation\", "
+[ -z "${FAKE_AGY_NO_ID:-}" ] || id=""
+printf '{%s"status": "SUCCESS"%s}\n' "$id" "$response"
 if [ -z "${FAKE_AGY_NO_TRANSCRIPT:-}" ]; then
   logs="$HOME/.gemini/antigravity-cli/brain/$conversation/.system_generated/logs"
   mkdir -p "$logs"

@@ -178,7 +178,7 @@ def test_a_repo_with_nothing_ready_or_a_live_drain_is_skipped(world, get, busy):
     world.drain(
         "drain-eps",
         world.repos["eps"],
-        [("2999-01-01T00:00:00Z", "bundle started: #5 X  pane p")],
+        [("2999-01-01T00:00:00Z", "bundle started: #5 X  host session p-host")],
         alive="alive",
     )
     busy.admit(9)

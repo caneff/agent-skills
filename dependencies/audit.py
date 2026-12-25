@@ -7,7 +7,8 @@ report raises `ToolFailed`: never an empty list, because a tool that did not
 run says nothing about the dependencies.
 
 ponytail: `deptry` and `pip-audit` are pinned in this repo's dev group and
-found on PATH; `knip` is the lockfile's own.
+found through `auditlib.python_tool` (its `.venv/bin`); `knip` is the
+lockfile's own.
 """
 
 import json
@@ -247,6 +248,11 @@ def run_tool(name, args, cwd, ok, path=None):
     a missing tool, a failed start or an exit outside `ok` raises
     `ToolFailed`."""
     found = shutil.which(name, path=path)
+    if not found and Path(name).is_absolute():
+        raise ToolFailed(
+            f"{name} is not installed; run `uv sync` in ~/.agents/skills "
+            "(this audit never downloads it)"
+        )
     if not found:
         raise ToolFailed(
             f"{name} is not on PATH; install it (this audit never downloads it)"
@@ -302,6 +308,12 @@ def _pinned_set(root, tmp, path):
     )
 
 
+def _pinned(name, env_var, path):
+    """`name` for `run_tool`: the skills repo's pinned copy, unless a caller
+    passes its own `path` to search (a test's fake tools)."""
+    return name if path is not None else auditlib.python_tool(name, env_var)
+
+
 def _run_python(root, path):
     manifest = (
         "pyproject.toml"
@@ -310,13 +322,19 @@ def _run_python(root, path):
     )
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp) / "deptry.json"
-        run_tool("deptry", [".", "--json-output", str(out)], root, ok=(0, 1), path=path)
+        run_tool(
+            _pinned("deptry", "DEPTRY_BIN", path),
+            [".", "--json-output", str(out)],
+            root,
+            ok=(0, 1),
+            path=path,
+        )
         if not out.is_file():
             raise ToolFailed("deptry wrote no --json-output file")
         rows = parse_deptry(out.read_text(encoding="utf-8"))
         rows += parse_pip_audit(
             run_tool(
-                "pip-audit",
+                _pinned("pip-audit", "PIP_AUDIT_BIN", path),
                 [
                     "-r",
                     _pinned_set(root, tmp, path),

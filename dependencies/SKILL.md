@@ -49,9 +49,13 @@ is the judgment pass's alone; no tool reports it).
    the repo's `.venv` (a package more than one major behind). For one with
    `package.json` it runs `knip` (unused, undeclared), `npm audit`
    (advisories) and `npm outdated` (more than one major behind). `knip` is
-   the tool the skills repo's `package-lock.json` pins (`npm ci` there once).
-   `deptry` and `pip-audit` are pinned in this repo's dev group, found on
-   `PATH`, and never downloaded by the audit.
+   the tool the skills repo's `package-lock.json` pins. `deptry` and
+   `pip-audit` are the copies the skills repo's `uv.lock` pins, run from its
+   `.venv/bin`. Nothing is installed or downloaded by the audit. deptry maps
+   imports to packages through its own environment, not the audited repo's, so a
+   DEP001 and DEP002 pair on one package whose import name differs from its
+   distribution name (`bs4` and `beautifulsoup4`) is that mapping, not a real
+   finding: judge it `keep` and say so.
 
    **A non-zero exit is a failed audit, never "no findings".** A missing tool,
    a tool that crashes, output that is not the tool's report, and a repo with
@@ -95,15 +99,3 @@ is the judgment pass's alone; no tool reports it).
    `F fix · U unsure`; actionable findings grouped by bucket then category with
    counts, since `keep` is not actionable (`findings-schema.md`,
    *Actionable only*); callout for each advisory marked `reachable`.
-
-## Verify against the fixture
-
-`fixtures/answer-key.json` is the key: the mechanical rows each recorded
-output must give, with where each output came from, and the verdict per
-dependency. `fixtures/js/` is a JavaScript project with one unused
-(`left-pad`), one undeclared (`chalk`) and one vulnerable (`lodash`)
-dependency; its `knip-output.json`, `npm-audit.json` and `npm-outdated.json`
-are captured output. `fixtures/py/` is the same shape for Python; its
-output files are captured too, and the key says how. `audit_test.py` runs
-the parsers over them, runs `--run`'s Python pass on fake tools that print
-them, and covers the failed-tool path.

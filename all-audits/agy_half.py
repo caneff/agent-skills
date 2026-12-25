@@ -6,6 +6,7 @@ numbers. A sweep on `agy` alone takes the backend and the gate and no half; its
 failures are the sweep's own."""
 
 import json
+import re
 import shutil
 import sys
 import tempfile
@@ -43,6 +44,24 @@ AGY_PROMPT_INSTRUCTION = (
     " your tools create, `.venv` included."
     " Never set `BypassSandbox` on a command. When a command fails at sandbox setup, stop"
     " and say so."
+    ' Start each subagent that only reads with `Model: "pro"`, never the default, and at'
+    " most 4 at a time. Check their findings against the code yourself and write the"
+    " report yourself."
+)
+# What a rerun after a quota stop says: the stopped conversation already holds the
+# audit's prompt and the subagents' results, so it adds only the manifest path.
+RESUME_INSTRUCTION = (
+    "The Gemini quota cut this audit off. Continue it from where it stood. Use what the"
+    " finished subagents already returned; start only the parts that never reported, and"
+    " do not wait on a subagent or command from before the stop. Then write the report"
+    " and write a manifest to {manifest} (as the first message asked)."
+)
+# The words `audit_run.manifest_instruction` puts around the manifest path; the rerun
+# reads the path back between them, so the two share these constants.
+MANIFEST_LEAD = "write a manifest to "
+MANIFEST_TAIL = " \u2014 a JSON object with"
+_MANIFEST_PATH = re.compile(
+    re.escape(MANIFEST_LEAD) + "(.+?)" + re.escape(MANIFEST_TAIL)
 )
 
 
@@ -62,14 +81,32 @@ def denied_reason(log_path):
 
 
 def backend(timeout):
-    """The `agy` audit backend. Only a run whose `agy` started is read for a
-    sandbox bypass."""
+    """The `agy` audit backend: `agy_audit.audit` with the print `timeout`. A run
+    is read for a sandbox bypass only when its `agy` was started. A run that stopped on
+    quota is run again in the same conversation, with `RESUME_INSTRUCTION` for a prompt;
+    one whose log names no conversation, or whose prompt names no manifest, starts afresh."""
     started = set()
+    stopped = {}  # log -> conversation id of the run that stopped on quota
 
     def launch(prompt, repo, log):
-        return agy_audit.audit(
-            prompt, repo, log, timeout, on_start=lambda: started.add(log)
+        conversation = stopped.pop(log, None)
+        manifest = _MANIFEST_PATH.search(prompt)
+        if conversation and manifest:
+            print(f"[agy] resuming conversation {conversation}")
+            prompt = RESUME_INSTRUCTION.format(manifest=manifest.group(1))
+        else:
+            conversation = None
+        why = agy_audit.audit(
+            prompt,
+            repo,
+            log,
+            timeout,
+            on_start=lambda: started.add(log),
+            conversation=conversation,
         )
+        if quota_stop(why) and (found := agy_audit.conversation_id(log)):
+            stopped[log] = found
+        return why
 
     def bypass_reason(log):
         return agy_audit.bypass_reason(log) if log in started else None

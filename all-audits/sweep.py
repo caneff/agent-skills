@@ -133,8 +133,10 @@ def _positive_from_env(name, default="4"):
     return jobs
 
 
-def sweep_jobs():
-    """`SWEEP_JOBS`: how many audits a sweep runs at once."""
+def sweep_jobs(backend=CLAUDE):
+    """`SWEEP_JOBS`: how many audits a sweep runs at once: 4 by default, 1 on `agy`."""
+    if backend == AGY:
+        return _positive_from_env("SWEEP_JOBS", "1")
     return _positive_from_env("SWEEP_JOBS")
 
 
@@ -311,7 +313,7 @@ def run_sweep(
     nothing. Returns what happened: the audit record is built from it."""
     repo = _abspath(repo)
     selected = only if only is not None else (SHORT_SET if short else list(AUDIT_NAMES))
-    jobs = sweep_jobs()  # before the run dir exists, as mutation_mode does
+    jobs = sweep_jobs(backend)  # before the run dir exists, as mutation_mode does
     agy = agy_limits() if second_opinion else None
     timeout = agy_timeout() if backend == AGY else None
     run = RunDir.create(out)

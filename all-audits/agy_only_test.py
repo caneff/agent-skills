@@ -124,8 +124,12 @@ def test_an_agy_that_cannot_run_fails_the_sweep_with_why(tmp_path, token, env, r
     assert r.returncode == 1 and not box.called.exists(), r.stdout + r.stderr
     assert "FAILED audits: dead-code" in r.stderr
     assert reason in r.stdout and reason in box.index(), r.stdout
-    # a quota stop is rerun twice before it fails the audit
-    assert box.agy_starts() == ([f"/dead-code {box.tmp}"] * 3 if token else [])
+    # a quota stop is run again, twice, before it is the audit's failure (#3199)
+    starts = box.agy_starts()
+    assert len(starts) == (3 if token else 0)
+    if token:  # the first start is the audit, each rerun resumes it
+        assert starts[0] == f"/dead-code {box.tmp}"
+        assert all(s.startswith("The Gemini quota") for s in starts[1:])
 
 
 def test_a_third_quota_stop_fails_each_audit_and_skips_none(tmp_path):
@@ -153,8 +157,59 @@ def test_an_audit_stopped_once_on_quota_runs_again_and_the_sweep_exits_0(tmp_pat
         FAKE_AGY_COUNTER=str(tmp_path / "counter"),
     )
     _ok(r, box)
-    assert box.agy_starts() == [f"/dead-code {box.tmp}"] * 2
+    assert len(box.agy_starts()) == 2
     assert 'href="dead-code/report.html"' in box.index()
+
+
+def _quota_once(box, **env):
+    flags = Path(box.tmp, "flags")
+    r = box.sweep(
+        "dead-code",
+        "--backend",
+        "agy",
+        FAKE_AGY_QUOTA_FIRST="1",
+        FAKE_AGY_COUNTER=str(Path(box.tmp, "counter")),
+        FAKE_AGY_FLAGS=str(flags),
+        FAKE_AGY_CONVERSATIONS=str(Path(box.tmp, "conversations")),
+        FAKE_AGY_PROMPTS=str(Path(box.tmp, "prompts")),
+        **env,
+    )
+    return r, flags.read_text().splitlines(), box.agy_starts()
+
+
+def test_an_audit_cut_off_on_quota_resumes_its_conversation(tmp_path):
+    box = Box(tmp_path)
+    r, flags, starts = _quota_once(box)
+    _ok(r, box)
+    assert len(flags) == 2 and "--conversation" not in flags[0]
+    first, second = Path(box.tmp, "conversations").read_text().split()
+    assert first == second and flags[1].endswith(f"--conversation {first}")
+    assert 'Model: "pro"' in Path(box.tmp, "prompts").read_text()  # the first start's
+    assert starts[0] == f"/dead-code {box.tmp}"
+    assert starts[1].startswith("The Gemini quota cut this audit off")
+    assert 'href="dead-code/report.html"' in box.index()  # the manifest was written
+
+
+def test_a_quota_stop_whose_log_names_no_conversation_starts_afresh(tmp_path):
+    box = Box(tmp_path)
+    r, flags, starts = _quota_once(box, FAKE_AGY_NO_ID="1")
+    assert len(starts) == 2, r.stdout
+    assert not any("--conversation" in f for f in flags)
+    assert starts[1] == starts[0] == f"/dead-code {box.tmp}", r.stdout
+
+
+def test_an_agy_sweep_runs_one_audit_at_a_time_unless_sweep_jobs_says_more(tmp_path):
+    only = "dead-code,mechanism-audit,orphan-files"
+    for jobs, expected in ((None, 1), ("3", 3)):
+        (tmp_path / str(jobs)).mkdir()
+        box = Box(tmp_path / str(jobs))
+        inflight = Path(box.tmp, "inflight")
+        env = {"FAKE_AGY_INFLIGHT": str(inflight)}
+        if jobs:
+            env["SWEEP_JOBS"] = jobs
+        _ok(box.sweep(only, "--backend", "agy", **env), box)
+        counts = [int(n) for n in (inflight / "counts").read_text().split()]
+        assert len(counts) == 3 and max(counts) == expected, (jobs, counts)
 
 
 def test_a_failed_audit_does_not_keep_an_earlier_report_as_its_own(tmp_path):

@@ -11,9 +11,11 @@ def test_new_user_starts_pending_until_verified():
     user = User(name="Test")
     assert user.status == "pending"
 
+
 def test_user_creation_generates_unique_id():
     user = User(name="Test")
     assert user.id is not None
+
 
 # Bad: Tests multiple concepts
 def test_user_creation():
@@ -30,18 +32,22 @@ def test_user_creation():
 def test_email_validation_with_invalid_format_returns_false():
     assert not is_valid_email("invalid")
 
+
 def test_divide_by_zero_raises_value_error():
     with pytest.raises(ValueError):
         divide(5, 0)
+
 
 def test_user_creation_with_duplicate_email_raises_integrity_error():
     create_user("test@example.com")
     with pytest.raises(IntegrityError):
         create_user("test@example.com")
 
+
 # Bad: Unclear purpose
 def test_email():
     assert not is_valid_email("invalid")
+
 
 def test_divide():
     with pytest.raises(ValueError):
@@ -72,17 +78,21 @@ def test_create_user():
     user = User(name="Test")
     assert user.name == "Test"
 
+
 def test_update_user():
     user = User(name="Original")
     user.name = "Updated"
     assert user.name == "Updated"
 
+
 # Bad: Tests depend on order
 test_user = None
+
 
 def test_create_user_step1():
     global test_user
     test_user = User(name="Test")  # Modifies global state
+
 
 def test_update_user_step2():
     global test_user
@@ -96,16 +106,20 @@ def test_update_user_step2():
 def test_addition():
     assert add(2, 3) == 5  # Always true
 
+
 # Bad: Non-deterministic
 def test_random_generation():
     import random
+
     value = random.randint(1, 10)
     assert value > 0  # Could fail randomly
+
 
 # Fix: inject the randomness and assert on your code's behavior
 class LowestRoll:
     def randint(self, a, b):
         return a
+
 
 def test_roll_die_returns_lowest_face_for_lowest_roll():
     assert roll_die(rng=LowestRoll()) == 1
@@ -121,12 +135,14 @@ def test_roll_die_returns_lowest_face_for_lowest_roll():
 def user():
     return User(name="Test")
 
+
 # Module scope: Expensive setup
 @pytest.fixture(scope="module")
 def database_connection():
     conn = create_connection()
     yield conn
     conn.close()
+
 
 # Session scope: Once per test run
 @pytest.fixture(scope="session")
@@ -141,9 +157,11 @@ def app_config():
 def database_url():
     return "postgresql://localhost/test"
 
+
 @pytest.fixture
 def database_engine(database_url):
     return create_engine(database_url)
+
 
 @pytest.fixture
 def database_session(database_engine):
@@ -180,6 +198,7 @@ def make_user():
         name=overrides.get("name", "Test"),
         email=overrides.get("email", "test@example.com"),
     )
+
 
 @pytest.fixture
 def authenticated_client(client, make_user):
@@ -229,6 +248,7 @@ def test_fetch_user_data(mocker):
     result = fetch_user_data(1)
     assert result["id"] == 1
 
+
 # Bad: Over-mocking
 def test_process_user(mocker):
     MockUser = mocker.patch("module.User")  # Don't mock own code
@@ -243,6 +263,7 @@ def test_process_user(mocker):
 def test_calculate_total():
     items = [{"price": 10}, {"price": 20}]
     assert calculate_total(items) == 30
+
 
 # Bad: Mock everything
 def test_calculate_total_with_mocks(mocker):
@@ -311,10 +332,12 @@ tests/
 def test_pure_function():
     pass
 
+
 @pytest.mark.integration
 @pytest.mark.database
 def test_database_operation():
     pass
+
 
 @pytest.mark.e2e
 @pytest.mark.slow
@@ -389,12 +412,15 @@ Focus on:
 def test_divide_returns_quotient():
     assert divide(10, 2) == 5
 
+
 def test_divide_by_zero_raises_value_error():
     with pytest.raises(ValueError):
         divide(10, 0)
 
+
 def test_divide_negative_dividend_returns_negative_quotient():
     assert divide(-10, 2) == -5
+
 
 def test_divide_returns_float_result_within_tolerance():
     assert divide(1, 3) == pytest.approx(1 / 3)

@@ -22,7 +22,8 @@ def module_slug(module):
 
 def manifest_instruction(manifest_path):
     return (
-        f"\nAfter writing the report, write a manifest to {manifest_path} — a JSON object with "
+        "\nAfter writing the report, "
+        f"{agy_half.MANIFEST_LEAD}{manifest_path}{agy_half.MANIFEST_TAIL} "
         '"report_path" (the report\'s absolute path), "count" (how many actionable findings), and "headline" '
         "(the one-line verdict). This is how the sweep finds your report; it does not scan your output."
     )
