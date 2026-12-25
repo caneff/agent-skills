@@ -17,15 +17,10 @@ import drain_config
 import drain_dispatch
 import drain_errors
 import drain_shell
-import drain_spec
+import drain_slices
 import frontier
 import runfile
 from scratch_run import one_line
-
-
-def branch_of(n, kind):
-    """The branch and workspace name `implement-dispatch` gives an anchor."""
-    return f"{'spec' if kind == drain_config.SPEC else 'implement'}-{n}"
 
 
 def workspace_of(ctx, branch):
@@ -33,7 +28,7 @@ def workspace_of(ctx, branch):
 
 
 def workspace_path(ctx, n, kind):
-    return workspace_of(ctx, branch_of(n, kind))
+    return workspace_of(ctx, drain_slices.branch_of(n, kind))
 
 
 def other_backend_clump(ctx, branch):
@@ -92,7 +87,7 @@ def kept_workspace(ctx, n, kind):
     plain bundle's unsettled subagent clump when that is one. A run file that
     cannot be read keeps the ticket, named by its run file: an unread one is
     never read as no workspace."""
-    branch = branch_of(n, kind)
+    branch = drain_slices.branch_of(n, kind)
     if Path(workspace_of(ctx, branch)).is_dir():
         return workspace_of(ctx, branch)
     try:
@@ -182,7 +177,7 @@ def pr_kept_for(ctx, branch):
 def kept_for_pr(ctx, n, kind):
     """Why ticket `n` is not started, or `None`: its branch, here or only on origin, has an open
     PR, whatever its notes say (#3210)."""
-    _, why = pr_kept_for(ctx, branch_of(n, kind))
+    _, why = pr_kept_for(ctx, drain_slices.branch_of(n, kind))
     if why:
         say_kept(n, why)
     return why
@@ -191,7 +186,7 @@ def kept_for_pr(ctx, n, kind):
 def landable(ctx, issue, labels):
     """Whether the open PR of a handed-over, readied ticket is one `drain_landing` lands: a plain
     ticket's, not a spec's finish or a slice's (#2632). A failed read raises `DrainError`."""
-    return frontier.SPEC_LABEL not in labels and not drain_spec.is_slice(ctx, issue)
+    return frontier.SPEC_LABEL not in labels and not drain_slices.is_slice(ctx, issue)
 
 
 def release_handed(ctx, listing):
@@ -211,7 +206,7 @@ def release_handed(ctx, listing):
             or drain_config.CLAIMED in labels
         ):
             continue
-        branch = branch_of(
+        branch = drain_slices.branch_of(
             n,
             drain_config.SPEC if frontier.SPEC_LABEL in labels else drain_config.TICKET,
         )
@@ -361,7 +356,7 @@ def note_anchor(ctx, anchor, kind):
         ):
             return False
         note = drain_config.status(
-            f"{drain_config.ANCHOR_NOTE} {branch_of(anchor, kind)}"
+            f"{drain_config.ANCHOR_NOTE} {drain_slices.branch_of(anchor, kind)}"
         )
         drain_shell.asked(ctx.tracker.comment, anchor, note)
     return True
@@ -437,9 +432,9 @@ def resumable(ctx, ended):
         ):
             continue
         if kind == drain_config.TICKET:
-            if drain_spec.is_slice(ctx, issue):
+            if drain_slices.is_slice(ctx, issue):
                 continue
-            branch = branch_of(issue["number"], kind)
+            branch = drain_slices.branch_of(issue["number"], kind)
             try:
                 mixed = other_backend_clump(ctx, branch)
             except runfile.RunFileError as exc:

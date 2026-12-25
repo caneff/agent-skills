@@ -14,7 +14,7 @@ import drain_claims
 import drain_config
 import drain_errors
 import drain_shell
-import drain_spec
+import drain_slices
 import frontier
 import tracker_core
 
@@ -140,7 +140,7 @@ def barren_specs(ctx, issues, buckets, specs):
             else "spec with no dispatchable slice (it has no ready slice)"
         )
         try:
-            left, landed = drain_spec.unlanded(ctx, spec)
+            left, landed = drain_slices.unlanded(ctx, spec)
         except drain_errors.DrainError as exc:
             why[spec] = f"{none}; whether its finish is due could not be read: {exc}"
             continue
@@ -191,7 +191,7 @@ def upstream_specs(ctx, issues, buckets, specs):
                     continue
                 if up not in landed:
                     landed[up] = frontier.fetch_landed(
-                        ctx.tracker, drain_claims.branch_of(up, drain_config.SPEC)
+                        ctx.tracker, drain_slices.branch_of(up, drain_config.SPEC)
                     )
                 if b in landed[up]:
                     slices = out.setdefault(spec, {}).setdefault(up, [])
@@ -241,7 +241,7 @@ def order_by_upstream_specs(ctx, issues, buckets, queue):
         if not startable(n):
             held[n] = "; ".join(
                 f"{'slice' if len(sl) == 1 else 'slices'} {drain_shell.refs(sl)} wait on spec #{u} "
-                f"(branch {drain_claims.branch_of(u, drain_config.SPEC)}), merged there and not on main, and "
+                f"(branch {drain_slices.branch_of(u, drain_config.SPEC)}), merged there and not on main, and "
                 f"spec #{u} cannot be anchored: {why_not(u)}"
                 for u, sl in sorted(up[n].items())
                 if not (u in open_specs and startable(u))
@@ -294,7 +294,7 @@ def human_held_specs(ctx, specs):
                 if parent and parent["number"] in specs:
                     held[parent["number"]].append(issue["number"])
             for spec, ns in held.items():
-                branch = drain_claims.branch_of(spec, drain_config.SPEC)
+                branch = drain_slices.branch_of(spec, drain_config.SPEC)
                 held[spec] = sorted(
                     set(ns) - frontier.fetch_landed(ctx.tracker, branch)
                 )

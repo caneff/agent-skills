@@ -17,8 +17,8 @@ import drain_dispatch
 import drain_errors
 import drain_queue
 import drain_shell
+import drain_slices
 import frontier
-import frontier_fetch
 import tracker_core
 from scratch_run import one_line
 
@@ -56,18 +56,6 @@ def in_progress(ctx, n):
     return True
 
 
-def is_slice(ctx, issue):
-    """Whether `issue`'s parent is a spec, which then says when the slice is worked
-    (`next_bundle`)."""
-    try:
-        parent = frontier.fetch_parent(ctx.tracker, issue)
-    except tracker_core.TrackerError as exc:
-        if drain_errors.is_malformed_parent(exc):
-            return False
-        raise drain_errors.DrainError(f"parent of #{issue['number']}: {exc}") from exc
-    return bool(parent) and frontier.SPEC_LABEL in drain_shell.labels_of(parent)
-
-
 def integration_branch(ctx, spec):
     """`spec-<n>` on origin, made or reused by `implement-dispatch --branch-only`, or `None`
     for a one-slice spec, which has none. It claims nothing."""
@@ -94,7 +82,7 @@ def integration_branch(ctx, spec):
         )
     if "none (1 slice)" in out.stdout:
         return None
-    return drain_claims.branch_of(spec, drain_config.SPEC)
+    return drain_slices.branch_of(spec, drain_config.SPEC)
 
 
 def claim(ctx, spec):
@@ -136,29 +124,6 @@ def begin(ctx, spec, resumed):
     )
 
 
-def slices_of(ctx, spec):
-    """The sub-issues of `spec`, open and closed, lowest first."""
-    slices = drain_shell.asked(ctx.tracker.sub_issues, spec)
-    if not slices:  # `--branch-only` counted at least one: an empty list is no answer
-        raise drain_errors.DrainError(f"spec #{spec}: its sub-issues came back empty")
-    return sorted(slices, key=lambda i: i["number"])
-
-
-def unlanded(ctx, spec):
-    """`({number: slice}, landed)`: the open slices of `spec` that no PR merged into its
-    integration branch closes, and the numbers those PRs do close."""
-    landed = drain_shell.asked(
-        frontier_fetch.fetch_landed,
-        ctx.tracker,
-        drain_claims.branch_of(spec, drain_config.SPEC),
-    )
-    return {
-        i["number"]: i
-        for i in slices_of(ctx, spec)
-        if i["state"] == "open" and i["number"] not in landed
-    }, landed
-
-
 def next_bundle(ctx, spec, resumed, ended, refused):
     """The `Step` of `spec`: the slice a drain left in flight, else its lowest ready one, else
     its finish once every slice has landed, else none with the reason. Slices are serial, so
@@ -168,7 +133,7 @@ def next_bundle(ctx, spec, resumed, ended, refused):
     until the integration PR. `refused` is why each ticket this drain passed over was not
     started."""
     plain, ctx = ctx, begin(ctx, spec, resumed)
-    left, landed = unlanded(ctx, spec)
+    left, landed = drain_slices.unlanded(ctx, spec)
 
     def no(why):
         return Step(None, None, False, ctx, why)

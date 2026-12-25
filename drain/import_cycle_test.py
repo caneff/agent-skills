@@ -1,11 +1,12 @@
-"""The six modules the drain's loop is made of are layered: no two of them import each
+"""The eight modules the drain's loop is made of are layered: no two of them import each
 other, directly or through another `drain/` module (#3166)."""
 
 import ast
 from pathlib import Path
 
 LAYERED = tuple(
-    f"drain_{m}" for m in ("claims", "worker", "work", "host", "merge", "seam")
+    f"drain_{m}"
+    for m in ("claims", "spec", "queue", "worker", "work", "host", "merge", "seam")
 )
 
 

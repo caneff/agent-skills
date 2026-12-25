@@ -7,7 +7,7 @@ import signal
 from pathlib import Path
 
 import drain_errors
-import drain_spec
+import drain_slices
 import pytest
 from drain_sandbox import SPEC
 from drain_seam_extra_test import extra_env, extra_judge_runs, set_extra
@@ -156,7 +156,7 @@ def test_a_finish_counts_as_one_ticket_toward_max(sb):
 
 def test_a_spec_whose_sub_issues_come_back_empty_is_an_error_not_a_landed_spec(d):
     with pytest.raises(drain_errors.DrainError, match="came back empty"):
-        drain_spec.slices_of(_barren_ctx([mem_issue(1, ["spec"])]), 1)
+        drain_slices.slices_of(_barren_ctx([mem_issue(1, ["spec"])]), 1)
 
 
 def test_a_one_way_integration_pr_is_chriss_to_merge(sb):
