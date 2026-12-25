@@ -14,7 +14,7 @@ mod sweep;
 mod tidy;
 
 use lane::git_origin::{default_branch, origin_slug};
-use lane::runner::{on_path, quiet_code_bounded, quiet_ok, quiet_stderr_ok, quiet_stdout, status_bounded};
+use lane::runner::{env_ms_or, on_path, quiet_code_bounded, quiet_ok, quiet_stderr_ok, quiet_stdout, status_bounded};
 use lane::worktree::{self, Worktrees, in_tree};
 use lane::worktree_files::{CACHE_DIRS, DirtyKind, WorktreeFiles, collapse_nested_worktrees, first_names, names_shown};
 use lane::{safe_print, safe_println};
@@ -22,7 +22,6 @@ use std::env;
 use std::io::IsTerminal;
 use std::path::Path;
 use std::process::ExitCode;
-use std::time::Duration;
 use args::*;
 use branch::*;
 use keep::*;
@@ -103,12 +102,6 @@ impl Cleanup {
         }
         self.step(what, program, args)
     }
-}
-
-/// `var` in milliseconds, or `default_ms` when it is unset or not a number:
-/// a run's time bounds, which a test shortens through the variable.
-fn env_ms_or(var: &str, default_ms: u64) -> Duration {
-    Duration::from_millis(env::var(var).ok().and_then(|v| v.parse().ok()).unwrap_or(default_ms))
 }
 
 /// This process's working directory, symlinks resolved. Empty when there is

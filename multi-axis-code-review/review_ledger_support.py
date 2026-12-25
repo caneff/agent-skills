@@ -459,17 +459,18 @@ def build_cost_fixture(root: Path) -> tuple[Path, Path]:
     return cache, tr
 
 
-def report_rows():
-    def f(fid, sev, outcome, overlap="unique", k=1):
-        return {
-            "id": fid,
-            "severity": sev,
-            "outcome": outcome,
-            "partial": False,
-            "overlap": overlap,
-            "k": k,
-        }
+def fnd(fid, sev, outcome="fixed", overlap="unique", k=1):
+    return {
+        "id": fid,
+        "severity": sev,
+        "outcome": outcome,
+        "partial": False,
+        "overlap": overlap,
+        "k": k,
+    }
 
+
+def report_rows():
     def row(rid, typ, findings, findings_status="known"):
         return {
             "row_id": rid,
@@ -487,11 +488,11 @@ def report_rows():
             "r1",
             "standards",
             [
-                f("a", "hard", "fixed"),
-                f("b", "judgement", "filed", "shared", 2),
-                f("c", "hard", "leftover"),
-                f("d", "judgement", "disputed"),
-                f("e", "judgement", "unknown"),
+                fnd("a", "hard", "fixed"),
+                fnd("b", "judgement", "filed", "shared", 2),
+                fnd("c", "hard", "leftover"),
+                fnd("d", "judgement", "disputed"),
+                fnd("e", "judgement", "unknown"),
             ],
             "unknown",
         ),
@@ -499,8 +500,8 @@ def report_rows():
             "r2",
             "spec",
             [
-                f("f", "hard", "fixed", "shared", 2),
-                f("g", "weird", "fixed"),
+                fnd("f", "hard", "fixed", "shared", 2),
+                fnd("g", "weird", "fixed"),
             ],
         ),
     ]
@@ -508,16 +509,6 @@ def report_rows():
 
 def cost_rows():
     """Rows with cost, computed by hand in CostReportTest. Prices are per million tokens."""
-
-    def fnd(fid, sev, outcome="fixed", overlap="unique", k=1):
-        return {
-            "id": fid,
-            "severity": sev,
-            "outcome": outcome,
-            "partial": False,
-            "overlap": overlap,
-            "k": k,
-        }
 
     def row(rid, typ, model, tokens, secs, findings, findings_status="known", ticket=1):
         tk = {"status": "known", **tokens} if isinstance(tokens, dict) else tokens

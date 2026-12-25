@@ -11,6 +11,7 @@ from pathlib import Path
 
 import board_actions
 import board_limits
+import board_sources
 import board_state
 
 MEMORY_REFUSAL = "not enough free memory"  # job-run-admit.sh's refusal, exit 1
@@ -62,11 +63,7 @@ def peek():
 
 
 def write(queued):
-    path = queue_file()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    scratch = path.with_suffix(".tmp")
-    scratch.write_text(json.dumps(queued))
-    scratch.replace(path)
+    board_sources.write_json(queue_file(), queued)
 
 
 def read_hold():
@@ -111,11 +108,7 @@ def set_hold(text):
     at = datetime.fromtimestamp(until, UTC).strftime("%H:%M:%SZ")
     when = f"until {at}" if known else f"until {at} (no reset time read from GitHub)"
     reason = f"GitHub rate limit, no drain starts {when}: {text[:200]}"
-    path = hold_file()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    scratch = path.with_suffix(".tmp")
-    scratch.write_text(json.dumps({"reason": reason, "until": until}))
-    scratch.replace(path)
+    board_sources.write_json(hold_file(), {"reason": reason, "until": until})
     return reason
 
 

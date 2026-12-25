@@ -14,7 +14,7 @@ mod run;
 mod timeouts;
 
 use lane::runner::{
-    self, quiet_ok_bounded, quiet_ok_timeout, quiet_stdout_bounded, run_timeout, stdout_bounded,
+    self, env_ms_or, quiet_ok_bounded, quiet_ok_timeout, quiet_stdout_bounded, run_timeout, stdout_bounded,
     CommandOutput,
 };
 use lane::ticket_body::{bare_refs, declared_blockers, heading_text, visible_lines, Declared};

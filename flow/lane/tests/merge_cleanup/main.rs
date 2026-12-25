@@ -29,6 +29,17 @@ mod worker_run;
 
 use support::cleanup::{spawn, which, write_executable, Cleanup, Tools};
 
+/// Put one commit on `branch` of repo `r` that origin/main does not hold, through a scratch
+/// worktree that is removed again.
+fn commit_on_branch(c: &Cleanup, r: &std::path::Path, branch: &str) {
+    let other = r.join(".claude/worktrees/scratch");
+    c.worktree_add(r, &[s(&other), branch]);
+    std::fs::write(other.join("extra"), "x\n").unwrap();
+    c.git_ok(&["-C", s(&other), "add", "extra"]);
+    c.git_ok(&["-C", s(&other), "commit", "-qm", "extra"]);
+    c.git_ok(&["-C", s(r), "worktree", "remove", "--force", s(&other)]);
+}
+
 fn s(p: &std::path::Path) -> &str {
     p.to_str().unwrap()
 }

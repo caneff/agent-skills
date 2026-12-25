@@ -3,7 +3,6 @@
 //! is gone.
 
 use super::*;
-use std::path::PathBuf;
 
 /// The clump of a run file whose workspace is a given worktree.
 pub(super) struct RunClump {
@@ -39,17 +38,6 @@ impl RunClump {
     }
 }
 
-/// `$SPEC_RUN_CACHE_DIR` (a leading `~` expanded), else `~/.cache/spec-run`:
-/// where `implement-spec/runfile.py` keeps its files.
-fn run_dir(home: &str) -> PathBuf {
-    match env::var("SPEC_RUN_CACHE_DIR") {
-        Ok(d) if d == "~" => PathBuf::from(home),
-        Ok(d) if d.starts_with("~/") => PathBuf::from(format!("{home}{}", &d[1..])),
-        Ok(d) if !d.is_empty() => PathBuf::from(d),
-        _ => PathBuf::from(format!("{home}/.cache/spec-run")),
-    }
-}
-
 /// The clump registered with workspace `wt`, in any run file, or `Ok(None)`
 /// when no run file holds it (or there is no run-file directory). The removal
 /// guard reads a subagent's life here alone, since a subagent has no process of its own, so
@@ -58,7 +46,7 @@ fn run_dir(home: &str) -> PathBuf {
 /// clumps cannot be read. Other JSON (a candidates list) is no run file and is
 /// passed over, as `implement-dispatch`'s cap count passes it over.
 pub(super) fn clump_holding(home: &str, wt: &str) -> Result<Option<RunClump>, String> {
-    let dir = run_dir(home);
+    let dir = lane::run_file::run_dir(home);
     let cannot = |e: std::io::Error| format!("the run files in {} cannot be read, so whether a subagent still works in it is unknown: {e}", dir.display());
     let entries = match std::fs::read_dir(&dir) {
         Ok(e) => e,

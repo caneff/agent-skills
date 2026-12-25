@@ -87,19 +87,13 @@ def parse_mutmut_results(text):
             # A test runs the line but doesn't assert hard enough — a covered
             # survivor. Pass two decides rewrite (default) vs cut.
             survived_count += 1
-            bucket, extra = (
-                "rewrite",
-                {"mutant": mutant, "killed": False, "survived": True},
-            )
+            bucket, extra = surviving(mutant, covered=True)
         elif status == "no tests":
             # mutmut's own marker that no test reaches this mutant — a genuine
             # coverage hole, not a weak assertion. The fix is a new test, so
             # this bucket carries no before/after.
             no_coverage_count += 1
-            bucket, extra = (
-                "no-coverage",
-                {"mutant": mutant, "killed": False, "survived": False},
-            )
+            bucket, extra = surviving(mutant, covered=False)
         else:
             # timeout/suspicious/skipped: neither killed nor a finding, so
             # dropping it would read as a clean run.
@@ -116,6 +110,13 @@ def parse_mutmut_results(text):
         )
         rows.append(row)
     return stamp_counts(rows, killed_count, survived_count, no_coverage_count)
+
+
+def surviving(mutant, covered):
+    """`(bucket, extra)` of a mutant no test killed, for both parsers: one a test
+    runs but under-asserts is a `rewrite`, one no test reaches is `no-coverage`."""
+    extra = {"mutant": mutant, "killed": False, "survived": covered}
+    return ("rewrite" if covered else "no-coverage"), extra
 
 
 def stamp_counts(rows, killed_count, survived_count, no_coverage_count):
@@ -258,16 +259,10 @@ def parse_stryker_report(text):
             mutant = f"{path}:{line}:{m['mutatorName']}#{m['id']}"
             if status == "Survived":
                 survived_count += 1
-                bucket, extra = (
-                    "rewrite",
-                    {"mutant": mutant, "killed": False, "survived": True},
-                )
+                bucket, extra = surviving(mutant, covered=True)
             elif status == "NoCoverage":
                 no_coverage_count += 1
-                bucket, extra = (
-                    "no-coverage",
-                    {"mutant": mutant, "killed": False, "survived": False},
-                )
+                bucket, extra = surviving(mutant, covered=False)
             else:
                 raise Inconclusive(
                     f"mutant {mutant} has status {status!r}, which this audit does not judge"

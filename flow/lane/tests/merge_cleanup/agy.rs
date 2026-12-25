@@ -102,12 +102,7 @@ fn agy_subagent_branch_holding_unmerged_commits_is_refused_before_touching_anyth
     let c = Cleanup::new();
     let sb = "subagent-Worker-72-self-abcd";
     let (r, wt) = agy_worker(&c, "agy2", 72, "conv-72", sb, Some(7));
-    let other = r.join(".claude/worktrees/scratch");
-    c.worktree_add(&r, &[s(&other), sb]);
-    std::fs::write(other.join("extra"), "x\n").unwrap();
-    c.git_ok(&["-C", s(&other), "add", "extra"]);
-    c.git_ok(&["-C", s(&other), "commit", "-qm", "extra"]);
-    c.git_ok(&["-C", s(&r), "worktree", "remove", "--force", s(&other)]);
+    commit_on_branch(&c, &r, sb);
 
     let run = c.mc(Tools::Full, &["--repo", s(&r), "implement-72"], &ENV);
     assert!(
@@ -175,12 +170,7 @@ fn reap_skips_agy_worktree_whose_subagent_branch_holds_unmerged_commits() {
     let c = Cleanup::new();
     let sb = "subagent-Worker-78-self-5555";
     let (r, wt) = agy_worker(&c, "agy_hold", 78, "conv-78", sb, Some(7));
-    let other = r.join(".claude/worktrees/scratch");
-    c.worktree_add(&r, &[s(&other), sb]);
-    std::fs::write(other.join("extra"), "x\n").unwrap();
-    c.git_ok(&["-C", s(&other), "add", "extra"]);
-    c.git_ok(&["-C", s(&other), "commit", "-qm", "extra"]);
-    c.git_ok(&["-C", s(&r), "worktree", "remove", "--force", s(&other)]);
+    commit_on_branch(&c, &r, sb);
 
     let dry = c.mc(Tools::Full, &["--reap", "--repo", s(&r)], &ENV);
     assert!(dry.ok && dry.has(&format!("{sb} not removed: it holds 1 commit(s) not on origin/main")), "{}", dry.text());

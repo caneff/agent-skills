@@ -107,12 +107,7 @@ fn a_subagent_branch_with_commits_not_on_the_base_is_refused_and_named() {
     let (r, wt) = plain_worker(&c, "w6", "66");
     runfile(&c, &["pr-up", "plain-66", "--clump", "66", "--pr", "7"]);
     agent_branch(&c, &r);
-    let other = r.join(".claude/worktrees/scratch");
-    c.worktree_add(&r, &[s(&other), "worktree-agent-a1b2"]);
-    std::fs::write(other.join("extra"), "x\n").unwrap();
-    c.git_ok(&["-C", s(&other), "add", "extra"]);
-    c.git_ok(&["-C", s(&other), "commit", "-qm", "extra"]);
-    c.git_ok(&["-C", s(&r), "worktree", "remove", "--force", s(&other)]);
+    commit_on_branch(&c, &r, "worktree-agent-a1b2");
     let run = c.mc(Tools::Full, &["--repo", s(&r), "--unlock-agent", "a1b2", "implement-66"], &ENV);
     assert!(!run.ok && run.stderr.contains("refusing to delete worktree-agent-a1b2 — it holds 1 commit(s) not on origin/main"), "{}", run.text());
     assert!(wt.is_dir() && c.has_branch(&r, "implement-66") && c.has_branch(&r, "worktree-agent-a1b2"), "{}", run.text());

@@ -82,7 +82,7 @@ from seam_listing import comment_body, post, read_listing, record_listing
 UNDECLARED = "selector_check.py command: "
 
 
-def main(argv=None):
+def build_parser():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="cmd", required=True)
     cmd = sub.add_parser("command")
@@ -130,75 +130,88 @@ def main(argv=None):
         p.add_argument("--state", required=True)
     cmt.add_argument("--pr")
     cmt.add_argument("--repo")
-    args = parser.parse_args(argv)
-    if args.cmd == "extra-ran":
-        if bool(args.root) != bool(args.rev):
-            parser.error("--root and --rev go together")
-        counts, why = extra_run_vouched(sys.stdin.read(), args.head, args.command)
-        if not why and args.root:
-            text, why = agents_text(args.root, args.rev)
-            section = None if why else seam_section(text)
-            if not why and section is None:
-                why = f"AGENTS.md has no `## End-to-end seam` section at {args.rev}"
-            if not why and never_skipped(section, args.command):
-                why = f"the seam section says `{args.command}` is never skipped"
-        if why:
-            print(f"selector_check.py extra-ran: {why}", file=sys.stderr)
-            return 1
-        print(counts)
-        return 0
-    if args.cmd == "seam-section":
-        same, why = seam_section_same(args.root, args.base_rev, args.head_rev)
-        if why:
-            print(f"selector_check.py seam-section: {why}", file=sys.stderr)
-            return 2
-        print("same" if same else "differs")
-        return 0 if same else 1
-    if args.cmd == "deploy":
-        return run_deploy(args.root, args.before)
-    if args.cmd == "slice":
-        command, why = slice_scope(args.root, args.rev)
-        if not command:
-            print(
-                f"selector_check.py slice: not declared: {why or 'no `Slice` line'}",
-                file=sys.stderr,
-            )
-            return 1
-        print("declared")
-        return 0
-    if args.cmd == "ci":
-        ok, why = ci_of(args.root, args.rev)
-        if not ok:
-            print(f"selector_check.py ci: not declared: {why}", file=sys.stderr)
-            return 1
-        print("declared")
-        return 0
-    if args.cmd == "command" and args.slice and ci_of(args.root, args.rev)[0]:
+    return parser
+
+
+def run_extra_ran(args, parser):
+    if bool(args.root) != bool(args.rev):
+        parser.error("--root and --rev go together")
+    counts, why = extra_run_vouched(sys.stdin.read(), args.head, args.command)
+    if not why and args.root:
+        text, why = agents_text(args.root, args.rev)
+        section = None if why else seam_section(text)
+        if not why and section is None:
+            why = f"AGENTS.md has no `## End-to-end seam` section at {args.rev}"
+        if not why and never_skipped(section, args.command):
+            why = f"the seam section says `{args.command}` is never skipped"
+    if why:
+        print(f"selector_check.py extra-ran: {why}", file=sys.stderr)
+        return 1
+    print(counts)
+    return 0
+
+
+def run_seam_section(args, parser):
+    same, why = seam_section_same(args.root, args.base_rev, args.head_rev)
+    if why:
+        print(f"selector_check.py seam-section: {why}", file=sys.stderr)
+        return 2
+    print("same" if same else "differs")
+    return 0 if same else 1
+
+
+def run_slice(args, parser):
+    command, why = slice_scope(args.root, args.rev)
+    if not command:
+        print(
+            f"selector_check.py slice: not declared: {why or 'no `Slice` line'}",
+            file=sys.stderr,
+        )
+        return 1
+    print("declared")
+    return 0
+
+
+def run_ci(args, parser):
+    ok, why = ci_of(args.root, args.rev)
+    if not ok:
+        print(f"selector_check.py ci: not declared: {why}", file=sys.stderr)
+        return 1
+    print("declared")
+    return 0
+
+
+def run_command(args, parser):
+    if args.slice and ci_of(args.root, args.rev)[0]:
         print(
             "selector_check.py command: CI is declared to run the seam on PRs "
             "into spec-<p>: a slice runs no local suite",
             file=sys.stderr,
         )
         return 0
-    if args.cmd == "command":
-        command = why = None
-        if args.slice:
-            command, why = slice_scope(args.root, args.rev, args.base)
-        if not command and not why:
-            command, why = per_change(args.root, args.rev, args.base)
-        if why:
-            print(f"{UNDECLARED}{why}", file=sys.stderr)
-            return 1
-        print(command)
-        if unnarrowable(command, args.base):
-            print(
-                f"selector_check.py command: --base {args.base} had no effect: no `--changed <ref>` in "
-                f"`{command}`, so this run does not diff against it",
-                file=sys.stderr,
-            )
-        return 0
-    if args.cmd == "list":
-        return 0 if record_listing(args.root, args.state, args.rev, args.base) else 3
+    command = why = None
+    if args.slice:
+        command, why = slice_scope(args.root, args.rev, args.base)
+    if not command and not why:
+        command, why = per_change(args.root, args.rev, args.base)
+    if why:
+        print(f"{UNDECLARED}{why}", file=sys.stderr)
+        return 1
+    print(command)
+    if unnarrowable(command, args.base):
+        print(
+            f"selector_check.py command: --base {args.base} had no effect: no `--changed <ref>` in "
+            f"`{command}`, so this run does not diff against it",
+            file=sys.stderr,
+        )
+    return 0
+
+
+def run_list(args, parser):
+    return 0 if record_listing(args.root, args.state, args.rev, args.base) else 3
+
+
+def run_comment(args, parser):
     if read_listing(args.root, args.rev, args.base) is None:
         return 0  # no narrowed line: no comment is owed, and none is the answer
     line = comment_body(args.root, args.state)
@@ -210,6 +223,22 @@ def main(argv=None):
         if why:
             print(f"selector comment not posted: {why}")
     return 0
+
+
+def main(argv=None):
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    runs = {
+        "extra-ran": run_extra_ran,
+        "seam-section": run_seam_section,
+        "deploy": lambda args, parser: run_deploy(args.root, args.before),
+        "slice": run_slice,
+        "ci": run_ci,
+        "command": run_command,
+        "list": run_list,
+        "comment": run_comment,
+    }
+    return runs[args.cmd](args, parser)
 
 
 if __name__ == "__main__":

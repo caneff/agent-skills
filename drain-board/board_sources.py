@@ -3,6 +3,7 @@ Active list, and one `gh issue list` per repo for the counts. No judgment here;
 `board_state` turns a snapshot into the page's state."""
 
 import concurrent.futures
+import contextlib
 import json
 import os
 import re
@@ -16,6 +17,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from common import shellcmd
 
 COUNTS_TTL_SECONDS = 90
+
+
+def write_json(target, value):
+    """Write `value` to `target` whole, through a temp file and a rename, so a reader
+    never sees half a file. Raises `OSError` when it cannot."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.with_name(target.name + ".tmp")
+    tmp.write_text(json.dumps(value))
+    tmp.replace(target)
+
+
 GH_AT_A_TIME = 2  # eight in parallel broke a 256M cap in the prototype
 TICKET_TTL_SECONDS = 120
 OPEN_REREAD_SECONDS = 90  # how often a shown ticket is prefetched again while open
@@ -351,14 +363,8 @@ class CountsCache:
         """Write the answers out (the lock is held). A failed write is not an error: the
         board runs on, and the next good read writes again."""
         out = {p: {"at": at, "counts": v} for p, (at, v) in self.good.items()}
-        target = counts_file()
-        try:
-            target.parent.mkdir(parents=True, exist_ok=True)
-            tmp = target.with_name(target.name + ".tmp")
-            tmp.write_text(json.dumps(out))
-            tmp.replace(target)
-        except OSError:
-            pass
+        with contextlib.suppress(OSError):
+            write_json(counts_file(), out)
 
     def saved_at(self, path):
         """Epoch seconds the answer for `path` was read when it is still a saved one (not

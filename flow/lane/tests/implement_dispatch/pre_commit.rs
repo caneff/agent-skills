@@ -23,8 +23,7 @@ fn stub_pre_commit(f: &Fixture) -> (String, std::path::PathBuf, std::path::PathB
         code = code.display()
     );
     let bin = dir.join("pre-commit");
-    std::fs::write(&bin, script).unwrap();
-    std::fs::set_permissions(&bin, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    install_hook(&bin, script, 0o755);
     (format!("{}:{}", dir.display(), std::env::var("PATH").unwrap()), code, log)
 }
 

@@ -13,10 +13,7 @@ fn install_hanging_fetch_git(f: &Fixture) {
         real_git.display()
     );
     let path = f.tmp.path().join("bin/git");
-    std::fs::write(&path, script).unwrap();
-    let mut perms = std::fs::metadata(&path).unwrap().permissions();
-    std::os::unix::fs::PermissionsExt::set_mode(&mut perms, 0o755);
-    std::fs::set_permissions(&path, perms).unwrap();
+    install_hook(&path, script, 0o755);
 }
 
 #[test]

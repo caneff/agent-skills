@@ -2,6 +2,7 @@
 `job-run` empties a drain's progress file each time that drain starts, so a repo's second
 drain of a day would otherwise take the first one's merges out of "merged today"."""
 
+import contextlib
 import json
 import threading
 
@@ -47,11 +48,6 @@ def remember(jobs, now):
                 out[repo] = kept
         if out != saved:
             target = merges_file()
-            try:
-                target.parent.mkdir(parents=True, exist_ok=True)
-                scratch = target.with_name(target.name + ".tmp")
-                scratch.write_text(json.dumps({r: sorted(m) for r, m in out.items()}))
-                scratch.replace(target)
-            except OSError:
-                pass
+            with contextlib.suppress(OSError):
+                board_sources.write_json(target, {r: sorted(m) for r, m in out.items()})
         return out

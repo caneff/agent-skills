@@ -46,7 +46,7 @@ pub(crate) fn cap_lock() -> Result<ClaimLock, String> {
 /// `lane::run_file` reads each file, and a file it refuses is an `Err`, never
 /// zero. Only `*.json` files are read, so lock and temporary files are not.
 pub(crate) fn run_file_workers() -> Result<Vec<String>, String> {
-    let dir = run_file_path("x").parent().map(Path::to_path_buf).unwrap_or_default();
+    let dir = run_dir();
     let entries = match std::fs::read_dir(&dir) {
         Ok(e) => e,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),

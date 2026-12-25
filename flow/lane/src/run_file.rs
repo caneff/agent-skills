@@ -5,7 +5,20 @@
 //! unknown `kind`, is an `Err`, never read as a benign value.
 
 use serde_json::Value;
-use std::path::Path;
+use std::env;
+use std::path::{Path, PathBuf};
+
+/// Where `implement-spec/runfile.py` keeps its run files: `$SPEC_RUN_CACHE_DIR`
+/// when set and non-empty, with a leading `~` expanded to `home`, else
+/// `<home>/.cache/spec-run`.
+pub fn run_dir(home: &str) -> PathBuf {
+    match env::var("SPEC_RUN_CACHE_DIR") {
+        Ok(d) if d == "~" => PathBuf::from(home),
+        Ok(d) if d.starts_with("~/") => PathBuf::from(format!("{home}{}", &d[1..])),
+        Ok(d) if !d.is_empty() => PathBuf::from(d),
+        _ => PathBuf::from(format!("{home}/.cache/spec-run")),
+    }
+}
 
 /// One clump of a run, as the Rust commands need it.
 #[derive(Debug, Clone, PartialEq)]

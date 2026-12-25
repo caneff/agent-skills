@@ -248,3 +248,18 @@ def run_files(root=None):
             yield file, data, None
         except RunFileError as exc:
             yield file, None, exc
+
+
+def clumps_of(agent_id, root=None):
+    """`(run, clump)` for every clump `agent_id` works. Raises when none is
+    found and a run file could not be read, since the clump may be in that
+    one."""
+    found, unread = [], None
+    for _, run, error in run_files(root):
+        if error is not None:
+            unread = error
+            continue
+        found += [(run, c) for c in run["clumps"] if c["agent"] == agent_id]
+    if not found and unread:
+        raise unread
+    return found

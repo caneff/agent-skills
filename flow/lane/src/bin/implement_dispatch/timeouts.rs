@@ -6,8 +6,7 @@ use super::*;
 /// finish claiming before it refuses. `LANE_CLAIM_LOCK_WAIT_MS` shortens it
 /// for the test that holds the lock.
 pub(crate) fn claim_lock_wait() -> std::time::Duration {
-    let ms = env::var("LANE_CLAIM_LOCK_WAIT_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(90_000);
-    std::time::Duration::from_millis(ms)
+    env_ms_or("LANE_CLAIM_LOCK_WAIT_MS", 90_000)
 }
 
 /// OS-level bound for the `git fetch` inside the claim lock: unlike the
@@ -17,16 +16,7 @@ pub(crate) fn claim_lock_wait() -> std::time::Duration {
 /// the repo past the lock wait. `LANE_FETCH_TIMEOUT_MS` shortens it for
 /// tests.
 pub(crate) fn fetch_timeout() -> std::time::Duration {
-    let ms = env::var("LANE_FETCH_TIMEOUT_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(120_000);
-    std::time::Duration::from_millis(ms)
-}
-
-/// Env-overridden bound, shared by the `git`/`gh` timeout functions below —
-/// same pattern as `fetch_timeout`/`claim_lock_wait`, so a test can shorten
-/// any of them without waiting out a real-world default.
-pub(crate) fn env_ms_or(var: &str, default_ms: u64) -> std::time::Duration {
-    let ms = env::var(var).ok().and_then(|v| v.parse().ok()).unwrap_or(default_ms);
-    std::time::Duration::from_millis(ms)
+    env_ms_or("LANE_FETCH_TIMEOUT_MS", 120_000)
 }
 
 /// OS-level bound for a local, read-only `git` call (`show-ref`,
