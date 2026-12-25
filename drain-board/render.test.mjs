@@ -1,4 +1,3 @@
-// The drain board's pure functions (render.mjs): sorting, filtering and every piece of html.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { JSDOM } from "jsdom";

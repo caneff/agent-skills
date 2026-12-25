@@ -3,6 +3,7 @@
 import drain_bundles
 import drain_claims
 import drain_config
+import drain_errors
 import drain_finish
 import drain_shell
 import drain_work
@@ -53,12 +54,18 @@ def test_record_bundle_files_results_resets_failures_and_hands_a_failed_bundle_t
     )
     assert (prog.merged, prog.done, prog.failures, prog.started) == ([ok], 1, 0, [])
     assert (
-        drain_bundles.record_bundle(ctx, prog, 5, drain_config.TICKET, None, "red seam")
+        drain_bundles.record_bundle(
+            ctx, prog, 5, drain_config.TICKET, None, drain_errors.Failure("red seam")
+        )
         is None
     )
-    assert (prog.handed, prog.done, prog.failures) == ([([5, 6], "red seam")], 3, 1)
+    assert ([(b, str(r)) for b, r in prog.handed], prog.done, prog.failures) == (
+        [([5, 6], "red seam")],
+        3,
+        1,
+    )
     assert "in a row went to Chris" in drain_bundles.record_bundle(
-        ctx, prog, 7, drain_config.TICKET, None, "red seam"
+        ctx, prog, 7, drain_config.TICKET, None, drain_errors.Failure("red seam")
     )
 
 
@@ -84,3 +91,12 @@ def test_next_anchor_keeps_the_tickets_a_resume_passed_over(monkeypatch):
     prog = drain_bundles.Progress(None)
     drain_bundles.next_anchor(None, prog)
     assert prog.mixed == {7: "passed over"}
+
+
+def test_the_stop_line_names_what_a_red_seam_failure_had_red_on_main_3308():
+    ctx = type("Ctx", (), {"log_dir": "/logs"})()
+    red = drain_errors.Failure("seam red", on_main=("lint",), only_pr=("t",))
+    plain = drain_errors.Failure("worker gone")
+    handed = [([1], red), ([2], plain)]
+    stop = drain_bundles.consecutive_failure_stop(ctx, 2, handed)
+    assert "already red on main: lint" in stop and "red only on the PRs: t" in stop

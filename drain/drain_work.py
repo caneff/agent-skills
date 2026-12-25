@@ -3,6 +3,7 @@ and lines the top loop prints around it. The contract: `drain/CONTRACT.md`.
 """
 
 import collections
+import dataclasses
 import shlex
 import sys
 from pathlib import Path
@@ -68,8 +69,7 @@ def title_of(ctx, n):
 
 
 def announce(ctx, anchor, tickets):
-    """The `bundle started:` line: every ticket with its title and the worker's
-    host session, said the moment the bundle's worker exists."""
+    """Say the `bundle started:` line, the moment the bundle's worker exists."""
     drain_shell.say(
         "bundle started: "
         + "; ".join(f"#{n} {title_of(ctx, n)}" for n in tickets)
@@ -78,9 +78,8 @@ def announce(ctx, anchor, tickets):
 
 
 def chris_lines(ctx, branch, view):
-    """The merge, deploy and cleanup lines of a PR handed to Chris to merge
-    (`drain/CONTRACT.md`; no live controller session stays open to run
-    cleanup after his merge)."""
+    """Chris's merge, deploy and cleanup lines for a PR handed to him: no controller session
+    stays open to run cleanup after his merge (`drain/CONTRACT.md`)."""
     root = shlex.quote(ctx.root)
     return (
         "Nothing failed, the merge is yours: "
@@ -169,7 +168,7 @@ def verify_and_merge(ctx, branch, anchor, kind, reran):
     before the merge, for the deploy, #1726). A merge refused to a one-way door is a `DoorHold`
     carrying Chris's lines."""
     view = drain_merge.verify_pr(ctx, branch, anchor, kind, reran)
-    # `{before}` of the deploy (#1726): main may have moved during the checks
+    # `{before}` of the deploy: main may have moved during the checks
     drain_shell.git(["fetch", "-q", "origin"], cwd=ctx.root)
     view["before"] = drain_finish.main_sha(ctx)
     drain_shell.say_where("step", "merge", branch)
@@ -184,9 +183,9 @@ def verify_and_merge(ctx, branch, anchor, kind, reran):
     return view
 
 
-def failure_reason(exc):
-    """The one-line reason of a failed try: a `SeamReason` for a red seam."""
-    reason = one_line(
+def failure_of(exc):
+    """The `Failure` of a failed try: its one-line text, and a door hold's or red seam's facts."""
+    text = one_line(
         exc,
         drain_config.VISUAL_REASON_CHARS
         if isinstance(
@@ -195,26 +194,71 @@ def failure_reason(exc):
         )
         else drain_config.REASON_CHARS,
     )
-    return (
-        drain_errors.SeamReason(reason, exc)
-        if isinstance(exc, drain_errors.SeamRed)
-        else reason
+    if isinstance(exc, drain_errors.SeamRed):
+        return drain_errors.Failure(
+            text,
+            on_main=tuple(exc.on_main),
+            only_pr=tuple(exc.only_pr),
+            main_failed=exc.main_failed,
+        )
+    return drain_errors.Failure(text, door=isinstance(exc, drain_errors.DoorHold))
+
+
+def failed_try(
+    ctx, exc, branch, bundle, started, tries, attempt, did, since, last, mixed, counts
+):
+    """`(failure, final)` for a try that raised the `DrainError` `exc`: its line is appended to
+    `tries`, and the bundle is announced if no try got that far. `final` says no second try is
+    owed: an `IdleAfterResume`, a `Hold`, a second `Conflict`, or a mixed-backend PR (never
+    cross-backend nudge). `counts` is `((resumed_agents, restarted, reran), (the sizes
+    those had before the try))`."""
+    failure = failure_of(exc)
+    (resumed_agents, restarted, reran), (prompted, started_again, reruns) = counts
+    also = []
+    if len(resumed_agents) > prompted:
+        also.append("prompted it to continue while idle with no PR")
+    if len(restarted) > started_again:
+        also.append("restarted its host session")
+    if len(reran) > reruns:
+        also.append("re-ran its failed checks")
+    tries.append(
+        drain_tries.line(
+            attempt,
+            did,
+            drain_tries.commits(ctx, branch, since),
+            also,
+            one_line(failure, drain_config.REASON_CHARS),
+        )
     )
+    if not started:  # a failure before the announce (a dispatch that failed after the claim): the bundle was still worked
+        announce(ctx, bundle[0], bundle)
+        started[:] = bundle
+    again = isinstance(exc, drain_errors.Conflict) and last > 2
+    if again:
+        failure = dataclasses.replace(
+            failure,
+            text=failure.text
+            + " after a fix round; if its worker needs a ruling, its comment on the "
+            "PR says which",
+        )
+    final = (
+        mixed
+        or again
+        or isinstance(exc, (drain_errors.IdleAfterResume, drain_errors.Hold))
+    )
+    return failure, final
 
 
 def work(ctx, anchor, others, resumed, started, kind, reran, tries=None):
-    """`([result, ...], None)` or `(None, the last failure's one-line reason)`;
-    appends the bundle's tickets to `started` once its worker exists.
-    Attempt 1 starts the worker (a resumed bundle finds it or its PR already
-    there); a later one prompts the same worker with the last failure's reason,
-    since its workspace exists and a second dispatch would refuse it. The first
-    `Conflict` adds a try, its fix round, and a second one ends the tries. Each
-    failed try appends its line to `tries`, for the hand-over comment. `reran` is
-    the drain's set of heads whose failed checks were re-run."""
-    branch, agent, reason, bundle = (
+    """`([result, ...], None)` or `(None, the last failure's `Failure`)`; appends the
+    bundle's tickets to `started` once its worker exists. Attempt 1 starts the worker; a later
+    one prompts the same worker with the last failure, since a second dispatch would refuse
+    the existing workspace. The first `Conflict` adds one try, its fix round. Each failed try
+    appends its line to `tries`. `reran`: the heads whose failed checks were re-run."""
+    branch, agent, failure, bundle = (
         drain_slices.branch_of(anchor, kind),
         drain_dispatch.host_name(ctx),
-        "",
+        drain_errors.Failure(""),
         [anchor],
     )
     resumed_agents, restarted = set(), set()
@@ -229,7 +273,9 @@ def work(ctx, anchor, others, resumed, started, kind, reran, tries=None):
             and drain_claims.other_backend_clump(ctx, branch)
         )
     except runfile.RunFileError as exc:
-        return None, f"a run file cannot be read: {one_line(exc, 150)}"
+        return None, drain_errors.Failure(
+            f"a run file cannot be read: {one_line(exc, 150)}"
+        )
     attempt, last = 1, 2
     conflict = None  # the `Conflict` whose fix round is not over
     unmoved = None  # the PR head that only a push can fix, while that push is awaited
@@ -249,7 +295,7 @@ def work(ctx, anchor, others, resumed, started, kind, reran, tries=None):
         )
         try:
             if attempt > 1:
-                why = str(conflict) if conflict else reason
+                why = str(conflict) if conflict else str(failure)
                 nudge(ctx, agent, branch, why, kind, conflict and ctx.default)
             elif not resumed:
                 _start_bundle(ctx, anchor, branch, others, kind, bundle)
@@ -271,48 +317,27 @@ def work(ctx, anchor, others, resumed, started, kind, reran, tries=None):
                 == "closed"
             ):
                 return drain_finish.finish_closed(ctx, branch, tickets), None
-            conflict = unmoved = None  # the worker pushed, or its grace is over
+            conflict = unmoved = None
             view = verify_and_merge(ctx, branch, anchor, kind, reran)
         except drain_errors.Deferred as exc:
             return [defer(ctx, tickets, exc)], None
         except drain_errors.DrainError as exc:
-            reason = failure_reason(exc)
-            also = []
-            if len(resumed_agents) > prompted:
-                also.append("prompted it to continue while idle with no PR")
-            if len(restarted) > started_again:
-                also.append("restarted its host session")
-            if len(reran) > reruns:
-                also.append("re-ran its failed checks")
-            tries.append(
-                drain_tries.line(
-                    attempt,
-                    did,
-                    drain_tries.commits(ctx, branch, since),
-                    also,
-                    one_line(reason, drain_config.REASON_CHARS),
-                )
+            failure, final = failed_try(
+                ctx,
+                exc,
+                branch,
+                bundle,
+                started,
+                tries,
+                attempt,
+                did,
+                since,
+                last,
+                mixed,
+                ((resumed_agents, restarted, reran), (prompted, started_again, reruns)),
             )
-            if not started:  # a failure before the announce (a dispatch that failed after the claim): the bundle was still worked
-                announce(ctx, anchor, bundle)
-                started[:] = bundle
-            # no second try for an `IdleAfterResume` (the resume was one, or the worker is
-            # blocked on a dialog), a `Hold`, a second `Conflict`, or a mixed-backend PR (never
-            # cross-backend nudge)
-            again = isinstance(exc, drain_errors.Conflict) and last > 2
-            if again:
-                reason += (
-                    " after a fix round; if its worker needs a ruling, its comment on the "
-                    "PR says which"
-                )
-            if (
-                mixed
-                or again
-                or isinstance(exc, (drain_errors.IdleAfterResume, drain_errors.Hold))
-            ):
-                return None, drain_errors.DoorReason(reason) if isinstance(
-                    exc, drain_errors.DoorHold
-                ) else reason
+            if final:
+                return None, failure
             if isinstance(exc, drain_errors.Conflict):
                 conflict, last = exc, 3
             if isinstance(exc, (drain_errors.Conflict, drain_errors.SeamRed)):
@@ -320,14 +345,13 @@ def work(ctx, anchor, others, resumed, started, kind, reran, tries=None):
         else:
             return drain_finish.finish(ctx, anchor, branch, view), None
         attempt += 1
-    return None, reason
+    return None, failure
 
 
 def defer(ctx, tickets, exc):
-    """The `DEFERRED` result of a PR whose seam deferred it: the PR, its
-    worker and its claims are left as they are, and its one `deferred:` note
-    is posted or brought up to date. A note that cannot be posted is said in
-    the result, never a reason to fail the build."""
+    """The `DEFERRED` result of a PR whose seam deferred it: PR, worker and claims stay as they
+    are and its one `deferred:` note is posted or updated. A note that cannot be posted is
+    said in the result, never a reason to fail the build."""
     view, note = exc.view, ""
     try:
         ctx.tracker.upsert_comment(
@@ -363,7 +387,7 @@ def hand_to_chris(ctx, anchor, reason, kind, tries=(), bundle=None):
     for n in bundle:
         drain_shell.relabel(
             ctx, n, drain_config.HUMAN, also_remove=[drain_config.READY]
-        )  # one state label, not two
+        )
         drain_shell.asked(
             ctx.tracker.comment,
             n,
@@ -402,8 +426,8 @@ def survey(ctx, retry=True):
 
 
 def say_unresolved(ctx, prog, passed):
-    """Once per drain, before its first bundle: one `unresolved at start:` line per ready
-    ticket `passed` holds as unresolved, with the same reason its `passed over:` line gives."""
+    """Once per drain, before its first bundle: an `unresolved at start:` line per ready ticket
+    `passed` holds as unresolved."""
     if prog.preflight:
         return
     prog.preflight = True

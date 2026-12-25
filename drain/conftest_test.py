@@ -1,5 +1,3 @@
-"""Tests for `drain/conftest.py`'s fixture-wide guard against reaching the real `herdr`."""
-
 import os
 import subprocess
 

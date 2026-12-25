@@ -1,4 +1,3 @@
-//! Tests: slices landed on a spec's integration branch.
 
 use super::*;
 
@@ -26,8 +25,6 @@ fn a_slice_merged_nowhere_is_refused() {
 
 #[test]
 fn a_lone_ticket_merged_only_into_an_integration_branch_is_refused() {
-    // No recorded base: a PR into spec-900 is not this branch's landing,
-    // and the refusal says which PR GitHub shows merged, and where.
     let c = Cleanup::new();
     let (r, wt) = slice_workspace(&c, "s3", "73");
     c.git_ok(&["-C", s(&r), "config", "--unset", "branch.implement-73.base"]);
@@ -103,8 +100,6 @@ fn a_slice_landing_clears_its_open_tickets_claim_and_leaves_it_open() {
 
 #[test]
 fn a_slice_landing_leaves_another_open_tickets_claim_alone() {
-    // Only the slice's own ticket is cleared while open: any other ticket
-    // its PR names is still someone's claim until it closes.
     let c = Cleanup::new();
     let (r, _wt) = slice_workspace(&c, "s9", "80");
     c.squash_into(&r, "implement-80", "spec-900");
@@ -117,7 +112,6 @@ fn a_slice_landing_leaves_another_open_tickets_claim_alone() {
 
 #[test]
 fn a_lone_tickets_open_claim_is_still_left_alone_after_a_main_merge() {
-    // The slice rule is the recorded base's, not every implement branch's.
     let c = Cleanup::new();
     let r = c.mkfixture("s8");
     c.mk_implement_branch(&r, "78");

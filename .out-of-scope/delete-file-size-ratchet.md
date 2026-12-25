@@ -18,8 +18,8 @@ All of that came before spec #2773 changed the rules, which landed on
   leaves old-path callers or private imports (#2779).
 - A file can stay whole with a written reason. Its line may then grow, and the
   ratchet never files for it again (#2777).
-- Vendored skills are exempt (#2778). `humanizer`, `visual-plan`,
-  `visual-recap` and `prompt-master` are whole again.
+- Vendored skills are exempt (#2778). `humanizer` is whole again; `visual-plan`,
+  `visual-recap` and `prompt-master` were whole then and are since deleted.
 
 The cap still costs something inside feature work. On 2026-12-15, after the
 reform, seven files tripped it in that day's sessions, and two feature PRs

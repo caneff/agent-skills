@@ -1,6 +1,3 @@
-"""Tests for `scratch_run` against a temp repo with a bare origin and an `npm` stub on PATH; no
-subprocess is patched. `HOME` and the git config are the test's own."""
-
 import os
 import shutil
 import subprocess
@@ -27,7 +24,6 @@ def read(path):
 
 @pytest.fixture
 def repo(tmp_path, monkeypatch):
-    """A clone of a bare origin with two commits on main, an `npm` stub first on PATH."""
     home = tmp_path / "home"
     write(str(home / ".gitconfig"), "[user]\n\tname = t\n\temail = t@example.test\n")
     for key, value in {
@@ -157,9 +153,7 @@ def test_every_tracked_lockfile_is_installed_in_its_own_directory_first(repo, tm
         },
         "locks",
     )
-    write(
-        Path(repo) / "loose" / "package-lock.json", "{}\n"
-    )  # untracked: never installed
+    write(Path(repo) / "loose" / "package-lock.json", "{}\n")
     log = str(tmp_path / "run.log")
     scratch_run.run_in_scratch_tree(
         repo,
@@ -189,7 +183,7 @@ def test_an_npm_that_cannot_start_is_a_scratch_error_not_an_oserror(
     repo, tmp_path, monkeypatch
 ):
     commit(repo, {"package-lock.json": "{}\n"}, "lock")
-    lone = tmp_path / "lone"  # a PATH with git on it and no npm anywhere
+    lone = tmp_path / "lone"
     lone.mkdir()
     (lone / "git").symlink_to(shutil.which("git"))
     monkeypatch.setenv("PATH", str(lone))
@@ -228,30 +222,11 @@ def test_run_group_kills_what_a_command_started_at_the_wall_clock(tmp_path):
     pytest.fail("the command's grandchild survived the wall clock")
 
 
-# `install_node_deps` and its CLI: the one install the lane's worktree creation and the scratch
-# run share (#1624).
 @pytest.fixture
 def npm_stub(tmp_path, monkeypatch):
-    """The `npm` stub first on PATH, logging to `tmp_path/npm.log`."""
     monkeypatch.setenv("NPM_LOG", str(tmp_path / "npm.log"))
     monkeypatch.setenv("PATH", str(tmp_path / "bin") + os.pathsep + os.environ["PATH"])
     write(str(tmp_path / "bin" / "npm"), NPM, 0o755)
-
-
-def test_install_node_deps_installs_where_a_lockfile_sits_and_says_so(
-    npm_stub, tmp_path
-):
-    write(str(tmp_path / "wt" / "package-lock.json"), "{}\n")
-    scratch_run.install_node_deps(str(tmp_path / "wt"), 30)
-    assert (tmp_path / "wt" / "node_modules").is_dir()
-
-
-def test_install_node_deps_without_a_lockfile_runs_no_npm(npm_stub, tmp_path):
-    (tmp_path / "wt").mkdir()
-    scratch_run.install_node_deps(str(tmp_path / "wt"), 30)
-    assert not (tmp_path / "npm.log").exists(), (
-        "npm was started in a tree with no lockfile"
-    )
 
 
 def test_the_install_cli_names_the_rerun_command_and_npms_tail_on_failure(

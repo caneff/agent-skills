@@ -1,6 +1,3 @@
-"""`revalidate.py`'s command line (#2866): fetch, merge, resolve and run, with
-the verdict a "PR up" copies on the last line."""
-
 # ruff: noqa: F811 (a test takes the imported `world` fixture by name)
 
 import json

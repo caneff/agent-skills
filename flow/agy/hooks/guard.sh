@@ -1,10 +1,9 @@
 #!/bin/sh
-# guard.sh <seconds> <command...>: run one `agy` PreToolUse guard and make sure
-# it answers. `agy` runs the tool call after any hook failure (a non-zero exit,
-# bad or missing JSON, its own `timeout`), and only exit 0 with a `deny` blocks
-# it (docs/research/agy-headless-cli-reference.md, section 9). So every failure
-# of the guard comes out here as that deny. <seconds> is the guard's own limit,
-# below the `timeout` hooks.json gives `agy`.
+# guard.sh <seconds> <command...>: run one `agy` PreToolUse guard and make sure it answers.
+# `agy` runs the tool call after any hook failure (a non-zero exit, bad or missing JSON,
+# its own `timeout`); only exit 0 with a `deny` blocks it
+# (docs/research/agy-headless-cli-reference.md, section 9), so every failure of the guard
+# comes out here as that deny. <seconds> stays below the `timeout` hooks.json gives `agy`.
 limit=$1
 shift
 

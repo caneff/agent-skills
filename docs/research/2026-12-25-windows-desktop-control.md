@@ -1,8 +1,8 @@
 # Is there a better way than windows-mcp to control the Windows desktop?
 
 Updates [2026-09-12-computer-use-tools-after-orca.md](2026-09-12-computer-use-tools-after-orca.md),
-which chose windows-mcp 0.8.5. Same limits as that note: nothing was installed, registered,
-focused or clicked. Labels: **measured** = run on this machine on 2026-12-25; **source** = the
+which chose windows-mcp 0.8.5. Same limits as that note, outside § Trial results so far: nothing
+was installed, registered, focused or clicked. Labels: **measured** = run on this machine on 2026-12-25; **source** = the
 cited page or code says it; **inferred** = my reading, not tested.
 
 ## Answer
@@ -13,7 +13,7 @@ its window, real-key and mouse calls refuse when that window is not in front, an
 sessions take turns on the desktop. Those are the three pains windows-mcp still has in its
 newest release.
 
-It is not proven here. Its docs do not mention WSL or Qt, and they rate Chromium trees as
+It is only partly proven here (§ Trial results so far). Its docs do not mention WSL or Qt, and they rate Chromium trees as
 partial. OBS and Chrome are what the trial has to settle.
 
 If the trial fails, stay on windows-mcp, move to 0.9.1 with the four system tools excluded, and
@@ -224,9 +224,43 @@ Needs Chris's yes, OBS off air, and no browser timing in progress. About 15 minu
 Steps 2 to 5 and 7 pass: switch. Only step 6 fails: switch for native windows, and use Playwright's
 extension mode for pages, as a separate decision. Steps 2 to 5 fail: take the windows-mcp 0.9.1 fallback.
 
+## Trial results so far (2026-12-25, incomplete)
+
+Chris approved the download. **No verdict yet: steps 4 and 5 are not run.** They need Chris's hands
+off the mouse and keyboard for about five minutes, and OBS off air with no live run going.
+windows-mcp stays registered until Chris has seen the results.
+
+Installed for the trial at `%LOCALAPPDATA%\winapp-trial` (SHA-256 matched, signature valid,
+Microsoft Corporation). The Chrome rows marked (peer) come from another session, which used it to
+move Chris's own Chrome to the Puzzle Megapack; the rest I ran.
+
+| Step | Result |
+|---|---|
+| 2. Runs from WSL | Pass, through `windows-session-exec`: `list-windows` in 0.2 to 0.5 s |
+| 3. Background write | Pass: `set-value` filled Notepad while Zed was in front; the window did not come forward. Tried with one window, not the two the step names |
+| 4. Keys to the wrong window | Not run |
+| 5. OBS menus | Not run |
+| 6. Chrome | Pass (peer), in the Default profile at Chris's word, not a scratch profile: `invoke` worked on page buttons, Chrome's Reload, a tab, a select box and a JavaScript confirm box, also on a window behind another. No mouse, no change of front window |
+| 7. Nothing left running | Pass |
+
+What to know when using it:
+
+- **A false failure on checkboxes in Chrome (peer).** `invoke <box> --action toggle-on` exited 1
+  with "did not reach the requested ToggleState_On state", three times of three, yet the box was
+  on. Read the state with `search` before repeating, or the second try switches it off.
+- **A control with no name is not in the tree (peer)**: Tampermonkey's trash icon needed windows-mcp.
+- `inspect --interactive` printed 2.6 to 5.5 KB at depth 8, with much of the page behind "+more" (peer).
+- `set-value` acts on the tab that is showing. Windows 11 Notepad reopens old tabs, so read the
+  value first and check that it is the file you mean.
+- It read a `cmd.exe` error box that was blocking a script, and pressed its OK.
+- The logo prints on the first call only. `inspect` wraps long lines, so grep can miss a name.
+- Chrome's accessibility mode is probably on until that Chrome restarts; whether it is slower was
+  not measured.
+- Not tested by either session: `click`, `send-keys`, a name with several matches, page scrolling.
+
 ## Not verified
 
-- Anything about `winapp` at run time: WSL launch, OBS, Chrome, speed, output size.
+- `winapp` with OBS, and whether it refuses keys when the wrong window is in front.
 - Whether the 0.9.1 fallback behaves as its notes say.
 - What ended 12 servers at once on 2026-12-14. A search of up to 60 session transcripts from
   those two minutes for `taskkill` and `Stop-Process` found nothing; it was capped, not exhaustive.

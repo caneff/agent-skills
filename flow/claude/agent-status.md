@@ -3,6 +3,16 @@
 Read from the machine, not from the screen. Each question has one source,
 quoted in the answer. `<name>` is the herdr agent name or its pane ID.
 
+**A subagent worker (every `implement` worker) is not a herdr agent.** herdr
+lists none, so `herdr agent get` answering `agent_not_found` and a missing
+registry file say nothing about it, and calling it dead on that evidence leads
+to a second writer on its branch. Its state is
+`python3 ~/.agents/skills/implement-spec/runfile.py resume` (every unsettled
+worker with its agent id and state; `show <run-id>` for one run), then git and
+`gh` below for how far it got. A worker that went quiet is resumed by
+`SendMessage` to its agent id, never replaced. The table and the states below
+apply to a herdr pane (an ad-hoc `agy` pane, or a run file from before
+subagents).
 | Question | Source | Answer |
 |---|---|---|
 | working? | `herdr agent get <name>` | `agent_status` is `working` |

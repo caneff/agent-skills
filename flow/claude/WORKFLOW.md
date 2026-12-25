@@ -162,8 +162,8 @@ Skills live in `~/.agents/skills` (symlinked into `~/.claude/skills`).
 
 ## Rulings and changes to the workflow
 
-- Write each design or content ruling Chris makes into the repo's decisions
-  doc when he makes it; a subagent that receives a ruling directly also
+- Record each ruling Chris makes when he makes it: a rejected idea goes in
+  `.out-of-scope/`, a design decision in an ADR, anything else on its ticket; a subagent that receives a ruling directly also
   relays it to its spawner. A ruling that supersedes a ticket's text is
   written onto the ticket before a reviewer is dispatched. Why: a ruling held
   only in chat or in one agent is lost at compaction and returns as a
@@ -218,11 +218,13 @@ saved: `docs/research/2026-10-04-auto-mode-self-modification-denials.md`
 
 ## CI
 
-CI is local, not GitHub Actions: a repo's merge gate is the command its
+CI is local by default: a repo's merge gate is the command its
 `AGENTS.md` `## End-to-end seam` section names, and new repos get no workflow
-files. Why: the Actions budget ran out on private repos. `git config
-land.testcmd` is read by no merge path (`drain/drain_seam_test.py` pins that; Chris
-ruled it 2026-11-14).
+files. Why: the Actions budget ran out on private repos. Two exceptions: a repo
+with a prod branch needs `ci.yml` (`flow/claude/PROMOTION.md`), and a repo that
+already has CI keeps it, gating slices only where its seam section says so.
+`git config land.testcmd` is read by no merge path (`drain/drain_seam_test.py`
+pins that; Chris ruled it 2026-11-14).
 
 ## Requests with a fixed shape
 
@@ -264,7 +266,7 @@ research runs.
 
 ## Personas
 
-Humanizer is a plugin/hook, not this file: it governs *deliverable prose*
-only. Facts and reasoning stay in the session's output style — why: a
+Humanizer is a skill you invoke (`/humanizer`), and it governs *deliverable
+prose* only. Facts and reasoning stay in the session's output style — why: a
 humanized fact is harder to check than a plain one. Written deliverables:
 match length to the task, no filler.

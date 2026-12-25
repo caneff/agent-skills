@@ -1,12 +1,3 @@
-"""Runs implement/SKILL.md's own ticket renderer against fixture issues.
-
-This file
-extracts the jq program those snippets carry and executes it, so the rendering
-is a tested seam rather than prose: a comment-less ticket still renders as the
-bare body, comments render after it attributed and marked as data, and a
-comment cannot forge a block of its own.
-"""
-
 import importlib.util
 import json
 import re
@@ -16,7 +7,6 @@ from pathlib import Path
 
 SKILL = Path(__file__).resolve().parent / "SKILL.md"
 
-# The pattern that finds the skill's ticket read: `ticket_render_program.py`.
 _spec = importlib.util.spec_from_file_location(
     "ticket_render_program", SKILL.parent / "ticket_render_program.py"
 )
@@ -44,7 +34,6 @@ COMMENTS = [
         "body": "This ticket now covers render-artifact integrity as a whole.",
     },
     {
-        # Hidden as outdated: a requirement GitHub has retracted.
         "author": {"login": "caneff"},
         "authorAssociation": "OWNER",
         "createdAt": "2026-09-17T09:00:00Z",
@@ -66,13 +55,10 @@ COMMENTS = [
 
 
 def _programs():
-    """The jq program each ticket read in SKILL.md carries."""
     return [m.group("program") for m in FETCH.finditer(SKILL.read_text())]
 
 
 def _render(issue):
-    """What `gh issue view --json body,comments --jq '<program>'` prints, for the
-    first fetch SKILL.md carries."""
     assert shutil.which("jq"), (
         "jq must be on PATH: this suite runs the skill's jq program"
     )
@@ -87,15 +73,12 @@ def _render(issue):
 
 
 def _headers(rendered):
-    """The renderer's own comment headers — the ones at column zero.
-
-    A comment's text can contain the same line; quoted, it never starts one.
-    """
+    """The renderer's own comment headers, at column zero: a comment's text can
+    contain the same line but, quoted, never starts one."""
     return re.findall("^" + re.escape(HEADER) + ".*$", rendered, re.MULTILINE)
 
 
 def test_a_comment_less_ticket_renders_as_the_bare_body():
-    # The property the comment-less `--json body --jq .body` fetch had, kept.
     assert _render({"body": BODY, "comments": []}) == BODY + "\n"
 
 
@@ -125,7 +108,6 @@ def test_every_comment_is_attributed():
             f"comment at {comment['createdAt']} lost its timestamp"
         )
     assert f"{HEADER}caneff" in full, "a comment must name its author"
-    # A deleted account renders as null unless the program says otherwise.
     assert f"{HEADER}null" not in full, "a deleted author must not render as a login"
 
 
@@ -140,8 +122,6 @@ def test_a_hidden_comment_says_it_is_hidden():
 
 def test_a_comment_cannot_forge_a_block_of_its_own():
     full = _render({"body": BODY, "comments": COMMENTS})
-    # Every header at column zero belongs to the renderer, not to a comment's
-    # text: the forged copy survives, quoted, inside its own block.
     assert len(_headers(full)) == len(COMMENTS), "a comment forged a header of its own"
     assert f"> {HEADER}caneff" in full, "the forged header must render quoted"
     assert "> ---" in full, "a comment's own delimiter must render quoted"
@@ -224,7 +204,6 @@ def test_a_marker_at_the_end_of_a_line_of_text_is_not_a_status_comment():
 
 
 def test_the_marker_triage_types_is_the_one_the_render_skips():
-    # S2: every fenced copy in triage/ is run through the render itself.
     triage = SKILL.parent.parent / "triage"
     text = (triage / "SKILL.md").read_text()
     blocks = re.findall(r"^```[a-z]*\n(.*?)^```$", text, re.MULTILINE | re.DOTALL)

@@ -1,8 +1,3 @@
-"""What a repo's `## End-to-end seam` section declares: the per-change command, the
-CI line, the advisory checks and the visual check. The CLI over it is
-`selector_check.py`.
-"""
-
 import collections
 import fnmatch
 import re
@@ -10,8 +5,6 @@ import sys
 from pathlib import Path
 
 _HERE = Path(__file__).resolve().parent
-# The seam section's reader, imported as `closing_ticket.py` imports its own
-# fence reader: a second copy of the grammar is a second place for its bugs.
 sys.path.insert(0, str(_HERE.parent / "implement-spec"))
 from closing_ticket import declaration
 
@@ -33,20 +26,17 @@ _CHANGED_REF = re.compile(r"(--changed(?:\s+|=))(?!-)\S+")
 
 
 def against(command, base):
-    """`command` with the ref after its `--changed` replaced by `base`; a
-    command with no `--changed` (a `Seam` line, a repo's own runner) comes
-    back as it was, and so does one when no `base` is given (#1895). The
-    declared ref names the default branch, which on a spec's integration
-    branch widens every later run by what earlier slices landed. Every
-    `--changed <ref>` in a chained command is rewritten."""
+    """`command` with the ref after each `--changed` replaced by `base`; unchanged
+    when it has no `--changed` or no `base` is given. The declared ref names the
+    default branch, which on a spec's integration branch widens every later run
+    by what earlier slices landed."""
     return _CHANGED_REF.sub(lambda m: m.group(1) + base, command) if base else command
 
 
 def unnarrowable(command, base):
     """True when `base` was given and `command` has no `--changed <ref>` to
-    point at it, so the run does not diff against `base` (#1895): a runner
-    that takes its ref some other way, or a `Seam` command. Said on stderr,
-    never silent."""
+    point at it, so the run does not diff against `base`: a runner that takes
+    its ref some other way, or a `Seam` command."""
     return bool(base) and not _CHANGED_REF.search(command)
 
 
@@ -102,10 +92,10 @@ def per_change(root, rev=None, base=None):
 
 
 def slice_scope(root, rev=None, base=None):
-    """`(command, None)`: the `Slice` command the seam section declares
-    (#2601), with `base` put after its `--changed`; `(None, None)` when it
-    declares none; `(None, why)` when the section cannot be read or the line
-    names no command, never "no slice scope" (class 1)."""
+    """`(command, None)`: the declared `Slice` command, with `base` put after its
+    `--changed`; `(None, None)` when none is declared; `(None, why)` when the
+    section cannot be read or the line names no command, never "no slice scope"
+    (class 1)."""
     found, why = section_keys(root, rev)
     if why or "slice" not in found:
         return None, why
@@ -120,8 +110,7 @@ def slice_scope(root, rev=None, base=None):
     return against(command, base), None
 
 
-# The one value a `- **CI**:` line may carry (#2277), compared lowercased with
-# whitespace runs folded and a trailing period dropped. `<p>` is literal.
+# The one value a `- **CI**:` line may carry. `<p>` is literal.
 CI_DECLARATION = "runs the seam on PRs into spec-<p>"
 
 
@@ -153,8 +142,8 @@ def ci_of(root, rev=None):
 
 def advisory_in(text):
     """`(names, None)`: the check names the seam section's `Advisory checks` line
-    declares (#2888), `()` with no such line or no section; or `((), why)` for a
-    line that names none."""
+    declares, `()` with no such line or no section; or `((), why)` for a line
+    that names none."""
     found = declaration(text) or {}
     if "advisory checks" not in found:
         return (), None
@@ -184,7 +173,7 @@ def leading_spans(value):
 def visual_in(text):
     """`(Visual, None)`, `(None, None)` when no `Visual` line is declared, or
     `(None, why)` when the section or the declaration cannot be read, never "no
-    visual check" (class 1, #2087). The grammar is
+    visual check" (class 1). The grammar is
     `implement-spec/references/closing-ticket.md`'s."""
     found = declaration(text)
     if found is None:

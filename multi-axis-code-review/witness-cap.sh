@@ -1,30 +1,23 @@
 # shellcheck shell=bash
-# Sourced by witness-check.sh: the memory cap (#2904). Reads `test_cmd`, `root`, `witness`,
+# Sourced by witness-check.sh: the memory cap. Reads `test_cmd`, `root`, `witness`,
 # `limit`, `memory`, `await`, `slot_fd`, `id`, `file`, `patch` and `out`; defines `run_mutant`,
 # which sets `status`, `timed_out` and `cap_end` for `witness_outcome`.
 #
-# The covering suite runs under `flow/bin/job-run --memory`, 4G unless `--memory
-# <n>M|<n>G` (up to 7 digits, job-run's limit) says otherwise, with no user-bus address so a
-# browser it starts stays inside the cap (#2896). A mutant the cap kills is rerun unmutated
-# under the same cap: if that run stays under it, the mutant reads `red (oom)` and its ledger
-# row is `red` with `oom: true`; if the unmutated suite goes over too, the cap says nothing about
-# the mutant, so the check stops with exit 5, naming the cap, and writes no row. A suite that
-# job-run's admission will not fit waits for memory up to `--await-memory` seconds (120 unless
-# given), then reads `unknown (no memory)`; one job-run refuses for another reason (no cap can be
-# applied), or whose kill job-run could not attribute to the cap, reads `unknown`.
+# A mutant the cap kills is rerun unmutated under the same cap: under it, the mutant reads
+# `red (oom)`; over it too, the cap says nothing about the mutant, so the check exits 5 and
+# writes no row. A `red (oom)` row is `red` with `oom: true`. A suite job-run's admission will not
+# fit waits up to `--await-memory` seconds (120 unless given), then reads `unknown (no memory)`;
+# a job-run refusal for another reason, or a kill it cannot attribute to the cap, reads `unknown`.
+# The suite gets no user-bus address, so a browser it starts stays inside the cap.
 
-# The covering command, run in the witness under the memory cap (#2904); `$1` names the job-run
-# run, `$2` is where its output goes. Sets `status`, `timed_out` and `cap_end`, how the cap ended
-# the run (witness-report.sh names its values). CARGO_TARGET_DIR: the worktree isolates the tree,
-# not cargo's build, and a shared target dir leaves a mutated build for the next run (#1696).
-# `timeout` leaves this job's group, so an interrupt reaches it only through the trap, which
-# signals the group; job-run passes the TERM on to it. CLAUDE_CODE_SESSION_ID goes, so the
-# job-wake mod never wakes the reviewing session for a mutant it is already waiting on. job-run's
-# own limit is a backstop past `timeout`'s, for a suite that ignores the TERM and the KILL both.
-# The command goes to bash as a script file, not `-c`: job-run reads a `bash -c` script as an
-# agent's own job, refusing one that sleeps in a loop and prepending an ERR trap, and a covering
-# suite is neither to judge. The script writes its own output to `$2`, so a suite that prints a
-# lot is not slowed by job-run's line-by-line copy, which would count against the time limit.
+# The covering command, run in the witness under the memory cap; `$1` names the job-run run,
+# `$2` is where its output goes. Sets `status`, `timed_out` and `cap_end`.
+# - CARGO_TARGET_DIR: a shared target dir leaves a mutated build for the next run.
+# - `timeout` leaves this job's group, so an interrupt reaches it only through the trap.
+# - CLAUDE_CODE_SESSION_ID unset: job-wake must not wake the reviewing session for a mutant.
+# - job-run's own limit is a backstop for a suite that ignores the TERM and the KILL.
+# - A script file, not `bash -c`: job-run judges a `-c` script as an agent's own job.
+# - The script writes its own output: job-run's line-by-line copy would count against the limit.
 run_suite() {
   local name="$1" to="$2" started_at record
   # The suite's first line records its own start, so a wait for memory before it began, or the
@@ -45,10 +38,8 @@ run_suite() {
   started_at=$(cat "$root/started" 2>/dev/null)
   case "$status" in 124|137) [[ "$started_at" =~ ^[0-9]+$ ]] && [ "$(( $(date +%s) - started_at ))" -ge "$limit" ] && timed_out=1 ;; esac
   # job-run's exit record: `cause=memory` when the cap killed the run, `cause=refused` when the
-  # memory wait ran out, `unattributed=1` when it could not ask systemd what killed it, and no
-  # record at all
-  # when it refused before starting (its message is then the output). A kill it could not
-  # attribute is unknown, never a red: the cap may have been what killed it (defect class 1).
+  # memory wait ran out, `unattributed=1` when it could not ask systemd, and no record when it
+  # refused before starting. A kill it could not attribute is unknown, never red: the cap may have killed it.
   record="$job_dir/$name/exit"
   cap_end=""
   if [ ! -f "$record" ]; then cap_end=not-started
@@ -61,8 +52,6 @@ run_suite() {
 job_run="$here/../flow/bin/job-run"
 job_dir="${HOME:?}/.cache/agent-jobs"
 
-# The covering command on the mutant. A cap kill is the tests noticing only if the unmutated
-# suite fits under the same cap, so one is rerun unmutated: exit 5 when that goes over too.
 run_mutant() {
   local mutant_status
   run_suite "witness-$$-$id" "$out"

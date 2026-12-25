@@ -1,5 +1,5 @@
 """Guard 7 of block-footguns.py (`gh run watch` / `gh pr checks --watch`
-below a 30 s interval, #3050). Its rules are in that docstring."""
+below a 30 s interval). Its rules are in that docstring."""
 
 import re
 
@@ -13,14 +13,12 @@ from footgun_shell import (
 )
 
 MIN_INTERVAL = 30
-# gh options, before the subcommand words, whose value is the next word.
 GH_VALUE = {"-R", "--repo"}
 
 
 def _subcommand(args):
-    """(the first two subcommand words, every option and word after them) of
-    gh's arguments. An option may sit between the words (`gh run -R o/r
-    watch`), so options are skipped while the words are collected."""
+    """(the first two subcommand words, everything after them). An option may
+    sit between the words (`gh run -R o/r watch`), so options are skipped."""
     names, i = [], 0
     while i < len(args) and len(names) < 2:
         a = args[i]
@@ -33,8 +31,7 @@ def _subcommand(args):
 
 
 def _interval(opts):
-    """The interval these options set: an int, None when absent, or the
-    unparsable text. The last one wins, as in gh."""
+    """An int, None when absent, or the unparsable text. The last one wins, as in gh."""
     value, i = None, 0
     while i < len(opts):
         a = opts[i]

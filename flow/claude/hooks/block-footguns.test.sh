@@ -1,43 +1,31 @@
 #!/usr/bin/env bash
-# Contract test for block-footguns.py: synthetic PreToolUse JSON on stdin ->
-# exit 0 (allow) or exit 2 + message on stderr (block). Four guards:
-#   #1860/#2377 a bare `rg` (no path, stdin not supplied) that the `rg` shell
-#         function cannot reach hangs on the harness stdin;
-#   #1704 a Python `open(p,'w')` that reads p in the same statement empties p;
-#   #1923 a backtick command substitution trips Claude Code's built-in rm check;
-#   #2047 mv/install/ln/cp --remove-destination/sed -i/perl -i onto
-#         ~/.claude/settings.json replaces its symlink.
-# Run: bash flow/claude/hooks/block-footguns.test.sh
 set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 hook="$here/block-footguns.py"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 fails=0
-# The hook allows a bare rg only where its BASH_ENV defines `rg` (#2377). The
-# real script goes to the python process alone: exported, every bash this suite
-# starts would source it and probe the real WSL sockets.
+# Unset here and handed to the hook's python alone: exported, every bash this
+# suite starts would source it and probe the real WSL sockets.
 unset BASH_ENV
 real="$here/../../bin/wsl-interop-repoint.sh"
 
-# run <command> -> sets rc and err
 run() {
   printf '%s' "$1" | jq -Rs '{tool_name:"Bash",tool_input:{command:.}}' > "$tmp/in.json"
   err=$(BASH_ENV="${HOOK_BASH_ENV-$real}" timeout 10 python3 -I "$hook" < "$tmp/in.json" 2>&1 >"$tmp/out"); rc=$?
 }
-blocks() { # blocks <name> <command> <substring of the message>
+blocks() {
   run "$2"
   if [ "$rc" = 2 ] && [[ "$err" == *"$3"* ]]; then echo "PASS: $1"
   else echo "FAIL: $1 — want exit 2 with '$3', got $rc: $err"; fails=1; fi
 }
-allows() { # allows <name> <command>
+allows() {
   run "$2"
   if [ "$rc" = 0 ] && [ ! -s "$tmp/out" ] && [ -z "$err" ]; then echo "PASS: $1"
   else echo "FAIL: $1 — want silent exit 0, got $rc: $err $(cat "$tmp/out")"; fails=1; fi
 }
 
-# ---- bare rg (#1860) ----
-# A plain command word of a bash command reaches the `rg` function (#2377).
+# Allowed: a plain command word in bash reaches the `rg` shell function.
 allows "rg pattern, no path" 'rg foo'
 allows "rg after cd" 'cd /x && rg foo'
 allows "rg in a bash -c script" "bash -c 'rg foo'"
@@ -50,7 +38,6 @@ allows "rg in a subshell" 'echo $(rg foo)'
 allows "rg inside a double-quoted dollar-paren" 'echo "$(rg foo)"'
 allows "bash -c under another program still reads BASH_ENV" "timeout 5 bash -c 'rg foo'"
 allows "bash inside sh still reads BASH_ENV" "sh -c \"bash -c 'rg foo'\""
-# Another program starts it, or the shell reads no BASH_ENV.
 blocks "xargs rg" 'xargs rg foo' "Pass a path"
 blocks "xargs with flags" 'xargs -0 -n 1 rg foo' "Pass a path"
 blocks "timeout rg" 'timeout 5 rg foo' "Pass a path"
@@ -79,13 +66,11 @@ blocks "an exported empty BASH_ENV before bash -c" "export BASH_ENV=; bash -c 'r
 blocks "a bare BASH_ENV assignment before bash -c" "BASH_ENV=; bash -c 'rg foo'" "Pass a path"
 blocks "posix mode by variable reads no BASH_ENV" 'POSIXLY_CORRECT=1 bash -c "rg foo"' "Pass a path"
 allows "rg in the shell that unset BASH_ENV still has the function" 'unset BASH_ENV; rg foo'
-# The refusal names the cause it found.
 blocks "the message names the wrapper" 'timeout 5 rg foo' "\`timeout\` starts it"
 blocks "the message names the path" '/usr/bin/rg foo' "a path skips the \`rg\` function"
 blocks "the message names the shell" "sh -c 'rg foo'" "its shell reads no BASH_ENV"
 blocks "the message names xargs's own stdin" 'xargs rg foo' "xargs reads"
 allows "xargs rg fed by a pipe" 'git ls-files | xargs rg foo'
-# A harness whose BASH_ENV brings no function (Antigravity) keeps the refusal.
 HOOK_BASH_ENV='' blocks "no BASH_ENV, no function" 'rg foo' "defines no \`rg\` function"
 HOOK_BASH_ENV=/nonexistent blocks "a missing BASH_ENV script" 'rg foo' "Pass a path"
 HOOK_BASH_ENV=/dev/null blocks "a BASH_ENV script without the function" 'rg foo' "Pass a path"
@@ -116,7 +101,6 @@ allows "a quoted pattern starting with #" "rg '#define' src/"
 allows "rg on the line after a comment, with a path" "# note
 rg foo ."
 
-# Findings of the review wave (C2, C5, C6/P3).
 allows "rg with a path from a substitution" 'rg -n foo $(git ls-files)'
 blocks "rg with a path from backticks hits the backtick guard" 'rg -n foo `git ls-files`' '$(git ls-files)'
 blocks "rg inside a substitution, no path" 'echo "x: $(command rg foo)"; echo $(command rg foo | head)' "Pass a path"
@@ -129,7 +113,6 @@ allows "timeout rg with a path" 'timeout 30 rg foo .'
 blocks "arithmetic shift is not a heredoc" 'echo $((1<<x))
 command rg foo' "Pass a path"
 
-# ---- truncate-then-read open() (#1704) ----
 msg="reads it in the same statement"
 blocks "write.open(read) one-liner" "python3 -c \"p='a.txt'; open(p,'w').write(open(p).read().replace('a','b'))\"" "$msg"
 blocks "same with a literal path" "python3 -c \"open('a.txt', 'w').write(open('a.txt').read().upper())\"" "$msg"
@@ -158,7 +141,6 @@ with open(p, 'w') as f:
 print(open(p).read())
 PY"
 allows "a second write-mode open is not a read" "python3 -c \"open(p,'w').write(open(p,'w').name)\""
-# The shape quoted in text, not run as Python (C1, P1).
 allows "commit message quoting the shape" "git commit -m \"never open(p,'w').write(open(p).read())\""
 allows "issue body quoting the shape" "gh issue comment 5 --body \"open(p,'w').write(open(p).read())\""
 allows "notes file quoting the shape" "cat >> notes.md <<'EOF'
@@ -167,7 +149,6 @@ EOF"
 blocks "uv run python" "uv run python -c \"open(p,'w').write(open(p).read())\"" "$msg"
 allows "read-mode open only" "python3 -c \"print(open(p).read())\""
 
-# ---- backtick command substitution (#1923) ----
 bt="backtick"
 blocks "the denied elapsed-time line" 'started=$(date +%s); echo secs $((`date +%s`-started))' "$bt"
 blocks "rewrite is in the message" 'echo secs $((`date +%s`-started))' '$(date +%s)'
@@ -202,9 +183,6 @@ allows "quoted paren in a double-quoted dollar-paren, then a single-quoted backt
 allows "close paren in an inner double-quoted string" "echo \"\$(printf \"1) a\")\" && gh pr comment 5 --body 'the \`rg\` flag'"
 allows "escaped paren in a double-quoted dollar-paren" "echo \"\$(echo \\( )\" '\`x\`'"
 allows "numbered list in a double-quoted printf" "gh pr create --body \"\$(printf '1) run \`x\`')\""
-# ---- replacing the ~/.claude/settings.json symlink (#2047) ----
-# ~/.claude/settings.json is a symlink into flow/claude/; a command whose
-# destination is that path replaces the link instead of writing through it.
 # The hook reads `~` from $HOME, so these cases run under a HOME of their own.
 sj="replaces ~/.claude/settings.json"
 real_home="$HOME"
@@ -249,7 +227,6 @@ allows "mv named in a heredoc body" "cat > notes.md <<'EOF'
 mv x ~/.claude/settings.json
 EOF"
 allows "ln -s of another path" 'ln -s /tmp/a ~/.claude/other.json'
-# Directory destinations, clustered -t, wrappers (P1, C1, C3).
 blocks "mv a settings.json into ~/.claude/" 'mv /tmp/settings.json ~/.claude/' "$sj"
 blocks "mv a settings.json into ~/.claude" 'mv /tmp/settings.json ~/.claude' "$sj"
 blocks "cp --remove-destination into ~/.claude/" 'cp --remove-destination /tmp/settings.json ~/.claude/' "$sj"
@@ -259,14 +236,14 @@ blocks "mv under sudo" 'sudo mv x ~/.claude/settings.json' "$sj"
 blocks "mv under env" 'FOO=1 env mv x ~/.claude/settings.json' "$sj"
 blocks "mv under timeout" 'timeout 5 mv x ~/.claude/settings.json' "$sj"
 allows "mv another file into ~/.claude" 'mv /tmp/other.json ~/.claude/'
-# A lone operand is a source (C4); a value flag's rest is text, not -i (C2, C5).
+# A lone operand is a source; a value flag's rest is text, not -i.
 allows "ln -s with one operand" 'ln -s ~/.claude/settings.json'
 allows "sed -e script containing an i" "sed -es/i/x/ ~/.claude/settings.json"
 allows "perl -Mstrict reads" "perl -Mstrict -ne 'print' ~/.claude/settings.json"
 allows "perl -I path reads" "perl -I/usr/lib -ne 'print' ~/.claude/settings.json"
 export HOME="$real_home"
 
-terminates() { # terminates <name> <command>: the guard answers, whatever its verdict
+terminates() {
   run "$2"
   if [ "$rc" = 0 ] || [ "$rc" = 2 ]; then echo "PASS: $1"
   else echo "FAIL: $1 — want an answer, got $rc (124 is a hang): $err"; fails=1; fi
@@ -276,15 +253,13 @@ terminates "unclosed dollar-paren" 'echo $(date'
 terminates "unclosed dollar-paren in double quotes" 'echo "$(date'
 terminates "unclosed quote in a double-quoted dollar-paren" "echo \"\$(printf 'x)\""
 
-# ---- the guard never fails silently ----
-# A tool call with no command is reported, not read as a clean command (S2).
 out=$(printf '%s' '{"tool_name":"Bash","tool_input":{}}' | python3 -I "$hook" 2>&1); rc=$?
 if [ "$rc" = 0 ] && [[ "$out" == *"guard did not run"* ]]; then echo "PASS: missing command says the guard did not run"
 else echo "FAIL: missing command — got $rc: $out"; fails=1; fi
-# Padded and fed by here-string: #2507.
+# Here-string, not a pipe: the shim exits before reading stdin, so a piped writer
+# could die of SIGPIPE (rc 141). Padded past the pipe buffer so a reintroduced
+# pipe fails every run.
 past_pipe_buf=200000
-# The shim is what settings.json registers: with its script missing it says so
-# and lets the call through (python3 on a missing path exits 2, which blocks).
 cp "$here/block-footguns.sh" "$tmp/shim.sh"
 event=$(jq -nc --argjson pad "$past_pipe_buf" '{tool_name:"Bash",tool_input:{command:"command rg foo"},pad:("x" * $pad)}')
 out=$(bash "$tmp/shim.sh" 2>&1 <<<"$event"); rc=$?
@@ -293,11 +268,9 @@ else echo "FAIL: shim without script — got $rc: $out"; fails=1; fi
 out=$(printf '%s' '{"tool_name":"Bash","tool_input":{"command":"command rg foo"}}' | bash "$here/block-footguns.sh" 2>&1); rc=$?
 if [ "$rc" = 2 ] && [[ "$out" == *"Pass a path"* ]]; then echo "PASS: shim runs the guard"
 else echo "FAIL: shim — got $rc: $out"; fails=1; fi
-# Input that is not JSON is the harness's fault, not a command to judge.
 out=$(printf 'not json' | python3 -I "$hook" 2>&1); rc=$?
 if [ "$rc" = 0 ] && [[ "$out" == *"guard did not run"* ]]; then echo "PASS: unreadable input says the guard did not run"
 else echo "FAIL: unreadable input — want exit 0 saying 'guard did not run', got $rc: $out"; fails=1; fi
-# A non-Bash tool is not this guard's.
 out=$(printf '%s' '{"tool_name":"Read","tool_input":{"file_path":"x"}}' | python3 -I "$hook" 2>&1); rc=$?
 if [ "$rc" = 0 ] && [ -z "$out" ]; then echo "PASS: non-Bash tool ignored"
 else echo "FAIL: non-Bash tool — got $rc: $out"; fails=1; fi

@@ -1,5 +1,3 @@
-"""The ported Claude hooks: queued context, background jobs, edit warnings (#2415)."""
-
 from __future__ import annotations
 
 import json
@@ -140,8 +138,6 @@ def _agy_settings(tmp_path: Path, text: str) -> None:
 def test_a_command_a_native_rule_names_is_not_wrapped(
     tmp_path: Path, settings: str
 ) -> None:
-    """`agy` matches its rules against the rewritten command, and `job-run --
-    bash -c '...'` matches none of them."""
     _agy_settings(tmp_path, settings)
     out = _pre(
         tmp_path,
@@ -193,9 +189,6 @@ def test_a_ci_download_in_an_edited_workflow_is_warned_about(
 def test_the_wrapped_job_drops_the_memory_cap_only_where_job_run_cannot_cap(
     tmp_path: Path, can_cap_rc: int, starts: str
 ) -> None:
-    """`agy` runs commands where `job-run`'s default cap may not be available
-    (reference note, section 10), and `job-run` refuses `--memory 0` where it
-    is (#2903), so the command's own shell asks `job-run --can-cap`."""
     out = _pre(tmp_path, "wrap-background-jobs.sh", "sleep 30", IsDaemon=True)
     stubs = tmp_path / "stubs"
     stubs.mkdir()

@@ -1,4 +1,3 @@
-//! Tests: dry run, the refusals, the full run, `refs/deleted` and the PR arguments.
 
 use super::*;
 
@@ -86,7 +85,7 @@ fn the_deleted_tip_is_recorded_under_refs_deleted_keyed_by_its_short_sha() {
 
 #[test]
 fn nested_branch_names_do_not_collide_under_refs_deleted() {
-    // #737: git cannot hold refs/deleted/foo and refs/deleted/foo/bar at once.
+    // git cannot hold refs/deleted/foo and refs/deleted/foo/bar at once.
     let c = Cleanup::new();
     let r = c.mkfixture("r1");
     c.git_ok(&["-C", s(&r), "branch", "foo", "caneff/local-only"]);
@@ -103,7 +102,6 @@ fn nested_branch_names_do_not_collide_under_refs_deleted() {
 
 #[test]
 fn deleting_a_branch_name_twice_keeps_both_tips() {
-    // The second delete of a name must not overwrite the first record.
     let c = Cleanup::new();
     let r = c.mkfixture("r1");
     for tip in ["caneff/local-only", "caneff/open-one"] {

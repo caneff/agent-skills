@@ -1,12 +1,15 @@
 # Ablations
 
-One review component is switched off at a time, and kept only if
-the review ledger shows bugs escaping without it. The loop has been dormant
+> The `review_ledger.py escapes` measure named below was deleted with #3278. The
+> dated records stay as written; a new ablation needs a new measure first.
+
+One review component was switched off at a time, and kept only if
+the review ledger showed bugs escaping without it. The loop has been dormant
 since 2026-11-14: removals are Chris's weekly ruling from
 `flow/harness_cost.py` (#2853). Each ablation is a section
-here whose heading ends in its state, `running` or `ended`. A worker reads a
-section's first bullet to know whether the component runs; the heading states
-only whether the ablation is running or ended.
+here whose heading ends in its state, `running` or `ended`. This is a dated
+record: both ablations below are ended, and the Codex pass was removed on
+2026-12-05 (#2267), so its gate script and switch file no longer exist.
 
 ## Codex pass — ended
 

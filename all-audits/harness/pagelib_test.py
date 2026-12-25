@@ -1,6 +1,3 @@
-"""Tests for the shared page shell. Two seams: the document `page()`
-returns, and the assets `copy_assets()` puts on disk in a tmp dir."""
-
 import datetime
 import json
 import re
@@ -74,7 +71,6 @@ QUOTED_LABEL = 'flowchart LR\n  A[One] -->|"read_text().strip()"| B[Two]'
 
 
 def _report(tmp_path, blocks, *, with_bridge=True, card_bg=None):
-    """A report beside its assets, one `vt-mermaid` per source in `blocks`."""
     pagelib.copy_assets(str(tmp_path))
     scripts = ""
     if with_bridge:
@@ -135,7 +131,7 @@ def test_check_mermaid_renders_inside_color_mix_cards(tmp_path, card_bg, expecte
 
 def test_check_mermaid_fails_an_empty_svg_skeleton(tmp_path):
     """Mermaid leaves an empty `<svg><g></g></svg>` when rendering crashes on an
-    unsupported color format; `check_mermaid` must not treat that as clean."""
+    unsupported color format."""
     path = _report(tmp_path, ["<svg><g></g></svg>"], with_bridge=False)
     assert pagelib.check_mermaid(path, timeout=2) == {"total": 1, "failed": [0]}
 
@@ -146,7 +142,6 @@ def test_check_mermaid_names_the_block_with_an_unquoted_paren_label(tmp_path):
 
 
 def test_check_mermaid_fails_a_block_that_never_rendered(tmp_path):
-    # No bridge script: nothing renders, and that must not read as "no errors".
     result = pagelib.check_mermaid(
         _report(tmp_path, [GOOD], with_bridge=False), timeout=2
     )
@@ -169,7 +164,7 @@ def test_check_mermaid_raises_when_it_cannot_run(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match="no such report"):
         pagelib.check_mermaid(str(tmp_path / "missing.html"))
     report = _report(tmp_path, [GOOD])
-    monkeypatch.setenv("PATH", str(tmp_path))  # no shot-scraper on it
+    monkeypatch.setenv("PATH", str(tmp_path))
     with pytest.raises(RuntimeError, match="not installed"):
         pagelib.check_mermaid(report)
 
@@ -202,8 +197,6 @@ def _stub(path, body):
 
 
 def _opener_bin(tmp_path, monkeypatch, *, wsl):
-    """A PATH holding only recording openers (and a fake `wslpath` when
-    `wsl`), plus a fake Chrome named by `AUDITS_CHROME`. Returns the log."""
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     log = tmp_path / "opened.txt"
@@ -214,7 +207,7 @@ def _opener_bin(tmp_path, monkeypatch, *, wsl):
     chrome = _stub(bin_dir / "chrome", f'echo "chrome $*" >> {log}')
     monkeypatch.setenv("PATH", str(bin_dir))
     monkeypatch.setenv("AUDITS_CHROME", str(chrome))
-    # These tests run from a workspace, which alone opens nothing (#2729).
+    # These tests run from a workspace, which alone opens nothing.
     monkeypatch.setenv("AUDITS_NO_OPEN", "0")
     return log
 
@@ -276,7 +269,6 @@ def test_open_refuses_a_missing_report(tmp_path, monkeypatch, capsys):
 
 
 def _unset_run(tmp_path, monkeypatch, *, cwd, entrypoint="cli"):
-    """A run from `cwd` with AUDITS_NO_OPEN unset; returns (opener log, report)."""
     log = _opener_bin(tmp_path, monkeypatch, wsl=True)
     monkeypatch.delenv("AUDITS_NO_OPEN")
     monkeypatch.setenv("CLAUDE_CODE_ENTRYPOINT", entrypoint)
@@ -336,7 +328,6 @@ def test_any_other_setting_opens_nothing_anywhere(
 
 @pytest.fixture
 def own_git_config(tmp_path, monkeypatch):
-    """No git config or global ignore file of this machine reaches the test."""
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))

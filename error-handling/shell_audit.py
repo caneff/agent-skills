@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
 """Pass one of error-handling for shell: shellcheck rows plus a silence scan.
 
-`shell_audit.py <root>` prints one findings row per line of JSON for every
-shell file git tracks under `root`. What it reports, the categories and their
-priority, and how the judgment pass reads the rows are SKILL.md's (§ Shell).
-`ERROR_HANDLING_SHELLCHECK` names another shellcheck binary for the tests.
+`shell_audit.py <root>` prints one findings row per line of JSON for every shell file git
+tracks under `root`. What it reports, the categories and their priority are SKILL.md's
+(§ Shell). `ERROR_HANDLING_SHELLCHECK` names another shellcheck binary for the tests.
 
-A shellcheck that cannot run, or whose output is not what `-f json1` prints,
-raises `AuditFailed` and the CLI exits non-zero with no rows on stdout: a
-failed audit is never an empty findings list (defect class 1)."""
+A shellcheck that cannot run, or whose output is not what `-f json1` prints, raises
+`AuditFailed` and the CLI exits non-zero with no rows: a failed audit is never an empty
+findings list."""
 
 import json
 import os
@@ -28,8 +27,6 @@ ERREXIT = re.compile(r"(?:^|\s)set\s+(?:-[a-zA-Z]*e|(?:\S+\s+)*-o\s+errexit)")
 SHEBANG_E = re.compile(r"^#!\s*\S*sh\s+-[a-zA-Z]*e")
 PIPEFAIL = re.compile(r"\bset\b.*\bpipefail\b")
 OR_TRUE = re.compile(r"\|\|\s*(?:true|:)\s*(?:;|&|$|\))")
-# stderr sent to /dev/null: `2>/dev/null`, `&>/dev/null`, `>&/dev/null`, or
-# stdout sent there and stderr after it (`>/dev/null 2>&1`).
 DEVNULL = re.compile(r"(?:2|&)>\s*/dev/null|>&\s*/dev/null|>\s*/dev/null\s+2>&1")
 PRIORITY = ["or-true", "devnull-stderr", "no-pipefail", "no-set-e"]
 
@@ -39,9 +36,8 @@ class AuditFailed(RuntimeError):
 
 
 def pinned_shellcheck():
-    """The shellcheck to run: the override, else the lockfile's. A pin that
-    cannot be found is `AuditFailed`, the same failure as a tool that cannot
-    start (`pinned_gate` exits for its seam gates; this module raises)."""
+    """The shellcheck to run: the override, else the lockfile's. A pin that cannot be found is
+    `AuditFailed` (`pinned_gate` exits for its seam gates; this module raises)."""
     override = os.environ.get("ERROR_HANDLING_SHELLCHECK")
     if override:
         return override
@@ -101,6 +97,15 @@ def run_shellcheck(binary, files, cwd):
     return parse_shellcheck(r.stdout)
 
 
+def _dollar_run(line, i):
+    """How many `$` come right before `line[i]`: an odd run is `$$` (the pid)
+    pairs and a lone `$`, so a `'` after it is an ordinary quote."""
+    run = 0
+    while run < i and line[i - run - 1] == "$":
+        run += 1
+    return run
+
+
 def _code_part(line):
     """`line` with its comment cut off and quoted text blanked, so a `|` or a
     `set -e` inside a string or a comment is not read as shell. A command
@@ -112,6 +117,13 @@ def _code_part(line):
         if top == "'":
             out.append(" ")
             if ch == "'":
+                stack.pop()
+        elif top == "$":  # inside `$'...'`: a backslash escapes the next character
+            out.append(" ")
+            if ch == "\\":
+                out.append(" ")
+                i += 1
+            elif ch == "'":
                 stack.pop()
         elif top == '"':
             if line.startswith("$(", i):
@@ -125,6 +137,13 @@ def _code_part(line):
                     i += 1
                 elif ch == '"':
                     stack.pop()
+        elif ch == "\\":  # an escaped character is no quote, `$` or operator
+            out.append("  ")
+            i += 1
+        elif ch == "$" and line.startswith("$'", i) and _dollar_run(line, i) % 2 == 0:
+            stack.append("$")
+            out.append("  ")
+            i += 1
         elif ch in "'\"":
             stack.append(ch)
             out.append(" ")
@@ -184,10 +203,9 @@ def scan_silences(file, text):
 
 
 def shell_files(root):
-    """Tracked shell files under `root`: a shell suffix, or a regular file with
-    a shell shebang. A tracked path that is no regular file (a submodule, a
-    file deleted from the tree, a broken link) is not shell; a regular file
-    that cannot be read is `AuditFailed`."""
+    """Tracked shell files under `root`: a shell suffix, or a regular file with a shell shebang.
+    A tracked path that is no regular file (a submodule, a deleted file, a broken link) is
+    not shell; a regular file that cannot be read is `AuditFailed`."""
     suffixes = auditlib.LANGUAGES["Shell"]
     found = []
     for rel in auditlib.tracked_source(root):

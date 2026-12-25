@@ -1,7 +1,5 @@
-"""Output pin for the ledger report (#1774, spec #1735). The report and its JSON form for the
-shared harvest fixture are frozen in `review_ledger_golden/`; the ablation reads them, so a
-refactor of the ledger must leave them byte-identical. A failure here means the output changed:
-decide whether the change is wanted before touching the golden."""
+"""The ablation reads the frozen report in `review_ledger_golden/`. A failure here means the output
+changed: decide whether the change is wanted before touching the golden."""
 
 from pathlib import Path
 

@@ -16,7 +16,7 @@ if [ ! -d "$kit" ]; then
   exit 2
 fi
 if [ ! -f "$kit/src/sudoku_kit/guide_file.py" ]; then
-  echo "kit.sh: $kit has no guide library (src/sudoku_kit/guide_file.py); until sudoku-kit#127 reaches main, set SUDOKU_KIT to a checkout of origin/spec-127" >&2
+  echo "kit.sh: $kit has no guide library (src/sudoku_kit/guide_file.py); set SUDOKU_KIT to a sudoku-kit checkout that has it" >&2
   exit 2
 fi
 exec uv run --quiet --project "$kit" "$@"

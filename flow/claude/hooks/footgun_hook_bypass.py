@@ -1,12 +1,11 @@
-"""The `--git-hook-bypass` reader of block-footguns.py (#2421): the
-commit-identity guard is a git hook."""
+"""The `--git-hook-bypass` reader of block-footguns.py: the commit-identity
+guard is a git hook."""
 
 import re
 from pathlib import Path
 
 from footgun_shell import MAX_DEPTH, SHELLS, launched, scan_commands, strip_heredocs
 
-# git's global options whose value is the next word.
 GIT_GLOBAL_TAKES_VALUE = {
     "-C",
     "--git-dir",
@@ -38,10 +37,10 @@ COMMIT_LONG_VALUE = {
 NO_VERIFY_VERBS = {"commit", "push", "merge", "pull", "rebase", "am"}
 # The verbs that run a hook a `core.hooksPath` override would skip, each with the
 # subcommands that do (empty: every form). git-guard-hook-bypass.test.sh checks
-# this list against git by running its verbs under logging hooks (#2952):
-# githooks(5) does not name most of them. `send-email` and `p4` need a server,
-# so githooks(5) is their only source. `subtree` takes options ahead of its
-# subcommand, and `for-each-repo` runs any verb, so both are read on every form.
+# this list against git by running its verbs under logging hooks: githooks(5)
+# does not name most of them (`send-email` and `p4` need a server, so it is
+# their only source). `subtree` takes options ahead of its subcommand and
+# `for-each-repo` runs any verb, so both are read on every form.
 # `reference-transaction` and `post-index-change` are left out: nearly every
 # command fires them.
 HOOK_VERBS = dict.fromkeys(
@@ -58,7 +57,6 @@ HOOKS_ENV = re.compile(
 
 
 def git_call(words):
-    """(global `-c` settings, verb, args) when `words` run git, else None."""
     words = launched(words)
     if not words or Path(words[0]).name not in ("git", "git.exe"):
         return None
@@ -68,7 +66,7 @@ def git_call(words):
         if w in ("-c", "--config-env"):
             settings += words[i + 1 : i + 2]
             i += 1
-        # Attached `-ckey=value`: git 2.43 rejects it, read anyway (#2857).
+        # Attached `-ckey=value`: git 2.43 rejects it, read anyway.
         elif w.startswith("-c"):
             settings.append(w[2:])
         elif w.startswith("--config-env="):
@@ -82,12 +80,11 @@ def git_call(words):
 
 
 def skips_hooks(verb, args):
-    """The word of `args` that turns the hooks off: `--no-verify`, or any
-    abbreviation git takes for it, and `-n` on `commit` (on `push` it is a dry
-    run)."""
+    """The word of `args` that turns the hooks off: `--no-verify` or any
+    abbreviation git takes, and `-n` on `commit` (on `push` it is a dry run)."""
     if verb not in NO_VERIFY_VERBS:
         return None
-    is_value = False  # the word is the previous option's argument
+    is_value = False
     for w in args:
         if is_value:
             is_value = False
@@ -124,7 +121,6 @@ def alias_bypass(setting, value, depth, overridden=False):
 
 
 def config_write(args):
-    """(key, value) when `git config <args>` sets a value, else None."""
     words = args[1:] if args[:1] == ["set"] else args
     if args[:1] in (["get"], ["unset"]) or any(
         a.startswith(("--get", "--unset")) for a in words

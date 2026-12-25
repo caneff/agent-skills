@@ -1,12 +1,9 @@
-"""The shared harness of the backstop command-line suites (`backstop_test.py`,
-`backstop_ci_test.py`, `backstop_seamlog_test.py`, `backstop_jobs_test.py`).
-Seam: the command line, `backstop.py --repo <checkout> --jobs <k> --notify
-<cmd>`, run as a subprocess against a real git repo with a bare origin whose
-`AGENTS.md` declares a fake seam (`sh seam.sh`, told by `FAKE_SEAM` what to
-print and exit with), a fake `gh` (a JSON state file) and a fake notifier that
-logs its arguments. `HOME` and the global git config are the test's own. Each
-case is a night in, and the last-green record, the filed tickets, the
-notifications and the exit code out.
+"""The shared harness of the backstop command-line suites. Seam: the command
+line, `backstop.py --repo <checkout> --jobs <k> --notify <cmd>`, run as a
+subprocess against a real git repo with a bare origin whose `AGENTS.md` declares
+a fake seam (`sh seam.sh`, told by `FAKE_SEAM` what to print and exit with), a
+fake `gh` (a JSON state file) and a fake notifier that logs its arguments.
+`HOME` and the global git config are the test's own.
 """
 # test-only: the backstop suites' harness
 
@@ -230,8 +227,6 @@ class Sandbox:
 
 
 def red_night(sb):
-    """A green night, two merges, then a red one; the shas of the green tip
-    and the two merges."""
     night = sb.run("green")
     assert night.returncode == 0, night.stdout + night.stderr
     green = sb.last_green()

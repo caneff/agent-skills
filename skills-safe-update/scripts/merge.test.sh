@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# Three-way merge tests for safe-update.sh. Builds a throwaway git buffer that
-# mirrors a real run — a base commit (the upstream version you installed), a
-# local-edits commit (PRE), an upstream commit (POST) — then calls the merge
-# helpers directly. safe-update.sh is sourced, so it must not run its update
-# flow on source. No network, no npx.
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
@@ -13,7 +8,6 @@ export SKILLS_DIR="$WORK"
 # shellcheck source=safe-update.sh
 source "$SCRIPT_DIR/safe-update.sh"
 set +e   # the sourced script sets -e; these tests assert on exit codes
-# safe-update.sh forces no identity; the fixtures bring one.
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../tests/fixture-identity.sh"
 fixture_env
 
@@ -42,8 +36,8 @@ echo "upstream tool" > myskill/tool.sh
 echo "untouched by upstream" > myskill/del-clean.md
 seq_lines > myskill/del-changed.md
 seq_lines > "myskill/réf.md"          # non-ASCII: core.quotePath must not hide it
-seq_lines > myskill/exec-merge.sh     # upstream keeps it 644, you chmod +x
-seq_lines > myskill/modeonly.sh       # same bytes everywhere, you chmod +x
+seq_lines > myskill/exec-merge.sh
+seq_lines > myskill/modeonly.sh
 seq_lines > myskill/you-edited-they-deleted.md
 printf 'BASE\000\001\002' > myskill/blob.bin
 printf 'A\n' > "$WORK/tA"; printf 'LOCAL\n' > "$WORK/tLOCAL"; printf 'UP\n' > "$WORK/tUP"
@@ -73,7 +67,7 @@ git checkout -q "$BASE_C" -- myskill   # upstream never saw your edits
 sed -i 's/^line10$/line10 UPSTREAM/' myskill/SKILL.md
 sed -i 's/^line5$/line5 UPSTREAM/' myskill/reference/overlap.md
 echo "brand new" > myskill/new-upstream.md
-sed -i 's/^line3$/line3 UPSTREAM/' myskill/del-changed.md   # upstream edited what you deleted
+sed -i 's/^line3$/line3 UPSTREAM/' myskill/del-changed.md
 sed -i 's/^line10$/line10 UPSTREAM/' "myskill/réf.md"
 sed -i 's/^line10$/line10 UPSTREAM/' myskill/exec-merge.sh
 rm myskill/you-edited-they-deleted.md
@@ -87,7 +81,6 @@ chmod +x myskill/tool.sh
 git add -A; git commit -qm upstream
 POST=$(git rev-parse HEAD)
 
-# working tree now holds POST, exactly as safe-update.sh leaves it
 report=$WORK/report.txt; errlog=$WORK/stderr.txt
 merge_skill myskill "$BASE" "$PRE" "$POST" > "$report" 2> "$errlog"
 rc=$?
@@ -114,37 +107,28 @@ contains "local-only reported" "LOCAL	local-only.md" "$report"
 check "new upstream file kept" "brand new" "$(cat myskill/new-upstream.md 2>/dev/null)"
 contains "new upstream file reported" "UPSTREAM	new-upstream.md" "$report"
 if [ -x myskill/tool.sh ]; then ok "upstream mode change kept"; else bad "upstream mode change kept"; fi
-# put writes the mode, so a restored file keeps its exec bit
 if [ -x myskill/local-only.sh ]; then ok "restored file keeps exec bit"; else bad "restored file keeps exec bit"; fi
 
 if [ -e myskill/del-clean.md ]; then bad "local deletion honoured"; else ok "local deletion honoured"; fi
 contains "local deletion reported" "LOCAL	del-clean.md" "$report"
-# you deleted a file upstream then changed: nobody wins silently
 contains "delete-vs-edit conflicts" "CONFLICT	del-changed.md" "$report"
-# ...and the report says which side is actually sitting in the tree, since a
-# delete-vs-edit conflict has no lines to mark up
 contains "delete-vs-edit names the surviving side" "upstream changed it, and ITS version is in the tree" "$report"
 
 contains "non-ASCII file kept local hunk"    "line1 LOCAL"     "myskill/réf.md"
 contains "non-ASCII file took upstream hunk" "line10 UPSTREAM" "myskill/réf.md"
 contains "non-ASCII file reported" "MERGED	réf.md" "$report"
 
-# a file both sides added has no base version — merge it against an empty one
 contains "add/add conflicts" "CONFLICT	addadd.md" "$report"
 contains "add/add keeps your line"     "both sides added this"  myskill/addadd.md
 contains "add/add keeps upstream line" "upstream added it too"  myskill/addadd.md
 
-# you chmod +x a file and nothing else changed: the mode is still your edit
 if [ -x myskill/modeonly.sh ]; then ok "mode-only local edit survives"
 else bad "mode-only local edit survives"; fi
 contains "mode-only edit reported" "LOCAL	modeonly.sh" "$report"
 
-# a symlink cannot be line-merged: yours stays a symlink, and writing through
-# it must not spray content into whatever it points at
 if [ -L myskill/link ]; then ok "conflicted symlink is still a symlink"
 else bad "conflicted symlink is still a symlink"; fi
 check "conflicted symlink keeps your target" "$WORK/tLOCAL" "$(readlink myskill/link 2>/dev/null)"
-# the targets are real files: writing through the link would rewrite one of them
 check "symlink target untouched (yours)"    "LOCAL" "$(cat "$WORK/tLOCAL")"
 check "symlink target untouched (upstream)" "UP"    "$(cat "$WORK/tUP")"
 contains "symlink conflict reported" "CONFLICT	link" "$report"
@@ -160,24 +144,19 @@ contains "binary conflict names its own reason" "not line-mergeable (binary?)" "
 lacks "binary file has no conflict markers" "<<<<<<<" myskill/blob.bin
 check "binary file keeps your bytes" "LOCAL" "$(head -c 5 myskill/blob.bin)"
 
-# a file both sides ADDED has no base mode either — your exec bit is still yours
 if [ -x myskill/addadd.sh ]; then ok "add/add keeps your exec bit"
 else bad "add/add keeps your exec bit"; fi
 
-# base recorded a symlink, both sides now hold regular files: merge the files,
-# never the link's target
 contains "ex-symlink conflicts on content" "CONFLICT	was-a-link" "$report"
 contains "ex-symlink keeps your line"     "yours"  myskill/was-a-link
 contains "ex-symlink keeps upstream line" "theirs" myskill/was-a-link
 contains "ex-symlink is a real conflict, not a clean merge" "<<<<<<<" myskill/was-a-link
 check "ex-symlink base target untouched" "theirs" "$(cat "$WORK/tBase")"
 
-# you chmod +x a file, upstream edits its text: your mode is an edit too
 contains "content-merged file merged" "MERGED	exec-merge.sh" "$report"
 if [ -x myskill/exec-merge.sh ]; then ok "local exec bit survives a content merge"
 else bad "local exec bit survives a content merge"; fi
 
-# A skill you edited that upstream only reformatted merges clean and exits 0
 mkdir -p clean/reference
 seq_lines > clean/SKILL.md
 git add -A; git commit -qm "clean base"

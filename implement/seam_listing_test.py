@@ -1,13 +1,6 @@
-"""`implement/seam_listing.py`: the listing step and the one `selector:` comment
-it feeds, judging nothing.
-
-Seam: `implement/selector_check.py` as a subprocess, and `seam_listing`'s own
-functions in process where a test needs one directly, against a throwaway repo
-whose `AGENTS.md` declares a `Narrowed` line, a fake `tests/all.sh` standing in
-for the narrowed runner and a fake `gh` on PATH that records each comment.
-Every `not checked` case asserts the reason it names, so a refusal for some
-other cause does not pass for the one under test (`AGENTS.md` § Recurring
-defect classes, class 3).
+"""Seam: `implement/selector_check.py` as a subprocess against a throwaway repo
+with a fake `tests/all.sh` and a fake `gh`. Every `not checked` case asserts the
+reason it names (`AGENTS.md` § Recurring defect classes, class 3).
 """
 
 import json
@@ -104,8 +97,8 @@ class World:
 
 
 def test_a_blank_state_path_is_not_a_state_file_to_remove(tmp_path, monkeypatch):
-    # `Path("")` is `.`: an unset `--state` must not reach `unlink` on the
-    # current directory, and the repo with no narrowed line still exits 3.
+    # `Path("")` is `.`: an unset `--state` must not reach `unlink` on the current
+    # directory.
     monkeypatch.chdir(tmp_path)
     root = tmp_path / "repo"
     root.mkdir()
@@ -168,7 +161,6 @@ def test_a_listing_command_that_is_missing_is_not_checked(tmp_path):
 
 
 def test_a_listing_step_that_never_ran_is_not_checked(w):
-    # No `list` call: the state file is absent, which is not an empty selection.
     out = verdict(w.comment())
     assert out.startswith("selector: not checked: ")
     assert "no listing record" in out
@@ -203,21 +195,15 @@ def test_a_narrowed_line_with_no_command_is_not_checked_not_silent(tmp_path):
 
 
 def test_a_failed_post_is_said_and_never_changes_the_script_status(w):
-    """Evidence only: a gh outage exits 0, so no caller reads it as a reason
-    to hold the merge."""
     w.list()
     r = w.comment(env={"GH_FAIL": "1"})
     assert r.returncode == 0
     assert "selector comment not posted: " in r.stdout
-    assert r.stdout.rstrip().endswith(
-        ": gh exploded"
-    )  # gh's own reason, the end of the error line
+    assert r.stdout.rstrip().endswith(": gh exploded")
     assert r.stdout.startswith("selector: listed 2 suites")
 
 
 def test_suites_are_whole_lines_so_a_multi_word_command_is_one_suite(tmp_path):
-    """The pilot runner labels a suite with its command line, so the listing
-    is read one suite per line, never one per word."""
     w = World(
         tmp_path, listing="node examples/alpha/a.test.mjs\nuvx ruff check finders\n"
     )
@@ -280,9 +266,6 @@ def test_failing_suites_reads_whole_unindented_fail_lines_once_each(tmp_path):
     )
 
 
-# -- the PR comment, over the issue module's in-memory adapter (#1786) ---------
-
-
 def test_post_comments_through_the_tracker_and_says_why_it_could_not():
     import tracker_memory
 
@@ -319,8 +302,6 @@ def test_list_base_runs_the_listing_against_the_base(tmp_path):
         "args: --changed origin/spec-7 --list"
     ]
 
-
-# --- #2240: the listing step runs only a command that lists ------------------
 
 # `sh note.sh` leaves `ran.log` without any shell syntax of its own, so each
 # case below is refused for the one splitting character it names.
@@ -427,10 +408,6 @@ def test_a_listing_dies_with_a_caller_whose_group_is_killed(w):
     assert gone(pid_file)
 
 
-# The `cache:` section (#3078): the reused suites the gating run recorded in the
-# repo's `seam-runs.jsonl`, under `$XDG_CACHE_HOME/<repo name>/`.
-
-
 def git_at(w, *args):
     return subprocess.run(
         ["git", *args],
@@ -443,8 +420,8 @@ def git_at(w, *args):
 
 
 def gated(w):
-    """Make the world's tree a repo with a github origin and one commit, list it
-    (as the merge does before the run), and return `(head, runs log path)`."""
+    """Make the world's tree a repo with a github origin and one commit; returns
+    `(head, runs log path)`."""
     git_at(w, "init", "-q")
     git_at(w, "remote", "add", "origin", "https://github.com/me/repo.git")
     git_at(w, "add", ".")

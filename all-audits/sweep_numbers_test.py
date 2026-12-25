@@ -1,6 +1,3 @@
-"""sweep_numbers.py (#2081): each number from a fixture checkout with a
-stubbed clock and load, and a missing source is missing, never 0."""
-
 import json
 import subprocess
 from pathlib import Path
@@ -9,7 +6,7 @@ import pytest
 import stored_sweeps
 import sweep_numbers as sn
 
-auditlib = sn.auditlib  # on the path sweep_numbers sets
+auditlib = sn.auditlib
 
 
 def _checkout(path, files):
@@ -61,8 +58,8 @@ def test_go_bats_and_rust_tests_are_counted(tmp_path):
 
 
 def test_a_test_file_of_a_kind_not_counted_makes_the_count_partial(tmp_path):
-    """P8: this repo's `tests/*.test.sh` are suites its runner selects; a
-    count that skipped them is never shown as the full count."""
+    """This repo's `tests/*.test.sh` are suites its runner selects; a count that
+    skipped them is never shown as the full count."""
     repo = _checkout(
         tmp_path / "r",
         {

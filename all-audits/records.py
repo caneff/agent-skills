@@ -1,10 +1,3 @@
-"""The sweep driver's records: the cache base, the repo key, the per-repo
-record file (mutation mode's) and the git head.
-
-Also the small path and clock helpers the other driver modules share
-(`_abspath`, `_probe`, `_html_files`, `replace_dir`, `now_iso`): every one of
-those modules already imports this one."""
-
 import datetime as _dt
 import hashlib
 import json
@@ -20,8 +13,8 @@ import shellcmd
 
 
 def cache_base():
-    # `expanduser` only when the variable is unset: it raises with no HOME,
-    # which a set XDG_CACHE_HOME makes irrelevant.
+    # `expanduser` only when the variable is unset: with no HOME and no passwd
+    # entry it raises, which a set XDG_CACHE_HOME makes irrelevant.
     xdg = os.environ.get("XDG_CACHE_HOME")
     root = Path(xdg) if xdg is not None else Path("~/.cache").expanduser()
     return str(root / "all-audits")
@@ -59,8 +52,8 @@ def repo_key(repo_path):
 
 
 def load_record(path):
-    """An unreadable or corrupt record is "no cached run", never a crash that
-    stops mutation mode: it simply starts from no record."""
+    """An unreadable or corrupt record is "no cached run": mutation mode starts
+    from no record, never crashes."""
     if not _probe(Path.exists, path):
         return {}
     try:
@@ -93,8 +86,7 @@ def now_iso():
 
 
 def record_mutation(repo, module, base=None):
-    """Stamp `module` as mutation-run at HEAD now, beside the audit records
-    in the same per-repo cache file."""
+    """Stamp `module` as mutation-run at HEAD now, in the repo's cache record."""
     path = _record_file(repo, base)
     record = load_record(path)
     mutation_run.stamp(record, module, head_sha(repo), now_iso())

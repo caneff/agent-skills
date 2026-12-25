@@ -19,7 +19,6 @@ GAP = 6
 
 
 def labelled(argument):
-    """(label, path) for one `[label=]image` argument."""
     if Path(argument).is_file() or "=" not in argument:
         return Path(argument).name, argument
     label, path = argument.split("=", 1)

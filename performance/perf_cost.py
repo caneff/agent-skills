@@ -1,6 +1,3 @@
-"""The test-cost lens: a recording's tests in, `slow-test` and `slow-suite`
-rows out."""
-
 import collections
 import os
 import re
@@ -27,8 +24,6 @@ TOP = 20
 
 
 def validate_recording(recording, now, load, fresh=True):
-    """Check a recording carries a load under the limit and, when `fresh`,
-    was measured within `MAX_AGE` of `now`."""
     if not isinstance(recording, dict) or not isinstance(recording.get("tests"), list):
         raise DurationsFailed("durations recording has no `tests` list")
     if not is_number(recording.get("load_1min")):
@@ -90,7 +85,6 @@ def parse_junit(path, files):
 
 
 def _def_line(root, file, test):
-    """The line of `def <test name>` in `file`, else 1."""
     name = test.rsplit("::", 1)[-1].split("[")[0]
     try:
         with (Path(root) / file).open(encoding="utf-8") as f:
@@ -119,7 +113,6 @@ def _sole_covers(tests):
 
 
 def _ranges(lines):
-    """`[1, 2, 3, 7]` -> `"1-3,7"`."""
     out, start, prev = [], None, None
     for n in sorted(lines):
         if start is None:
@@ -135,13 +128,11 @@ def _ranges(lines):
 
 
 def context_sole_covers(db_path, root, tests):
-    """`(sole, why)` as `_sole_covers` gives, from coverage.py's data file at
-    `db_path` recorded with `dynamic_context = test_function`. A unit is
-    `<file>:<lines>`: the lines only that test's context ran, one unit per
-    file. A test matches the context whose name ends its `classname.name`.
-    No per-test context, or no arc data (a run without `branch = True`), leaves every test
-    not determined; a test that
-    matches no context, or several, is not determined alone."""
+    """`(sole, why)` as `_sole_covers` gives, from coverage.py's data file at `db_path`
+    recorded with `dynamic_context = test_function`. A unit is `<file>:<lines>`: the
+    lines only that test's context ran. A test matches the context whose name ends its
+    `classname.name`; one matching none, or several, is not determined. No per-test
+    context, or no arc data (a run without `branch = True`), leaves every test not determined."""
     every = [t["test"] for t in tests]
     try:
         con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
@@ -170,7 +161,7 @@ def context_sole_covers(db_path, root, tests):
             "test's lines were recorded"
         )
         return dict.fromkeys(every), dict.fromkeys(every, why)
-    ran = collections.defaultdict(set)  # (context id, file) -> lines
+    ran = collections.defaultdict(set)
     for file_id, ctx, fromno, tono in arcs:
         ran[ctx, file_id].update(n for n in (fromno, tono) if n > 0)
     owners = collections.Counter(

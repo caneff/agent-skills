@@ -1,5 +1,4 @@
-"""`MemoryTracker`: `tracker.GhTracker`'s answers from a list, for a test of a caller. Callers
-import it from here: `tracker` does not pass it on."""
+"""`MemoryTracker`: `tracker.GhTracker`'s answers from a list, for a test of a caller."""
 # test-only: the suites' in-memory tracker adapter
 
 import datetime
@@ -16,18 +15,13 @@ from tracker_core import (
 
 
 class MemoryTracker:
-    """`GhTracker`'s answers from a list of REST issue dicts. An issue may carry `parent` (a number)
-    and `blockers` (open native blocker numbers); `prs` are `{number, url, head}`; `merged` maps a
-    base branch to its merged PR bodies; `broken` maps an operation name (`op` or `op:<key>`, the
-    key a ticket number or base branch) to the message it raises.
-    `pr_views` maps a PR number to its `gh pr view` object, `pr_files` to its changed files
-    (`run_hold`'s read), `pr_comments` to its comment bodies,
-    `runs` is the workflow-run list and `logs` maps a run id to its failed log.
-    `comments`, `merges` and the issues `create_issue` adds record what was written; a comment is
-    also appended to its issue's own `comments`, as `issue_view` reads it back. An issue may carry
-    `events` (its timeline). `identity` is the `(owner, name)` every checkout
-    answers, `workflows` the text of each workflow file, `files` maps `(ref, path)`
-    to a file's text, and `labels_defined` the repo's label names."""
+    """`GhTracker`'s answers from a list of REST issue dicts. An issue may carry `parent` (a
+    number), `blockers` (open native blocker numbers) and `events` (its timeline). `prs` are
+    `{number, url, head}`; `merged` maps a base branch to its merged PR bodies; `files` maps `(ref,
+    path)` to a file's text; `identity` is the `(owner, name)` every checkout answers. `broken` maps
+    an operation name (`op` or `op:<key>`, the key a ticket number or base branch) to the message it
+    raises. A written comment is also appended to its issue's own `comments`, as `issue_view` reads
+    it back."""
 
     def __init__(
         self,
@@ -62,7 +56,7 @@ class MemoryTracker:
         self._workflows = list(workflows)
         self._files = files or {}
         self._labels_defined = set(labels_defined)
-        self.edges = []  # (issue number, blocker as written) per native blocked-by edge added
+        self.edges = []
         self.comments = []
         self.merges = []
 
@@ -98,12 +92,10 @@ class MemoryTracker:
         return self._issues[parent] if parent else None
 
     def native_blockers(self, ticket):
-        """The stored `blockers`, in the form `GhTracker.native_blockers` returns."""
         self._check("native_blockers", ticket["number"])
         return list(self._issues.get(ticket["number"], {}).get("blockers", []))
 
     def sub_issues(self, number):
-        """The stored issues whose `parent` is `number`."""
         self._check("sub_issues", number)
         return [i for i in self._issues.values() if i.get("parent") == number]
 
@@ -112,7 +104,6 @@ class MemoryTracker:
         return [m["body"] for m in self.merged_prs(base)]
 
     def merged_prs(self, base):
-        """`merged`'s entries as `{number, body}`: a bare body takes the number 1000 + its place."""
         self._check("merged_bodies", base)
         return [
             m if isinstance(m, dict) else {"number": 1000 + i, "body": m}

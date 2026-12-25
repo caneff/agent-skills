@@ -1,4 +1,3 @@
-//! Refusals and exit codes, and the one read that is retried.
 
 use super::*;
 
@@ -10,7 +9,7 @@ pub(crate) fn die(msg: impl AsRef<str>) -> ExitCode {
 /// The exit status of a refusal whose cause is a GitHub read that failed (a
 /// timeout, a transport error), sysexits.h's `EX_TEMPFAIL`: the ticket was
 /// never judged, so a caller may try it again later. `drain` reads this
-/// status, never the message (#2133).
+/// status, never the message.
 pub(crate) const READ_FAILED_EXIT: u8 = 75;
 
 /// The exit status of a refusal that is an answer about a named ticket (its
@@ -58,9 +57,8 @@ pub(crate) fn die_refusal(r: Refusal) -> ExitCode {
 pub(crate) const READ_TRIES: u32 = 3;
 
 /// Issue `n`'s body, tried `READ_TRIES` times with a pause between (a slow
-/// GitHub read passes on the second try, #2133). The error names the last
-/// failure, its stderr or the bound that fired. `LANE_READ_RETRY_PAUSE_MS`
-/// shortens the pause for tests.
+/// GitHub read passes on the second try). The error names the last failure.
+/// `LANE_READ_RETRY_PAUSE_MS` shortens the pause for tests.
 pub(crate) fn body_retrying(slug: &str, n: &str) -> Result<String, String> {
     let mut last = String::new();
     for i in 0..READ_TRIES {

@@ -1,15 +1,13 @@
-//! Moving e2e evidence out of a worktree before it is removed.
 
 use super::*;
 
 impl Cleanup {
-    /// `--keep-e2e-artifacts` (#2141), the read half: every ignored file
-    /// under `e2e-artifacts/` leaves `ignored` for `kept`, approved to be moved
-    /// by `keep_files` once the guards have all passed, so nothing moves for a
-    /// removal that is then refused. Everything else ignored stays in `ignored`
-    /// and refuses as before. A nested worktree's files are never kept. False
-    /// refuses: a destination that already exists, or cannot be read, would be
-    /// written over.
+    /// The read half of `--keep-e2e-artifacts`: every ignored file under
+    /// `e2e-artifacts/` leaves `ignored` for `kept`, and `keep_files` moves
+    /// them once every guard has passed, so nothing moves for a removal that
+    /// is then refused. A nested worktree's files are never kept. False
+    /// refuses: a destination that exists, or cannot be read, would be written
+    /// over.
     pub(super) fn plan_keep(&self, wt: &str, primary: &str, files: &mut WorktreeFiles) -> bool {
         if !files.nested.is_empty() {
             return true;
@@ -31,11 +29,10 @@ impl Cleanup {
         true
     }
 
-    /// `--keep-e2e-artifacts`, the move half, run after every guard: each
-    /// file in `kept` goes to `<primary>/e2e-artifacts/<worktree dir>-worktree/`
-    /// at its path below `e2e-artifacts/`. Not all-or-nothing: a failure
-    /// partway says how many files had already moved and where, and refuses
-    /// the removal. A dry run names the move and makes it not.
+    /// The move half, run after every guard: each file in `kept` goes to
+    /// `<primary>/e2e-artifacts/<worktree dir>-worktree/`. Not all-or-nothing:
+    /// a failure partway says how many files had moved and where, and refuses
+    /// the removal.
     pub(super) fn keep_files(&self, wt: &str, primary: &str, kept: &[String]) -> bool {
         let dest = keep_dest(wt, primary);
         if self.dry {
@@ -77,14 +74,12 @@ fn move_file(from: &Path, to: &Path) -> std::io::Result<()> {
     })
 }
 
-/// The ignored path `f` under `e2e-artifacts/`, as `--keep-e2e-artifacts`
-/// moves it: its path below that directory. None for anything else, and for
-/// an ignored directory the walk could not read (a trailing `/`).
+/// `f`'s path below `e2e-artifacts/`. None for anything else, and for an
+/// ignored directory the walk could not read (a trailing `/`).
 pub(super) fn e2e_rest(f: &str) -> Option<&str> {
     f.strip_prefix("e2e-artifacts/").filter(|r| !r.is_empty() && !f.ends_with('/'))
 }
 
-/// Where `--keep-e2e-artifacts` puts the worktree's evidence.
 fn keep_dest(wt: &str, primary: &str) -> std::path::PathBuf {
     let name = Path::new(wt).file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
     Path::new(primary).join("e2e-artifacts").join(format!("{name}-worktree"))

@@ -1,7 +1,6 @@
-/* Opt-in mermaid bridge. Prefers the vendored mermaid.min.js sitting beside
-   this file so diagrams render offline over file://; the CDN is only a fallback
-   if that local copy fails to load. Include this in lessons that use computed
-   graphs (sequence, state, ER); prefer the CSS diagram vocabulary otherwise. */
+/* Opt-in mermaid bridge for computed graphs (sequence, state, ER); prefer the
+   CSS diagram vocabulary otherwise. Loads the vendored mermaid.min.js beside
+   this file, so diagrams render offline over file://; the CDN is a fallback. */
 (function (root, factory) {
   "use strict";
   if (typeof module !== "undefined" && module.exports) {
@@ -24,7 +23,7 @@
   var CDN = "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js";
 
   // Captured now: document.currentScript is null once we're inside init on
-  // DOMContentLoaded. The vendored mermaid.min.js sits beside this script.
+  // DOMContentLoaded.
   var SELF =
     (typeof document !== "undefined" &&
       document.currentScript &&
@@ -39,11 +38,9 @@
   // tokens onto 'base' — that produced a monochromatic look and white-on-white
   // state-node labels.
   function darkTheme(labelBg) {
-    // dark theme ignores primaryColor for node fills, so set mainBkg/secondary/
-    // tertiary too. One light-grey token (tx) pins every text element: mermaid
-    // pulls node text, titles, edge/transition labels, sequence actors/messages,
-    // and class members from separate vars; left unset they fall back to the
-    // dark theme's mix of white + grey.
+    // The dark theme ignores primaryColor for node fills, so mainBkg/secondary/
+    // tertiary are set too. mermaid reads each kind of text from its own variable;
+    // left unset they fall back to a mix of white and grey, so `tx` pins them all.
     var tx = "#e6e9ef";
     return {
       startOnLoad: false,
@@ -82,7 +79,6 @@
     };
   }
 
-  // Match mermaid's edge-label boxes to the card the diagram sits on.
   function bgBehind(node, gcs) {
     gcs =
       gcs ||
@@ -204,7 +200,6 @@
     return !!(mq && mq("(prefers-color-scheme: dark)").matches);
   }
 
-  // No-ops when no .vt-mermaid elements are found — zero CDN cost.
   function init(doc, options) {
     doc = doc || (typeof document !== "undefined" ? document : null);
     if (!doc) return;
@@ -216,8 +211,8 @@
     var src = options.cdn || siblingMin(options.self || SELF) || CDN;
 
     var list = Array.from(nodes);
-    // Stash each diagram's source now; mermaid.run() replaces it with SVG, so we
-    // need the original text to re-render when the theme flips.
+    // mermaid.run() replaces each diagram's source with SVG, so stash the text now
+    // to re-render when the theme flips.
     var sources = list.map(function (n) {
       return n.textContent;
     });
@@ -228,15 +223,13 @@
         n.removeAttribute("data-processed");
         n.innerHTML = sources[i];
       });
-      // Match the edge/transition-label background to whatever the diagram
-      // actually sits on (a card, not necessarily --vt-paper), so labels never
-      // get a muddy mismatched box. Read it live rather than hardcode.
+      // The label background is read live from whatever the diagram sits on (a card,
+      // not necessarily --vt-paper), so labels never get a mismatched box.
       var labelBg =
         bgBehind(list[0], options.getComputedStyle) ||
         (dark ? "#13171d" : "#ffffff");
-      // mermaid paints .labelBkg at 50% alpha (a baked-in CSS rule, no themeVar
-      // for it) — over an ER relationship line that leaves the line showing
-      // through and a faint tint. Force it opaque and card-matched.
+      // mermaid paints .labelBkg at 50% alpha (a baked-in CSS rule, no themeVar), so
+      // an ER relationship line shows through. Force it opaque and card-matched.
       var styleEl = doc.getElementById("vt-mermaid-style");
       if (!styleEl) {
         styleEl = doc.createElement("style");
@@ -264,8 +257,6 @@
 
     script.src = src;
     script.onload = onLoad;
-    // If the vendored copy is missing (e.g. a stale downstream sync), retry
-    // once over the CDN so online readers still get diagrams.
     script.onerror = function () {
       if (src === CDN) return;
       var fb = doc.createElement("script");

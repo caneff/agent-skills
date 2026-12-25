@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Guards witness-report.sh's seam (#2788): `witness_outcome` takes what it reads as arguments,
-# prints the outcome word on stdout and its report on fd 3. Called here with none of
-# witness-check.sh's variables set, under `set -u`, so a read of a sourcer's global fails.
+# Called with none of witness-check.sh's variables set, under `set -u`, so a read of a
+# sourcer's global fails.
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 scratch="$(mktemp -d)" || { echo "FAIL: mktemp -d" >&2; exit 1; }
@@ -12,7 +11,6 @@ printf 'AssertionError: boom\n' >"$scratch/said"
 : >"$scratch/silent"
 printf 'Error: Cannot find module "x"\n' >"$scratch/nomod"
 
-# <want word> <report line's start> <the function's 9 arguments>
 case_() {
   want="$1" line="$2"; shift 2
   word="$(env -i PATH="$PATH" bash -uc '. "$0"; witness_outcome "$@"' "$here/witness-report.sh" "$@" 3>"$scratch/report" 2>"$scratch/err")" || word="exit $?"

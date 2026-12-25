@@ -1,7 +1,3 @@
-"""Tests for `drain`: the deploy after a merge. The seam and the sandbox:
-`drain/drain_sandbox.py`.
-"""
-
 import os
 from pathlib import Path
 
@@ -13,10 +9,8 @@ import seam_deploy
 from drain_sandbox import read, write
 
 
-# --- the declared post-merge deploy (#1726) ---
 def set_deploy(sb, deploy_line, owed_line=""):
-    """Commit to main the given `Deploy` (and `Owed marker`) lines, beside the
-    fixture's `Seam` (`AGENTS.md` § End-to-end seam)."""
+    """Commit to main the given `Deploy` (and `Owed marker`) lines."""
     sb.set_seam("true")
     text = read(Path(sb.repo, "AGENTS.md")) + deploy_line + "\n" + owed_line
     write(Path(sb.repo, "AGENTS.md"), text)
@@ -69,7 +63,6 @@ def test_a_declared_deploy_runs_once_per_merge_from_the_primary_checkout_with_be
         x.split() for x in read(log).splitlines()
     )
     assert path1 == path2 == os.path.realpath(sb.repo)
-    # each deploy gets main as it stood just before its own merge, and runs on the fast-forwarded checkout
     assert (
         before1 == start and head1 != before1 and before2 == head1 and head2 != before2
     )
@@ -86,7 +79,7 @@ def test_a_failing_deploy_stops_the_run_with_a_stopped_line_and_no_next_bundle_s
     sb.write_state({1: {}, 2: {}})
     set_deploy(sb, "- **Deploy**: `echo deploying; exit 3`")
     r = sb.drain("--max", "2")
-    assert [m[0] for m in sb.state()["merged"]] == [[1]]  # the merge stays merged
+    assert [m[0] for m in sb.state()["merged"]] == [[1]]
     assert [c["n"] for c in sb.dispatch_runs()] == ["1"]
     assert (
         "stopped: deploy exited 3 after merging https://example.test/pull/101 (#1)"

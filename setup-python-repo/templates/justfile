@@ -1,9 +1,6 @@
-# One obvious entrypoint for the gate — agents and merges run `just check`.
-
-# CONTRACT: `check`, `lint` and `typecheck` are named by name outside this file.
-# setup-sandcastle asserts all three at install, and its rendered prompts call
-# `just lint` and `just typecheck` as the implementer's per-commit fast check.
-# Renaming one breaks every installed adopter — add an alias instead.
+# CONTRACT: `check`, `lint` and `typecheck` are called by name outside this file: setup-sandcastle
+# asserts all three at install, and its prompts call `just lint` and `just typecheck`.
+# Renaming one breaks every installed adopter: add an alias instead.
 
 # Full gate (what the merge gate runs). Run before calling any task done.
 check: lint typecheck test

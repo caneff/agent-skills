@@ -1,5 +1,3 @@
-"""Tests for dependencies' mechanical pass: recorded tool output in, rows out."""
-
 import json
 import os
 import subprocess
@@ -171,8 +169,6 @@ def _fake(bindir, name, body):
 
 
 def _python_repo(tmp_path, *manifests):
-    """A repo holding `manifests` and a `.venv`, and a PATH of fake tools that
-    print the recorded output and log their arguments to `calls`."""
     repo = tmp_path / "repo"
     (repo / ".venv").mkdir(parents=True)
     for name in manifests:

@@ -1,5 +1,3 @@
-"""`stored_sweeps`' tracker calls, run against `MemoryTracker` instead of a fake `gh` (#1879)."""
-
 import contextlib
 import json
 import os

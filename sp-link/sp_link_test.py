@@ -1,8 +1,5 @@
-"""The command in sp-link/SKILL.md, run against a fake sudokupad_render.
-
-The codec (sudokupad_render) is not installed in this repo's test env, and a
-real `shorten` makes a public record, so the fake stands in for both. Under
-test is the command's own logic: what it mints, checks and prints.
+"""The command in sp-link/SKILL.md, run against a fake sudokupad_render: the codec is
+not installed in this repo's test env, and a real `shorten` makes a public record.
 Blind to: sudokupad.app and the real codec.
 """
 
@@ -60,7 +57,6 @@ def load(src):
 
 @pytest.fixture
 def run(tmp_path):
-    """Run the skill's command on `link`: the process and what was minted."""
     package = tmp_path / "sudokupad_render"
     package.mkdir()
     (package / "__init__.py").write_text("")

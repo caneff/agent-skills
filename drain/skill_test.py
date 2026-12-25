@@ -1,7 +1,6 @@
-"""Tests for `drain/SKILL.md`. Two things a machine reads off it: the
-frontmatter that makes it user-typed only (install and skill discovery read
-those keys), and the flags it names, each checked against `drain.py --help`
-so a renamed flag goes red.
+"""Tests for what a machine reads off `drain/SKILL.md`: the frontmatter that makes it
+user-typed only (install and skill discovery read those keys) and the flags it names,
+each checked against `drain.py --help`.
 """
 
 import re

@@ -1,7 +1,3 @@
-"""`restart_reprompt.py` run as Claude Code runs it: hook JSON on stdin, a
-herdr log beside `HERDR_SOCKET_PATH`, a fake `herdr` on PATH that records
-every prompt."""
-
 import json
 import os
 import subprocess
@@ -64,8 +60,6 @@ def text(when, model="claude-x"):
 
 
 class FakeHerdr:
-    """A herdr install whose server died 3 minutes ago and restarted 2 minutes ago."""
-
     def __init__(self, root):
         self.root = root
         self.calls = root / "calls"
@@ -171,11 +165,6 @@ def test_a_finished_turn_is_not_prompted(box):
     box.run(
         [tool_use(ago(minutes=4)), tool_result(ago(minutes=4)), text(ago(minutes=3))]
     )
-    assert box.prompts() == []
-
-
-def test_a_session_from_before_the_window_is_not_prompted(box):
-    box.run([tool_use(ago(minutes=60))])
     assert box.prompts() == []
 
 

@@ -1,5 +1,3 @@
-# A pytest-idiom suite: a bare test function and pytest-mock's `mocker`
-# fixture.
 import os
 
 

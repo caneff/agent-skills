@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # kit.sh at its command line: a sudoku-kit checkout without the guide library
-# (src/sudoku_kit/guide_file.py) is refused, naming SUDOKU_KIT and spec-127;
+# (src/sudoku_kit/guide_file.py) is refused, naming SUDOKU_KIT;
 # one with it runs the command. The run case uses a stand-in checkout whose
 # pyproject has no dependencies, so it needs no network and no real sudoku-kit.
 # Blind to: the library's own behaviour.
@@ -13,7 +13,7 @@ fail=0
 mkdir -p "$tmp/old/src/sudoku_kit"
 out=$(SUDOKU_KIT="$tmp/old" bash "$here/kit.sh" python -c 'print("ran")' 2>&1)
 rc=$?
-if [ "$rc" -ne 2 ] || [[ "$out" != *SUDOKU_KIT* ]] || [[ "$out" != *spec-127* ]] || [[ "$out" == *ran* ]]; then
+if [ "$rc" -ne 2 ] || [[ "$out" != *SUDOKU_KIT* ]] || [[ "$out" == *ran* ]]; then
   echo "FAIL: a checkout without guide_file.py was not refused (rc=$rc): $out"; fail=1
 fi
 

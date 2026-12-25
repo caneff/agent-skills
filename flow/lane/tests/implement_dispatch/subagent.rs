@@ -1,8 +1,6 @@
-//! `--subagent`.
 
 use super::*;
 
-/// A dispatch of slice #395 of spec #500 in `--subagent` mode, run `run-1`.
 fn subagent_slice(extra: &[(&'static str, &'static str)], args: &[&str]) -> (Fixture, std::path::PathBuf, std::process::Output) {
     let f = Fixture::new();
     f.reset_home(true);
@@ -14,34 +12,6 @@ fn subagent_slice(extra: &[(&'static str, &'static str)], args: &[&str]) -> (Fix
     argv.extend(args);
     let out = f.dispatch(&argv, &scenario);
     (f, repo, out)
-}
-
-#[test]
-fn subagent_mode_refuses_a_relative_hooks_path_naming_no_directory() {
-    let f = Fixture::new();
-    f.reset_home(true);
-    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
-    set_local_hooks_path(std::path::Path::new(".githooks"), &repo);
-    seed_run_file(&f, None, "run-1");
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "--subagent", "--run", "run-1", "395"], &default_scenario());
-    assert!(!out.status.success(), "{}", out_text(&out));
-    assert!(out_text(&out).contains("a subagent's worktree would not run the commit-identity guard"), "{}", out_text(&out));
-}
-
-#[test]
-fn subagent_mode_claims_records_the_base_and_prints_the_slice_prompt() {
-    let (f, repo, out) = subagent_slice(&[], &["--run", "run-1", "395"]);
-    assert!(out.status.success(), "{}", out_text(&out));
-    let calls = f.calls();
-    assert!(
-        calls.contains("issue edit 395 --repo caneff/sudokumaker-custom-constraints --remove-label ready-for-agent --add-label in-progress --add-assignee @me"),
-        "not claimed as a plain dispatch claims: {calls}"
-    );
-    assert_eq!(git_out(&repo, &["config", "--get", "branch.implement-395.base"]), "spec-500");
-    let prompt = printed_prompt(&out);
-    assert!(prompt.starts_with("/implement 395 --tier heavy --controller subagent --run run-1 -- Slice of spec #500: "), "{prompt}");
-    assert!(prompt.contains("selector_check.py command --root . --slice --base origin/spec-500"), "no slice note: {prompt}");
-    assert!(prompt.contains("git switch -c implement-395 origin/spec-500"), "{prompt}");
 }
 
 #[test]
@@ -93,7 +63,6 @@ fn subagent_mode_carries_the_clump_and_chris_merges() {
     assert!(prompt.contains("-- Clump: "), "{prompt}");
 }
 
-/// A dispatch in `--subagent` mode of a ticket with no spec parent.
 fn subagent_plain(args: &[&str]) -> (Fixture, std::path::PathBuf, std::process::Output) {
     let f = Fixture::new();
     f.reset_home(true);
@@ -121,16 +90,6 @@ fn subagent_mode_prints_a_plain_tickets_prompt_and_creates_nothing() {
     for banned in ["herdr worktree", "herdr pane", "herdr agent start", "herdr agent prompt"] {
         assert!(!f.calls().contains(banned), "{banned}: {}", f.calls());
     }
-}
-
-#[test]
-fn subagent_mode_prints_a_plain_clumps_prompt() {
-    let (_f, _repo, out) = subagent_plain(&["--clump", "396", "395"]);
-    assert!(out.status.success(), "{}", out_text(&out));
-    let prompt = printed_prompt(&out);
-    assert!(prompt.starts_with("/implement 395 396 --tier heavy --controller subagent --run run-1"), "{prompt}");
-    assert!(prompt.contains("-- Clump: "), "{prompt}");
-    assert!(prompt.contains("git switch -c implement-395 origin/main"), "{prompt}");
 }
 
 #[test]

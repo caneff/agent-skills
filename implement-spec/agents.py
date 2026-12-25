@@ -19,11 +19,9 @@ class AgentError(Exception):
 
 
 def _run_counted(cmd, timeout=10):
-    """(status, stdout) for a counting command — `ps` or `herdr` — run with
-    a 10s timeout; the default `ps` and `herdr` the counter takes when the
-    caller passes none. An `OSError` (the binary is missing) or a
-    subprocess failure reads as a failed run, not a crash: the caller
-    decides whether that is refusable."""
+    """(status, stdout) of a counting command. An `OSError` or a subprocess
+    failure reads as a failed run, not a crash: the caller decides whether
+    that is refusable."""
     try:
         done = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
     except (OSError, subprocess.SubprocessError) as exc:
@@ -32,17 +30,9 @@ def _run_counted(cmd, timeout=10):
 
 
 def _proc_start(pid, proc_root="/proc"):
-    """Field 22 of `/proc/<pid>/stat` — the kernel's own start-time
-    fingerprint for that pid, the same field `agent-status.md`'s liveness
-    check compares a
-    registry record's `procStart` against. `None` when the process is
-    gone or `/proc` cannot be read.
-
-    The `comm` field (2nd) is parenthesised and can itself contain spaces
-    or parens, so this splits on the *last* `)` rather than on whitespace
-    — the same reader `ps`'s own `comm=` parsing sidesteps by never
-    touching this file at all.
-    """
+    """The start time of `pid` (field 22 of `/proc/<pid>/stat`), or `None` when
+    it cannot be read. `comm` can itself hold spaces or parens, so this splits
+    after the last `)`, not on whitespace."""
     try:
         with (Path(proc_root) / str(pid) / "stat").open() as fh:
             text = fh.read()
@@ -56,25 +46,14 @@ def _proc_start(pid, proc_root="/proc"):
 
 
 def _session_pids(sessions_dir=None, proc_start=None):
-    """`{sessionId: pid}` off the live sessions registry
-    (`~/.claude/sessions/<pid>.json`), the same file `agent-status.md`
-    reads — validated against
-    `/proc/<pid>/stat`'s own start time the same way it does.
-    A pid recycles: after a WSL restart or an ordinary pid reuse, a stale
-    record can still name a pid that is alive again as a completely
-    different process. Matching on the name alone let that stale record
-    claim the live process's pid, dropping it out of
-    `count_working_herdr_agents`'s `unlisted` bucket while the record's
-    own (often idle) status added nothing for it — a live process
-    silently uncounted. A record whose `procStart` does not match is not
-    a match; its pid stays unresolved.
+    """`{sessionId: pid}` from `~/.claude/sessions/<pid>.json`. A pid recycles,
+    so a record whose `procStart` does not match `/proc` is dropped: a stale
+    one would claim a live process's pid and leave it uncounted.
 
-    Read fresh on every call — a pane's session can end between ticks —
-    and skipped rather than raised on a directory or file this run cannot
-    read: a registry gap fails a session's *match*, which
-    `count_working_herdr_agents` already fails closed on, not the whole
-    count. `proc_start` takes a pid and returns field 22 or `None`
-    (default `_proc_start`, reading `/proc` directly).
+    Read fresh on every call. An unreadable directory or file is skipped, not
+    raised: a registry gap fails one session's match, which
+    `count_working_herdr_agents` already fails closed on. `proc_start` takes a
+    pid and returns its start time or `None`.
     """
     sessions_dir = sessions_dir or str(Path("~/.claude/sessions").expanduser())
     if proc_start is None:
@@ -102,30 +81,18 @@ def _session_pids(sessions_dir=None, proc_start=None):
 
 
 def count_working_herdr_agents(ps=None, herdr=None, sessions=None):
-    """(working, unlisted): the box's working agents, herdr's own way —
-    herdr counts by pane, one entry per Claude session, a review
-    fan-out's subagents folded into that one entry rather than listed on
-    their own. `working` is every listed pane whose `agent_status` is
-    not `idle` or `done` — those two are the only statuses read as not
-    working; a missing, null or unrecognised status fails closed as
-    working rather than vanishing from the count — plus every listed pane
-    whose session cannot be resolved to a pid (a resolution failure fails
-    closed the same way, counted as working rather than dropped).
-    An `agy` pane counts by its status alone (idle and done do not count);
-    `unlisted` adds the `agy` processes beyond the `agy` panes listed.
-    `unlisted` is every `claude` pid `ps` shows that no listed pane
-    resolved to — a subagent or headless run herdr does not pane-list,
-    which still burns a core and fails closed the same way; measurement
-    showed herdr does not list a subagent as its own agent.
+    """(working, unlisted) agents on the box. `working` is every listed pane
+    whose status is not `idle` or `done`, or whose session resolves to no pid:
+    an unknown status or pid fails closed as working. An `agy` pane counts by
+    its status alone. `unlisted` is every `claude` pid `ps` shows that no
+    listed pane resolved to (herdr does not list a subagent), plus the `agy`
+    processes beyond the `agy` panes listed.
 
-    `ps`/`herdr` take a command and return (status, stdout), the contract
-    the counter reads; `sessions` takes nothing and returns
-    `{sessionId: pid}` (default `_session_pids`). Raises when either `ps`
-    or herdr cannot be asked or answers something unusable, or when the
-    herdr listing is empty or resolves to none of the box's actual
-    `claude` pids while `ps` shows some exist — herdr's registry read as
-    broken, not the box read as idle, the same shape of refusal
-    the all-idle `ps` listing.
+    `ps`/`herdr` take a command and return (status, stdout); `sessions`
+    returns `{sessionId: pid}`. Raises `AgentError` when either cannot be
+    asked or answers something unusable, or when the listing is empty or
+    resolves to none of the box's `claude` pids while `ps` shows some:
+    herdr's registry is read as broken, not the box as idle.
     """
     if ps is None:
         ps = _run_counted
@@ -184,7 +151,7 @@ def count_working_herdr_agents(ps=None, herdr=None, sessions=None):
         if agent.get("agent") == "agy":
             # An agy session is in no Claude registry, so its pane cannot be
             # tied to a pid: it counts by its own status, and each such pane
-            # accounts for one `agy` process below (#3113).
+            # accounts for one `agy` process below.
             agy_panes += 1
             if agent.get("agent_status") not in ("idle", "done"):
                 working += 1
@@ -193,15 +160,11 @@ def count_working_herdr_agents(ps=None, herdr=None, sessions=None):
         sid = session.get("value") if isinstance(session, dict) else None
         pid = sid_to_pid.get(sid) if isinstance(sid, str) else None
         if pid is None:
-            working += 1  # unresolved: fail closed, counted working
+            working += 1
             continue
         matched_pids.add(pid)
-        # Only "idle" and "done" exclude a pane. A missing, null or
-        # unrecognised status is not known idle, so it counts as working —
-        # the same fail-closed reading an unresolved pane already gets;
-        # equality against "working" alone let a wedged or unclassified
-        # pane read as neither working nor unlisted and vanish from the
-        # count.
+        # Only "idle" and "done" exclude a pane: tested against "working"
+        # alone, a wedged or unclassified pane vanished from the count.
         if agent.get("agent_status") not in ("idle", "done"):
             working += 1
 

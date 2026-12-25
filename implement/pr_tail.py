@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
 """`pr_tail.py --title <title> --ticket <n> [--ticket <m>...]`: a worker's PR
-steps in one call (#2866), after it has written the body file
+steps in one call, after it has written the body file
 (`implement/references/pr.md` § The PR).
 
 In order: `stale_refs.py`, `pre-report-gate.sh` on HEAD, `git push`, the PR
-(created from the body file, or its body rewritten when it is already open),
-the `selector:` comment `revalidate.py` left for HEAD, `pr_settle.py`, the
+(created from the body file, or its body rewritten when already open), the
+`selector:` comment `revalidate.py` left for HEAD, `pr_settle.py`, the
 closing-issue check and `merge-cleanup --dry-run`. One verdict line per step; a
-step that fails stops the ones after it, which are listed as not run. Run again after a fix, it reuses the open PR.
+failed step stops the ones after it, which are listed as not run.
 
 A branch recording `branch.<name>.base` is a slice: it diffs against and opens
 into `origin/spec-<p>`, and has no closing-issue check.
 
-The push and the create run inside this process, where the git guard cannot
-read them, so a repo that is not the user's is refused here, as is the default
-branch. Exit 0 every step passed; 1 a step failed; 3 checks still running at
-`--checks-seconds`, none failed (run it again); 2 a usage error.
+A repo that is not the user's is refused here, as is the default branch: the
+push and the create run where the git guard cannot read them. Exit 0 every step
+passed; 1 a step failed; 3 checks still running at `--checks-seconds`, none
+failed (run it again); 2 a usage error.
 """
 
 import argparse
@@ -90,7 +90,6 @@ class Tail:
         self.pr = None
 
     def preflight(self):
-        """What must hold before anything outward happens."""
         if self.branch in ("", self.default, self.base):
             raise StepError(
                 f"refusing: `{self.branch or 'detached HEAD'}` is no work branch"
@@ -177,7 +176,7 @@ class Tail:
         say("pr", f"pass: {url[0]}")
 
     def listing(self):
-        """What the nightly backstop reads (#3134). It gates nothing, so a
+        """What the nightly backstop reads. It gates nothing, so a
         failed post is said, and the file is kept for the next call."""
         if self.base:
             say("listing", "n/a: the backstop reads no slice PR")
@@ -253,8 +252,9 @@ class Tail:
         details("\n".join(blockers))
 
     def record_pr_up(self):
-        """Record `pr_up` on any active unsettled clump for this worktree or
-        branch so cleanup never relies on Stop-hook prose scraping (#3011)."""
+        """Record `pr_up` on every active unsettled clump for this worktree or
+        branch, so cleanup never has to read the PR number out of the worker's
+        prose in the Stop hook."""
         pr_num = int(self.pr)
         root = runfile.env_root()
         recorded = []
@@ -307,7 +307,6 @@ def check_door(body, body_path):
 
 
 def closing_numbers(listed, slug):
-    """The issue numbers of this repo that the PR will close."""
     refs = listed.get("closingIssuesReferences")
     if not isinstance(refs, list):
         raise StepError("gh pr view returned no closingIssuesReferences")

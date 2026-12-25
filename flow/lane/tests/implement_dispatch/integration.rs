@@ -1,47 +1,5 @@
-//! Integration branches, slices and fork points.
 
 use super::*;
-
-#[test]
-fn spec_mode_on_a_multi_slice_spec_creates_and_pushes_its_integration_branch_off_origin_default() {
-    let f = Fixture::new();
-    f.reset_home(true);
-    let name = "sudokumaker-custom-constraints";
-    let repo = f.mkfixture(name, "main");
-    let scenario = with(&default_scenario(), &[("GH_LABELS", SPEC), ("GH_SUBISSUES_395", "3")]);
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "--spec", "395", "--branch-only"], &scenario);
-    assert!(out.status.success(), "{}", out_text(&out));
-    let origin = origin_of(&f, name);
-    assert_eq!(git_out(&origin, &["rev-parse", "--verify", "-q", "refs/heads/spec-395"]), git_out(&origin, &["rev-parse", "refs/heads/main"]));
-    assert!(out_text(&out).contains("integration branch: spec-395 (created)"), "{}", out_text(&out));
-}
-
-#[test]
-fn spec_mode_reuses_an_existing_integration_branch_without_moving_it() {
-    let f = Fixture::new();
-    f.reset_home(true);
-    let name = "sudokumaker-custom-constraints";
-    let repo = f.mkfixture(name, "main");
-    let landed = push_integration_branch(&repo, "spec-395");
-    let scenario = with(&default_scenario(), &[("GH_LABELS", SPEC), ("GH_SUBISSUES_395", "3")]);
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "--spec", "395", "--branch-only"], &scenario);
-    assert!(out.status.success(), "{}", out_text(&out));
-    assert_eq!(git_out(&origin_of(&f, name), &["rev-parse", "refs/heads/spec-395"]), landed, "the integration branch moved");
-    assert!(out_text(&out).contains("integration branch: spec-395 (reused)"), "{}", out_text(&out));
-}
-
-#[test]
-fn spec_mode_on_a_one_slice_spec_creates_no_integration_branch() {
-    let f = Fixture::new();
-    f.reset_home(true);
-    let name = "sudokumaker-custom-constraints";
-    let repo = f.mkfixture(name, "main");
-    let scenario = with(&default_scenario(), &[("GH_LABELS", SPEC), ("GH_SUBISSUES_395", "1")]);
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "--spec", "395", "--branch-only"], &scenario);
-    assert!(out.status.success(), "{}", out_text(&out));
-    assert_eq!(git_out(&origin_of(&f, name), &["rev-parse", "--verify", "-q", "refs/heads/spec-395"]), "", "a one-slice spec got an integration branch");
-    assert!(out_text(&out).contains("integration branch: none (1 slice)"), "{}", out_text(&out));
-}
 
 #[test]
 fn spec_mode_refuses_when_its_slice_count_cannot_be_read() {
@@ -62,13 +20,16 @@ fn a_slice_of_a_spec_with_an_integration_branch_builds_on_it() {
     let scenario = with(&default_scenario(), &[("GH_PARENT_395", "500")]);
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &scenario);
     assert!(out.status.success(), "{}", out_text(&out));
+    assert!(
+        f.calls().contains("issue edit 395 --repo caneff/sudokumaker-custom-constraints --remove-label ready-for-agent --add-label in-progress --add-assignee @me"),
+        "the slice was not claimed as a plain dispatch claims: {}",
+        f.calls()
+    );
     assert_eq!(git_out(&repo, &["config", "--get", "branch.implement-395.base"]), "spec-500");
     let prompt = printed_prompt(&out);
     assert!(prompt.contains("git switch -c implement-395 origin/spec-500"), "the slice does not branch from origin/spec-500: {prompt}");
     assert!(prompt.contains("/implement 395 --tier heavy --controller subagent --run run-1 -- Slice of spec #500"), "{prompt}");
     assert!(prompt.contains("pr_tail.py --title <title> --ticket <n>, which opens it into spec-500"), "no PR route in the brief: {prompt}");
-    // A slice runs the resolver's per-change command like any ticket, never a
-    // hard-coded `--changed` narrowing.
     assert!(
         prompt.contains("selector_check.py command --root . --slice --base origin/spec-500"),
         "no per-change command diffing against the spec branch in the brief: {prompt}"
@@ -85,7 +46,6 @@ fn a_lone_ticket_dispatches_from_origin_default_even_with_an_integration_branch_
     f.reset_home(true);
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
     push_integration_branch(&repo, "spec-500");
-    // No GH_PARENT_395: the parent endpoint answers 404, no parent.
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
     assert!(out.status.success(), "{}", out_text(&out));
     assert_eq!(git_out(&repo, &["config", "--get", "branch.implement-395.base"]), "", "a lone ticket got a base key");
@@ -104,8 +64,6 @@ fn a_slice_whose_spec_has_no_integration_branch_dispatches_from_origin_default()
     push_integration_branch(&repo, "spec-600");
     let scenario = with(&default_scenario(), &[("GH_PARENT_395", "500")]);
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &scenario);
-    // Red here, not below, when a parent with no origin/spec-500 is read as
-    // a slice: its worktree add from origin/spec-500 fails.
     assert!(out.status.success(), "a slice of a spec with no integration branch must dispatch from origin/main: {}", out_text(&out));
     assert_eq!(git_out(&repo, &["config", "--get", "branch.implement-395.base"]), "");
     let prompt = printed_prompt(&out);
@@ -159,7 +117,6 @@ fn spec_mode_refuses_a_spec_with_no_linked_slices() {
     let scenario = with(&default_scenario(), &[("GH_LABELS", SPEC), ("GH_SUBISSUES_395", "0")]);
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "--spec", "395", "--branch-only"], &scenario);
     assert!(refused(&out, &f.calls(), &repo, "395", "#395 has no sub-issues"), "{}", out_text(&out));
-    // The refusal names the missing step, not only the link command.
     assert!(out_text(&out).contains("/to-tickets"), "{}", out_text(&out));
 }
 

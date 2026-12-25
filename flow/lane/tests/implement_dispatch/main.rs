@@ -1,5 +1,3 @@
-//! Contract tests for the `implement-dispatch` binary, against a scratch
-//! origin/clone and the fake `gh` from `lane-fake`.
 
 #[path = "../support/mod.rs"]
 mod support;
@@ -55,10 +53,6 @@ fn set_local_hooks_path(path: &std::path::Path, repo: &std::path::Path) {
     git_config(&[std::ffi::OsStr::new("--file"), repo.join(".git/config").as_os_str(), "core.hooksPath".as_ref(), path.as_os_str()]);
 }
 
-/// Commits a foreign-email change in the dispatched worktree for ticket `n`
-/// and asserts the guard still refuses it while a correctly-configured
-/// commit still succeeds — the end-to-end proof that whatever foreign hook
-/// was in place before dispatch, the guard runs regardless.
 fn refuses_a_foreign_email_commit(repo: &std::path::Path, n: &str) {
     let wt = repo.join(".claude/worktrees").join(format!("implement-{n}"));
     std::fs::write(wt.join("g"), "x\n").unwrap();
@@ -90,8 +84,6 @@ fn origin_of(f: &Fixture, name: &str) -> std::path::PathBuf {
     f.tmp.path().join("github.com/caneff").join(format!("{name}.git"))
 }
 
-/// Pushes `branch` to origin one commit past origin/main, standing in for an
-/// integration branch slices have already landed on; returns its sha.
 fn push_integration_branch(repo: &std::path::Path, branch: &str) -> String {
     let run = |args: &[&str]| assert!(std::process::Command::new("git").arg("-C").arg(repo).args(args).status().unwrap().success(), "git {args:?}");
     run(&["checkout", "-q", "-b", "landed-slice", "origin/main"]);
@@ -111,12 +103,10 @@ fn spec_scenario() -> Vec<(&'static str, &'static str)> {
     with(&default_scenario(), &[("GH_LABELS", "spec,ready-for-agent"), ("GH_SUBISSUES", "2")])
 }
 
-/// The worker prompt `--subagent` prints: the report's last line.
 fn printed_prompt(out: &std::process::Output) -> String {
     support::stdout(out).lines().last().unwrap_or("").to_string()
 }
 
-/// Commits `docs/agents/dispatch.md` on origin/main, the tree dispatch reads.
 fn declare_cap(repo: &std::path::Path, text: &str) {
     let git = |a: &[&str]| assert!(std::process::Command::new("git").arg("-C").arg(repo).args(a).status().unwrap().success(), "git {a:?}");
     git(&["fetch", "-q", "origin"]);

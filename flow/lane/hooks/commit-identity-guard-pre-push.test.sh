@@ -1,17 +1,11 @@
 #!/usr/bin/env bash
-# Test for the commit-identity pre-push guard: the pre-commit guard only
-# fires on `git commit`, so a rebase or cherry-pick that replays a commit
-# under a different identity slips past it entirely and is only caught at
-# GitHub's email-privacy edge — after the lane's mandated rebase-then-push.
-# This hook re-checks every commit about to be pushed. Runs the real hook
-# under a real `git push` to a local bare remote.
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 hook="$here/commit-identity-guard-pre-push.sh"
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/identity-guard-push.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 fail=0
-check() { # name expected-exit actual-exit
+check() {
   if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1 (want exit $2, got $3)"; fail=1; fi
 }
 
@@ -35,15 +29,13 @@ mkdir -p .git/hooks
 cp "$hook" .git/hooks/pre-push
 chmod +x .git/hooks/pre-push
 
-push() { # branch
+push() {
   git push origin "HEAD:refs/heads/$1" >"$tmp/out" 2>&1
 }
 
 echo one >f; git add f; git commit -qm one
 push main; check "configured identity pushes" 0 $?
 
-# a replayed commit (simulating a rebase run with a foreign -c user.email)
-# landing on top, still under the configured branch
 git -c user.email=real@gmail.com commit -q --allow-empty -m replayed
 push main; check "a replayed foreign-email commit is refused" 1 $?
 grep -q "real@gmail.com" "$tmp/out" && grep -q "me@corp.dev" "$tmp/out"
@@ -67,36 +59,26 @@ COMMIT_IDENTITY_OVERRIDE= push main
 check "empty override is not an override" 1 $?
 git reset -q --hard HEAD~1
 
-# no configured email: the guard must refuse on that ground specifically —
-# not merely because the mismatch check also fires on an empty $configured,
-# which would survive deleting the no-configured-email refusal outright.
+# The message is checked too: the mismatch check also fires on an empty
+# $configured, so exit 1 alone would survive deleting the no-email refusal.
 git -C "$repo" config --unset user.email
 git -c user.email=a@b.c commit -q --allow-empty -m none
 push main; check "no configured user.email is refused" 1 $?
 grep -q "no user.email is configured" "$tmp/out"; check "the no-configured-email refusal names itself" 0 $?
 git -C "$repo" config user.email me@corp.dev
 
-# zero ref updates on stdin: the guard passes an empty push and says why
-# (rationale: the hook's own comment), rather than failing the lane step.
 : | "$here/commit-identity-guard-pre-push.sh" origin "$remote" >"$tmp/out" 2>&1
 check "zero ref updates on stdin passes" 0 $?
 grep -q "nothing to push" "$tmp/out"; check "the empty-push pass names itself" 0 $?
 
-# earlier cases left an unpushed foreign-email commit on main: put main back
-# on what the remote holds so the next push really is up to date.
 git fetch -q origin && git reset -q --hard origin/main
 check "fixture: main equals the remote's" 0 $?
 
-# the same through a real `git push`: the hook must run (its note is in the
-# output) and the push must succeed. Guards against a pass that only works
-# because git never called the hook.
 git push origin HEAD:refs/heads/main >"$tmp/out" 2>&1
 check "a real up-to-date push passes" 0 $?
 grep -q "nothing to push" "$tmp/out"; check "the real up-to-date push ran the hook" 0 $?
 grep -q "refused" "$tmp/out"; check "the real up-to-date push is not refused" 1 $?
 
-# a diverged branch: the remote holds a commit this checkout lacks. Git, not
-# the guard, rejects it, and the output names the real cause.
 git checkout -qb stale
 git commit -q --allow-empty -m staleonly
 git push origin HEAD:refs/heads/stale-base >"$tmp/out" 2>&1
@@ -108,9 +90,6 @@ check "a non-fast-forward push fails" 1 $?
 grep -qi "non-fast-forward\|fetch first" "$tmp/out"; check "the failure names the non-fast-forward, git's own reason" 0 $?
 grep -q "commit-identity guard (pre-push): refused" "$tmp/out"; check "the identity guard is not the one refusing a non-fast-forward" 1 $?
 
-# The remote's new commit was made in another clone and never fetched here:
-# git lists the ref, so the guard cannot read the remote sha. It must refuse
-# and say the branch is behind or diverged, not leak a rev-list "bad object".
 other_clone="$tmp/other-clone"
 git clone -q "$remote" "$other_clone" >/dev/null 2>&1
 ( cd "$other_clone" && git checkout -q stale-base && git -c user.name=o -c user.email=o@example.com commit -q --allow-empty -m elsewhere \
@@ -123,16 +102,8 @@ grep -q "bad object\|could not enumerate" "$tmp/out"; check "the refusal is not 
 git checkout -q main
 git branch -qD stale
 
-# a remote registered under a name other than "origin": the new-branch range
-# (`rev-list --not --remotes=$1`) must key off the hook's own $1, not a
-# hard-coded "origin", or a commit already known to *origin*'s tracking refs
-# wrongly excludes it from the check when it is really new to a *different*
-# remote (#1006 S3). Reproduced concretely: land a foreign-email commit on
-# origin under cover of the override (so it is real, on-disk history, not a
-# hook artifact), fetch so a local origin-tracking ref names it, then push
-# that same commit as a brand-new branch to a second remote — a
-# hard-coded "origin" pattern would match it via the first remote's tracking
-# ref and skip it entirely on the second.
+# Pushed to a remote not named "origin": a hard-coded "origin" in the new-branch
+# range would exclude a commit origin already holds and skip it here.
 env COMMIT_IDENTITY_OVERRIDE="seed" git -c user.email=real@gmail.com commit -q --allow-empty -m shared
 seed_sha=$(git rev-parse HEAD)
 COMMIT_IDENTITY_OVERRIDE="seed" push shared-origin
@@ -176,9 +147,7 @@ grep -q "real@gmail.com" "$tmp/out"; check "that refusal names the replayed emai
 git reset -q --hard HEAD~1
 git checkout -q main
 
-# a fixture identity configured on a checkout outside every temp root is
-# refused at push (#1728); inside one it passes. /dev/shm is outside every temp
-# root, so a repo there reads as a real checkout.
+# /dev/shm is outside every temp root, so a repo there reads as a real checkout.
 git -C "$repo" config user.email t@t
 git commit -q --allow-empty -m fixturecommit
 push main; check "a configured fixture identity pushes inside a temp root" 0 $?

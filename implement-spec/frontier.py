@@ -10,16 +10,10 @@
     slice       <n> <title>  (a slice of spec #<p>: hand off with ... --spec <p> ...)
     stranded    <n> <title>  (a slice whose spec is closed or in another repo)
 
-Three sources, in order: the tracker's native dependencies where it has them
-(`issue_dependencies_summary.blocked_by`, open blockers only, the live gate),
-then the `## Blocked by` section grammar in the ticket body, then nothing —
-and nothing is **unblocked**, as if the section said `None` (Chris's ruling
-2026-11-28, #2060). A declaration this reader cannot resolve (declared twice,
-unreadable, naming a ticket whose state cannot be read) stays **unresolved**.
-Reads only.
-
-Why silence is safe to read as None, and the grammar `body_grammar.py`
-parses, are in `references/frontier.md`.
+Blockers come from the tracker's native dependencies, else the `## Blocked by`
+grammar in the body; a ticket stating neither is **unblocked** (Chris's ruling
+2026-11-28), and a declaration that cannot be resolved is **unresolved**.
+Grammar: `references/frontier.md`.
 """
 
 import functools
@@ -45,25 +39,15 @@ from frontier_fetch import fetch_landed, fetch_parent, settled_listing
 
 CLAIMED_LABEL = tracker_core.CLAIMED_LABEL
 
-# Labels that put a ticket off the frontier by its own nature rather than by
-# a blocking relationship. `implement-dispatch` refuses each of them on the
-# label alone (`flow/lane/src/bin/implement_dispatch/run/preflight.rs`), so
-# a ticket carrying one is not work this reader may offer, however its
-# blockers read.
-# `needs-info` waits on grilling; reporting it as `unresolved` says "a human
-# must determine this ticket's blocking state", which is the wrong question
-# about it and costs a controller a decision it cannot act on.
-# `in-progress` is refused too, and is handled as a claim instead: an
-# assignee says the same thing without a label.
+# Labels that take a ticket off the frontier whatever its blockers say:
+# `implement-dispatch` refuses each on the label alone. `needs-info` waits on
+# grilling, so `unresolved` would hand a controller a decision it cannot act on.
+# `in-progress` is refused too, but is handled as a claim.
 NON_DISPATCHABLE_LABELS = frozenset({"needs-info"})
 
-# A spec parent is neither of those things. `implement-dispatch` refuses it
-# in plain mode while naming the route that does take it,
-# `drain --anchor <n>`, so it is dispatchable work in a different mode.
-# Dropping it hides real work from the only reader that surfaces it, and
-# calling it `unresolved` says a human must determine its blocking state
-# when what it needs is a different verb. Both would be a lie about what the
-# entry is, so it gets its own bucket.
+# A spec parent gets its own bucket: plain `implement-dispatch` refuses it but
+# `drain --anchor <n>` takes it, so dropping it hides work and `unresolved`
+# asks the wrong question.
 SPEC_LABEL = "spec"
 
 
@@ -72,9 +56,6 @@ def _is_claimed(issue):
 
 
 def _is_non_dispatchable(issue):
-    """A ticket no run may dispatch whatever its blockers say, because a
-    label puts it out of reach. Read before any bucket is decided: the
-    question a bucket answers does not apply to it."""
     return bool(tracker_core.labels(issue) & NON_DISPATCHABLE_LABELS)
 
 
@@ -91,16 +72,10 @@ def _native(issue):
 
 
 def _handoff(number):
-    """The one command a spec is run by, for a spec parent's own
-    entry and for each of its slices'."""
     return f"`drain --repo <checkout> --anchor {number}`"
 
 
 def _stranded_reason(parent, repo):
-    """Why a spec parent cannot run its slices, `""` when it can: it is in
-    another repo (named with it, since a bare number is a different issue
-    here), its repo or state could not be read, or it is closed. Given no
-    `repo`, only the state is checked."""
     where = str(parent.get("repository_url") or "")
     if repo and not where:
         return (
@@ -124,9 +99,8 @@ def _stranded_reason(parent, repo):
 
 
 def _is_clear(name, stated):
-    """Whether a ticket's own blocking state leaves it free to be handed off
-    by a verb: unblocked, or silent. `blocked` outranks the verb, and a
-    stated declaration this reader could not resolve is not silence."""
+    """Free to hand off by a verb: unblocked, or `unresolved` with nothing
+    stated. A stated declaration that could not be resolved is not silence."""
     return name == "unblocked" or (name == "unresolved" and not stated)
 
 
@@ -152,27 +126,16 @@ def classify(
     issue_of=None,
 ):
     """`{unblocked, blocked, upstream, unresolved, spec, slice, stranded}` over
-    GitHub issue objects. `state_of(number) -> "open" | "closed" | None` reads a blocker's
-    state; `None` means it could not be read, which is unresolved rather than
-    a guess. `parent_of(ticket) -> issue | None` reads the ticket's parent
-    issue, `None` being a ticket with no parent; it raises `TrackerError`
-    for a parent that could not be read, which is unresolved too. A claimed
-    ticket, a ticket carrying a non-dispatchable label, and anything that is
-    really a PR, is in no bucket at all — each is off the frontier by its own
-    nature, not by a blocking relationship.
+    GitHub issue objects. A claimed ticket, one with a non-dispatchable label,
+    and a PR are in no bucket.
 
-    `landed_of(integration_branch) -> {numbers}` and
-    `native_blockers_of(ticket) -> [number or `owner/repo#N`]`
-    carry the landed-blocker rule,
-    stated in `references/frontier.md`; either raises `TrackerError` when it
-    cannot answer, and neither supplied means no blocker has landed.
-    `issue_of(number) -> issue` reads a blocker to find its own spec; without
-    it nothing is `upstream`.
-
-    `stranded` is a slice whose parent spec cannot run it: the spec is
-    closed, or lives in a repo other than `repo`, where `implement-dispatch
-    --spec <n>` would name a different issue. It carries no verb to copy,
-    and drain names it instead of leaving it behind."""
+    `state_of(number) -> "open" | "closed" | None`; `None` (unreadable) is
+    unresolved. `parent_of(ticket) -> issue | None`; a `TrackerError` is
+    unresolved too. `landed_of(integration_branch) -> {numbers}` and
+    `native_blockers_of(ticket) -> [number or `owner/repo#N`]` raise
+    `TrackerError` when they cannot answer; with neither no blocker has landed.
+    `issue_of(number) -> issue` reads a blocker's own spec; without it nothing is
+    `upstream`."""
     buckets = {name: [] for name in BUCKETS}
 
     def spec_of(issue):
@@ -182,9 +145,6 @@ def classify(
         return None
 
     def landed_numbers(issue):
-        """`(numbers, why)`: the blockers landed on the integration branch of
-        this ticket's own parent spec. `why` names a lookup that failed, and the
-        ticket then stays blocked with that reason in its entry."""
         if landed_of is None:
             return set(), ""
         try:
@@ -194,8 +154,6 @@ def classify(
             return set(), f" (landing lookup failed: {exc})"
 
     def landed_elsewhere(issue, open_blockers):
-        """`({blocker: spec}, why)`: the open blockers that landed on the branch
-        of a spec other than this ticket's own. `why` names a failed lookup."""
         found = {}
         if landed_of is None or issue_of is None:
             return found, ""
@@ -210,10 +168,8 @@ def classify(
         return found, ""
 
     def still_blocked(issue, entry, open_blockers, failed, foreign=()):
-        """The bucket of a ticket with open blockers: `upstream` when every one
-        landed on another spec's branch, else `blocked`, its entry naming any
-        that did and any lookup that failed. `foreign` is the open blockers in
-        another repo: no spec here frees them, so they keep it `blocked`."""
+        """`foreign`: open blockers in another repo. No spec here frees them, so
+        they keep the ticket `blocked`."""
         found = {}
         if not failed:
             found, failed = landed_elsewhere(issue, open_blockers)
@@ -236,10 +192,9 @@ def classify(
         return "blocked"
 
     def native_open(issue, landed):
-        """`(open native blockers not landed, why)`. The list is `None` when
-        the blockers could not be read, or came back empty against a summary
-        that counted an open one: an unknown blocker is not a met one. `why`
-        then names which of the two happened (#1976), else it is empty."""
+        """`(open native blockers not landed, why)`. The list is `None` when the
+        blockers could not be read, or came back empty against a summary that
+        counted an open one: an unknown blocker is not a met one."""
         try:
             listed = native_blockers_of(issue)
         except tracker_core.TrackerError as exc:
@@ -252,11 +207,9 @@ def classify(
         return [n for n in listed if n not in landed], ""
 
     def rank(issue, entry):
-        """`(bucket, stated)` from this ticket's blocking state alone.
-        `stated` is whether the ticket said anything about blockers at all,
-        not whether it said it was blocked: silence and an unreadable
-        declaration are both `unresolved`, and the spec override below is
-        the one caller that has to tell them apart."""
+        """`(bucket, stated)` from this ticket's blocking state alone. `stated` is
+        whether the ticket said anything about blockers at all, not whether it
+        said it was blocked."""
         native = _native(issue)
         held = None  # the native answer when it frees the ticket but names a landing
         if native is not None:
@@ -278,7 +231,7 @@ def classify(
                     entry["why"] += unread
                     if bucket == "blocked":
                         return bucket, True
-                    held = bucket  # `upstream`: the body may still block it
+                    held = bucket
             elif native:
                 return "blocked", True
             # Native edges free the ticket (or only name another spec's
@@ -294,7 +247,6 @@ def classify(
         return body_rank(issue, entry)
 
     def body_rank(issue, entry):
-        """`(bucket, stated)` from the body's `Blocked by` alone."""
         stated = blocked_by_section(issue.get("body"))
         if stated is None:
             entry["why"] = (
@@ -348,23 +300,16 @@ def classify(
         }
         name, stated = rank(issue, entry)
         if SPEC_LABEL in tracker_core.labels(issue) and _is_clear(name, stated):
-            # The prerequisites are checked *first*, so `blocked` outranks
-            # `spec` on one entry: both are true claims, but only `spec`
-            # carries a dispatch verb, and a controller copies lines like
-            # that — onto a whole spec run over blocked work.
-            #
-            # An unreadable declaration stays `unresolved` for the same
-            # reason. Silence is the case ruled into `spec`; a stated
-            # prerequisite this reader could not resolve is not silence,
-            # and an unknown prerequisite is not a met one.
+            # `blocked` outranks `spec`: only `spec` carries a dispatch verb, and a
+            # controller copying it would start a spec run over blocked work. A stated
+            # prerequisite that could not be resolved is not silence, so it stays
+            # `unresolved`.
             entry["blockers"] = []
             entry["why"] = "a spec parent: dispatch with " + _handoff(entry["number"])
             name = "spec"
         elif _is_clear(name, stated):
-            # Same ordering as above: a blocked slice stays `blocked`, since
-            # only `slice` carries a verb to copy. Silence is ruled in for
-            # the reason it is for `spec` — the spec run orders its own
-            # slices — and a parent that cannot be read is not "no parent".
+            # As above for `slice`. Silence is let through because the spec run orders
+            # its own slices.
             try:
                 parent = parent_of(issue)
             except tracker_core.TrackerError as exc:
@@ -386,18 +331,16 @@ def classify(
 
 
 def frontier(repo, label, tracker=None):
-    """`(repo, label) -> {bucket: entries}` over `BUCKETS`, read
-    through `tracker` (default: `gh`). Each blocker's state is read once
-    however many tickets name it, and so is each parent issue a `Part of`
-    line names: slices of one spec share it. The sub-issue link call itself
-    is one per ticket, which no cache shortens."""
+    """`(repo, label) -> {bucket: entries}` over `BUCKETS`, read through
+    `tracker` (default: `gh`). Blocker states and parent issues are read once
+    each; the sub-issue link call is one per ticket."""
     tracker = tracker or tracker_mod.GhTracker(repo)
     state_of = functools.cache(tracker.state)
-    issue_of = functools.cache(tracker.issue)  # a failed read raises and is not kept
+    issue_of = functools.cache(tracker.issue)
     landed = functools.cache(
         lambda integration_branch: fetch_landed(tracker, integration_branch)
     )
-    parents = {}  # by ticket number; a failed read raises and is not kept
+    parents = {}
 
     def parent_of(ticket):
         n = ticket["number"]

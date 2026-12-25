@@ -1,5 +1,3 @@
-"""Tests for `audit_record`: the HTML heading parser and the rendered findings."""
-
 import sys
 from pathlib import Path
 
@@ -87,7 +85,7 @@ def test_a_skipped_quota_audit_is_filed_with_the_status_once():
 
 
 def test_an_audit_whose_logs_were_not_compared_is_filed_not_compared_never_0(tmp_path):
-    outcomes = {"x": {"status": "done", "reason": ""}}  # no findings logs at all
+    outcomes = {"x": {"status": "done", "reason": ""}}
     got = agy_record.fields(str(tmp_path), outcomes)
     assert got["agy_only"] == {}
     body = audit_record.build(_model(**got))[0]

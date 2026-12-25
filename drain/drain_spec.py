@@ -1,6 +1,5 @@
-"""A spec parent, driven slice by slice and then finished: its integration branch, its claim,
-and which bundle is next. Each slice, and the finish, is then an ordinary bundle. The contract:
-`drain/CONTRACT.md`."""
+"""A spec parent, driven slice by slice and then finished, each as an ordinary bundle.
+The contract: `drain/CONTRACT.md`."""
 
 import collections
 import subprocess
@@ -22,14 +21,12 @@ import frontier
 import tracker_core
 from scratch_run import one_line
 
-# What `next_bundle` answers. `number` is the ticket to work, a slice (`kind` `TICKET`) or the
-# spec itself for its finish (`SPEC`), `None` when there is none to work now and `why` says so;
-# `resumed` is whether a drain already started it; `ctx` is the drain's with the base its PR
-# goes to.
+# `number`: the slice (`kind` `TICKET`) or the spec itself for its finish (`SPEC`); `None`
+# when nothing can be worked now, and `why` says so. `ctx` carries the base the PR goes to.
 Step = collections.namedtuple("Step", "number kind resumed ctx why")
 
-# The surface a one-slice spec's closing check names: the generator must be told of one or told
-# there is none, and drain cannot judge either, so the worker answers it.
+# A one-slice spec's closing check must name a surface or say there is none; drain cannot
+# judge either, so the worker answers.
 SURFACE = (
     "each user-visible surface of this spec the seam is blind to (the PR names each one, or "
     "says there is none)"
@@ -37,15 +34,13 @@ SURFACE = (
 
 
 def own_anchor(ctx, n):
-    """The kind drain's latest note anchors issue `n` as, `None` when it is no drain's."""
     note = drain_claims.last_mark(drain_shell.issue_view(ctx, n, "comments"))
     return drain_claims.anchor_kind(note, n)
 
 
 def in_progress(ctx, n):
-    """Whether `--anchor <n>` names a spec a drain claimed and has not finished, and says so:
-    the same line typed again after a drain that stopped mid-spec resumes it. `agy` drives
-    no spec."""
+    """Whether `--anchor <n>` names a spec a drain claimed and has not finished, so the same
+    line typed again resumes it. `agy` drives no spec."""
     if drain_config.backend_of(ctx) == drain_config.AGY:
         return False
     if all(i["number"] != n for i in drain_claims.claimed_issues(ctx)):
@@ -57,8 +52,6 @@ def in_progress(ctx, n):
 
 
 def integration_branch(ctx, spec):
-    """`spec-<n>` on origin, made or reused by `implement-dispatch --branch-only`, or `None`
-    for a one-slice spec, which has none. It claims nothing."""
     out = subprocess.run(
         [
             "implement-dispatch",
@@ -86,8 +79,6 @@ def integration_branch(ctx, spec):
 
 
 def claim(ctx, spec):
-    """Claim the spec as `implement-dispatch` claims a ticket: labelled and assigned, under
-    the lock it claims under. A spec another session took meanwhile stops the drain."""
     with drain_claims.claim_lock(ctx):
         view = drain_shell.issue_view(ctx, spec, "labels")
         if drain_config.CLAIMED in drain_shell.labels_of(view):
@@ -102,10 +93,9 @@ def claim(ctx, spec):
 
 
 def begin(ctx, spec, resumed):
-    """The drain's ctx for the spec's slices: `spec` set, and `default` its integration branch
-    when it has one, so every check of a slice's PR reads the branch it merges into. A spec
-    not `resumed` is claimed, once its branch exists; a failure before the claim withdraws the
-    anchor note."""
+    """The ctx for the spec's slices: `spec` set and `default` its integration branch, so a
+    slice's PR is checked against the branch it merges into. A spec not `resumed` is claimed
+    once its branch exists; a failure before the claim withdraws the anchor note."""
     try:
         branch = integration_branch(ctx, spec)
         if not resumed:
@@ -126,19 +116,17 @@ def begin(ctx, spec, resumed):
 
 def next_bundle(ctx, spec, resumed, ended, refused):
     """The `Step` of `spec`: the slice a drain left in flight, else its lowest ready one, else
-    its finish once every slice has landed, else none with the reason. Slices are serial, so
-    an unlanded slice nobody but Chris or another session can move (`ready-for-human`,
-    `needs-info`, claimed elsewhere, deferred: it is in `ended`) starts none past it. A slice
-    has landed when a PR merged into the integration branch closes it: its ticket stays open
-    until the integration PR. `refused` is why each ticket this drain passed over was not
-    started."""
+    its finish once every slice has landed, else none with the reason. Slices are serial: an
+    unlanded slice only Chris or another session can move (it is in `ended`) starts none past
+    it. A slice has landed when a PR merged into the integration branch closes it; its ticket
+    stays open until the integration PR. `refused`: why each ticket passed over was not started."""
     plain, ctx = ctx, begin(ctx, spec, resumed)
     left, landed = drain_slices.unlanded(ctx, spec)
 
     def no(why):
         return Step(None, None, False, ctx, why)
 
-    if not left and not landed:  # nothing to put in an integration PR
+    if not left and not landed:
         return no("every slice is closed and none landed on its branch: close by hand")
     if not left:  # the finish's PR goes to the default branch: the drain's own ctx
         started = bool(drain_claims.bundle_notes(ctx, spec))
@@ -168,9 +156,6 @@ def next_bundle(ctx, spec, resumed, ended, refused):
 
 
 def ready_slice(ctx, spec, left, no, refused):
-    """The lowest slice of `left` the frontier calls ready, its anchor note left on it; else
-    `no(why)`. The ready listing is what `release_handed` moves a readied slice's old workspace
-    aside from."""
     listing = drain_shell.asked(ctx.tracker.issues, drain_config.READY)
     drain_claims.release_handed(ctx, listing)
     try:
@@ -201,10 +186,9 @@ def ready_slice(ctx, spec, left, no, refused):
 
 
 def post_closing_check(ctx, n):
-    """Post the closing check on the only slice `n` of a one-slice spec, before its worker
-    starts, since no integration PR carries it (`implement-spec/references/finish.md` § The
-    closing check). A slice dispatched again already has it. A repo that declares no seam is a
-    `Hold`: no worker can fix that."""
+    """Post the closing check on the only slice `n` of a one-slice spec before its worker starts:
+    no integration PR carries it (`implement-spec/references/finish.md` § The closing check).
+    A repo that declares no seam is a `Hold`: no worker can fix that."""
     try:
         section = closing_ticket.body(
             ctx.root,
@@ -222,14 +206,12 @@ def post_closing_check(ctx, n):
         drain_shell.asked(ctx.tracker.comment, n, section)
 
 
-# What the finish worker is briefed by, as a worker in any repo reads it.
 FINISH_BRIEF = "~/.agents/skills/implement-spec/references/finish.md"
 # The implementation tier, as a ticket's worker is (`flow/claude/subagent-tiers.md`).
 FINISH_MODEL = "sonnet"
 
 
 def finish_prompt(ctx, spec):
-    """The finish worker's brief: its spec, its branch and the file that says the rest."""
     return (
         f"Read {FINISH_BRIEF} and finish spec #{spec} of {ctx.repo} by it: every slice has "
         f"landed on spec-{spec}. --run {drain_dispatch.run_id(ctx, spec)} --clump {spec} -- Scratch: sibling "
@@ -241,11 +223,10 @@ def finish_prompt(ctx, spec):
 
 
 def dispatch_finish(ctx, spec):
-    """Start the finish worker of `spec`, whose slices have all landed on `spec-<n>`, as a
-    subagent of the host session. `implement-dispatch` prepares tickets only, so drain waits
-    for a slot itself and writes the brief; the spec is drain's claim already. The `drain
-    bundle:` note goes up just before the prompt: it is what tells the next drain that the
-    finish was started, so one is never started twice."""
+    """Start `spec`'s finish worker as a subagent of the host session. `implement-dispatch`
+    prepares tickets only, so drain waits for a slot and writes the brief itself. The `drain
+    bundle:` note goes up just before the prompt: it tells the next drain the finish was
+    started, so one is never started twice."""
     while drain_dispatch.await_slot(ctx):
         drain_shell.say(f"waiting: #{spec}'s finish, no room for a worker")
     host = drain_dispatch.ensure_host(ctx)
@@ -262,9 +243,8 @@ def dispatch_finish(ctx, spec):
 
 
 def take(ctx, prog, spec, resumed):
-    """The `Step` of `spec`. With nothing to work now, the spec is parked until
-    another bundle has ended, since one may free a slice, and its line is said when it
-    changed. `prog` is the drain's `Progress`."""
+    """The `Step` of `spec`. With nothing to work now the spec is parked until another bundle
+    ends, since one may free a slice; its line is said only when it changed."""
     step = next_bundle(ctx, spec, resumed, prog.ended, prog.refused)
     if step.number is None:
         prog.parked.add(spec)
@@ -278,8 +258,8 @@ def take(ctx, prog, spec, resumed):
 
 
 def after_bundle(spec, n, results):
-    """Where `spec` stands once its slice `n`, or its finish (`n` the spec), has ended, until
-    `next_bundle` reads it again: the summary's line of a drain that stops here."""
+    """Where `spec` stands once slice `n`, or its finish (`n` the spec), has ended: the summary's
+    line of a drain that stops here."""
     how = results[0]["outcome"] if results else "handed to Chris"
     if n == spec:
         return f"its finish {how}"

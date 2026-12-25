@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
-# nvbroadcast-mcp-wait against a fake Windows curl.exe and a fake MCP server
-# exe (#2359). The fake curl prints what the real one prints for
-# `-w '%{time_connect}'`: a positive time once the port accepts, 0.000000
-# before. Run with bash from flow/bin/.
+# The fake curl prints what the real one prints for `-w '%{time_connect}'`: a positive time
+# once the port accepts, 0.000000 before.
 set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 script="$here/nvbroadcast-mcp-wait"
@@ -41,7 +39,7 @@ run() {
   log=$(tr '\n' ' ' <"$tmp/log" 2>/dev/null)
 }
 
-check() { # <name> <expected> <actual>
+check() {
   if [ "$2" = "$3" ]; then
     echo "PASS $1"
   else
@@ -71,7 +69,6 @@ else
   fails=1
 fi
 
-# A probe that hangs (interop stalling) does not outlast the cap.
 printf '#!/usr/bin/env bash\nexec sleep 15\n' >"$tmp/hung-curl"
 chmod +x "$tmp/hung-curl"
 SECONDS=0
@@ -95,7 +92,6 @@ else
   fails=1
 fi
 
-# A probe that cannot run at all (dead interop) is not an open port.
 SECONDS=0
 run 0 2 "$tmp/no-such-curl"
 if [ "$SECONDS" -lt 2 ]; then

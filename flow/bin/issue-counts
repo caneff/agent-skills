@@ -1,16 +1,14 @@
 #!/usr/bin/env bash
-# issue-counts — open-issue counts for the current repo (gh infers repo from cwd):
-# the six wayfinder frontier groups, then a single 🔖 Other bucket that lumps
-# every open issue carrying a non-frontier label (needs-triage, bug, and so on).
+# issue-counts — open-issue counts for the current repo (gh infers repo from cwd): the six
+# wayfinder frontier groups, then one 🔖 Other bucket for every open issue carrying no
+# frontier label.
 #
 #   issue-counts            pretty report (frontier groups + per-label other breakdown)
 #   issue-counts --status   one compact line: frontier groups then 🔖 Other total
 #
-# One gh call pulls every open issue with its labels; those counts are tallied
-# locally with jq. Ready-now is `implement-spec/frontier.py`'s unblocked bucket
-# for `ready-for-agent`, so the two cannot disagree. That costs extra gh reads:
-# one run takes about 9 s on agent-skills. A read that fails is an error, never
-# a count of zero.
+# Ready-now is `implement-spec/frontier.py`'s unblocked bucket for `ready-for-agent`, so
+# the two cannot disagree. That costs extra gh reads: one run takes about 9 s on
+# agent-skills. A read that fails is an error, never a count of zero.
 
 fail() { echo "issue-counts: $*" >&2; exit 1; }
 
@@ -23,10 +21,9 @@ repo=$(gh repo view --json nameWithOwner --jq .nameWithOwner) || fail "gh repo v
 buckets=$(python3 "$frontier" "$repo" ready-for-agent) || fail "the frontier could not be read"
 ready=$(printf '%s\n' "$buckets" | grep -c '^unblocked ')
 
-# Frontier labels. An open issue that carries NONE of these falls into the 🔖
-# Other bucket — the same rule as the vscode Other query's `-label:` exclusions,
-# so an unlabeled issue counts and an issue with any frontier label does not.
-# Keep this list in sync with the vscode githubIssues.queries Other query.
+# Frontier labels. An open issue carrying none of these falls into the 🔖 Other bucket,
+# unlabeled ones included. Keep this list in sync with the vscode githubIssues.queries
+# Other query's `-label:` exclusions.
 core='["ready-for-agent","wayfinder:grilling","wayfinder:map","in-progress","in-review","needs-review","spec","backlog"]'
 
 wf=$(printf '%s' "$data" | jq -r --argjson ready "$ready" '
@@ -40,13 +37,11 @@ wf=$(printf '%s' "$data" | jq -r --argjson ready "$ready" '
     "\(cnt(.l|any(.=="backlog")))\t💤\tBacklog"
 ') || fail "unreadable issue list"
 
-# One lumped count: open issues that carry none of the frontier labels
-# (unlabeled included) — matches the vscode Other query.
 otherc=$(printf '%s' "$data" | jq --argjson core "$core" '
   [ .[] | select([.labels[].name] | any(. as $x | $core | any(. == $x)) | not) ] | length')
 
-# "count<TAB>label" per label, over those same Other issues — the report
-# breakdown. Unlabeled issues add to the count above but list no label here.
+# "count<TAB>label" per label over those same Other issues. Unlabeled issues add to the
+# count above but list no label here.
 others=$(printf '%s' "$data" | jq -r --argjson core "$core" '
   [ .[] | select([.labels[].name] | any(. as $x | $core | any(. == $x)) | not) | .labels[].name ]
   | group_by(.) | map("\(length)\t\(.[0])") | .[]

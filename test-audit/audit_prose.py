@@ -7,14 +7,11 @@ import re
 from audit_smells import assertion_mechanisms, call_name, name_of
 
 PROSE_FILE = re.compile(r"\.md\b")
-# A call outside this set might run code under test, so the test is not a pure
-# prose assertion. The set is file reads and string handling only; anything
-# else (a subprocess, an imported function) keeps the test out of the category
-# and leaves it to the judgment pass.
+# A call outside this set might run code under test, so the test is not a pure prose
+# assertion and is left to the judgment pass. File reads and string handling only.
 PROSE_OK_BUILTINS = frozenset(
     {"Path", "open", "str", "len", "sorted", "set", "list", "any", "all"}
 )
-# Methods on any receiver: file reads and string handling.
 PROSE_OK_METHODS = frozenset(
     {
         "read",
@@ -45,8 +42,6 @@ PROSE_OK_MODULE_METHODS = {
     ),
     "path": frozenset({"join", "dirname", "abspath", "exists"}),
 }
-# Shell commands that only read or reshape text: the shell counterpart of the
-# PROSE_OK_* sets above.
 SHELL_OK_WORDS = frozenset(
     {
         "grep",
@@ -105,8 +100,6 @@ SHELL_OK_WORDS = frozenset(
 
 
 def _is_containment_assert(node):
-    """True for `assert x in y`, `assert x not in y`, `assert not x in y`, and
-    a bare `assert re.search(...)` / `assert not re.search(...)`."""
     test = node.test
     if isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not):
         test = test.operand
@@ -116,7 +109,6 @@ def _is_containment_assert(node):
 
 
 def _is_prose_call(call, helpers=frozenset()):
-    """A file read or string handling, not a call into code under test."""
     f = call.func
     if isinstance(f, ast.Name):
         return f.id in PROSE_OK_BUILTINS or f.id in helpers
@@ -180,11 +172,10 @@ def _touches_prose(func, prose_names, touching):
 
 
 def prose_helpers(tree, prose_names):
-    """`(pure, touching)`: names of module-level helper functions (not tests)
-    that call nothing but file reads, string handling and each other (pure),
-    and of those, the ones that also name a prose file (touching). A test that
-    goes through `section("The merge")` is judged like one that reads the file
-    itself. Found by fixpoint, since a helper may call another."""
+    """`(pure, touching)`: names of module-level helpers (not tests) that call nothing
+    but file reads, string handling and each other, and of those, the ones that also
+    name a prose file. A test going through such a helper is judged like one that reads
+    the file itself. Found by fixpoint, since a helper may call another."""
     funcs = {
         n.name: n
         for n in tree.body
@@ -214,7 +205,7 @@ def prose_helpers(tree, prose_names):
 def is_prose_assertion(
     func, prose_names=frozenset(), helpers=(frozenset(), frozenset())
 ):
-    """6. prose-assertion (Python) — every assertion is a containment check,
+    """prose-assertion (Python): every assertion is a containment check,
     the test reads a prose file (itself, or through a helper of the same
     module that only reads and handles text), and it calls nothing but file
     reads, string handling and such helpers."""
@@ -256,7 +247,7 @@ def _shell_command_words(source):
             return "EXECQUOTED" if at_command else '""'
 
         line = re.sub(r'"((?:[^"\\$`]|\\.|\$(?!\())*)"', _blank, line)
-        line = re.sub(r"\s#.*$", "", line)  # a trailing comment
+        line = re.sub(r"\s#.*$", "", line)
         for part in re.split(r"\|\||&&|;|\||\$\(|`|\(|\{", line):
             tokens = part.split()
             while tokens and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", tokens[0]):
@@ -270,7 +261,7 @@ def _shell_command_words(source):
 
 
 def is_shell_prose_test(source):
-    """6. prose-assertion (shell) — a `*.test.sh` that names a Markdown file
+    """prose-assertion (shell): a `*.test.sh` that names a Markdown file
     and runs nothing but text commands (`grep`, `sed`, `case`, `test`, ...)
     or functions it defines itself."""
     code = "\n".join(l for l in source.splitlines() if not l.strip().startswith("#"))

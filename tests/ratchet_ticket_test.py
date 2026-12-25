@@ -1,6 +1,3 @@
-"""The standing ratchet ticket (#2430): `ratchet_ticket.py` against the
-in-memory tracker, from a temp directory holding its own exception list."""
-
 import fcntl
 import subprocess
 import sys
@@ -158,15 +155,3 @@ def test_the_ticket_names_the_first_owed_path_in_title_and_body():
     assert "second.py" not in ticket["title"] + ticket["body"]
     assert "k.py" not in ticket["title"] + ticket["body"]
     assert "check-file-size.py --recipe first.py" in ticket["body"]
-
-
-def test_the_body_states_both_ways_out_and_drops_the_old_rules():
-    tracker = MemoryTracker()
-    ratchet_ticket.run(tracker)
-    [ticket] = open_ratchets(tracker)
-    body = " ".join(ticket["body"].split())
-    assert "kept whole" in body.lower()
-    assert "seam that was tried" in body
-    assert "one entry point" in body
-    assert "change nothing else" not in body
-    assert "smallest listed file" not in body

@@ -1,5 +1,3 @@
-"""The `mutation` mode: the cost estimate, the prepass and the per-module run."""
-
 import concurrent.futures
 import json
 import os
@@ -60,7 +58,6 @@ def mutation_prepass_prompt(repo, candidates):
 
 
 def mutation_jobs():
-    """`MUTATION_JOBS`: how many modules run at once."""
     return _positive_from_env("MUTATION_JOBS")
 
 
@@ -86,9 +83,6 @@ def mutation_cost_estimate(n, jobs=1, timeout_s=None, backend=CLAUDE):
 
 
 def _prepass_ranker(repo, backend=CLAUDE, timeout=None):
-    """The `rank_fn` of `mutation_run.run`: the model prepass's order of the
-    candidates, which only breaks ties. A failed prepass is named and gives no
-    ranking, so the order is recency alone."""
 
     def rank(candidates):
         prompt = mutation_prepass_prompt(repo, candidates)
@@ -124,11 +118,10 @@ def mutation_mode(repo, modules, out, whole_repo=False, backend=CLAUDE):
             modules=modules,
             rank_fn=_prepass_ranker(repo, backend, timeout) if use_prepass else None,
         )
-    except Exception as e:  # named below, never an empty target list
+    except Exception as e:
         if modules is None:
             print(f"mutation-target probe failed: {e!r}", file=sys.stderr)
             sys.exit(1)
-        # The targets are given; only the no-tests count is unknown, and why is kept.
         probe_error = f"no-tests probe failed: {e!r}"
         print(probe_error, file=sys.stderr)
         planned = None
@@ -159,9 +152,8 @@ def mutation_mode(repo, modules, out, whole_repo=False, backend=CLAUDE):
     print(f"collecting under: {collection}\n")
 
     notest_json = str(Path(collection, "mutation-no-tests.json"))
-    # A planning failure is a real "don't know", never a silent zero — the
-    # index must render this as could-not-determine, not as a repo with zero
-    # testless modules.
+    # A planning failure is a real "don't know": the index must render it as
+    # could-not-determine, never as a repo with zero testless modules.
     data = (
         {"error": probe_error}
         if planned is None
@@ -231,7 +223,7 @@ def _guarded_mutation_module(repo, module, run, agy=None):
     other modules still run and it is listed under FAILED modules."""
     try:
         return _run_mutation_module(repo, module, run, agy)
-    except Exception as e:  # reported by name, never swallowed
+    except Exception as e:
         reason = f"crashed: {e!r}"
         print(f"[mutation:{module}] FAILED: {reason}")
         return reason
@@ -241,8 +233,7 @@ def _resolve_env(wt, module, log):
     """Make a mutation worktree ready for its module's audit, writing `log`.
     Returns None, else why the env could not be resolved. A JS target needs no
     Python env: Stryker is the skills repo's own, so only the repo's locked
-    packages are installed, for its test's imports. Any other target needs a
-    Python manifest and `uv sync`."""
+    packages are installed, for its test's imports."""
     if module.endswith(auditlib.JS_SUFFIXES):
         skip = None
         if not Path(wt, "package-lock.json").is_file():
@@ -260,7 +251,6 @@ def _resolve_env(wt, module, log):
         name = "uv sync"
     else:
         reason = "no recognized env manifest (uv.lock/pyproject.toml); env resolution heuristic ceiling"
-        # report_failure points at the log
         Path(log).write_text(f"{reason}\n", encoding="utf-8")
         return reason
     print(f"[mutation:{module}] resolving env ({name})")
@@ -277,8 +267,6 @@ def _resolve_env(wt, module, log):
 
 
 def _audit_on_agy(agy, prompt, wt, log, answered):
-    """One module's audit on `agy`, `agy` being `(Backend, Gate)`: the failure
-    reason, or None. `answered()` judges the manifest, as for `claude`."""
     backend, gate = agy
     refusal = gate.refusal()
     if refusal:
@@ -293,8 +281,7 @@ def _audit_on_agy(agy, prompt, wt, log, answered):
 def _run_mutation_module(repo, module, run, agy=None):
     """Audit one module in its own worktree, on `claude` or, with `agy`
     (`(Backend, Gate)`), on `agy`. Returns None on success, else the failure
-    reason — a setup failure, a failed run or no manifest, the sweep's
-    `run_one` rule; `done` prints only on success."""
+    reason: a setup failure, a failed run or no manifest."""
     slug = module_slug(module)
     collection = run.collection
     wt = str(Path(run.worktrees, slug))
@@ -309,9 +296,9 @@ def _run_mutation_module(repo, module, run, agy=None):
     reason = None
     added = False
     try:
-        # The one cleanup for this worktree: `scratch_worktree` removes it on
-        # every exit, an exception included. mutation_mode keeps an outer
-        # sweep of `worktrees/` as the backstop for a crash mid-`add`.
+        # `scratch_worktree` removes this worktree on every exit, an exception
+        # included; mutation_mode's outer sweep of `worktrees/` is the backstop
+        # for a crash mid-`add`.
         with shellcmd.scratch_worktree(repo, "HEAD", wt):
             added = True
             reason = _resolve_env(wt, module, log)

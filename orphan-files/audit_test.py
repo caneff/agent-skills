@@ -1,5 +1,3 @@
-"""Tests for orphan-files' mechanical pass over the fixture repo and its answer key."""
-
 import json
 import shutil
 import subprocess

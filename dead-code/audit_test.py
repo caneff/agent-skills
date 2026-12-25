@@ -1,5 +1,3 @@
-"""Tests for dead-code's vulture parser."""
-
 import json
 import os
 import subprocess
@@ -159,7 +157,6 @@ def test_parse_knip_leaves_dependency_findings_to_the_dependencies_audit():
     "text", ["", "not json", "[]", '{"files": []}', '{"issues": "x"}']
 )
 def test_parse_knip_refuses_output_that_is_not_the_report(text):
-    """An answer that is not knip's report must not read as "no findings"."""
     with pytest.raises(KnipFailed):
         parse_knip(text)
 
@@ -261,8 +258,6 @@ def _installed_knip():
 
 
 def _fake_knip(tmp_path, report):
-    """A knip stand-in that prints `report` as its JSON and exits 1, and
-    records the directory it ran in."""
     knip = tmp_path / "fake-knip"
     (tmp_path / "report.json").write_text(json.dumps(report))
     knip.write_text(
@@ -317,10 +312,9 @@ def test_the_search_stops_at_the_git_top_level_even_with_a_package_json_above_it
 
 
 def test_real_knip_on_the_js_fixture_matches_the_answer_key():
-    """The answer key's raw block is knip's captured output; the table's
-    expected rows are what the mechanical pass must reproduce from the real
-    tool, the `<script>`-loaded page.js included (it is the judgment pass's
-    to rescue, not this pass's)."""
+    """The mechanical pass must reproduce knip's rows as the answer key
+    holds them, the `<script>`-loaded page.js included: rescuing it is the
+    judgment pass's job."""
     rows = run_knip(JS_FIXTURE, knip_bin=_installed_knip())
     got = sorted((r["file"], r["category"], r["summary"].split("'")[1]) for r in rows)
     answer_key = json.loads(

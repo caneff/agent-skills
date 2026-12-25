@@ -1,5 +1,4 @@
-"""What the scanners in `tests/` share: the tracked-file listing, where a word appears in it,
-and which Python is test code.
+"""What the scanners in `tests/` share.
 
 A Python file is test code by its path (`*_test.py`, `conftest.py`, under `tests/` or a
 `fixtures/` directory) or by opting in with a line of its own, `# test-only: <whose helper>`.
@@ -23,8 +22,7 @@ GIT_ENV = {
 
 
 def seed_repo(root, files):
-    """Make `root` a git repo that tracks `files`, a `{path: text}` map, and return it
-    as a string."""
+    """Make `root` a git repo that tracks `files` (`{path: text}`); returns it as a string."""
     subprocess.run(["git", "init", "-q"], cwd=root, env=GIT_ENV, check=True)
     for rel, text in files.items():
         p = Path(root, rel)

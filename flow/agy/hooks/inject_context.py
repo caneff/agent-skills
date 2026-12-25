@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""PreInvocation hook: hand the model what the Claude hooks said since the last
-model call (`context_queue.py`)."""
 
 from __future__ import annotations
 

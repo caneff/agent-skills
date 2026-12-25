@@ -1,7 +1,3 @@
-// Tests for audit.mjs, the JS sibling of audit.py. One node:test case per
-// detector group, so a failure names the group instead of stopping the whole
-// check at its first bad assertion. These were audit.mjs's `--selfcheck`.
-// The gate and CLI cases are in audit-gate.test.mjs.
 import { test } from "node:test";
 import assert from "node:assert";
 import {
@@ -27,7 +23,6 @@ function testCallFrom(src) {
   const tree = parseSource(src, "snippet.test.js");
   return testCalls(tree)[0];
 }
-/** The smell names `smellsIn` finds for a snippet, in call order. */
 function smellsOf(src) {
   return smellsIn(parseSource(src, "snippet.test.js"), src).map(([, smell]) => smell);
 }
@@ -39,7 +34,6 @@ function testCallCount(src) {
 }
 
 test('test-call collection: modifiers are tests, lifecycle hooks are not (#677)', () => {
-  // 0. test-call collection: modifiers are tests, lifecycle hooks are not
   assert(testCallCount("test.after(() => { server.close(); })") === 0, "lifecycle hook is not a test call");
   assert(testCallCount("test.before(() => { server.listen(); })") === 0, "before hook is not a test call");
   assert(testCallCount("test.beforeEach(() => { reset(); })") === 0, "beforeEach hook is not a test call");
@@ -53,10 +47,6 @@ test('test-call collection: modifiers are tests, lifecycle hooks are not (#677)'
 });
 
 test("Playwright's in-body test.skip(cond, 'why') is an annotation, not a test call (#774)", () => {
-  // 0a. Playwright's bare conditional-skip form -- `test.skip(cond, 'why')`,
-  // called in-body with no callback -- is a real test's own annotation, not a
-  // test definition. Shape (condition+reason, no callback), not the `skip`
-  // name, is what distinguishes it from `it.skip('title', fn)`.
   assert(
     testCallCount(
       "test('t', ({ browserName }) => { test.skip(browserName === 'webkit', 'not supported'); expect(compute()).toBe(1); });",
@@ -70,9 +60,7 @@ test("Playwright's in-body test.skip(cond, 'why') is an annotation, not a test c
     [],
     "test.skip(cond, 'why') inside a real test -> no spurious empty/skipped finding",
   );
-  // The condition can itself be a fixture-reading callback -- a function in
-  // the first-argument (condition) position is still the annotation shape,
-  // not a test, because the title always comes first in a real test.
+  // A function in the condition position is still the annotation: a real test's title comes first.
   assert(
     testCallCount(
       "test('t', ({ browserName }) => { test.skip(({ browserName }) => browserName === 'webkit', 'not supported'); expect(compute()).toBe(1); });",
@@ -86,9 +74,6 @@ test("Playwright's in-body test.skip(cond, 'why') is an annotation, not a test c
     [],
     "test.skip(callback-condition, 'why') inside a real test -> no spurious finding",
   );
-  // A real skipped test's callback need not be inline, and its title need
-  // not be a literal -- the callback in the last-argument position is what
-  // makes it a test, not the title's own shape.
   assert(
     testCallCount("function body() { expect(a).toBe(b); } it.skip('x', body);") === 1,
     "it.skip('title', <named callback>) is still a real test call",
@@ -100,8 +85,6 @@ test("Playwright's in-body test.skip(cond, 'why') is an annotation, not a test c
 });
 
 test('suite aliases, config calls and in-body annotations are not test calls (#679)', () => {
-  // 0b. suite aliases, config calls and bare in-body annotations are not test
-  // calls.
   assert.deepEqual(
     smellsOf("test.describe('group', () => { test('works', () => { assert.equal(1, 1); }); });"),
     ["tautology"],
@@ -147,13 +130,10 @@ test('suite aliases, config calls and in-body annotations are not test calls (#6
     !isVitestFile(parseSource("test.afterEach(() => { expect(a).toBe(b); });", "s.test.js")),
     "a file whose only test.<method> calls are hooks plus expect does not count as a suite via the gate",
   );
-  // The gate's evidence predicate covers SUITE_ROOTS (describe/it/test), not
-  // just TEST_ROOTS: describe.only/describe.each are still suite evidence,
-  // and the widened denylist still excludes a
-  // describe.<hook>/describe.<config> combination. No bare
-  // `it`/`test`/`describe` call anywhere in these two -- only the modifier
-  // member call itself can supply suite evidence, isolating the regression
-  // from a nested real test masking it.
+  // describe.only/describe.each are suite evidence too (SUITE_ROOTS, not just
+  // TEST_ROOTS), and a describe.<hook>/describe.<config> combination is still excluded.
+  // Neither fixture holds a bare `it`/`test`/`describe` call, so a nested real test
+  // cannot mask the regression.
   assert(
     isVitestFile(
       parseSource("describe.only('g', () => { hand('x', () => { expect(a).toBe(b); }); });", "s.test.js"),
@@ -270,9 +250,6 @@ test('interaction-only assertion', () => {
     assert(!isInteractionOnly(testCallFrom(src), src), "interaction-only negative (node:test)");
   }
   {
-    // Mixing an outcome assertion in with a spy check must not fire — the
-    // constraint that isInteractionOnly reuse assertionsIn() so it doesn't
-    // misfire on a mixed set.
     const src =
       "it('x', () => { const result = subject.run(); expect(result).toBe('ok'); expect(fn).toHaveBeenCalled(); })";
     assert(!isInteractionOnly(testCallFrom(src), src), "interaction-only negative (vitest, mixed assertions)");
@@ -280,8 +257,6 @@ test('interaction-only assertion', () => {
 });
 
 test('broad exception expectation', () => {
-  // 6. broad exception expectation: `toThrow()` / `toThrowError()` with no
-  // argument pass on any error, the wrong one included.
   const broad = (src) => isBroadThrow(testCallFrom(src));
   assert(broad("it('x', () => { expect(() => f()).toThrow(); })"), "toThrow() positive");
   assert(broad("it('x', () => { expect(() => f()).toThrowError(); })"), "toThrowError() positive");
@@ -295,7 +270,6 @@ test('broad exception expectation', () => {
 });
 
 test('duplicate title', () => {
-  // 7. duplicate title: two tests in one describe with the same literal title.
   const dupLines = (src) =>
     smellsIn(parseSource(src, "snippet.test.js"), src)
       .filter(([, smell]) => smell === LOST_DUPLICATE)

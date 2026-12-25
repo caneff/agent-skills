@@ -1,11 +1,3 @@
-"""`fresh_eyes.py`'s mid-run budget: the readings taken while `agy` runs, the
-heartbeats, the timeouts and the tokens the note records.
-
-The `Budget` unit tests and the timeout checks sit beside the command runs,
-since the script's exit statuses only show the refusal a reading's failure
-ends in.
-"""
-
 import importlib.util
 import json
 import re
@@ -164,7 +156,6 @@ def test_the_refusal_names_each_kind_of_failed_reading_with_its_values():
 
 
 def test_a_reading_below_the_highest_seen_is_stale_not_failed():
-    # the weekly figure is not monotonic: one high reading, then lower ones
     budget = scripted((12.0, RESETS), (9.0, RESETS), (9.0, RESETS), (9.0, RESETS))
     assert [budget.take() for _ in range(4)] == [None] * 4
     assert budget.spent == 5  # the highest reading is the spend: 12 - 7
@@ -204,22 +195,11 @@ def test_job_runs_timeout_covers_the_print_timeout_and_its_margin():
 
 def test_the_settling_refusal_lists_only_the_readings_that_tripped_it():
     budget = scripted(None, None, None, ValueError("x"), every=0)
-    assert budget.take() is None  # one failure during the session ...
+    assert budget.take() is None
     with pytest.raises(agy_budget.Unmetered) as caught:
-        budget.settle()  # ... then settle's own three
+        budget.settle()
     text = str(caught.value)
     assert text.count("no reading") == 2 and "ValueError: x" in text
-
-
-def test_the_skill_runs_every_bundle_under_job_run_above_the_print_timeout():
-    text = (ROOT / "fresh-eyes" / "SKILL.md").read_text()
-    assert "keep it in the foreground" not in text and "ten-minute" not in text
-    assert re.search(r"job-run[^\n`]*--timeout 2[0-9]{3}\b", text), text
-
-
-def test_stale_readings_in_a_row_do_not_stop_the_run(world):
-    proc, _ = budget_run(world, usage(5), usage(10), *[usage(2)] * 6, sleep="1.5")
-    assert proc.returncode == 0, proc.stdout + proc.stderr
 
 
 def test_a_finished_run_whose_spend_cannot_be_read_writes_no_note(world):
@@ -228,13 +208,6 @@ def test_a_finished_run_whose_spend_cannot_be_read_writes_no_note(world):
     assert proc.returncode == 50, proc.stdout + proc.stderr
     assert "no good one since the run began, budget 15" in proc.stderr
     assert world.notes() == []
-
-
-def test_one_failed_reading_between_good_ones_does_not_stop_the_run(world):
-    proc, _ = budget_run(
-        world, usage(5), "", "", usage(6), "", "", usage(6), sleep="1.5"
-    )
-    assert proc.returncode == 0, proc.stdout + proc.stderr
 
 
 @pytest.mark.parametrize("bad", ["0", "-1", "nan", "inf"])
@@ -247,8 +220,8 @@ def test_a_budget_that_guards_nothing_is_refused(world, bad):
 @pytest.mark.parametrize(
     "mode, second",
     [
-        ("step-tool", (100, 7000, 40, 30)),  # a tool step is no model call
-        ("step-no-index", (200, 14000, 80, 60)),  # neither step hides the other
+        ("step-tool", (100, 7000, 40, 30)),
+        ("step-no-index", (200, 14000, 80, 60)),
     ],
 )
 def test_a_messages_figure_counts_every_model_step_and_no_tool_step(

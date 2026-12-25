@@ -1,6 +1,3 @@
-//! Shared test support. This file is the implement-dispatch fixture: a
-//! scratch origin plus a clone under a temp dir, and the fake `gh`/`herdr`
-//! from `lane-fake` on a scratch PATH. `cleanup` is the merge-cleanup fixture.
 #![allow(dead_code)]
 
 pub mod cleanup;
@@ -40,9 +37,6 @@ impl Fixture {
         std::fs::create_dir_all(tmp.path().join("bin")).unwrap();
         let fake = fake_path();
         std::os::unix::fs::symlink(&fake, tmp.path().join("bin/gh")).unwrap();
-        // The one agent counter (`agents.py live`): `live.out` holds its
-        // count (default 1); `live.fail` makes it fail, as an unreadable
-        // `ps` or herdr does.
         let counter = tmp.path().join("home/.agents/skills/implement-spec/agents.py");
         std::fs::create_dir_all(counter.parent().unwrap()).unwrap();
         let root = tmp.path().display();
@@ -51,12 +45,8 @@ impl Fixture {
             format!("import os, sys\nif os.path.exists('{root}/live.fail'):\n    print('herdr agent list failed', file=sys.stderr)\n    sys.exit(1)\nprint(open('{root}/live.out').read().strip() if os.path.exists('{root}/live.out') else 1)\n"),
         )
         .unwrap();
-        // `git` itself is NOT faked here: every other test file that builds
-        // its own Command from `path_env()` never sets REAL_GIT, and a shadowed
-        // "git" with nothing to delegate to recurses into itself. Only
-        // `dispatch_with_git_hang` below adds it, on a PATH of its own —
-        // `real_git_path` is resolved there too (#849 standards gate, S6),
-        // not here, since no other method needs it.
+        // `git` is not faked here: most tests never set REAL_GIT, and a fake
+        // `git` with nothing to pass calls on to recurses into itself.
         Fixture { tmp }
     }
 
@@ -97,11 +87,10 @@ impl Fixture {
         dir
     }
 
-    /// What a worktree's Node install needs (#1624): the real shared
-    /// `common/` linked where the lane looks for it, and an `npm` stub on
-    /// the fake PATH that logs its call to `$NPM_LOG` and makes
-    /// `node_modules` in its cwd (or prints a line and fails when
-    /// `$NPM_RED` is set). Returns the log's path.
+    /// What a worktree's Node install needs: the real shared `common/` linked
+    /// where the lane looks for it, and an `npm` stub on the fake PATH that
+    /// logs its call to `$NPM_LOG` and makes `node_modules` in its cwd (or
+    /// fails when `$NPM_RED` is set). Returns the log's path.
     pub fn stub_npm(&self) -> PathBuf {
         let skills = self.home().join(".agents/skills");
         std::fs::create_dir_all(&skills).unwrap();
@@ -136,11 +125,8 @@ impl Fixture {
         format!("{}:{}", self.tmp.path().join("bin").display(), real)
     }
 
-    /// A plain dispatch of the tests below names only `--repo` and its
-    /// tickets; the one mode the binary has (`--subagent`, which needs a run
-    /// file) is added here, and run file `run-1` is seeded when none exists.
-    /// Anything that names its own mode (`--subagent`, `--spec`,
-    /// `--await-slot`, `--help`) or its own `--run` goes through untouched.
+    /// A call naming no mode gets `--subagent` and, without its own `--run`, a
+    /// seeded run file `run-1`.
     fn mode_args(&self, args: &[&str]) -> Vec<String> {
         let own = args.iter().any(|a| matches!(*a, "--subagent" | "--spec" | "--await-slot" | "--branch-only" | "--help" | "-h"));
         let mut out: Vec<String> = args.iter().map(|a| a.to_string()).collect();
@@ -161,9 +147,7 @@ impl Fixture {
 
     /// `dispatch`, then what the dispatching session does next: the worker's
     /// workspace and branch `implement-<n>` for the lowest ticket named, made
-    /// off origin/main under `<repo>/.claude/worktrees/` (the subagent's own
-    /// worktree is `agent-<id>`; where it sits does not matter to the guard
-    /// tests that commit in it).
+    /// off origin/main under `<repo>/.claude/worktrees/`.
     pub fn dispatch_in_worktree(&self, args: &[&str], scenario: &[(&str, &str)]) -> Output {
         let out = self.dispatch(args, scenario);
         if out.status.success() {
@@ -188,13 +172,8 @@ impl Fixture {
         cmd.output().unwrap()
     }
 
-    /// `dispatch`, with `git` itself faked: a passthrough proxy to the real
-    /// binary (`real_git_path`) placed on its own PATH entry ahead of
-    /// `path_env()`'s, except that a call whose args contain `hang` never
-    /// returns — standing in for a hung `git` subprocess so a test can prove
-    /// an OS-level bound actually fires rather than assuming it. Kept off
-    /// the plain `dispatch`'s PATH entirely: every other test's `git` calls
-    /// hit the real binary directly, exactly as before this method existed.
+    /// `dispatch`, but a `git` call whose args contain `hang` never returns;
+    /// every other call passes through to the real binary.
     pub fn dispatch_with_git_hang(&self, args: &[&str], scenario: &[(&str, &str)], hang: &str) -> Output {
         let git_bin = self.tmp.path().join("git-bin");
         std::fs::create_dir_all(&git_bin).unwrap();
@@ -217,11 +196,11 @@ impl Fixture {
         std::fs::read_to_string(self.call_log()).unwrap_or_default()
     }
 
-    /// Runs implement-dispatch with its stdout closed before the process
-    /// gets to write anything — the limit of `| head -n1` closing early.
-    /// Dropping the read end right after spawn reliably beats dispatch's first
-    /// `println!`: all its real work (git, the fake gh/herdr) happens before
-    /// it. Returns the exit code (`None` if killed by a signal) and stderr.
+    /// Runs implement-dispatch with its stdout closed before it writes
+    /// anything, the limit of `| head -n1` closing early. Dropping the read
+    /// end right after spawn reliably beats dispatch's first `println!`: all
+    /// its real work happens before it. Returns the exit code (`None` if
+    /// killed by a signal) and stderr.
     pub fn dispatch_broken_pipe(&self, args: &[&str], scenario: &[(&str, &str)]) -> (Option<i32>, String) {
         use std::io::Read;
         let mut cmd = Command::new(bin_path());
@@ -258,8 +237,7 @@ fn run_ok(program: &str, args: &[&str], cwd: Option<&Path>) {
     assert!(status.success(), "{program} {:?} failed", args);
 }
 
-/// A binary's stdout alone, trimmed: what a test compares a printed answer
-/// against.
+/// A binary's stdout alone, trimmed.
 pub fn stdout(out: &Output) -> String {
     String::from_utf8_lossy(&out.stdout).trim().to_string()
 }

@@ -1,17 +1,13 @@
 # shellcheck shell=bash
-# Sourced by the witness-check*.test.sh suites: the fixture repos, the stubbed box and the
-# assertion helpers. Every suite runs the real script. The caller sets `set -euo pipefail`
-# and ends with `finish <its path>`.
+# Sourced by the witness-check*.test.sh suites. The caller sets `set -euo pipefail` and ends
+# with `finish <its path>`.
 # BASH_SOURCE rather than `git rev-parse --show-toplevel`, and GIT_* scrubbed:
-# a caller's leaked GIT_DIR/GIT_WORK_TREE would point git at the caller's repo
-# (#620).
+# a caller's leaked GIT_DIR/GIT_WORK_TREE would point git at the caller's repo.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd "$here/.." && pwd)"
 fail=0
 
-# Prose can claim isolation; only running the check witnesses it. Every run below calls the
-# script the skill tells reviewers to call, never a copy.
 checker="$here/witness-check.sh"
 [ -f "$checker" ] || { echo "FAIL: missing $checker" >&2; exit 1; }
 
@@ -29,8 +25,8 @@ cleanup() {
 trap cleanup EXIT
 . "$here/../tests/fixture-identity.sh"
 make_repo() { # <name> <setup commands, run in the new repo> -> the reviewed worktree's path
-  # The reviewed tree is a LINKED worktree, which is what every review in this lane runs on: its
-  # `.git` is a file holding a gitdir pointer, so a byte copy of it would share this repo's index.
+  # The reviewed tree is a LINKED worktree, as every review's is: its `.git` is a file
+  # holding a gitdir pointer, so a byte copy of it would share this repo's index.
   (
     cd "$scratch" && git init -q -b main "$1" && cd "$1" &&
     fixture_identity "$scratch/$1" "$scratch" && eval "$2" &&
@@ -52,8 +48,8 @@ repo="$(make_repo repo "$base_setup")"
 # reads the live agents, so on a loaded box an overlap assertion would go red for the machine's state.
 home="$scratch/home"; mkdir -p "$home/.agents" "$scratch/bin"
 ln -s "$repo_root" "$home/.agents/skills"
-# The stub box is 30 claude sessions, one of them working: the idle shape of #2233. Each is a
-# real live process, because the counter checks a session record's `procStart` against /proc.
+# The stub box is 30 claude sessions, one of them working. Each is a real live process,
+# because the counter checks a session record's `procStart` against /proc.
 mkdir -p "$home/.claude/sessions"
 for i in $(seq 1 30); do
   sleep 600 >/dev/null 2>&1 &
@@ -69,7 +65,7 @@ case "\$*" in
   *) sed 's/.*/claude/' '$scratch/claude.pids' ;;
 esac
 STUB
-herdr_listing() { # <how many of the 30 panes are working; the rest are idle or done>
+herdr_listing() {
   python3 -c 'import json, sys
 n = int(sys.argv[1])
 print(json.dumps({"result": {"agents": [
@@ -87,7 +83,7 @@ export JOB_RUN_MEMINFO="$scratch/meminfo.roomy"
 real_git="$(command -v git)"
 cache="$home/.cache/agent-reviews/skills"
 
-run() { # <reviewed tree> <checker args...>: stdout+stderr of one call; exit status is the call's
+run() {
   local tree="$1"; shift
   ( cd "$tree" && env -u PYTHONDONTWRITEBYTECODE HOME="$home" PATH="${shim:+$shim:}$scratch/bin:$PATH" \
       bash "$checker" --worktree "$tree" "$@" 2>&1 )
@@ -109,11 +105,11 @@ def get(row, dotted):
 print(" ".join(str(get(hit[0], f)) for f in fields) if len(hit) == 1 else "MISSING")
 PY
 }
-check() { # <description> <command...>: fails the suite with the description when the command is false
+check() {
   local why="$1"; shift
   "$@" || { echo "FAIL: $why" >&2; fail=1; }
 }
-finish() { # <suite path>: the suite's verdict and exit status
+finish() {
   finished=1
   if [ "$fail" -eq 0 ]; then
     echo "PASS $1"

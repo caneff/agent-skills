@@ -1,9 +1,3 @@
-//! What `git worktree remove --force` would throw away from one worktree,
-//! read once at the boundary and classified: modified, untracked, ignored
-//! work, regenerable caches, names the repo declares discardable, empty
-//! ignored directories and nested linked worktrees. `merge-cleanup`'s guards,
-//! dry-run blockers, reaper and sweep all judge a worktree through this one
-//! read.
 
 use crate::runner::quiet_stdout;
 use crate::worktree::Worktrees;
@@ -15,25 +9,23 @@ pub use entry::CACHE_DIRS;
 mod names;
 pub use names::{DirtyKind, NAMES_SHOWN, collapse_nested_worktrees, first_names, names_shown};
 
-/// What `git worktree remove --force` would throw away: a worktree's
-/// `git status --porcelain --ignored` entries, by kind. Git collapses an
-/// untracked or ignored directory to one entry; `file_ignored` expands
-/// the ignored ones by what is on disk beneath them.
+/// What `git worktree remove --force` would throw away: a worktree's `git
+/// status --porcelain --ignored` entries, by kind. Git collapses an ignored
+/// directory to one entry; `file_ignored` expands it by what is on disk
+/// beneath.
 #[derive(Default)]
 pub struct WorktreeFiles {
     pub modified: Vec<String>,
     pub untracked: Vec<String>,
-    /// Ignored entries that are not regenerable caches — `.scratch/` evidence —
-    /// and the modified, untracked and ignored files of a nested worktree,
-    /// prefixed by its path.
+    /// Ignored entries that are not caches, plus a nested worktree's modified,
+    /// untracked and ignored files, prefixed by its path.
     pub ignored: Vec<String>,
     pub caches: Vec<String>,
-    /// Ignored directory paths, without the trailing slash, holding no file
-    /// anywhere beneath them: the removal takes them and nothing is lost, so
-    /// they are not work.
+    /// Ignored directory paths, no trailing slash, holding no file beneath
+    /// them: the removal loses nothing, so they are not work.
     pub empty_dirs: Vec<String>,
-    /// Ignored entries the repo's own AGENTS.md declares discardable,
-    /// listed apart from `caches` so the output says who approved the loss.
+    /// Ignored entries the repo's AGENTS.md declares discardable; apart from
+    /// `caches` so the output says who approved the loss.
     pub declared: Vec<String>,
     /// Ignored entries under `.scratch/` that `drop_scratch` took out of
     /// `ignored`, for the caller to name once the removal has happened.
@@ -42,9 +34,7 @@ pub struct WorktreeFiles {
     /// taken out of `ignored`: approved, so `since` never reports one as new.
     pub kept: Vec<String>,
     /// Registered linked worktrees nested anywhere beneath this one, outer
-    /// before inner. `git worktree remove --force` on the parent deletes their
-    /// files and leaves each registered, so they are removed first, inner
-    /// first. Their own uncommitted work is in `ignored`, prefixed.
+    /// before inner. Their own uncommitted work is in `ignored`, prefixed.
     pub nested: Vec<NestedWorktree>,
 }
 
@@ -63,9 +53,9 @@ pub fn is_scratch(name: &str) -> bool {
     name == ".scratch/" || name.starts_with(".scratch/")
 }
 
-/// `dir` is the root of a linked worktree registered with some repo: its
-/// `.git` is a file and git can name that repo's git directory. A directory
-/// with a made-up `.git` file, or a full clone, is not.
+/// A linked worktree registered with some repo: its `.git` is a file and git
+/// can name that repo's git directory. A made-up `.git` file, or a full clone,
+/// is not.
 fn nested_worktree(dir: &Path) -> Option<NestedWorktree> {
     if !dir.join(".git").is_file() {
         return None;
@@ -82,16 +72,14 @@ fn nested_worktree(dir: &Path) -> Option<NestedWorktree> {
 }
 
 impl WorktreeFiles {
-    /// `None` when git cannot read the status of a worktree that is on disk.
-    /// A worktree whose directory is already gone holds nothing to lose. The
-    /// untracked and ignored modes are spelled out, so a
-    /// `status.showUntrackedFiles=no` config cannot hide files from the guard.
-    /// Untracked files one by one, so `recheck` sees a file new inside `dir/`.
-    /// `matching`, not `traditional`: a directory holding only an ignored
-    /// cache is not collapsed to its parent (`sub/`), which `is_cache` could
-    /// not tell from work. `primary` is the primary checkout of the repo `wt`
-    /// belongs to, read off the caller's listing: its AGENTS.md says which
-    /// ignored names are discardable.
+    /// `None` when git cannot read the status of a worktree that is on disk;
+    /// one whose directory is gone holds nothing to lose. The modes are
+    /// spelled out so a `status.showUntrackedFiles=no` config cannot hide
+    /// files from the guard: untracked files one by one, so `recheck` sees a
+    /// file new inside `dir/`; `matching`, not `traditional`, so a directory
+    /// holding only an ignored cache is not collapsed to its parent, which
+    /// `is_cache` could not tell from work. `primary` is the primary checkout
+    /// of `wt`'s repo: its AGENTS.md says which ignored names are discardable.
     pub fn read(wt: &str, primary: &str) -> Option<Self> {
         let Some(out) = quiet_stdout("git", &["-C", wt, "status", "--porcelain", "--untracked-files=all", "--ignored=matching"]) else {
             return (!Path::new(wt).exists()).then(Self::default);
@@ -110,11 +98,10 @@ impl WorktreeFiles {
                 files.file_ignored(wt, &declared_names, IgnoredEntry::parse(rest));
                 continue;
             }
-            // Porcelain v1 writes a rename or a copy as `<orig> -> <new>`,
-            // each path quoted on its own, so those decode by halves:
-            // unquoting the line whole strips the outer pair and strands the
-            // inner quotes. Only for R and C — in any other entry ` -> ` is
-            // just part of a filename, and splitting on it would corrupt one.
+            // Porcelain v1 writes a rename or copy as `<orig> -> <new>`, each
+            // path quoted on its own: unquoting the line whole strands the
+            // inner quotes. Only for R and C: in any other entry ` -> ` is
+            // part of a filename.
             let name = match code.as_bytes()[0] {
                 b'R' | b'C' => rest
                     .split_once(" -> ")
@@ -129,20 +116,13 @@ impl WorktreeFiles {
         Some(files)
     }
 
-    /// Files one ignored entry as cache, declared-discardable (`declared_names`,
-    /// the repo's AGENTS.md list), a nested worktree, work or empty. A directory entry
-    /// stands for whatever is inside it:
-    /// `--ignored=matching` collapses it to one line whether it holds nothing
-    /// or hundreds of files, and counting entries was wrong both ways —
-    /// an empty directory forced a needless `--discard`, and a full one
-    /// reported "1 file(s) would be lost" against hundreds, so `--discard`
-    /// was approved against a count that understated the loss. Classify by
-    /// contents, not by the entry: zero files is `empty` and not work; one or
-    /// more land in `ignored` under their real names, so the refusal states
-    /// the true count and the true loss. A non-directory entry, and a
-    /// directory the walk cannot read, stay `ignored` as themselves — an
-    /// unreadable directory fails closed, never read as "nothing in
-    /// there".
+    /// Files one ignored entry as cache, declared-discardable, a nested
+    /// worktree, work or empty. `--ignored=matching` gives a directory one
+    /// line whether it holds nothing or hundreds of files, so classify by
+    /// contents: no file is `empty`, not work; any file lands in `ignored`
+    /// under its real name, so the refusal states the true count. A
+    /// non-directory entry, and a directory the walk cannot read, stay
+    /// `ignored` as themselves: unreadable fails closed.
     fn file_ignored(&mut self, wt: &str, declared_names: &[String], entry: IgnoredEntry) {
         if is_cache(wt, &entry) {
             self.caches.push(entry.shown());
@@ -165,11 +145,10 @@ impl WorktreeFiles {
         }
     }
 
-    /// When `dir` is the root of a registered linked worktree, file it under
-    /// `nested` (and anything nested inside it after it), put its own
-    /// uncommitted work into `ignored` under its path from `wt`, and say so:
-    /// the walk then skips it. Its checkout is not work; what git does not
-    /// hold in it is, and `--discard` covers that like any other ignored file.
+    /// When `dir` is the root of a registered linked worktree, files it under
+    /// `nested`, puts its uncommitted work into `ignored` under its path from
+    /// `wt`, and returns true so the walk skips it. Its checkout is not work;
+    /// what git does not hold in it is.
     fn take_nested(&mut self, wt: &str, dir: &Path) -> bool {
         let Some(nested) = nested_worktree(dir) else { return false };
         let prefix = dir.strip_prefix(wt).unwrap_or(dir).display().to_string();
@@ -189,8 +168,6 @@ impl WorktreeFiles {
         true
     }
 
-    /// `take_nested` for every directory beneath `dir` (and `dir`), looking at
-    /// directories only and not descending into a worktree it takes.
     fn find_nested(&mut self, wt: &str, dir: &Path) {
         let mut stack = vec![dir.to_path_buf()];
         while let Some(d) = stack.pop() {
@@ -210,10 +187,9 @@ impl WorktreeFiles {
     }
 
     /// Moves every ignored entry under `.scratch/` from `ignored` to
-    /// `scratch`. For a branch confirmed landed only (#1699): scratch is
-    /// evidence until then, and after it everything worth keeping is in the
-    /// review cache, so a landed removal discards it unasked and lists what
-    /// it took. The caller owns that condition; this does not check it.
+    /// `scratch`. For a branch confirmed landed only, which the caller checks:
+    /// until then scratch is evidence, and after it everything worth keeping
+    /// is in the review cache.
     pub fn drop_scratch(&mut self) {
         let (scratch, rest) = std::mem::take(&mut self.ignored).into_iter().partition(|f| is_scratch(f));
         self.ignored = rest;
@@ -256,10 +232,9 @@ impl WorktreeFiles {
         }
     }
 
-    /// "1 modified, 2 untracked file(s) would be lost: f, a, b" — the kinds
-    /// that are present, then their names as `names_shown` shows them.
-    /// Ignored ones lead the list: `--discard` destroys them unseen, so
-    /// modified and untracked names must never push them out.
+    /// "1 modified, 2 untracked file(s) would be lost: f, a, b". Ignored names
+    /// lead: `--discard` destroys them unseen, so modified and untracked ones
+    /// must never push them out.
     pub fn dirty_text(&self) -> String {
         self.text_with(names_shown(DirtyKind::Ignored, &self.ignored))
     }
@@ -276,7 +251,6 @@ impl WorktreeFiles {
             .filter(|(_, v)| !v.is_empty())
             .map(|(k, v)| format!("{} {k}", v.len()))
             .collect();
-        // One list of modified and untracked names, capped as `Modified` is.
         let others: Vec<String> = self.modified.iter().chain(&self.untracked).cloned().collect();
         let names: Vec<String> = (!self.ignored.is_empty())
             .then_some(ignored)
@@ -299,7 +273,6 @@ fn files_under(dir: &Path, skip: &mut dyn FnMut(&Path) -> bool) -> Option<Vec<St
             let entry = entry.ok()?;
             let rel = format!("{prefix}{}", entry.file_name().to_string_lossy());
             if entry.file_type().ok()?.is_dir() {
-                // A registered worktree is handed to `skip`, which owns it.
                 if !skip(&entry.path()) {
                     stack.push((entry.path(), format!("{rel}/")));
                 }

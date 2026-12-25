@@ -2,28 +2,24 @@
 
     render_grids.py <puzzle.scl.txt> <grids dir> <id>...
 
-Runs under sudokupad-render's project (`uv run --project`), which `rerender.sh`
-does. `<grids dir>/grids.json` holds the requests `solve-guide --grids` wrote,
-each `{"id", "actions", "cosmetics"}` (sudoku-kit's `guide_grids`). For each id
-named, the puzzle plus that request's cosmetics is saved as
-`<grids dir>/<id>.scl.txt` and drawn with its actions to `<grids dir>/<id>.png`,
-all in one `screenshot` launch with SudokuPad's cell grid kept; grids drawn
-before come from sudokupad-render's own cache. The launch also writes each
-board's viewBox to `<grids dir>/<id>.viewbox` (`x y w h`, 64 units per cell),
-and `<grids dir>/board.json` holds `{"top", "left", "cellSize"}`: the regions'
-corner on the sheet and the puzzle's stated cell size (`null` when it states
-none), so a caller can place marks over a grid's PNG.
+Runs under sudokupad-render's project (`uv run --project`), which `rerender.sh` does.
+`<grids dir>/grids.json` holds the requests `solve-guide --grids` wrote, each `{"id",
+"actions", "cosmetics"}` (sudoku-kit's `guide_grids`). Per id named, one launch writes
+`<grids dir>/<id>.scl.txt` (the puzzle plus the request's cosmetics), `<id>.png` and
+`<id>.viewbox` (`x y w h`, 64 units per cell). `<grids dir>/board.json` holds `{"top",
+"left", "cellSize"}`: the regions' corner on the sheet and the puzzle's stated cell size
+(`null` when it states none), so a caller can place marks over a grid's PNG.
 
-A request counts cells as the rules file does: the square the puzzle's regions
-cover starts at r1c1 (sudoku-kit's `sudokupad_import`). SudokuPad counts the
-whole sheet, so on a puzzle drawn inside a ring of outside cells every `sl:`
-cell, line point and overlay centre moves by the regions' top-left corner. An
-arrow line (one with `headLength`, in cells) gets its head from
-`cosmetics.add_line`; overlays are SudokuPad's own fields and go in as they are.
+A request counts cells as the rules file does: the square the puzzle's regions cover
+starts at r1c1 (sudoku-kit's `sudokupad_import`). SudokuPad counts the whole sheet, so
+on a puzzle drawn inside a ring of outside cells every `sl:` cell, line point and
+overlay centre moves by the regions' top-left corner. An arrow
+line (one with `headLength`, in cells) gets its head from `cosmetics.add_line`;
+overlays are SudokuPad's own fields and go in as they are.
 
-Exit codes: 0 drawn; 1 a render failed (the message names the output, or every
-id of the launch when the renderer names none, and the renderer's reason; that
-PNG is not written); 2 an id is not in grids.json.
+Exit codes: 0 drawn; 1 a render failed (the message names the output, or every id of the
+launch when the renderer names none; that PNG is not written); 2 an id is not in
+grids.json.
 """
 
 import copy
@@ -58,7 +54,6 @@ def _point(point, top, left):
 
 
 def grid_puzzle(puzzle, request):
-    """(puzzle with the request's cosmetics, actions), both moved onto the sheet."""
     top, left = corner(puzzle)
     puzzle = copy.deepcopy(puzzle)
     for line in request["cosmetics"]["lines"]:

@@ -1,4 +1,4 @@
-//! Tests for the fixture-identity helper (#1728): the refusal path no caller
+//! Tests for the fixture-identity helper: the refusal path no caller
 //! provokes, so neutralising the containment check goes red here.
 mod support;
 

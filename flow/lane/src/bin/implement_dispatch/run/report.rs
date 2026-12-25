@@ -1,9 +1,7 @@
-//! What the run prints: the worker's prompt.
 
 use super::*;
 
-/// `--subagent`: records a slice's base and prints the prompt of a slice, a
-/// plain ticket or a clump. Nothing is created: the session's `Agent` call
+/// Prints the worker's prompt and creates nothing: the session's `Agent` call
 /// makes the worktree and the prompt's first step makes the branch.
 pub(super) fn subagent(dispatch: &Dispatch, claim: &Claim) -> Result<(), ExitCode> {
     let Dispatch { args, request, site, tickets, base, facts } = dispatch;
@@ -12,8 +10,6 @@ pub(super) fn subagent(dispatch: &Dispatch, claim: &Claim) -> Result<(), ExitCod
     let controller = "subagent";
     let Facts { tier, waived_lines, waived_note, default, .. } = *facts;
     let chris_merges = tickets.iter().any(|t| t.chris_merges);
-    // A slice branches from its spec's integration branch; anything else
-    // from the default branch, as every worker does.
     let (what, from) = match base {
         Base::Slice { spec } => {
             claim.step("recording the slice's base", record_base(&primary, &branch, spec), None)?;

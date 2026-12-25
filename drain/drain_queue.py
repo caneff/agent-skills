@@ -1,7 +1,3 @@
-"""The frontier and queue read: what is ready and what is passed over. The contract:
-`drain/CONTRACT.md`.
-"""
-
 import collections
 import sys
 import time
@@ -31,19 +27,14 @@ def read_frontier(ctx, retry=True):
 
 
 def read_queue(ctx):
-    """`(queue, waiting, stranded, passed, behind)`. `queue` is
-    `[(number, title, kind)]`: the unblocked
-    ready tickets and the clear spec parents, oldest first; the anchor is the
-    first. A slice is neither: it is built when its spec anchors. `waiting` is
-    the numbers of specs that have a ready slice and are not in the queue
-    (not ready-for-agent, claimed, blocked), which drain cannot start.
-    `stranded` is `[(number, why)]`: slices whose spec is closed or in another
-    repo, which no spec can anchor (#1485). `passed` is `[(number, why)]`:
-    the other open ready tickets, which a drain passes over (human-held,
-    claimed, blocked, unresolved, or carrying a non-dispatchable label). `behind` is
-    `{spec: [upstream spec]}` for each queued spec that waits on another (#2166). The one read
-    also releases each handed-over ticket's kept workspace (`release_handed`, #2317): it needs
-    this READY listing, and a second read would shift the label-lag count the retry relies on."""
+    """`(queue, waiting, stranded, passed, behind)`. `queue` is `[(number, title, kind)]`: the
+    unblocked ready tickets and the clear spec parents, oldest first. A slice is neither: it is
+    built when its spec anchors. `waiting` is the numbers of specs with a ready slice that drain
+    cannot start. `stranded` is `[(number, why)]`: slices whose spec is closed or in another
+    repo. `passed` is `[(number, why)]`: the other open ready tickets. `behind` is `{spec:
+    [upstream spec]}` for each queued spec that waits on another. The one read also releases each
+    handed-over ticket's kept workspace (`release_handed`): a second read would shift the
+    label-lag count the retry relies on."""
     listing = drain_shell.asked(ctx.tracker.issues, drain_config.READY)
     drain_claims.release_handed(
         ctx, listing
@@ -97,11 +88,9 @@ def read_queue(ctx):
 
 def barren_specs(ctx, issues, buckets, specs):
     """`{spec: why}` for each of `specs` (clear spec parents) with no unblocked slice on the
-    frontier, so drain would claim it with nothing to build (#1974). A spec whose slices have
-    all landed on its branch is not one: its finish is left, which Chris readied again after it
-    was handed over. The `why` names the spec's blocked slices
-    and their blockers when their parents can be read; a read that fails only shortens it, and
-    never keeps a barren spec in the queue."""
+    frontier, so drain would claim it with nothing to build. A spec whose slices have all
+    landed on its branch is not one: its finish is left. A read that fails only shortens the
+    `why`, and never keeps a barren spec in the queue."""
     ready = {t["spec"] for t in buckets["slice"]}
     barren = [n for n in sorted(specs) if n not in ready]
     if not barren:
@@ -152,12 +141,11 @@ def barren_specs(ctx, issues, buckets, specs):
 def upstream_specs(ctx, issues, buckets, specs):
     """`({spec: {upstream spec: [blocked slice]}}, {spec: why})` for each of `specs` (clear spec
     parents). The first maps a spec with a blocked slice that waits on a slice of another spec
-    merged into that spec's integration branch and not yet on main (#2166): such a blocker is
-    open until its spec's PR lands, and only a run of that spec lands it. The second names each
-    spec whose blockers could not be read, so it is held and never anchored unchecked. A blocked
-    ticket whose own parent declaration is malformed is skipped, as `barren_specs` does: it is
-    not a slice of any queued spec, and one malformed ticket must not hold them all. A parent
-    read that did not answer stops the drain (`DrainError`), as `human_held_specs` does (#2301)."""
+    merged into that spec's integration branch and not yet on main: such a blocker is open until
+    its spec's PR lands, and only a run of that spec lands it. The second names each spec whose
+    blockers could not be read, so it is held and never anchored unchecked. A blocked ticket whose
+    own parent declaration is malformed is skipped: one malformed ticket must not hold them all. A
+    parent read that did not answer stops the drain (`DrainError`)."""
     out, failed, parents, landed = {}, {}, {}, {}
     if not specs:
         return out, failed
@@ -183,7 +171,7 @@ def upstream_specs(ctx, issues, buckets, specs):
         try:
             for b in t["blockers"] or ctx.tracker.native_blockers(issue):
                 if tracker_core.is_foreign_blocker(b):
-                    continue  # it lives in another repo: no spec here to walk to
+                    continue
                 if b not in parents:
                     parents[b] = parent_spec(ctx.tracker.issue(b))
                 up = parents[b]
@@ -206,11 +194,10 @@ def upstream_specs(ctx, issues, buckets, specs):
 
 
 def order_by_upstream_specs(ctx, issues, buckets, queue):
-    """`(queue, held, behind)`: `queue` with each spec behind the specs its blocked slices wait on
-    (`upstream_specs`), `{spec: why}` for each spec dropped from it (its blockers could not
-    be read, or an upstream spec cannot be anchored: not in the queue, held itself, in a cycle,
-    or with a kept workspace, which `anchors` skips), and `{spec: [upstream spec]}` for each
-    spec left in the queue behind another (#2301)."""
+    """`(queue, held, behind)`: `queue` with each spec behind the specs its blocked slices wait
+    on, `{spec: why}` for each spec dropped from it (its blockers could not be read, or an
+    upstream spec cannot be anchored), and `{spec: [upstream spec]}` for each spec left in the
+    queue behind another."""
     specs = {n for n, _, k in queue if k == drain_config.SPEC}
     up, failed = upstream_specs(ctx, issues, buckets, specs)
     open_specs = {
@@ -262,20 +249,16 @@ def order_by_upstream_specs(ctx, issues, buckets, queue):
 
 
 def human_held_specs(ctx, specs):
-    """`{spec: why}` for each of `specs` (clear spec parents) with an open slice that waits on
-    Chris: a `ready-for-human` slice's PR needs Chris's merge (#2006), and a `needs-info` slice
-    cannot be built yet (#2333). Slices are serial, so the spec would stop at either. One that
-    has landed on the spec's branch holds nothing, whatever label Chris left on it.
-    Read from each label's listing, not the frontier: such a slice usually lacks
-    `ready-for-agent`, and a blocked one waits in a frontier bucket that a landing unblocks mid-drain.
-    A read that fails stops the drain, since a spec not known to be clear of such a slice must
-    not anchor. A `needs-info` issue whose own parent line is malformed is skipped, as
-    `upstream_specs` skips one: with no sub-issue link it is no queued spec's slice, and one
-    rough draft must not stop every drain."""
+    """`{spec: why}` for each of `specs` (clear spec parents) with an open slice that waits on Chris:
+    a `ready-for-human` slice's PR needs Chris's merge, and a `needs-info` slice cannot be built yet.
+    Slices are serial, so the spec would stop at either. One that has landed on the spec's branch
+    holds nothing, whatever its label. Read from each label's listing, not the frontier: such a slice
+    usually lacks `ready-for-agent`. A read that fails stops the drain: a spec not known to be clear
+    must not anchor. A `needs-info` issue whose own parent line is malformed is skipped: one rough
+    draft must not stop every drain."""
     if not specs:
         return {}
     whys = collections.defaultdict(list)
-    # (label, whether a malformed parent line is skipped rather than a stop)
     for label, skips_malformed in (
         (drain_config.HUMAN, False),
         (drain_config.NEEDS_INFO, True),
@@ -322,8 +305,7 @@ def native_blockers(ctx, issue):
 
 class Listed:
     """`inner` with `issues(label)` answering the one listing drain already read, so the frontier
-    classifies the very issues `passed_over` names rather than a second read that could differ.
-    Every other call goes to `inner`, which is never changed."""
+    classifies the very issues `passed_over` names, not a second read that could differ."""
 
     def __init__(self, inner, listing):
         self._inner, self._listing = inner, listing
@@ -335,13 +317,10 @@ class Listed:
         return list(self._listing)
 
 
-UNRESOLVED = "blocker state unresolved:"  # opens `held_reason`'s wording for an `unresolved` entry
+UNRESOLVED = "blocker state unresolved:"
 
 
 def held_reason(bucket, entry, native=()):
-    """Why a `blocked`, `upstream` or `unresolved` frontier entry is held, the
-    one wording `passed_over` and `barren_specs` share. `native` is the open native blockers read for an entry whose
-    own list is empty (a native dependency)."""
     if bucket == "unresolved":
         return f"{UNRESOLVED} {entry['why']}"
     named = entry["blockers"] or list(native)
@@ -356,7 +335,6 @@ def passed_over(ctx, issues, buckets):
     why = {}
     for name in ("blocked", "upstream", "unresolved"):
         for t in buckets[name]:
-            # only an entry with no listed blocker is held by a native dependency
             unlisted = name == "blocked" and not t["blockers"]
             native = native_blockers(ctx, issues[t["number"]]) if unlisted else ()
             why[t["number"]] = held_reason(name, t, native)

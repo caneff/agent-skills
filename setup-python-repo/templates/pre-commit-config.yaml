@@ -1,13 +1,10 @@
 # Run `uv run pre-commit autoupdate` after copying to pin revs to current.
 
-# The .sandcastle/ subtree's formatting belongs to the template
-# (.sandcastle/CODING_STANDARDS.md rule 6), so no hook here may rewrite it. Inert
-# until a repo adopts sandcastle — the pattern matches nothing when there is no
-# such dir.
+# The .sandcastle/ subtree's formatting belongs to its template (.sandcastle/CODING_STANDARDS.md
+# rule 6), so no hook here may rewrite it. Matches nothing until a repo adopts sandcastle.
 exclude: ^\.sandcastle/
 
 repos:
-  # Upstream, isolated: ruff runs in its own env (doesn't need your deps).
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.15.13
     hooks:
@@ -15,8 +12,6 @@ repos:
         args: [--fix]
       - id: ruff-format
 
-  # Upstream hygiene. check-added-large-files matters for data repos (stops a
-  # stray CSV/checkpoint landing in git).
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v5.0.0
     hooks:
