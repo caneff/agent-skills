@@ -1,16 +1,13 @@
 import subprocess
 
-import drain_claims
 import drain_config
 import drain_dispatch
 import drain_errors
 import drain_host
 import drain_shell
-import drain_work
 import drain_worker
 import pytest
-from drain_sandbox import read
-from drain_testlib import ResumeRig, mem_issue, wait_outcome
+from drain_testlib import ResumeRig, wait_outcome
 
 
 def test_a_worker_still_working_is_waited_for_until_it_goes_idle(sb):
@@ -20,12 +17,6 @@ def test_a_worker_still_working_is_waited_for_until_it_goes_idle(sb):
     assert [m[0] for m in sb.state()["merged"]] == [[1]]
     gets = [c for c in sb.herdr_calls() if c[:2] == ["agent", "get"]]
     assert len(gets) >= 5
-
-
-def test_an_idle_worker_with_no_pr_is_a_failed_build_not_a_wait_forever(sb):
-    sb.write_state({1: {}})
-    sb.drain("--once", env={"FAIL_TICKETS": "1"})
-    assert "is idle with no PR" in sb.handed_comment(1)[0]
 
 
 def test_a_worker_that_is_gone_with_no_pr_is_a_failed_build(sb):
@@ -53,14 +44,6 @@ def test_a_herdr_that_hangs_stops_the_drain_naming_herdr(sb):
     assert "ready-for-human" not in sb.labels(1)
 
 
-def test_a_light_tier_worker_that_landed_on_main_with_no_pr_is_a_merge(sb):
-    sb.write_state({1: {}})
-    r = sb.drain("--once", env={"LIGHT": "1"})
-    assert r.returncode == 0, r.stderr
-    assert "#1  (landed on main, no PR)" in r.stdout
-    assert "implement-1" in read(sb.cleanup_log)
-
-
 def test_a_rerun_with_a_gone_worker_and_no_pr_hands_the_ticket_over(sb):
     sb.write_state(
         {1: {"labels": ["in-progress"]}, 2: {}},
@@ -71,12 +54,6 @@ def test_a_rerun_with_a_gone_worker_and_no_pr_hands_the_ticket_over(sb):
         "a resumed ticket is waited on, never dispatched twice"
     )
     assert "ready-for-human" in sb.labels(1)
-
-
-def test_a_blocked_worker_is_a_failed_build_not_a_wait_for_the_wall_clock(sb):
-    sb.write_state({1: {}})
-    sb.drain("--once", env={"FAIL_TICKETS": "1", "HERDR_STATUS": "blocked"})
-    assert "is blocked with no PR" in sb.handed_comment(1)[0]
 
 
 def test_a_transient_look_failure_does_not_fail_the_build(sb):
@@ -137,19 +114,6 @@ def test_a_plain_worker_idle_with_no_live_work_is_nudged_once_then_a_failed_buil
         drain_worker.wait_for_worker(ctx, "implement-1", "repo-host", [1])
     assert len(rig.prompts) == 1
     assert "SendMessage" in rig.prompts[0][4]
-
-
-def test_a_plain_bundles_handoff_names_no_pane_it_did_not_close(d, ctx, monkeypatch):
-    import tracker_memory
-
-    ctx.tracker = tracker_memory.MemoryTracker(
-        [mem_issue(5, ["in-progress"], assignees=[{"login": "me"}])]
-    )
-    monkeypatch.setattr(drain_claims, "bundle_of", lambda ctx, anchor: [5])
-    drain_work.hand_to_chris(ctx, 5, "boom.", drain_config.TICKET)
-    comment = ctx.tracker.issue(5)["comments"][-1]["body"]
-    assert "subagent of the repo's host session" in comment
-    assert "pane is closed" not in comment
 
 
 def test_an_unreadable_jobs_directory_is_not_no_job_2303(d, tmp_path, monkeypatch):

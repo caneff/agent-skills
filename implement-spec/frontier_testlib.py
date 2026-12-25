@@ -103,7 +103,7 @@ def as_stdout(run):
 
 
 def gh_tracker(run):
-    """The gh adapter over `run`, a `gh_json` stand-in."""
+    """The gh adapter over `run`, a `GhTracker._json` stand-in."""
     return T.GhTracker("owner/repo", run=as_stdout(run))
 
 

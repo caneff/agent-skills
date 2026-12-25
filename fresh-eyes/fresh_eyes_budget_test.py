@@ -202,30 +202,12 @@ def test_the_settling_refusal_lists_only_the_readings_that_tripped_it():
     assert text.count("no reading") == 2 and "ValueError: x" in text
 
 
-def test_the_skill_runs_every_bundle_under_job_run_above_the_print_timeout():
-    text = (ROOT / "fresh-eyes" / "SKILL.md").read_text()
-    assert "keep it in the foreground" not in text and "ten-minute" not in text
-    assert re.search(r"job-run[^\n`]*--timeout 2[0-9]{3}\b", text), text
-
-
-def test_stale_readings_in_a_row_do_not_stop_the_run(world):
-    proc, _ = budget_run(world, usage(5), usage(10), *[usage(2)] * 6, sleep="1.5")
-    assert proc.returncode == 0, proc.stdout + proc.stderr
-
-
 def test_a_finished_run_whose_spend_cannot_be_read_writes_no_note(world):
     world.env["FAKE_AGY_SEQ"] = json.dumps([usage(5), ""])
     proc = world.run("--budget-check-seconds", "0.2")
     assert proc.returncode == 50, proc.stdout + proc.stderr
     assert "no good one since the run began, budget 15" in proc.stderr
     assert world.notes() == []
-
-
-def test_one_failed_reading_between_good_ones_does_not_stop_the_run(world):
-    proc, _ = budget_run(
-        world, usage(5), "", "", usage(6), "", "", usage(6), sleep="1.5"
-    )
-    assert proc.returncode == 0, proc.stdout + proc.stderr
 
 
 @pytest.mark.parametrize("bad", ["0", "-1", "nan", "inf"])

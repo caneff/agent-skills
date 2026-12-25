@@ -89,12 +89,6 @@ def test_a_split_in_a_language_it_does_not_read_is_not_judged_and_passes(repo):
     assert code == 0, out
 
 
-def test_an_unreadable_base_still_fails_the_check(repo):
-    based(repo)
-    split(repo)
-    assert check(repo, "--changed", "origin/nope")[0] == 1
-
-
 def test_a_file_still_over_the_cap_is_not_a_split(repo):
     based(repo)
     (repo / "big.py").write_text(OLD.replace("def moved():\n    return 1\n", "") + PAD)

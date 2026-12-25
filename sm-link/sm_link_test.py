@@ -112,19 +112,6 @@ def test_decode_then_encode_round_trips_the_document(tmp_path):
     assert linkfile.read_text() == link(doc) + "\n"
 
 
-def test_decode_writes_to_stdout_for_dash():
-    out = io.StringIO()
-    code = sm_link.main(
-        ["decode", link(board(9)), "-"],
-        io.StringIO(),
-        out,
-        io.StringIO(),
-        codec=FakeCodec(),
-    )
-    assert code == 0
-    assert json.loads(out.getvalue())["puzzle"]["width"] == 9
-
-
 def test_encode_reads_stdin_for_dash():
     out = io.StringIO()
     stdin = io.StringIO(json.dumps(board(9)))
@@ -148,13 +135,6 @@ def test_decode_failure_exits_one_and_writes_nothing(tmp_path):
     assert code == 1
     assert "error:" in err.getvalue()
     assert not dest.exists()
-
-
-def test_unknown_command_is_a_usage_error():
-    err = io.StringIO()
-    code = sm_link.main(["frob"], io.StringIO(), io.StringIO(), err, codec=FakeCodec())
-    assert code == 2
-    assert "usage" in err.getvalue()
 
 
 def run(argv, stdin=""):

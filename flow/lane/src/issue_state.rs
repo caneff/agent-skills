@@ -48,12 +48,6 @@ pub fn read(slug: &str, n: &str) -> Option<IssueState> {
     Some(parse(&out))
 }
 
-/// Issue `n`'s body. `None` when the call fails: the caller decides what that
-/// means, since silence must not read as "names no code".
-pub fn body(slug: &str, n: &str) -> Option<String> {
-    quiet_stdout("gh", &["issue", "view", n, "--repo", slug, "--json", "body", "-q", ".body"])
-}
-
 /// `read`, bounded. `Ok(None)` is `gh`'s own "no such issue" or failed call,
 /// which a caller may read as "not an open issue"; `Err` names the command and
 /// says nothing about the issue at all.

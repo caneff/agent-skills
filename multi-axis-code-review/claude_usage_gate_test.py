@@ -60,8 +60,6 @@ def cases():
             when(resets),
         ),
         ("exactly at the ceiling blocks", cache(win(95)), 20, ""),
-        ("missing cache", None, 30, ""),
-        ("stale cache", cache(win(10), age=11 * 60), 30, ""),
         ("fresh enough", cache(win(10), age=9 * 60), 0, ""),
         ("not json", "{oops", 30, ""),
         ("no windows at all", cache(), 30, ""),

@@ -117,7 +117,7 @@ def line(view):
     return f"draft={str(bool(view['isDraft'])).lower()} state={view['mergeStateStatus']} head={view['headRefOid']}"
 
 
-def merge_commit_sha(read, sleep=time.sleep, poll=POLL_SECONDS):
+def merge_commit_sha(read):
     """The merged PR's squash commit sha, from `read()` (a `gh pr view` with
     `mergeCommit`), re-read `MERGE_RETRIES` times while GitHub has none yet.
     Raises `SettleError` naming why when it cannot be read: an absent sha is
@@ -125,7 +125,7 @@ def merge_commit_sha(read, sleep=time.sleep, poll=POLL_SECONDS):
     why = "gh pr view returned no mergeCommit"
     for attempt in range(MERGE_RETRIES + 1):
         if attempt:
-            sleep(poll)
+            time.sleep(POLL_SECONDS)
         try:
             commit = read().get("mergeCommit")
         except SettleError as exc:

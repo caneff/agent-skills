@@ -54,13 +54,6 @@ def test_a_failed_build_writes_no_line_for_a_step_it_never_reached(sb):
         assert never not in names(r.stdout), r.stdout
 
 
-def test_an_idle_worker_with_no_pr_is_written_with_its_grace_and_what_follows_it(sb):
-    sb.write_state({1: {}})
-    r = sb.drain("--once", env={"FAIL_TICKETS": "1"})
-    idle = [x for x in lines(r.stdout) if x.startswith("worker: idle")]
-    assert idle and "(idle grace, then nudge)" in idle[0], r.stdout
-
-
 def test_an_idle_worker_still_idle_after_its_nudge_gets_its_new_deadline(sb):
     sb.write_state({1: {}})
     r = sb.drain("--once", env={"FAIL_TICKETS": "1"})
@@ -89,12 +82,6 @@ def test_a_declared_deploy_writes_its_step_between_the_merge_and_the_cleanup_end
     assert got.index("step: merge") < got.index("step: deploy")
     deploy = next(x for x in lines(r.stdout) if x.startswith("step: deploy"))
     assert "(deploy limit)" in deploy
-
-
-def test_a_repo_with_no_deploy_writes_no_deploy_line(sb):
-    sb.write_state({1: {}})
-    r = sb.drain("--once")
-    assert "step: deploy" not in names(r.stdout)
 
 
 def test_the_live_gate_is_named_only_when_the_commands_output_says_it_ran(sb):

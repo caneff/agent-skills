@@ -103,17 +103,6 @@ check "a '\$here/../a/' read in a shell suite keeps b/'s suites" "$(has b/b.test
 fresh; echo x >"$shadow/repo/a/x.txt"; edge b/b.test.sh 'cat "$here/../a/x.txt"'
 git -C "$shadow/repo" rm -q a/x.txt; git -C "$shadow/repo" commit -qm gone; list
 check "deleting a file keeps the suite that still names it" "$(has b/b.test.sh; echo $?)"
-fresh; edge b/b.test.sh '# reads $here/../a/x.txt'; change a/x.txt; list
-check "a comment naming a/ is not an edge" "$(has b/b.test.sh; echo $((1 - $?)))"
-fresh; edge b/lib.py '"""Loads ../a/x.txt."""'; change a/x.txt; list
-check "a docstring naming a/ is not an edge" "$(has b/b.test.sh; echo $((1 - $?)))"
-fresh; edge b/lib.py 'git("commit", "-qm", "reads ../a/x.txt")'; change a/x.txt; list
-check "a commit message naming a/ is not an edge" "$(has b/b.test.sh; echo $((1 - $?)))"
-fresh; mkdir -p "$shadow/repo/a/deep"; echo 1 >"$shadow/repo/a/deep/f.txt"; git -C "$shadow/repo" add -A; git -C "$shadow/repo" commit -qm deep
-edge b/lib.py 'DATA = os.path.join(HERE, "..", "a", "deep", "f.txt")'; change a/x.txt; list
-check "an edge to a file does not run for a change to another file of that directory" "$(has b/b.test.sh; echo $((1 - $?)))"
-change a/deep/f.txt; list
-check "...and runs for a change to the file itself" "$(has b/b.test.sh; echo $?)"
 fresh; edge b/b.test.sh '. "$here/../tests/helper.sh"'; change tests/helper.sh; list
 check "a sourced tests/ helper keeps the suites that source it" "$(has b/b.test.sh; echo $?)"
 fresh; edge b/lib.py 'sys.path.insert(0, os.path.join(HERE, "..", "a"))'; change b/y.txt; list

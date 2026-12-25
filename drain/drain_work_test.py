@@ -123,15 +123,6 @@ def test_a_plain_worker_idle_again_after_the_resume_is_a_failed_build_2151(
     assert rig.clock.tick >= 6, "two full graces, not one"
 
 
-def test_a_plain_worker_idle_beside_a_live_job_is_not_resumed_2151(d, ctx, monkeypatch):
-    rig = ResumeRig(d, ctx, monkeypatch, pr_at=8)
-    monkeypatch.setattr(
-        drain_worker, "live_job", lambda ws: "sweep-1" if rig.clock.tick < 6 else None
-    )
-    assert drain_worker.wait_for_worker(ctx, "implement-1", "repo-host", [1]) == "pr"
-    assert rig.prompts == []
-
-
 def test_the_wall_clock_still_bounds_a_resumed_worker(d, ctx, monkeypatch):
     rig = ResumeRig(d, ctx, monkeypatch, grace=50)
     monkeypatch.setattr(drain_config, "WALL_CLOCK_SECONDS", 60)

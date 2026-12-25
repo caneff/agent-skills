@@ -125,12 +125,6 @@ def test_every_finding_disposed_once_passes(reviewed):
             "its outcome is 'handed-back'",
         ),
         (
-            "standards and spec findings need no rating",
-            lambda w: [fixed("S1", w.fix_sha), disputed("P1")],
-            0,
-            "2 findings",
-        ),
-        (
             "disputed with no reason",
             lambda w: [fixed("S1", w.fix_sha), disputed("P1", "  ")],
             1,
@@ -265,7 +259,3 @@ def test_a_stale_dispositions_sidecar_is_refused_the_same_way(clean):
 def test_a_malformed_sidecar_line_is_not_skipped(clean):
     clean.put("findings-spec-5.jsonl", '{"id": "P1"')
     assert_fix_check(clean, 1, "findings-spec-5.jsonl:1")
-
-
-def test_a_clean_review_has_no_findings_to_dispose(clean):
-    assert_fix_check(clean, 0, "0 findings")

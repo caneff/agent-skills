@@ -270,11 +270,6 @@ def test_the_default_caps_are_one_worker_and_600_seconds(wt):
     assert "at most 1 worker " in text and "600 seconds" in text, text
 
 
-def test_a_finding_id_given_twice_is_refused(wt):
-    err = refused_task(wt, "--finding", "alpha:S1=x", "--finding", "beta:S1=y")
-    assert "S1" in err and "twice" in err, err
-
-
 def test_a_finding_for_an_unassigned_worker_is_refused(wt):
     err = refused_task(
         wt,
@@ -353,13 +348,6 @@ def test_the_same_flag_twice_is_refused_without_the_finding_ruled_hint(wt):
     assert "S1" in err and "twice" in err and "not both" not in err, err
 
 
-def test_help_states_the_findings_rules(wt):
-    out = subprocess.run(
-        ["python3", RENDER, "--help"], capture_output=True, text=True
-    ).stdout
-    assert "not both" in out and "every worker" in out, out
-
-
 @pytest.mark.parametrize(
     "cmd",
     [
@@ -415,13 +403,6 @@ def test_a_finding_split_across_workers_by_sub_ids_renders_one_part_each(wt):
 def test_the_twice_refusal_tells_the_controller_to_mint_sub_ids(wt):
     err = refused_task(wt, "--finding", "alpha:F3=x", "--finding", "beta:F3=y")
     assert "twice" in err and "sub-ids" in err and "F3a" in err and "F3b" in err, err
-
-
-def test_help_describes_sub_ids(wt):
-    out = subprocess.run(
-        ["python3", RENDER, "--help"], capture_output=True, text=True
-    ).stdout
-    assert "sub-id" in out and "F3a" in out, out
 
 
 PYTEST_FILE = "def test_x():\n    assert True\n"

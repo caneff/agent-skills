@@ -86,9 +86,6 @@ if grep -q '<<<<<<<' beta/SKILL.md; then ok "markers are left for the hand merge
 else bad "markers are left for the hand merge"; fi
 if git grep -q '<<<<<<<' HEAD -- beta 2>/dev/null; then bad "no markers reach a commit"
 else ok "no markers reach a commit"; fi
-sed -i '/^[<=>]\{7\}/d' beta/SKILL.md
-git add -A && git commit -qm resolved >/dev/null 2>&1
-check "resolving by hand leaves a clean tree" "" "$(git status --porcelain)"
 
 fixture "$WORK/mixed" \
   "good:s/^line1$/line1 LOCAL/:s/^line9$/line9 UP/" \

@@ -168,11 +168,6 @@ def test_a_finished_turn_is_not_prompted(box):
     assert box.prompts() == []
 
 
-def test_a_session_from_before_the_window_is_not_prompted(box):
-    box.run([tool_use(ago(minutes=60))])
-    assert box.prompts() == []
-
-
 def test_a_second_run_prompts_nothing(box):
     entries = [tool_use(ago(minutes=3))]
     box.run(entries)

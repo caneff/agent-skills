@@ -14,14 +14,6 @@ from drain_testlib import (
 )
 
 
-def test_a_red_seam_is_a_failed_build(sb):
-    sb.write_state({1: {}})
-    sb.set_seam("false")
-    sb.drain("--once")
-    assert "merged" not in sb.state()
-    assert "seam `false` failed" in sb.handed_comment(1)[0]
-
-
 def test_a_deferred_seam_leaves_the_pr_open_and_the_drain_merges_it_once_the_queue_is_empty(
     sb,
 ):

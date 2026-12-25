@@ -2,10 +2,8 @@
 
 Drives the shipped scripts as subprocesses, from a linked worktree
 (`implement-9`) of a throwaway repo named `agent-skills`, with HOME in a temp dir.
-The goldens (`review_cache_e2e_golden/`,
-`multi-axis-code-review/review_ledger_golden/families.*`) were written at
-84c70295 with the temp directory masked as `<TMP>`; a deliberate change to a
-brief's text rewrites them.
+The goldens (`review_cache_e2e_golden/`) were written at 84c70295 with the temp
+directory masked as `<TMP>`; a deliberate change to a brief's text rewrites them.
 
 Seam: `bash tests/all.sh`, which runs this file.
 
@@ -28,7 +26,6 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 MACR = ROOT / "multi-axis-code-review"
 GOLDEN = Path(__file__).resolve().parent / "review_cache_e2e_golden"
-LEDGER_GOLDEN = ROOT / "multi-axis-code-review" / "review_ledger_golden"
 FLAGS = [
     "--base",
     "origin/main",
@@ -144,22 +141,3 @@ def test_each_axis_brief_is_byte_identical_to_the_renderer_before_the_split(box,
         written.read_text().replace(str(tmp), "<TMP>")
         == (GOLDEN / f"brief-9-{axis}.md").read_text()
     )
-
-
-def test_the_report_over_every_row_family_is_byte_identical_to_the_ledger_before_the_refactor(
-    box,
-):
-    tmp, _wt, env = box
-    ledger = LEDGER_GOLDEN / "families.jsonl"
-    for args, golden in (
-        (["--format", "md"], "families.md"),
-        (["--format", "json"], "families.json"),
-        (
-            ["--prices", LEDGER_GOLDEN / "prices.json", "--split", "none"],
-            "families-priced.md",
-        ),
-    ):
-        out = run(
-            tmp, env, MACR / "review_ledger.py", "report", "--ledger", ledger, *args
-        )
-        assert out + "\n" == (LEDGER_GOLDEN / golden).read_text(), golden

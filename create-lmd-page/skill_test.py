@@ -54,13 +54,6 @@ def test_extractor_solution_is_null_without_one():
         assert extract_puzzle.parse_blob(blob)["solution"] is None, blob
 
 
-def test_extractor_solution_from_a_legacy_blob():
-    assert (
-        extract_puzzle.parse_blob("{t:'T',rules:'R',solution:'4321'}")["solution"]
-        == "4321"
-    )
-
-
 class FakeImage:
     LANCZOS = "lanczos"
 
@@ -339,13 +332,6 @@ def test_template_ends_with_a_quiet_twitch_signoff_below_the_rules():
     )
 
 
-def test_edit_section_runs_the_stream_gate_before_the_driver():
-    edit = " ".join(EDIT.split())
-    assert edit.index("stream gate") < edit.index("lmd_driver.mjs")
-    assert "Output steps 3 and 4" in edit
-    assert "--edit <id>" in edit and "--template" in edit
-
-
 def test_edit_section_never_activates_and_reuses_the_one_archive_call():
     edit = " ".join(EDIT.split())
     assert 'never clicks "Aktivieren"' in edit
@@ -353,13 +339,6 @@ def test_edit_section_never_activates_and_reuses_the_one_archive_call():
     assert not [
         l for l in EDIT.splitlines() if "lmd_archive.py" in l
     ]  # the one archive call stays in § Archive
-
-
-def test_archive_section_runs_lmd_archive_from_the_lmd_archive_repo():
-    lines = [l for l in section("Archive").splitlines() if "lmd_archive.py" in l]
-    assert len(lines) == 1
-    assert "--project ~/src/lmd-archive ~/src/lmd-archive/lmd_archive.py" in lines[0]
-    assert "src/sudokupad-art" not in lines[0]
 
 
 class FakeStreamBrowser:

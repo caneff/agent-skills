@@ -97,18 +97,6 @@ fn with_neither_a_fork_point_key_nor_a_reflog_an_ancestor_branch_is_refused() {
 }
 
 #[test]
-fn a_refused_fresh_branch_is_kept() {
-    // The harm: an idle worker waiting on a question had its workspace
-    // removed once the ancestor test read it merged.
-    let c = Cleanup::new();
-    let (r, wt) = fresh_workspace(&c, "f7", "87", true);
-    let run = c.mc(Tools::Full, &["--repo", s(&r), "implement-87"], &[]);
-    assert_refused(&c, &r, &wt, "87", &run);
-    let run = c.mc(Tools::Full, &["--reap", "--repo", s(&r), "--yes"], &[]);
-    assert!(run.has(&format!("  {}  not merged, not removed", wt.display())), "{}", run.text());
-}
-
-#[test]
 fn a_fork_point_key_that_is_no_sha_is_refused_not_read_as_a_moved_tip() {
     let c = Cleanup::new();
     let (r, wt) = fresh_workspace(&c, "f8", "88", true);

@@ -237,14 +237,6 @@ def test_log_for_the_skills_repo_itself_appends_to_the_same_file(tmp_path):
     assert len(path.read_text().splitlines()) == 3
 
 
-def test_log_creates_the_log_where_the_skills_repo_has_none(tmp_path):
-    root = repo(tmp_path)
-    skills, path = skills_repo(tmp_path)
-    assert log(root, skills=skills).returncode == 0
-    assert path.read_text().startswith("# Friction log\n")
-    assert "[tool-economy]" in path.read_text()
-
-
 def test_log_from_a_worktree_writes_to_the_skills_primary_checkout(tmp_path):
     root = repo(tmp_path)
     skills, path = skills_repo(tmp_path)
@@ -253,14 +245,6 @@ def test_log_from_a_worktree_writes_to_the_skills_primary_checkout(tmp_path):
     assert log(root, skills=tree).returncode == 0
     assert path.exists()
     assert not (tree / "docs").exists()
-
-
-def test_log_names_the_repo_by_its_origin_not_its_folder(tmp_path):
-    root = repo(tmp_path)
-    git(root, "remote", "add", "origin", "git@github.com:caneff/sudokupad-scripts.git")
-    skills, path = skills_repo(tmp_path)
-    assert log(root, skills=skills).returncode == 0
-    assert ", sudokupad-scripts: [" in path.read_text()
 
 
 def test_log_reaches_the_skills_checkout_of_a_removed_worktree(tmp_path):

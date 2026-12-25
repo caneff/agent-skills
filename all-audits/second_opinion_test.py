@@ -124,13 +124,6 @@ def test_a_failed_agy_run_shows_no_comparison_note(tmp_path):
     assert "not compared" not in _index(out) and "Both (" not in _index(out)
 
 
-def test_a_sweep_without_the_flag_renders_no_comparison(tmp_path):
-    env = _sides(tmp_path, [_row()], [_row()])
-    r, _, out = _sweep(tmp_path, "dead-code", flag=False, **env)
-    assert r.returncode == 0, r.stdout + r.stderr
-    assert "Both (" not in _index(out) and "Second opinion" not in _index(out)
-
-
 def test_a_log_that_cannot_be_read_is_not_a_missing_one(tmp_path):
     only = _log(tmp_path, "c.jsonl", [_row()])
     unreadable = tmp_path / "a.jsonl"

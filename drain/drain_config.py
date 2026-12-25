@@ -88,9 +88,7 @@ REASON_CHARS, VISUAL_REASON_CHARS = 300, 1500
 # starts is not listed yet.
 FRONTIER_RETRY_SECONDS = float(os.environ.get("DRAIN_FRONTIER_RETRY_SECONDS", 45))
 HERDR_SECONDS = float(os.environ.get("DRAIN_HERDR_SECONDS", 30))
-JOBS_DIR = os.environ.get(
-    "DRAIN_JOBS_DIR", str(Path("~/.cache/agent-jobs").expanduser())
-)
+JOBS_DIR = str(Path("~/.cache/agent-jobs").expanduser())
 # How old a worker's background shell may be and still count as live work: the 10-minute
 # per-test-file limit of the repo whose run hung. An older one is as good as hung, so the
 # idle grace runs.

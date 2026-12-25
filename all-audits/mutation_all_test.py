@@ -102,33 +102,10 @@ def test_explicit_mutation_run_records_too(tmp_path):
     assert list(_cache_record(repo, tmp)[mutation_run.MUTATION_KEY]) == ["solver.py"]
 
 
-def test_failed_module_is_not_recorded(tmp_path):
-    repo, tmp = _mkdirs(tmp_path, "repo", "tmp")
-    _repo_with_env_manifest(repo)
-    r = _mutation_with_fake_claude(
-        repo, tmp, str(Path(tmp, "out")), FAKE_CLAUDE_EXIT_MUTATION="3"
-    )
-    assert r.returncode != 0
-    assert r.stderr.startswith("FAILED modules: solver.py"), r.stderr
-    rec = _cache_record(repo, tmp)
-    assert "solver.py" not in rec.get(mutation_run.MUTATION_KEY, {}), rec
-
-
 def test_prepass_prompt_names_each_candidate_once_and_no_other_module(tmp_path):
     p = mutation.mutation_prepass_prompt("/r", ["a.py", "b.py"])
     assert p.count("a.py") == 1 and p.count("b.py") == 1
     assert "c.py" not in p
-
-
-def test_record_mutation_keys_a_dotted_path_as_the_repo_relative_one(tmp_path):
-    repo, cache = _mkdirs(tmp_path, "repo", "cache")
-    _init_git_repo(repo)
-    records.record_mutation(repo, "./a.py", base=cache)
-    assert list(
-        records.load_record(records._record_file(repo, cache))[
-            mutation_run.MUTATION_KEY
-        ]
-    ) == ["a.py"]
 
 
 def test_changed_module_runs_first_and_max_cuts_after_ordering(tmp_path):

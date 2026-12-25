@@ -84,7 +84,7 @@ def test_a_failure_naming_404_in_its_url_is_not_a_missing_parent():
 
 
 def test_an_empty_parent_answer_is_not_a_missing_parent():
-    # `gh_json` turns empty stdout into None; that is no answer, not "no parent".
+    # `GhTracker._json` turns empty stdout into None; that is no answer, not "no parent".
     run = gh_answers({"repos/owner/repo/issues/491/parent": None})
     with pytest.raises(tracker_core.TrackerError) as excinfo:
         F.fetch_parent(gh_tracker(run), issue(491, body="plain"))

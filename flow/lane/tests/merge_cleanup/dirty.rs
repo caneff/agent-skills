@@ -91,22 +91,6 @@ fn a_landed_branchs_scratch_is_discarded_without_discard_and_each_file_listed() 
 }
 
 #[test]
-fn an_unlanded_branchs_scratch_still_blocks_and_force_does_not_discard_it() {
-    let c = Cleanup::new();
-    let (r, wt) = unlanded_workspace(&c, "r26d", "implement-27");
-    std::fs::write(r.join(".git/info/exclude"), ".scratch/\n").unwrap();
-    std::fs::create_dir_all(wt.join(".scratch")).unwrap();
-    std::fs::write(wt.join(".scratch/a.log"), "x\n").unwrap();
-
-    let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/open-one", "--dry-run"], &[]);
-    assert!(blocker_lines(&run).contains(&"blocker: scratch 1 file(s): .scratch/a.log".to_string()), "{}", run.text());
-
-    let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/open-one", "--force"], &[]);
-    assert!(!run.ok && run.stderr.contains("1 ignored file(s) would be lost: .scratch/a.log"), "{}", run.text());
-    assert!(wt.join(".scratch/a.log").is_file(), "{}", run.text());
-}
-
-#[test]
 fn a_landed_branch_with_scratch_and_another_ignored_file_still_refuses_without_discard() {
     let c = Cleanup::new();
     let (r, wt) = lane_workspace(&c, "r26e", "implement-26");

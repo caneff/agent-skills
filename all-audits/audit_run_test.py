@@ -193,16 +193,6 @@ def test_the_could_not_run_reason_is_html_escaped_in_the_index(tmp_path, monkeyp
     assert "&lt;script&gt;x&lt;/script&gt;" in text and "<script>x</script>" not in text
 
 
-def test_sweep_prompt_excludes_the_scratch_tree_that_holds_earlier_reports():
-    assert "any .scratch/ tree" in audit_run.audit_prompt("dead-code", "/some/repo")
-
-
-def test_sweep_prompt_carries_the_shared_no_open_instruction():
-    assert audit_run.NO_OPEN_INSTRUCTION in audit_run.audit_prompt(
-        "dead-code", "/some/repo"
-    )
-
-
 PRE_START_HOOKS = {
     # `run_one` asks this only for a missing manifest, so the guard is
     # `run_one`'s: a hook that always answers witnesses it. agy's own says

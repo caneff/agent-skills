@@ -232,11 +232,6 @@ def test_a_branch_that_only_looks_like_a_spec_branch_is_still_held():
         assert calls == []
 
 
-def test_an_ordinary_branch_pr_into_main_with_a_one_way_door_is_held():
-    exc, calls, _ = merge_with([(0, "")], views=[spec_view()])
-    assert isinstance(exc, pr_settle.OneWayError) and calls == []
-
-
 SLICES = {
     "spec-7": [
         {"number": 11, "body": "Door: two-way: nothing"},

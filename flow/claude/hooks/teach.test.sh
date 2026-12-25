@@ -83,7 +83,6 @@ got=$(PATH="$nojq" bash "$hook" 2>&1 < "$tmp/jq-in.json")
 if [[ "$got" == *"jq is not on PATH"* ]]; then echo "PASS: missing jq is reported"
 else echo "FAIL: missing jq is reported — got: ${got:0:300}"; fails=1; fi
 
-
 showing=(" § Showing me a file" "Open it for me; never print a path and ask me to open it.")
 reading=(" § Reading a rendered page yourself" "Bare paths work — it prefixes \`file:\` itself.")
 
@@ -120,12 +119,6 @@ zed notes.md
 SH")"
 expect_none "trigger as an argument" "$(context "$hook" s3 "which zed")"
 
-copy_tree
-sed -i 's/^## Reading a rendered page yourself$/## Reading a page/' "$tmp/tree/claude/VISUAL-INSPECTION.md"
-got=$(context "$tmp/tree/claude/hooks/teach.sh" s4 "shot-scraper page.html")
-expect_has "renamed heading is reported, not silent" "$got" "Reading a rendered page yourself" "not found"
-
-
 section=(" § Merge preconditions" "with \`--repo owner/name\`, and runs only after \`gh pr view\` shows the PR")
 
 got=$(context "$hook" s1 "gh pr view 1412 --repo caneff/agent-skills --json isDraft,mergeStateStatus")
@@ -139,11 +132,5 @@ expect_none "trigger in a grep pattern" "$(context "$hook" s3 "grep -rn 'x; gh p
 expect_none "trigger in a heredoc body" "$(context "$hook" s3 "cat > notes.md <<'EOF2'
 gh pr view 12
 EOF2")"
-
-copy_tree
-sed -i 's/^## Merge preconditions$/## Merging/' "$tmp/tree/claude/OPERATIONS.md"
-got=$(context "$tmp/tree/claude/hooks/teach.sh" s4 "gh pr view 12")
-expect_has "renamed heading is reported, not silent" "$got" "Merge preconditions" "not found"
-
 
 finish

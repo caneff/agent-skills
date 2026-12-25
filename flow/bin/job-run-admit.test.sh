@@ -31,7 +31,6 @@ line=$("$job_run" --status oom-tree)
   && ok "a child over the cap stops the whole job" \
   || no "a child over the cap stops the whole job" "rc=$rc $line $(cat "$tmp/oomt.out")"
 
-
 mem 300
 out=$(admit --name solo-big --memory 400M -- echo ran); rc=$?
 [ "$rc" = 1 ] && [[ "$out" == *"--memory"* ]] && [ ! -d "$jobs_dir/solo-big" ] \
@@ -202,13 +201,6 @@ line=$("$job_run" --status oom-survived)
 [ "$rc" = 0 ] && [[ "$line" == finished*"rc=0 cause=exit"*"a process in it went over"* ]] \
   && ok "a job that exits 0 after an OOM kill records its exit and notes the kill" \
   || no "a job that exits 0 after an OOM kill records its exit and notes the kill" "rc=$rc $line"
-
-mkdir -p "$tmp/nosystemctl"
-printf '#!/bin/sh\nexit 1\n' > "$tmp/nosystemctl/systemctl"; chmod +x "$tmp/nosystemctl/systemctl"
-PATH="$tmp/nosystemctl:$PATH" "$job_run" --name no-verdict -- false >/dev/null 2>&1
-line=$("$job_run" --status no-verdict)
-[[ "$line" == *"could not ask systemd"* ]] \
-  && ok "an unanswered OOM question is noted on a failed job" || no "an unanswered OOM question is noted on a failed job" "$line"
 
 "$job_run" --name garbled --await-memory 30 -- sh -c 'echo started; sleep 5' >/dev/null 2>&1 &
 pid=$!

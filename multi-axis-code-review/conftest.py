@@ -1,5 +1,3 @@
-from pathlib import Path
-
 import pytest
 from review_ledger_support import Env
 
@@ -29,13 +27,3 @@ def diff(tmp_path):
 @pytest.fixture
 def env(tmp_path):
     return Env(tmp_path)
-
-
-@pytest.fixture
-def shared_sidecar_fixture():
-    return (
-        Path(__file__).resolve().parents[1]
-        / "implement"
-        / "fixtures"
-        / "dispositions-sidecar.jsonl"
-    )

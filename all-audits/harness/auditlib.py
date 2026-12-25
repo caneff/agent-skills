@@ -62,14 +62,11 @@ def read_gap(report_dir):
 KEPT_DOT_DIRS = frozenset({".github", ".claude", ".husky", ".circleci", ".gitlab"})
 
 
-def walk_source(root, suffix=".py", skip=None):
+def walk_source(root, suffix=".py"):
     """Sorted repo-relative `suffix` paths (a string or a tuple of them) under
     `root`, pruning `EXCLUDED_DIRS` and dot-dirs other than `KEPT_DOT_DIRS`
     before descending. Only paths that resolve to a regular file: a dangling
-    symlink is dropped.
-
-    `skip`, when given, takes a `/`-joined relative path and returns True to
-    drop it (e.g. `is_test_or_fixture`)."""
+    symlink is dropped."""
     paths = []
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = [
@@ -80,9 +77,7 @@ def walk_source(root, suffix=".py", skip=None):
         for filename in filenames:
             path = Path(dirpath, filename)
             if filename.endswith(suffix) and path.is_file():
-                rel = os.path.relpath(path, root).replace(os.sep, "/")
-                if skip is None or not skip(rel):
-                    paths.append(rel)
+                paths.append(os.path.relpath(path, root).replace(os.sep, "/"))
     return sorted(paths)
 
 

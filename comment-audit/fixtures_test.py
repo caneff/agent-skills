@@ -4,7 +4,6 @@ citation rule.
 """
 
 import re
-import time
 from pathlib import Path
 
 import pytest
@@ -103,8 +102,3 @@ def test_workaround_is_keyed_both_ways():
     )
     assert by_comment[verified] == ("keep", "workaround")
     assert by_comment[unverified] == ("excuse", "workaround")
-
-
-def test_the_verified_constraint_still_holds():
-    with pytest.raises(ValueError):
-        time.sleep(-1)

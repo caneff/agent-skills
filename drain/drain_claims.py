@@ -28,10 +28,6 @@ def workspace_of(ctx, branch):
     return str(Path(ctx.root, ".claude", "worktrees", branch))
 
 
-def workspace_path(ctx, n, kind):
-    return workspace_of(ctx, branch_of(n, kind))
-
-
 def other_backend_clump(ctx, branch):
     """`(owner_backend, clump)` when `branch`'s unsettled subagent clump in this checkout
     belongs to another backend, else `None`. A run file that cannot be read raises

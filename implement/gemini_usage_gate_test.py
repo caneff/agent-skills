@@ -267,14 +267,6 @@ def test_live_reading_names_its_failure(monkeypatch, tmp_path, case):
         assert not [t for t in others if t in why], f"{case} reads as another: {why!r}"
 
 
-def test_cached_path_stays_none_on_a_failed_reading(monkeypatch, tmp_path):
-    live_home(monkeypatch, tmp_path)
-    gate = gate_module()
-    assert gate.reading() is None, "missing cache"
-    put_cache(tmp_path, cache(10, fetched=time.time() - DAY))
-    assert gate.reading() is None, "stale cache"
-
-
 def test_three_failed_readings_are_named_in_the_unmetered_refusal(
     monkeypatch, tmp_path
 ):

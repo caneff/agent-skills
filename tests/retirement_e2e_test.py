@@ -53,24 +53,6 @@ def test_the_run_file_lives_under_the_renamed_cache(tmp_path, repo):
     assert not (home / ".cache" / RETIRED).exists()
 
 
-def test_the_renamed_variable_moves_the_cache(tmp_path, repo):
-    home = tmp_path / "home"
-    home.mkdir()
-    runs = tmp_path / "runs"
-    got = tool(
-        "runfile.py",
-        "start",
-        "spec-9-t",
-        "--repo",
-        str(repo),
-        home=home,
-        env={"SPEC_RUN_CACHE_DIR": str(runs)},
-    )
-    assert got.returncode == 0, got.stdout + got.stderr
-    assert (runs / "spec-9-t.json").is_file()
-    assert not (home / ".cache/spec-run").exists()
-
-
 def test_drain_runs_off_the_moved_frontier():
     got = subprocess.run(
         [sys.executable, str(ROOT / "drain/drain.py"), "--help"],

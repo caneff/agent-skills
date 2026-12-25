@@ -77,7 +77,6 @@ fn no_unbounded_git_or_gh_call_remains_in_implement_dispatchs_reach() {
         "git_origin::default_branch(",
         "git_origin::origin_slug(",
         "issue_state::read(",
-        "issue_state::body(",
         "worktree::list(",
     ];
     for pat in unbounded_shared {

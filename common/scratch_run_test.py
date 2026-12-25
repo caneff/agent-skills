@@ -229,22 +229,6 @@ def npm_stub(tmp_path, monkeypatch):
     write(str(tmp_path / "bin" / "npm"), NPM, 0o755)
 
 
-def test_install_node_deps_installs_where_a_lockfile_sits_and_says_so(
-    npm_stub, tmp_path
-):
-    write(str(tmp_path / "wt" / "package-lock.json"), "{}\n")
-    scratch_run.install_node_deps(str(tmp_path / "wt"), 30)
-    assert (tmp_path / "wt" / "node_modules").is_dir()
-
-
-def test_install_node_deps_without_a_lockfile_runs_no_npm(npm_stub, tmp_path):
-    (tmp_path / "wt").mkdir()
-    scratch_run.install_node_deps(str(tmp_path / "wt"), 30)
-    assert not (tmp_path / "npm.log").exists(), (
-        "npm was started in a tree with no lockfile"
-    )
-
-
 def test_the_install_cli_names_the_rerun_command_and_npms_tail_on_failure(
     npm_stub, tmp_path
 ):

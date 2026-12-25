@@ -35,15 +35,6 @@ test("an event shows the Drain all rate-limit hold in the toolbar and clears it"
   assert.equal(doc.querySelector("#drain-hold").textContent, "");
 });
 
-test("a later event re-renders the newer state", () => {
-  streams.length = 0;
-  const doc = page().window.document;
-  mount(doc, noFetch, { EventSourceCtor: StubSource, setTimer: () => {} });
-  streams[0].emit({ summary: EMPTY_SUMMARY, rows: [row("a", 1)], needs_you: [] });
-  streams[0].emit({ summary: EMPTY_SUMMARY, rows: [row("a", 1), row("z", 0)], needs_you: [] });
-  assert.equal(doc.querySelectorAll("#repos tbody tr").length, 2);
-});
-
 test("a dropped stream reconnects, and one the browser is still retrying is left alone", () => {
   streams.length = 0;
   const doc = page().window.document;

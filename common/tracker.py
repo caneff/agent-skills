@@ -38,11 +38,6 @@ def _parsed(args, out):
         ) from None
 
 
-def gh_json(args):
-    """`gh <args>` parsed as JSON; empty output is None."""
-    return _parsed(args, gh_text(args))
-
-
 class GhTracker(PullRequests):
     """One repo's issues, PRs and runs through `gh`. `run(args)` is the seam a test replaces;
     `repo_identity` also passes `cwd=`, so a replacement accepts that keyword."""

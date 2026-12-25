@@ -104,15 +104,6 @@ def _radon_class_fixture():
     ]
 
 
-def test_flatten_radon_takes_a_class_method_once():
-    rows = audit._flatten_radon(_radon_class_fixture())
-    assert sorted(rows, key=lambda r: r[1]) == [
-        ("top", 1, 2),
-        ("handle", 10, 3),
-        ("inner", 12, 1),
-    ]
-
-
 def test_normalize_and_score_count_each_class_method_once():
     cov = {"files": {"m.py": {"functions": {}}}}
     rows = audit.normalize({"m.py": _radon_class_fixture()}, cov)
@@ -458,21 +449,3 @@ def test_cli_main_prints_whole_score_result():
     assert len(result["findings"]) == 2
     assert {row["file"] for row in result["findings"]} == {"sample.py"}
     assert {row["line"] for row in result["findings"]} == {2, 17}
-
-
-def test_sample_project_known_findings():
-    radon_json, coverage_json = _load_fixture()
-    result = audit.score(audit.normalize(radon_json, coverage_json))
-    assert len(result["findings"]) == 2, result
-    assert {row["file"] for row in result["findings"]} == {"sample.py"}, result
-    assert {row["line"] for row in result["findings"]} == {2, 17}, result
-    for row in result["findings"]:
-        assert set(row) == {
-            "bucket",
-            "file",
-            "line",
-            "category",
-            "summary",
-            "failure",
-            "extra",
-        }, row

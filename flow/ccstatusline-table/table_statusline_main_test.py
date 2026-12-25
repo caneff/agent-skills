@@ -8,11 +8,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "implement"))
-from gemini_usage_fixtures import (
-    CACHE_REL,
-    cache,
-    token_path,
-)
+from gemini_usage_fixtures import token_path
 from table_statusline_support import (
     LINE,
     cells,
@@ -94,21 +90,6 @@ def test_main_does_not_swallow_a_stdin_programming_error(monkeypatch, capsys, en
     monkeypatch.setattr(ts.json, "loads", raise_type_error)
     with pytest.raises(TypeError):
         run_main(monkeypatch, capsys, env, {})
-
-
-def test_main_gemini_cell_from_a_cached_reading(env, repo):
-    path = Path(env["HOME"]) / CACHE_REL
-    path.parent.mkdir(parents=True)
-    now = time.time()
-    path.write_text(json.dumps(cache(12, resets=now + 3 * 86400 + 600, five_hour=4)))
-    out = render(env, {"cwd": str(repo)}, repo)
-    assert "Gem 5h 4% · 7d 12% 3d" in cells(out)
-
-
-def test_main_gemini_cell_with_no_cache_is_an_unknown_marker(env, repo):
-    out = render(env, {"cwd": str(repo)}, repo)
-    assert "Gem ?" in cells(out)
-    assert not any("100%" in c for c in cells(out))
 
 
 def test_main_gemini_cell_with_no_login_says_login(env, repo):

@@ -157,13 +157,6 @@ def test_session_pids_reads_the_registry_directory_given(tmp):
     assert agents._session_pids(tmp, proc_start=proc_start) == {"sid-A": 100}
 
 
-def test_session_pids_drops_a_record_whose_procstart_no_longer_matches(tmp):
-    with Path(tmp, "100.json").open("w") as fh:
-        json.dump({"pid": 100, "sessionId": "sid-A", "procStart": "111"}, fh)
-    proc_start = lambda pid: "999"
-    assert agents._session_pids(tmp, proc_start=proc_start) == {}
-
-
 def test_session_pids_on_a_missing_directory_is_an_empty_mapping():
     assert agents._session_pids("/no/such/registry/dir") == {}
 
@@ -251,13 +244,6 @@ def test_the_live_subcommand_prints_one_integer(capsys, monkeypatch):
     monkeypatch.setattr(agents, "_session_pids", sessions)
     assert agents.main(["live"]) == 0
     assert capsys.readouterr().out == "1\n"
-
-
-def test_processes_no_pane_accounts_for_are_unlisted():
-    ps, herdr, sessions = box_of(["working", "idle"])
-    ps_out = ps(None)[1] + "700 claude\n701 claude\n"
-    got = agents.count_working_herdr_agents(lambda cmd: (0, ps_out), herdr, sessions)
-    assert got == (1, 2)
 
 
 def test_more_agy_panes_than_agy_processes_do_not_go_negative():

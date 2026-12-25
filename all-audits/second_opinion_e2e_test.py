@@ -105,11 +105,6 @@ def _sweep(tmp_path, only=ONLY, flag=True, token=True, **env):
     return r, Path(tmp, "out"), logs
 
 
-def _norm(path, base):
-    text = Path(path).read_text().replace(str(base), "REPO")
-    return sorted(t.strip() for t in text.split("\n/"))
-
-
 def test_flag_off_sends_claude_the_same_commands_and_starts_no_agy(tmp_path):
     r, out, logs = _sweep(tmp_path, only="dead-code", flag=False)
     assert r.returncode == 0, r.stdout + r.stderr

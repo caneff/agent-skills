@@ -10,7 +10,7 @@ use std::process::{Command, Stdio};
 
 pub use bounded::{run_in_timeout, run_timeout};
 pub use query::{
-    quiet_code_bounded, quiet_ok_bounded, quiet_ok_timeout, quiet_stdout_bounded, quiet_stdout_timeout, status_bounded,
+    quiet_code_bounded, quiet_ok_bounded, quiet_ok_timeout, quiet_stdout_bounded, status_bounded,
     stdout_bounded,
 };
 

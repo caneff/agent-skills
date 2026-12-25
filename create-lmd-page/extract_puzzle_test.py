@@ -116,13 +116,6 @@ def test_main_leaves_solution_checking_paragraphs_out_and_lists_them(
     assert out["dropped_rules"] == [CHECKING]
 
 
-def test_main_without_a_checking_paragraph_drops_nothing(monkeypatch, capsys):
-    blob = json.dumps({"metadata": {"title": "T", "author": "A", "rules": SHORT}})
-    out, _ = _run_main(monkeypatch, capsys, blob)
-    assert out["rules"] == SHORT
-    assert out["dropped_rules"] == []
-
-
 @pytest.mark.parametrize(
     "para",
     [

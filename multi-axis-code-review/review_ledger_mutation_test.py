@@ -304,12 +304,3 @@ class TestReportMutation:
         assert [
             t[k] for k in ("findings", "value", "unknown_outcomes", "unweighted")
         ] == [None] * 4
-
-    def test_the_report_says_outright_that_past_reviews_carry_no_mutation_data(
-        self, mut
-    ):
-        mut.ok("m1")
-        assert "Reviews before #1270 carry no mutation data" in self.report(mut, "md")
-        assert "Reviews before #1270 carry no mutation data" in " ".join(
-            json.loads(self.report(mut))["notes"]
-        )

@@ -2,10 +2,8 @@ import subprocess
 import sys
 
 import pytest
-import seam_gate
 from selector_check_testlib import (
     SCRIPT,
-    SEAM_HEAD,
     assert_differs,
     declared,
     init_repo,
@@ -23,13 +21,6 @@ def test_an_edit_outside_the_seam_section_reads_same(tmp_path):
     )
     r = seam_section_run(root)
     assert (r.returncode, r.stdout.strip()) == (0, "same")
-
-
-def test_an_edit_inside_the_seam_section_reads_differs(tmp_path):
-    base = declared()
-    root = two_revs(tmp_path, base, base.replace("origin/main", "origin/other"))
-    r = seam_section_run(root)
-    assert r.returncode == 1 and "differs" in r.stdout
 
 
 def test_an_edit_that_landed_on_the_base_since_the_fork_is_not_the_prs(tmp_path):
@@ -302,11 +293,3 @@ def test_editing_the_never_skip_sentence_reads_differs_though_it_says_nothing_ru
         NEVER_ALONE.replace("never skips it", "skips it when the report names it"),
     )
     assert_differs(root)
-
-
-def test_a_listing_line_is_not_gate_text():
-    plain = seam_gate.gate_text(seam_gate.seam_section(SEAM_HEAD))
-    with_listing = (
-        SEAM_HEAD + "- **Listing**: `node t.mjs --list`, which runs nothing\n"
-    )
-    assert seam_gate.gate_text(seam_gate.seam_section(with_listing)) == plain

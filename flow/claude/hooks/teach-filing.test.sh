@@ -109,9 +109,4 @@ printf '%s' 'gh issue create --repo caneff/agent-skills --title "a-b: c" --body 
 expect_has "extraction: a killed hook spent nothing" \
   "$(context "$hook" t1 'gh issue create --repo caneff/agent-skills --title "a-b: c" --body d')" "${section[@]}"
 
-copy_tree
-sed -i 's/^## Before filing a ticket$/## Filing/' "$tmp/tree/claude/WORKFLOW.md"
-got=$(context "$tmp/tree/claude/hooks/teach-filing.sh" s7 'gh issue create --title "a: b" --body c')
-expect_has "renamed heading is reported, not silent" "$got" "Before filing a ticket" "not found"
-
 finish

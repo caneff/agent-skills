@@ -28,10 +28,6 @@ EXEMPT_FILES = (
 # path -> the whole lines, stripped, that may carry the name. An edited line loses
 # its allowance, and test_every_pinned_line_is_still_there drops a stale one.
 ALLOWED = {
-    "multi-axis-code-review/sidecar_records.py": (
-        f"# through as a `command`/`sha`/`reason` still tallied under {NAME.title()}'s gate",
-        f"# leftover's severity is the reviewer's own word, and {NAME.title()} and correctness",
-    ),
     "multi-axis-code-review/review_ledger_report_pin_test.py": (
         f"under test; #2244 renamed their {NAME.title()} words to Gemini by hand and dropped the retired",
     ),
