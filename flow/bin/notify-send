@@ -68,5 +68,12 @@ if ! command -v "$wscript" >/dev/null 2>&1; then
   echo "notify-send: wscript not executable: $wscript — no toast was sent" >&2
   exit 1
 fi
-"$wscript" //B //Nologo "$bindir_win\run-hidden.vbs" powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand "$enc" >/dev/null 2>&1 </dev/null &
+# Wait for the launcher (run-hidden.vbs does not wait for PowerShell, so this is
+# quick) and carry its status (#3285). Its stdout is dropped; its stderr is the reason.
+err=$("$wscript" //B //Nologo "$bindir_win\run-hidden.vbs" powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand "$enc" 2>&1 >/dev/null </dev/null)
+rc=$?
+if [ "$rc" -ne 0 ]; then
+  echo "notify-send: launcher $wscript exited $rc: ${err:-no output} — no toast was sent" >&2
+  exit 1
+fi
 exit 0
