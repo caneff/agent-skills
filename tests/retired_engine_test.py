@@ -18,10 +18,7 @@ NAME = "co" + "dex"
 EXEMPT_DIRS = (
     "docs/research/",
     "docs/adr/",
-    "prompt-master/",
     "humanizer/",
-    "visual-plan/",
-    "visual-recap/",
 )
 EXEMPT_FILES = (
     "docs/agents/friction-log.md",
@@ -103,10 +100,7 @@ def test_the_allow_list_passes(repo):
         "docs/adr/0001.md",
         "docs/agents/friction-log.md",
         "docs/agents/ablations.md",
-        "prompt-master/SKILL.md",
         "humanizer/SKILL.md",
-        "visual-plan/SKILL.md",
-        "visual-recap/SKILL.md",
         "x/node_modules/y/z.js",
     )
     assert offenders(repo(dict.fromkeys(paths, NAME + "\n"))) == []

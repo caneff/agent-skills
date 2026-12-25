@@ -244,8 +244,8 @@ def output_section(a, ids):
 def limits_section(a):
     return "\n".join(
         [
-            "- You do your own reading and running and spawn no nested subagent: a nested agent reports to the "
-            "top-level session, not to you, and its work is lost. A task too large for one agent is reported as such and stopped.",
+            "- You do your own reading and running and spawn no nested subagent: an agent that stops with a background shell "
+            "live reports to the top-level session, not to you. A task too large for one agent is reported as such and stopped.",
             f"- Any solve, build or test run uses at most {a.workers} worker{'s' if a.workers != 1 else ''} and "
             f"finishes inside {a.ceiling} seconds of wall clock.",
         ]

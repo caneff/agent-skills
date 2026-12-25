@@ -138,6 +138,5 @@ The ticket text the review judges against is the spec and every slice, one
 `--ticket` each, the spec first,
 bodies and comments, each rendered as `implement/SKILL.md` § The brief
 renders a ticket. The findings sidecars, the review-ledger
-rows and `dispositions-<spec>.jsonl` are all keyed on the spec number, so
-the escape count attributes a later bug to the review that missed it. The
+rows and `dispositions-<spec>.jsonl` are all keyed on the spec number. The
 slices recorded no review rows at all, not skip rows.

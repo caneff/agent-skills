@@ -14,7 +14,8 @@ DANGEROUS_PATTERNS=(
 # `git checkout -- .` are the same destruction with a flag in between. The one
 # safe form is `git restore --staged` without `--worktree`. Read per segment,
 # so a chain is blocked when any one of its discards is.
-has_dot_pathspec() { echo "$1" | grep -qE '(^|[[:space:]])\.([[:space:])]|$)'; }
+# `.`, `./`, `./.`, `:/` and `:(top)` all name the whole tree or directory.
+has_dot_pathspec() { echo "$1" | grep -qE '(^|[[:space:]])(\.(/\.?)*|:/\.?|:\(top\))([[:space:])]|$)'; }
 restore_is_unstage_only() {
   echo "$1" | grep -q -- '--staged' && ! echo "$1" | grep -q -- '--worktree'
 }
@@ -292,7 +293,7 @@ flags_blocked() {
 check_git_flags() {
   local plain text=$SCAN mode="" found
   plain=$(unquoted "$COMMAND")
-  [[ "$plain" == *git* ]] && [[ "$plain" == *clean* || "$plain" == *branch* || "$plain" == *push* ]] || return 0
+  [[ "$plain" == *git* ]] && [[ "$plain" == *clean* || "$plain" == *branch* || "$plain" == *push* || "$plain" == *reset* ]] || return 0
   command_views
   [ "$cmd_handed" != 1 ] || { text=$COMMAND mode=--handed; }
   found=$(guard_read "$text" flags $mode)
@@ -305,6 +306,7 @@ check_git_flags() {
     none) return 0 ;;
     clean) flags_blocked "a forced 'git clean'" ;;
     branch) flags_blocked "a forced 'git branch' delete" ;;
+    reset) flags_blocked "a hard 'git reset'" ;;
     push) force_push_blocked ;;
     *) echo "BLOCKED: could not scan '$COMMAND' for a destructive git flag: ${found##*$'\n'}" >&2
        exit 2 ;;

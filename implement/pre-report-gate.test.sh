@@ -229,6 +229,44 @@ else
   echo "FAIL: non-implement branch — want exit 0 + 'not implement-<n>', got $rc: $out"; fails=1
 fi
 
+# A git call that fails is never read as a benign answer: a failed `git
+# status` is not a clean tree, and a failed branch lookup is not "not an
+# implement branch". A fake git fails exactly one subcommand with git's own
+# words and passes everything else to the real git.
+realgit=$(command -v git)
+mkdir -p "$tmp/failbin"
+cat >"$tmp/failbin/git" <<FAKE
+#!/usr/bin/env bash
+case "\$*" in
+  *"\${FAIL_GIT:-__none__}"*) echo "fatal: simulated failure of git \$*" >&2; exit 128 ;;
+  *"\${WARN_GIT:-__none__}"*) echo "warning: simulated warning" >&2 ;;
+esac
+exec "$realgit" "\$@"
+FAKE
+chmod +x "$tmp/failbin/git"
+failing() { (cd "$repo" && PATH="$tmp/failbin:$PATH" FAIL_GIT="$1" bash "$gate" "$(git -C "$repo" rev-parse HEAD)" 2>&1); }
+out=$(failing "status --porcelain"); rc=$?
+if [ "$rc" = 2 ] && [[ "$out" == *"simulated failure of git status"* ]] && [[ "$out" != *"clean tree"* ]]; then
+  echo "PASS: a failed git status is exit 2 with git's words, not a clean tree"
+else
+  echo "FAIL: failed git status — want exit 2 + git's words and no 'clean tree', got $rc: $out"; fails=1
+fi
+# A warning on a git call that succeeds is no file name and no branch name.
+for call in "status --porcelain" "rev-parse --abbrev-ref HEAD"; do
+  out=$(cd "$repo" && PATH="$tmp/failbin:$PATH" WARN_GIT="$call" bash "$gate" "$(git -C "$repo" rev-parse HEAD)" 2>&1); rc=$?
+  if [ "$rc" = 0 ] && [[ "$out" != *"simulated warning"* ]]; then
+    echo "PASS: a warning from a successful git $call is kept out of the verdict"
+  else
+    echo "FAIL: warning from git $call — want exit 0 and no warning text, got $rc: $out"; fails=1
+  fi
+done
+out=$(failing "rev-parse --abbrev-ref HEAD"); rc=$?
+if [ "$rc" = 2 ] && [[ "$out" == *"simulated failure of git rev-parse --abbrev-ref"* ]] && [[ "$out" != *"not implement-<n>"* ]]; then
+  echo "PASS: a failed branch lookup is exit 2 with git's words, not 'not an implement branch'"
+else
+  echo "FAIL: failed branch lookup — want exit 2 + git's words, got $rc: $out"; fails=1
+fi
+
 out=$(cd "$repo" && bash "$gate" 2>&1); rc=$?
 if [ "$rc" = 2 ] && [[ "$out" == *"usage"* ]]; then
   echo "PASS: no sha argument is a usage error"

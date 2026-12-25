@@ -10,7 +10,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import runfile
-from run_fixtures import SHA_A, reopen_permissions
+from run_fixtures import SHA_A, make_pane, reopen_permissions
 
 RUNFILE = str(Path(__file__).resolve().parent / "runfile.py")
 
@@ -68,6 +68,7 @@ def three_clumps(cache):
     runfile.clump("run-1", [903], "/w/b", "agent-b", root=cache)
     runfile.clump("run-1", [905], "/w/c", "agent-c", root=cache)
     runfile.land("run-1", 905, SHA_A, root=cache)
+    make_pane("run-1", cache, 901, 903, 905)
     return cache
 
 

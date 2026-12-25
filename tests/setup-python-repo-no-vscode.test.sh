@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# setup-python-repo no longer offers a Peacock window colour or ignores .vscode/
-# (Chris no longer uses VS Code). setup-peacock-color/ itself stays and is not read.
+# #2127: setup-python-repo no longer offers a Peacock window colour or ignores
+# .vscode/ (Chris no longer uses VS Code). Fails if either file mentions
+# peacock or vscode again.
 #
 # Blind to: a mention in another file of the skill (convert.md, other
 # templates); the ticket names exactly these two.

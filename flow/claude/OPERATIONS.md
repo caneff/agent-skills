@@ -79,11 +79,10 @@ defines them.
   that count (herdr's working panes plus the claude/agy processes no pane
   accounts for) and refuses on an unreadable `ps` or herdr;
   `implement-dispatch` holds the larger of it and the run files' unsettled
-  clumps to the cap. Keep the
-  sum of per-process `ulimit -v` caps under about 24 GB. A brief that asks an
+  clumps to the cap. A brief that asks an
   agent to run solves, builds or test gates states the worker count and a
   wall-clock ceiling. Why: three reviewers each defaulting to 8 workers is
-  24 cores for one diff, and caps summing to 66 GB crashed WSL.
+  24 cores for one diff. `job-run` checks free memory itself.
 - One file has one writer per run. With two workers live on one repo the
   controller names who owns each file; a change inside another worker's
   file reaches you as verbatim text the controller hands you to paste, or
@@ -114,16 +113,21 @@ integration, the host terminal, toast clicks): read `herdr-config.md`.
   escalates to me is
   `~/.agents/skills/implement-spec/references/rulings.md` § Before a controller
   rules.
-- A subagent or teammate sends its final report with `SendMessage` to the
-  agent that sent the brief, by that agent's name, as the last act of its
-  turn — never to team-lead or main by default. If that agent has exited,
-  send it to the controller, naming in the first line whose work it is and
-  that the spawner was gone. Why: a report is never dropped because its
-  addressee died.
-- A teammate or subagent does its own reading and running and spawns no
-  nested subagent; a task too large for one agent is reported as such and
-  stopped. Why: a nested agent reports to the top-level session instead of
-  its spawner, and the work is lost.
+- A subagent worker returns its report as its final message; that return
+  wakes the agent that spawned it. It sends no `SendMessage` to its spawner.
+  A teammate (a named, long-lived session) still reports with `SendMessage`
+  to the agent that sent the brief, by that agent's name, as the last act of
+  its turn — never to team-lead or main by default. If that agent has
+  exited, it sends the report to the controller, naming in the first line
+  whose work it is and that the spawner was gone. Why: a report is never
+  dropped because its addressee died.
+- A worker spawns nested subagents only for its review wave (three
+  reviewers, `multi-axis-code-review`); any other task too large for one
+  agent is reported as such and stopped. A nested agent that stopped with a
+  background shell of its own live reports to the top-level session instead
+  of its spawner, and that session forwards the report to the worker by
+  `SendMessage` (`implement/references/controller-variants.md`).
+  Why: otherwise the work is lost.
 - Spawning a teammate I can enter, entering one, and handing it an image
   (save a file, message the path): `docs/research/2026-09-28-teammate-attach.md`.
 - **A session a restart cut off is re-prompted** (#2901). herdr restores
@@ -136,10 +140,11 @@ integration, the host terminal, toast clicks): read `herdr-config.md`.
 
 ## Wait
 
-- The controller never polls a worker. Its wait is going idle: a worker's
-  `SendMessage` wakes an idle controller as its next turn about a second
-  after the send. While the controller is inside a tool call the message is
-  held, unseen, until that call returns, so it never sits in a long tool
+- The controller never polls a worker. Its wait is going idle: a subagent
+  worker's return (or a teammate's `SendMessage`) wakes an idle controller as
+  its next turn about a second after it. While the controller is inside a
+  tool call the message is held, unseen, until that call returns, so it
+  never sits in a long tool
   call (a long sleep, a blocking `TaskOutput`) while workers are out. Why: polling loops
   and "are you done?" messages cost turns and interrupt the worker; measured
   on the socket fan-in prototype (#778).
@@ -228,13 +233,15 @@ integration, the host terminal, toast clicks): read `herdr-config.md`.
 - A long unattended fetch or search writes each result to disk as it lands
   and skips what is already there on restart. Why: a crash then costs one
   item rather than the run.
-- No PushNotification toasts and no new desktop notifications; attention is
+- No new desktop notifications; attention is
   batched. Why: each toast interrupts me for something not yet actionable.
 
 ## Status
 
-- Status comes from the machine, never the terminal tail: `herdr agent get`,
-  the sessions registry, HEAD, `ls-remote`, `gh pr list`. Detail:
+- Status comes from the machine, never the terminal tail: for a subagent
+  worker `python3 ~/.agents/skills/implement-spec/runfile.py resume` (herdr
+  lists no subagent), then HEAD, `ls-remote`, `gh pr list`; for a herdr pane
+  `herdr agent get` and the sessions registry. Detail:
   `~/.agents/skills/flow/claude/agent-status.md`. Why: a cached screen with
   unchanged text looks the same for a working worker and a dead one.
 - When I ask "status" or "why is this taking so long", answer in three lines
@@ -263,12 +270,15 @@ two preconditions sit here as well so the teaching hook
   no skill loaded needs; the review loop, the merge and its `Closes` check
   are `implement/SKILL.md`'s alone.
 - The controller follows every merge with
-  `merge-cleanup --repo <primary checkout> <branch>`
-  (`--help` for PR/URL, `--sweep` and `--reap`). The sweep shows its plan and asks
+  `merge-cleanup --repo <primary checkout> [--unlock-agent <agent id>] <branch>`
+  (`--unlock-agent` for a subagent's locked worktree, its id the folder name
+  `agent-<id>`; `--help` for PR/URL, `--sweep` and `--reap`). The sweep
+  shows its plan and asks
   before deleting; `--yes` answers for an unattended run. It removes the
   workspace, deletes the branch local and remote (the tip stays under
-  `refs/deleted/<branch>`; `git branch <branch> refs/deleted/<branch>`
-  restores it), and fast-forwards the primary checkout. Its live-worker
+  `refs/deleted/<branch>@<short sha>`; `git branch <branch>
+  refs/deleted/<branch>@<short sha>` restores it), and fast-forwards the
+  primary checkout. Its live-worker
   guard reads the run files: a clump with no "PR up" recorded, or a run file
   it cannot read, refuses. Why: nothing else cleans up after a merge, and
   worktrees pile up.

@@ -179,6 +179,25 @@ def _operator(s, i, level):
     return None
 
 
+def _ansi_quote(s, i):
+    """True when the `$` at `s[i]` opens a `$'...'`: a `'` follows and the
+    `$`s before it do not pair into `$$` (the pid)."""
+    if s[i + 1 : i + 2] != "'":
+        return False
+    run = 0
+    while s[i - run - 1 : i - run] == "$":
+        run += 1
+    return run % 2 == 0
+
+
+def _ansi_end(s, i):
+    """The index of the `'` closing a `$'...'` whose body starts at `s[i]`,
+    or len(s) when it never closes."""
+    while i < len(s) and s[i] != "'":
+        i += 2 if s[i] == "\\" else 1
+    return min(i, len(s))
+
+
 def _scan(s, i, line, in_substitution, found):
     level = _Level(found, line)
     heredocs = []
@@ -198,6 +217,15 @@ def _scan(s, i, line, in_substitution, found):
             else:
                 level.add(s[i + 1 : i + 2], line)
             i += 2
+        elif c == "$" and _ansi_quote(s, i):
+            # `$'...'`: a backslash escapes the next character, so `\'` does
+            # not close it (as flow/claude/hooks/footgun_tokenize.py reads it).
+            end = _ansi_end(s, i + 2)
+            level.begin_quote()
+            level.add(s[i + 2 : end], line, quoted=True)
+            level.end_quote()
+            line += s.count("\n", i, end)
+            i = end + 1
         elif c == "'":
             end = s.find("'", i + 1)
             end = len(s) if end < 0 else end

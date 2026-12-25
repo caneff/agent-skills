@@ -138,7 +138,7 @@ def cmd_append_mutation(args) -> int:
 
 def cmd_append_axis_skip(args) -> int:
     """Write the row of a review axis that was switched off for this PR (the ablation), so the
-    escape measure can attribute a later bug to the missing review. It reads no cache and costs
+    ledger records the missing review. It reads no cache and costs
     nothing: the run never started."""
     if not args.skip_reason.strip() or args.cache is not None or args.round != 1:
         print(

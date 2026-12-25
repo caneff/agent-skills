@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 import runfile
-from run_fixtures import SHA_A, drop_repo_field
+from run_fixtures import SHA_A, drop_repo_field, make_pane
 from runfile_testlib import (  # noqa: F401  (fixtures are requested by name)
     AGENT_ID,
     AGENT_TREE,
@@ -87,7 +87,7 @@ def test_resume_without_a_new_name_leaves_the_recorded_controller_alone(three_cl
     assert runfile.load("run-1", root=root)["controller"] == "run-ctl-1a"
 
 
-def test_a_run_killed_mid_flight_is_recovered_by_a_second_process(cli):
+def test_a_run_killed_mid_flight_is_recovered_by_a_second_process(cache, cli):
     assert (
         cli(
             "start",
@@ -126,6 +126,7 @@ def test_a_run_killed_mid_flight_is_recovered_by_a_second_process(cli):
         == 0
     )
     assert cli("land", "run-1", "--clump", "905", "--sha", SHA_A).returncode == 0
+    make_pane("run-1", cache, 901, 905)
 
     got = cli("resume", "run-1", "--live", "agent-a", "--controller", "run-ctl-f3")
     assert got.returncode == 0, got.stderr
@@ -136,7 +137,7 @@ def test_a_run_killed_mid_flight_is_recovered_by_a_second_process(cli):
     assert "landed" in out and SHA_A in out, out
 
 
-def test_the_cli_reports_a_vanished_worker_by_its_herdr_agent_name(cli):
+def test_the_cli_reports_a_vanished_worker_by_its_herdr_agent_name(cache, cli):
     cli("start", "--repo", REPO, "run-1")
     cli(
         "clump",
@@ -148,6 +149,7 @@ def test_the_cli_reports_a_vanished_worker_by_its_herdr_agent_name(cli):
         "--agent",
         "agent-b",
     )
+    make_pane("run-1", cache, 903)
     got = cli("resume", "run-1", "--live", "agent-a")
     assert "vanished" in got.stdout and "agent-b" in got.stdout, got.stdout
     assert "re-announce" not in got.stdout, got.stdout
@@ -230,6 +232,7 @@ def test_show_names_each_clumps_kind(cache, cli):
     runfile.start("run-1", root=cache, repo=REPO)
     runfile.clump("run-1", [901], AGENT_TREE, AGENT_ID, root=cache)
     runfile.clump("run-1", [902], "/w/implement-902", "repo-902", root=cache)
+    make_pane("run-1", cache, 902)
     out = cli("show", "run-1").stdout
     assert f"subagent {AGENT_ID}  {AGENT_TREE}" in out, out
     assert "pane repo-902  /w/implement-902" in out, out
@@ -244,6 +247,7 @@ def test_resume_without_a_run_id_lists_every_unsettled_subagent_of_the_repo(cach
     runfile.clump("spec-2", [3], "/w/.claude/worktrees/agent-c3", "c3", root=cache)
     runfile.land("spec-2", 3, SHA_A, root=cache)
     runfile.clump("spec-2", [4], "/w/implement-4", "pane-4", root=cache)
+    make_pane("spec-2", cache, 4)
     out = cli("resume", "--repo", REPO).stdout.splitlines()
     assert out[0] == "resume by `SendMessage` to the agent id:", out
     rows = out[1:]

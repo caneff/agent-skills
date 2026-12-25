@@ -49,5 +49,37 @@ else
   echo "FAIL a missing wscript exited $rc: $out"; fails=1
 fi
 
+# A launcher that is executable but cannot start (bad executable format) or that
+# runs and fails must not read as a sent toast (#3285): exit 1, say who and why.
+bad="$tmp/bad-format-wscript"
+printf '\000\001\002\003\004garbage' > "$bad"
+chmod +x "$bad"
+out=$(NOTIFY_SEND_WSCRIPT="$bad" HERDR_TOAST_PANE=test-pane timeout 5 bash "$script" hi there 2>&1)
+rc=$?
+if [ "$rc" -eq 1 ] && printf '%s' "$out" | grep -q "launcher .*bad-format-wscript exited"; then
+  echo "PASS an executable launcher that cannot run exits 1 and names it"
+else
+  echo "FAIL an unrunnable launcher exited $rc: $out"; fails=1
+fi
+
+failing="$tmp/failing-wscript"
+printf '#!/usr/bin/env bash\necho boom-from-launcher >&2\nexit 7\n' > "$failing"
+chmod +x "$failing"
+out=$(NOTIFY_SEND_WSCRIPT="$failing" HERDR_TOAST_PANE=test-pane timeout 5 bash "$script" hi there 2>&1)
+rc=$?
+if [ "$rc" -eq 1 ] && printf '%s' "$out" | grep -q "failing-wscript" && printf '%s' "$out" | grep -q "exited 7:" && printf '%s' "$out" | grep -q "boom-from-launcher"; then
+  echo "PASS a launcher that exits non-zero gives exit 1 with its code and error text"
+else
+  echo "FAIL a failing launcher exited $rc: $out"; fails=1
+fi
+
+out=$(NOTIFY_SEND_WSCRIPT="$stub" HERDR_TOAST_PANE=test-pane timeout 5 bash "$script" hi there 2>&1)
+rc=$?
+if [ "$rc" -eq 0 ] && [ -z "$out" ]; then
+  echo "PASS a launcher that exits 0 gives exit 0 and no output"
+else
+  echo "FAIL a good launcher exited $rc with output: $out"; fails=1
+fi
+
 [ "$fails" = 0 ] && echo "ALL PASS"
 exit "$fails"

@@ -3,7 +3,7 @@
 Change the HTML of a puzzle that is already on LMD (#1720), where Chris once pasted it
 into LMD's edit form by hand. Inputs: the LMD puzzle id, the new page HTML (a file, with
 the image id already in it, no `{{IMAGE_ID}}`, not empty), the page's slug and SudokuPad
-link as the archive wants them, and optionally a values file holding only the keys that
+link as the archive wants them, and a values file holding a `comment` plus only the keys that
 change (the driver's header lists the keys and their rules). The failure rule of
 `../SKILL.md` applies: a failing step stops the run, and a driver failure after "Change"
 was clicked means the page may have changed, so say so.
@@ -15,13 +15,12 @@ was clicked means the page may have changed, so say so.
    "Change", and checks LMD's "The puzzle has been changed." notice for that id:
 
    ```
-   mkdir -p ~/lmd-pages/work/<slug>/edit && cd ~/lmd-pages/work/<slug>/edit && node.exe "$(wslpath -w ~/.agents/skills/create-lmd-page/lmd_driver.mjs)" --endpoint http://127.0.0.1:9334 --edit <id> --template "$(wslpath -w page.html)" > edit.json
+   mkdir -p ~/lmd-pages/work/<slug>/edit && cd ~/lmd-pages/work/<slug>/edit && node.exe "$(wslpath -w ~/.agents/skills/create-lmd-page/lmd_driver.mjs)" --endpoint http://127.0.0.1:9334 --edit <id> --template "$(wslpath -w page.html)" --values "$(wslpath -w edit-values.json)" > edit.json
    ```
 
    Work in the `edit/` subfolder, so a create run's `page.html` (still holding
    `{{IMAGE_ID}}`) and `values.json` (holding `slug` and `sudoku`) are never reused: the
-   driver refuses both in edit mode. Write the edited page as `edit/page.html`. Add
-   `--values "$(wslpath -w edit-values.json)"` to the command: every edit needs a
+   driver refuses both in edit mode. Write the edited page as `edit/page.html`. Every edit needs a
    revision comment, which LMD shows solvers, so put `"comment": "<what changed>"` in
    `edit-values.json` (and any fields that change too). LMD saves nothing without one, so
    the driver refuses an edit with no comment before it opens a browser (#1890, #2635).

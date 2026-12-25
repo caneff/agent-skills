@@ -136,4 +136,7 @@ def test_a_reassigned_literal_resolves_to_the_value_current_at_the_use(dirs):
 )
 def test_an_unresolvable_variable_stays_a_dollar_word_or_is_refused(dirs, command):
     got = walked(command)
-    assert isinstance(got, str) or all("$W" in source for _, source in got), got
+    # `all` of an empty list is true: a walk that dropped the push would pass.
+    assert isinstance(got, str) or (got and all("$W" in source for _, source in got)), (
+        got
+    )

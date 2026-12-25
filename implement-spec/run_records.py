@@ -11,7 +11,6 @@ from run_schema import (
     BACKENDS,
     CLAUDE,
     NEW_CLUMP_JOB,
-    PANE,
     SIDECAR_OUTCOMES,
     SUBAGENT,
     WAIVABLE,
@@ -24,7 +23,6 @@ from run_schema import (
     pr_number,
     ticket_numbers,
     waiver_record,
-    worker_kind,
 )
 from run_store import checkout_top, load, locked, path, save, target_repo
 
@@ -146,16 +144,22 @@ def clump(
     backend=CLAUDE,
     subagent_branch=None,
 ):
-    """Register a clump under its lowest ticket, with its workspace and the worker's
-    **herdr agent name** (or subagent id), which survives a restart where a session
-    name does not. On `claude` a subagent worker registers its own worktree;
-    another agent's is refused, since it would read as a pane herdr has lost. On
-    `agy`, `kind` is always `subagent` and `subagent_branch` records the initial
-    `subagent-*` branch for `merge-cleanup`.
+    """Register a clump under its lowest ticket: its ticket list, its
+    workspace, and the worker's **herdr agent name** (or subagent id). A
+    session name does not survive a restart; the herdr agent name does. On
+    `claude` (default), a subagent worker is named by its agent id and
+    registered with its workspace and recorded as a `subagent` whatever the
+    folder is called; another agent's `agent-<id>` worktree is refused, a
+    typed-wrong id. On `agy`, `kind` is always `subagent` and
+    `subagent_branch` records the initial `subagent-*` branch name for
+    `merge-cleanup`.
 
-    Registering the same lowest ticket again moves the workspace and the agent,
-    keeps the landing sha and reopens a closed clump. A ticket already in another
-    clump is refused: one ticket in two clumps is two workers in the same files."""
+    Registering the same lowest ticket again moves the workspace and the agent
+    and keeps the landing sha — a clump redispatched after a park is the same
+    clump — and reopens a closed one, which now has a worker again. A new clump
+    records job `none`: its worker has launched nothing yet. A ticket that
+    already sits in another clump is refused: one ticket in two clumps is
+    two workers in the same files."""
     tickets = ticket_numbers(tickets)
     workspace = named(workspace, "workspace path")
     agent = named(agent, "herdr agent name")
@@ -169,8 +173,10 @@ def clump(
     else:
         if subagent_branch is not None:
             raise RunFileError("--subagent-branch only goes with --backend agy")
-        kind = worker_kind(workspace, agent)
-        if kind == PANE and Path(workspace).name.startswith(AGENT_TREE_PREFIX):
+        # Every worker is a background subagent, whatever folder it runs in.
+        kind = SUBAGENT
+        name = Path(workspace).name
+        if name.startswith(AGENT_TREE_PREFIX) and name != AGENT_TREE_PREFIX + agent:
             raise RunFileError(
                 f"{workspace} is a subagent's worktree, but not of agent {agent!r}: "
                 f"--agent is the id after `{AGENT_TREE_PREFIX}`"

@@ -87,7 +87,6 @@ NAMED_CALLERS = [
     "implement/selector_check.py",
     "implement/stale_refs.py",
     "landed/generate.py",
-    "multi-axis-code-review/ledger_escapes.py",
     "multi-axis-code-review/review_ledger.py",
 ]
 

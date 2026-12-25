@@ -32,6 +32,7 @@ sys.path.insert(0, str(ROOT / "drain"))
 import drain_worker
 import fixture_identity
 import runfile
+from run_fixtures import make_pane
 
 RUNFILE = ROOT / "implement-spec" / "runfile.py"
 HOOK = ROOT / "flow" / "claude" / "hooks" / "name-slice-ask.sh"
@@ -113,6 +114,7 @@ def test_a_subagent_slice_is_read_the_same_way_by_every_reader(life):
     life.cli(
         "clump", RUN, "--tickets", "9", "--workspace", str(pane), "--agent", "skills-9"
     )
+    make_pane(RUN, runfile.env_root(), 9)
     refused = life.cli(
         "clump",
         RUN,
