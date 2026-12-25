@@ -9,6 +9,7 @@ import drain_config
 import drain_dispatch
 import drain_errors
 import drain_shell
+import drain_slices
 import runfile
 from scratch_run import one_line
 
@@ -21,7 +22,7 @@ def restart_text(ctx, anchor, kind=drain_config.TICKET):
     is said in the text, never left out."""
     backend = drain_config.backend_of(ctx)
     is_agy = backend == drain_config.AGY
-    branch = drain_claims.branch_of(anchor, kind)
+    branch = drain_slices.branch_of(anchor, kind)
     missing = "its run file has no clump for it"
     run = drain_dispatch.scoped_run_id(ctx, anchor)
     try:

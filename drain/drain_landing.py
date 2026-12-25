@@ -15,6 +15,7 @@ import drain_config
 import drain_errors
 import drain_finish
 import drain_shell
+import drain_slices
 import drain_tries
 import drain_work
 from scratch_run import one_line
@@ -61,7 +62,7 @@ def find(ctx, queue, ended, want):
         workspace = drain_claims.kept_workspace(ctx, n, kind)
         if workspace and workspace.startswith("("):  # an unreadable run file
             continue
-        branch = drain_claims.branch_of(n, kind)
+        branch = drain_slices.branch_of(n, kind)
         if not (workspace or has_branch(ctx, branch)):
             continue
         if not drain_claims.handed_over(ctx, n):

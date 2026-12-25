@@ -2,7 +2,8 @@ import ast
 from pathlib import Path
 
 LAYERED = tuple(
-    f"drain_{m}" for m in ("claims", "worker", "work", "host", "merge", "seam")
+    f"drain_{m}"
+    for m in ("claims", "spec", "queue", "worker", "work", "host", "merge", "seam")
 )
 
 

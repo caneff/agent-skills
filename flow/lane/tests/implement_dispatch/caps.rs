@@ -16,7 +16,11 @@ pub(super) fn write_run_file(f: &Fixture, id: &str, repo: &std::path::Path, clum
         })
         .collect();
     let body = format!(r#"{{"run_id":"{id}","repo":"{}","clumps":[{}]}}"#, repo.display(), rows.join(","));
-    std::fs::write(dir.join(format!("{id}.json")), body).unwrap();
+    // Written beside the run file and renamed over it, as `run_store.py` does: a plain write
+    // truncates first, and `--await-slot` polls the file every 20 ms and can read it empty.
+    let tmp = dir.join(format!("{id}.json.tmp"));
+    std::fs::write(&tmp, body).unwrap();
+    std::fs::rename(&tmp, dir.join(format!("{id}.json"))).unwrap();
 }
 
 fn set_workers(f: &Fixture, repo: &str, workers: u32) {

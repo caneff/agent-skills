@@ -21,6 +21,7 @@ import drain_queue
 import drain_seam
 import drain_session
 import drain_shell
+import drain_slices
 import drain_spec
 import drain_tries
 import drain_worker
@@ -255,7 +256,7 @@ def work(ctx, anchor, others, resumed, started, kind, reran, tries=None):
     the existing workspace. The first `Conflict` adds one try, its fix round. Each failed try
     appends its line to `tries`. `reran`: the heads whose failed checks were re-run."""
     branch, agent, failure, bundle = (
-        drain_claims.branch_of(anchor, kind),
+        drain_slices.branch_of(anchor, kind),
         drain_dispatch.host_name(ctx),
         drain_errors.Failure(""),
         [anchor],
@@ -373,7 +374,7 @@ def defer(ctx, tickets, exc):
 def hand_to_chris(ctx, anchor, reason, kind, tries=(), bundle=None):
     """Hand `bundle` (default: `bundle_of` the anchor) to Chris. A landing passes the PR's own
     tickets: none of them is claimed, so `bundle_of` would name the anchor alone."""
-    branch, landed = drain_claims.branch_of(anchor, kind), bundle is not None
+    branch, landed = drain_slices.branch_of(anchor, kind), bundle is not None
     bundle = bundle or drain_claims.bundle_of(ctx, anchor)
     worker = (
         "its worker is a subagent of the repo's host session's, which stays up: "

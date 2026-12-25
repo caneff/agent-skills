@@ -15,7 +15,7 @@ import drain_dispatch
 import drain_errors
 import drain_seam
 import drain_shell
-import drain_spec
+import drain_slices
 import frontier_fetch
 import pr_checks
 import pr_settle
@@ -86,7 +86,7 @@ def verify_pr(ctx, branch, anchor, kind, reran):
     if (
         kind == drain_config.SPEC
     ):  # the spec and its slices are one bundle, whatever their number
-        slices = {i["number"]: i for i in drain_spec.slices_of(ctx, anchor)}
+        slices = {i["number"]: i for i in drain_slices.slices_of(ctx, anchor)}
         unclosed = [
             n
             for n, i in sorted(slices.items())

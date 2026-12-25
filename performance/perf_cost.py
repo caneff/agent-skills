@@ -127,21 +127,12 @@ def _ranges(lines):
     return ",".join(out)
 
 
-def _numbits_lines(numbits):
-    return [
-        i * 8 + bit
-        for i, byte in enumerate(numbits)
-        for bit in range(8)
-        if byte >> bit & 1
-    ]
-
-
 def context_sole_covers(db_path, root, tests):
     """`(sole, why)` as `_sole_covers` gives, from coverage.py's data file at `db_path`
     recorded with `dynamic_context = test_function`. A unit is `<file>:<lines>`: the
     lines only that test's context ran. A test matches the context whose name ends its
     `classname.name`; one matching none, or several, is not determined. No per-test
-    context at all leaves every test not determined."""
+    context, or no arc data (a run without `branch = True`), leaves every test not determined."""
     every = [t["test"] for t in tests]
     try:
         con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
@@ -150,9 +141,6 @@ def context_sole_covers(db_path, root, tests):
             files = dict(con.execute("select id, path from file"))
             arcs = con.execute(
                 "select file_id, context_id, fromno, tono from arc"
-            ).fetchall()
-            bits = con.execute(
-                "select file_id, context_id, numbits from line_bits"
             ).fetchall()
         finally:
             con.close()
@@ -167,11 +155,15 @@ def context_sole_covers(db_path, root, tests):
             "`dynamic_context = test_function`"
         )
         return dict.fromkeys(every), dict.fromkeys(every, why)
+    if not arcs:  # only `branch = True` records the lines each context ran
+        why = (
+            f"{db_path} holds no arc data: the run did not set `branch = True`, so no "
+            "test's lines were recorded"
+        )
+        return dict.fromkeys(every), dict.fromkeys(every, why)
     ran = collections.defaultdict(set)
     for file_id, ctx, fromno, tono in arcs:
         ran[ctx, file_id].update(n for n in (fromno, tono) if n > 0)
-    for file_id, ctx, numbits in bits:
-        ran[ctx, file_id].update(_numbits_lines(numbits))
     owners = collections.Counter(
         (file_id, line)
         for (ctx, file_id), lines in ran.items()
