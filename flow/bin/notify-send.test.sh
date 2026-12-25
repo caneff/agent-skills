@@ -73,7 +73,7 @@ printf '\000\001\002\003\004garbage' > "$bad"
 chmod +x "$bad"
 out=$(NOTIFY_SEND_WSCRIPT="$bad" HERDR_TOAST_PANE=test-pane timeout 5 bash "$script" hi there 2>&1)
 rc=$?
-if [ "$rc" -eq 1 ] && printf '%s' "$out" | grep -q "bad-format-wscript"; then
+if [ "$rc" -eq 1 ] && printf '%s' "$out" | grep -q "launcher .*bad-format-wscript exited"; then
   echo "PASS an executable launcher that cannot run exits 1 and names it"
 else
   echo "FAIL an unrunnable launcher exited $rc: $out"; fails=1
