@@ -207,7 +207,7 @@ Cleanup blockers: <every "blocker: " line of § Before the PR step 7's dry
   run, verbatim — or "none", only when the dry run printed "blockers: none">
 Controller: you dispatched me; merge this PR per implement/references/merge.md § The merge
   (squash, answer my outstanding questions, wait for my idle notice), then run:
-  cd <primary checkout> && merge-cleanup --repo <primary checkout> implement-<n>
+  cd <primary checkout> && merge-cleanup --repo <primary checkout> --unlock-agent <agent id> implement-<n>
 ```
 
 On a brief that carried `--chris-merges`, the last line block is this
@@ -221,7 +221,7 @@ Controller: Chris merges this PR; you dispatched me, so hand him the merge
   ! gh pr merge <pr> --repo <owner/name> --squash --match-head-commit <headRefOid>
   ! cd <primary checkout> && git pull --ff-only && python3 ~/.agents/skills/implement/selector_check.py deploy --root . --before <before>
   Once the PR reads MERGED, the cleanup is yours to run, never his:
-  cd <primary checkout> && merge-cleanup --repo <primary checkout> implement-<n>
+  cd <primary checkout> && merge-cleanup --repo <primary checkout> --unlock-agent <agent id> implement-<n>
 ```
 
 - **The controller trailer** — the message's last lines, fixed, so a

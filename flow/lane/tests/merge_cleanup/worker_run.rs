@@ -64,6 +64,17 @@ fn a_plain_worker_the_run_file_shows_working_is_refused() {
 }
 
 #[test]
+fn a_light_worker_that_recorded_its_landing_is_cleaned_up() {
+    let c = Cleanup::new();
+    let (r, wt) = plain_worker(&c, "w5", "65");
+    let tip = c.git_out(&["-C", s(&r), "log", "-1", "--format=%H", "origin/main"]);
+    runfile(&c, &["land", "plain-65", "--clump", "65", "--sha", &tip]);
+    let run = c.mc(Tools::Full, &["--repo", s(&r), "--unlock-agent", "a1b2", "implement-65"], &ENV);
+    assert!(run.ok && !wt.exists() && !c.has_branch(&r, "implement-65"), "{}", run.text());
+    assert_eq!(run_json(&c, "65")["clumps"][0]["landed"], tip, "{}", run.text());
+}
+
+#[test]
 fn a_dry_run_leaves_the_clump_unsettled() {
     let c = Cleanup::new();
     let (r, wt) = plain_worker(&c, "w3", "63");

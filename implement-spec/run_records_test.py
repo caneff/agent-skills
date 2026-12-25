@@ -267,7 +267,8 @@ def test_re_registering_a_closed_clump_reopens_it(three_clumps):
     runfile.close("run-1", 903, "dup", root=root)
     runfile.clump("run-1", [903], "/w/b2", "agent-b2", root=root)
     got = runfile.resume("run-1", ["agent-a", "agent-b2"], root=root)
-    assert [c["agent"] for c in got["announce"]] == ["agent-a", "agent-b2"], got
+    assert [c["agent"] for c in got["announce"]] == ["agent-a"], got
+    assert [c["agent"] for c in got["message"]] == ["agent-b2"], got
     assert got["closed"] == [], got
 
 
@@ -311,12 +312,12 @@ def test_re_registering_a_clump_may_not_drop_a_ticket_from_it(cache):
     assert runfile.load("run-1", root=cache)["clumps"][0]["tickets"] == [901, 902, 903]
 
 
-def test_a_subagent_worktree_registers_its_clump_as_a_subagent(cache):
+def test_every_claude_worker_registers_as_a_subagent_whatever_its_folder(cache):
     runfile.start("run-1", root=cache, repo=REPO)
     runfile.clump("run-1", [901], AGENT_TREE, AGENT_ID, root=cache)
     runfile.clump("run-1", [902], "/w/implement-902", "repo-902", root=cache)
     got = runfile.load("run-1", root=cache)["clumps"]
-    assert [c["kind"] for c in got] == ["subagent", "pane"], got
+    assert [c["kind"] for c in got] == ["subagent", "subagent"], got
     assert got[0]["agent"] == AGENT_ID and got[0]["workspace"] == AGENT_TREE, got
 
 
