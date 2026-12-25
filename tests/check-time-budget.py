@@ -5,22 +5,17 @@ budget in `tests/time-budget.json`, the time measured on this box plus 25%.
     check-time-budget.py --jobs <k> --wall <seconds>
         --load-start <load> --load-end <load> [--budget-file <path>]
 
-`--wall` is the timing to judge. `--jobs` is the `TESTS_JOBS` the run used:
-wall time depends on it, so the budget is applied only to a run at the job
-count it was measured at. A run at another count is not judged, and the line
-says so (exit 0, `NOT JUDGED`).
+Wall time depends on `TESTS_JOBS`, so a run at another job count than the
+budget was measured at is not judged (exit 0, `NOT JUDGED`).
 
-`--load-start` and `--load-end` are the box's 1-minute load average when the
-run began and when it ended. On a shared box another agent's load slows the
-seam without any change to it, so a run is judged only when both are under
-the budget file's `load_threshold` (Chris's ruling on #2071, 2026-11-28).
-Otherwise it is not judged, and the line starts `NOT JUDGED: load <x>`. The
+On a shared box another agent's load slows the seam without any change to it,
+so a run is judged only when the 1-minute load at its start and at its end are
+both under the budget file's `load_threshold` (Chris's ruling, 2026-11-28). The
 nightly backstop counts the nights in a row that were not judged, so a check
 that never gets to judge is visible.
 
 Exit 0: within budget, or not judged for the reason printed. Exit 1: over
-budget, or a timing, the budget file or the job count that could not be read.
-A timing that could not be read is never a pass (defect class 1)."""
+budget, or an input that could not be read: never a pass (defect class 1)."""
 
 import argparse
 import json
@@ -81,7 +76,6 @@ def load_budget(path):
 
 
 def judge(budget, wall, jobs, load_start, load_end):
-    """Return (exit_code, message)."""
     wall = number(wall, "timing")
     jobs = number(jobs, "--jobs")
     b = budget["budget_seconds"]

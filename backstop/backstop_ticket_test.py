@@ -1,5 +1,3 @@
-"""The ticket half of the backstop, in process against a `MemoryTracker`."""
-
 from pathlib import Path
 
 import pytest

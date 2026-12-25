@@ -1,11 +1,8 @@
 #!/usr/bin/env bash
-# Guards the witness check's cleanup: what a failed removal, an interrupted run and a
-# killed earlier run leave behind (#1547).
 set -euo pipefail
 # shellcheck source=witness-check-testlib.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/witness-check-testlib.sh"
 
-# --- cleanup that reports rather than covers: a failed worktree removal exits non-zero ---
 mkdir -p "$scratch/bin-norm"
 cat >"$scratch/bin-norm/git" <<NORM
 #!/usr/bin/env bash
@@ -29,8 +26,7 @@ else
 fi
 check "after the by-hand cleanup worktrees are still registered" [ "$(trees)" -eq 2 ]
 
-# The EXIT/INT/TERM trap: only an interrupted run proves it is wired, and a covering
-# command still running after its worktree was force-removed holds the box.
+# Only an interrupted run proves the trap is wired; a covering command that outlives its worktree holds the box.
 ( cd "$repo" && exec env HOME="$home" PATH="$scratch/bin:$PATH" bash "$checker" --worktree "$repo" --id kill1 "${break_m1[@]}" \
     --test "echo \$\$ >'$scratch/kill1.pid'; : >'$scratch/kill1.up'; sleep 8; : >'$scratch/kill1.late'" --no-ledger ) >/dev/null 2>&1 &
 killpid=$!
@@ -46,7 +42,7 @@ if [ -n "$child" ] && kill -0 "$child" 2>/dev/null; then
 fi
 check "an interrupted run's covering command ran to its end" [ ! -e "$scratch/kill1.late" ]
 
-# --- #1547: a killed run is the case the exit sweep misses; each run prunes old witness.* dirs ---
+# A killed run never reaches its exit sweep, so each run prunes old witness.* dirs.
 prune_home="$cache"
 mkdir -p "$prune_home/witness.OLD001/worktrees" "$prune_home/witness.MID001/worktrees" \
   "$prune_home/witness.NEW001/worktrees" "$prune_home/witness.GONE01/worktrees/orphan" "$prune_home/keep.OLD001"
@@ -65,7 +61,6 @@ check "a witness.* directory under 7 days old was pruned" [ -d "$prune_home/witn
 check "the prune removed an entry that is not a witness.* directory" [ -d "$prune_home/keep.OLD001" ]
 git -C "$repo" worktree remove --force "$prune_home/witness.NEW001/worktrees/live" 2>/dev/null
 rm -rf "$prune_home/witness.NEW001" "$prune_home/keep.OLD001"
-# A prune that cannot remove a worktree keeps its directory, says so, and still runs the review.
 mkdir -p "$prune_home/witness.STUCK1/worktrees"
 git -C "$repo" worktree add --detach -q "$prune_home/witness.STUCK1/worktrees/stuck" HEAD
 touch -d '8 days ago' "$prune_home/witness.STUCK1"

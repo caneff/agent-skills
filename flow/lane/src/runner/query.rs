@@ -1,6 +1,3 @@
-//! Bounded runs that read an answer: stdout or the exit status of a command
-//! with stdin closed, telling a genuine "no" from the bound firing, and the
-//! passed-through [`status_bounded`].
 
 use std::os::unix::process::CommandExt;
 use std::process::{ExitStatus, Stdio};
@@ -9,15 +6,12 @@ use std::time::Duration;
 use super::bounded::{READ_GRACE, run_bounded, wait_bounded};
 use super::{command_in, trim_trailing_newlines};
 
-/// One bounded quiet run: what [`run_bounded`] returned for a command with
-/// stdin closed, or the error naming the command when it could not start.
 struct Quiet {
     status: ExitStatus,
     stdout: Vec<u8>,
     stderr: Vec<u8>,
     timed_out: bool,
     truncated: bool,
-    /// `program arg arg`, and the bound it ran under: what an error names.
     command: String,
     timeout: Duration,
 }
@@ -30,12 +24,10 @@ fn run_quiet(program: &str, args: &[&str], timeout: Duration) -> Result<Quiet, S
 }
 
 impl Quiet {
-    /// The error a caller that must tell a genuine "no" from the bound
-    /// firing returns instead of an answer, or `None` when the run was
-    /// complete. A child that exited while a descendant still held a pipe
-    /// open past READ_GRACE (a hook backgrounding a daemon, e.g.) gives a
-    /// possibly partial read, which must not be handed back as the
-    /// command's real answer.
+    /// The error to return in place of an answer, or `None` when the run was
+    /// complete. A child that exited while a descendant held a pipe open past
+    /// READ_GRACE gives a possibly partial read, which must not be handed back
+    /// as the command's answer.
     fn incomplete(&self) -> Option<String> {
         if self.timed_out {
             return Some(format!("{} timed out after {:?}", self.command, self.timeout));
@@ -61,12 +53,10 @@ pub fn quiet_ok_timeout(program: &str, args: &[&str], timeout: Duration) -> bool
     run_quiet(program, args, timeout).map(|run| run.status.success()).unwrap_or(false)
 }
 
-/// Bounded read whose caller must be able to tell a genuine "no" — the
-/// command ran, exited non-zero or produced nothing — from the bound
-/// firing, which a bare `Option` would fold into the same `None`.
-/// `Ok(None)` is the real negative a caller may read as a fact (no such
-/// ref, no origin remote); `Err` names the program and its arguments and
-/// must never be read that way.
+/// Bounded read that tells a genuine "no" from the bound firing, which a bare
+/// `Option` would fold into one `None`. `Ok(None)` is the real negative a caller
+/// may read as a fact (no such ref, no origin remote); `Err` names the command
+/// and must never be read that way.
 pub fn quiet_stdout_bounded(program: &str, args: &[&str], timeout: Duration) -> Result<Option<String>, String> {
     let run = run_quiet(program, args, timeout)?;
     if let Some(err) = run.incomplete() {
@@ -89,10 +79,9 @@ pub fn stdout_bounded(program: &str, args: &[&str], timeout: Duration) -> Result
     Ok(run.text())
 }
 
-/// Bounded existence-style check whose caller must be able to tell a
-/// genuine "no" from the bound firing — see [`quiet_stdout_bounded`]. Only
-/// the exit status is the answer here, but a pipe still open past READ_GRACE
-/// means a descendant is still running: the same uncertainty applies.
+/// Bounded existence check: see [`quiet_stdout_bounded`]. Only the exit status
+/// is the answer, but a pipe still open past READ_GRACE means a descendant is
+/// still running, so that is an `Err` too.
 pub fn quiet_ok_bounded(program: &str, args: &[&str], timeout: Duration) -> Result<bool, String> {
     let run = run_quiet(program, args, timeout)?;
     match run.incomplete() {
@@ -112,14 +101,12 @@ pub fn quiet_code_bounded(program: &str, args: &[&str], timeout: Duration) -> Re
     }
 }
 
-/// [`super::status`], bounded: stdin, stderr and (unless `drop_stdout`)
-/// stdout are this process's own, so the operator sees the command's output as
-/// it runs, and the child's process group is killed past `timeout`. Its own
-/// group means a command reading the terminal (a credential prompt) is stopped
-/// rather than answered, and so fails at the bound; and Ctrl-C reaches this
-/// process but not the child, which is left running. Both are accepted costs
-/// of a bound that can kill the whole group. `Err` names the command and why:
-/// it timed out, or it could not be spawned.
+/// [`super::status`], bounded: stdin, stderr and (unless `drop_stdout`) stdout
+/// are this process's own, and the child's process group is killed past
+/// `timeout`. Its own group has two accepted costs: a command reading the
+/// terminal (a credential prompt) is stopped, so fails at the bound, and
+/// Ctrl-C reaches this process but not the child. `Err` names the command and
+/// why: it timed out, or could not be spawned.
 pub fn status_bounded(program: &str, args: &[&str], drop_stdout: bool, timeout: Duration) -> Result<bool, String> {
     let command = format!("{program} {}", args.join(" "));
     let mut cmd = super::command(program);
@@ -150,9 +137,6 @@ mod tests {
         assert!(!got);
     }
 
-    // A bounded query must fail loud when the bound fires, never fold that
-    // into the same `None`/`false` a completed command's own negative
-    // answer produces.
     #[test]
     fn quiet_stdout_bounded_errs_on_a_hang_instead_of_returning_none() {
         use std::time::Duration;

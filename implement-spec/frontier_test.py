@@ -1,8 +1,3 @@
-"""Tests for the frontier reader's classification, render and CLI. Seam:
-`frontier(repo, label)` with its tracker injected, a list of GitHub issue
-objects in, buckets out. No network: every case is a ticket fixture.
-"""
-
 import os
 import subprocess
 import sys
@@ -25,15 +20,6 @@ FRONTIER = str(Path(__file__).resolve().parent / "frontier.py")
 
 
 def unresolved_count(monkeypatch, issues, dropped, states=None):
-    """The size of the `unresolved` bucket over a fixture queue, read with
-    `dropped` as the non-dispatchable label set.
-
-    The harness behind the acceptance criterion "the unresolved count drops
-    by exactly the number of tickets a label takes off the frontier": read
-    the queue twice, once with the label set and once without, and the
-    difference is the claim. It is parameterised on the label set so the
-    claim is about any such label, not about one measured number on one
-    repo on one afternoon."""
     monkeypatch.setattr(F, "NON_DISPATCHABLE_LABELS", frozenset(dropped))
     return len(read(issues, states)["unresolved"])
 
@@ -46,14 +32,11 @@ def test_native_open_blocker_reads_as_blocked():
 
 
 def test_native_dependencies_all_closed_read_as_unblocked():
-    # blocked_by counts open blockers only, so 0-of-2 is the live gate open.
     got = read([issue(1, blocked_by=0, total_blocked_by=2)])
     assert numbers(got["unblocked"]) == [1], got
 
 
 def test_native_closed_with_open_body_blocker_reads_as_blocked():
-    # Native edges and the body's `Blocked by` are a union: a closed native
-    # edge does not hide an open body blocker.
     body = "## Blocked by\n\n- #7\n"
     got = read(
         [issue(1, body=body, blocked_by=0, total_blocked_by=1)], states={7: "open"}
@@ -62,8 +45,6 @@ def test_native_closed_with_open_body_blocker_reads_as_blocked():
 
 
 def test_open_native_count_with_no_blocker_list_reader_is_blocked():
-    # `classify` called with no `native_blockers_of`: the summary's open count
-    # alone is the answer, and it blocks.
     got = F.classify(
         [issue(1, blocked_by=1, total_blocked_by=1)],
         state_of=lambda n: "open",
@@ -94,9 +75,6 @@ def test_native_closed_with_cross_repo_body_ref_is_unresolved():
 
 
 def test_no_native_edges_declared_falls_through_to_the_section():
-    # total_blocked_by 0 is "this tracker holds no edges for this ticket",
-    # not "this ticket is unblocked" — a real repo looks exactly like this.
-    # The section is read, and a blocker it names still gates the ticket.
     got = read(
         [issue(1, blocked_by=0, total_blocked_by=0, body="## Blocked by\n\n- #7\n")],
         states={7: "open"},
@@ -105,8 +83,6 @@ def test_no_native_edges_declared_falls_through_to_the_section():
 
 
 def test_section_naming_an_open_ticket_reads_as_blocked():
-    # A blocked entry names the blockers still open, the way the native
-    # `blocked_by` count does — the closed one no longer gates anything.
     got = read(
         [issue(1, body="## Blocked by\n\n- #7\n- #8\n")],
         states={7: "closed", 8: "open"},
@@ -143,8 +119,6 @@ def test_heading_match_ignores_case_and_level():
 
 
 def test_a_reference_to_another_repo_is_not_a_bare_reference():
-    # `owner/repo#7` is outside the grammar: the reader must not read its
-    # tail as a local `#7`, and prose it cannot read is unresolved.
     got = read(
         [issue(1, body="## Blocked by\n\n- caneff/other#7\n")], states={7: "closed"}
     )
@@ -200,15 +174,11 @@ def test_an_in_progress_ticket_is_off_the_frontier():
 
 
 def test_a_pull_request_is_not_a_ticket():
-    # The REST issues endpoint returns PRs too; they are not frontier work.
     got = read([issue(1, pull_request=True, body="## Blocked by\n\nNone.\n")])
     assert got == EMPTY, got
 
 
 def test_a_spec_parent_lands_in_its_own_bucket():
-    # A spec parent is dispatchable work in a different mode, so it is not a
-    # drop; and it needs no human to determine anything, so it is not
-    # `unresolved`. Both available answers would be a lie about what it is.
     got = read(
         [issue(1, labels=("ready-for-agent", "spec"), body="No declaration at all.\n")]
     )
@@ -219,9 +189,6 @@ def test_a_spec_parent_lands_in_its_own_bucket():
 
 
 def test_a_spec_entry_names_the_route_that_dispatches_it():
-    # The point of the bucket: a controller reading the frontier can act on
-    # the entry without opening another document. An entry that says "this
-    # is a spec" and nothing else has only moved the problem.
     got = read(
         [
             issue(
@@ -234,10 +201,6 @@ def test_a_spec_entry_names_the_route_that_dispatches_it():
 
 
 def test_a_spec_parent_with_a_native_open_blocker_is_blocked():
-    # `blocked` outranks `spec` on one entry: the frontier checks
-    # prerequisites before it offers a route. The entry is true either way,
-    # but `spec` carries a dispatch verb and a controller copies lines like
-    # that — onto a whole spec run over blocked work.
     got = read([issue(1, labels=("ready-for-agent", "spec"), blocked_by=1)])
     assert numbers(got["blocked"]) == [1], got
     assert numbers(got["spec"]) == [], got
@@ -262,10 +225,6 @@ def test_a_spec_parent_whose_blockers_are_all_closed_is_dispatchable():
 
 
 def test_a_spec_parent_whose_blockers_cannot_be_read_is_unresolved():
-    # The ticket declared prerequisites this reader could not resolve, so
-    # whether one is open is unknown — and an unknown prerequisite is not a
-    # met one. Silence is the case that goes to `spec`; a declaration that
-    # cannot be read is not silence.
     got = read(
         [issue(1, labels=("ready-for-agent", "spec"), body="## Blocked by\n\n- #7\n")],
         states={},
@@ -275,8 +234,6 @@ def test_a_spec_parent_whose_blockers_cannot_be_read_is_unresolved():
 
 
 def test_a_claimed_spec_parent_is_off_the_frontier_like_any_other():
-    # A claim outranks the bucket: someone already has it, so there is no
-    # route left to offer a controller.
     got = read(
         [
             issue(
@@ -290,12 +247,6 @@ def test_a_claimed_spec_parent_is_off_the_frontier_like_any_other():
 
 
 def test_a_spec_parent_moves_out_of_unresolved_rather_than_vanishing():
-    # AC3's measurement: the `unresolved` count drops by exactly the number
-    # of spec parents, because each one lands in `spec` instead. A drop that
-    # left the queue smaller by one would pass a count check and still hide
-    # the work, so the destination is asserted beside the count.
-    # The integration branch reads the label off the issue, so no swap is
-    # involved here and this is the shipped behaviour end to end.
     queue = [
         issue(1, labels=("ready-for-agent", "spec"), body="No declaration at all.\n"),
         issue(2, body="## Blocked by\n\n"),
@@ -308,7 +259,6 @@ def test_a_spec_parent_moves_out_of_unresolved_rather_than_vanishing():
 
 
 def test_the_rendered_report_names_the_spec_route():
-    # The reader's printed form is what a controller actually reads.
     line = F.render(
         read(
             [
@@ -326,9 +276,6 @@ def test_the_rendered_report_names_the_spec_route():
 
 
 def test_a_needs_info_ticket_is_off_the_frontier():
-    # `implement-dispatch` refuses a needs-info ticket outright: it waits on
-    # grilling, not on another ticket. It is off the frontier by its own
-    # nature, the way a claimed ticket is — not by a blocking relationship.
     got = read(
         [
             issue(
@@ -342,11 +289,6 @@ def test_a_needs_info_ticket_is_off_the_frontier():
 
 
 def test_a_needs_info_ticket_with_no_blocked_by_is_dropped_not_unresolved():
-    # The drop happens before any bucket is decided, so a silent body never
-    # reaches the grammar. `unresolved` asks a human to determine this
-    # ticket's blocking state; that is not the question a needs-info ticket
-    # is waiting on, and padding the bucket with it trains a controller to
-    # skim the one bucket that exists to be read.
     got = read(
         [
             issue(
@@ -360,10 +302,6 @@ def test_a_needs_info_ticket_with_no_blocked_by_is_dropped_not_unresolved():
 
 
 def test_dropping_a_label_lowers_unresolved_by_the_tickets_it_takes(monkeypatch):
-    # The measurement AC3 makes, as a fixture rather than a reading of one
-    # repo: the queue the ticket names under Seams under test — two silent
-    # tickets carrying the label, a claimed one, a well-formed child, and a
-    # silent one that carries nothing.
     queue = [
         issue(1, labels=("ready-for-agent", "needs-info"), body="## Blocked by\n\n"),
         issue(2, labels=("ready-for-agent", "needs-info"), body="## Blocked by\n\n"),
@@ -376,23 +314,18 @@ def test_dropping_a_label_lowers_unresolved_by_the_tickets_it_takes(monkeypatch)
         issue(5, body="## Blocked by\n\n"),
     ]
     states = {7: "open"}
-    # #3 is claimed and #4 is blocked, so neither is ever unresolved.
     assert unresolved_count(monkeypatch, queue, dropped=(), states=states) == 3, queue
     assert (
         unresolved_count(monkeypatch, queue, dropped=("needs-info",), states=states)
         == 1
     ), queue
     monkeypatch.undo()
-    # Bound to what ships, not only to the mechanism: reading with no swap
-    # at all has to agree with naming the label by hand. Without this line
-    # the test passes with `NON_DISPATCHABLE_LABELS` empty, which is the
-    # one thing the measurement is supposed to be about.
+    # Reading with no swap must agree: without this line the test passes with
+    # `NON_DISPATCHABLE_LABELS` empty.
     assert len(read(queue, states)["unresolved"]) == 1, F.NON_DISPATCHABLE_LABELS
 
 
 def test_a_ticket_without_a_non_dispatchable_label_is_still_classified():
-    # The filter takes only what it names: an ordinary ticket beside a
-    # dropped one is unaffected.
     got = read(
         [
             issue(
@@ -460,9 +393,8 @@ def test_the_cli_refuses_a_wrong_argument_count():
 
 
 def test_a_label_with_odd_characters_is_encoded_into_the_url():
-    # `#` in a raw URL is a fragment marker: gh drops it and answers a
-    # broader queue with exit 0, which is the wrong answer reported as a
-    # good one. A space hangs the request outright.
+    # `#` in a raw URL starts a fragment: gh drops it and answers a broader queue
+    # with exit 0. A space hangs the request.
     calls = []
     got = gh_tracker(lambda args: calls.append(args) or []).issues("needs info#1")
     assert got == [], got
@@ -470,9 +402,9 @@ def test_a_label_with_odd_characters_is_encoded_into_the_url():
 
 
 def test_a_gh_call_that_answers_nothing_is_an_error_not_an_empty_queue():
-    # `--slurp` prints `[[]]` for an empty queue (gh 2.95.0), so a zero-exit
-    # `gh` with empty stdout is no answer. Read as `[]` it would also be "no
-    # native blockers", unblocking a ticket on a call that said nothing.
+    # `--slurp` prints `[[]]` for an empty queue (gh 2.95.0), so a zero-exit `gh`
+    # with empty stdout is no answer: read as `[]` it would unblock a ticket on a
+    # call that said nothing.
     quiet = T.GhTracker("owner/repo", run=lambda args: "")
     for call in (lambda: quiet.issues("l"), lambda: quiet.native_blockers(issue(2))):
         with pytest.raises(tracker_core.TrackerError, match="pages"):

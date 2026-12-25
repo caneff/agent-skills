@@ -1,7 +1,3 @@
-"""`pr_settle.py`'s command line against a fake `gh`: the exit status and printed
-line are the contract both callers (`drain`, `implement/references/merge.md`)
-read."""
-
 # ruff: noqa: F811 (a test takes the imported `cli` fixture by name)
 
 import pr_settle

@@ -1,7 +1,3 @@
-"""The merge check over the sidecars: one disposition per finding, `fixed` and
-`moved` judged, ratings and completion markers.
-Seam: `fix_check_test.py`;
-world: `fix_check_testlib.py`."""
 # ruff: noqa: F811 (a test takes an imported fixture by name)
 
 import json
@@ -21,7 +17,6 @@ from fix_check_testlib import (  # noqa: F401 (fixtures are taken by name)
 
 @pytest.fixture
 def reviewed(world):
-    """Standards S1 and spec P1 found; the cache otherwise empty of dispositions."""
     world.findings(standards=["S1"], spec=["P1"])
     return world
 
@@ -185,7 +180,6 @@ def test_a_gh_that_cannot_answer_is_the_environments_exit_2_not_a_refusal_the_wo
     assert_fix_check(reviewed, 2, "`gh issue view 77` failed")
 
 
-# A correctness finding carries its CONFIRMED/PLAUSIBLE rating in the sidecar.
 @pytest.fixture
 def correctness(world):
     world.findings(correctness=["C1"])

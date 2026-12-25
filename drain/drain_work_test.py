@@ -1,7 +1,3 @@
-"""Tests for `drain`: resume and nudge of an idle worker. The seam and the sandbox:
-`drain/drain_sandbox.py`.
-"""
-
 import drain_claims
 import drain_config
 import drain_dispatch

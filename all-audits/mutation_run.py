@@ -1,10 +1,5 @@
-"""Mutation mode's planning, beside the sweep driver (#1746).
-
-Owns what the driver used to hold for its `mutation` mode: the per-module
-mutation record (which module was mutated at which sha, when), the order
-modules run in, and `run`, the one call the driver makes to learn which modules
-to mutate. The driver keeps the process work (worktrees, `claude`, the pages);
-this module never spawns anything but the `git diff` calls `changed` makes.
+"""Mutation mode's planning: the per-module mutation record and the order
+modules run in. It spawns nothing but the `git diff` calls `changed` makes.
 
 The module list and the sibling-test rule come from `mutation-audit/audit.py`'s
 public `plan(repo)`, loaded by path because its directory name is not an
@@ -29,14 +24,12 @@ MutationRun = collections.namedtuple("MutationRun", "targets no_tests total")
 
 
 def parse_utc(timestamp):
-    """An ISO timestamp as an aware datetime; a naive one is read as UTC."""
     then = _dt.datetime.fromisoformat(timestamp)
     return then if then.tzinfo else then.replace(tzinfo=_dt.UTC)
 
 
 def recorded_runs(record):
-    """The {module: {sha, date}} part of a cache record; a missing or
-    non-dict value is no recorded runs."""
+    """The `{module: {sha, date}}` part of a cache record."""
     runs = record.get(MUTATION_KEY)
     return runs if isinstance(runs, dict) else {}
 
@@ -75,8 +68,6 @@ def changed(repo, runs, siblings):
 
 
 def _run_date(entry):
-    """The run date of a record entry as an aware datetime, or None for an
-    entry with no readable date — which orders as never run."""
     try:
         return parse_utc(entry["date"])
     except (KeyError, TypeError, ValueError):
@@ -84,13 +75,10 @@ def _run_date(entry):
 
 
 def order_targets(candidates, rank, record, changed_modules):
-    """Pure: the candidates in the order mutation mode should run them.
-
-    candidates: [module]; rank: [module] in the prepass's order (may be
-    empty); record: {module: {sha, date}}; changed_modules: {module} changed
-    since its recorded sha. Never-run first, then changed since their sha, then
-    oldest run first; the prepass rank breaks ties inside a group, unranked
-    last. Recency outranks risk, and nothing is dropped.
+    """Pure: `candidates` in the order mutation mode should run them: never-run
+    first, then changed since their sha, then oldest run first. `rank` (the
+    prepass's order, may be empty) only breaks ties inside a group, unranked
+    last: recency outranks risk, and nothing is dropped.
     """
     position = {m: i for i, m in enumerate(rank)}
     dates = {m: _run_date(record.get(m)) for m in candidates}
@@ -118,7 +106,6 @@ def parse_rank(stdout, candidates):
 
 
 def _audit_plan(repo):
-    """`mutation-audit/audit.py`'s public `plan(repo)`."""
     spec = importlib.util.spec_from_file_location(
         "mutation_audit_plan",
         Path(__file__).absolute().parent / ".." / "mutation-audit" / "audit.py",
@@ -130,14 +117,10 @@ def _audit_plan(repo):
 
 def run(repo, record, *, rank_fn=None, modules=None):
     """The modules to mutate in `repo`, in run order, with the repo's no-test
-    modules and worthy-module total, as a `MutationRun`.
-
-    `record` is the repo's cache record (its recorded runs order the
-    candidates).
-    `rank_fn(candidates)` may return the model prepass's order, which only
-    breaks ties. `modules` names the targets explicitly: they run as given,
-    and only the no-tests answer is planned. A planning failure raises: no
-    answer is not "no candidates".
+    modules and worthy-module total, as a `MutationRun`. `rank_fn(candidates)`
+    may return the prepass's order, which only breaks ties. `modules` names the
+    targets explicitly: they run as given, and only the no-tests answer is
+    planned. A planning failure raises: no answer is not "no candidates".
     """
     planned = _audit_plan(repo)
     if modules is not None:

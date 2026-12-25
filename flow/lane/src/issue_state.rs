@@ -1,7 +1,3 @@
-//! The `gh issue view` read both `merge_cleanup`'s `clear_ticket_if_closed`
-//! and `implement_dispatch`'s claim-refusal check need: an issue's state,
-//! labels and assignees, in one shell-out, with one parse, so a change to
-//! the gh contract or the parse lands once.
 
 use crate::runner::{quiet_stdout, quiet_stdout_bounded, stdout_bounded};
 use std::time::Duration;
@@ -19,13 +15,9 @@ impl IssueState {
     }
 }
 
-/// Parses one line of `gh issue view`'s
-/// `.state + "\t" + ([.labels[].name] | join(",")) + "\t" + ([.assignees[].login] | join(","))`
-/// output into its three fields. Tab-delimited, not space-delimited: a
-/// GitHub label or login can contain a space (`good first issue`) but never
-/// a tab, so a space-bearing label can't be split across fields. Missing
-/// trailing fields come back empty, matching `gh` on an issue with no
-/// labels or no assignees.
+/// Tab-delimited: a GitHub label or login can contain a space (`good first
+/// issue`) but never a tab. Missing trailing fields come back empty, as `gh`
+/// answers an issue with no labels or assignees.
 fn parse(line: &str) -> IssueState {
     let mut fields = line.splitn(3, '\t');
     IssueState {
@@ -35,8 +27,6 @@ fn parse(line: &str) -> IssueState {
     }
 }
 
-/// The `gh issue view` argv [`read`] and [`read_timeout`] both run: the
-/// one line [`parse`] reads.
 fn read_argv<'a>(slug: &'a str, n: &'a str) -> [&'a str; 9] {
     [
         "issue",
@@ -51,20 +41,16 @@ fn read_argv<'a>(slug: &'a str, n: &'a str) -> [&'a str; 9] {
     ]
 }
 
-/// Reads issue `n`'s state, labels and assignees from `gh`. `None` when the
-/// call fails (gh not on PATH, no such issue, network error) — the same
-/// shape both call sites already skip or refuse on.
+/// `None` covers any failed call: gh not on PATH, no such issue, a network
+/// error.
 pub fn read(slug: &str, n: &str) -> Option<IssueState> {
     let out = quiet_stdout("gh", &read_argv(slug, n))?;
     Some(parse(&out))
 }
 
-/// `read`, bounded: `implement-dispatch` is the only caller of this
-/// variant. `Ok(None)` is `gh`'s own real "no such issue"/call-failed
-/// answer, which a caller may still read as "not an open issue"; `Err`
-/// names the command and must never be read as "no labels" or any other
-/// fact about the issue — the bound firing says nothing about the issue at
-/// all.
+/// `read`, bounded. `Ok(None)` is `gh`'s own "no such issue" or failed call,
+/// which a caller may read as "not an open issue"; `Err` names the command and
+/// says nothing about the issue at all.
 pub fn read_timeout(slug: &str, n: &str, timeout: Duration) -> Result<Option<IssueState>, String> {
     let out = quiet_stdout_bounded("gh", &read_argv(slug, n), timeout)?;
     Ok(out.map(|s| parse(&s)))

@@ -1,4 +1,3 @@
-//! The one mode, `--spec` and `ready-for-human`.
 
 use super::*;
 
@@ -112,7 +111,6 @@ fn a_claimed_ready_for_human_ticket_still_refuses_a_second_dispatch() {
     let f = Fixture::new();
     f.reset_home(true);
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
-    // What the ticket looks like mid-build: ready-for-human kept, in-progress added.
     let scenario = with(&default_scenario(), &[("GH_LABELS", "ready-for-human,in-progress")]);
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "414"], &scenario);
     assert!(refused(&out, &f.calls(), &repo, "414", "in-progress"), "{}", out_text(&out));

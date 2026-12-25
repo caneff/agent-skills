@@ -1,11 +1,3 @@
-"""The status line writes Claude's usage cache: each render of
-`table-statusline.py` stores the session JSON's `rate_limits` block where
-`multi-axis-code-review/claude-usage-gate.py` reads it.
-
-Seam: the status line's command line (session JSON on stdin) against a
-temporary `$HOME`; the cache file is the observable.
-"""
-
 import json
 import os
 import subprocess

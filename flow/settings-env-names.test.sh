@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# settings-env-names.sh (#3207): the names in the env block of a settings.json,
-# and a stop, never an empty list, for a file it cannot read.
-# Run: bash flow/settings-env-names.test.sh
 set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 fails=0

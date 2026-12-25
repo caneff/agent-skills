@@ -8,19 +8,15 @@ the gate; they are audit material (#2011).
     check-shellcheck.py [--changed <base>]
 
 Run from the repo root (`tests/shellcheck.test.sh` does). shellcheck is the
-binary the lockfile pins (shellcheck-py), taken from the project's own locked
-environment (`pinned_gate.pinned`), never one found on PATH. It runs with
-`--norc` and without `SHELLCHECK_OPTS`, so no rc file and no variable of the
-caller's can disable a check: the verdict depends on the repo alone.
-`CHECK_SHELLCHECK_PROJECT` names the uv project to take it from (default: the
-checkout holding this file); the gate's tests point a scratch repo at this
-checkout with it.
+binary the lockfile pins (`pinned_gate.pinned`), never one found on PATH. It
+runs with `--norc` and without `SHELLCHECK_OPTS`, so no rc file and no variable
+of the caller's can disable a check. `CHECK_SHELLCHECK_PROJECT` names the uv
+project to take it from (default: the checkout holding this file).
 
-`--changed <base>` checks the shell files the diff `<base>...HEAD` touches. A
-change to what decides the verdict for every file (the lockfile, the pinned
-version, this checker, the excluded set) checks the whole repo instead. A diff
-with no shell file in it passes, and says so. A tracked file the checker
-cannot open to read its shebang fails the gate, named.
+`--changed <base>` checks the shell files the diff `<base>...HEAD` touches; a
+change to a `WIDENING` file checks the whole repo instead. A diff with no shell
+file in it passes, and says so. A tracked file the checker cannot open to read
+its shebang fails the gate, named.
 
 Exit 0 when shellcheck ran and found nothing, 1 otherwise: a finding, a
 shellcheck or uv that could not run, a diff git could not produce. A check that

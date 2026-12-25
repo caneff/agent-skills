@@ -1,12 +1,8 @@
-//! Tier from the ticket body, and `--run`.
 
 use super::*;
 
 #[test]
 fn a_documentation_label_on_a_ticket_targeting_a_skill_body_dispatches_heavy_and_strips_it() {
-    // The filer's hand-put `documentation` label must not send a `SKILL.md`
-    // change out at light tier, where the worker would push it straight to
-    // main.
     let f = Fixture::new();
     f.reset_home(true);
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
@@ -33,8 +29,8 @@ fn a_documentation_label_on_a_ticket_targeting_a_skill_body_dispatches_heavy_and
 
 #[test]
 fn a_documentation_ticket_naming_a_script_build_file_or_unlisted_path_dispatches_heavy_and_strips_it() {
-    // Body tokens that call something code past file extensions; these are
-    // those shapes at the dispatch seam, not only at `first_code_target`.
+    // The same shapes as `first_code_target`'s unit cases, at the dispatch
+    // seam.
     for (body, target) in [
         ("Tidy the usage text in `bin/implement-dispatch`.", "bin/implement-dispatch"),
         ("Add a `lint` target to the Makefile.", "Makefile"),
@@ -77,8 +73,6 @@ fn a_documentation_ticket_naming_only_prose_stays_light_and_keeps_its_label() {
 
 #[test]
 fn an_unreadable_body_dispatches_heavy_and_keeps_the_documentation_label() {
-    // Class 1: a failed read must not pass for "names no code", and it is no
-    // evidence the label was wrong, so it is not removed either.
     let f = Fixture::new();
     f.reset_home(true);
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
@@ -159,5 +153,3 @@ fn the_run_file_is_found_under_a_tilde_spec_run_cache_dir() {
     assert!(printed_prompt(&out).contains("--run run-2026-09-23-0700"), "{}", out_text(&out));
 }
 
-// implement-dispatch's git and gh subprocess calls must carry an OS-level
-// timeout, like every other subprocess call. These three tests pin that.

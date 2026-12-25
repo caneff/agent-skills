@@ -1,15 +1,8 @@
-"""End-to-end test: the run file and `drain` after the retired skill.
+"""End-to-end test: the run file and `drain` after the retired skill, driven
+through their own command lines under a temp HOME in a throwaway repo.
 
-The moved tools driven through their own command lines, under a temp HOME and
-in a throwaway repo:
-
-- the run file lands under `~/.cache/spec-run`, and `$SPEC_RUN_CACHE_DIR` moves it;
-- `drain` runs off `frontier.py` at its new path;
-- the retired skill's directory and command are gone from the tree.
-
-What a green run does NOT cover (the seam is blind to it):
-- the slash-command menu in a fresh Claude Code session, and the skill symlink
-  and cache on this machine, which the retirement's landing changed.
+Not covered by a green run: the slash-command menu in a fresh Claude Code
+session, and the skill symlink and cache on this machine.
 """
 
 import os

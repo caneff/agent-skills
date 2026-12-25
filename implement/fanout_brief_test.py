@@ -1,8 +1,6 @@
-"""fanout-brief.py: the one source of a parallel sub-worker's brief.
-Seam: the CLI, with HOME pointed at a temp dir so no render writes the real
-review cache. Each case asserts the line it is about, so a render that fails
-for another reason does not pass for the one under test (`AGENTS.md` §
-Recurring defect classes, class 3).
+"""Seam: the CLI, with HOME pointed at a temp dir so no render writes the real
+review cache. Each case asserts the line it is about, so a render that fails for
+another reason does not pass (`AGENTS.md` § Recurring defect classes, class 3).
 """
 
 import re

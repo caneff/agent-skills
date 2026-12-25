@@ -1,5 +1,4 @@
-"""Every audit file walker drops a dangling symlink (#2615). A dangling
-symlink that reaches a reader ends the audit with no rows (#2584)."""
+"""A dangling symlink that reaches a reader ends the audit with no rows."""
 
 import sys
 from pathlib import Path
@@ -13,7 +12,6 @@ import audit
 import auditlib
 import gatefiles
 
-# One real file and one dangling link per shape a walker picks up.
 REAL = ("tests/real.sh", "pkg/real.py", ".github/workflows/real.yml")
 DANGLING = ("tests/old.sh", "pkg/old.py", ".github/workflows/old.yml")
 

@@ -1,12 +1,3 @@
-"""Tests for test-audit's per-function pytest detectors.
-
-One test per detector, parametrized over its positive and negative snippets,
-so a failure names the detector and the row instead of hiding behind the first
-bad assert of one long function (#1743). These were `audit.py`'s `_selfcheck`.
-The detectors' other suites are `audit_exact_match_test.py`,
-`audit_gate_test.py` and `audit_prose_test.py`.
-"""
-
 import ast
 
 import pytest
@@ -31,9 +22,6 @@ from audit_test_support import func_from
         ("def test_x():\n    x = compute()\n", True),
         ("def test_x():\n    x = compute()\n    assert x is not None\n", True),
         ("def test_x():\n    x = compute()\n    assert x == 5\n", False),
-        # a private helper is still a delegated assertion: `_assert_*` is the
-        # module-local convention for one, so the leading underscores are stripped
-        # before the prefix test.
         ("def test_x():\n    _assert_foo(compute())\n", False),
         ("def test_x():\n    _check_foo(compute())\n", True),
     ],
@@ -54,8 +42,6 @@ def test_is_tautology(source, expected):
 
 
 def test_unittest_testcase_is_not_collected_as_pytest():
-    """unittest.TestCase methods are a different framework, not pytest:
-    skipped, not silently treated as pytest."""
     unittest_tree = ast.parse(
         "class FooTest(unittest.TestCase):\n    def test_x(self):\n        pass\n"
     )
@@ -88,9 +74,8 @@ def test_pytest_class_methods_are_collected():
             "    assert result == 3\n",
             False,
         ),
-        # the same underscore stripping decides the real-call count here: three
-        # mocks against three `_assert_*` helpers only reads as mock-the-world
-        # while the helpers are not counted as real calls.
+        # three mocks against three `_assert_*` helpers is mock-the-world only while
+        # the helpers are not counted as real calls.
         (
             "def test_x():\n"
             "    m1 = MagicMock()\n"
@@ -118,8 +103,8 @@ def test_is_mock_the_world(source, expected):
             "def test_x():\n    result = subject.run()\n    assert result == 'ok'\n",
             False,
         ),
-        # the private-helper spelling reaches this detector too: without it a
-        # spy-only test escapes both assertion-free and interaction-only.
+        # without the `_assert_*` spelling a spy-only test escapes both
+        # assertion-free and interaction-only.
         (
             "def test_x():\n    mock_obj.run()\n    _assert_called_once(mock_obj)\n",
             True,
@@ -146,7 +131,6 @@ def test_is_empty_or_skipped(source, expected):
 @pytest.mark.parametrize(
     "source, expected",
     [
-        # stub asserted called: the stubbed receiver must be the one checked
         (
             "def test_x():\n    m.get.return_value = 1\n    assert f(m) == 1\n    m.get.assert_called_once()\n",
             True,
@@ -215,7 +199,6 @@ def test_private_imports_flags_underscore_names_only():
         ("def test_x():\n    for i in range(3):\n        assert f(i) > 0\n", False),
         ("def test_x():\n    for i in CASES:\n        assert f(i) > 0\n", False),
         ("def test_x():\n    r = f()\n    for i in r:\n        pass\n", False),
-        # a call over literals is a fixed input, not the code's output
         (
             "def test_x():\n    for i in sorted([1, 2]):\n        assert f(i) > 0\n",
             False,

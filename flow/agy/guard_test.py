@@ -1,5 +1,3 @@
-"""Each agy guard's `hooks.json` command fails closed, and allows when healthy."""
-
 from __future__ import annotations
 
 import json
@@ -22,7 +20,6 @@ GUARDS = ("git-guard", "footguns", "host-hazards")
 
 
 def _plugin_copy(tmp_path: Path) -> Path:
-    """This plugin beside the Claude hooks it wraps, copied where a test may break it."""
     flow = tmp_path / "flow"
     shutil.copytree(AGY_DIR, flow / "agy")
     shutil.copytree(CLAUDE_HOOKS_DIR, flow / "claude" / "hooks")

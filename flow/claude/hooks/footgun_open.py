@@ -1,5 +1,5 @@
-"""Guard 2 of block-footguns.py (truncate-then-read `open()`, #1704), split
-out to keep that file under its size cap. Its rules are in that docstring."""
+"""Guard 2 of block-footguns.py (truncate-then-read `open()`). Its rules are
+in that docstring."""
 
 import re
 

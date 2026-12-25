@@ -1,12 +1,11 @@
-"""No live tracked file names the retired review engine (#2249, spec #2241).
+"""No live tracked file names the retired review engine.
 
 # all.sh: repo-wide (scans every tracked file)
 
-The name is built from two halves so this file does not carry it. The scan reads
-file contents and paths, case-insensitively, over `git ls-files`. Exempt: dated
-history, other people's skills that cover the product, and `node_modules`. Beyond
-those, the tests that feed the review ledger an old row spell the row prefix:
-ALLOWED pins whole lines, and EXEMPT_FILES names the golden rows, which are old rows.
+The name is built from two halves so this file does not carry it. Exempt: dated
+history, other people's skills that cover the product, and `node_modules`. The
+tests that feed the review ledger an old row spell the row prefix: ALLOWED pins
+whole lines, and EXEMPT_FILES names the golden rows, which are old rows.
 """
 
 from pathlib import Path
@@ -19,10 +18,7 @@ NAME = "co" + "dex"
 EXEMPT_DIRS = (
     "docs/research/",
     "docs/adr/",
-    "prompt-master/",
     "humanizer/",
-    "visual-plan/",
-    "visual-recap/",
 )
 EXEMPT_FILES = (
     "docs/agents/friction-log.md",
@@ -48,7 +44,6 @@ def exempt(path):
 
 
 def offenders(root, allowed=ALLOWED):
-    """`path:line` for each live mention under `root`; line 0 is the path itself."""
     return [
         f"{path}:{number}"
         for path, number, line in hits(root, NAME.encode())
@@ -101,10 +96,7 @@ def test_the_allow_list_passes(repo):
         "docs/adr/0001.md",
         "docs/agents/friction-log.md",
         "docs/agents/ablations.md",
-        "prompt-master/SKILL.md",
         "humanizer/SKILL.md",
-        "visual-plan/SKILL.md",
-        "visual-recap/SKILL.md",
         "x/node_modules/y/z.js",
     )
     assert offenders(repo(dict.fromkeys(paths, NAME + "\n"))) == []

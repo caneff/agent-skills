@@ -1,4 +1,3 @@
-"""Tests for the run file: the writes: start, clumps, landings and closes."""
 # ruff: noqa: F811  (a test parameter naming an imported fixture)
 
 import shutil
@@ -60,8 +59,6 @@ def test_start_refuses_a_repo_that_is_not_a_git_checkout(cache, cli, tmp_path):
 
 @pytest.mark.parametrize("blank", ["", "  "])
 def test_start_refuses_a_blank_repo_instead_of_recording_the_cwds_repo(cache, blank):
-    # `git -C ""` stays in the cwd: an unset `--repo "$TARGET"` would record
-    # the controller's own checkout, the hazard this field closes.
     with pytest.raises(runfile.RunFileError) as exc:
         runfile.start("run-1", root=cache, repo=blank)
     assert "blank" in str(exc.value), exc.value
@@ -75,8 +72,6 @@ def test_cli_start_refuses_a_blank_repo(cache, cli):
 
 
 def test_start_refuses_a_run_id_that_already_has_a_file(cache):
-    # A resumed controller that re-runs `start` would otherwise wipe the very
-    # state it restarted to read.
     runfile.start("run-1", controller="ctl", root=cache, repo=REPO)
     with pytest.raises(runfile.RunFileError) as exc:
         runfile.start("run-1", root=cache, repo=REPO)
@@ -98,8 +93,6 @@ def test_a_clump_records_its_tickets_workspace_and_herdr_agent_name(cache):
 
 
 def test_a_clump_is_keyed_by_its_lowest_ticket_and_re_registers_in_place(cache):
-    # A clump redispatched after a park keeps its identity; the workspace and
-    # the herdr agent name are the parts that move.
     runfile.start("run-1", root=cache, repo=REPO)
     runfile.clump("run-1", [901, 902], "/w/a", "agent-a", root=cache)
     runfile.clump("run-1", [901, 902], "/w/b", "agent-b", root=cache)
@@ -141,11 +134,10 @@ def test_a_landing_on_a_clump_the_run_never_dispatched_is_refused(cache):
 
 
 def test_a_second_different_sha_for_a_landed_clump_is_refused(cache):
-    # The squash sha is final. A second, different one is a stale writer.
     runfile.start("run-1", root=cache, repo=REPO)
     runfile.clump("run-1", [901], "/w/a", "agent-a", root=cache)
     runfile.land("run-1", 901, SHA_A, root=cache)
-    runfile.land("run-1", 901, SHA_A, root=cache)  # idempotent
+    runfile.land("run-1", 901, SHA_A, root=cache)
     with pytest.raises(runfile.RunFileError) as exc:
         runfile.land("run-1", 901, SHA_B, root=cache)
     assert SHA_A in str(exc.value), exc.value
@@ -163,8 +155,6 @@ def test_a_landing_sha_is_hex(cache, bad):
 
 
 def test_a_landing_sha_that_is_no_commit_in_the_target_repo_is_refused(cache):
-    # #1979: a well-formed sha no object answers to was recorded, then
-    # blocked its own correction.
     runfile.start("run-1", root=cache, repo=REPO)
     runfile.clump("run-1", [901], "/w/a", "agent-a", root=cache)
     typo = "7c4a36c" + "0" * 33
@@ -172,14 +162,13 @@ def test_a_landing_sha_that_is_no_commit_in_the_target_repo_is_refused(cache):
         runfile.land("run-1", 901, typo, root=cache)
     assert typo in str(exc.value), exc.value
     assert runfile.load("run-1", root=cache)["clumps"][0]["landed"] is None
-    runfile.land("run-1", 901, SHA_A, root=cache)  # the correction is accepted
+    runfile.land("run-1", 901, SHA_A, root=cache)
     assert runfile.load("run-1", root=cache)["clumps"][0]["landed"] == SHA_A
 
 
 def test_a_target_repo_git_cannot_read_is_not_reported_as_a_bad_sha(
     cache, git_checkout
 ):
-    # #1979 S1/C3: a moved or deleted checkout must not read as a typo'd sha.
     target = git_checkout("gone")
     runfile.start("run-1", root=cache, repo=target)
     runfile.clump("run-1", [901], "/w/a", "agent-a", root=cache)
@@ -267,7 +256,8 @@ def test_re_registering_a_closed_clump_reopens_it(three_clumps):
     runfile.close("run-1", 903, "dup", root=root)
     runfile.clump("run-1", [903], "/w/b2", "agent-b2", root=root)
     got = runfile.resume("run-1", ["agent-a", "agent-b2"], root=root)
-    assert [c["agent"] for c in got["announce"]] == ["agent-a", "agent-b2"], got
+    assert [c["agent"] for c in got["announce"]] == ["agent-a"], got
+    assert [c["agent"] for c in got["message"]] == ["agent-b2"], got
     assert got["closed"] == [], got
 
 
@@ -288,9 +278,6 @@ def test_closing_again_with_the_same_reason_is_a_no_op_and_another_is_refused(
     [("", "agent-a"), ("/w/a", ""), ("/w/a", None), (None, "agent-a"), ("/w/a", "  ")],
 )
 def test_a_clump_with_no_workspace_or_no_agent_name_is_refused(cache, workspace, agent):
-    # An agent name is the only way to reach that worker after a restart, and
-    # a workspace path is the only way to read what it did. Blank is not an
-    # answer to either.
     runfile.start("run-1", root=cache, repo=REPO)
     with pytest.raises(runfile.RunFileError):
         runfile.clump("run-1", [901], workspace, agent, root=cache)
@@ -298,8 +285,6 @@ def test_a_clump_with_no_workspace_or_no_agent_name_is_refused(cache, workspace,
 
 
 def test_re_registering_a_clump_may_not_drop_a_ticket_from_it(cache):
-    # The file answers "which tickets are out". A clump re-registered under
-    # its lowest ticket alone would drop the rest silently.
     runfile.start("run-1", root=cache, repo=REPO)
     runfile.clump("run-1", [901, 902], "/w/a", "agent-a", root=cache)
     with pytest.raises(runfile.RunFileError) as exc:
@@ -311,12 +296,12 @@ def test_re_registering_a_clump_may_not_drop_a_ticket_from_it(cache):
     assert runfile.load("run-1", root=cache)["clumps"][0]["tickets"] == [901, 902, 903]
 
 
-def test_a_subagent_worktree_registers_its_clump_as_a_subagent(cache):
+def test_every_claude_worker_registers_as_a_subagent_whatever_its_folder(cache):
     runfile.start("run-1", root=cache, repo=REPO)
     runfile.clump("run-1", [901], AGENT_TREE, AGENT_ID, root=cache)
     runfile.clump("run-1", [902], "/w/implement-902", "repo-902", root=cache)
     got = runfile.load("run-1", root=cache)["clumps"]
-    assert [c["kind"] for c in got] == ["subagent", "pane"], got
+    assert [c["kind"] for c in got] == ["subagent", "subagent"], got
     assert got[0]["agent"] == AGENT_ID and got[0]["workspace"] == AGENT_TREE, got
 
 

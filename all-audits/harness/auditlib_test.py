@@ -1,9 +1,3 @@
-"""Tests for auditlib (#1744; were `auditlib.py`'s `_selfcheck`).
-
-The excluded-dirs drift check had never run before this file: `auditlib.py`
-carried no `audit.py` name, so `tests/all.sh` never found its `--selfcheck`.
-"""
-
 import json
 import subprocess
 import sys
@@ -39,7 +33,6 @@ def test_excluded_dirs_json_mirror_is_not_stale():
 
 
 def test_run_cli_has_no_selfcheck_flag(tmp_path, capsys):
-    """`--selfcheck` is an ordinary file argument now: it is read, not special-cased."""
     with pytest.raises(FileNotFoundError):
         auditlib.run_cli(["audit.py", "--selfcheck"], lambda text: [])
 
@@ -52,7 +45,6 @@ def test_run_cli_prints_one_json_line_per_row(tmp_path, capsys):
 
 
 def _git_repo(path, *files):
-    """`git init` `path` and track `files` (created empty)."""
     env = auditlib.shellcmd.scrubbed_env()
     subprocess.run(["git", "-C", str(path), "init", "-q"], check=True, env=env)
     for f in files:
@@ -68,8 +60,6 @@ def test_not_applicable_names_the_language_found(tmp_path):
 
 
 def test_not_applicable_judges_against_the_languages_given(tmp_path):
-    """An audit's language list decides: a JS repo is applicable to a JS-covering
-    audit, and a Python-only repo is not applicable to a JS-only one."""
     _git_repo(tmp_path, "a.js")
     assert auditlib.not_applicable(str(tmp_path), ["Python", "JavaScript"]) is None
     assert auditlib.not_applicable(str(tmp_path), ["Python"]) == "JavaScript"
@@ -96,9 +86,7 @@ def test_not_applicable_ignores_vendored_python_and_unknown_languages(tmp_path):
 
 
 def test_not_applicable_reads_tracked_files_only(tmp_path):
-    """#1751 says "no tracked Python source": an untracked stray `.py` does not
-    make a JavaScript repo applicable, and untracked `.js` (a report folder's
-    assets) does not make a Python-less repo read as JavaScript."""
+    """The untracked `.js` stands for a report folder's assets inside the repo."""
     _git_repo(tmp_path, "app.js")
     (tmp_path / "stray.py").write_text("")
     assert auditlib.not_applicable(str(tmp_path)) == "JavaScript"
@@ -130,7 +118,6 @@ def _applicable_cli(path, *extra):
 
 
 def test_applicable_cli_takes_the_audits_language_list(tmp_path):
-    """dead-code reads Python and JavaScript: a JS-only repo is applicable to it."""
     _git_repo(tmp_path, "index.js")
     r = _applicable_cli(tmp_path, "--languages", "Python,JavaScript")
     assert (r.returncode, r.stdout.strip()) == (0, "applicable"), r.stdout + r.stderr
@@ -141,7 +128,6 @@ def test_applicable_cli_takes_the_audits_language_list(tmp_path):
 
 
 def test_applicable_cli_exits_3_naming_the_language(tmp_path):
-    """The one step-0 command of the audits that list their languages."""
     _git_repo(tmp_path, "index.js")
     r = _applicable_cli(tmp_path)
     assert (r.returncode, r.stdout.strip()) == (3, "not applicable: JavaScript"), (
@@ -156,8 +142,8 @@ def test_applicable_cli_exits_0_with_python_source(tmp_path):
 
 
 def test_run_cli_takes_applicable_as_a_file_argument(tmp_path):
-    """Only the audits that list their languages answer "not applicable", through
-    auditlib.py's own main; run_cli serves every parser, JS-capable ones too."""
+    """`--applicable` belongs to auditlib.py's own main, not `run_cli`, which
+    serves every parser, JS-capable ones too."""
     with pytest.raises(FileNotFoundError):
         auditlib.run_cli(
             ["audit.py", "--applicable", str(tmp_path / "nowhere")],
@@ -191,8 +177,6 @@ def test_an_override_that_cannot_start_names_the_os_error_and_not_npm_ci(
 
 
 def test_an_extensionless_shell_script_counts_as_shell(tmp_path):
-    """A repo of shebang scripts and JavaScript is applicable to an audit
-    that lists Shell, and a JS-only repo is not."""
     _git_repo(tmp_path, "app.js")
     assert auditlib.not_applicable(str(tmp_path), ["Python", "Shell"]) == "JavaScript"
     (tmp_path / "deploy").write_text("#!/usr/bin/env bash\nset -e\n")
@@ -201,8 +185,6 @@ def test_an_extensionless_shell_script_counts_as_shell(tmp_path):
 
 
 def test_tracked_source_keeps_dot_dirs_that_hold_tracked_source(tmp_path):
-    """`.github/scripts` and `.claude/hooks` are executed code (#2162); a
-    tracked file under `.venv`, an excluded dir, stays dropped."""
     _git_repo(
         tmp_path,
         ".github/scripts/x.sh",
@@ -218,8 +200,6 @@ def test_tracked_source_keeps_dot_dirs_that_hold_tracked_source(tmp_path):
 
 
 def test_not_applicable_sees_shell_under_github_scripts(tmp_path):
-    """A repo whose only shell is `.github/scripts/*.sh` is applicable to a
-    Shell audit, not "not applicable: JavaScript" (#2162)."""
     _git_repo(tmp_path, "app.js", ".github/scripts/x.sh")
     assert auditlib.not_applicable(str(tmp_path), ["Python", "Shell"]) is None
     assert auditlib.not_applicable(str(tmp_path), ["Python"]) == "JavaScript"

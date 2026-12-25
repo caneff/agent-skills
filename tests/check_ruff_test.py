@@ -1,10 +1,3 @@
-"""The lint gate (#2067), tested through its seam: `bash tests/all.sh` (and
-`--changed <base>`) in a scratch repo that holds the gate's files, a
-`ruff.toml` of its own and the Python under test (`gate_fixture` builds it).
-
-Every red asserts ruff's own message or the checker's, never a bare non-zero
-exit (defect class 3)."""
-
 import os
 import subprocess
 import sys
@@ -81,7 +74,6 @@ def test_the_seam_fails_when_uv_is_not_on_path(repo, tmp_path):
 
 @pytest.fixture
 def old_violation(repo):
-    """A violation already on the base, so only a run that lints it goes red."""
     (repo / "old.py").write_text("print(old_name)\n")
     (repo / "uv.lock").write_text("version = 1\n")
     commit(repo, "a violation already on the base")

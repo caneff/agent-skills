@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""Run a stdio MCP server and record how it ended (#2349).
+"""Run a stdio MCP server and record how it ended.
 
 Usage: mcp-exit-log <name> <command> [args...]
 
-stdin and stdout are the server's own: the wrapper never touches them. stderr
-is copied through as it arrives. SIGHUP, SIGINT and SIGTERM are passed on to
-the server. When it ends, one JSON line is appended to
+stdin and stdout are the server's own; stderr is copied through, and SIGHUP, SIGINT and
+SIGTERM are passed on. When the server ends, one JSON line is appended to
 ~/.cache/mcp-exit/<name>.log:
 
   time      UTC
@@ -66,7 +65,6 @@ def to_stderr(data):
 
 
 def pump(server):
-    """Copy the server's stderr through; return the last of it."""
     pipe = server.stderr.fileno()
     tail = bytearray()
     deadline = None

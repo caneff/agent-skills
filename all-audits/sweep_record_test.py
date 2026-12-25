@@ -1,5 +1,3 @@
-"""Tests for the sweep driver: sweep record."""
-
 import json
 import re
 import time
@@ -20,8 +18,6 @@ from driver_testlib import (
 
 
 def test_report_headings_reads_the_first_html_of_the_audit_folder(tmp_path):
-    """#1729: the headings come from the audit's first HTML by name; a folder
-    with none, or no folder, gives []."""
     collection = str(tmp_path)
     assert sweep_record._report_headings(collection, "dead-code") == []
     Path(collection, "dead-code").mkdir(parents=True)
@@ -125,7 +121,7 @@ def test_a_second_record_at_the_same_commit_carries_every_audits_findings_again(
     time.sleep(1.1)  # the sweep id is a second-resolution timestamp
     second = _multi(
         [a], env, *only, **_record_env(tmp, [_finding(1)], FAKE_GH_ISSUE_STATE="CLOSED")
-    )  # triaged since
+    )
     assert len(_gh_calls(env, "issue create")) == 2, second.stdout + second.stderr
     body = _bodies(env)
     assert "Skipped as unchanged" not in body, body[:600]
@@ -183,7 +179,7 @@ def test_repo_without_its_triage_label_is_refused_before_any_claude_starts(tmp_p
     assert "beta: refused (label `needs-triage` is missing" in r.stdout
     assert not Path(env["FAKE_CLAUDE_STARTS"]).exists()
     assert _gh_calls(env, "label create") == []
-    # Only the pass's own page (#1721) is stored: no sweep of either repo.
+    # Only the pass's own page is stored: no sweep of either repo.
     assert sorted(p.name for p in Path(tmp, "data", "all-audits").iterdir()) == [
         "multi"
     ]
@@ -210,14 +206,12 @@ def test_stored_sweep_records_the_issue_number(tmp_path):
 
 
 def _first_sweep_then(tmp, env, repo, url):
-    """Sweep `repo` once, filing record `url`, then clear the logs a second
-    sweep's assertions read."""
     r = _multi([repo], env, **_record_env(tmp, [_finding(1)], FAKE_GH_ISSUE_URL=url))
     assert r.returncode == 0, r.stdout + r.stderr
     base = str(Path(tmp, "data", "all-audits", Path(repo).name))
     Path(base, next(p.name for p in Path(base).iterdir())).rename(
         str(Path(base, "20200101-000000"))
-    )  # an earlier day's sweep
+    )
     Path(env["FAKE_CLAUDE_STARTS"]).unlink()
     Path(tmp, "bodies.log").unlink()
     Path(env["FAKE_GH_LOG"]).write_text("")
@@ -293,9 +287,8 @@ def test_unanswerable_earlier_record_check_refuses_the_repo_and_starts_nothing(
 
 
 def test_aborted_model_with_no_logs_dir_names_only_the_reason(tmp_path, monkeypatch):
-    """`logs == ""` means no logs directory. `Path("")` is the current
-    directory, so without the `logs and` guard its files would be read as
-    logs and their tails glued onto the failure."""
+    """`Path("")` is the current directory, so without the `logs and` guard its
+    files would be read as logs and their tails glued onto the failure."""
     (tmp_path / "stray.log").write_text("not a sweep log\n")
     monkeypatch.chdir(tmp_path)
     model = sweep_record.aborted_model("sid", "sha", True, "/stored", "boom", "")

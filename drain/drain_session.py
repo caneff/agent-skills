@@ -1,6 +1,4 @@
-"""Host-session startup, session-id recording, and `agy` preconditions for `drain`.
-The contract: `drain/CONTRACT.md`.
-"""
+"""`drain`'s host session and `agy` preconditions. The contract: `drain/CONTRACT.md`."""
 
 import json
 import os
@@ -17,13 +15,12 @@ import drain_errors
 import shellcmd
 from scratch_run import one_line
 
-# No drain, implement or spec path calls these; each costs a server per host (#3130).
+# No drain, implement or spec path calls these; each costs a server per host.
 MCP_HOST_DENY = ("windows-mcp", "nvidia-broadcast", "google-docs")
 ONBOARDING = Path(".gemini") / "antigravity-cli" / "cache" / "onboarding.json"
 
 
 def pane_of(info):
-    """The pane id in a `herdr tab create` answer, else `None`."""
     result = (info or {}).get("result", {})
     for key in ("root_pane", "pane"):
         if isinstance(result.get(key), dict) and result[key].get("pane_id"):
@@ -32,15 +29,12 @@ def pane_of(info):
 
 
 def session_file(ctx):
-    """Where the host session's id is kept, so a lost host is resumed (`claude --resume`
-    or `agy --conversation`) and not replaced."""
     suffix = "-agy" if drain_config.backend_of(ctx) == drain_config.AGY else ""
     return Path(ctx.log_dir, f"host-{ctx.repo.replace('/', '__')}{suffix}.session")
 
 
 def record_session(ctx, info):
-    """Keep the host's session id from its herdr record. Best effort: a host with none
-    recorded is started fresh when it is lost."""
+    """Best effort: a host with no session recorded is started fresh when it is lost."""
     try:
         sid = info["agent_session"]["value"]
         session_file(ctx).write_text(str(sid))
@@ -56,8 +50,8 @@ def recorded_session(ctx):
 
 
 def agy_preconditions():
-    """Verify `agy` is on PATH, logged in with a refresh token, and onboarded; raise
-    `DrainStop` before any ticket is claimed or chosen when any precondition is missing."""
+    """Raise `DrainStop` unless `agy` is on PATH, logged in and onboarded. Call before any
+    ticket is claimed or chosen."""
     if not shutil.which("agy"):
         raise drain_errors.DrainStop("agy is not on PATH")
     problem = agy_session.login_problem()
@@ -71,12 +65,9 @@ def agy_preconditions():
 
 
 def host_mcp_args():
-    """`--strict-mcp-config --mcp-config <file>` for a claude host: `~/.claude.json`'s
-    user-scope servers minus `MCP_HOST_DENY`, built now so no second copy of the
-    registrations exists. The file is 0600: a server's headers and env hold keys that
-    must stay off the host's command line. An unreadable `~/.claude.json` says so and
-    gives `[]`: the host loads every server. Project-scope and `.mcp.json` servers
-    are not loaded by a strict host."""
+    """`--strict-mcp-config --mcp-config <file>`: `~/.claude.json`'s user-scope servers minus
+    `MCP_HOST_DENY`. The file is 0600: headers and env hold keys that must stay off the
+    command line. An unreadable `~/.claude.json` gives `[]`: the host loads every server."""
     path = Path.home() / ".claude.json"
     try:
         servers = json.loads(path.read_text())["mcpServers"]
@@ -99,8 +90,6 @@ def host_mcp_args():
 
 
 def _start_agent(name, kind, pane, resume_flag, resume, tail):
-    """`herdr agent start` of `kind` in `pane`, resuming `resume` via `resume_flag` when
-    recorded and falling back to a fresh session in the same pane on failure."""
     base = ["agent", "start", name, "--kind", kind, "--pane", pane, "--"]
     if resume:
         try:
@@ -116,7 +105,6 @@ def _start_agent(name, kind, pane, resume_flag, resume, tail):
 
 
 def start_host(ctx, name):
-    """Create a host tab in `ctx.root`'s herdr workspace and launch `claude` or `agy`."""
     is_agy = drain_config.backend_of(ctx) == drain_config.AGY
     listing = json.loads(
         shellcmd.herdr(["workspace", "list"], timeout=drain_config.HERDR_SECONDS).stdout
@@ -182,11 +170,11 @@ def start_host(ctx, name):
 
 
 def ensure_host(ctx, name, get_info):
-    """Ensure the repo's controller session `name` is live (reusing an active one or
-    starting/resuming one in a new tab), checking `agy` preconditions first on `agy`."""
+    """Return `name` once the repo's controller session is live: an active one reused, else
+    one started or resumed in a new tab."""
     if drain_config.backend_of(ctx) == drain_config.AGY:
         agy_preconditions()
-    for look in range(drain_config.LOOK_ERRORS):  # a look that errors is tried again
+    for look in range(drain_config.LOOK_ERRORS):
         try:
             info = get_info(name)
             if info:

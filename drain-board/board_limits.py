@@ -1,5 +1,3 @@
-"""GitHub's rate limit as the drain board reads it."""
-
 import subprocess
 import time
 

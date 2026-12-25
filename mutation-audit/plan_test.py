@@ -1,5 +1,3 @@
-"""Tests for mutation-audit's `plan(repo)` and the counts both parsers stamp."""
-
 from pathlib import Path
 
 import audit
@@ -23,7 +21,7 @@ def test_plan_returns_candidates_no_tests_total_and_siblings(tmp_path):
     assert plan["no_tests"] == ["pkg/helper.py"]
     assert plan["total"] == 2  # worthy source modules: widget and helper
     assert "pkg/test_widget.py" in plan["siblings"]["pkg/widget.py"]
-    assert set(plan["siblings"]) == {"pkg/widget.py"}  # siblings of the candidates only
+    assert set(plan["siblings"]) == {"pkg/widget.py"}
 
 
 def test_plan_of_a_repo_with_nothing_testable_is_empty_not_an_error(tmp_path):

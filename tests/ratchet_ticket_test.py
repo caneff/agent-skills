@@ -1,6 +1,3 @@
-"""The standing ratchet ticket (#2430): `ratchet_ticket.py` against the
-in-memory tracker, from a temp directory holding its own exception list."""
-
 import fcntl
 import subprocess
 import sys

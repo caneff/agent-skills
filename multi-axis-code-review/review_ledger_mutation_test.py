@@ -1,7 +1,3 @@
-"""Tests for the mutation rows of `review_ledger.py`: `append` fed witness-check
-status files, and the mutation columns of `report`. Every test runs the command line;
-HOME is a temp dir, so no default path reaches the real ~/.cache or ~/.claude."""
-
 import json
 
 import pytest
@@ -10,8 +6,6 @@ from review_ledger_transcript_support import finding, write_jsonl
 
 
 class Mutations(Env):
-    """The status-file directory of one test and the `append` commands that read it."""
-
     def __init__(self, tmp):
         super().__init__(tmp)
         self.status = tmp / "status"

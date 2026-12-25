@@ -1,6 +1,3 @@
-"""`fresh_eyes.py --walk`: what the model is told and allowed, and what a walk
-refuses."""
-
 import json
 from pathlib import Path
 
@@ -16,7 +13,6 @@ SCENARIO = (
 
 
 def walked(world, mode="ok", *args):
-    """`--walk` over `SCENARIO`, a `.env` in the repo."""
     (world.repo / ".env").write_text("KEY=value\n")
     world.env["FAKE_MODE"] = mode
     return world.run("--walk", *args, question=SCENARIO)
@@ -69,7 +65,6 @@ def test_a_walk_that_reads_a_secret_writes_no_note(world):
 
 
 def in_a_job(world):
-    """Run as `job-run` runs it: the job's log directory, holding its progress file."""
     job = world.home / "job"
     job.mkdir()
     world.env["JOB_PROGRESS"] = str(job / "progress")

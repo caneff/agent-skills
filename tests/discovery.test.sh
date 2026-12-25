@@ -1,9 +1,6 @@
 #!/usr/bin/env bash
-# Guards the discovery rules in tests/all.sh: one fixture per rule in a shadow
-# repo, each found (or, for the plugin rule, withheld) by the rule alone, never
-# by a name the runner special-cases. Asserts on `all.sh --list` rather than a
-# full run — the list IS the seam. Reads no real-tree state: a renamed or
-# retired real suite cannot fail it.
+# One fixture per discovery rule in a shadow repo, so a renamed or retired real
+# suite cannot fail it.
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
 root=$(git rev-parse --show-toplevel) || exit 1
@@ -33,9 +30,6 @@ for label in s/one.test.sh p/two_test.py cargo/Cargo.toml flow/mods/m testedplug
   grep -qxF "$label" <<<"$listed" || { echo "FAIL: $label not discovered"; fail=1; }
 done
 
-# A plugin outside flow/mods runs only once it holds a test: a skill plugin with
-# a plugin.json and no test.ts is not a failing suite. The control above
-# (testedplug, the same shape plus a test.ts) shows the rule is exercised.
 ! grep -qxF "skillplug" <<<"$listed" || { echo "FAIL: skillplug (no test.ts) was discovered"; fail=1; }
 
 (cd "$repo" && bash tests/all.sh --bogus) >/dev/null 2>&1; [ $? = 2 ] || { echo "FAIL: unknown flag did not exit 2"; fail=1; }

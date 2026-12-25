@@ -35,9 +35,9 @@
 
    - **preflight**: verifies the work branch, own repo, bare `Closes #<n>`
      line(s), and a bare `Door: two-way` or `Door: one-way:` line (matching
-     `pr_door.door_refusal` for both Claude and `agy`). On exit 0, `pr_tail.py`
-     records `runfile.py pr-up` directly on any active unsettled clump for the
-     branch.
+     `pr_door.door_refusal` for both Claude and `agy`). When every step has
+     passed, a last `pr-up` step records `runfile.py pr-up` on any active
+     unsettled clump for the branch.
 
    - **stale** (#1252): every tracked line still carrying a path or top-level
      name the committed diff renamed or removed, as `file:line` (the skipped
@@ -74,7 +74,8 @@
 7. **cleanup** (#1032): `merge-cleanup --dry-run`'s `blocker: ` and
    `blockers: ` lines, which you copy into the report. No such line fails the
    step: what blocks is then unknown, never `none`. Your own session shows as a
-   `live-session` blocker and clears when you go idle; keep the line anyway. A
+   `live-session` blocker until the call's last step records your "PR up" in the
+   run file; keep the line anyway. A
    `scratch` line is no blocker (step 3). Anything else — an ignored build
    artifact, e2e evidence — is what `merge-cleanup` would refuse after the merge,
    when you are gone and only Chris's `--discard` can clear it.
@@ -207,7 +208,7 @@ Cleanup blockers: <every "blocker: " line of § Before the PR step 7's dry
   run, verbatim — or "none", only when the dry run printed "blockers: none">
 Controller: you dispatched me; merge this PR per implement/references/merge.md § The merge
   (squash, answer my outstanding questions, wait for my idle notice), then run:
-  cd <primary checkout> && merge-cleanup --repo <primary checkout> implement-<n>
+  cd <primary checkout> && merge-cleanup --repo <primary checkout> --unlock-agent <agent id> implement-<n>
 ```
 
 On a brief that carried `--chris-merges`, the last line block is this
@@ -221,7 +222,7 @@ Controller: Chris merges this PR; you dispatched me, so hand him the merge
   ! gh pr merge <pr> --repo <owner/name> --squash --match-head-commit <headRefOid>
   ! cd <primary checkout> && git pull --ff-only && python3 ~/.agents/skills/implement/selector_check.py deploy --root . --before <before>
   Once the PR reads MERGED, the cleanup is yours to run, never his:
-  cd <primary checkout> && merge-cleanup --repo <primary checkout> implement-<n>
+  cd <primary checkout> && merge-cleanup --repo <primary checkout> --unlock-agent <agent id> implement-<n>
 ```
 
 - **The controller trailer** — the message's last lines, fixed, so a
@@ -233,7 +234,7 @@ Controller: Chris merges this PR; you dispatched me, so hand him the merge
   literal-flag rule as below; the controller, not the worker, hands Chris
   those lines.
 
-- **The sha CLEAN was observed at** — step 5's `headRefOid`, the commit
+- **The sha CLEAN was observed at** — step 6's `headRefOid`, the commit
   GitHub read not-draft and `CLEAN` on, which is not always the tip by the
   time you send the report: your own last push restarts the checks, so a
   bare "CLEAN" is a claim the controller cannot date. `merge.md` § The merge:

@@ -1,7 +1,3 @@
-"""What a night reports from the seam log: CPU overruns, the always-on count
-and the time budget. Harness and seam: `backstop_sandbox`.
-"""
-
 import pytest
 from backstop_core import Ctx
 from backstop_sandbox import (
@@ -32,8 +28,6 @@ def test_green_night_reports_every_suite_over_its_cpu_budget(sb):
 
 
 def test_green_night_reports_an_always_on_word_overrun(sb):
-    """The always-on count is a reported number (#2016): the night names an
-    overrun and notifies, and stays green."""
     tip = sb.git(sb.repo, "rev-parse", "HEAD")
     out = sb.run("alwayson")
     assert out.returncode == 0, out.stderr
@@ -49,8 +43,8 @@ def test_green_night_reports_an_always_on_word_overrun(sb):
 
 
 def test_green_night_counts_the_nights_in_a_row_the_time_budget_was_not_judged(sb):
-    """Chris's ruling on #2071: a loaded box is not judged, and the nightly
-    report counts those nights so a check that never judges is visible."""
+    """Chris's ruling: a loaded box is not judged, and the nightly report counts
+    those nights so a check that never judges is visible."""
     tip = sb.git(sb.repo, "rev-parse", "HEAD")
     for night in (1, 2):
         out = sb.run("unjudged")

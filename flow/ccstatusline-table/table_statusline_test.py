@@ -1,6 +1,3 @@
-"""table-statusline.py: the pure helpers, `context_tokens` and `git`, in-process.
-Replaces the old `--selftest` mode (#1753)."""
-
 import json
 import os
 import re
@@ -17,9 +14,6 @@ from table_statusline_support import (
 )
 
 pytestmark = pytest.mark.usefixtures("isolated_git")
-
-
-# --- pure helpers (the old --selftest cases) --------------------------------
 
 
 def test_dwidth_counts_emoji_as_two():
@@ -74,9 +68,6 @@ def test_parse_usage_fields():
     assert ts.parse_usage_fields("") == ("", "", "", "")
 
 
-# --- context_tokens ---------------------------------------------------------
-
-
 def test_context_tokens_takes_latest_usage(tmp_path):
     t = tmp_path / "t.jsonl"
     t.write_text(
@@ -104,8 +95,6 @@ def test_context_tokens_no_usage_lines(tmp_path):
 
 
 def test_context_tokens_unreadable_transcript_is_none(tmp_path):
-    # a directory exists but cannot be read as a transcript: None, which is
-    # not the 0 of a new session
     assert ts.context_tokens(str(tmp_path)) is None
 
 
@@ -140,9 +129,6 @@ def test_frame_color_unreadable_is_not_the_new_session_color():
     assert ts.frame_color(None) not in (ts.PURPLE, ts.GREEN, ts.YELLOW, ts.RED)
 
 
-# --- git --------------------------------------------------------------------
-
-
 def test_git_not_a_repo(tmp_path):
     assert ts.git(str(tmp_path)) == ("", "", "")
 
@@ -155,7 +141,7 @@ def test_git_clean_repo(repo):
 
 
 def test_git_counts_insertions_and_deletions(repo):
-    (repo / "f.txt").write_text("a\nx\ny\nz\n")  # +3 -1
+    (repo / "f.txt").write_text("a\nx\ny\nz\n")
     _, changes, _ = ts.git(str(repo))
     assert changes == "+3,-1"
 

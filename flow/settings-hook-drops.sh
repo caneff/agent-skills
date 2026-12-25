@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 # settings-hook-drops: name each hook `command` HEAD's claude/settings.json has
-# and the working copy lost (#2004). 2026-10-04 a SessionStart
-# backup-sync --commit committed the loss of the whole Stop entry unreviewed.
-# Why a separate script: backup-sync.sh refuses the commit with it, and
-# install-check.sh re-reports the drop at every session start, because the
-# backup hook's own output is discarded.
+# and the working copy lost, so the loss is never committed unreviewed: on
+# 2026-10-04 a SessionStart backup-sync --commit committed the loss of the
+# whole Stop entry. A separate script because backup-sync.sh refuses the commit
+# with it and install-check.sh re-reports the drop at every session start.
 # Usage: settings-hook-drops.sh <flow dir>
 # Exit 0: nothing dropped, or there is no baseline: <flow dir> is not in a git
 #         work tree, the repo has no commit yet, or HEAD holds no settings.json.

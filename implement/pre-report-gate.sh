@@ -1,15 +1,8 @@
 #!/usr/bin/env bash
 # The pre-report gate: run from the worktree before reporting a sha.
-# Fails unless the tree is clean, <sha> is an ancestor of <tip>, and — on
-# an implement-<n> branch, or a spec run's spec-<n> keyed on the spec
-# number — the merge check (fix-check.sh) passes: every review finding has
-# one disposition, a `fixed` sha is a commit on the branch, a `moved`
-# ticket is open: the ways a "done" report has described work that was not
-# on the branch, left cleanup for later, or dropped a finding. A slice of
-# a spec run, its base recorded as spec-<p>, has no review to dispose of,
-# and fix-check.sh says so; every other check here still runs. The
-# workspace's .scratch/ is not checked: merge-cleanup discards it once the
-# branch has landed (#1699).
+# Fails unless the tree is clean, <sha> is an ancestor of <tip>, and, on an
+# implement-<n> branch or a spec run's spec-<n>, the merge check (fix-check.sh)
+# passes. The workspace's .scratch/ is not checked: merge-cleanup discards it.
 # Usage: bash pre-report-gate.sh <sha> [<tip, default HEAD>]
 # Exit 0 + a pass line to quote in the report; 1 + a one-line reason; 2 on
 # usage or a sha git cannot resolve.
@@ -25,7 +18,12 @@ sha=$(git rev-parse --verify --quiet "$sha^{commit}") ||
 tip_sha=$(git rev-parse --verify --quiet "$tip^{commit}") ||
   { echo "pre-report gate: cannot resolve '$tip' to a commit" >&2; exit 2; }
 
-dirty=$(git status --porcelain)
+# A failed `git status` is not a clean tree: exit 2 with git's own words.
+# git's stderr is kept apart so a warning on a successful run is no file name.
+errs=$(mktemp) || { echo "pre-report gate: cannot make a temp file" >&2; exit 2; }
+trap 'rm -f "$errs"' EXIT
+dirty=$(git status --porcelain 2>"$errs") ||
+  { echo "pre-report gate: git status failed: $(cat "$errs")" >&2; exit 2; }
 if [ -n "$dirty" ]; then
   echo "pre-report gate: uncommitted or untracked files — commit or remove them:" >&2
   printf '%s\n' "$dirty" >&2
@@ -47,11 +45,8 @@ if ! git merge-base --is-ancestor "$sha" "$tip_sha"; then
   exit 1
 fi
 
-# The merge check: on an implement-<n> branch every review finding of ticket
-# <n> is disposed (fix-check.sh), and on a spec run's spec-<n> every finding
-# of the spec review, keyed on the spec number. Off those branches there
-# is no ticket to look up, and the pass line says so.
-branch=$(git rev-parse --abbrev-ref HEAD)
+branch=$(git rev-parse --abbrev-ref HEAD 2>"$errs") ||
+  { echo "pre-report gate: cannot read the branch name: $(cat "$errs")" >&2; exit 2; }
 if [[ "$branch" =~ ^(implement|spec)-([0-9]+)$ ]]; then
   n=${BASH_REMATCH[2]}
   # Light tier never runs this gate.

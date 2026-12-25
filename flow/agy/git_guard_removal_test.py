@@ -1,5 +1,3 @@
-"""agy's `git-guard` wiring refuses a forced removal that would lose work (#2491)."""
-
 import json
 import subprocess
 from pathlib import Path

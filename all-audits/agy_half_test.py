@@ -1,8 +1,3 @@
-"""The second opinion (#2479): `driver.py sweep --second-opinion` run as a
-subprocess with the fake `claude` and the fake `agy` on PATH. Every test runs
-under a temporary HOME holding a fake agy token file, unless it is the
-logged-out test."""
-
 import json
 from pathlib import Path
 
@@ -95,8 +90,8 @@ def test_flag_on_runs_each_audit_once_and_links_its_report(tmp_path):
         assert f'href="agy/{name}/report.html"' in _index(out)
     assert {o["status"] for o in _outcomes(out).values()} == {"done"}
     assert "Second opinion" in _index(out)
-    # A command needing confirmation ends a headless `agy` turn with no manifest:
-    # live check of 2026-12-13, a refused `rm -rf .venv` ended `test-audit`.
+    # A command needing confirmation ends a headless `agy` turn with no manifest
+    # (live check of 2026-12-13).
     for line in (
         "Start no `claude` process.",
         "fan its shards out with your own subagent tool",
@@ -242,9 +237,6 @@ def test_the_agy_pool_and_timeout_are_validated_like_sweep_jobs(tmp_path):
         assert not Path(out).exists()
 
 
-# The outcomes file across reruns, the collect step, and the crash guard (#2476).
-
-
 def test_a_rerun_of_one_audit_keeps_the_other_audits_agy_cells(tmp_path):
     r, tmp, out = _sweep(tmp_path, "dead-code,mechanism-audit")
     assert r.returncode == 0, r.stdout + r.stderr
@@ -287,7 +279,7 @@ def test_collect_removes_a_failed_audits_report_from_an_earlier_sweep(tmp_path):
 
 def test_collect_turns_a_report_it_cannot_collect_into_a_failure(tmp_path):
     def collect_one(manifests, name, collection, dest):
-        Path(collection, dest).mkdir()  # half a report, then the reader gives up
+        Path(collection, dest).mkdir()
         return "manifest unreadable"
 
     collection, cells = _collect(
@@ -373,8 +365,6 @@ def test_a_run_whose_agy_never_started_says_nothing_about_a_bypass(tmp_path):
 
 
 def test_a_stored_legacy_reused_outcome_still_links_its_report(tmp_path):
-    """An `outcomes.json` an earlier sweep wrote says `reused` for a cached
-    report: it stays readable though nothing writes it any more (#3219)."""
     root = tmp_path / "agy"
     (root / "domain-drift").mkdir(parents=True)
     (root / "domain-drift" / "report.html").write_text("<html></html>")

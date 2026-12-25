@@ -1,6 +1,3 @@
-"""Reading one night: the `Night` of the tip, from the seam run locally or from
-a CI repo's scheduled run. The outcomes are `backstop.py`'s docstring."""
-
 import datetime
 import os
 import re
@@ -38,8 +35,6 @@ SEAM_BEGINS = "backstop: the seam output begins here"
 
 
 def run_in_scratch_tree(ctx, cmd, log, rev):
-    """`scratch_run.run_in_scratch_tree` on `rev` under the seam's wall clock; any failure there
-    is a `BackstopError`."""
     try:
         scratch_run.run_in_scratch_tree(ctx.root, rev, cmd, log, WALL_CLOCK_SECONDS)
     except scratch_run.ScratchError as exc:
@@ -47,8 +42,6 @@ def run_in_scratch_tree(ctx, cmd, log, rev):
 
 
 def seam_command(root, tip):
-    """The `**Seam**` command `AGENTS.md` declares at `tip`. Raises
-    `BackstopError` naming the gap."""
     try:
         text = git(["show", f"{tip}:AGENTS.md"], cwd=root)
     except BackstopError as exc:
@@ -78,8 +71,6 @@ _GH_LOG_PREFIX = re.compile(r"^[^\t]*\t[^\t]*\t(\d{4}-\d\d-\d\dT[\d:.]+Z ?)?")
 
 
 def ci_night(ctx, workflow):
-    """The `Night` of a repo with CI, read from the latest scheduled run of
-    `workflow`; the log ref is the run's URL."""
     branch = ctx.default.split("/", 1)[-1]
     try:
         runs = asked(ctx.tracker.runs, workflow, branch)
@@ -173,8 +164,6 @@ def ci_night(ctx, workflow):
 
 
 def seam_printed(log):
-    """Whether the seam itself wrote anything to `log`, after `SEAM_BEGINS`.
-    No marker (the seam never started) is nothing printed."""
     try:
         with log.open(errors="replace") as f:
             text = f.read()

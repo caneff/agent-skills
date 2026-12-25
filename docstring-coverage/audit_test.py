@@ -1,5 +1,3 @@
-"""Tests for docstring-coverage's parser."""
-
 import json
 
 from audit import parse_findings

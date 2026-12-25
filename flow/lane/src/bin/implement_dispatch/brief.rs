@@ -1,11 +1,9 @@
-//! The worker's brief and the notes around it.
 
 use super::*;
 
-/// Where a subagent worker writes its scratch files (#2920). Every subagent of
-/// a session inherits that session's scratchpad, so without a folder per ticket
-/// one worker reads a sibling's `seam.log` as its own. `lowest` is the
-/// ticket the branch is named for.
+/// Where a subagent worker writes its scratch files. Every subagent of a
+/// session inherits that session's scratchpad, so without a folder per ticket
+/// one worker reads a sibling's `seam.log` as its own.
 pub(crate) fn scratch_note(lowest: &str) -> String {
     format!(
         " -- Scratch: sibling workers share your session's scratchpad, so keep every scratch file you would put there \
@@ -13,15 +11,14 @@ under `<scratchpad>/{lowest}/`, <scratchpad> being the directory your environmen
     )
 }
 
-/// Review tier an `agy` subagent worker passes to `review_launch.py`: always
-/// `pro` (Helium XHigh), whatever the worker's own `--model` tier.
+/// The review tier an `agy` subagent worker passes to `review_launch.py`:
+/// always `pro`, whatever the worker's own `--model` tier.
 pub(crate) fn review_model_note() -> String {
     " -- Review wave: pass review_launch.py --review-model pro (required on agy).".to_string()
 }
 
-/// Whether git ignores `path` in the checkout at `primary`. `check-ignore`
-/// exits 0 (ignored) or 1 with no output (not ignored); anything else is git
-/// failing, reported in git's own words.
+/// Whether git ignores `path` in the checkout at `primary`; a git failure is
+/// an `Err` in git's own words.
 pub(crate) fn path_is_ignored(primary: &str, path: &str) -> Result<bool, String> {
     let out = run_timeout("git", &["-C", primary, "check-ignore", "--", path], git_query_timeout())
         .map_err(|e| format!("git check-ignore {path} in {primary} could not run: {e}"))?;
@@ -34,16 +31,13 @@ pub(crate) fn path_is_ignored(primary: &str, path: &str) -> Result<bool, String>
     }
 }
 
-/// Keeps `.claude/worktrees/` out of `git status` in the primary checkout.
-/// When git does not already ignore the workspace path, appends
-/// `/.claude/worktrees/` to the repo's `info/exclude`: no commit in the target
-/// repo, and it holds while another session edits `main`. A path already
-/// ignored, by the repo's `.gitignore` or a global one, leaves the file alone.
+/// Keeps `.claude/worktrees/` out of `git status` in the primary checkout:
+/// when git does not already ignore the workspace path, appends
+/// `/.claude/worktrees/` to the repo's `info/exclude`, which needs no commit.
 /// A symlinked `.claude` is the untracked entry `git status` shows, and git
 /// will not answer for paths beyond it, so that case checks and excludes
-/// `/.claude` itself. Fails, rather than carrying on, when the path is still
-/// not ignored after the write: a later `.gitignore` negation outranks
-/// `info/exclude`, and a second dispatch finds the line already there.
+/// `/.claude` itself. Fails when the path is still not ignored after the
+/// write: a later `.gitignore` negation outranks `info/exclude`.
 pub(crate) fn ensure_workspaces_ignored(primary: &str, branch: &str) -> Result<(), String> {
     let symlinked = std::fs::symlink_metadata(Path::new(primary).join(".claude"))
         .map(|m| m.file_type().is_symlink())
@@ -82,19 +76,15 @@ pub(crate) fn numbered(ns: &[String]) -> String {
     ns.iter().map(|n| format!("#{n}")).collect::<Vec<_>>().join(" ")
 }
 
-/// A plain dispatch's one-line brief, what `--subagent` prints. A subagent's
-/// controller is the bare word `subagent`. `waived` is empty or a ` -- `-led note.
+/// A plain dispatch's one-line brief, what `--subagent` prints. `waived` is
+/// empty or a ` -- `-led note.
 pub(crate) fn plain_brief(args: &Args, ns: &[String], tickets: &[Ticket], tier: &str, controller: &str, base: &Base, waived: &str) -> String {
-    // The whole clump, lowest first: the worker builds every ticket in it and
-    // its one PR closes them all.
     let marker = if tickets.iter().any(|t| t.chris_merges) { " --chris-merges" } else { "" };
     let run_flag = args.run.as_ref().map_or_else(String::new, |id| format!(" --run {id}"));
     let base_note = match base {
         Base::Slice { spec } => slice_note(spec),
         _ => String::new(),
     };
-    // Only a clump carries the note: a lone ticket has no internal blockers,
-    // no sibling shas and one report already.
     let note = if ns.len() > 1 { CLUMP_NOTE } else { "" };
     format!("/implement {} --tier {tier} --controller {controller}{marker}{run_flag}{base_note}{note}{waived}", ns.join(" "))
 }

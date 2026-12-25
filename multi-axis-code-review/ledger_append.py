@@ -1,5 +1,3 @@
-"""Every `append`, `correct` and `disposition` command."""
-
 from __future__ import annotations
 
 import re
@@ -44,7 +42,7 @@ from review_cache import REVIEWS_ROOT, fold_repo
 
 def cmd_append_mutation(args) -> int:
     """Write the one row of a mutation that just ran. Its outcome comes from a status file and
-    nothing else (#1969: no hand-written outcome), its wall clock from `--seconds`; there is no
+    nothing else, its wall clock from `--seconds`; there is no
     cache or transcript to read."""
     try:
         if not args.mutation_id or not _MUTATION_ID_RE.fullmatch(args.mutation_id):
@@ -140,7 +138,7 @@ def cmd_append_mutation(args) -> int:
 
 def cmd_append_axis_skip(args) -> int:
     """Write the row of a review axis that was switched off for this PR (the ablation), so the
-    escape measure can attribute a later bug to the missing review. It reads no cache and costs
+    ledger records the missing review. It reads no cache and costs
     nothing: the run never started."""
     if not args.skip_reason.strip() or args.cache is not None or args.round != 1:
         print(
@@ -168,10 +166,8 @@ def cmd_append_axis_skip(args) -> int:
 
 
 def _write_appended(args, mine: list[dict], refresh: list[dict] = ()) -> int:
-    """Write `mine` whole. Each `refresh` row is a rebuild of the ledger row it shares a row id
-    with, merged into it by `_keep_known` as a harvest would, and only into a row `append`
-    wrote: the axis rows a verification pass finds already appended, whose outcomes were
-    `unknown` until its dispositions existed."""
+    """Write `mine` whole. Each `refresh` row rebuilds the ledger row sharing its id
+    and is merged into it by `_keep_known`, only when `append` wrote that row."""
     ticket = (mine[0]["repo"], mine[0]["ticket"])
 
     def add_rows(ledger: dict) -> None:
@@ -195,8 +191,6 @@ def _write_appended(args, mine: list[dict], refresh: list[dict] = ()) -> int:
 
 
 def _harvest_for_append(args) -> list[dict]:
-    """The rows a harvest writes for `args.repo` #`args.ticket`; FileNotFoundError when the
-    transcripts tree is missing."""
     transcripts = args.transcripts or DEFAULT_TRANSCRIPTS
     if not transcripts.is_dir():
         raise FileNotFoundError(f"transcripts tree not found: {transcripts}")
@@ -204,7 +198,6 @@ def _harvest_for_append(args) -> list[dict]:
 
 
 def _findings_source(row: dict) -> str | None:
-    """The findings sidecar a row was harvested from, None when it has none."""
     return next(
         (x for x in row["status"]["sources"] if Path(x).name.startswith("findings-")),
         None,
@@ -213,7 +206,7 @@ def _findings_source(row: dict) -> str | None:
 
 def _stamp_appended_rows(cache: Path, mine: list[dict]) -> str | None:
     """Refuse (return why) a row whose cost is unknown for a verification row; otherwise date each
-    row to the sidecar it was appended for (#1555), so a later dispatch's gate can tell this wave's
+    row to the sidecar it was appended for, so a later dispatch's gate can tell this wave's
     row from an earlier one's. None when every row is stamped."""
     for r in mine:
         if why := _unknown_cost_why(r):
@@ -229,13 +222,11 @@ def _stamp_appended_rows(cache: Path, mine: list[dict]) -> str | None:
 
 def cmd_append(args) -> int:
     """Write the rows of one review that just ran: what `harvest` would write for that
-    ticket's sidecars and transcripts, selected by type and round. A review's own cost or
-    findings sidecar being absent is a refusal. An unattributable cost is a refusal for a
-    verification row; for an axis row it is an `unknown` cost with its reason, never zero. An
-    axis review ends before its dispositions exist, so its findings' outcomes are `unknown` until
-    `harvest` joins them from the dispositions sidecar. (In a legacy run a verification pass's
-    own `append --type verification` refilled them; the type is still accepted, for that
-    history.)"""
+    ticket's sidecars and transcripts, selected by type and round. A missing cost or
+    findings sidecar is a refusal. An unattributable cost is a refusal for a
+    verification row; for an axis row it is an `unknown` cost with its reason, never
+    zero. An axis review's outcomes are `unknown` until `harvest` joins them from the
+    dispositions sidecar. `--type verification` is still accepted, for legacy runs."""
     family = append_family(args.type)
     if family == "axis" and args.skip_reason is not None:
         return cmd_append_axis_skip(args)
@@ -271,9 +262,9 @@ def cmd_append(args) -> int:
 
 
 def cmd_correct(args) -> int:
-    """Append a `correction` row that supersedes one mutation row's outcome. Nothing is rewritten
-    or deleted: the false row stays, and `read_ledger` serves the correction in its place. The
-    named row must exist, belong to `--repo` and `--ticket`, and be a mutation row."""
+    """Append a `correction` row that supersedes one mutation row's outcome. Nothing is rewritten:
+    the false row stays, and `read_ledger` serves the correction in its place. The named row
+    must be a mutation row of `--repo` and `--ticket`."""
     if not args.reason.strip():
         print(
             "review_ledger correct: --reason must say why the row was wrong",
@@ -327,10 +318,10 @@ def cmd_correct(args) -> int:
 
 
 def cmd_disposition(args) -> int:
-    """Append a `worker-disposition` row: what the worker did with one green of its own mutation
-    (strengthened the test, rewrote it, or accepted the green) and why, with the fixing commit's
-    sha for the first two. Nothing is rewritten; `read_ledger` serves it on the row. The row must
-    be a worker-mutation row of `--repo` and `--ticket` whose outcome is green."""
+    """Append a `worker-disposition` row: what the worker did with one green of its
+    own mutation (strengthened, rewrote, accepted) and why, with the fixing commit's
+    sha for the first two. Nothing is rewritten. The target must be a green
+    worker-mutation row of `--repo` and `--ticket`."""
     reason = args.reason.strip()
     if not reason:
         print("review_ledger disposition: --reason must say why", file=sys.stderr)
@@ -456,12 +447,12 @@ _APPEND_ARGS = {
 }
 
 
-# `gemini-gate` and `gemini-audit` rows are still read; #2582 retired the pass, so none is appended.
+# `gemini-gate` and `gemini-audit` rows are still read; the pass is retired, so none is appended.
 APPEND_CHOICES = APPEND_TYPES + MUTATION_TYPES
 
 
 def append_family(row_type: str) -> str:
-    """Which `append` writer a type goes to, and so which flags it takes (`_APPEND_FLAGS`)."""
+    """Which `append` writer a type goes to, and so which flags it takes (`_APPEND_ARGS`)."""
     if row_type in MUTATION_TYPES:
         return "mutation"
     return "axis" if row_type in SKIPPABLE_AXES else "verification"

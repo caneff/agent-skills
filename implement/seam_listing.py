@@ -2,51 +2,40 @@
 `selector:` comment a merge leaves on its PR; also the failed suites a seam log
 names. The CLI over it is `selector_check.py`.
 
-When a PR's gating run is the narrowed command, the PR records what it selected
-(#1593). The worker's green run is that run (#3134): `revalidate.py` keeps its
-comment in `listing_file(sha)` and `pr_tail.py` posts it. A merge that has to
-make the run itself uses the CLI: `list` runs the listing command before the
-run, and `comment`, after it, posts. The comment is one line, followed by the
+The worker's green run records the selection: `revalidate.py` keeps its comment in
+`listing_file(sha)` and `pr_tail.py` posts it. A merge that makes the run itself
+runs `list` before it and `comment` after. The comment is one line, then the
 suites one per line in a fence:
 
     selector: listed <k> suites from `<listing command>`
     selector: not checked: <why>    no readable listing
 
-The comment judges nothing: whether a suite that failed at night was selected
-by any merge since the last green full run is the nightly backstop's question
-(#1592), and this comment is what it reads. A run that is repeated for one PR
-posts again, and the last `selector:` comment of a PR is the run it landed on.
-Both subcommands exit 0 whatever they recorded, and a failed post is said on
-stdout, so no caller has a status to read as a reason to hold or allow a merge.
+The comment judges nothing; the nightly backstop reads it. A repeated run posts
+again, and the last `selector:` comment of a PR is the run it landed on. Both
+subcommands exit 0 whatever they recorded, and a failed post is said on stdout,
+so no caller has a status to read as a reason to hold or allow a merge.
 
-A repo with no `Narrowed` line runs its `Seam` and gets no listing run (`list`
-exits 3 and writes no state) and no comment.
+A repo with no `Narrowed` line gets no listing run (`list` exits 3 and writes no
+state) and no comment.
 
 The listing command is the section's `Listing` line, else the narrowed command
-with `--list` appended when that is one plain command, else there is none and
-nothing runs (#2240; which is which:
-`implement-spec/references/closing-ticket.md`). A listing past
-`LISTING_SECONDS` has its whole process group killed, and so does one whose
-caller dies.
+with `--list` appended when that is one plain command, else none
+(`implement-spec/references/closing-ticket.md`). A listing past `LISTING_SECONDS`
+has its whole process group killed, and so does one whose caller dies.
 
-The comment also carries a `cache:` section (#3078) when the gating run
-recorded the suites whose results it reused: the `reused` field (a JSON list of
-Pants addresses) of its row in the repo's `seam-runs.jsonl`,
-`$SEAM_RUNS_LOG`, else `$XDG_CACHE_HOME` (or `~/.cache`)`/<repo
-name>/seam-runs.jsonl`:
+A `cache:` section follows when the gating run's row in the repo's
+`seam-runs.jsonl` (`$SEAM_RUNS_LOG`, else `$XDG_CACHE_HOME` or `~/.cache`,
+`/<repo name>/seam-runs.jsonl`) has a `reused` field (a JSON list of Pants addresses):
 
     cache: reused <n> suites    the addresses follow, one per line in a fence
     cache: not checked: <why>   the log is there and the run's row is not
 
-`list` notes where the log ends, and `comment`, run after the gating run in the
-tree it ran on, reads only the rows added since that carry that tree's `HEAD`.
+`comment` reads only the rows added since `list` that carry the tree's `HEAD`.
 No log, or a row with no `reused` field, adds no section.
 
-An absent listing is `not checked`, never an empty selection (class 1): a
-listing that exited non-zero, printed nothing, was never run or whose state
-file is gone. A suite is a whole line: the runner labels a suite with its
-command (`node examples/z.test.mjs`), so the listing is read one suite per
-line.
+An absent listing is `not checked`, never an empty selection (class 1): one that
+exited non-zero, printed nothing, was never run or whose state file is gone. A
+suite is a whole line, since the runner labels a suite with its command.
 """
 
 import collections
@@ -79,7 +68,7 @@ Listing = collections.namedtuple("Listing", "command error", defaults=(None,))
 
 # What makes a command more than one plain command, quoted or not: appended to
 # such a line, `--list` reaches at most its last part and the rest runs for
-# real (#2240). Read this widely on purpose, since a false match only costs a
+# real. Read this widely on purpose, since a false match only costs a
 # listing.
 _NOT_PLAIN = re.compile(r"[;&|<>()#]")
 
@@ -110,8 +99,6 @@ def listing_in(text, base=None):
 
 
 def runs_log(root):
-    """Where the repo's seam runner records its runs, or `None` when nothing
-    names the repo. The file need not exist."""
     named = os.environ.get("SEAM_RUNS_LOG")
     if named:
         return Path(root) / named
@@ -124,7 +111,6 @@ def runs_log(root):
 
 
 def log_end(path):
-    """The log's size now, 0 when there is none."""
     try:
         return path.stat().st_size if path else 0
     except OSError:
@@ -176,11 +162,10 @@ def record_listing(root, state_path, rev=None, base=None):
 
 
 def failing_suites(log_path):
-    """`(suites, None)` in first-seen order, or `([], why)`: the suites a seam
-    log names as failed, which the nightly backstop reads (`backstop/`). A
-    `FAIL <suite>` is read only at the start of a line, since the runner indents
-    a failing suite's output and a passing suite that reprints a child's failure
-    indents it, and names the rest of the line, since a suite is labelled with
+    """`(suites, None)` in first-seen order, or `([], why)`: the suites a seam log
+    names as failed, for the nightly backstop. `FAIL <suite>` is read only at the
+    start of a line, since a failing suite's output and a reprinted child failure
+    are indented, and takes the rest of the line, since a suite is labelled with
     its whole command."""
     try:
         with Path(log_path).open(errors="replace") as f:
@@ -229,8 +214,6 @@ def reuse_in(body):
 
 
 def reused_section(root, state_path):
-    """The `cache:` section for the run made in `root` since `list` wrote
-    `state_path`, or `None` when none is owed (no log, or no `reused` field)."""
     path = runs_log(root)
     if path is None or not path.is_file():
         return None

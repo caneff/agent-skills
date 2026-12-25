@@ -13,7 +13,6 @@ lock_path(){
   esac
 }
 
-# on_default_branch — is $SKILLS on the branch a synced skill has to land on?
 on_default_branch(){
   local cur default
   cur=$(git -C "$SKILLS" symbolic-ref -q --short HEAD) || return 1
@@ -24,8 +23,6 @@ on_default_branch(){
   fi
 }
 
-# branch_ready — the checks sync and record share: a ticket branch of $SKILLS
-# with nothing uncommitted.
 branch_ready(){
   local dirty why=
   git -C "$SKILLS" symbolic-ref -q HEAD >/dev/null || why="has a detached HEAD"
@@ -37,7 +34,6 @@ branch_ready(){
   [ -z "$dirty" ] || { echo "refused: $SKILLS has uncommitted changes" >&2; return 1; }
 }
 
-# record_sync <skill> <tree-sha> — write the new hash into the branch.
 record_sync(){
   python3 "$SCRIPT_DIR/synced.py" record "$1" "$2" --lock "$(lock_path)" \
     --extras "$SKILLS/.extra-skills.json" --synced "$SKILLS/.skill-sync.json"

@@ -1,5 +1,3 @@
-"""Tests for the sweep driver: mutation mode across many modules (`--all`, jobs)."""
-
 import json
 import os
 import subprocess
@@ -39,8 +37,8 @@ def _cache_record(repo, tmp):
 def test_mutation_without_a_value_runs_the_mechanical_list_unranked_and_records(
     tmp_path,
 ):
-    """AUDITS_NO_SYNTH=1 skips the prepass; the candidate list is mechanical,
-    so the run still has targets, and each finished module is recorded."""
+    """AUDITS_NO_SYNTH=1 skips the prepass; the candidate list is mechanical, so
+    the run still has targets."""
     repo, tmp = _mkdirs(tmp_path, "repo", "tmp")
     _mutation_repo(repo, ["m.py", "n.py"])
     r = _mutation_no_modules(repo, tmp)
@@ -85,7 +83,6 @@ def test_explicit_mutation_run_records_too(tmp_path):
     assert r.returncode == 0, r.stdout + r.stderr
     rec = _cache_record(repo, tmp)
     assert rec[mutation_run.MUTATION_KEY]["solver.py"]["sha"] == records.head_sha(repo)
-    # a dotted spelling of the same module is the same key, never a second one
     again = subprocess.run(
         [
             sys.executable,
@@ -171,9 +168,8 @@ def test_a_failed_prepass_is_named_and_the_run_orders_by_recency_alone(tmp_path)
 
 
 def test_mutation_estimate_names_count_jobs_and_worst_case():
-    """The whole-repo run prints the module count and a cost estimate before
-    it starts. A module is at most two bounded commands (mutmut run and
-    results) and `jobs` modules overlap."""
+    """A module is at most two bounded commands (mutmut run and results) and
+    `jobs` modules overlap."""
     line = mutation.mutation_cost_estimate(4, jobs=2, timeout_s=3600)
     assert "4 modules" in line and "2 at a time" in line and "up to 4h" in line, line
     assert "1 module to" in mutation.mutation_cost_estimate(1, timeout_s=3600)
@@ -330,8 +326,6 @@ def test_mutation_run_opens_one_page_and_it_is_the_index(tmp_path):
 
 
 def test_mutation_run_with_no_module_to_mutate_still_opens_the_index(tmp_path):
-    """Every target filtered out as testless: no module runs, but the no-tests
-    page exists and is the one page opened."""
     repo, tmp = _mkdirs(tmp_path, "repo", "tmp")
     _repo_with_env_manifest(repo)
     Path(repo, "solver.py").write_text("def f():\n    return 1\n")
@@ -365,8 +359,6 @@ def test_mutation_run_does_not_rebuild_the_top_index_of_a_sweep_in_out(tmp_path)
 def test_mutation_module_answering_neither_findings_nor_inconclusive_is_a_failure(
     tmp_path,
 ):
-    """A manifest with no `inconclusive` key and no findings.jsonl is no answer:
-    a failure line, never a clean module that went unrecorded."""
     repo, tmp = _mkdirs(tmp_path, "repo", "tmp")
     _repo_with_two_tested_modules(repo)
     r = _mutation_all(repo, tmp, str(Path(tmp, "out")), FAKE_CLAUDE_NO_FINDINGS_LOG="1")
@@ -397,8 +389,6 @@ def test_mutation_all_stale_inconclusive_from_an_earlier_run_does_not_label_a_fa
 
 
 def test_mutation_modules_run_at_once_up_to_mutation_jobs(tmp_path):
-    """Two modules in flight together under MUTATION_JOBS=2, one at a time
-    under MUTATION_JOBS=1. The fake audit waits for another to start."""
     repo, tmp = _mkdirs(tmp_path, "repo", "tmp")
     _repo_with_two_tested_modules(repo)
     for jobs, overlapped in (("2", True), ("1", False)):
@@ -470,8 +460,6 @@ def test_mutation_concurrency_must_be_a_positive_integer(tmp_path):
 def test_a_failed_no_tests_probe_with_given_modules_keeps_its_cause(
     tmp_path, monkeypatch, capsys
 ):
-    """With `--modules` the run goes on when planning fails, but the cause is
-    printed and recorded, never reduced to a bare "probe failed"."""
     repo, tmp = _mkdirs(tmp_path, "repo", "tmp")
     _mutation_repo(repo, ["m.py"])
     monkeypatch.setenv("XDG_CACHE_HOME", tmp)

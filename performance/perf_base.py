@@ -1,6 +1,3 @@
-"""What every performance lens shares: the failures, the load ceiling and the
-row a lens emits when it did not run."""
-
 import sys
 from pathlib import Path
 

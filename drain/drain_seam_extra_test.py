@@ -1,5 +1,3 @@
-"""Tests for `drain`: extra runs. The seam and the sandbox: `drain/drain_sandbox.py`."""
-
 import json
 import subprocess
 import sys
@@ -8,8 +6,6 @@ from pathlib import Path
 import pytest
 from drain_sandbox import DRAIN, read, write
 from drain_testlib import AT_HEAD, deferred_notes, handed, pr_comments
-
-# --- #2211: drain runs each extra run the worker's report does not vouch for ----------------
 
 EXTRA_CMD = 'echo extra >> "$SEAM_LOG"'
 
@@ -43,7 +39,6 @@ def extra_env(**extra):
 
 
 def head_and_main(sb):
-    """The merged PR's head and the main it was merged into."""
     return sb.state()["prs"]["implement-1"]["head"], sb.git(
         sb.repo, "rev-parse", "origin/main"
     )
@@ -187,7 +182,6 @@ PR = "test -e work-1.txt"
 
 
 def script(sb, body):
-    """Commit `gate.sh` (`body`) to main and declare it as the seam."""
     write(Path(sb.repo, "gate.sh"), body)
     sb.set_seam("sh gate.sh")
 
@@ -208,8 +202,7 @@ def test_a_scenario_red_on_main_is_told_apart_from_one_the_pr_broke(sb):
 
 
 def test_a_scenario_the_diff_selects_is_selected_on_main_too(sb):
-    # A narrowed command on plain main selects nothing and passes: that would call
-    # every red "the PR's". main's run must see the PR's paths as changed.
+    # Else a narrowed command selects nothing on plain main, passes, and every red is called the PR's.
     sb.write_state({1: {}})
     script(
         sb,
@@ -279,7 +272,6 @@ def test_the_stop_line_names_what_is_red_on_main_instead_of_blaming_the_environm
     (stop,) = [x for x in r.stdout.splitlines() if x.startswith("stopped:")]
     assert "already red on main: stale scene" in stop, stop
     assert "environment" not in stop, stop
-    # each bundle's comment holds its own tries and no other bundle's
     assert handed(sb, 2).count("\n- try ") == 2, handed(sb, 2)
 
 

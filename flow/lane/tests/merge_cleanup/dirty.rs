@@ -1,4 +1,3 @@
-//! Tests: worktrees holding work, and `.scratch/` before and after landing.
 
 use super::*;
 
@@ -73,8 +72,6 @@ fn an_unlanded_worktree_holding_scratch_is_refused_naming_it() {
 
 #[test]
 fn a_landed_branchs_scratch_is_discarded_without_discard_and_each_file_listed() {
-    // #1699: scratch is evidence only until the branch lands; after that
-    // everything worth keeping is in the review cache.
     let c = Cleanup::new();
     let (r, wt) = lane_workspace(&c, "r26c", "implement-26");
     std::fs::write(r.join(".git/info/exclude"), ".scratch/\n").unwrap();

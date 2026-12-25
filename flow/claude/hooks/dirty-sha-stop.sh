@@ -1,40 +1,30 @@
 #!/usr/bin/env bash
-# Stop hook (#2715): a session may not report HEAD's sha over a dirty tree.
-#
-# Contract: read the Stop event JSON on stdin. When the session's last
-# assistant reply contains a 7-40 hex token that is a prefix of the cwd's
-# `git rev-parse HEAD`, and `git status --porcelain` in the cwd is non-empty,
-# print {"decision":"block","reason":...} listing the dirty paths, so the
-# session commits them or says which are not its own work.
-# A background subagent worker's stop is judged by subagent-stop-hold.py (a
-# subagent never fires this hook); every top-level session, `drain`'s hosted
-# spec run included, is judged here.
-# Passes silently for: a cwd that is not a git repo, a clean tree, a reply
-# naming no HEAD sha.
-# Blocks once: a stop already continued by a hook (`stop_hook_active`) passes,
-# and is logged when the tree is still dirty. A missing jq also passes
-# but is logged to ~/.claude/dirty-sha-stop.log, never silent.
+# Stop hook: a session may not report HEAD's sha over a dirty tree. A reply
+# reports it when it holds a 7-40 hex token that is a prefix of the cwd's HEAD.
+# Blocks once, listing the dirty paths; a stop a hook already continued passes,
+# and is logged when the tree is still dirty. Every top-level session is judged
+# here, `drain`'s hosted spec run included; a subagent never fires this hook:
+# subagent-stop-hold.py judges those. A missing jq, or an event whose
+# `last_assistant_message` is not a string, passes but is logged to
+# ~/.claude/dirty-sha-stop.log, never silent.
 set -u
 log="$HOME/.claude/dirty-sha-stop.log"
 note() { mkdir -p "$(dirname "$log")"; printf '%s\t%s\t%s\n' "$(date -u +%FT%TZ)" "$1" "$2" >> "$log"; }
 
 command -v jq >/dev/null 2>&1 || { note "jq-missing" "every stop passes unchecked"; exit 0; }
 event="$(cat)"
-transcript="$(jq -r '.transcript_path // ""' <<<"$event" 2>/dev/null)"
 cwd="$(jq -r '.cwd // ""' <<<"$event" 2>/dev/null)"
-[ -r "$transcript" ] || exit 0
-
-head_sha="$(git -C "$cwd" rev-parse HEAD 2>/dev/null)" || exit 0
-
-# The last assistant entry that carries text. A read jq cannot finish is
-# logged, never taken for "no reply".
-reply="$(jq -nR '[inputs | fromjson? | objects
-    | select(.type == "assistant")
-    | [.message.content | if type == "string" then . else (.[]? | .text? // empty) end] | join("\n")
-    | select(. != "")] | last // ""' -r "$transcript" 2>/dev/null)" || {
-  note "transcript-unreadable" "$transcript: jq could not read it; every stop on it passes unchecked"
+# The Stop event carries the reply itself.
+reply="$(jq -r '.last_assistant_message // ""' <<<"$event" 2>/dev/null)" || {
+  note "event-unreadable" "the Stop event was not JSON; every stop on it passes unchecked"
   exit 0
 }
+if ! jq -e '.last_assistant_message | type == "string"' >/dev/null 2>&1 <<<"$event"; then
+  note "no-last-message" "$cwd: the Stop event has no last_assistant_message; this stop passes unchecked"
+  exit 0
+fi
+
+head_sha="$(git -C "$cwd" rev-parse HEAD 2>/dev/null)" || exit 0
 [ -n "$reply" ] || exit 0
 
 named=false

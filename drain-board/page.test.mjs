@@ -1,4 +1,3 @@
-// The drain board's page: jsdom over the real page.html with a stub fetch and EventSource.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { mount } from "./page.mjs";

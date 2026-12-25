@@ -1,4 +1,3 @@
-//! Integration branches, slices and fork points.
 
 use super::*;
 
@@ -31,8 +30,6 @@ fn a_slice_of_a_spec_with_an_integration_branch_builds_on_it() {
     assert!(prompt.contains("git switch -c implement-395 origin/spec-500"), "the slice does not branch from origin/spec-500: {prompt}");
     assert!(prompt.contains("/implement 395 --tier heavy --controller subagent --run run-1 -- Slice of spec #500"), "{prompt}");
     assert!(prompt.contains("pr_tail.py --title <title> --ticket <n>, which opens it into spec-500"), "no PR route in the brief: {prompt}");
-    // A slice runs the resolver's per-change command like any ticket, never a
-    // hard-coded `--changed` narrowing.
     assert!(
         prompt.contains("selector_check.py command --root . --slice --base origin/spec-500"),
         "no per-change command diffing against the spec branch in the brief: {prompt}"
@@ -49,7 +46,6 @@ fn a_lone_ticket_dispatches_from_origin_default_even_with_an_integration_branch_
     f.reset_home(true);
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
     push_integration_branch(&repo, "spec-500");
-    // No GH_PARENT_395: the parent endpoint answers 404, no parent.
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
     assert!(out.status.success(), "{}", out_text(&out));
     assert_eq!(git_out(&repo, &["config", "--get", "branch.implement-395.base"]), "", "a lone ticket got a base key");
@@ -68,8 +64,6 @@ fn a_slice_whose_spec_has_no_integration_branch_dispatches_from_origin_default()
     push_integration_branch(&repo, "spec-600");
     let scenario = with(&default_scenario(), &[("GH_PARENT_395", "500")]);
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &scenario);
-    // Red here, not below, when a parent with no origin/spec-500 is read as
-    // a slice: its worktree add from origin/spec-500 fails.
     assert!(out.status.success(), "a slice of a spec with no integration branch must dispatch from origin/main: {}", out_text(&out));
     assert_eq!(git_out(&repo, &["config", "--get", "branch.implement-395.base"]), "");
     let prompt = printed_prompt(&out);
@@ -123,7 +117,6 @@ fn spec_mode_refuses_a_spec_with_no_linked_slices() {
     let scenario = with(&default_scenario(), &[("GH_LABELS", SPEC), ("GH_SUBISSUES_395", "0")]);
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "--spec", "395", "--branch-only"], &scenario);
     assert!(refused(&out, &f.calls(), &repo, "395", "#395 has no sub-issues"), "{}", out_text(&out));
-    // The refusal names the missing step, not only the link command.
     assert!(out_text(&out).contains("/to-tickets"), "{}", out_text(&out));
 }
 

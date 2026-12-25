@@ -1,5 +1,3 @@
-"""Tests for `stored_sweeps.prune_closed_sweeps`, as the driver reaches it."""
-
 import json
 import os
 from pathlib import Path
@@ -49,13 +47,7 @@ def test_unanswerable_state_keeps_the_stored_sweep(tmp_path):
     assert Path(d).is_dir()
 
 
-# --- a stored sweep outlives its record until its specs close (#1851) -----------
-
-
 def _prune_with_specs(tmp, monkeypatch, record_state, open_issues=None, **extra):
-    """Set up one stored sweep (record #1 of `beta`, in `record_state`) and the
-    fake `gh` environment, `issue list` answering `open_issues`. Returns the
-    sweep dir; the caller runs `prune_closed_sweeps`."""
     (_a,), env = _multi_fixture(tmp, ["alpha"])
     d = _stored(tmp, "beta", "20200101-000000", 1)
     for k, v in {**env, "FAKE_GH_ISSUE_STATES": f"1={record_state}", **extra}.items():
@@ -81,8 +73,6 @@ SWEEP = "/x/all-audits/beta/20200101-000000"
 def test_a_closed_record_keeps_its_sweep_exactly_while_a_spec_filed_from_it_is_open(
     tmp_path, monkeypatch, capsys, spec_open, kept
 ):
-    """The same closed record: its linked spec listed open keeps the sweep,
-    absent from the open listing (closed) deletes it."""
     tmp = str(tmp_path)
     d = _prune_with_specs(
         tmp, monkeypatch, "CLOSED", [_spec(77, SWEEP)] if spec_open else []
@@ -90,7 +80,6 @@ def test_a_closed_record_keeps_its_sweep_exactly_while_a_spec_filed_from_it_is_o
     stored_sweeps.prune_closed_sweeps(3)
     assert Path(d).is_dir() == kept
     assert ("#77" in capsys.readouterr().err) == kept
-    # the lookup lists the record's own repo, not the current directory's
     assert "issue list --repo caneff/beta" in _gh_log_text(tmp)
 
 
@@ -154,8 +143,6 @@ def test_a_failed_spec_lookup_keeps_the_sweep_and_says_so(
 def test_an_unreadable_or_full_spec_listing_keeps_the_sweep(
     tmp_path, monkeypatch, capsys, reply
 ):
-    """A reply that is not a list of bodies, or fills the `--limit` and so may
-    hide an open spec, is not 'none open'."""
     tmp = str(tmp_path)
     d = _prune_with_specs(tmp, monkeypatch, "CLOSED", FAKE_GH_OPEN_ISSUES=reply)
     stored_sweeps.prune_closed_sweeps(3)

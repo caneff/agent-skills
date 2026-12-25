@@ -1,6 +1,6 @@
-"""The drain board's control endpoints. A POST is accepted only from the board's own
-page: it carries the token the server put into the page at start, and its `Origin` is the
-board's own address. Either failing refuses the request before anything starts."""
+"""The drain board's control endpoints. A POST runs only from the board's own page: it
+carries the token the server put into the page, and its `Origin` is the board's address
+(`refusal`)."""
 
 import contextlib
 import hmac
@@ -15,9 +15,9 @@ from pathlib import Path
 import board_dismissed
 import board_sources
 
-ADMISSION_SECONDS = 3  # the first wait for job-run's refusal, before asking its status
+ADMISSION_SECONDS = 3
 LAUNCH_LOCK_SECONDS = 65  # job-run waits up to 60 s on its launch lock before admitting
-FIRST_READ_SECONDS = 120  # how long a started drain may take to say its first line
+FIRST_READ_SECONDS = 120
 RATE_LIMIT = re.compile(
     r"API rate limit (already )?exceeded|secondary rate limit", re.I
 )
@@ -60,7 +60,6 @@ def view_refusal(path, headers, host, token):
 
 
 def drain_command(repo):
-    """The job-run line that starts a drain on `repo`: named for the checkout directory."""
     repo = str(repo)
     return [
         "job-run",
@@ -78,8 +77,8 @@ def drain_command(repo):
 
 
 def unlisted(path):
-    """`(http_code, text)` refusing a path that is not a listed repo, else None. A
-    REPOS.md that cannot be read is said as such, not as an unlisted repo."""
+    """`(http_code, text)` refusing a path that is not a listed repo, else
+    None."""
     try:
         repos = board_sources.listed_repos()
     except board_sources.ReposUnreadable as err:
@@ -91,9 +90,9 @@ def unlisted(path):
 
 def admission(proc, name):
     """`"started"` once `job-run --status <name>` says the run is alive, job-run's exit
-    code when it ended first (a refusal), or `"silent"` when neither happened within
-    `LAUNCH_LOCK_SECONDS`. job-run can wait on its launch lock before it admits or
-    refuses, so a launch still running is not yet a start."""
+    code when it ended first (a refusal), or `"silent"` after `LAUNCH_LOCK_SECONDS`. A
+    launch still running is not a start: job-run can wait on its launch lock before it
+    admits or refuses."""
     give_up = time.monotonic() + LAUNCH_LOCK_SECONDS
     wait = ADMISSION_SECONDS
     while True:
@@ -109,14 +108,13 @@ def admission(proc, name):
 
 
 def first_read(name, since_ns):
-    """`(http_code, text)` once the drain `name`, which job-run has alive, is past its
-    first GitHub read, else None (it has said nothing yet). Read from its job folder's
-    files written since `since_ns` (an older run's are not this one's): 200 when it has
-    said a line or ended cleanly, 429 when it ended non-zero on a GitHub rate-limit line,
-    409 when it ended non-zero otherwise. Alive is not past the first read: a drain that
-    exits at its first `gh` call was alive for a moment. drain prints nothing before that
-    read, so its first line is the proof; `exit` is read first, so a drain that ends
-    between the two reads is not taken for one still running."""
+    """`(http_code, text)` once the alive drain `name` is past its first GitHub read,
+    else None. Read from its job folder's files written since `since_ns` (an older run's
+    are not this one's): 200 when it has said a line or ended cleanly, 429 when it ended
+    non-zero on a GitHub rate-limit line, 409 when it ended non-zero otherwise. Alive is
+    not past the first read: drain prints nothing before that read, so its first line is
+    the proof. `exit` is read first, so a drain that ends between the two reads is not
+    taken for one still running."""
     folder = board_sources.jobs_dir() / name
     ended = None
     with contextlib.suppress(OSError):
@@ -143,8 +141,6 @@ def first_read(name, since_ns):
 
 
 def wait_past_first_read(name, since_ns):
-    """`first_read`'s answer once there is one; 504 when the drain said nothing in
-    `FIRST_READ_SECONDS`."""
     give_up = time.monotonic() + FIRST_READ_SECONDS
     while True:
         seen = first_read(name, since_ns)
@@ -218,8 +214,6 @@ def herdr(*args):
 
 
 def repo_workspace(path):
-    """The id of the herdr workspace open on the repo checkout `path`, else None: the one
-    whose checkout is `path`, failing that the one labelled with its directory name."""
     spaces = herdr("workspace", "list")["workspaces"]
     for ws in spaces:
         if ws.get("worktree", {}).get("checkout_path") == path:
@@ -282,7 +276,7 @@ def focus_tab(path):
         agents = [
             a for a in herdr("agent", "list")["agents"] if a.get("workspace_id") == ws
         ]
-        agents.sort(key=lambda a: a.get("cwd") != path)  # the one at the repo first
+        agents.sort(key=lambda a: a.get("cwd") != path)
         herdr("workspace", "focus", ws)
         if agents:
             herdr("agent", "focus", agents[0]["pane_id"])
@@ -292,7 +286,6 @@ def focus_tab(path):
 
 
 def repo_of(body):
-    """`(repo, error)` from a POST body: the `repo` string, or `(None, (code, text))`."""
     try:
         repo = json.loads(body or b"{}").get("repo")
     except ValueError:
@@ -303,9 +296,8 @@ def repo_of(body):
 
 
 def dismiss(body, snapshot, everything):
-    """Hide the Needs-you card whose `key` the body names, or (all) every card shown now that
-    the body's `keys` lists, else every card shown now. Only a key
-    on the board now is taken, so the file holds no stray ones. `(http_code, text)`."""
+    """Hide Needs-you cards; `(http_code, text)`. Only a key on the board now is taken, so
+    the file holds no stray ones."""
     keys = [c["key"] for c in snapshot()["needs_you"]]
     try:
         asked = json.loads(body or b"{}")
@@ -343,8 +335,8 @@ ONE_REPO = {
 
 
 def handle(path, body, snapshot, triage):
-    """Dispatch an authorised POST. Returns `(http_code, text)`. `snapshot` returns the
-    board's state, which Drain all plans from; `triage` is the server's Triage all queue."""
+    """Dispatch an authorised POST; `(http_code, text)`. `snapshot` returns the board's
+    state; `triage` is the server's Triage all queue."""
     if path in ("/api/dismiss", "/api/dismiss-all"):
         return dismiss(body, snapshot, path == "/api/dismiss-all")
     if path == "/api/triage-all":

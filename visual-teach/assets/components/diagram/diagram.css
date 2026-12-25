@@ -7,10 +7,9 @@
   overflow-x: auto;
 }
 
-/* inline SVG: responsive + inherit --vt-ink so currentColor strokes theme with light/dark */
-/* max-width:100% keeps normal (non-wide) diagrams shrink-to-fit on mobile.
-   Wide diagrams (auto-detected by wireBreakout()) get max-width:none + min-width:0 via
-   base.css so the SVG can scroll at full size instead of shrinking. */
+/* color: --vt-ink so currentColor strokes follow the theme */
+/* max-width:100% keeps normal diagrams shrink-to-fit. Wide ones (detected by
+   wireBreakout()) get max-width:none via base.css and scroll at full size. */
 .vt-diagram svg {
   display: block;
   max-width: 100%;
@@ -27,9 +26,8 @@
   letter-spacing: 0.02em;
 }
 
-/* node — labeled card.
-   inline-block (not inline-flex column) so <sup>/<sub> stay as baseline-
-   shifted inline text rather than collapsing onto a separate flex-item row. */
+/* inline-block (not inline-flex column) so <sup>/<sub> stay baseline-shifted
+   inline text instead of collapsing onto their own flex-item row. */
 .vt-node {
   display: inline-block;
   vertical-align: middle;
@@ -57,9 +55,6 @@
   color: var(--vt-muted);
 }
 
-/* flow — row with auto arrow connectors between direct children.
-   Wraps to multiple rows for long sequences; the JS markFlowRows pass
-   suppresses the leading → on the first item of each wrapped row. */
 .vt-flow {
   display: flex;
   flex-wrap: wrap;
@@ -98,9 +93,8 @@
   content: "←";
 }
 
-/* flex playground — pure display:flex container, no injected separators.
-   Use for layout demos (justify-content, align-items). vt-flow is for
-   sequences; vt-flex is for showing flex behavior. */
+/* vt-flow is for sequences; vt-flex shows flex behavior, with no injected
+   separators. */
 .vt-flex {
   display: flex;
   flex-wrap: wrap;
@@ -170,8 +164,6 @@
   flex: 1 1 8rem;
 }
 
-/* row — keep items on one line (e.g. the five fields of a cron expression read
-   "* * * * *", never wrapped). Scrolls horizontally if it overflows. */
 .vt-row.nowrap {
   flex-wrap: nowrap;
   justify-content: center;
@@ -228,9 +220,7 @@
   color: var(--vt-good);
 }
 
-/* io is in code component, skip here */
 
-/* mermaid computed-graph container (populated by assets/mermaid.js) */
 .vt-mermaid {
   margin: 1.4rem 0;
   overflow-x: auto;

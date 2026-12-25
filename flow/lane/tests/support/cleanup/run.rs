@@ -1,5 +1,3 @@
-//! Running the merge-cleanup binary against a [`Cleanup`] fixture — plain,
-//! piped or on a terminal — and reading what it showed.
 
 use super::{output, spawn, which, Cleanup, Tools};
 use std::path::Path;

@@ -1,6 +1,3 @@
-"""What the backstop's modules share: its one failure, the night's records, the
-git and tracker calls and the per-repo file names."""
-
 import collections
 import sys
 from pathlib import Path

@@ -1,9 +1,5 @@
 """The drain board's server: `127.0.0.1` only, port 4790 unless `DRAIN_BOARD_PORT` says
-otherwise. `GET /` is the page, `GET /page.mjs` its module, `GET /api/state` the state
-`GET /api/events` the same state as a server-sent-events stream (an event on connect, then
-one whenever a drain's progress or exit file changes, and a slower refresh for the ticket
-counts), `GET /api/ticket?repo=&number=` a hovercard's ticket and `GET /api/file?path=` a file a
-Needs-you card links to (under the agent-jobs folder or drain's log folder)."""
+otherwise."""
 
 import contextlib
 import json
@@ -37,8 +33,8 @@ PAGES = {
 
 
 def shown_tickets(state):
-    """The `(repo path, number)` of every ticket the page shows: in flight, done, and on a
-    Needs-you card, for the repos on the Active list (the only ones a hovercard answers)."""
+    """The `(repo path, number)` of every ticket the page shows, for the repos on the Active
+    list (the only ones a hovercard answers)."""
     listed = {r["path"] for r in state["rows"] if r["listed"]}
     shown = set()
     for r in state["rows"]:
@@ -58,8 +54,8 @@ def shown_tickets(state):
 
 
 def snapshot_state(cache, triage, tickets):
-    """The page's state now: `board_state.build` over the sources, plus each row's GitHub
-    name, the Triage all queue, and the tickets it shows sent to be prefetched."""
+    """The page's state now: `board_state.build` over the sources, with the shown tickets
+    sent to be prefetched."""
     repos = board_sources.active_repos()
     jobs = board_sources.drain_jobs()
     paths = {p for _, p in repos} | {j["repo"] for j in jobs if j["repo"]}
@@ -78,7 +74,6 @@ def snapshot_state(cache, triage, tickets):
     )
     for r in state["rows"]:
         r["slug"] = board_sources.github_slug(r["path"])
-        # An epoch while the row still shows a saved count, else None.
         r["counts_saved_at"] = cache.saved_at(r["path"])
     state["triage_queue"] = triage.view()
     state["drain_hold"] = board_queue.held()
@@ -86,14 +81,12 @@ def snapshot_state(cache, triage, tickets):
     return state
 
 
-# A new progress line reaches an open page inside 1 s (spec story 16).
+# A new progress line must reach an open page inside 1 s.
 TICK_SECONDS = 0.25
 COUNTS_EVERY_SECONDS = 15.0
 
 
 def drain_files_signature():
-    """What changes when a drain writes: the drain folders and each progress and exit file's
-    mtime and size, and the Drain all queue."""
     sig = []
     for folder in sorted(board_sources.jobs_dir().glob("drain-*")):
         for name in ("progress", "exit"):
@@ -103,22 +96,18 @@ def drain_files_signature():
             except OSError:
                 sig.append((folder.name, name, None, None))
     sig.append(("hold", board_queue.held()))
-    sig.append(("queue", tuple(board_queue.peek())))  # Drain all queued or started one
+    sig.append(("queue", tuple(board_queue.peek())))
     return sig
 
 
 def watched(triage):
-    """What an open page is updated for at once: a drain's files, the Triage all queue, and
-    the memory figure arriving after a page opened without a current one."""
+    """What updates an open page at once. `unread` is in it so the first memory figure
+    reaches a page opened without one."""
     unread = board_memory.memory_figure() is None
     return drain_files_signature(), triage.version, unread, board_dismissed.version()
 
 
 def event_stream(cache, write, tick, counts_every, triage, tickets, stopped):
-    """Call `write(text)` with one `data:` event on entry, then one each time `watched`
-    changes (checked every `tick` seconds) or, every `counts_every` seconds, the state itself
-    has changed (the ticket counts). An unchanged state sends nothing. Ends when `write`
-    raises (the client dropped) or `stopped` (an Event) is set (the server shut down)."""
     sig = watched(triage)
     last = json.dumps(snapshot_state(cache, triage, tickets))
     write(f"data: {last}\n\n")
@@ -158,8 +147,6 @@ def known_repo(path):
 
 
 def ticket_answer(query, tickets):
-    """`(status, body)` for `/api/ticket?repo=<path>&number=<n>`: the ticket, or an
-    error body the hovercard shows."""
     args = parse_qs(query)
     repo = (args.get("repo") or [""])[0]
     number = (args.get("number") or [""])[0]
@@ -313,11 +300,11 @@ def make_server(
     cache = board_sources.CountsCache()
     tickets = board_sources.TicketCache()
     server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(cache, tickets))
-    server.stopped = threading.Event()  # set at shutdown: streams and prefetch end
+    server.stopped = threading.Event()
     server.tick, server.counts_every = tick, counts_every
     server.tickets, server.counts = tickets, cache
     server.triage = board_triage.TriageQueue(cache, triage_poll)
-    server.token = secrets.token_urlsafe(24)  # put into the page; a POST must echo it
+    server.token = secrets.token_urlsafe(24)
     server.view_token = secrets.token_urlsafe(
         24
     )  # the view host's page: dismiss-all only
@@ -326,7 +313,6 @@ def make_server(
 
 
 def drains_ended():
-    """What changes when a drain ends: each drain folder's `exit` file and its mtime."""
     ended = []
     for folder in sorted(board_sources.jobs_dir().glob("drain-*")):
         with contextlib.suppress(OSError):
@@ -335,10 +321,10 @@ def drains_ended():
 
 
 def keep_queue_moving(server):
-    """Whenever a drain ends, the next queued repo is tried: the drains' exit files are
-    looked at every `DRAIN_BOARD_QUEUE_SECONDS` (5), and the queue advances when one
-    appears or changes, and once at start for a drain that ended while the board was
-    down. A pass that fails is said on stderr and the loop goes on."""
+    """Try the next queued repo whenever a drain ends: the drains' exit files are
+    looked at every `DRAIN_BOARD_QUEUE_SECONDS`, and once at start for a drain that
+    ended while the board was down. A pass that fails is said on stderr and the loop
+    goes on."""
     seconds = float(os.environ.get("DRAIN_BOARD_QUEUE_SECONDS", 5))
     stopped = threading.Event()
 
@@ -356,7 +342,7 @@ def keep_queue_moving(server):
                 board_queue.advance()
             except Exception as err:  # the queue must outlive one bad pass
                 print(f"drain board: the queue did not advance: {err}", file=sys.stderr)
-                seen = None  # try again at the next look
+                seen = None
 
     shutdown = server.shutdown
 

@@ -1,13 +1,8 @@
 #!/usr/bin/env bash
-# Guards #932: N non-contiguous landed commits reviewed as one change, with
-# the axes seeing the union of those commits' own diffs. A review on a shared
-# `main` must never sweep in other people's merged work — the two-dot form of
-# one #888 comparison read 18 files and 1080 deletions of exactly that.
-# Runs the documented capture block for real against a scratch repo with
-# unrelated commits interleaved.
+# Non-contiguous landed commits reviewed as one change: a review on a shared
+# `main` must never sweep in other people's merged work.
 # BASH_SOURCE rather than `git rev-parse --show-toplevel`, and GIT_* scrubbed:
-# a caller's leaked GIT_DIR/GIT_WORK_TREE would point git at the caller's repo
-# (#620).
+# a caller's leaked GIT_DIR/GIT_WORK_TREE would point git at the caller's repo.
 set -euo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -31,8 +26,6 @@ esac
 scratch="$(mktemp -d)" || { echo "FAIL: mktemp -d" >&2; exit 1; }
 trap 'rm -rf "$scratch"' EXIT
 
-# Three commits to review, with somebody else's work interleaved between each
-# pair — the shape of a shared `main`.
 (
   cd "$scratch"
   git init -q -b main repo
@@ -46,7 +39,7 @@ trap 'rm -rf "$scratch"' EXIT
   echo y >other-y.txt;   git add other-y.txt; git commit -qm "somebody else Y"
   echo three >keep-c.txt; git add keep-c.txt; git commit -qm "keep C"
   echo z >other-z.txt;   git add other-z.txt; git commit -qm "somebody else Z"
-  echo again >>keep-a.txt; git commit -qam "keep D"   # touches keep-a.txt again
+  echo again >>keep-a.txt; git commit -qam "keep D"
   git commit -q --allow-empty -m "an empty commit"
   git checkout -q -b side main
   echo s >side.txt; git add side.txt; git commit -qm side
@@ -59,10 +52,8 @@ a="$(sha 'keep A')"; b="$(sha 'keep B')"; c="$(sha 'keep C')"
 d="$(sha 'keep D')"
 empty="$(sha 'an empty commit')"; merge="$(sha 'a merge')"
 
-# `dir`, `n`, `worktree` and the publish functions come from capture.md's preamble
-# (#948), run for real ahead of the block, with HOME scratched so its sweep
-# and its directory are the test's own. This block's own refusal when the
-# preamble was not run is checked below.
+# capture.md's preamble runs for real, with HOME scratched so its sweep and its
+# directory are the test's own.
 preamble="$(awk '
   /^```/ { if (inb) { if (index(buf, "capture-lib.sh")) printf "%s", buf; buf = ""; inb = 0 }
            else inb = 1
@@ -79,9 +70,9 @@ installed='~/.agents/skills/multi-axis-code-review'
 preamble="${preamble//"$installed"/$here}"
 mkdir -p "$scratch/home"
 scratch_dir="$scratch/home/.cache/agent-reviews/repo"
-run_block() { # <shas...> -> the block's output; exit status is the block's
-  # 2>&1: the refusals this suite reports on are written to stderr, so a
-  # caller that prints "$out" in a FAIL line would otherwise print nothing.
+run_block() {
+  # 2>&1: the refusals go to stderr, and a FAIL line printing "$out" would otherwise be
+  # empty.
   { printf '%s\n' "$preamble"; printf '%s\n' "$recipe"; } |
     sed -e "s|^n=<.*|n=932|" \
         -e "s|^worktree=<.*|worktree=$repo|" \
@@ -91,9 +82,8 @@ run_block() { # <shas...> -> the block's output; exit status is the block's
 
 out="$(run_block "$c" "$a" "$b")" || { echo "FAIL: the block refused a good three-sha list" >&2; fail=1; }
 patch="$(printf '%s\n' "$out" | tail -1 | awk '{print $NF}')"
-# The preamble's 14-day `find -delete` ran for real: it must have run over the
-# test's own directory, never the developer's ~/.cache. A HOME that failed to
-# scratch would otherwise still pass on the developer's real report directory.
+# The preamble's 14-day `find -delete` ran for real: a HOME that failed to scratch
+# would have run it over the developer's ~/.cache and still passed.
 case "$patch" in
   "$scratch_dir"/*) ;;
   *) echo "FAIL: the capture landed at '$patch', outside the scratch HOME $scratch_dir" >&2; fail=1 ;;
@@ -106,20 +96,17 @@ else
     grep -q "^diff --git a/$f" "$patch" ||
       { echo "FAIL: the capture is missing the named commit touching $f" >&2; fail=1; }
   done
-  # The whole point: interleaved commits nobody named are not in the union.
   for f in other-x.txt other-y.txt side.txt; do
     if grep -q "$f" "$patch"; then
       echo "FAIL: the capture swept in $f, which no named commit touches" >&2
       fail=1
     fi
   done
-  # Oldest first, so a file two named commits both touch reads in apply order.
   order="$(awk '/^commit /{printf "%s ", $2}' "$patch")"
   case "$order" in
     "$a $b $c "*) ;;
     *) echo "FAIL: the capture orders the commits '$order', not oldest-first '$a $b $c' (named c,a,b)" >&2; fail=1 ;;
   esac
-  # A sha named twice is one commit, not two copies of its diff.
   if dupe_out="$(run_block "$a" "$b" "$a")"; then
     dupes="$(printf '%s\n' "$dupe_out" | tail -1 | awk '{print $NF}')"
     hits="$(grep -c '^diff --git a/keep-a.txt' "$dupes" || true)"
@@ -130,9 +117,6 @@ else
     fail=1
   fi
 
-  # Two named shas touching one file: both changes are in the capture, in
-  # apply order. The union is a set of changes, not a final-state diff, so
-  # neither hunk set is the file as it now stands.
   if overlap_out="$(run_block "$d" "$a")"; then
     overlap="$(printf '%s\n' "$overlap_out" | tail -1 | awk '{print $NF}')"
     sets="$(grep -c '^diff --git a/keep-a.txt' "$overlap" || true)"
@@ -150,9 +134,7 @@ else
     fail=1
   fi
 
-  # A list of one is a list, not a fixed point: b's own first-parent diff, not
-  # everything that landed after b. This is the shape a caller reaches for
-  # first, after a single squash-merge.
+  # A list of one is a list, not a fixed point: b's own diff, not everything that landed after b.
   if one_out="$(run_block "$b")"; then
     one="$(printf '%s\n' "$one_out" | tail -1 | awk '{print $NF}')"
     grep -q '^diff --git a/keep-b.txt' "$one" ||
@@ -169,12 +151,9 @@ else
   fi
 fi
 
-# #776's recurring defect: an absent or malformed answer read as a benign one.
-# None of these may review as "no changes found" — each refuses by name.
-# The diagnosis is part of the refusal, not decoration: a merge commit reported
-# as "changes no files" is a true exit status attached to a false reason, and
-# the caller retries the wrong thing. Each case names its own cause.
-refuses() { # <label> <needle> <shas...>
+# None of these may review as "no changes found", and each refusal must name its own
+# cause: a true exit status with a false reason has the caller retry the wrong thing.
+refuses() {
   local label="$1" needle="$2"; shift 2
   local o
   if o="$(run_block "$@" 2>&1)"; then
@@ -203,9 +182,7 @@ elif ! printf '%s' "$nodir_out" | grep -qF 'run the report-directory preamble'; 
   fail=1
 fi
 
-# The same list captured twice in one shell: two distinct final paths, the
-# first still there afterwards (the mode's own name is a digest of the list, so
-# only the protocol's suffix can tell the two invocations apart).
+# The mode's name is a digest of the list, so only the protocol's suffix tells two same-list captures apart.
 { printf '%s\n' "$preamble"; printf '%s\n' "$recipe"; printf '%s\n' "$recipe"; } |
   sed -e "s|^n=<.*|n=932|" -e "s|^worktree=<.*|worktree=$repo|" -e "s|^set -- <.*|set -- $a|" >"$scratch/twice.sh"
 twice_out="$( cd "$repo" && HOME="$scratch/home" bash "$scratch/twice.sh" 2>&1 )" ||
@@ -220,9 +197,7 @@ elif [ ! -s "$tw1" ]; then
   fail=1
 fi
 
-# The preamble ran in a different shell (an agent's Bash calls share none), so
-# its functions are missing though `dir` is set: refused by name, not a bare
-# "command not found".
+# An agent's Bash calls share no shell, so the preamble's functions can be missing though `dir` is set.
 printf '%s\n' "$recipe" |
   sed -e "s|^set -- <.*|set -- $a|" >"$scratch/nofunc.sh"
 if nofunc_out="$( cd "$repo" && dir="$scratch_dir" n=932 worktree="$repo" bash "$scratch/nofunc.sh" 2>&1 )"; then
@@ -233,13 +208,11 @@ elif ! printf '%s' "$nofunc_out" | grep -qF 'in this same shell'; then
   fail=1
 fi
 
-# No temp file left behind to be handed to an axis or to stall merge-cleanup.
 leftovers="$(find "$scratch_dir" -maxdepth 1 -type f ! -name '*.patch' | wc -l)"
 [ "$leftovers" -eq 0 ] ||
   { echo "FAIL: the block left $leftovers non-patch file(s) beside the captures" >&2; fail=1; }
 
-# #1218: a declared generated path stays out of the union too. The declaration is
-# read from the reviewed tree, so it sits untracked beside the commit it filters.
+# The declaration is read from the reviewed tree, so it sits untracked beside the commit it filters.
 mkdir -p "$repo/gen" "$repo/docs/agents"
 printf 'regenerated\n' >"$repo/gen/data.json"
 printf 'real\n' >>"$repo/keep-a.txt"

@@ -2,14 +2,14 @@
 
 # all.sh: repo-wide (reads every tracked *.py and who imports it)
 
-pytest rewrites the asserts of test files and `conftest.py` only. In any other
+pytest rewrites the asserts of test files and `conftest.py` only: in any other
 module a suite imports, a failed assert with no message is a bare
-`AssertionError` (#2771: 14 tests failed that way out of `lmd_fake.py`).
+`AssertionError`.
 
-Imports are matched by name, as in `unmarked_helper_test.py`, so two files of one
-name share their importers: that errs toward reporting. A module loaded by path
-(`importlib`) is not seen. A registration counts only from a `conftest.py` above
-every suite that reaches the module; one inside a suite is not read.
+Imports are matched by name, so two files of one name share their importers
+(errs toward reporting). A module loaded by path (`importlib`) is not seen. A
+registration counts only from a `conftest.py` above every suite that reaches
+the module.
 """
 
 import ast
@@ -26,8 +26,6 @@ from repo_scan import ClosureError, imported_modules
 
 
 def rewritten(path):
-    """Whether pytest rewrites the file at `path` itself: a `conftest.py`, or a name
-    matching its default `python_files`."""
     name = PurePosixPath(path).name
     return (
         name == "conftest.py" or name.startswith("test_") or name.endswith("_test.py")
@@ -35,8 +33,8 @@ def rewritten(path):
 
 
 def relative_imports(path, source):
-    """The modules the file at `path` imports relatively, named from the repo root.
-    `imported_modules` reads absolute imports only."""
+    """`imported_modules` reads absolute imports only; these are the relative
+    ones, named from the repo root."""
     names = []
     for node in ast.walk(ast.parse(source)):
         if isinstance(node, ast.ImportFrom) and node.level:
@@ -48,7 +46,6 @@ def relative_imports(path, source):
 
 
 def registered(source):
-    """The module names `source` passes to `register_assert_rewrite`."""
     return {
         arg.value
         for node in ast.walk(ast.parse(source))
@@ -60,9 +57,6 @@ def registered(source):
 
 
 def offenders(root):
-    """`path:line` for each assert with no message, in a module a suite imports
-    directly or through other modules and pytest will not rewrite. A file that
-    does not parse raises, unless it is a fixture."""
     paths = [p for p in map(os.fsdecode, tracked(root, "*.py")) if not in_fixtures(p)]
     sources = {p: Path(root, p).read_text(encoding="utf-8") for p in paths}
     importers = {}
@@ -72,7 +66,6 @@ def offenders(root):
     users = {
         p: set().union(*(importers.get(n, ()) for n in module_names(p))) for p in paths
     }
-    # The suites that reach each module, grown until nothing changes.
     reach = {p: {p} if rewritten(p) else set() for p in paths}
     grew = True
     while grew:
@@ -124,7 +117,6 @@ REGISTER = "import pytest\npytest.register_assert_rewrite('stubs')\n"
         ({"a/stubs.py": BARE, "a/test_x.py": USE}, ["a/stubs.py:2"]),
         ({"a/stubs.py": BARE, "a/conftest.py": USE}, ["a/stubs.py:2"]),
         ({"a/stubs.py": "assert 1\n", "a/x_test.py": USE}, ["a/stubs.py:1"]),
-        # reached through a module that is not a suite
         (
             {"a/stubs.py": BARE, "a/mid.py": USE, "a/x_test.py": "import mid\n"},
             ["a/stubs.py:2"],
@@ -156,7 +148,6 @@ REGISTER = "import pytest\npytest.register_assert_rewrite('stubs')\n"
             },
             ["a/stubs.py:2"],
         ),
-        # a registered package covers its submodules
         (
             {
                 "a/stubs.py": BARE,
@@ -177,7 +168,6 @@ REGISTER = "import pytest\npytest.register_assert_rewrite('stubs')\n"
             {"a/stubs.py": BARE, "a/b/x_test.py": "from .. import stubs\n"},
             ["a/stubs.py:2"],
         ),
-        # another module's registration
         (
             {
                 "a/stubs.py": BARE,

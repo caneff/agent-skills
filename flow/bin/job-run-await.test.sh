@@ -1,16 +1,9 @@
 #!/usr/bin/env bash
-# Contract test for job-run --await-memory: the memory wait and the load wait.
-# Split from job-run-admit.test.sh (#3198); imports nothing from it, only the
-# names job-run-testlib.sh gives every suite: $job_run, $tmp, $jobs_dir, ok, no,
-# mem, admit, refuse, $fails.
-# Run: bash flow/bin/job-run-await.test.sh
 set -uo pipefail
 # shellcheck source=flow/bin/job-run-testlib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/job-run-testlib.sh" || exit 1
 unset JOB_RUN_LOAD_LIMIT # a caller's value is not these cases' input
 
-# --await-memory <seconds>: a run admission would refuse waits and rechecks
-# instead, every JOB_RUN_AWAIT_INTERVAL seconds (15 unless a suite shortens it).
 export JOB_RUN_AWAIT_INTERVAL=1
 
 mem 300
@@ -22,7 +15,6 @@ if kill -0 "$wpid" 2>/dev/null && [ ! -s "$tmp/waiter.out" ]; then
 else
   no "--await-memory does not refuse at once when memory is short" "$(cat "$tmp/waiter.out")"
 fi
-# A waiting run holds no claim: a launch fits where the waiter's cap would not.
 out=$(admit --name beside-waiter --memory 200M -- echo ran); rc=$?
 [ "$rc" = 0 ] && [ "$out" = ran ] \
   && ok "a waiting run is not counted in another run's admission" \
@@ -65,8 +57,6 @@ refuse "cannot be combined with --serve" --await-memory 5 --serve 8123 --name sr
 out=$("$job_run" --name okwait --await-memory 7200 -- echo ran 2>&1)
 [ "$out" = ran ] && ok "--await-memory 7200 is accepted, and a run that fits starts at once" || no "--await-memory 7200 is accepted, and a run that fits starts at once" "$out"
 
-# #3193: under --await-memory a launch also waits while the 1-minute load is at
-# or above the limit; without the flag the load is not looked at.
 mem 1000
 busy() { printf '%s 5.00 5.00 1/100 1\n' "$1" > "$tmp/loadavg"; }
 busy 30.50
@@ -109,7 +99,6 @@ out=$(admit --name load-unreadable --await-memory 1 --memory 100M -- echo ran); 
 [ "$rc" = 1 ] && [[ "$out" == *"cannot read the load average"* ]] \
   && ok "an unreadable load average stops the launch" || no "an unreadable load average stops the launch" "rc=$rc out=$out"
 
-# JOB_RUN_LOAD_LIMIT=0 turns the load wait off; any other non-number is refused.
 busy 99
 out=$(JOB_RUN_LOAD_LIMIT=0 admit --name load-off --await-memory 1 --memory 100M -- echo ran); rc=$?
 [ "$rc" = 0 ] && [ "$out" = ran ] && ok "JOB_RUN_LOAD_LIMIT=0 turns the load wait off" || no "JOB_RUN_LOAD_LIMIT=0 turns the load wait off" "rc=$rc out=$out"
@@ -118,7 +107,6 @@ for bad in 24.5 -1 2O; do
   [ "$rc" = 1 ] && [[ "$out" == *"JOB_RUN_LOAD_LIMIT must be a whole number"* ]] \
     && ok "JOB_RUN_LOAD_LIMIT='$bad' is refused" || no "JOB_RUN_LOAD_LIMIT='$bad' is refused" "rc=$rc out=$out"
 done
-# --status shows the load a waiting run is held by.
 admit --name load-status --await-memory 30 --memory 100M -- echo ran >"$tmp/ls.out" 2>&1 &
 spid=$!
 sleep 1.5

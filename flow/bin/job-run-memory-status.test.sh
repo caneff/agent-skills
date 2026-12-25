@@ -1,16 +1,13 @@
 #!/usr/bin/env bash
-# Contract test for `job-run --memory-status`: admission's own measure, printed.
-# Run: bash flow/bin/job-run-memory-status.test.sh
 set -uo pipefail
 # shellcheck source=flow/bin/job-run-testlib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/job-run-testlib.sh" || exit 1
 
-status_at() { # status_at <free M> ; a 4096M box with that much free
+status_at() {
   printf 'MemTotal: %s kB\nMemAvailable: %s kB\n' $((4096 * 1024)) $(($1 * 1024)) > "$tmp/meminfo"
   JOB_RUN_MEMINFO="$tmp/meminfo" "$job_run" --memory-status 2>&1
 }
 
-# With no live run, used is the total less free memory.
 out=$(status_at 1536); rc=$?
 [ "$rc" = 0 ] && [ "$out" = "used=2560M total=4096M claimable=1536M" ] \
   && ok "--memory-status prints used, total and claimable" \

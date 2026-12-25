@@ -1,14 +1,8 @@
 # all.sh: prose-check (reads the tree's Markdown: a Markdown-only change in a directory with no suites runs it)
-"""#2024, #2027: `npx skills update -g` parses each SKILL.md frontmatter as
-strict YAML and skips a skill it cannot parse. An unquoted `description:` that
-holds a `: ` reads as a nested mapping and the skill silently stops updating
-(create-lmd-page did). The real-tree case loads every tracked SKILL.md's
-frontmatter with PyYAML's safe loader (declared in pyproject.toml's dev group,
-locked in uv.lock)
-and fails on one that does not parse to a mapping with a non-empty string
-`name` and `description`; a duplicate key fails too, as in npm `yaml`. The
-other cases feed `problems` fixtures, so each failure is caught by its own
-assertion."""
+"""`npx skills update -g` parses each SKILL.md frontmatter as strict YAML and
+skips a skill it cannot parse: an unquoted `description:` that holds a `: `
+reads as a nested mapping and the skill silently stops updating. A duplicate
+key fails too, as in npm `yaml`."""
 
 import subprocess
 from pathlib import Path
@@ -39,7 +33,6 @@ Strict.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _no_dup)
 
 
 def problems(text: str) -> list[str]:
-    """What is wrong with one SKILL.md's frontmatter; empty when it is sound."""
     lines = text.split("\n")
     if lines[0] != "---" or "---" not in lines[1:]:
         return ["has no ---/--- frontmatter block"]

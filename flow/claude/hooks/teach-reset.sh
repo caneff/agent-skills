@@ -1,10 +1,8 @@
 #!/bin/bash
-# Teaching hook (SessionStart, matcher compact): a compaction drops the
-# sections the teaching hooks showed from the context, so this forgets the
-# session's record of them, its subagents' included, and the next trigger
-# shows its section again. Any other start (startup, resume, clear) keeps the
-# record: a resumed or cleared session gets a new id or keeps its context.
-# Shared mechanics: teach-lib.sh.
+# Teaching hook (SessionStart, matcher compact): a compaction drops the shown
+# sections from the context, so this forgets the session's record of them, its
+# subagents' included. Any other start keeps the record: a resumed or cleared
+# session gets a new id or keeps its context.
 
 # shellcheck source=teach-lib.sh
 TEACH_EVENT=SessionStart

@@ -1,11 +1,5 @@
-"""The review cache's key: where a repo's review files live (#1774).
-
-`~/.cache/agent-reviews/<repo>/` holds every sidecar, ledger row source, Gemini
-record and dispositions file of one repo. `<repo>` is the repo's own name off
-the common `.git` directory (never the worktree's), folded by `fold_repo`. This
-module is the one place that rule is written; the ledger, counts, fix-check,
-the brief renderers and the tally import it from here.
-"""
+"""Where a repo's review files live: `~/.cache/agent-reviews/<repo>/`, `<repo>` named off the common
+`.git` directory (never the worktree's) and folded by `fold_repo`. The one place that rule is written."""
 
 import os
 import re
@@ -24,8 +18,7 @@ def reviews_root() -> Path:
 
 REVIEWS_ROOT = reviews_root()
 
-# agent-skills is the same repo as skills, checked out under two directory
-# names historically.
+# agent-skills and skills are one repo under two checkout names.
 REPO_ALIASES = {
     "agent-skills": "skills",
 }

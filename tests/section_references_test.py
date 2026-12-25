@@ -22,7 +22,6 @@ CHECKER = ROOT / "tests" / "check-section-references.py"
 
 
 def run_checker(files, tmp_path):
-    """(exit status, output) of the checker over a repo holding `files` ({path: text})."""
     repo = tmp_path / "repo"
     for name, text in files.items():
         path = repo / name

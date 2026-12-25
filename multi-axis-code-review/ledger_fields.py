@@ -1,5 +1,3 @@
-"""Mutation and usage fields: what a status file, a captured output, a token list or a usage reading says."""
-
 from __future__ import annotations
 
 import re
@@ -9,7 +7,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ledger_schema import AXIS_TYPES, MUTATION_OUTCOMES, MUTATION_TYPES, TOKEN_KINDS
 
-# A mutant killed at its time limit (#1854) or its memory cap (#2904): the status file says
+# A mutant killed at its time limit or its memory cap: the status file says
 # `red (timeout)` or `red (oom)`; the row's outcome is `red`, and `timeout: true` or `oom: true`
 # records why. The value is the row key and the reason a test name may be missing.
 KILL_WORDS = {
@@ -31,8 +29,9 @@ _PREDATES = "row written before #2114 recorded this"
 _NO_DISPOSITION = "no disposition recorded for this green"
 
 
-# A red whose output says the module never loaded (defect class 3): not the assertion.
-# Wider than witness-check.sh's Python pattern on purpose (its header says why).
+# A red whose output says the module never loaded: not the assertion. Wider than
+# witness-report.sh's Python pattern on purpose: this only declines to name a failing
+# test, while that one changes the outcome.
 _LOAD_FAILURE_RE = re.compile(
     r"ERROR collecting|ModuleNotFoundError|ImportError|SyntaxError|ERR_MODULE_NOT_FOUND|Cannot find (?:module|package)"
 )
@@ -40,7 +39,7 @@ _LOAD_FAILURE_RE = re.compile(
 
 # One pattern per runner whose failing-test line the repo's suites print; the first match wins.
 _FAILING_TEST_RES = (
-    re.compile(r"^FAILED (\S+)", re.M),  # pytest
+    re.compile(r"^FAILED (\S+)", re.M),
     re.compile(r"^not ok \d+ - (.+)$", re.M),  # TAP
     re.compile(r"^\s*[\u2716\u2718] (.+?)(?: \(\d.*)?$", re.M),  # node:test
     re.compile(r"^--- FAIL: (\S+)", re.M),  # go test
@@ -59,8 +58,6 @@ def failing_test_of(output: str | None, killed_by: str | None = None) -> dict:
     assertion by its reason, so it never reads as a test that caught the mutation."""
     if output is None:
         return _unknown_field("no --output-file was given")
-    # A load failure anywhere in the output wins over a test line: a module that failed to load
-    # makes every test in it fail, and that red says nothing about the test's own assertion.
     if _LOAD_FAILURE_RE.search(output):
         return _unknown_field(
             "import or collection error in the output, not an assertion"
@@ -76,8 +73,6 @@ def failing_test_of(output: str | None, killed_by: str | None = None) -> dict:
 def _failing_test_field(
     outcome: str, output: str | None, killed_by: str | None
 ) -> dict:
-    """A new mutation row's `failing_test`: read from the output for a red, not-applicable for
-    a green, unknown when the outcome is."""
     if outcome == "red":
         return failing_test_of(output, killed_by)
     if outcome == "green":
@@ -109,8 +104,9 @@ def _tokens_arg(text: str | None, row_type: str) -> dict:
 
 
 def with_mutation_fields(row: dict) -> dict:
-    """A mutation row with the #2114 fields present: one written before them reads each as
-    `unknown`, never empty or zero. A worker green with no disposition recorded reads `unknown`."""
+    """A mutation row with `target`, `failing_test` and `disposition` present: one
+    written before them reads each as `unknown`, never empty or zero. A worker green
+    with no disposition recorded reads `unknown`."""
     if row.get("type") not in MUTATION_TYPES:
         return row
     row = dict(row)
@@ -129,11 +125,9 @@ def with_mutation_fields(row: dict) -> dict:
 
 
 def _unknown_cost_why(row: dict) -> str | None:
-    """Why a row cannot be appended: the cost source it was read from is missing or unreadable.
-    A review axis is appended anyway with that cost `unknown` and its reason: the review ran,
-    and `report` counts it beside the known costs, never as zero; dropping the row would hide
-    the review. (An over-engineering row's cost is always inside its standards row's, so it
-    is never unknown.)"""
+    """Why a row cannot be appended: its cost source is missing or unreadable. None
+    for a review axis, which is appended with that cost `unknown`: the review ran,
+    and dropping the row would hide it."""
     if row["type"] in AXIS_TYPES:
         return None
     for cost_field in ("tokens", "wall_clock"):
@@ -152,10 +146,10 @@ def decode_status(text: str) -> str:
 
 
 def read_status(text: str) -> tuple[str, str | None]:
-    """A status file's (outcome, killed_by): the witness check writes `red (timeout)` or
-    `red (oom)` for a mutant killed at its time limit (#1854) or memory cap (#2904), which is
-    outcome `red` with killed_by `timeout` or `oom`, the row key set true. Any other word,
-    `unknown (no memory)` included, goes through `decode_status`."""
+    """A status file's (outcome, killed_by): `red (timeout)` or `red (oom)`, written
+    for a mutant killed at its time limit or memory cap, is `red` with killed_by
+    `timeout` or `oom`. Any other word, `unknown (no memory)` included, goes
+    through `decode_status`."""
     word = text.strip()
     if word in KILL_WORDS:
         return "red", KILL_WORDS[word][0]
@@ -163,7 +157,6 @@ def read_status(text: str) -> tuple[str, str | None]:
 
 
 def _finite_nonneg(text) -> float | None:
-    """`text` as a finite number of at least zero, or None."""
     try:
         x = float(text)
     except (TypeError, ValueError):

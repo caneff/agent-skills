@@ -1,5 +1,3 @@
-"""Pins the label trimmers of check-section-references.py: which run, in what order."""
-
 import importlib.util
 import re
 from pathlib import Path

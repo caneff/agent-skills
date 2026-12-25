@@ -1,7 +1,7 @@
 """The gate a repo declares in its `## End-to-end seam` section (AGENTS.md):
 the scripts its `Seam`, `Narrowed` and `Slice` commands run, and the test
 files by name. `gatefiles.is_gate` knows only the folders a gate usually sits
-in; a repo whose gate is `node run-tests.mjs` has none of them (#3225)."""
+in; a repo whose gate is `node run-tests.mjs` has none of them."""
 
 import json
 import sys
@@ -9,8 +9,6 @@ from collections import namedtuple
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-# The reader every audit shares; appended, since `implement/` has an
-# `audit.py` of its own.
 sys.path.append(str(HERE.parent / "implement"))
 import argvscan
 import gatefiles
@@ -21,12 +19,9 @@ import shellscan
 # what the section names that could not be read, one sentence each.
 Seam = namedtuple("Seam", "declared files unread")
 INTERPRETERS = {"node", "python", "python3", "bash", "sh", "zsh", "tsx", "deno"}
-# Flags that run code or a module, with no script file named.
 INLINE = {"-c", "-e", "-p", "-m", "--eval", "--print"}
-# Interpreter flags whose value is the next word, not the script.
 VALUED = {"-r", "--require", "--import", "--loader", "--experimental-loader"}
 PACKAGE_RUNNERS = {"npm", "pnpm", "yarn", "bun"}
-# What a package runner does that is no `package.json` script.
 BUILTINS = {
     "ci", "clean-install", "install", "i", "add", "remove", "rm", "update", "up",
     "exec", "x", "dlx", "init", "link", "pack", "publish", "audit", "outdated",
@@ -50,8 +45,6 @@ def read(repo):
     except ValueError as e:  # not UTF-8: agents_text catches only OSError
         text, why = None, f"not read ({' '.join(str(e).split())[:80]})"
     if text is None:
-        # No AGENTS.md is nothing declared; one that exists but cannot be
-        # read is not "nothing".
         if (repo / "AGENTS.md").exists():
             return Seam(True, [], [f"AGENTS.md: {why}"])
         return Seam(False, [], [])
@@ -98,13 +91,13 @@ def _words(repo, words, seen, files, unread):
         inline = inline or flag in INLINE
         if flag in VALUED and rest:
             del rest[0]
-    operands = rest  # from the first non-flag word on
+    operands = rest
     if name == "bun" and operands[:1] and Path(operands[0]).suffix in READABLE:
         _file(repo, operands[:1], "", files, unread)
     elif name in PACKAGE_RUNNERS:
         _package_runner(repo, name, operands, seen, files, unread)
     elif name in INTERPRETERS:
-        if not inline:  # inline code or a module names no file
+        if not inline:
             _file(repo, operands[:1], f"`{name}` names no script", files, unread)
     elif "/" in words[0] or Path(words[0]).suffix in READABLE:
         _file(repo, [words[0]], "", files, unread)
@@ -113,7 +106,6 @@ def _words(repo, words, seen, files, unread):
 
 
 def _package_runner(repo, runner, operands, seen, files, unread):
-    """`npm run x`, `npm test`, `yarn x`: follow the script into package.json."""
     operands = [w for w in operands if not w.startswith("-")]
     head = operands[0] if operands else ""
     if head in ("run", "run-script"):
@@ -121,9 +113,9 @@ def _package_runner(repo, runner, operands, seen, files, unread):
     elif head in ("test", "t"):
         script = "test"
     elif head in BUILTINS or runner in ("npm", "bun") or not head:
-        return  # npm ci, npm install: no script to read
+        return
     else:
-        script = head  # `yarn lint`, `pnpm lint`
+        script = head
     _package_script(repo, runner, script, seen, files, unread)
 
 

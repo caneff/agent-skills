@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# code component: the export surface is one object, and the code and io blocks
-# share one CSS rule per repeated block instead of copies.
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 fail=0

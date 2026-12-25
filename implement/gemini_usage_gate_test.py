@@ -1,13 +1,3 @@
-"""The Gemini usage reader in this process: the `reading()` and `live_windows()` fresh-eyes loads
-from `gemini-usage-gate.py`, over the `agy -p /usage` reading the status line's cache holds. The
-script's command line is `gemini_usage_gate_cli_test.py`.
-
-Every run gets `HOME` set to its temporary directory, so the real cache never reaches a test.
-
-Seam: the module loaded in this process, against a cache file under a temporary `HOME`, with a stub
-`agy` the only thing on `PATH`.
-"""
-
 import importlib.util
 import json
 import time
@@ -45,15 +35,12 @@ def stale():
     return cache(5, fetched=time.time() - 3600)
 
 
-# The percent is `1 - remaining_fraction` of `gemini-weekly`; the 5-hour bucket does not move it.
 def test_weekly_governs_not_the_five_hour_bucket(monkeypatch, tmp_path):
     live_home(monkeypatch, tmp_path)
     put_cache(tmp_path, cache(10, five_hour=100))
     assert gate_module().reading()[0] == 10
 
 
-# The reader reads `gemini-weekly` alone: a 5-hour bucket with no reading (an idle window reads
-# 1970) neither blanks the reading nor sends it to `agy`.
 @pytest.mark.parametrize(
     "make",
     [
@@ -75,9 +62,9 @@ def test_a_five_hour_bucket_with_no_reading_still_reads(monkeypatch, tmp_path, m
     )
 
 
-# Q15 (spec #2241): `agy` reports a week nothing has drawn on as a fraction of exactly 1 with a
-# 1970 reset. That pair is 0% used, not "no reading"; a 1970 reset beside any other fraction stays
-# unknown (`test_absent_or_malformed_cache_is_unknown`, "1970 reset", at 5% used).
+# `agy` reports a week nothing has drawn on as a fraction of exactly 1 with a
+# 1970 reset: 0% used, not "no reading". A 1970 reset beside any other fraction
+# stays unknown.
 def test_an_unused_week_in_the_cache_reads_zero(monkeypatch, tmp_path):
     live_home(monkeypatch, tmp_path)
     put_cache(tmp_path, cache(items=unused_week()))
@@ -94,7 +81,7 @@ def test_an_unused_week_read_live_reads_zero_and_is_cached(monkeypatch, tmp_path
 
 @pytest.mark.parametrize("pct", [1, 50, 100], ids=["99% left", "50% left", "none left"])
 def test_a_1970_reset_beside_any_other_fraction_is_unknown(monkeypatch, tmp_path, pct):
-    live_home(monkeypatch, tmp_path)  # `agy` exits 1, so only the cache could answer
+    live_home(monkeypatch, tmp_path)
     items = [bucket("gemini-weekly", pct, EPOCH_ZERO), bucket("gemini-5h", 0)]
     put_cache(tmp_path, cache(items=items))
     assert gate_module().reading() is None
@@ -111,7 +98,6 @@ def broken(index, **changes):
     return cache(items=items)
 
 
-# Absent or malformed is never headroom.
 @pytest.mark.parametrize(
     "make",
     [
@@ -152,15 +138,13 @@ def broken(index, **changes):
     ],
 )
 def test_absent_or_malformed_cache_is_unknown(monkeypatch, tmp_path, make):
-    live_home(monkeypatch, tmp_path)  # `agy` exits 1, so only the cache could answer
+    live_home(monkeypatch, tmp_path)
     content = make()
     if content is not None:
         put_cache(tmp_path, content)
     assert gate_module().reading() is None
 
 
-# A stale cache is refreshed from `agy`, and the refreshed reading — not the stale one — answers.
-# The stale cache says 5%; `agy` says 100%.
 def test_a_stale_cache_is_read_live(monkeypatch, tmp_path):
     live_home(monkeypatch, tmp_path, live=reply(buckets(100)))
     path = put_cache(tmp_path, stale())
@@ -212,7 +196,6 @@ def test_a_fresh_cache_answers_even_without_a_login(monkeypatch, tmp_path):
     assert not (tmp_path / "agy-called").exists()
 
 
-# A failed live reading says which failure it was (#2298): the run budget's refusal lists these.
 def gate_module():
     spec = importlib.util.spec_from_file_location("gemini_gate", GATE)
     gate = importlib.util.module_from_spec(spec)

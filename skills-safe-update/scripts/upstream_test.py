@@ -1,7 +1,3 @@
-"""Tests for upstream.py: lock/extras loading, the gh-backed tree lookups,
-`status_rows`, `sync_extras` and the CLI `main`, all over temp files with a
-canned gh runner. No network."""
-
 import io
 import json
 import os
@@ -20,8 +16,6 @@ TARBALL_ARGS = ("api", "repos/acme/repo/tarball/headsha1234")
 
 @pytest.fixture(autouse=True)
 def isolated_git(tmp_path, monkeypatch):
-    """No live gitconfig or exported GIT_* reaches a test's git, the fixture
-    repos' or status_rows' own (CODING_STANDARDS.md rule 2)."""
     for k in [k for k in os.environ if k.startswith("GIT_")]:
         monkeypatch.delenv(k)
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "gitconfig"))
@@ -46,8 +40,6 @@ def _tarball(files, prefix="acme-repo-abc"):
 
 
 class FakeGh:
-    """Canned gh runner: `responses` maps an args tuple to (code, stdout)."""
-
     def __init__(self, responses):
         self.responses = responses
         self.calls = []
@@ -76,7 +68,6 @@ def _happy_responses(tree_entries=None, tarball=b""):
 
 @pytest.fixture
 def gh_runner():
-    """Install a FakeGh for the test and restore the real runner after."""
     installed = []
 
     def install(responses):
@@ -198,11 +189,7 @@ def test_upstream_dir_missing_dir_is_known_and_none(gh_runner):
     assert upstream.upstream_dir(t, "gone") == (True, None)
 
 
-# --- status_rows -----------------------------------------------------------
-
-
 def _git_repo(path, skills):
-    """A repo whose HEAD holds each skill dir; returns {name: tree sha}."""
     env = {**os.environ, **fixture_identity.env()}
 
     def git(*a):
@@ -338,9 +325,6 @@ def test_status_rows_unknown_when_gh_fails(tmp_path, monkeypatch, gh_runner):
     assert rows == [("upstream UNKNOWN (gh fetch failed)", "a")]
 
 
-# --- sync_extras -----------------------------------------------------------
-
-
 def _extras(tmp_path, entries):
     p = tmp_path / "extras.json"
     p.write_text(json.dumps(entries))
@@ -422,9 +406,6 @@ def test_sync_extras_failed_tarball_keeps_existing_dir(
     assert json.loads(Path(extras).read_text())["foo"]["treeSha"] == "old"
 
 
-# --- main ------------------------------------------------------------------
-
-
 def test_main_prelock_prints_lines(files, capsys):
     assert upstream.main(["prelock", "--lock", files[0], "--extras", files[1]]) == 0
     assert capsys.readouterr().out == "foo\tabc123\nbar\tdef456\n"
@@ -469,3 +450,18 @@ def test_main_sync_extras_prints_report(tmp_path, monkeypatch, gh_runner, capsys
 def test_main_without_command_prints_help_and_exits_2(capsys):
     assert upstream.main([]) == 2
     assert "usage:" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "url,want",
+    [
+        ("https://github.com/acme/my.repo", ("acme", "my.repo")),
+        ("https://github.com/acme/my.repo.git", ("acme", "my.repo")),
+        ("git@github.com:acme/skills.git", ("acme", "skills")),
+    ],
+)
+def test_load_items_keeps_a_dot_in_the_repo_name(tmp_path, url, want):
+    lock = tmp_path / "lock.json"
+    lock.write_text(json.dumps({"skills": {"x": {"sourceUrl": url}}}))
+    [item] = upstream.load_items(str(lock), None)
+    assert (item["owner"], item["repo"]) == want

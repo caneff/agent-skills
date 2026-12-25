@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
-# agy's settings.json under install.sh (#2413): seeded where none exists, never
-# linked and never overwritten. Its own file, since here the real backup-sync.sh
-# runs (install-test-lib.sh stubs it out), with its one absolute live path
-# redirected; the lane build and the install check are stubbed out.
-# Run: bash flow/install-agy.test.sh
+# agy's settings.json under install.sh: seeded where none exists, never linked,
+# never overwritten. Its own file, since here the real backup-sync.sh runs
+# (install-test-lib.sh stubs it out), with its one absolute live path
+# redirected.
 set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # Under /tmp, where herdr-toast-install refuses before it reaches the registry.
@@ -20,7 +19,7 @@ PATH="$stub:$PATH"
 
 repo="$tmp/repo"; mkdir -p "$repo"
 cp -r "$here" "$repo/flow"
-rm -rf "$repo/flow/lane/target" # a build cache, not part of the source
+rm -rf "$repo/flow/lane/target"
 git -C "$repo" init -q
 printf '#!/usr/bin/env bash\nexit 0\n' > "$repo/flow/lane-install.sh"
 printf '#!/usr/bin/env bash\nexit 0\n' > "$repo/flow/install-check.sh"

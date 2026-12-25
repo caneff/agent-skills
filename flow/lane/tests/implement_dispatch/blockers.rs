@@ -1,4 +1,3 @@
-//! Open blockers and their waiver.
 
 use super::*;
 

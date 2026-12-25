@@ -1,11 +1,3 @@
-"""`fresh_eyes.py`'s mid-run budget: the readings taken while `agy` runs, the
-heartbeats, the timeouts and the tokens the note records.
-
-The `Budget` unit tests and the timeout checks sit beside the command runs,
-since the script's exit statuses only show the refusal a reading's failure
-ends in.
-"""
-
 import importlib.util
 import json
 import re
@@ -164,7 +156,6 @@ def test_the_refusal_names_each_kind_of_failed_reading_with_its_values():
 
 
 def test_a_reading_below_the_highest_seen_is_stale_not_failed():
-    # the weekly figure is not monotonic: one high reading, then lower ones
     budget = scripted((12.0, RESETS), (9.0, RESETS), (9.0, RESETS), (9.0, RESETS))
     assert [budget.take() for _ in range(4)] == [None] * 4
     assert budget.spent == 5  # the highest reading is the spend: 12 - 7
@@ -204,9 +195,9 @@ def test_job_runs_timeout_covers_the_print_timeout_and_its_margin():
 
 def test_the_settling_refusal_lists_only_the_readings_that_tripped_it():
     budget = scripted(None, None, None, ValueError("x"), every=0)
-    assert budget.take() is None  # one failure during the session ...
+    assert budget.take() is None
     with pytest.raises(agy_budget.Unmetered) as caught:
-        budget.settle()  # ... then settle's own three
+        budget.settle()
     text = str(caught.value)
     assert text.count("no reading") == 2 and "ValueError: x" in text
 
@@ -229,8 +220,8 @@ def test_a_budget_that_guards_nothing_is_refused(world, bad):
 @pytest.mark.parametrize(
     "mode, second",
     [
-        ("step-tool", (100, 7000, 40, 30)),  # a tool step is no model call
-        ("step-no-index", (200, 14000, 80, 60)),  # neither step hides the other
+        ("step-tool", (100, 7000, 40, 30)),
+        ("step-no-index", (200, 14000, 80, 60)),
     ],
 )
 def test_a_messages_figure_counts_every_model_step_and_no_tool_step(

@@ -1,5 +1,3 @@
-"""Tests for the cache walk that lists the review sidecars."""
-
 import pytest
 import sidecar_records as records
 

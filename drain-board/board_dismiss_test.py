@@ -1,5 +1,3 @@
-"""Dismissing Needs-you cards, and the cards that hide themselves once their tickets close."""
-
 import json
 
 import board_server
@@ -191,9 +189,7 @@ def test_a_kept_answer_after_a_failed_read_no_longer_lists_open_tickets(
     try:
         cache._refresh("/r/a")
         assert cache.data["/r/a"][1]["open"] == [5]
-        cache._refresh(
-            "/r/a"
-        )  # gh failed: the last answer stays, its open list does not
+        cache._refresh("/r/a")
         kept = cache.data["/r/a"][1]
         assert kept["open"] is None and kept["ready"] == 0
         assert len(cards(kept)) == 1
@@ -240,10 +236,10 @@ def test_clear_all_dismisses_only_the_keys_the_page_drew(world, get):
 def test_a_handed_bundle_and_a_failed_drain_each_make_a_needs_you_card(
     world, get, tmp_path
 ):
-    log = tmp_path / "drainlogs" / "implement-5-seam-red-1.log"  # where drain keeps it
+    log = tmp_path / "drainlogs" / "implement-5-seam-red-1.log"
     log.parent.mkdir()
     log.write_text("red")
-    world.issues("alpha", [{"number": 5, "labels": []}])  # #5 is still open
+    world.issues("alpha", [{"number": 5, "labels": []}])
     reason = (
         f"seam failed: log kept at {log}. Nothing failed, the merge is yours: "
         "`! gh pr merge 9 --repo caneff/alpha --squash --match-head-commit abc` then "

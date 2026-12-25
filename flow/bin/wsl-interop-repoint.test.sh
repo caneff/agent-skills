@@ -1,20 +1,13 @@
 #!/usr/bin/env bash
-# Contract test for wsl-interop-repoint.sh, run the way it runs live: a
-# new bash reading it through BASH_ENV. Real socket files in a fixture dir and a
-# stub powershell.exe that answers per socket and logs each call, so no Windows
-# process starts.
-# Run: bash flow/bin/wsl-interop-repoint.test.sh
 set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 script="$here/wsl-interop-repoint.sh"
 # shellcheck source=interop-test-fixture.sh
 . "$here/interop-test-fixture.sh"
-with_fixture() { # with_fixture <command...>: the environment every start shares
+with_fixture() {
   BASH_ENV="$script" STUB_DIR="$DIR" WSL_INTEROP_POWERSHELL="$tmp/powershell" \
     WSL_INTEROP_SOCKET_DIR="$SOCKETS" WSL_INTEROP_RECORD_DIR="$RECORD_DIR" "$@"
 }
-# start <WSL_INTEROP> [bash args...]: a new bash reading the script through
-# BASH_ENV, printing the WSL_INTEROP it ended up with.
 start() {
   local interop=$1; shift
   [ $# -gt 0 ] || set -- -c 'printf %s "$WSL_INTEROP"'
@@ -171,7 +164,7 @@ got=$(printf 'input' | WSL_INTEROP="$DIR/gone" with_fixture bash -c 'cat')
 want "a probe leaves the command's stdin alone" "input" "$got"
 want "the probe did reach the stub" "10" "$(calls)"
 
-names_after() { # names_after <command starting bash>: names only it holds
+names_after() {
   bash -c 'declare -F; compgen -v' | sort -u > "$DIR/plain"
   "$@" -c 'declare -F; compgen -v' | sort -u | comm -13 "$DIR/plain" -
 }
@@ -183,14 +176,12 @@ start "$DIR/gone" >/dev/null
 want "the script leaves no name behind when it reads the record" "" \
   "$(WSL_INTEROP="$DIR/gone" names_after with_fixture bash | grep -vE '^(BASH_ENV|STUB_DIR|WSL_INTEROP_[A-Z_]+|declare -f (rg|claude|__wsl_interop_repoint))$')"
 
-# The guard's own job: with no socket directory there is nothing to record.
 fixture no-wsl 10='1\r\n'
 SOCKETS="$DIR/not-wsl"
 want "outside WSL nothing changes" "$DIR/gone" "$(start "$DIR/gone")"
 want "outside WSL nothing probes" "" "$(calls)"
 want "outside WSL nothing is recorded" "" "$(record)"
 
-# ---- claude repoints at launch (#1625) ----
 # A shell's socket can die long after the shell started (a herdr pane outliving
 # its Windows session); `claude` started there must still get a live one.
 fixture claude-late 10='1\r\n' 20='1\r\n'
@@ -216,10 +207,9 @@ want "with no claude on PATH there is no claude name to find" "none" \
 want "with no claude on PATH the repoint function is not left behind" "none" \
   "$(PATH="$DIR/empty" with_fixture "$BASH" -c 'declare -F __wsl_interop_repoint || echo none' </dev/null)"
 
-# ---- rg searches the directory when stdin is a socket (#2377) ----
 # The harness gives a Bash call a socket as stdin. The other end stays open and
 # silent, so an rg that reads it blocks until the timeout, which exits 124.
-on_socket() { # on_socket <script> -> its stdout; the exit status, 124 on a hang
+on_socket() {
   with_fixture python3 -c '
 import socket, subprocess, sys
 ours, theirs = socket.socketpair()
@@ -259,8 +249,7 @@ mkdir -p "$DIR/no-rg"
 want "with no rg on PATH there is no rg name to find" "none" \
   "$(PATH="$DIR/no-rg" with_fixture "$BASH" -c 'command -v rg || echo none' </dev/null)"
 
-# The pilot's pipefail (#3091): on in a `bash -c` (the Claude Code tool's shell),
-# off in a script run by path, which has its own name in $0, and in a terminal.
+# `bash -c` leaves $0 as `bash`; a script run by path puts its own name there.
 fixture pipefail 10='1\r\n'
 want "a bash -c reading the script gets pipefail" "on" \
   "$(start "$DIR/gone" -c '[[ $SHELLOPTS == *pipefail* ]] && printf on || printf off')"

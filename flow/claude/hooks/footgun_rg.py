@@ -1,5 +1,4 @@
-"""Guard 1 of block-footguns.py (a bare `rg`, #1860). Its rules are in that
-docstring."""
+"""Guard 1 of block-footguns.py (a bare `rg`). Its rules are in that docstring."""
 
 import os
 import re
@@ -7,8 +6,6 @@ from pathlib import Path
 
 from footgun_shell import ASSIGNMENT, PREFIX, launched, prefix_of, scan_commands
 
-# rg flags that take a value as their own word (the short ones, and the long
-# ones given without `=`).
 SHORT_VALUE = set("efgtTmACBjEMrd")
 LONG_VALUE = {
     "--regexp",
@@ -58,7 +55,6 @@ NO_SEARCH = {
 
 
 def rg_is_bare(args):
-    """True when these rg arguments name no path to search."""
     positionals, has_pattern_flag, i = 0, False, 0
     while i < len(args):
         a = args[i]
@@ -78,8 +74,8 @@ def rg_is_bare(args):
                 if ch in SHORT_VALUE:
                     has_pattern_flag |= ch in "ef"
                     if k == len(a) - 1:
-                        i += 1  # the value is the next word
-                    break  # else the rest of the cluster is the value
+                        i += 1
+                    break
         else:
             positionals += 1
     return positionals <= (0 if has_pattern_flag else 1)
@@ -91,8 +87,6 @@ KEYWORDS = PREFIX - {"sudo", "env", "nohup", "exec", "command"}
 
 
 def function_defined():
-    """True when the script this harness's `BASH_ENV` names defines the `rg`
-    function. Unset, unreadable or without it, no bare rg is safe."""
     path = os.environ.get("BASH_ENV")
     if not path:
         return False

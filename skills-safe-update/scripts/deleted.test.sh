@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
-# A lock-tracked skill whose folder you deleted on purpose must stay deleted
-# after safe-update.sh (#2023): npx reinstalls the folder and re-links
-# ~/.claude/skills/<name>, and the run must undo both and say so. A fake `npx`
-# on PATH stands in for the real one; no network.
+# A lock-tracked skill folder deleted on purpose must stay deleted: npx reinstalls and
+# re-links it, and the run must undo both.
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
@@ -21,7 +19,6 @@ echo v1 > "$SKILLS_DIR/gone2/SKILL.md"
 # a skill whose folder is its own git repo is a gitlink in the buffer
 mkdir -p "$SKILLS_DIR/nested"; git -C "$SKILLS_DIR/nested" init -q .; echo n > "$SKILLS_DIR/nested/SKILL.md"
 git -C "$SKILLS_DIR/nested" add -A; git -C "$SKILLS_DIR/nested" commit -qm n
-# the user's own link for a deleted skill, pointing outside the skills folder
 ln -s "$WORK/mine" "$CLAUDE_SKILLS_DIR/gone2"
 echo v1 > "$SKILLS_DIR/keepme/SKILL.md"; echo v1 > "$SKILLS_DIR/gone/SKILL.md"
 ln -s "$SKILLS_DIR/keepme" "$CLAUDE_SKILLS_DIR/keepme"
@@ -33,10 +30,8 @@ printf '{"skills":{"gone2":{"sourceUrl":"https://github.com/a/b","skillPath":"go
 cp "$SKILL_LOCK" "$SKILLS_DIR/.skill-lock.json" \
   && git -C "$SKILLS_DIR" add -A && git -C "$SKILLS_DIR" commit -qm base
 
-# you delete it on purpose
 rm -rf "$SKILLS_DIR/gone" "$SKILLS_DIR/gone2"
 
-# the fake npx: updates keepme, and reinstalls + re-links the deleted skill
 cat > "$WORK/bin/npx" <<'NPX'
 #!/usr/bin/env bash
 echo v2 > "$SKILLS_DIR/keepme/SKILL.md"

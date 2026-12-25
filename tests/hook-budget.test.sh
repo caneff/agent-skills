@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# #2434: the JS/TS pre-commit hook runs no test and no build, both setup skills
-# state the hook's seconds budget, and the merge gate setup-pre-commit tells a
-# repo to declare is one `selector_check.py` can read, so the tests moved out of
-# the hook still run somewhere.
+# The JS/TS pre-commit hook runs no test and no build, so the merge gate
+# setup-pre-commit tells a repo to declare must be one `selector_check.py` can
+# read: the tests moved out of the hook still run somewhere.
 # all.sh: prose-check (reads setup-pre-commit and setup-python-repo)
 #
 # Blind to: whether a model follows the prose or times the hook.

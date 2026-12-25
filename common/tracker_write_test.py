@@ -1,5 +1,3 @@
-"""A `Tracker`'s comment-from-file and upsert writes, and filed tickets with their blockers."""
-
 import json
 import sys
 from pathlib import Path
@@ -84,7 +82,6 @@ def test_memory_comments_are_stamped_in_posting_order():
 
 
 def note_gh(comments):
-    """A `run` seam answering the viewer and one page of `comments`, recording every call."""
     calls = []
 
     def run(args, **kw):
@@ -165,19 +162,13 @@ def test_memory_upsert_comment_replaces_its_note_in_place_and_posts_the_first():
     ]
 
 
-# --- every filed ticket ends with a `## Blocked by` section (#2037, `/file-ticket`'s contract) ---
-
-
 def read_by_frontier(body):
-    """`(references, why)` the frontier reader makes of `body`; a body it cannot read as one
-    declaration raises, so a test cannot pass on silence."""
     section = frontier.blocked_by_section(body)
     assert section is not None and section is not frontier.AMBIGUOUS, body
     return frontier.section_blockers(section)
 
 
 def filed_bodies(tmp_path, blockers=(), body="what it is\n", by_file=False):
-    """Every call gh would see when `body` is filed through a `GhTracker` of `o/r`."""
     calls, run = recording({"issue": "https://github.com/o/r/issues/9\n"})
     t = tracker.GhTracker("o/r", run=run)
     if by_file:

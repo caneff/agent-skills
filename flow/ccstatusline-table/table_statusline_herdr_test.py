@@ -1,9 +1,3 @@
-"""table-statusline.py: the NOT MAIN banner in any herdr tab but the first (#3214).
-
-Seam: the script as a process, with a fake `herdr` first on PATH and
-`HERDR_PANE_ID` set; the rendered stdout is the observable.
-"""
-
 import json
 import stat
 import subprocess
@@ -38,7 +32,6 @@ class Herdr:
 
 @pytest.fixture
 def herdr(env, tmp_path):
-    """A fake herdr: the pane sits in `wD:t8`, the listing is `set_tabs`."""
     d = tmp_path / "herdr"
     d.mkdir()
     exe = tmp_path / "bin" / "herdr"

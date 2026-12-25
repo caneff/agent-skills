@@ -1,9 +1,9 @@
-"""A test that takes a `sys.path` entry off put one on (#2947).
+"""A test that takes a `sys.path` entry off put one on.
 
 # all.sh: repo-wide (reads every tracked *_test.py and conftest.py)
 
 With the `insert` gone, a `finally: sys.path.pop(0)` removes pytest's own entry
-for the suite's folder and the suite stays green (#2848). So a function that
+for the suite's folder and the suite stays green. So a function that
 calls `sys.path.pop` or `sys.path.remove` also calls `sys.path.insert` or
 `sys.path.append`; code outside any function counts as one function.
 """
@@ -22,7 +22,6 @@ SCOPES = (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef)
 
 
 def own_nodes(scope):
-    """The nodes of `scope`, not those of a function defined in it."""
     stack = list(ast.iter_child_nodes(scope))
     while stack:
         node = stack.pop()
@@ -32,7 +31,6 @@ def own_nodes(scope):
 
 
 def unpaired(source):
-    """The line of each take in `source` whose function never puts."""
     found = []
     for scope in ast.walk(ast.parse(source)):
         if isinstance(scope, SCOPES):
@@ -47,7 +45,6 @@ def unpaired(source):
 
 
 def offenders(root):
-    """`path:line` for each unpaired take in a tracked suite or `conftest.py`."""
     paths = [os.fsdecode(raw) for raw in tracked(root, "*.py")]
     return [
         f"{path}:{line}"

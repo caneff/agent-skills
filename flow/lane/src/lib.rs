@@ -1,7 +1,5 @@
-//! Shared library for the `/implement` lane's Rust commands: the
-//! base-branch resolver, typed `gh` output, worktree reads, code-target classification,
-//! atomic file replacement and a command runner. A module lands here when a
-//! command uses it, never ahead of one.
+//! Shared library for the `/implement` lane's Rust commands. A module lands
+//! here when a command uses it, never ahead of one.
 
 pub mod atomic;
 pub mod git_origin;

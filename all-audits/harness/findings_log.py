@@ -1,9 +1,6 @@
-"""The one reader and writer of an audit's `findings.jsonl` (#1748).
-
-A log is one JSON object per line. `read` returns the objects and, separately,
-every line that is not one (not JSON, or JSON that is not an object) as
-`(line number, text)`, so a caller reports a corrupt line and never drops it.
-`tally` is the mutation counts a mutation-audit module's log carries.
+"""The one reader and writer of an audit's `findings.jsonl`, one JSON object per
+line. `read` also returns every line that is not an object as `(line number,
+text)`, so a caller reports a corrupt line and never drops it.
 """
 
 import collections
@@ -39,7 +36,7 @@ def read(path):
 
 def write(path, rows):
     """Write `rows` (dicts) to `path`, one JSON object per line; no rows is an
-    empty file, which a reader takes as a log with no findings."""
+    empty file, a log with no findings."""
     with Path(path).open("w", encoding="utf-8") as f:
         for row in rows:
             f.write(json.dumps(row) + "\n")

@@ -1,4 +1,3 @@
-//! The typed allowlist of real `gh` subcommands.
 
 const GH_TOP: &[&str] = &[
     "auth", "browse", "codespace", "discussion", "gist", "issue", "org", "pr", "project",

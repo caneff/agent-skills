@@ -1,9 +1,3 @@
-"""Tests for crap-audit's scoring core on the Python path: normalize, score,
-and the thin CLI main. The TypeScript path is `audit_ts_test.py`.
-
-Plain pytest asserts.
-"""
-
 import json
 import subprocess
 import sys
@@ -25,9 +19,6 @@ def _load_fixture():
 
 
 def _parse_answer_key(path):
-    """Pull {name: (crap, bucket)} out of the answer key's markdown table so
-    the test binds to the doc itself, not a hand-retyped copy of its
-    numbers that can silently drift from it."""
     import re
 
     rows = {}
@@ -44,11 +35,6 @@ def _parse_answer_key(path):
 
 
 def test_matches_answer_key_md_table():
-    """Running the script over the fixture JSON reproduces the answer key,
-    parsed live from fixtures/sample_project/answer-key.md (not retyped)
-    so the doc and the code can't silently drift apart. The table's row
-    order is also the doc's ranking order, so this doubles as the
-    ranking-order assertion."""
     radon_json, coverage_json = _load_fixture()
     rows = audit.normalize(radon_json, coverage_json)
     result = audit.score(rows)
@@ -71,23 +57,16 @@ def test_matches_answer_key_md_table():
 
 
 def test_nested_uncovered_and_branchless_score_per_spec():
-    """Nested (radon closures), missing-data, and branchless functions
-    each score per the spec's rules, not just happen to land somewhere."""
     radon_json, coverage_json = _load_fixture()
     rows = audit.normalize(radon_json, coverage_json)
     by_name = {r["name"]: r for r in rows}
 
-    # nested: radon only reports `inner` inside `outer`'s "closures" list —
-    # normalize must recurse to find it at all.
     assert by_name["inner"]["complexity"] == 6
     assert by_name["inner"]["line"] == 2
 
-    # missing coverage data entirely (untested.py never imported) -> 0% both axes.
     assert by_name["entirely_uncovered"]["statement_coverage"] == 0.0
     assert by_name["entirely_uncovered"]["branch_coverage"] == 0.0
 
-    # branchless: coverage.py reports 100% branch coverage when there are no
-    # branches, so effective coverage reduces to statement coverage alone.
     ranked = {r["name"]: r for r in audit.score(rows)["ranking"]}
     assert ranked["branchless_fn"]["crap"] == ranked["branchless_fn"]["complexity"]
 
@@ -133,8 +112,6 @@ def test_normalize_and_score_count_each_class_method_once():
 
 
 def test_cli_scored_count_counts_each_class_method_once(tmp_path):
-    """The CLI's scored count (len of `ranking`) lists a class method once,
-    through the real two-file entry rather than normalize alone."""
     radon = tmp_path / "radon.json"
     cov = tmp_path / "coverage.json"
     radon.write_text(json.dumps({"m.py": _radon_class_fixture()}), encoding="utf-8")
@@ -156,18 +133,11 @@ def test_cli_scored_count_counts_each_class_method_once(tmp_path):
 
 
 def test_line1_function_does_not_inherit_module_summary():
-    """coverage.py's `""` module-scope entry is always start_line 1 and is
-    emitted last in `functions`. A real function that also starts on line
-    1 must join on its own summary, not the module's -- else a 0%-covered
-    function silently reads as 100% covered and its CRAP score vanishes
-    from the findings.
-
-    The synthetic JSON below only varies the coverage percentages; its
-    *shape* is not assumed, it is first checked against the committed real
-    coverage.py 7.16.0 capture, which already exhibits the collision
-    (`outer` and `""` both at start_line 1, `""` emitted last). That
-    fixture cannot catch the bug on its own because both summaries there
-    happen to be 100/100 -- hence the synthetic pair."""
+    """A function starting on line 1 must not join on the module's `""`
+    summary, also at start_line 1: a 0%-covered function would read as
+    100% covered. The committed capture has the collision too, but both
+    summaries there are 100/100, so it cannot catch the bug: hence the
+    synthetic pair."""
     _, real_coverage = _load_fixture()
     real_functions = real_coverage["files"]["sample.py"]["functions"]
     assert real_functions[""]["start_line"] == 1, "module-scope entry is not at line 1"
@@ -198,8 +168,6 @@ def test_line1_function_does_not_inherit_module_summary():
                             "percent_branches_covered": 0.0,
                         },
                     },
-                    # module-scope summary: same start_line, listed after
-                    # `first` -- exactly how coverage.py 7.16.0 emits it.
                     "": {
                         "start_line": 1,
                         "summary": {
@@ -220,9 +188,6 @@ def test_line1_function_does_not_inherit_module_summary():
 
 
 def test_normalize_raises_on_zero_matched_files_when_both_sides_nonempty():
-    """A radon-vs-coverage.json file-key mismatch (e.g. absolute vs.
-    repo-relative paths) must fail loudly, not silently score every function
-    0%/0% and emit a page of fabricated `critical` findings."""
     radon_json = {
         "/abs/path/m.py": [
             {
@@ -254,13 +219,6 @@ def test_normalize_raises_on_zero_matched_files_when_both_sides_nonempty():
 
 
 def test_normalize_raises_on_partial_basename_collision_between_unmatched_files():
-    """A *partial* key mismatch -- some radon files join fine, one
-    doesn't, and the failure is the same file spelled two ways (its
-    basename collides with a leftover, otherwise-unmatched coverage file)
-    -- must fail loudly too, not just score that one file 0%/0% silently.
-    A genuinely-never-imported file must NOT raise -- see
-    test_nested_uncovered_and_branchless_score_per_spec's untested.py,
-    whose basename collides with nothing on the coverage side."""
     radon_json = {
         "a.py": [
             {
@@ -312,9 +270,6 @@ def test_normalize_raises_on_partial_basename_collision_between_unmatched_files(
 
 
 def test_normalize_raises_on_collision_when_coverage_key_is_the_full_path():
-    """The mirror of the partial-collision test: radon spells the file bare
-    and coverage.json spells it as an absolute path, so the basename reduction
-    must run on the coverage side too or the file silently scores 0%."""
 
     def one_function(name):
         return {
@@ -345,7 +300,6 @@ def test_normalize_raises_on_collision_when_coverage_key_is_the_full_path():
 
 
 def test_findings_validate_against_findings_schema():
-    """Findings rows carry every required findings-schema field."""
     radon_json, coverage_json = _load_fixture()
     rows = audit.normalize(radon_json, coverage_json)
     result = audit.score(rows)
@@ -357,10 +311,9 @@ def test_findings_validate_against_findings_schema():
         assert "extra" in finding and isinstance(finding["extra"], dict)
 
     by_line = {f["line"]: f for f in result["findings"]}
-    # pinned against fixtures/sample_project/answer-key.md, not just schema membership
-    assert by_line[2]["bucket"] == "critical"  # inner
+    assert by_line[2]["bucket"] == "critical"
     assert by_line[2]["category"] == "low-coverage"
-    assert by_line[17]["bucket"] == "hotspot"  # uncovered_fn
+    assert by_line[17]["bucket"] == "hotspot"
     assert by_line[17]["category"] == "low-coverage"
 
 
@@ -371,15 +324,11 @@ def test_bucket_gate_is_the_classic_30_boundary():
 
 
 def test_category_dominant_ingredient_boundary():
-    # complexity=4: penalty >= complexity when coverage <= 0 (penalty=64 at cov=0)
     assert audit._category(4, 0.0) == "low-coverage"
-    # complexity=4, coverage=1.0 -> penalty=0 < complexity=4
     assert audit._category(4, 1.0) == "high-complexity"
 
 
 def test_under_floor_is_count_and_sample_not_full_rows():
-    """Under-floor output is a count + a sampling, not every clean row;
-    the full ranking is emitted separately and does carry every row."""
     radon_json, coverage_json = _load_fixture()
     rows = audit.normalize(radon_json, coverage_json)
     result = audit.score(rows)
@@ -395,15 +344,10 @@ def test_under_floor_is_count_and_sample_not_full_rows():
 
 
 def test_under_floor_sample_caps_at_five_not_the_full_count():
-    """Regression witness: with more under-floor rows than the cap, the
-    sample must stay capped -- the fixture only has 3 under-floor rows, too
-    few for `sample[:N]` to ever bind, so raising the cap left the
-    fixture-driven test green with no cap at all.
-
-    Both the input size and the expected sample size are literals on
-    purpose. Sizing either off `audit.UNDER_FLOOR_SAMPLE` makes the
-    assertion true for every value of the constant, which is how the first
-    version of this test still passed with the cap set to 100000."""
+    """The fixture has only 3 under-floor rows, too few for the cap to
+    bind. Input size and expected sample size are literals on purpose:
+    sized off `audit.UNDER_FLOOR_SAMPLE`, the assertion holds for every
+    value of the constant."""
     assert audit.UNDER_FLOOR_SAMPLE == 5
     rows = [
         {
@@ -453,8 +397,6 @@ def test_a_poorly_tested_function_at_or_over_the_gate_is_told_both():
 
 
 def test_findings_carry_a_recommendation_in_extra():
-    """findings.jsonl rows gain a recommendation without losing any
-    existing extra field -- schema-compatible extension, not a breaking change."""
     radon_json, coverage_json = _load_fixture()
     rows = audit.normalize(radon_json, coverage_json)
     result = audit.score(rows)
@@ -482,7 +424,6 @@ def test_findings_carry_a_recommendation_in_extra():
 
 
 def test_gate_suggestions_present_and_correct():
-    """Both suggested gate values are present and correct for the fixture."""
     radon_json, coverage_json = _load_fixture()
     rows = audit.normalize(radon_json, coverage_json)
     result = audit.score(rows)
@@ -492,9 +433,6 @@ def test_gate_suggestions_present_and_correct():
 
 
 def test_cli_main_prints_whole_score_result():
-    """The thin CLI main reads the two JSON files and prints the whole
-    score() result -- findings, under_floor, gates, and ranking -- as one
-    JSON object."""
     out = subprocess.run(
         [
             sys.executable,

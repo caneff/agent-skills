@@ -1,8 +1,6 @@
-// Runs a subagent or teammate launched.
 import { test, expect } from 'claude-code/testing'
 import { JOBS, POLL, ALIVE, DONE, START, job, world, bash } from './harness'
 
-// A subagent's or teammate's job: its `launcher` file names the agent (#1902).
 test('a run whose launcher names a live agent wakes that agent, not the lead', async ($, on) => {
   const w = world(on)
   w.agents.push({ id: 'a-builder', name: 'variant-l' })

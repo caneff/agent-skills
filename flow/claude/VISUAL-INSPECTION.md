@@ -2,8 +2,7 @@
 
 The teaching hook `hooks/teach.sh` shows the matching section on a
 session's first `zed`, image-opener (the hook lists them) or `shot-scraper`
-call;
-`CLAUDE.md` no longer points here (#1413). A dispatched worker's brief
+call; `flow/RULES.md` points here too. A dispatched worker's brief
 (`implement/SKILL.md` § The brief) carries the pointer too (#1531).
 
 ## Showing me a file
@@ -28,7 +27,6 @@ a step your own hands can do.
   checkout's own `.scratch/` is watched and survives a WSL restart); the
   worktree `.scratch/` is for your own intermediates. If a stale tab does
   happen, the palette action is `workspace: reload active item`.
-  Switched from `code --reuse-window --goto` on 2026-09-17.
 - Launching Zed itself (not opening a file): the Start-menu **Zed (WSL)**
   shortcut runs `Zed.exe --wsl caneff@Ubuntu-24.04 /home/caneff/src`, so a
   cold launch comes up on the WSL tree. `restore_on_startup` is not that
@@ -40,7 +38,6 @@ a step your own hands can do.
   separately named `Zed (WSL).lnk` is what survives. `/home/caneff/src` is
   also listed under `wsl_connections` in the Windows
   `AppData/Roaming/Zed/settings.json`, so it shows up in the launchpad.
-  Added 2026-09-19.
   A second `Zed.exe --wsl …` launch while Zed is already running (Zed
   1.27.0) hands off to the running instance, logs `error parsing path
   argument`, and opens a local `empty project` window whose terminal is

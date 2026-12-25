@@ -1,7 +1,3 @@
-"""Tests for agent counting: the process, herdr and session-file counts, and
-`_proc_start`'s read of a fake `/proc`.
-"""
-
 import json
 from pathlib import Path
 
@@ -11,12 +7,10 @@ import pytest
 
 @pytest.fixture
 def tmp(tmp_path):
-    """`tmp_path` as the string the helpers here join paths onto."""
     return str(tmp_path)
 
 
 def herdr_listing(*agents):
-    """A `herdr agent list` answer: one entry per (session_id, status)."""
     return json.dumps(
         {
             "result": {
@@ -34,23 +28,16 @@ def herdr_listing(*agents):
 
 
 def pid_comm_listing(*pids, comm="claude", others=(("9", "bash"),)):
-    """A `ps -eo pid,comm` answer: one `claude` line per pid given, plus
-    whatever non-claude lines `others` names."""
     lines = [f"{pid} {comm}" for pid in pids]
     lines += [f"{pid} {name}" for pid, name in others]
     return "\n".join(lines) + "\n"
 
 
 def sessions_map(mapping):
-    """A `sessions` stand-in: `{sessionId: pid}` returned as-is, the
-    contract `count_working_herdr_agents` reads the registry through."""
     return lambda: dict(mapping)
 
 
 def test_working_herdr_agents_counts_working_panes_plus_unlisted_pids():
-    # sid-A -> pid 100, working; sid-B -> pid 101, idle (matched, not
-    # working); pid 102 is a claude process no listed pane resolves to (a
-    # subagent or headless run) and fail-closes as working.
     listing = herdr_listing(("sid-A", "working"), ("sid-B", "idle"))
     ps = lambda cmd: (0, pid_comm_listing(100, 101, 102))
     herdr = lambda cmd: (0, listing)
@@ -62,9 +49,6 @@ def test_working_herdr_agents_counts_working_panes_plus_unlisted_pids():
 
 
 def test_an_unresolvable_listed_pane_fails_closed_as_working():
-    # sid-A resolves and is working (so the listing is not a total
-    # mismatch); sid-B cannot be resolved to any pid at all and fails
-    # closed as working rather than being dropped.
     listing = herdr_listing(("sid-A", "working"), ("sid-B", "idle"))
     ps = lambda cmd: (0, pid_comm_listing(100, 101, 102))
     herdr = lambda cmd: (0, listing)
@@ -87,8 +71,6 @@ def test_a_matched_but_all_idle_listing_is_trusted_at_zero_working():
 
 
 def test_a_resolved_pane_with_no_or_unknown_status_counts_as_working():
-    # A missing agent_status and an unrecognised string are neither
-    # "idle" nor "done" — only those two exclude a pane, so both count.
     panes = [
         {"name": "a0", "agent_session": {"value": "sid-A"}},
         {"name": "a1", "agent_status": "wedged", "agent_session": {"value": "sid-B"}},
@@ -104,13 +86,8 @@ def test_a_resolved_pane_with_no_or_unknown_status_counts_as_working():
 
 
 def test_a_stale_session_record_does_not_swallow_a_live_unlisted_pid(tmp):
-    # sid-A's registry record claims pid 100, but its procStart is stale
-    # (pid 100 is now a different, unlisted claude process — a WSL restart
-    # or an ordinary pid reuse). sid-B is a genuine, valid match, so the
-    # listing is not a total mismatch. Before the fix, the stale record
-    # resolved anyway, pid 100 landed in matched_pids, dropped out of
-    # unlisted, and sid-A's idle status added nothing — the live process
-    # at pid 100 went uncounted entirely.
+    # sid-B is a valid match, so the listing is not refused as a total
+    # mismatch.
     with Path(tmp, "100.json").open("w") as fh:
         json.dump({"pid": 100, "sessionId": "sid-A", "procStart": "111"}, fh)
     with Path(tmp, "101.json").open("w") as fh:
@@ -123,15 +100,11 @@ def test_a_stale_session_record_does_not_swallow_a_live_unlisted_pid(tmp):
     working, unlisted = agents.count_working_herdr_agents(
         ps=ps, herdr=herdr, sessions=sessions
     )
-    # pid 100 is no longer silently absorbed by sid-A's stale match —
-    # it counts, via unlisted; sid-A's own pane fails closed as
-    # working too, since it could not be resolved to any pid at all.
+    # sid-A's own pane now resolves to no pid, so it counts as working too.
     assert unlisted == 1, (working, unlisted)
     assert working == 2, (working, unlisted)
 
 
-# Empty, and non-empty-but-unresolvable, are the same failure: herdr's
-# registry reads as broken, not the box as idle.
 @pytest.mark.parametrize(
     "listing", [herdr_listing(), herdr_listing(("sid-Z", "working"))]
 )
@@ -176,7 +149,6 @@ def test_working_herdr_agents_refuses_when_ps_pid_listing_cannot_be_taken(failed
 def test_session_pids_reads_the_registry_directory_given(tmp):
     with Path(tmp, "100.json").open("w") as fh:
         json.dump({"pid": 100, "sessionId": "sid-A", "procStart": "111"}, fh)
-    # Not a session file; skipped rather than raising.
     with Path(tmp, "not-json.json").open("w") as fh:
         fh.write("{not json")
     with Path(tmp, "ignored.txt").open("w") as fh:
@@ -190,8 +162,6 @@ def test_session_pids_on_a_missing_directory_is_an_empty_mapping():
 
 
 def fake_proc(root, pid, comm, start="4242"):
-    """A `/proc/<pid>/stat` under `root`: pid, `(comm)`, then fields 3-22,
-    field 22 being `start`."""
     Path(root, str(pid)).mkdir(parents=True)
     rest = ["S"] + [str(n) for n in range(4, 22)] + [start, "99", "100"]
     with Path(root, str(pid), "stat").open("w") as fh:
@@ -200,8 +170,6 @@ def fake_proc(root, pid, comm, start="4242"):
 
 @pytest.mark.parametrize("comm", ["claude", "a b) (c", "x)"])
 def test_proc_start_reads_field_22_past_the_last_paren(tmp, comm):
-    # A comm with spaces or a `)` of its own would shift every field of a
-    # whitespace split; the read splits on the last `)` instead.
     fake_proc(tmp, 100, comm)
     assert agents._proc_start(100, proc_root=tmp) == "4242"
 
@@ -219,9 +187,6 @@ def test_proc_start_is_none_for_a_stat_it_cannot_read(tmp, text):
 
 
 def test_session_pids_validates_records_against_a_fake_proc(tmp_path):
-    # The registry read end to end through `_proc_start`: a record whose
-    # procStart matches the fake `/proc` resolves, a stale one and one
-    # whose pid is gone do not.
     proc, reg = tmp_path / "proc", tmp_path / "sessions"
     reg.mkdir()
     fake_proc(str(proc), 100, "claude", start="111")
@@ -237,8 +202,6 @@ def test_session_pids_validates_records_against_a_fake_proc(tmp_path):
 
 
 def box_of(statuses, agy_statuses=(), agy_procs=None):
-    """(ps, herdr, sessions) for a box with one claude pane per status and one
-    agy pane per `agy_statuses` entry."""
     n = len(statuses)
     ps_out = pid_comm_listing(*range(100, 100 + n))
     ps_out += "".join(

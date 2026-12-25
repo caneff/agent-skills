@@ -7,10 +7,8 @@ cd "$(git rev-parse --show-toplevel)"
 
 . tests/fixture-identity.sh
 
-# check <relative path> <content>: a throwaway git repo holding a committed
-# `docs/real.md` target and the one file under test. `$setup`, when set, names
-# a function run on the repo first (history, ignored trees). The temp
-# directory is removed whatever the outcome.
+# check <relative path> <content>. `$setup`, when set, names a function run on
+# the fixture repo first (history, ignored trees).
 check() {
   local base dir rc
   base=$(mktemp -d) || return 2
@@ -33,7 +31,6 @@ check() {
   return $rc
 }
 
-# A top-level skill directory, committed and then deleted.
 retired_skill() {
   mkdir "$1/gone-skill" \
     && : >"$1/gone-skill/SKILL.md" \
@@ -43,12 +40,10 @@ retired_skill() {
     && git -C "$1" commit -qm retire
 }
 
-# A `dist/` tree on disk, ignored, so git tracks none of it.
 ignored_dist() {
   mkdir "$1/dist" && : >"$1/dist/out.js" && echo 'dist/' >"$1/.gitignore"
 }
 
-# A `dist/` tree git tracks, without the file the case names.
 tracked_dist() {
   mkdir "$1/dist" && : >"$1/dist/keep.js"
 }
@@ -80,10 +75,9 @@ invalid() {
   fi
 }
 
-# excluded <name> <path> <content> <twin content> <want>: <content> holds only
-# references the exclusion drops, so it passes; <twin content>, in the same
-# file, is the form the exclusion does not cover and fails on <want>. The twin
-# shows the file is read, so the green is the exclusion's (defect class 3).
+# excluded <name> <path> <content> <twin content> <want>: <content> passes by the
+# exclusion; <twin content>, in the same file, fails on <want>, which shows the
+# file is read and the green is the exclusion's (defect class 3).
 excluded() {
   valid "$1" "$2" "$3"
   invalid "$1 (twin)" "$5" "$2" "$4"
@@ -104,7 +98,6 @@ invalid dead-link-dot-slash 'docs/a.md:1: dead link (./gone.md)' docs/a.md '[it]
 setup=retired_skill invalid deleted-top-level 'x.md:1: dead path `gone-skill/SKILL.md`' x.md 'See `gone-skill/SKILL.md`.'
 valid ex-other-repo x.md 'See `gone-skill/SKILL.md` and `other-repo/docs/gone.md`.'
 
-# One per exclusion in docs/agents/path-references.md, each with its twin.
 dead='x.md:1: dead path `docs/gone.md`'
 excluded ex-home docs/a.md 'See `~/docs/gone.md`.' 'See `docs/gone.md`.' 'docs/a.md:1: dead path `docs/gone.md`'
 excluded ex-absolute docs/a.md 'See `/docs/gone.md`.' 'See `docs/gone.md`.' 'docs/a.md:1: dead path `docs/gone.md`'
@@ -120,7 +113,6 @@ excluded ex-link-in-span x.md 'Write `[it](docs/gone.md)` like so.' 'Write [it](
 excluded ex-link-in-fence x.md $'```\n[it](docs/gone.md) `docs/gone.md`\n```' $'```\n```\n[it](docs/gone.md) `docs/gone.md`' 'x.md:3: dead link (docs/gone.md)'
 excluded ex-url-link x.md '[a](https://x.test/docs/gone.md) [b](#top) [c](mailto:a@b.c)' '[a](docs/gone.md)' 'x.md:1: dead link (docs/gone.md)'
 excluded ex-link-rooted x.md '[a](/docs/gone.md) and [b](~/docs/gone.md)' '[a](docs/gone.md)' 'x.md:1: dead link (docs/gone.md)'
-# A dated record's twin is the same text in an ordinary file.
 dated='Dated: `docs/gone.md` and [it](docs/gone.md).'
 for source in docs/research/note.md docs/adr/0001-x.md docs/agents/friction-log.md tests/fixtures/x/y.md; do
   valid "ex-dated-source $source" "$source" "$dated"
@@ -129,7 +121,6 @@ invalid ex-dated-source-twin 'docs/a.md:1: dead path `docs/gone.md`' docs/a.md "
 setup=ignored_dist valid ex-untracked-tree x.md 'Build lands in `dist/out.js` and `node_modules/x/y.js`.'
 setup=tracked_dist invalid ex-untracked-tree-twin 'x.md:1: dead path `dist/out.js`' x.md 'Build lands in `dist/out.js`.'
 
-# A reference INTO an exempt tree still resolves.
 invalid into-research-dead 'x.md:1: dead path `docs/research/gone.md`' x.md 'See `docs/research/gone.md`.'
 
 # The repo itself last, so a fixture assertion is the first thing to fail.

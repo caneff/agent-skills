@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-# Contract test for wrap-background-jobs.sh: synthetic PreToolUse JSON on stdin
-# -> exit code and emitted JSON out. Nothing live is touched; `job-run` is a
-# stub on a scratch PATH. This suite is the rewrite itself: the wrapped command,
-# its run name, and the record it leaves when really run. What is passed through
-# or denied is wrap-background-jobs-gate.test.sh.
-# Run: bash flow/claude/hooks/wrap-background-jobs.test.sh
 set -uo pipefail
 # shellcheck source=wrap-background-jobs-testlib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/wrap-background-jobs-testlib.sh" || exit 1
@@ -15,8 +9,6 @@ cmd=$(printf '%s' "$body" | jq -r '.hookSpecificOutput.updatedInput.command // "
   && ok "a background Bash call comes back running under job-run" \
   || no "a background Bash call comes back running under job-run" "rc=$rc cmd=$cmd"
 
-# A subagent's call names it to job-run, so its wake reaches it, not the lead
-# (#1902); the main thread's carries no agent_id and its command no --agent.
 sub=$(printf '%s' "$bg" | jq -c '. + {agent_id: "a-builder"}')
 got=$(fire withjr "$sub"); body=${got#*|}
 cmd=$(printf '%s' "$body" | jq -r '.hookSpecificOutput.updatedInput.command // ""' 2>/dev/null)
@@ -28,8 +20,6 @@ cmd=$(printf '%s' "$body" | jq -r '.hookSpecificOutput.updatedInput.command // "
 [[ "$cmd" == "job-run --name "* ]] \
   && ok "the main thread's wrapped call carries no --agent" \
   || no "the main thread's wrapped call carries no --agent" "cmd=$cmd"
-# An id that is not a plain word never reaches the command line: that run
-# records no launcher, and its wake goes to the lead.
 bad=$(printf '%s' "$bg" | jq -c '. + {agent_id: "a b; touch /tmp/x"}')
 got=$(fire withjr "$bad"); body=${got#*|}
 cmd=$(printf '%s' "$body" | jq -r '.hookSpecificOutput.updatedInput.command // ""' 2>/dev/null)
@@ -52,8 +42,6 @@ name3=$(printf '%s' "$different" | jq -r '.hookSpecificOutput.updatedInput.comma
   && ok "a different call gets a different run name" \
   || no "a different call gets a different run name" "both $name"
 
-# With no tool_use_id there is no stable key, so uniqueness wins: two such calls
-# must not share a run directory and trip job-run's live-name refusal.
 noid='{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"sleep 30; echo done","run_in_background":true}}'
 n1=$(fire withjr "$noid"); n1=$(printf '%s' "${n1#*|}" | jq -r '.hookSpecificOutput.updatedInput.command' | sed -n 's/.*--name \([^ ]*\).*/\1/p')
 n2=$(fire withjr "$noid"); n2=$(printf '%s' "${n2#*|}" | jq -r '.hookSpecificOutput.updatedInput.command' | sed -n 's/.*--name \([^ ]*\).*/\1/p')
@@ -74,7 +62,7 @@ sn=$(fire withjr "$short"); sn=$(printf '%s' "${sn#*|}" | jq -r '.hookSpecificOu
   && ok "an id shorter than the slice still lands in the name" \
   || no "an id shorter than the slice still lands in the name" "$sn"
 
-name_for() { # name_for <command> <description-json-fragment, e.g. ,"description":"x">
+name_for() {
   local j
   j='{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_use_id":"toolu_01AbCdEfGhIjKlMnOp","tool_input":{"command":'"$(printf '%s' "$1" | jq -Rs .)"$2',"run_in_background":true}}'
   fire withjr "$j" | sed 's/^[^|]*|//' | jq -r '.hookSpecificOutput.updatedInput.command' \
@@ -133,9 +121,8 @@ got=$(fire withjr "$extra"); body2=${got#*|}
   && ok "description and timeout survive the rewrite" \
   || no "description and timeout survive the rewrite" "$body2"
 
-# The unit cases above stub job-run, so nothing so far proves the rewritten
-# command actually survives a shell and leaves the record it promises. This runs
-# it, with a command carrying nested quotes and a non-zero exit.
+# The cases above stub job-run: this runs the rewritten command for real, with
+# nested quotes and a non-zero exit.
 real='{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_use_id":"toolu_01EndToEndZzYyXx","tool_input":{"command":"echo '"'"'quoted \"x\"'"'"'; echo err >&2; exit 3","run_in_background":true}}'
 body=$(printf '%s' "$real" | PATH="$here/../../bin:$PATH" "$hook" 2>/dev/null)
 rewritten=$(printf '%s' "$body" | jq -r '.hookSpecificOutput.updatedInput.command')
@@ -156,7 +143,6 @@ case "$line" in finished*rc=3*) ok "--status reads back the record the hook set 
   *) no "--status reads back the record the hook set up" "$line" ;;
 esac
 
-# #1703: a call the hook wrapped gets job-run's pipefail and stage naming.
 pipe_json='{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_use_id":"toolu_01PipeFailXxYyZz","tool_input":{"command":"false | cat","run_in_background":true}}'
 body=$(printf '%s' "$pipe_json" | PATH="$here/../../bin:$PATH" "$hook" 2>/dev/null)
 rewritten=$(printf '%s' "$body" | jq -r '.hookSpecificOutput.updatedInput.command')

@@ -1,5 +1,3 @@
-"""The default-branch reader names its fix when the checkout records none."""
-
 import subprocess
 
 import pytest

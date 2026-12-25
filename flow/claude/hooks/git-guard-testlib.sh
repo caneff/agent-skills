@@ -1,34 +1,29 @@
 # shellcheck shell=bash
-# Sourced by block-dangerous-git.test.sh and the git-guard-*.test.sh suites,
-# never run: the throwaway repo, the `gh` stub and the `run` helper.
 set -uo pipefail
-# A caller's leaked GIT_DIR/GIT_WORK_TREE/GIT_INDEX_FILE/GIT_COMMON_DIR/
-# GIT_OBJECT_DIRECTORY/GIT_ALTERNATE_OBJECT_DIRECTORIES would redirect the
-# repo init below at that caller's repo instead of $tmp (#620).
+# A caller's leaked GIT_* variables would redirect the repo init below at that
+# caller's repo instead of $tmp.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 hook="$here/block-dangerous-git.sh"
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-export XDG_CACHE_HOME="$tmp/cache"   # keep the ownership cache out of the real one
+export XDG_CACHE_HOME="$tmp/cache"
 # The hook reads pushRemote, pushDefault and insteadOf, which git also takes
 # from the global and system config: point both at this test's own files.
 mkdir -p "$tmp/home"
 export HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/config" GIT_CONFIG_GLOBAL="$tmp/gitconfig" GIT_CONFIG_NOSYSTEM=1
 printf '[user]\n\tname = test\n\temail = test@example.invalid\n' > "$GIT_CONFIG_GLOBAL"
 
-# A throwaway repo with a github origin, sitting on its default branch.
 repo="$tmp/repo"
 git init -q -b main "$repo"
 git -C "$repo" remote add origin https://github.com/caneff/agent-skills.git
 
-# gh stub: `gh api user` prints $STUB_LOGIN, `gh repo view` prints $STUB_OWNER/name.
-# Either being empty makes the stub exit non-zero, standing in for "gh broke".
-# With $STUB_REPOS naming a file, `gh repo view <url> ... -q <filter>` answers
-# per repo instead: each line is `<owner/name> <owner login> <isFork> <parent
-# owner/name or ->`, the filter runs over that repo's JSON, a repo not listed
-# is GitHub's "Could not resolve", and an empty $STUB_LOGIN fails every call.
+# gh stub: `gh api user` prints $STUB_LOGIN, `gh repo view` prints
+# $STUB_OWNER/name; either empty makes it exit non-zero ("gh broke"). With
+# $STUB_REPOS naming a file, `gh repo view <url>` answers per repo: each line
+# is `<owner/name> <owner login> <isFork> <parent owner/name or ->`, and a repo
+# not listed is GitHub's "Could not resolve".
 stubdir="$tmp/bin"
 mkdir -p "$stubdir"
 cat > "$stubdir/gh" <<'STUB'
@@ -76,15 +71,11 @@ run() {
   echo "PASS: $name"
 }
 
-# copy_hooks <dir>: the hook and every lib it sources, for the cases that run a
-# copy of the guard from another tree.
 copy_hooks() {
   cp "$hook" "$here/command-scan-lib.sh" "$here"/git-guard-*-lib.sh \
     "$here/git-guard-read.py" "$here/git_guard_walk.py" "$here"/footgun_*.py "$1/"
 }
 
-# run_without_reader <run args...>: `run` against a copy of the guard that has
-# no git-guard-read.py.
 run_without_reader() {
   rm -rf "$tmp/noreader"; mkdir -p "$tmp/noreader"
   copy_hooks "$tmp/noreader"

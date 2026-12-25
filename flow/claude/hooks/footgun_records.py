@@ -19,7 +19,6 @@ JOB_PREFIXES = {"env", "nohup", "time", "command", "exec", "nice", "timeout"}
 
 
 def job_hardens(words):
-    """True when `job-run -- <words>` adds pipefail: bash behind JOB_PREFIXES."""
     rest = strip_prefix(words)
     skipped = words[: len(words) - len(rest)]
     other = (PREFIX | WRAPPERS) - JOB_PREFIXES
@@ -31,8 +30,8 @@ def script_records(command, ident="-", flags="", shell="", depth=0, ids=None):
     for `command` itself under id `-`. Each text has its own `-c` script words
     replaced by `__script<id>__`, and a script comes before the text that runs
     it. `flags` holds `p` when the shell gets pipefail from its own options or
-    from `job-run`, which adds it to a `bash -c` job (#1703), and `e` when its
-    options set errexit."""
+    from `job-run`, which adds it to a `bash -c` job, and `e` when its options
+    set errexit."""
     ids = [0] if ids is None else ids
     command, nested, spans = strip_heredocs(command), [], []
     for words, _, _ in commands(tokenize(command, nested)):
@@ -68,9 +67,9 @@ def script_records(command, ident="-", flags="", shell="", depth=0, ids=None):
 
 
 def starts_job_run(command, depth=0):
-    """True when `command` is already under job-run (#2372): its first real
-    command word, past assignments, `cd`, `command -v` checks and into a
-    `bash -c`, is `job-run`; or a later command is `VAR=x job-run`."""
+    """True when `command` is already under job-run: its first real command
+    word, past assignments, `cd`, `command -v` checks and into a `bash -c`, is
+    `job-run`; or a later command is `VAR=x job-run`."""
     first = True
     for words, _, _ in commands(tokenize(strip_heredocs(command), [])):
         if words[:2] == ["command", "-v"]:

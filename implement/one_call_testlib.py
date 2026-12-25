@@ -1,5 +1,5 @@
-"""The world the one-call commands' suites run in (#2866): a bare origin served
-as the GitHub repo `o/r`, a checkout with a work branch, and fake `gh` and
+"""The world the one-call commands' suites run in: a bare origin served as the
+GitHub repo `o/r`, a checkout with a work branch, and fake `gh` and
 `merge-cleanup` on PATH."""
 # test-only: the review-launch, pr-tail and revalidate suites'
 

@@ -1,10 +1,7 @@
-"""`implement/seam_declaration.py`: the `Visual` lines and the `--base` ref."""
-
 import pytest
 import seam_declaration
 from selector_check_testlib import SEAM_HEAD, run_script
 
-# --- `visual_in` (#2087): the optional visual-check lines drain reads ---
 VISUAL = (
     "- **Visual**: `node shots.mjs --out {out}`\n"
     "- **Visual paths**: `solve.html`, `css/*.css` (what a user sees)\n"

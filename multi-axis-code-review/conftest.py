@@ -1,6 +1,3 @@
-"""Fixtures this directory's suites share. None is autouse, so a suite gets only
-what it asks for."""
-
 import pytest
 from review_ledger_support import Env
 

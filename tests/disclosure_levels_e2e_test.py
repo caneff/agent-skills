@@ -1,25 +1,11 @@
-"""End-to-end test for deterministic disclosure levels: every rule sits at
-one level, and each level has a loader that does not depend on the model
-choosing to read.
+"""End-to-end test for deterministic disclosure levels: every rule sits at one
+level, and each level has a loader that does not depend on the model choosing
+to read.
 
-What it drives, through the same entry points a session reaches:
-- Teaching hooks: each PreToolUse command wired in flow/claude/settings.json,
-  fed the precursor command, answers with its doc's section once per session
-  and says nothing the second time.
-- Always-on text: the size budget is owned by always_on_budget_test.py.
-- Path rules: each file under flow/claude/rules/ scopes itself with `paths:`
-  to the files it is about.
-
-What a green run does NOT cover (the seam is blind to it):
-- whether a model follows any of this text once it is in context;
-- a fresh interactive session: that the hooks fire through the live
-  ~/.claude/settings.json, that the live ~/.claude/output-styles/quill.md
-  matches the repo copy, that the text /memory or an InstructionsLoaded log
-  shows is what the budget gate counted. Those are checked by opening the
-  real thing (#1413's closing check), not here;
-- the live ~/.claude/rules/ links (`ls -l ~/.claude/rules`, three links into
-  flow/claude/rules/), which install.test.sh checks under a scratch HOME
-  only: a fourth open of the real thing.
+Not covered by a green run: whether a model follows the text once it is in
+context, and the live session (that hooks fire through the live
+~/.claude/settings.json, that the live quill.md matches the repo copy, the
+live ~/.claude/rules/ links). Those are checked by opening the real thing.
 """
 
 import json
@@ -46,7 +32,6 @@ def teach_commands():
     return out
 
 
-# case -> (hook script, precursor command, a sentence from the section it must show)
 TEACH_CASES = {
     "process-kill": (
         "teach.sh",

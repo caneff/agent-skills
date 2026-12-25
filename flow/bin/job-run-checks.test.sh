@@ -1,13 +1,10 @@
 #!/usr/bin/env bash
-# Contract test for job-run: the scripts it refuses, and `bash -c` under
-# pipefail.
-# Run: bash flow/bin/job-run-checks.test.sh
 set -uo pipefail
 # shellcheck source=flow/bin/job-run-testlib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/job-run-testlib.sh" || exit 1
 
-# A trailing `&` in a `sh -c` script makes the wrapper's direct child exit at
-# once, so the wake fires before the work ends (#1901).
+# A trailing `&` in a `sh -c` script makes the wrapper's direct child exit at once, so the
+# wake fires before the work ends.
 for shellcmd in "bash -c" "sh -c" "bash -lc"; do
   out=$("$job_run" --name trailing-amp -- $shellcmd 'sleep 5 &' 2>&1); rc=$?
   [ "$rc" = 1 ] && grep -q 'trailing &' <<<"$out" && [ ! -d "$jobs_dir/trailing-amp" ] \
@@ -31,9 +28,7 @@ grep -q '^rc=0$' "$jobs_dir/amp-ok/exit" \
   && ok "--check allows a script ending in && and refuses one ending in &" \
   || no "--check allows a script ending in && and refuses one ending in &" "rc1=$rc1 rc2=$rc2"
 
-# A poll loop wrapped in a job re-creates the spin the no-poll rule bans: the
-# wrapper only hides it from the session (#1705). Refused with exit 2 under
-# --check (the hook's reading) and exit 1 on a real run, creating no run.
+# Exit 2 under --check, which the wrap hook reads as a denial, and exit 1 on a real run.
 for script in \
   'until [ "$(gh run list --json status -q .[0].status)" = completed ]; do sleep 5; done' \
   'while ps aux | grep -q loop57.sh; do sleep 5; done' \
@@ -54,12 +49,10 @@ done' \
   [ "$rc" = 2 ] && ok "--check answers a poll loop with exit 2: ${script%%$'\n'*}" \
     || no "--check answers a poll loop with exit 2: ${script%%$'\n'*}" "rc=$rc"
 done
-# The sanctioned non-polling wait for an agy pane passes --check directly and under bash -c.
 "$job_run" --check -- python3 ~/.agents/skills/implement/agy_wait.py a1 --worktree /tmp/wt >/dev/null 2>&1; rc=$?
 [ "$rc" = 0 ] && ok "--check allows python3 .../agy_wait.py" || no "--check allows python3 .../agy_wait.py" "rc=$rc"
 "$job_run" --check -- bash -c 'python3 ~/.agents/skills/implement/agy_wait.py a1 --worktree /tmp/wt' >/dev/null 2>&1; rc=$?
 [ "$rc" = 0 ] && ok "--check allows bash -c running agy_wait.py" || no "--check allows bash -c running agy_wait.py" "rc=$rc"
-# A wrapper in front of the shell does not hide the loop from a direct call.
 for pre in 'timeout 600' env nohup; do
   "$job_run" --check -- $pre bash -c 'until false; do sleep 5; done' >/dev/null 2>&1; rc=$?
   [ "$rc" = 2 ] && ok "--check reads a poll loop behind: $pre" || no "--check reads a poll loop behind: $pre" "rc=$rc"
@@ -84,8 +77,6 @@ done
 "$job_run" --check -- sleep 1 >/dev/null 2>&1; rc=$?
 [ "$rc" = 0 ] && ok "a direct sleep command is not read as a poll loop" || no "a direct sleep command is not read as a poll loop" "rc=$rc"
 
-# #1703: a `bash -c` job runs with pipefail, so a failing stage is not hidden by
-# the stage after it, and the status names the stage.
 "$job_run" --name pf -- bash -c 'false | cat' >/dev/null 2>&1; pf_rc=$?
 [ "$pf_rc" = 1 ] && grep -q '^rc=1$' "$jobs_dir/pf/exit" \
   && ok "a failed first stage of a pipe is the job's exit" \
@@ -117,15 +108,12 @@ line=$("$job_run" --status pf-sigpipe)
   && ok "a pipe closed early is reported as a SIGPIPE stop, not a failure" \
   || no "a pipe closed early is reported as a SIGPIPE stop, not a failure" "rc=$sp_rc $line $(cat "$jobs_dir/pf-sigpipe/progress")"
 
-# The stage is named only when its code is the job's exit: a tolerated failure
-# earlier, then a different exit, is a plain failure.
 "$job_run" --name pf-other -- bash -c 'false | cat; exit 2' >/dev/null 2>&1
 line=$("$job_run" --status pf-other)
 [[ "$line" == finished*rc=2* && "$line" != *stage* ]] \
   && ok "a different exit code than the saved pipe stage names no stage" \
   || no "a different exit code than the saved pipe stage names no stage" "$line"
 
-# A rerun under the same name starts with no saved pipe status.
 "$job_run" --name pf-rerun -- bash -c 'false | cat' >/dev/null 2>&1
 "$job_run" --name pf-rerun -- bash -c 'exit 1' >/dev/null 2>&1
 line=$("$job_run" --status pf-rerun)
@@ -133,7 +121,6 @@ line=$("$job_run" --status pf-rerun)
   && ok "a rerun does not inherit the previous run's pipe stage" \
   || no "a rerun does not inherit the previous run's pipe stage" "$line"
 
-# Forms the wrapper must still run as bash does, and still harden.
 out=$("$job_run" --name pf-dd -- bash -c -- 'echo hi' 2>&1)
 [ "$out" = hi ] && ok "options after -c are read, not run as the command" || no "options after -c are read, not run as the command" "$out"
 out=$("$job_run" --name pf-e -- bash -c -e 'echo hi' 2>&1)
@@ -150,13 +137,11 @@ out=$("$job_run" --name pf-i -- env -i bash -c 'false | cat' 2>&1)
 "$job_run" --name pf-oc -- bash -o errexit -c 'false | cat' >/dev/null 2>&1
 [[ "$("$job_run" --status pf-oc)" == *"stage 1 of 2"* ]] \
   && ok "pipefail applies with -o <option> before -c" || no "pipefail applies with -o <option> before -c"
-# One reader for the command: a trailing & is refused behind an env assignment too.
 out=$(timeout 5 "$job_run" --name pf-amp -- env X=1 bash -c 'sleep 1 &' 2>&1); rc=$?
 [ "$rc" = 1 ] && [[ "$out" == *"trailing &"* ]] \
   && ok "a trailing & is refused behind an env assignment" \
   || no "a trailing & is refused behind an env assignment" "rc=$rc out=$out"
 
-# Only bash is touched: sh has no ERR trap, and a non-shell command is data.
 out=$("$job_run" --name pf-sh -- sh -c 'echo ok' 2>&1)
 [ "$out" = ok ] && ok "a non-bash shell runs unchanged" || no "a non-bash shell runs unchanged" "$out"
 out=$("$job_run" --name pf-args -- bash -c 'echo "$0 $1"' a b 2>&1)

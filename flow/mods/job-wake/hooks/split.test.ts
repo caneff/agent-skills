@@ -1,4 +1,3 @@
-// What of a wake the user sees and what only the model reads (#2972).
 import { test, expect } from 'claude-code/testing'
 import { JOBS, POLL, ALIVE, START, job, world, bash, ended } from './harness'
 

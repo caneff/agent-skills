@@ -1,6 +1,4 @@
-"""The edge finder behind `tests/all.sh --changed` (#1955): what is an edge,
-which file it reaches, and what each changed path selects. The shell-side
-fail-closed cases (no answer, no verdict) are in changed.test.sh."""
+"""The shell-side fail-closed cases (no answer, no verdict) are in changed.test.sh."""
 
 import importlib.util
 from pathlib import Path
@@ -104,8 +102,6 @@ PYTEST_PATH = '[tool.pytest.ini_options]\npythonpath = ["common"]\n'
 def test_a_change_under_a_pytest_pythonpath_folder_selects_its_test_importers(
     tmp_path, monkeypatch, importer
 ):
-    """#2848: with no `sys.path` line in the test, the `pythonpath` setting is
-    the only thing that can carry the edge."""
     files = {
         "pyproject.toml": PYTEST_PATH,
         "common/used.py": "",
@@ -186,8 +182,6 @@ def test_a_line_that_makes_a_directory_keeps_the_files_it_names(tmp_path, monkey
 
 
 def select(tmp_path, monkeypatch, files, changed):
-    """`select()` over a tree whose suites are labelled as `tests/all.sh` labels
-    them: a test file, a crate's `Cargo.toml`, a mod's folder."""
     mod = "/.claude-plugin/plugin.json"
     suites = {f for f in files if f.endswith(("_test.py", ".test.sh", "Cargo.toml"))}
     suites |= {f.removesuffix(mod) for f in files if f.endswith(mod)}
@@ -250,8 +244,8 @@ THROUGH = {
 def test_the_closure_does_not_pass_through_a_suite_read_as_part_of_a_directory(
     tmp_path, monkeypatch
 ):
-    """#3135: `b/b_test.py` reads all of `a/`, so it sees the text of
-    `a/a_test.py`; a change to what that suite loads leaves the text alone."""
+    """`b/b_test.py` reads all of `a/`, so it sees the text of `a/a_test.py`; a
+    change to what that suite loads leaves the text alone."""
     files = {**THROUGH, "b/b_test.py": 'P = os.path.join(HERE, "..", "a")\n'}
     _, words, _ = select(tmp_path, monkeypatch, files, ["z/used.txt"])
     assert words == ["a/a_test.py", "z"]
@@ -324,7 +318,6 @@ def test_a_conftest_reaches_the_tests_under_it(tmp_path, monkeypatch):
 def test_an_import_not_beside_its_importer_reaches_the_module_of_that_name(
     tmp_path, monkeypatch
 ):
-    """The `sys.path` line that finds it may be in another file."""
     files = {
         "common/tool.py": "",
         "common/pkg/__init__.py": "",

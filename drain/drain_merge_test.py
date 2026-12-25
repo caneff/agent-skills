@@ -1,7 +1,3 @@
-"""Tests for `drain`: the checks on a PR before it merges. The seam and the sandbox:
-`drain/drain_sandbox.py`.
-"""
-
 from pathlib import Path
 
 import drain_bundles
@@ -38,8 +34,8 @@ def test_an_unknown_pr_is_waited_on_until_clean(sb):
     assert [m[0] for m in sb.state()["merged"]] == [[1]]
 
 
-# The host session reads idle while its subagent resolves the conflict, as in the drain of
-# PR #3055, which was handed over before the worker's push.
+# The host session reads idle while its subagent resolves the conflict: such a PR was once
+# handed over before the worker's push.
 CONFLICT = {
     "STATUS": "DIRTY",
     "FIX_AFTER_POLLS": "3",
@@ -131,7 +127,7 @@ def test_a_worker_that_pushes_nothing_for_a_red_seam_is_handed_over_past_the_gra
 RED = {
     "STATUS": "UNSTABLE",
     "CHECK_CONCLUSION": "FAILURE",
-    "DRAIN_RERUN_WAIT": "0.3",  # the wait for a replaced red run, short
+    "DRAIN_RERUN_WAIT": "0.3",
     "PR_SETTLE_POLL": "0",
 }
 
@@ -145,7 +141,6 @@ def test_a_failed_check_is_rerun_once_and_a_green_rerun_merges(sb):
 
 
 def test_a_rerun_waits_for_the_sibling_jobs_still_running(sb):
-    # GitHub refuses `rerun --failed` on a run with a job going; `settle` fails on the first red
     sb.write_state({1: {}})
     sb.drain("--once", env=dict(RED, SIBLING_READS="3"))
     assert sb.state()["sib_at_rerun"] == 3
@@ -155,7 +150,7 @@ def test_a_rerun_waits_for_the_sibling_jobs_still_running(sb):
 def test_a_check_still_red_after_its_rerun_is_handed_over(sb):
     sb.write_state({1: {}})
     sb.drain("--once", env=dict(RED, RERUN_FAILS="1"))
-    assert sb.state()["reruns"] == ["777"]  # once, not once per try
+    assert sb.state()["reruns"] == ["777"]
     assert "merged" not in sb.state()
     assert "has a failed check: gate" in sb.handed_comment(1)[0]
 
@@ -172,7 +167,7 @@ def test_a_rerun_is_waited_on_while_github_still_shows_the_old_red(sb):
     [
         {"CHECK_URL": "https://example.com/ci/9"},
         {"RERUN_REFUSED": "1"},
-        {"STATUS": "DIRTY"},  # a conflict is no runner fault
+        {"STATUS": "DIRTY"},
     ],
 )
 def test_a_failed_check_with_nothing_to_rerun_is_handed_over_as_before(sb, env):
@@ -225,14 +220,10 @@ def test_a_base_branch_modified_refusal_is_retried(sb):
     ],
 )
 def test_a_pr_the_wait_refuses_never_reaches_the_seam(sb, env):
-    # `verify_pr`'s own settle, not the merge's: the seam is a full test run,
-    # so a conflict or a failed check is refused before it, not after.
     marker = str(Path(sb.tmp, "seam-ran"))
     sb.write_state({1: {}})
     sb.set_seam(f"touch {marker}")
-    sb.drain(
-        "--once", env=dict(env, RESET_TO_OLD="1")
-    )  # main moved past the PR's base, so a seam would run
+    sb.drain("--once", env=dict(env, RESET_TO_OLD="1"))
     assert not Path(marker).exists()
     assert "merged" not in sb.state()
 

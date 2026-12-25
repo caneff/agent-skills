@@ -1,4 +1,3 @@
-"""Which modules a Python file imports; read by the repo-wide suites in `tests/`."""
 # test-only: `tests/bare_assert_helper_test.py` and `tests/unmarked_helper_test.py`
 
 import ast
@@ -10,13 +9,10 @@ class ClosureError(Exception):
 
 
 def imported_modules(rel, text):
-    """The absolute module names a Python file imports, as dotted strings,
-    plus `module.name` for each `from module import name` so a submodule
-    import resolves to its own file. Relative imports are out of scope.
-
-    Parsed rather than matched: an import inside a string or comment is not
-    one. A file that does not parse raises, because "cannot tell" read as
-    "imports nothing" is a missing edge."""
+    """The absolute module names a Python file imports, plus `module.name` for each
+    `from module import name`, so a submodule import resolves to its own file.
+    Relative imports are out of scope. A file that does not parse raises: "cannot
+    tell" read as "imports nothing" is a missing edge."""
     try:
         with warnings.catch_warnings():
             # A valid file's escape-sequence warning is not an import answer,

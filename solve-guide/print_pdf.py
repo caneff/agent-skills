@@ -8,10 +8,9 @@ A guide of a published puzzle is a solution path, never committed anywhere
 (sudoku-kit AGENTS.md), so a destination inside any git work tree is refused.
 Only git's own "not a git repository" answer counts as outside; any other git
 failure is refused too, and git runs with the caller's GIT_* variables
-cleared, so none of them can point it away from the destination. The PDF is
-written under a temporary name beside the destination and renamed into place
-only once it starts with `%PDF-`, so a reader never opens a half file and a
-failed print leaves an earlier file there alone. Prints the PDF's path.
+cleared. The PDF is renamed into place only once it starts with `%PDF-`, so a
+reader never opens a half file and a failed print leaves an earlier file alone.
+Prints the PDF's path.
 
 Exit codes: 0 printed; 1 shot-scraper ran but left no PDF; 2 refused (the
 page is missing, the destination is inside a git work tree or git could not
@@ -36,8 +35,6 @@ class Failed(Exception):
 
 
 def work_tree(path):
-    """The git work tree holding `path` (or its nearest existing parent), or
-    None when git says it is not in one. Any other git failure is Refused."""
     probe = path
     while not probe.exists():
         probe = probe.parent

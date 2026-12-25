@@ -1,6 +1,3 @@
-"""The login check and the browser stubs every `agy` launch goes through
-(`common/agy_session.py`). HOME is a temporary directory and `agy` a recording stub."""
-
 import json
 import os
 import subprocess
@@ -91,7 +88,6 @@ def test_no_herdr_variable_reaches_the_child(home, monkeypatch, given):
     monkeypatch.setenv("KEPT", "yes")
     passed = dict(os.environ) if given else None
     with agy_session.launch_env(passed) as env:
-        # a real child, so the claim is about what a launched process sees
         child = subprocess.run(
             ["/usr/bin/env"], env=env, capture_output=True, text=True, check=True
         ).stdout.splitlines()

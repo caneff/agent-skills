@@ -28,9 +28,7 @@ export const world = (on: any) => {
   const prompts: string[] = []
   const rows: string[] = []
   const order: ('append' | 'submit')[] = []
-  // The session's agents as `$.agent.list()` gives them, and each message the
-  // mod sent one through `$.session.send`. `refuse` names an agent whose inbox
-  // turns the message away, with the reason.
+  // `refuse` maps an agent to the reason its inbox turns a message away.
   const agents: { id: string; name?: string; status?: string }[] = []
   const sends: { to: string; text: string }[] = []
   const refuse: Record<string, string> = {}

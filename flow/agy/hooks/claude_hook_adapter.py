@@ -49,7 +49,6 @@ def _extract_command(event: dict) -> str:
 
 
 def _extract_path(event: dict) -> str:
-    """The file an `agy` edit tool names."""
     tool_call = event.get("toolCall")
     args = tool_call.get("args") if isinstance(tool_call, dict) else None
     if not isinstance(args, dict):
@@ -110,7 +109,7 @@ def _native_rule(command: str) -> str | None:
 def _uncapped_where_job_run_cannot_cap(command: str) -> str:
     """`agy` can run commands where no capped scope can be made, and there
     `job-run` refuses its default memory cap. It refuses `--memory 0` wherever it
-    can cap (#2903), so the command's own shell asks it, since this hook's
+    can cap, so the command's own shell asks it, since this hook's
     environment is not the one the command runs in."""
     if not command.startswith("job-run "):
         return command
@@ -134,7 +133,6 @@ def _is_object(stdout: str) -> bool:
 
 
 def _context(answer: dict) -> list[str]:
-    """What a Claude hook's answer says to the model or the user."""
     hook_out = answer.get("hookSpecificOutput")
     extra = hook_out.get("additionalContext") if isinstance(hook_out, dict) else None
     return [
@@ -145,7 +143,6 @@ def _context(answer: dict) -> list[str]:
 
 
 def _resolve_cwd(event: dict) -> tuple[str | None, str | None]:
-    """Return `(run_cwd, error_detail)` for `event['cwd']` without crashing."""
     cwd = event.get("cwd")
     if not isinstance(cwd, str) or not cwd:
         return None, "missing cwd in hook payload"
@@ -158,7 +155,6 @@ def _resolve_cwd(event: dict) -> tuple[str | None, str | None]:
 
 
 def _block_reason(answer: dict) -> str | None:
-    """Why a Claude hook's answer blocks the call, or None when it does not."""
     if answer.get("decision") == "block":
         return str(answer.get("reason") or "Blocked by Claude hook.")
     hook_out = answer.get("hookSpecificOutput")
@@ -303,10 +299,9 @@ def _run_post(script: Path, event: dict, *, timeout: int) -> dict:
         )
         return {}
 
-    # agy PostToolUse stdin does not include command stdout/stderr (agy's builtin
-    # `agy-customizations/docs/hooks.md`),
-    # so `event.get("error")` above is the failure signal and `tool_response`
-    # carries empty strings for Claude hook compatibility.
+    # agy's PostToolUse stdin carries no command stdout/stderr (agy's builtin
+    # `agy-customizations/docs/hooks.md`), so `event.get("error")` above is the failure
+    # signal and `tool_response` holds empty strings for Claude hook compatibility.
     claude_event = {
         "tool_name": "Bash" if command else "Edit",
         "tool_input": {"command": command} if command else {"file_path": file_path},
@@ -335,7 +330,6 @@ def _run_post(script: Path, event: dict, *, timeout: int) -> dict:
             for note in notes:
                 context_queue.queue(event, note)
         elif res.stdout.strip():
-            # Anything that is not a hook answer is a log line, not for the model.
             sys.stderr.write(
                 f"claude_hook_adapter: post hook {script.name}: {res.stdout.strip()}\n"
             )

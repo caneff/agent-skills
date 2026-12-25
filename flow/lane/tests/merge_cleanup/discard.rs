@@ -1,17 +1,11 @@
-//! Tests: declared discardable paths and nested worktrees.
 
 use super::*;
 
-/// The repo declares `line` in its AGENTS.md, and git ignores `out/`,
-/// `*.egg-info/`, `.scratch/` and `keep.log` (it overwrites `.git/info/exclude`),
-/// the shape a repo like sudokumaker-custom-constraints writes in prose today.
 fn declare_discardable_and_ignore(r: &std::path::Path, line: &str) {
     std::fs::write(r.join("AGENTS.md"), format!("## Notes\n\n{line}\n")).unwrap();
     std::fs::write(r.join(".git/info/exclude"), "out/\n*.egg-info/\n.scratch/\nkeep.log\n").unwrap();
 }
 
-/// A second repo at `other` with its own identity and one commit, whose
-/// worktrees a test nests inside a workspace of the first.
 fn init_other_repo(c: &Cleanup, other: &std::path::Path) {
     c.git_ok(&["init", "-q", "-b", "main", s(other)]);
     support::identity::fixture_identity_via(&support::cleanup::output, other, c.tmp.path());
@@ -167,8 +161,6 @@ fn a_declared_name_does_not_discard_beneath_scratch() {
 
 #[test]
 fn a_copied_worktree_is_files_not_a_nested_worktree() {
-    // A byte copy of a worktree keeps its `.git` pointer but is registered
-    // nowhere: removing it as a worktree fails, so it must stay plain files.
     let c = Cleanup::new();
     let (r, wt) = lane_workspace(&c, "r1326j", "implement-1326j");
     std::fs::write(r.join(".git/info/exclude"), ".scratch/\n").unwrap();

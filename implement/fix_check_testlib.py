@@ -1,4 +1,3 @@
-"""The throwaway world and helpers the `fix_check*_test.py` suites share."""
 # test-only: the fix-check suites'
 
 import hashlib
@@ -176,11 +175,10 @@ class World:
     def ledger_ran(
         self, rtype, ticket=None, repo=None, digest="on-disk", round=1, suffix=None
     ):
-        """A row for review `rtype` that ran (what `append --type <axis>` writes): it carries the
-        sha256 of the sidecar as it is on disk now, or `digest` when given,
-        None for none. `round` 2 or more is `append --round K`: the row's
-        `round` and the sidecar's `-rK` name; `round=None` writes a row with
-        no `round` key, as before the field."""
+        """A row for review `rtype` that ran, as `append --type <axis>` writes it: it
+        carries the sidecar's sha256 as on disk now, `digest` when given, None for none.
+        `round` 2 or more sets the row's `round` and the sidecar's `-rK` name;
+        `round=None` writes no `round` key, as before the field."""
         if digest == "on-disk":
             if suffix is None:
                 suffix = f"-r{round}" if round and round > 1 else ""

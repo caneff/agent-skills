@@ -1,14 +1,12 @@
-"""The audit set: name, short-set membership, and the languages
-the audit can judge: names from `auditlib.LANGUAGES`, empty for an audit that
-reads any language (#1751: all-audits/SKILL.md § Not applicable).
-`kept_buckets` names the buckets of its findings log that its `SKILL.md` keeps
-as non-actionable, which no ignore-file `match` line drops (#2213); empty when
-every row it logs calls for action or an open decision. An entry may
-also carry `repos`, the repo names (the `name` of the origin's `owner/name`) it
-is planned for: anywhere else the driver reports "not applicable" (#2082);
-and `sweep_scope`, one line the sweep's prompt adds,
-naming the part of the skill that never runs in a sweep.
-Adding an audit is one entry here — no other file needs to change.
+"""The audit set. Each entry has `name`, `short` (short-set membership) and
+`languages`: names from `auditlib.LANGUAGES` the audit can judge, empty for any
+language (all-audits/SKILL.md § Not applicable). `kept_buckets` names the
+buckets of its findings log that its `SKILL.md` keeps as non-actionable, which
+no ignore-file `match` line drops. Optional: `repos`, the repo names (the
+`name` of the origin's `owner/name`) it is planned for, "not applicable"
+anywhere else; and `sweep_scope`, one line the sweep's prompt adds naming the
+part of the skill that never runs in a sweep.
+Adding an audit is one entry here: no other file needs to change.
 """
 
 AUDITS = [
