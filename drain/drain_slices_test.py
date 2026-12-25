@@ -25,3 +25,8 @@ def test_a_parent_read_that_failed_for_another_reason_stops_the_drain():
     ctx = _barren_ctx([mem_issue(1, ["spec"]), issue], broken={"parent_link:2": "boom"})
     with pytest.raises(drain_errors.DrainError, match=r"parent of #2: .*boom"):
         drain_slices.is_slice(ctx, issue)
+
+
+def test_a_spec_whose_sub_issues_come_back_empty_is_an_error_not_a_landed_spec():
+    with pytest.raises(drain_errors.DrainError, match="came back empty"):
+        drain_slices.slices_of(_barren_ctx([mem_issue(1, ["spec"])]), 1)
