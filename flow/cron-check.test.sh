@@ -7,7 +7,7 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 check="$here/cron-check.sh"
 jobrun="$here/bin/job-run"
 tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
+trap 'rm -rf "$tmp"; [ -z "${wrapper:-}" ] || kill "$wrapper" 2>/dev/null' EXIT
 fails=0
 
 fixture() { # fixture <name> -> sets HOME_DIR, TAB, BIN
@@ -70,7 +70,9 @@ run; says "a run past twice every: is stale, in m, h and w" '^cron job m: no run
 fixture killed; tab "$(line gone 1d)"; ran gone 0; rm "$(record gone)/exit"; echo 999999999 > "$(record gone)/pid"; run
 says "a run with no exit record is killed" '^cron job gone: killed \(no exit record\)'
 
-fixture running; tab "$(line busy 1h)"; ran busy 0; rm "$(record busy)/exit"; echo $$ > "$(record busy)/pid"; run
+# A live run's pid is a process whose command line names job-run, as the wrapper's does.
+(exec -a job-run sleep 600) & wrapper=$!
+fixture running; tab "$(line busy 1h)"; ran busy 0; rm "$(record busy)/exit"; echo "$wrapper" > "$(record busy)/pid"; run
 says "a live run is healthy"
 touch -d '3 hours ago' "$(record busy)/pid"; run
 says "a live run older than twice every: prints a line" '^cron job busy: still running'
