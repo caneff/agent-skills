@@ -1,29 +1,7 @@
-"""End-to-end test for the review ledger.
-
-One review cache and one transcripts tree, driven through every subcommand the
-spec's slices built, in the order the ledger is used. Each step reads what the
-step before it wrote; every expected number below is worked by hand from the
-fixture, never read back from the module:
-
-  1. `harvest` backfills PR 700 from its sidecars and transcripts: three Claude
-     axes, an over-engineering finding inside the standards report, a finding two
-     axes both raised (marked shared on both, worth 1/2 each), a disputed finding,
-     a leftover, and each axis's tokens and wall clock (#1265, #1266, #1267). The
-     ledger already holds one row of a retired pass, so `report` and `harvest` refuse
-     it by name (#2244).
-  2. `append` writes the forward rows a review step writes when it ends: a spec
-     axis (702), a verification pass (701) and every mutation type (#1268,
-     #1269, #1270). Beside them the ledger holds the Gemini rows `append` wrote
-     before the pass was retired (#2582), copied from
-     `fixtures/review_ledger_e2e_gemini_rows.jsonl`: a pass with its usage
-     change (701), a pass skipped at the limit (702) and the weekly audit. An
-     `append` whose cost source is missing exits non-zero and leaves the ledger
-     as it was.
-  3. `harvest` over the finished cache and every `append` a second time leave the
-     same rows: a run is keyed, so it cannot count twice.
-  4. `report` prints the per-type table: weighted value, the 1/k overlap split,
-     leftover and dispute rates, unknown counts, dollars from the price table, value
-     per dollar, the Gemini usage change, skipped passes, and mutation red rates (#1265).
+"""End-to-end test for the review ledger: one review cache and one transcripts
+tree, driven through every subcommand in the order the ledger is used. Every
+expected number is worked by hand from the fixture, never read back from the
+module.
 
 Seam: `bash tests/all.sh`, which runs this file. HOME is a temp dir and every path
 is passed explicitly, so nothing reads the real `~/.cache` or `~/.claude/projects`.
@@ -47,7 +25,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 LEDGER_DIR = ROOT / "multi-axis-code-review"
-# Rows `append --type gemini-gate|gemini-audit` wrote before #2582 retired the pass; the ledger
+# Rows `append --type gemini-gate|gemini-audit` wrote before the pass was retired; the ledger
 # still reads them. `<TMP>` stands where the run's temp dir was.
 GEMINI_HISTORY = (
     Path(__file__).resolve().parent / "fixtures" / "review_ledger_e2e_gemini_rows.jsonl"
@@ -64,7 +42,6 @@ from review_ledger_transcript_support import (
 )
 
 MODEL = "claude-opus-5-5"
-# The pass the Gemini one replaced: a row of it is refused by name.
 RETIRED = "codex"
 # Dollars per million tokens: input, output, cache write, cache read.
 PRICES = {MODEL: {"input": 10, "output": 50, "cache_write": 12.5, "cache_read": 1}}
@@ -99,8 +76,6 @@ class LedgerEndToEnd(Env):
         return r
 
     def append(self, *args):
-        """Each type takes only the sources it reads: transcripts for a Claude review, the cache for a
-        Claude or Gemini review, neither for a mutation or a skipped pass."""
         rtype = args[args.index("--type") + 1]
         sources = []
         if not rtype.endswith("mutation") and "--skip-reason" not in args:
@@ -186,7 +161,6 @@ class LedgerEndToEnd(Env):
         )
 
     def build_forward_files(self):
-        """What PRs 701 and 702 leave in the cache before their steps append."""
         s = self.skills
         write_jsonl(
             s / "findings-spec-702.jsonl",

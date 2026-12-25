@@ -1,6 +1,3 @@
-"""`review_launch.py`'s command line (#2866): the gate, the ticket read, the
-capture and the three briefs, ending in the three `Agent` prompts."""
-
 # ruff: noqa: F811 (a test takes the imported `world` fixture by name)
 
 import json
@@ -38,7 +35,6 @@ def captured(got):
 
 
 def briefs(got):
-    """`{axis: brief text}` of the prompts printed."""
     out = {}
     for prompt in re.findall(r"^prompt: (.*)$", got.stdout, re.M):
         path = Path(re.search(r"Read (\S+) and carry out", prompt)[1])

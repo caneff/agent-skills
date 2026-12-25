@@ -1,7 +1,3 @@
-"""Tests for `review_ledger.py append`. Every test runs the command line on
-the fixture trees `review_ledger_support.py` builds and reads the ledger it leaves;
-HOME is a temp dir, so no default path reaches the real ~/.cache or ~/.claude."""
-
 import fcntl
 import json
 import os
@@ -37,7 +33,6 @@ class TestAppendRow:
         assert len(got) == 4  # standards, over-engineering, spec, correctness
         for row_id, row in got.items():
             assert row["origin"] == "append"
-            # `sidecar_sha256` is the one field only `append` writes.
             assert row.get("sidecar_sha256"), row_id
             assert {
                 **{k: v for k, v in row.items() if k != "sidecar_sha256"},
@@ -170,7 +165,6 @@ class TestAppendRow:
         ]
 
     def hold_ledger_lock(self, ap, request):
-        """Take the ledger's lock the way a writer does; the test's own process is the writer in progress."""
         # Held past this function on purpose: the finalizer closes it.
         lock = ap.ledger.with_name(ap.ledger.name + ".lock").open("w")
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -178,7 +172,6 @@ class TestAppendRow:
         return lock
 
     def assert_blocks_until_released(self, ap, request, args, lock):
-        """A command that writes the ledger waits for the lock: still running while it is held, done after."""
         proc = subprocess.Popen(
             [sys.executable, str(SCRIPT), *map(str, args)],
             stdout=subprocess.PIPE,
@@ -295,8 +288,6 @@ class TestAppendRow:
 
 
 class TestAppendUnknownCost:
-    """A review axis whose cost cannot be attributed is recorded with the cost unknown."""
-
     def cost(self, ap, ticket, rtype="standards"):
         ap.ok(ticket, rtype)
         return next(r for r in ap.rows().values() if r["type"] == rtype)["cost"]

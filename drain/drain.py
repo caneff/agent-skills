@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""`drain.py [--repo <path>] [--once] [--max <n>] [--bundle-max <k>]
-[--anchor <n>]`: work the `ready-for-agent` queue unattended, serially, one PR
-at a time. The contract is `drain/CONTRACT.md`; this file is the entry point and
-the top loop, the command line is `drain_cli.py`'s (`--stop` and `--resume`
-included), and the steps are the `drain_*.py` modules beside it."""
+"""Work the `ready-for-agent` queue unattended, serially, one PR at a time. The
+contract is `drain/CONTRACT.md`; this file is the entry point and the top loop,
+the command line is `drain_cli.py`'s, and the steps are the `drain_*.py` modules
+beside it."""
 
 import os
 import signal
@@ -32,11 +31,11 @@ from scratch_run import one_line
 
 
 def drain(ctx, limit, limit_name):
-    """`Result`: what merged, what closed with no PR, what was handed over,
-    the stop reason or `None`, the cause the drain ended on, and the ready tickets it
-    passed over as `[(number, why)]`. `passed` is `None` when no queue could be
-    read for it, and `unread` then says why. `limit` counts tickets;
-    `limit_name` is how a reached limit is worded, e.g. `--max 3`."""
+    """`Result`: what merged, what closed with no PR, what was handed over, the stop
+    reason, the cause, and the ready tickets passed over as `[(number, why)]`.
+    `passed` is `None` when no queue could be read, and `unread` then says why.
+    `limit` counts tickets; `limit_name` is how a reached limit is worded, e.g.
+    `--max 3`."""
     prog, stop = drain_bundles.Progress(ctx.want), None
     try:
         # refuse before any work, and not only when the loop gets there; a spec already in
@@ -62,13 +61,13 @@ def drain(ctx, limit, limit_name):
             prog.tries.clear()
             wanted, spec, bundle_ctx = anchor == prog.want, None, ctx
             try:
-                if kind == drain_config.SPEC:  # its next slice, or its finish
+                if kind == drain_config.SPEC:
                     spec, others = anchor, []
                     anchor, kind, resumed, bundle_ctx, _ = drain_spec.take(
                         ctx, prog, spec, resumed
                     )
                     if anchor is None:
-                        if wanted:  # not swapped for another ticket (#2301)
+                        if wanted:  # not swapped for another ticket
                             raise drain_errors.DrainStop(
                                 f"--anchor #{spec} has nothing to start: {prog.specs[spec]}"
                             )
@@ -98,7 +97,7 @@ def drain(ctx, limit, limit_name):
                 drain_bundles.pass_over(prog, anchor, exc, spec)
                 continue
             prog.skipped.clear()
-            if wanted:  # dispatched: it is the first bundle `--anchor` asked for
+            if wanted:
                 prog.want = None
             stop = drain_bundles.record_bundle(
                 bundle_ctx,
@@ -125,7 +124,7 @@ def drain(ctx, limit, limit_name):
     except (
         drain_errors.DrainStop,
         drain_errors.DrainError,
-    ) as exc:  # a refusal or a tracker failure, said as it is
+    ) as exc:
         stop = str(exc)
     except Exception as exc:  # the summary of what landed must still print
         stop = f"unexpected {type(exc).__name__}: {one_line(exc)}"
@@ -149,11 +148,11 @@ def drain(ctx, limit, limit_name):
 
 
 def passed_at_exit(ctx, prog):
-    """`(passed, unread)`: the ready tickets this drain passed over, read fresh at
-    an exit that left work behind (a limit, or no queue read yet) so a list
-    from the start of an hours-long drain is not reported as current; a stopped
-    drain, whose environment may be failing, keeps its last read. Ready tickets
-    this drain never started carry the cause as their reason."""
+    """`(passed, unread)`: the ready tickets this drain passed over. Read fresh at
+    an exit that left work behind (a limit, or no queue read yet), so a list from
+    the start of an hours-long drain is not reported as current; a stopped drain,
+    whose environment may be failing, keeps its last read. Tickets never started
+    carry the cause as their reason."""
     cause, seen = prog.cause, prog.seen
     worked = (
         set(prog.ended)
@@ -173,7 +172,7 @@ def passed_at_exit(ctx, prog):
             )
         else:
             seen = (queue, waiting, passed)
-    if seen is not None:  # specs the loop's own break did not already name
+    if seen is not None:
         drain_work.say_waiting(n for n in seen[1] if n not in prog.specs)
     if seen is None:
         return (
@@ -210,9 +209,7 @@ def main(argv):
         repo = drain_shell.origin_slug(root)
         if args.stop or args.resume:
             return drain_hold.command(args, repo, root)
-        issues = run_hold.Tracker(
-            repo
-        )  # `GhTracker` and the PR-files read the hold makes
+        issues = run_hold.Tracker(repo)
         login = drain_shell.asked(issues.viewer_login)
         try:
             owned = owners.is_owned(repo.split("/")[0], login)

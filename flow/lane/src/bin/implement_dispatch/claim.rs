@@ -1,4 +1,3 @@
-//! The claim on a ticket: its lock, its release and the clump notes.
 
 use super::*;
 
@@ -9,9 +8,8 @@ pub(crate) const CLUMP_NOTE: &str = " -- Clump: a blocker that is another ticket
 per-ticket shas do not survive the squash merge, so pin nothing to a sha of yours; \
 the PR-up report is one report for the clump, not one per ticket.";
 
-/// The report's notes on how the claim treated each ticket's label: a
-/// documentation label stripped because the body names code, and a body that
-/// could not be read, dispatched heavy. Empty when neither applies.
+/// The report's notes on how the claim treated each ticket's label. Empty
+/// when there are none.
 pub(crate) fn ticket_notes(tickets: &[Ticket]) -> String {
     let stripped: Vec<String> =
         tickets.iter().filter_map(|t| t.stripped_for.as_ref().map(|p| format!("#{} names {p}", t.n))).collect();
@@ -25,10 +23,9 @@ pub(crate) fn ticket_notes(tickets: &[Ticket]) -> String {
 
 /// The per-repository claim lock: held from the first read of a clump's
 /// tickets to the last claim edit, so two dispatches naming one ticket
-/// serialize and the second reads the first's claim. An OS `flock` on the
-/// file, so a run that dies — killed, crashed — drops it and never leaves a
-/// lock behind to wedge later dispatches; the file's text is only the note
-/// a refused run prints to say who holds it.
+/// serialize and the second reads the first's claim. An OS `flock`, so a run
+/// that dies drops it; the file's text is only the note a refused run prints
+/// to say who holds it.
 pub(crate) struct ClaimLock {
     pub(crate) _file: std::fs::File,
 }
@@ -71,27 +68,21 @@ pub(crate) fn valid_slug(s: &str) -> bool {
     !a.is_empty() && !b.is_empty() && !a.contains(':') && !b.contains(':') && !b.contains('/')
 }
 
-/// One ticket of the clump, as the refusal pass read it: which ready label
-/// its claim swaps (a `ready-for-human` one keeps its own), and whether its
-/// label makes this a docs-only build.
+/// One ticket of the clump, as the refusal pass read it.
 pub(crate) struct Ticket {
     pub(crate) n: String,
     pub(crate) ready: &'static str,
     pub(crate) chris_merges: bool,
     pub(crate) documentation: bool,
-    /// The code path the body names on a ticket that carries `documentation`:
-    /// the label is stripped at claim and the tier goes heavy.
     pub(crate) stripped_for: Option<String>,
     /// The body could not be read on a `documentation` ticket: heavy, but the
     /// label stays, since a failed `gh` call is no evidence it was wrong.
     pub(crate) body_unreadable: bool,
 }
 
-/// The `gh issue edit` that undoes one ticket's claim: in-progress off, the
-/// ready label back on for a `ready-for-agent` ticket — a `ready-for-human`
-/// one never lost it — and the assignee the claim added removed. Both the
-/// automatic rollback of a half-made claim and the release line a failure
-/// past the claim prints are this, so the two can never drift.
+/// The `gh issue edit` that undoes one ticket's claim. Both the automatic
+/// rollback of a half-made claim and the release line a failure past the
+/// claim prints are this, so the two cannot drift.
 pub(crate) fn release_args<'a>(t: &'a Ticket, slug: &'a str) -> Vec<&'a str> {
     let mut args = vec!["issue", "edit", &t.n, "--repo", slug, "--remove-label", "in-progress"];
     if !t.chris_merges {
@@ -101,10 +92,8 @@ pub(crate) fn release_args<'a>(t: &'a Ticket, slug: &'a str) -> Vec<&'a str> {
     args
 }
 
-/// Undoes the claims this run made, one `gh issue edit` per ticket, saying
-/// how to re-run any release that fails. Only tickets in `claimed` — never
-/// one this run did not set.
-/// Whether every release succeeded.
+/// Undoes the claims this run made, and only those. Returns whether every
+/// release succeeded.
 pub(crate) fn release_claimed(claimed: &[&Ticket], slug: &str) -> bool {
     let mut all = true;
     for done in claimed {
@@ -118,7 +107,7 @@ pub(crate) fn release_claimed(claimed: &[&Ticket], slug: &str) -> bool {
 }
 
 /// The claimed clump: what a failure past the claim needs to say how to
-/// release it, and where the workspace would be if it exists.
+/// release it.
 pub(crate) struct Claim<'a> {
     pub(crate) tickets: &'a [Ticket],
     pub(crate) slug: &'a str,
@@ -131,19 +120,15 @@ impl Claim<'_> {
         if self.wt.exists() {
             eprintln!("workspace left in place at {}", self.wt.display());
         }
-        // One line per ticket: the whole clump was claimed, so the whole
-        // clump has to be released.
         for t in self.tickets {
             eprintln!("release the ticket: gh {}", release_args(t, self.slug).join(" "));
         }
         ExitCode::FAILURE
     }
 
-    /// Runs one post-claim step: on success, the combined output; on
-    /// failure, prints via `fail` and returns it as the process exit code.
-    /// A `flock` timeout exits non-zero with nothing on either stream —
-    /// bash's own subshell said so explicitly, so an empty failure here
-    /// gets the same wording instead of a silent trailing colon.
+    /// Runs one post-claim step: on success, the combined output; on failure,
+    /// prints via `fail` and returns the exit code. `empty_timeout` is the wording
+    /// for a failure with no output.
     pub(crate) fn step(&self, what: &str, res: std::io::Result<CommandOutput>, empty_timeout: Option<&str>) -> Result<String, ExitCode> {
         match res {
             Ok(o) if o.success => Ok(o.combined),

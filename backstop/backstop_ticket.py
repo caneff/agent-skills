@@ -1,7 +1,3 @@
-"""A red night's ticket. `file_red` is the whole filing: the open tickets that
-already name a suite, the merges since the last green sha, their selector
-verdicts, the body, the filing and the verdict record."""
-
 import collections
 import datetime
 import json
@@ -82,8 +78,6 @@ def last_selector(ctx, number):
 
 
 def listing_of(number, body):
-    """`(suites, None)` from a `selector:` comment, or `(None, why)` when it
-    has no readable listing."""
     fence = re.search(r"\n```\n(.*?)\n?```", body, re.S)
     if not body.startswith("selector: listed ") or not fence:
         return None, f"#{number} has no `selector:` listing"
@@ -113,8 +107,6 @@ def address_of(suite):
 
 
 def cache_misses(comments, failed):
-    """`{suite: (address, "#7, #8")}` for the failing suites a merge's
-    `cache:` listing names, by the suite's command or its address."""
     reused = {}
     for number, (body, _) in comments.items():
         for name in reuse_in(body or "")[0]:
@@ -141,8 +133,6 @@ def reuse_unchecked(comments):
 
 
 def verdicts(ctx, last, since, failed, comments):
-    """`{suite: (verdict, detail)}` over the PR merges in `since`; its direct
-    commits owe no listing."""
     if since.why or not since.merges:
         why = since.why or f"no PR merge landed since the last green sha {last}"
         return dict.fromkeys(failed, ("unknown", why))
@@ -169,7 +159,6 @@ def verdicts(ctx, last, since, failed, comments):
 
 
 def record_verdicts(ctx, tip, judged, suites, missed):
-    """Append the filed suites' verdicts; the running `miss` count."""
     path = verdicts_path(ctx)
     with path.open("a") as f:
         for s in suites:
@@ -198,7 +187,6 @@ def suite_line(suite, judged, missed):
 
 
 def ticket_body(ctx, tip, last, failed, judged, ref, since, comments=None):
-    """The ticket's text; `comments` (`read_merges`) carries the merges' reuse."""
     comments = comments or {}
     missed, unread = cache_misses(comments, failed), reuse_unchecked(comments)
     lines = [
@@ -248,7 +236,6 @@ def ticket_body(ctx, tip, last, failed, judged, ref, since, comments=None):
 
 
 def file_ticket(ctx, tip, failed, body):
-    """The new ticket's URL."""
     title = (
         f"backstop: full seam red on {ctx.default.split('/')[-1]}: {', '.join(failed)}"
     )

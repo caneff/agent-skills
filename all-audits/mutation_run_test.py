@@ -1,5 +1,3 @@
-"""Tests for `mutation_run`: the mutation record, target ordering, and `run`."""
-
 import sys
 import tempfile
 from pathlib import Path
@@ -137,7 +135,7 @@ def test_run_orders_the_plans_candidates_by_the_record_and_reports_no_tests(tmp_
         mutation_run.MUTATION_KEY: {"m.py": _rec(sha, "2026-10-01T00:00:00+00:00")}
     }
     result = mutation_run.run(repo, record)
-    assert result.targets == ["n.py", "o.py", "m.py"]  # m.py ran and is unchanged: last
+    assert result.targets == ["n.py", "o.py", "m.py"]
     assert result.no_tests == ["lonely.py"]
     assert result.total == 4
 

@@ -1,10 +1,6 @@
-//! A command runner that reports a failed command's output, standing in for
-//! the bash idiom `out=$(cmd 2>&1) || fail "$what" "$out"`. stdout and stderr
-//! are captured separately (no pty) and concatenated stdout-then-stderr: every
-//! caller here writes to exactly one of the two on any given run, so order
-//! never matters in practice.
-//! The runs with no bound are here; `bounded` kills a child past its
-//! timeout, and `query` reads an answer from such a run.
+//! A command runner that reports a failed command's output: stdout and stderr
+//! captured separately (no pty) and joined stdout-then-stderr, so a command
+//! that writes to both loses the interleaving.
 
 mod bounded;
 mod query;
@@ -14,7 +10,7 @@ use std::process::{Command, Stdio};
 
 pub use bounded::{run_in_timeout, run_timeout};
 pub use query::{
-    quiet_code_bounded, quiet_ok_bounded, quiet_ok_timeout, quiet_stdout_bounded, quiet_stdout_timeout, status_bounded,
+    quiet_code_bounded, quiet_ok_bounded, quiet_ok_timeout, quiet_stdout_bounded, status_bounded,
     stdout_bounded,
 };
 
@@ -48,8 +44,6 @@ pub fn command(program: &str) -> Command {
     cmd
 }
 
-/// The one command [`run_in`] and [`run_in_timeout`] both run: `program`
-/// with `args`, stdin closed, in `dir` when one is given.
 fn command_in(dir: Option<&Path>, program: &str, args: &[&str]) -> Command {
     let mut cmd = command(program);
     cmd.args(args).stdin(Stdio::null());
@@ -59,8 +53,6 @@ fn command_in(dir: Option<&Path>, program: &str, args: &[&str]) -> Command {
     cmd
 }
 
-/// stdout then stderr, trailing newlines trimmed: the `combined` both
-/// runners report.
 fn combine(stdout: &[u8], stderr: &[u8]) -> String {
     let mut combined = String::from_utf8_lossy(stdout).into_owned();
     combined.push_str(&String::from_utf8_lossy(stderr));
@@ -69,15 +61,13 @@ fn combine(stdout: &[u8], stderr: &[u8]) -> String {
 }
 
 fn trim_trailing_newlines(s: &mut String) {
-    // Strip trailing newlines the way shell `$(...)` does, so callers that
-    // parse or compare the captured text see the same string.
     while s.ends_with('\n') {
         s.pop();
     }
 }
 
-/// stdout only, discarded on failure, trailing newlines stripped. For calls
-/// that ignore stderr and treat the result as absent on a nonzero exit.
+/// stdout with trailing newlines stripped; `None` on a nonzero exit. stderr is
+/// discarded.
 pub fn quiet_stdout(program: &str, args: &[&str]) -> Option<String> {
     let out = command(program).args(args).stdin(Stdio::null()).stderr(Stdio::null()).output().ok()?;
     if !out.status.success() {
@@ -88,8 +78,7 @@ pub fn quiet_stdout(program: &str, args: &[&str]) -> Option<String> {
     Some(s)
 }
 
-/// Only whether it succeeded, with stdout and stderr discarded: for
-/// existence-style checks such as `git show-ref -q --verify ...`.
+/// Only whether it succeeded, stdout and stderr discarded.
 pub fn quiet_ok(program: &str, args: &[&str]) -> bool {
     command(program)
         .args(args)
@@ -110,9 +99,8 @@ pub fn on_path(name: &str) -> bool {
     })
 }
 
-/// Stdout and stderr passed through to this process's own, for the steps
-/// whose git output the operator should see. A command that cannot be
-/// spawned counts as failed.
+/// Runs with stdout and stderr passed through to this process's own. A command
+/// that cannot be spawned counts as failed.
 pub fn status(program: &str, args: &[&str]) -> bool {
     command(program).args(args).status().map(|s| s.success()).unwrap_or(false)
 }

@@ -1,14 +1,11 @@
-//! Tests: ignored directories, stale siblings, sweeps over dirty worktrees.
 
 use super::*;
 
 #[test]
 fn an_empty_ignored_directory_is_removed_and_named() {
-    // `--ignored=matching` collapses an ignored directory to one entry
-    // whatever it holds, so an empty one would read as "1 ignored file(s)"
-    // and force a needless --discard. Nothing is lost, so it does not refuse;
-    // the run still names what it took, so the output stays a full account of
-    // what cleanup touched.
+    // `--ignored=matching` collapses an ignored directory to one entry, so an
+    // empty one would read as "1 ignored file(s)" and force a needless
+    // --discard.
     let c = Cleanup::new();
     let (r, wt) = lane_workspace(&c, "r32", "implement-32");
     std::fs::write(r.join(".git/info/exclude"), ".scratch/\n").unwrap();
@@ -26,8 +23,6 @@ fn an_empty_ignored_directory_is_removed_and_named() {
 
 #[test]
 fn an_ignored_directory_of_only_empty_subdirectories_is_empty_too() {
-    // "Zero files" means nowhere beneath it, not just at the top: a walk that
-    // stopped at the first directory entry would call this one work.
     let c = Cleanup::new();
     let (r, wt) = lane_workspace(&c, "r34", "implement-34");
     std::fs::write(r.join(".git/info/exclude"), "e2e-artifacts/\n").unwrap();
@@ -41,10 +36,6 @@ fn an_ignored_directory_of_only_empty_subdirectories_is_empty_too() {
 
 #[test]
 fn a_full_ignored_directory_refuses_with_its_real_count_and_names() {
-    // The dangerous direction: one collapsed entry read as "1 ignored file(s)
-    // would be lost" however much it held, so --discard would be approved
-    // against a count that understated the loss. The refusal states every
-    // file, at any depth.
     let c = Cleanup::new();
     let (r, wt) = lane_workspace(&c, "r35", "implement-35");
     std::fs::write(r.join(".git/info/exclude"), "e2e-artifacts/\n").unwrap();
@@ -63,9 +54,6 @@ fn a_full_ignored_directory_refuses_with_its_real_count_and_names() {
 
 #[test]
 fn an_unreadable_ignored_directory_still_refuses() {
-    // Fail closed: a walk that cannot read the directory says nothing about
-    // what is in it, and an io::Error read as "nothing in there" would
-    // approve a destructive removal on a permission error.
     use std::os::unix::fs::PermissionsExt;
     let c = Cleanup::new();
     let (r, wt) = lane_workspace(&c, "r36", "implement-36");
@@ -75,9 +63,7 @@ fn an_unreadable_ignored_directory_still_refuses() {
     std::fs::write(at.join("shot.png"), "x\n").unwrap();
     std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o000)).unwrap();
     if std::fs::read_dir(&at).is_ok() {
-        // Root, or a filesystem that ignores modes: the directory is still
-        // readable, so this run would witness nothing. Say so rather than
-        // fail, and leave the tree as found.
+        // Root, or a filesystem that ignores modes.
         std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o755)).unwrap();
         eprintln!("skipped: chmod 000 did not make the directory unreadable here");
         return;
@@ -92,11 +78,9 @@ fn an_unreadable_ignored_directory_still_refuses() {
 
 #[test]
 fn a_quoted_ignored_directory_is_classified_by_its_contents_too() {
-    // git quotes a porcelain path holding a non-ASCII byte
-    // (`core.quotePath`), and the quoted form ends with `"`, not `/`.
-    // Matching on the slash would file `café/` as a plain file and never walk
-    // it, so for such a name an empty one still forces a --discard, and a
-    // full one still claims "1 ignored file(s)" whatever it held.
+    // git quotes a porcelain path holding a non-ASCII byte (`core.quotePath`),
+    // and the quoted form ends with `"`, not `/`: matched on the slash,
+    // `café/` is filed as a plain file and never walked.
     let c = Cleanup::new();
     let (r, wt) = lane_workspace(&c, "r37", "implement-37");
     std::fs::write(r.join(".git/info/exclude"), "café/\n").unwrap();
@@ -111,7 +95,6 @@ fn a_quoted_ignored_directory_is_classified_by_its_contents_too() {
     let run = c.mc(Tools::Full, &["--repo", s(&r), "caneff/merged-one"], &[]);
     assert!(!run.ok && run.stderr.contains(&want), "{}", run.text());
 
-    // The same name, emptied: nothing to lose, so it is removed and named.
     for f in ["a.png", "b.png"] {
         std::fs::remove_file(wt.join("café").join(f)).unwrap();
     }
@@ -122,10 +105,8 @@ fn a_quoted_ignored_directory_is_classified_by_its_contents_too() {
 
 #[test]
 fn the_empty_directory_line_is_not_printed_when_nothing_is_removed() {
-    // The line must not be printed inside guard_files, which runs before the
-    // live-session guard: a worktree someone was still working in would
-    // announce a removal that never happened — the inverse of the full
-    // account of what cleanup touched that the line exists for.
+    // Printed inside guard_files, which runs before the live-session guard,
+    // the line would announce a removal that never happened.
     let c = Cleanup::new();
     let (r, wt) = lane_workspace(&c, "r38", "implement-38");
     std::fs::write(r.join(".git/info/exclude"), "e2e-artifacts/\n").unwrap();
@@ -141,11 +122,8 @@ fn the_empty_directory_line_is_not_printed_when_nothing_is_removed() {
 #[test]
 fn a_quoted_rename_decodes_both_of_its_paths() {
     // Porcelain v1 writes a rename as `<orig> -> <new>` with each path quoted
-    // on its own, so decoding the line as one path strips the outer quotes
-    // and leaves the inner pair stranded — `"a" -> "b"` would read as `a" ->
-    // "b`. Only the displayed name is affected, never a refusal, but a guard
-    // that exists to say what is about to be destroyed has to name it
-    // correctly.
+    // on its own, so decoding the line as one path reads `"a" -> "b"` as `a"
+    // -> "b`. Only the displayed name is affected, never a refusal.
     let c = Cleanup::new();
     let (r, wt) = lane_workspace(&c, "r39", "implement-39");
     std::fs::write(wt.join("café.txt"), "x\n").unwrap();

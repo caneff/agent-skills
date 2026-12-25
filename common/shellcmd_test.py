@@ -128,7 +128,7 @@ def test_default_branch_refuses_when_unset_then_reads(repo):
 
 def test_default_branch_names_no_remedy_for_another_failure(tmp_path):
     with pytest.raises(shellcmd.CmdError) as e:
-        shellcmd.default_branch(str(tmp_path))  # not a repo: `set-head` would not help
+        shellcmd.default_branch(str(tmp_path))
     assert "set-head" not in str(e.value) and "not a git repository" in str(e.value)
 
 
@@ -198,9 +198,8 @@ def test_herdr_runs_a_public_call_with_an_exit_contract_and_timeout(
 
 
 def test_ensure_ignored_keeps_every_line_when_worktrees_add_theirs_at_once(repo):
-    """`info/exclude` is one file for every worktree of the repo (#3155)."""
     exclude = Path(repo, ".git/info/exclude")
-    exclude.write_text("/mine")  # no newline at its end
+    exclude.write_text("/mine")
     names = [f"d{n}" for n in range(12)]
     with ThreadPoolExecutor(12) as pool:
         list(pool.map(lambda n: shellcmd.ensure_ignored(repo, n, n), names + names))

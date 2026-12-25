@@ -5,45 +5,34 @@
 //     --values <values.json> [--image-id <id>] [--base-url https://logic-masters.de] [--timeout-ms 30000]
 //
 // In real use Windows `node.exe` runs it against the stream browser on 9334 (WSL cannot reach a Windows
-// loopback port); the caller checks the stream gate first. In one new tab it uploads the PNG on LMD's
-// file page ("author created", "others may use" unchecked) and reads the new image id, fills the page
-// template's {{IMAGE_ID}}, fills the English-only submit form and clicks "Create", which saves the
-// puzzle inactive, then reads the new puzzle id off the saved notice's puzzle-page link. It never clicks
-// "Aktivieren". It closes its tab and prints one JSON line: {"image_id", "puzzle_id", "puzzle_url", "html"}.
-// --image-id names an image already on LMD (an earlier run's upload) and skips the upload; --png is still
-// required and still checked.
+// loopback port); the caller checks the stream gate first. The PNG is uploaded as "author created" with
+// "others may use" unchecked. "Create" saves the puzzle inactive; it never clicks "Aktivieren". It prints
+// one JSON line: {"image_id", "puzzle_id", "puzzle_url", "html"}. --image-id names an image already on LMD
+// and skips the upload; --png is still required and checked.
 //
-// Edit mode (#1720) changes a puzzle that is already on LMD:
+// Edit mode changes a puzzle that is already on LMD:
 //
 //   node lmd_driver.mjs --endpoint http://127.0.0.1:9334 --edit <puzzle-id> --template <page.html> \
 //     --values <values.json> [--png <board.png> | --image-id <id>] [--base-url ...] [--timeout-ms ...]
 //
-// It opens that puzzle's edit form (Raetselportal/Eigene/einstellen.php?id=<id>), replaces the English page
-// HTML with the --template file's text as it stands (a literal page: a {{IMAGE_ID}} left in is refused), sets only
-// the fields --values names and clicks "Change". With a new board image (#1847) the page file must hold
-// {{IMAGE_ID}}, and it is filled with --image-id (an image already on LMD), or with the id of --png, uploaded
-// first as a create uploads it, under values.slug, which an edit takes only with --png. Every other field, the activation
-// choice and its date fields included, goes back as the form served it; it never visits the puzzle page, so
-// it never activates. --values holds any of "title", "code", "difficulty", "labels", "freetags",
-// "codedescr_en", checked as for a create, and "comment", the revision comment (a non-empty string) LMD requires to
-// change an active puzzle (#1890); every edit needs one, and one without is refused before any request (#2635). An
-// inactive puzzle's form has no comment field (#2982): on a form with the activation field "frei" and no "comment"
-// the comment is not filled and the output says "comment_posted": false, and any other form without "comment"
-// fails. "sudoku" is refused, as the edit form has none. It prints {"puzzle_id", "puzzle_url", "image_id" (only
-// with a new image), "comment_posted" (only false, when not filled), "html"}. A failure once an image was uploaded
-// or "Change" was clicked prints the {"failed", "uploaded", "image_id", "submitted"} record below.
-// The caller re-archives the puzzle afterwards (create-lmd-page/reference/edit-live-page.md).
+// It posts the --template file's text as it stands (a {{IMAGE_ID}} left in is refused) and sets only the
+// fields --values names: any of "title", "code", "difficulty", "labels", "freetags", "codedescr_en" and
+// "comment". "sudoku" is refused, as the edit form has none; values.slug is taken only with --png. Every
+// other field, the activation choice and its dates included, goes back as the form served it, so an edit
+// never activates. "comment" is the revision comment LMD requires to change an active puzzle: an edit
+// without one is refused before any request. An inactive puzzle's form (activation field "frei", no
+// "comment") takes none, and the output then says "comment_posted": false; any other form without
+// "comment" fails. It prints {"puzzle_id", "puzzle_url", "image_id" (only with a new image),
+// "comment_posted" (only false), "html"}. The caller re-archives the puzzle afterwards
+// (create-lmd-page/reference/edit-live-page.md).
 //
 // values.json, every key required: {"slug", "title", "code", "difficulty" (1-5), "sudoku" ("Ja" | "Nein"),
 //   "labels" ([<n> of label_<n>]), "freetags" (string), "codedescr_en" (string, may be empty)}.
 //
 // Any failure exits 1 with "lmd_driver: <error>" on stderr; a usage error exits 2. A failure once an image
-// is on LMD also prints one JSON line on stdout, {"failed", "uploaded", "image_id", "submitted"}: what already
-// reached LMD, so a rerun can see an image or puzzle no id records. "uploaded" is true once the upload was
-// sent, "image_id" is null until it is read (or is --image-id's), "submitted" true once "Create" was clicked.
-// Every CDP request, the
-// connection to Chrome and each page load has the --timeout-ms deadline; a JavaScript dialog on the page is
-// dismissed and is a failure; the tab is closed on every exit. Field names and where the ids appear:
+// was uploaded or a submit was clicked also prints one JSON line on stdout, {"failed", "uploaded",
+// "image_id" (null until read), "submitted"}: what already reached LMD, so a rerun can see an image or
+// puzzle no id records. Field names and where the ids appear:
 // docs/research/2026-11-06-lmd-upload-and-submit-forms.md.
 import { DriverError, fail, UsageError, withTab } from "./cdp.mjs";
 import { IMAGE_PLACEHOLDER, readInputs } from "./lmd_inputs.mjs";
@@ -55,13 +44,11 @@ const PUZZLE_PAGE = "/Raetselportal/Raetsel/zeigen.php";
 const GERMAN_TEXT = ["htmlcode", "codedescr"];
 const DATE_FIELDS = ["day", "month", "year", "hour", "min", "sec"];
 
-// What the page says, for an error report: its URL and its visible text.
 const pageReport = async (tab) => {
   const { url, text } = await tab.evaluate("({ url: location.href, text: (document.body?.innerText ?? '').replace(/\\s+/g, ' ').trim().slice(0, 4000) })");
   return `${url}: ${text}`;
 };
 
-// Refuses a page without `selector`; a login form there means the browser is logged out.
 async function requirePage(tab, selector, what) {
   const { hasForm, login } = await tab.evaluate(
     `({ hasForm: !!document.querySelector(${JSON.stringify(selector)}), login: !!document.querySelector('input[name=pwd]') })`);
@@ -92,9 +79,9 @@ async function uploadImage(tab, base, png, name) {
     form.elements.offen.checked = false;
     form.querySelector('[name=dateiupload]').click();
   })()`, "the image upload");
-  // The id is read from a fresh copy of the list; the POST's answer is kept for the error report, as it
-  // carries LMD's reason for a refused upload. Right after an upload LMD serves /Dateien/ with the file list
-  // and no upload form, so the reload needs the list, not the form.
+  // The POST's answer is kept for the error report: it carries LMD's reason for a refused upload. Right
+  // after an upload LMD serves /Dateien/ with the file list and no upload form, so the reload needs the
+  // list, not the form.
   const answer = await pageReport(tab);
   await tab.navigate(page);
   await requirePage(tab, "table.upload_list_gross", "upload list");
@@ -133,10 +120,9 @@ async function submitPuzzle(tab, base, form, html) {
   if (problem) fail(problem);
   posted.submitted = true;
   await tab.submit("document.querySelector('input[name=einstellen]').click()", "the puzzle submit");
-  // Live LMD answers "Create" on einstellen.php itself: "The puzzle has been saved. Edit Puzzle <id> To the
-  // puzzle page", with the form shown again, emptied. The id is read from the "To the puzzle page" link (the
-  // site menu's own zeigen.php link has no id); a page without the notice, or without exactly one such id,
-  // is a refusal.
+  // Live LMD answers "Create" on einstellen.php itself, with the form shown again, emptied. The id is read
+  // from the "To the puzzle page" link (the site menu's own zeigen.php link has no id); no notice, or not
+  // exactly one id, is a refusal.
   const { saved, ids } = await tab.evaluate(`({
     saved: (document.body?.innerText ?? '').includes(${JSON.stringify(SAVED_NOTICE)}),
     ids: [...new Set([...document.querySelectorAll('a[href]')].map((a) => new URL(a.href))
@@ -148,12 +134,10 @@ async function submitPuzzle(tab, base, form, html) {
   return { id, url: `${base}${PUZZLE_PAGE}?id=${id}` };
 }
 
-// Edit mode: the puzzle's edit form, its page HTML replaced and the fields `form` names set; the rest is
-// submitted as served, activation included (research note, "Edit form").
 async function editPuzzle(tab, base, id, form, html) {
   await tab.navigate(`${base}/Raetselportal/Eigene/einstellen.php?id=${encodeURIComponent(id)}`);
   await requirePage(tab, "input[name=einstellen]", "puzzle edit form");
-  // an inactive puzzle's form serves the activation field and no comment (#2982)
+  // an inactive puzzle's form serves the activation field and no comment
   const noComment = await tab.evaluate(`(() => {
     const f = document.querySelector('input[name=einstellen]').form;
     return !f.elements.comment && !!f.elements.frei;
@@ -184,8 +168,6 @@ async function editPuzzle(tab, base, id, form, html) {
   if (problem) fail(problem);
   posted.submitted = true;
   await tab.submit("document.querySelector('input[name=einstellen]').click()", "the puzzle edit");
-  // Live LMD answers on the edit page: "The puzzle has been changed. Edit Puzzle <id> To the puzzle page".
-  // Anything else, or a link to another puzzle, is a refusal.
   const { changed, ids } = await tab.evaluate(`({
     changed: (document.body?.innerText ?? '').includes(${JSON.stringify(CHANGED_NOTICE)}),
     ids: [...new Set([...document.querySelectorAll('a[href]')].map((a) => new URL(a.href))
@@ -199,7 +181,6 @@ async function editPuzzle(tab, base, id, form, html) {
   return { url: `${base}${PUZZLE_PAGE}?id=${id}`, commentSkipped: noComment };
 }
 
-// What reached LMD so far, printed on a failure after the upload.
 const posted = { uploaded: false, image_id: null, submitted: false };
 
 async function main() {

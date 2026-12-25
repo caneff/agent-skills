@@ -1,15 +1,6 @@
-"""The merge check, `fix-check.sh <n>`: which branch it reads and which review
-it asks for (a rebased branch, a slice, a spec's integration branch, the
-primary checkout), and the GitHub reads under it.
-
-Seam: the real script, run from a linked worktree of a throwaway repo whose
-`origin` is a bare clone, with a fake `gh` on PATH and the review cache under
-a fake HOME (`fix_check_testlib.py`). Every refusal case also asserts the
-message names its cause, so a refusal for another reason (a missing file, a
-failed setup) does not pass for the one under test (`AGENTS.md` § Recurring
-defect classes, class 3).
-
-Each case builds its own throwaway world under pytest's temp dir.
+"""Seam: the real script, run from a linked worktree of a throwaway repo with a
+fake `gh` and review cache (`fix_check_testlib.py`). Every refusal case asserts
+the message names its cause (`AGENTS.md` § Recurring defect classes, class 3).
 """
 # ruff: noqa: F811 (a test takes an imported fixture by name)
 
@@ -36,9 +27,6 @@ from fix_check_testlib import (  # noqa: F401 (fixtures are taken by name)
 
 @pytest.fixture
 def rebased(make_world):
-    """A rebase after the review wave moves every committer date past the
-    sidecars, and the sidecars must still read as this dispatch's: the branch
-    is dated by author time."""
     w = make_world(author_date=time.time() - 3600)
     w.findings(standards=["S1"])
     written = time.time() - 1800  # after the commits were authored, before the rebase
@@ -71,11 +59,6 @@ def test_sidecars_older_than_the_branchs_authored_commits_are_still_an_earlier_d
     assert_fix_check(
         rebased, 1, "findings-standards-5.jsonl is older than the first commit"
     )
-
-
-# A slice of a spec run is reviewed once on its integration branch, so its own
-# branch runs no wave. The skip is read from the base dispatch recorded, never from the
-# missing dispositions file (defect class 1).
 
 
 def test_a_base_recorded_for_another_ticket_excuses_nothing(world):
@@ -114,8 +97,6 @@ def test_before_its_pr_exists_the_slice_says_its_base_is_checked_at_the_merge(
     assert_fix_check(slice_world, 0, "no open PR from implement-5 yet")
 
 
-# fix-check passes a slice with no review, so a slice PR opened against main
-# would land there unreviewed; the base GitHub holds is read, not the one dispatch meant.
 def test_a_slice_pr_into_its_spec_3_passes(slice_world):
     slice_world.prs = [(40, "spec-3")]
     slice_world.write_gh()
@@ -161,10 +142,8 @@ def test_the_controllers_origin_implement_5_reads_the_same_recorded_base(slice_w
     )
 
 
-# The spec is reviewed once on its integration branch `spec-<p>`, and the
-# merge check is keyed on the spec number: one disposition per finding of
-# that review, every `fixed` sha on `spec-<p>` past main. The branch holds a
-# landed slice that closes #4, as a slice's squash merge into `spec-3` does.
+# The branch holds a landed slice that closes #4, as a slice's squash merge into
+# `spec-3` does.
 @pytest.fixture
 def spec_world(make_world):
     w = make_world(ticket=3, branch="spec-3")
@@ -200,7 +179,6 @@ def test_a_fixed_sha_that_is_no_commit_on_spec_3_is_refused(spec_world):
 
 
 def test_a_finding_moved_onto_a_slice_the_integration_pr_closes_passes(spec_world):
-    # #1700: a slice filed mid-run is the finding's home, and the integration PR closes it on merge.
     w = spec_world
     w.dispositions(
         fixed("S1", w.fix_sha), {"id": "P1", "outcome": "moved", "ticket": 4}
@@ -242,7 +220,6 @@ def test_a_spec_review_with_every_finding_disposed_passes_on_origin_spec_3(spec_
     assert_fix_check(w, 0, "2 findings, each disposed once", w.primary, "origin/spec-3")
 
 
-# From the primary checkout, as the controller runs it: the branch is named, never HEAD.
 @pytest.fixture
 def s1_world(world):
     world.findings(standards=["S1"])
@@ -276,9 +253,6 @@ def test_no_ticket_number_is_a_usage_error(world):
     assert done.returncode == 2 and "usage" in done.stderr, (
         f"got {done.returncode}: {done.stderr}"
     )
-
-
-# -- the GitHub reads, over the issue module's in-memory adapter (#1786) -------
 
 
 def test_the_slice_prs_and_moved_state_read_through_the_tracker(monkeypatch):

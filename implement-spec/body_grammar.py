@@ -1,8 +1,6 @@
 """The Markdown grammar of a ticket body, the part of the frontier reader that
-needs no tracker but `TrackerError`: fences and quotation (`unfenced`,
-`visible`), headed sections, `- **Key**: value` lines, the `Blocked by`
-declaration and the parent declaration. `frontier.py` re-exports the names
-other modules import from it.
+needs no tracker but `TrackerError`. `frontier.py` re-exports the names other
+modules import from it.
 
 The grammar is stated in `references/frontier.md`.
 `flow/lane/src/ticket_body.rs` ports the blocked-by half of it.
@@ -16,24 +14,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
 
 import tracker_core
 
-# An ATX heading whose text is exactly "Blocked by", any level, any case —
-# `##` is what `/to-tickets` emits and what the grammar specifies.
 _HEADING = re.compile(r"^ {0,3}#{1,6}[ \t]+blocked by[ \t]*:?[ \t]*$", re.IGNORECASE)
 
 
-# The one heading rule every ticket reader uses: CommonMark's ATX heading,
-# up to three spaces before the `#`. `closing_ticket` imports it and
-# `closure` reads through `section`, rather than either carrying its own.
+# The one heading rule every ticket reader uses: CommonMark's ATX heading, up
+# to three spaces before the `#`.
 HEADING = re.compile(r"^ {0,3}#{1,6}[ \t]+\S")
 
 
 # The inline forms the tree also writes: `Blocked by: #7, #8` at the top of a
-# /wayfinder child (docs/agents/issue-tracker.md), and `**Blocked by:** ...`
-# in to-tickets' local ticket template. Anchored at the line start and
-# allowing no `#` before the words, so a heading is never read as one of
-# these and prose that merely says "blocked by #7" mid-sentence is not a
-# declaration. All three allow at most three spaces of indent: four or more
-# is an indented code block in CommonMark, a quotation and not a declaration.
+# /wayfinder child, and `**Blocked by:** ...` in to-tickets' local ticket
+# template. Anchored at the line start with no `#` before the words, so a
+# heading is never one of these and prose saying "blocked by #7" mid-sentence
+# is no declaration. At most three spaces of indent: four or more is an
+# indented code block in CommonMark.
 _INLINE = re.compile(
     r"^ {0,3}(?![ \t])[*_]{0,2}[ \t]*blocked by[ \t]*:?[ \t]*[*_]{0,2}[ \t]*:?[ \t]*(.*)$",
     re.IGNORECASE,
@@ -51,41 +45,31 @@ _REFERENCE = re.compile(r"(?<![0-9A-Za-z_/#-])#(\d+)")
 _FOREIGN = re.compile(r"[0-9A-Za-z_.-]+/[0-9A-Za-z_.-]+#[0-9]+")
 
 
-# "None", however it is dressed: `None`, `- None`, `None — can start
-# immediately.` The stated way to say a ticket has no blockers.
 _NONE = re.compile(r"^[-*\s]*none\b", re.IGNORECASE)
 
 
-# A fenced region — ``` or ~~~ — is quoted material, never a declaration.
-# `to-tickets/SKILL.md` ships a fenced issue template containing a
-# `## Blocked by` heading, and a ticket quoting the grammar carries one too;
-# reading either as this ticket's own answer dispatches a worker on an
-# example. The whole run is captured, not three characters, because
-# CommonMark closes a fence only on the same character with a run at least
-# as long: a ```` fence is exactly what quotes content that itself contains
-# ```, and reading that inner line as the closer hands the rest of the
-# quotation back to the reader as live document.
+# A fenced region (``` or ~~~) is quoted material, never a declaration:
+# `to-tickets/SKILL.md` ships a fenced issue template with a `## Blocked by`
+# heading, and reading it as the ticket's own answer dispatches a worker on an
+# example. The whole run is captured because CommonMark closes a fence only on
+# the same character with a run at least as long: a ```` fence quotes content
+# that itself contains ```.
 #
-# CommonMark recognises a fence marker only at up to three spaces of
-# indentation; four spaces or a tab is indented code, not a fence. A marker
-# past that bound is quotation like any other indented line, and
-# `visible()`'s own `_QUOTED` bound below already knows to drop it — this
-# bound has to agree with that one, or a quoted fence with no matching
-# closer swallows every real line after it, declaration included.
+# The three-space bound must agree with `_QUOTED`'s below: a marker past it is
+# indented code, and a quoted fence with no closer would swallow every real
+# line after it.
 _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})[ \t]*$")
 
 
 _FENCE_OPEN = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 
 
-# A slice is a ticket a spec run hands out (`frontier.py`'s `slice` bucket). The spec parent need not carry the
-# queried label — it may carry `spec` alone — so the parent never reaches
-# this reader as a candidate, and its slices would read as ordinary
-# unblocked tickets and be built one by one. The slice is found from its
-# side: its parent, by the sub-issue endpoint or a `Part of #<n>` line,
-# carries `spec`. `/to-tickets` writes it under a `## Parent` heading as
-# `Part of [Spec: ...](https://github.com/<o>/<r>/issues/<n>).`, and a bare
-# `#<n>` under that heading is the same declaration.
+# A slice is a ticket a spec run hands out. The spec parent may carry `spec`
+# alone and never reach this reader as a candidate, so the slice is found from
+# its side: its parent, by the sub-issue endpoint or a `Part of #<n>` line,
+# carries `spec`. `/to-tickets` writes it under a `## Parent` heading as `Part
+# of [Spec: ...](https://github.com/<o>/<r>/issues/<n>).`, and a bare `#<n>`
+# under that heading is the same declaration.
 _PART_OF = re.compile(r"^ {0,3}Part of\b(?:\s+#(\d+)\b)?", re.IGNORECASE)
 
 
@@ -98,8 +82,6 @@ _LINK = re.compile(r"\[[^\]]*\]\([^)]*\)|https?://\S+")  # text and URL: not a b
 _ISSUE_LINK = r"https://github\.com/{repo}/issues/(\d+)\b"
 
 
-# Any repo's issue, as a URL or `owner/repo#<n>`: on a `Part of` line that
-# names none in this repo, it is a declaration this reader cannot resolve.
 _ANY_ISSUE = re.compile(
     r"https://github\.com/[^/\s]+/[^/\s]+/issues/\d+|" + _FOREIGN.pattern
 )
@@ -112,7 +94,7 @@ def unfenced(lines):
         if fence is None:
             opener = _FENCE_OPEN.match(line)
             if opener:
-                fence = opener.group(1)  # an opener may carry an info string
+                fence = opener.group(1)
                 continue
             yield i, line
             continue
@@ -123,11 +105,9 @@ def unfenced(lines):
                 fence = None
 
 
-AMBIGUOUS = object()  # `blocked_by_section`'s answer to two declarations
+AMBIGUOUS = object()
 
 
-# An indented code block or a blockquote line is quotation, whatever it
-# says: four or more spaces or a tab of indent, or a `>` within three.
 _QUOTED = re.compile(r"^(?: {4}|\t| {0,3}>)")
 
 
@@ -139,13 +119,11 @@ def visible(lines):
     return [(i, line) for i, line in unfenced(lines) if not _QUOTED.match(line)]
 
 
-# `- **Directive**: <value>` — a key in optional emphasis, then a colon. The
-# colon may sit inside the emphasis (`**Directive:**`): that closing run is
-# consumed whatever follows it, since the key's own emphasis is balanced and
-# `**Directive:**`#include <path>`` is a valid line. A colon after the
-# emphasis (`**Directive**:`) keeps a bold value's markers, `**Directive**:**x**`
-# reading as the value `**x**`. `implement-spec/closing_ticket.py`
-# reads it too: two copies drifted once.
+# `- **Directive**: <value>`: a key in optional emphasis, then a colon. A colon
+# inside the emphasis (`**Directive:**`) consumes that closing run whatever
+# follows; a colon after it (`**Directive**:`) keeps a bold value's markers,
+# `**Directive**:**x**` reading as the value `**x**`.
+# `implement-spec/closing_ticket.py` reads it too: two copies drifted once.
 _KEY = re.compile(
     r"^[ \t]*[-*+][ \t]*(?:"
     r"[*_]{1,2}(?P<inside>[A-Za-z][A-Za-z -]*?)[ \t]*:[*_]{1,2}"
@@ -167,8 +145,7 @@ def key_line(line):
 def sections(lines, heading_re):
     """The text under every heading in `lines` (`visible()` output) that
     `heading_re` matches, in order: the lines up to the next heading of any
-    level, stripped. The section reader `section` and `blocked_by_section`
-    share."""
+    level, stripped."""
     found = []
     for pos, (_, line) in enumerate(lines):
         if not heading_re.match(line):
@@ -192,16 +169,14 @@ def section(text, heading_re):
 
 def blocked_by_section(body):
     """What the ticket states about its blockers, or `None` when it states
-    nothing at all — a ticket that never mentions the relationship is not a
-    ticket that says it has none. `AMBIGUOUS` when it states it more than
-    once: which one is the ticket's own cannot be told from the text, and a
-    quotation of another ticket's declaration reads the same as the real one.
+    nothing: a ticket that never mentions the relationship is not one that says
+    it has none. `AMBIGUOUS` when it states it more than once: a quotation of
+    another ticket's declaration reads the same as the real one.
 
-    Three written forms, the section listed first as the canonical one
-    `/to-tickets` emits: the lines under a `## Blocked by` heading up to the
+    Three written forms: the lines under a `## Blocked by` heading up to the
     next heading of any level, or the rest of an inline `Blocked by:` /
-    `**Blocked by:**` line in the preamble. Every visible occurrence of
-    either form is one declaration."""
+    `**Blocked by:**` line in the preamble. Every visible occurrence of either
+    is one declaration."""
     lines = visible((body or "").splitlines())
     answers = sections(lines, _HEADING)
     for _, line in lines:
@@ -250,17 +225,13 @@ def _parent_number(body, repo):
     a `Part of #<n>` line, a `Part of [..](<this repo's issue URL>)` line, or
     the first `#<n>` / this repo's issue URL under a `## Parent` heading.
 
-    A `## Parent` section that names no such issue — empty, prose, another
-    repo's link — raises `TrackerError`: a declaration this reader cannot
-    resolve is not "no parent". `None` under it, as `Blocked by` says it, is
-    no parent. A `Part of` line outside the heading that names another
-    repo's issue and none in this one raises too; a `Part of` line naming no
-    issue at all is prose.
+    A `## Parent` section naming no such issue (empty, prose, another repo's
+    link) raises `TrackerError`: an unresolvable declaration is not "no parent".
+    `None` under it is no parent. A `Part of` line outside the heading naming
+    only another repo's issue raises too; one naming no issue is prose.
 
-    `flow/lane/src/bin/implement_dispatch/base/mod.rs` `body_parent` reads
-    the same grammar and names the same number; a change to one is a change
-    to both. Its doc states where its "no number" answers differ from this
-    one's.
+    `flow/lane/src/bin/implement_dispatch/base/mod.rs` `body_parent` reads the
+    same grammar; a change to one is a change to both.
     """
     link = re.compile(_ISSUE_LINK.format(repo=re.escape(repo)), re.IGNORECASE)
     in_parent = False

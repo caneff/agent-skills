@@ -1,9 +1,3 @@
-"""Tests for performance's recording directory, per-test coverage contexts and the
-CLI's `NODE_OPTIONS` check.
-
-Tests that call `record()` stub the clock and the load; the `--record` CLI tests
-read the real ones."""
-
 import json
 import os
 import shutil
@@ -16,8 +10,6 @@ from perf_cost import context_sole_covers
 from perf_cost import parse_junit as _parse_junit
 from perf_record import await_stamp, read_recording, record, sweep_id
 from performance_audit_test_support import FIX, HERE, NOW, recorded_durations
-
-# --- the recording directory: `--record` stamps it, `--recording` reads it ---
 
 CTX = FIX / "contexts"
 SWEEP = "/runs/run-1"
@@ -82,7 +74,6 @@ HOOK_ENV = {
 
 
 def _not_run_why(rows):
-    """The test-cost lens's lens-not-run reason in `rows`, or None."""
     for r in rows:
         if r["category"] == "lens-not-run" and r["extra"]["lens"] == "test cost":
             return r["extra"]["why"]
@@ -90,9 +81,8 @@ def _not_run_why(rows):
 
 
 def test_a_suite_run_under_crap_audits_node_hook_is_not_a_timing(repo, tmp_path):
-    # crap-audit instruments sudokupad-sync.user.js (3.7k lines) as Node loads
-    # it: every duration of that run is inflated, so the lens must not rank it,
-    # and says why in its one lens-not-run row.
+    # crap-audit instruments sudokupad-sync.user.js (3.7k lines) as Node loads it, inflating every
+    # duration of that run, so the lens must not rank it.
     out = tmp_path / "rec"
     _record(out, env=HOOK_ENV)
     assert json.loads((out / "run.json").read_text())["instrumented"] is True
@@ -277,9 +267,6 @@ def test_nothing_measured_fails_where_a_fast_suite_passes(
     assert exc.value.code == 2 and "no test" in out.err and out.out == ""
 
 
-# --- per-test coverage contexts (#2012 P2/C6), over a captured coverage.py run ---
-
-
 def test_coverage_contexts_name_what_each_test_alone_ran():
     tests = _parse_junit(CTX / "junit.xml", {"check_calc.py"})
     sole, why = context_sole_covers(str(CTX / "coverage.sqlite"), str(CTX), tests)
@@ -315,6 +302,21 @@ def test_coverage_data_with_no_test_context_leaves_sole_cover_not_determined(tmp
     sole, why = context_sole_covers(str(db), str(CTX), tests)
     assert set(sole.values()) == {None}
     assert all("dynamic_context = test_function" in w for w in why.values())
+
+
+def test_coverage_data_without_branch_arcs_leaves_sole_cover_not_determined(tmp_path):
+    import sqlite3
+
+    db = tmp_path / "cov.sqlite"
+    shutil.copy(CTX / "coverage.sqlite", db)
+    con = sqlite3.connect(db)
+    con.execute("delete from arc")
+    con.commit()
+    con.close()
+    tests = _parse_junit(CTX / "junit.xml", {"check_calc.py"})
+    sole, why = context_sole_covers(str(db), str(CTX), tests)
+    assert set(sole.values()) == {None}
+    assert all("`branch = True`" in w for w in why.values())
 
 
 def test_a_recording_naming_coverage_contexts_puts_them_on_the_rows(tmp_path):
@@ -360,9 +362,6 @@ def test_a_sweep_with_no_recording_says_only_that_no_recording_appeared(tmp_path
     )
     assert "no recording of this sweep" in rows[0]["summary"]
     assert [r["category"] for r in rows] == ["lens-not-run"], rows
-
-
-# --- the CLI reads NODE_OPTIONS from its own environment (#2297) ---
 
 
 def _record_and_read_by_cli(tmp_path, node_options):

@@ -1,4 +1,3 @@
-"""What crap-audit's Python-path and TypeScript-path suites both assert with."""
 # test-only: the crap-audit suites' shared assertion
 
 

@@ -1,4 +1,3 @@
-//! Tests: installing the locked toolsets.
 
 use super::*;
 
@@ -23,8 +22,6 @@ fn mk_tools_repo(c: &Cleanup, rel: &str) -> std::path::PathBuf {
     r
 }
 
-/// Runs one forced cleanup of a fresh branch in `r`, returning the run and
-/// what the fake tools were asked for during it.
 fn tools_run(c: &Cleanup, r: &std::path::Path, extra: &[&str]) -> (support::cleanup::Run, Vec<String>) {
     let log = c.home().join("tools.log");
     let _ = std::fs::remove_file(&log);
@@ -62,8 +59,6 @@ fn each_changed_lockfile_runs_only_its_own_install() {
     assert_eq!(asked, ["python3 common/scratch_run.py install . 600"], "{}", run.text());
 }
 
-/// The lockfile arrives by a plain pull before the run starts, so this run's
-/// own pull moves nothing.
 #[test]
 fn a_lockfile_that_landed_before_the_run_still_installs() {
     let c = Cleanup::new();

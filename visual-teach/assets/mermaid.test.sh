@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# mermaid.js: pure-JS toRgb CSS Color 4 normalization without touching canvas.
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 out=$(node -e '

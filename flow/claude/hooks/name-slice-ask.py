@@ -1,21 +1,20 @@
 #!/usr/bin/env python3
-"""PreToolUse hook on Bash (#2397): a subagent's permission prompt does not
-say which worker (a spec slice or a plain ticket's) is asking, so answer `ask`
-with a reason that does.
+"""PreToolUse hook on Bash: a subagent's permission prompt does not say which
+worker (a spec slice or a plain ticket's) is asking, so answer `ask` with a
+reason that does.
 
-Reads the event on stdin. A call with no `agent_id` is the main session's and
-gets no output. A subagent's command is matched against the `Bash(...)` rules
-of `permissions.ask` in ~/.claude/settings.json, by the grammar of
+A call with no `agent_id` is the main session's and gets no output. A
+subagent's command is matched against the `Bash(...)` rules of
+`permissions.ask` in ~/.claude/settings.json, by the grammar of
 code.claude.com/docs/en/permissions: `*` is any text, a trailing ` *` (or
 `:*`) that is the only wildcard also matches the bare command, and a rule
 applies when the whole command or any subcommand matches it, past leading
-assignments and wrappers. The shell reading is footgun_shell.py's.
+assignments and wrappers.
 
-On a match the reason names the run-file clump whose `agent` is the agent id
-(its tickets and run id; a plain worker's run file is the dispatching
-session's own, outside any spec run), else the agent id. The answer is never `allow`.
-Anything unreadable (the event, the settings, a run file when no other run
-file has the clump) prints nothing and leaves Claude's own ask to apply.
+On a match the reason names the run-file clump whose `agent` is the agent id,
+else the agent id. The answer is never `allow`. Anything unreadable (the
+event, the settings, a run file when no other run file has the clump) prints
+nothing and leaves Claude's own ask to apply.
 """
 
 import json
@@ -30,7 +29,6 @@ import runfile
 
 
 def candidates(command):
-    """The texts an ask rule is matched against."""
     # Imported here: only a subagent's call reads the shell, so a broken module
     # does not fail the main session's calls.
     from footgun_shell import scan_commands, strip_heredocs, strip_prefix
@@ -43,7 +41,6 @@ def candidates(command):
 
 
 def rule_regex(rule):
-    """The regex of one `Bash(...)` rule's inner text."""
     if rule.endswith(":*"):
         rule = rule[:-2] + " *"
     tail = ""
@@ -54,7 +51,6 @@ def rule_regex(rule):
 
 
 def matched_rule(command):
-    """The first ask rule `command` matches, or None."""
     settings = json.loads((Path.home() / ".claude" / "settings.json").read_text())
     ask = settings["permissions"]["ask"]
     if not isinstance(ask, list):

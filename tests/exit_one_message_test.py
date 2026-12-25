@@ -3,8 +3,7 @@
 # all.sh: repo-wide (reads every tracked *_test.py, conftest.py and test-only helper)
 
 An uncaught traceback exits 1 too, so `returncode == 1`, `returncode != 0` and a
-bare `returncode` all stay green on a crash (#2542, #2603; in #2444 a refusal
-test passed on an `IndexError`).
+bare `returncode` all stay green on a crash.
 """
 
 import os
@@ -19,9 +18,8 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def offenders(root):
-    """`path:line` for each bare failed-run assert in a tracked suite, `conftest.py` or
-    `# test-only:` helper under `root`. A listing git cannot give, or one with no `*_test.py`,
-    raises: nothing read is not nothing found."""
+    """A listing git cannot give, or one with no `*_test.py`, raises: nothing read is
+    not nothing found."""
     paths = [os.fsdecode(raw) for raw in tracked(root, "*_test.py")]
     paths += [
         path
@@ -59,7 +57,6 @@ GUARDED = "    assert r.returncode == 1\n    assert 'Traceback' not in r.stderr\
 
 
 def guarded(bound, before=""):
-    """A test whose only message assert is the `Traceback` guard, on `r = <bound>`."""
     return f"{before}def test_x():\n    r = {bound}\n{GUARDED}"
 
 
@@ -71,10 +68,8 @@ def guarded(bound, before=""):
         guarded("subprocess.run([HOOK, 'a'])", "HOOK = 'hooks/x.sh'\n"),
         guarded("subprocess.run(command)"),
         guarded("run_somewhere_else()"),
-        # no binding to read the interpreter from
         "def refused(r):\n" + GUARDED,
         guarded("go()", "def go():\n    return subprocess.run(['node', 'x.mjs'])\n"),
-        # one path of the helper is not Python
         guarded(
             "go(1)",
             "def go(n):\n"
@@ -82,7 +77,6 @@ def guarded(bound, before=""):
             "        return subprocess.run(['bash', 'x.sh'])\n"
             "    return subprocess.run([sys.executable, 'x.py'])\n",
         ),
-        # bound again: the nearest binding is the one the assert reads
         f"def test_x():\n    {PY_RUN}\n    r = subprocess.run(['node'])\n{GUARDED}",
         # a branch that cannot be read is not dropped beside a Python one
         guarded(
@@ -101,7 +95,6 @@ def guarded(bound, before=""):
             "        p = subprocess.run([sys.executable, 'x.py'])\n"
             "    return p\n",
         ),
-        # nor is any other shape of unread call beside a Python branch
         *[
             guarded(
                 "go(1)",
@@ -113,18 +106,15 @@ def guarded(bound, before=""):
             )
             for unread in ("away()", "hook.launch()", "launch(args=['node'])")
         ],
-        # a parameter is not the same-named module constant
         guarded(
             "go(['node'])",
             "cmd = [sys.executable]\ndef go(cmd):\n    return subprocess.run(cmd)\n",
         ),
-        # nor is a global the same-named local of another function
         guarded(
             "go()",
             "def other():\n    cmd = [sys.executable]\n"
             "def go():\n    return subprocess.run(cmd)\n",
         ),
-        # every binding of the command must be Python
         guarded(
             "go(1)",
             "def go(n):\n"
@@ -156,7 +146,6 @@ def test_a_traceback_guard_on_a_run_not_shown_to_be_python_is_reported(source):
             "    return subprocess.run([sys.executable])\n",
         ),
         guarded("go()", "def go():\n    return subprocess.run([sys.executable])\n"),
-        # the helper's setup runs git, what it returns is the Python run
         guarded(
             "go()",
             "def go():\n"
@@ -242,7 +231,6 @@ def test_the_from_import_names_which_module_s_helper_runs(tmp_path):
         ["assert r.returncode == 1", "assert bool(r.stderr)"],
         ["assert r.returncode == 1", "assert '' == r.stdout == r.stderr"],
         ["assert run(1).returncode == 1", "assert 'no' in run(1).stderr"],
-        # the name is bound again before the message is read
         ["assert r.returncode == 1", "r, st = run()", "assert 'no' in r.stderr"],
         ["assert r.returncode == 1", "for r in runs:", "    assert 'no' in r.stderr"],
         ["assert r.returncode == 1", "with run() as r:", "    assert 'no' in r.stderr"],

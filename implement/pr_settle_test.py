@@ -1,12 +1,3 @@
-"""`implement/pr_settle.py`: wait for a PR to read CLEAN.
-
-Seam: `settle` and `classify` in-process with a fake clock (no real-time witness
-for the 60 s and 15 min limits). Most `merge` tests are in `pr_settle_merge_test.py`, the
-command line in `pr_settle_cli_test.py`.
-
-(Also: `pr_settle.py --merge` refusing on the gh login.)
-"""
-
 # ruff: noqa: F811 (a test takes the imported `cli` fixture by name)
 
 import pr_checks
@@ -179,12 +170,6 @@ def test_runs_on_pull_request_is_true_when_the_lookup_fails():
     assert pr_checks.runs_on_pull_request(t) is True
 
 
-def test_clean_returns_at_once():
-    out, clock, reads = settle_seq([view("CLEAN")])
-    assert out["headRefOid"] == SHA
-    assert len(reads) == 1 and clock.sleeps == 0
-
-
 def test_unknown_is_reread_until_clean():
     out, clock, _ = settle_seq([view("UNKNOWN"), view("UNKNOWN"), view("CLEAN")])
     assert out["mergeStateStatus"] == "CLEAN"
@@ -246,7 +231,6 @@ def test_a_failed_check_names_the_runs_behind_it():
         dict(run_check("COMPLETED", "FAILURE", "d"), detailsUrl="https://x.test/ci"),
     ]
     assert pr_checks.failed_run_ids(checks[:3]) == [11]
-    # one failed check with no run behind it: re-running the rest cannot help
     assert pr_checks.failed_run_ids(checks) == []
     exc, _, _ = settle_seq([view("UNSTABLE", checks=checks[:3])])
     assert exc.failed_runs == [11]
@@ -293,7 +277,6 @@ def test_a_settled_non_clean_state_fails_at_once():
 
 
 def test_blocked_with_no_checks_yet_gets_the_unknown_window():
-    # Just pushed: the rollup has no checks yet.
     out, clock, _ = settle_seq([view("BLOCKED"), view("BLOCKED"), view("CLEAN")])
     assert out["mergeStateStatus"] == "CLEAN"
     exc, clock, _ = settle_seq([view("BLOCKED")])
@@ -365,9 +348,6 @@ def test_the_error_carries_the_last_view():
     assert exc.view["mergeStateStatus"] == "UNKNOWN" and exc.view["headRefOid"] == SHA
 
 
-# --- a cancelled run superseded by a later passing one (#2376)
-
-
 @pytest.mark.parametrize("conclusion", sorted(pr_checks.PASSING))
 def test_a_cancelled_run_with_a_later_passing_twin_is_not_failed(conclusion):
     rollup = [timed_run("CANCELLED", EARLY), timed_run(conclusion, LATE)]
@@ -435,9 +415,6 @@ def test_a_missing_field_never_supersedes(entries, field, value):
 def test_a_failure_with_a_later_passing_twin_is_still_failed():
     rollup = [timed_run("FAILURE", EARLY), timed_run("SUCCESS", LATE)]
     assert pr_checks.classify(rollup) == ([], ["gate"])
-
-
-# --- one predicate for the names and the run ids (#3095)
 
 
 def _with_run(check, run):

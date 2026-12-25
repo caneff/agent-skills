@@ -1,6 +1,5 @@
-"""Text gaps in the run docs (#2322, #2323): each test pins one sentence an
-agent needs, read from the file that owns it.
-A phrase is checked after whitespace is folded, so a reflow is not a failure.
+"""Each test pins one sentence an agent needs, read from the file that owns it.
+Whitespace is folded first, so a reflow is not a failure.
 """
 
 import re
@@ -14,7 +13,6 @@ def text(rel):
 
 
 def section(doc, heading):
-    """The text from `heading` to the next `## ` heading."""
     start = doc.index(heading)
     nxt = doc.find(" ## ", start + len(heading))
     return doc[start : nxt if nxt != -1 else len(doc)]

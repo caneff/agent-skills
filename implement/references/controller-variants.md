@@ -39,11 +39,10 @@ message is the "PR up" block (`pr.md` § The PR). On `agy` (`invoke_subagent`
 with `TypeName: "self"`, `Workspace: "share"`, `Model: <model>`), also call
 `send_message` with `Recipient` set to the caller's `conversationId` for every
 question and for the final `"PR up"` block before ending your turn — text
-outside `send_message` is not delivered to the caller. The brief carries `--run
-<run-id>`, so before your suite run you declare it under that run with
-`runfile.py job` (`implement/SKILL.md` § Control), and `--done` after it. If
-`runfile.py` refuses, end your turn with the refusal and the job's core count,
-and launch when the controller resumes you.
+outside `send_message` is not delivered to the caller. The brief's `--run
+<run-id>` goes on your seam run, which declares and closes its own job record
+(`review.md` § Review step 3); any other parallel job you declare by hand, and
+a refusal is handled, as the Control section of `implement/SKILL.md` says.
 
 **Whoever spawned a subagent worker forwards its stray reports** (#3001). A
 reviewer or other nested subagent the worker started reports to the spawner,

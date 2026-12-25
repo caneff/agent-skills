@@ -1,5 +1,5 @@
-"""`extra_runs.py`'s reading of a real seam section: sudokupad-scripts' wording
-(#2211), wrapped lines and a fenced example included."""
+"""`extra_runs.py`'s reading of a real seam section: sudokupad-scripts' wording, wrapped lines
+and a fenced example included."""
 
 import sys
 from pathlib import Path
@@ -46,7 +46,6 @@ def test_text_after_the_closing_count_is_no_answer():
 
 
 def test_a_why_paragraph_after_the_closing_count_is_read_past():
-    # The judge's answer on sudokupad-scripts PR 1550 (#2268).
     answer = (
         "extra run: `npm run test:live:changed`\nextra runs: 1\n\n"
         "why: every change runs `npm run test:live:changed`. The only header lines that changed are "

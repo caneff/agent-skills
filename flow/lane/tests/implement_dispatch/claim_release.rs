@@ -1,11 +1,9 @@
-//! Release and resend after a failure past the claim.
 
 use super::*;
 
 /// A step past the claim that fails through `Claim::fail`: a slice of spec
 /// #500 whose git `config` write (the recorded base) errors, every other call
-/// going to the real git. The dispatch then prints the release line for every
-/// ticket.
+/// going to the real git.
 fn failed_workspace_add(f: &Fixture, repo: &std::path::Path, n: &str, extra: &[(&str, &str)]) -> std::process::Output {
     push_integration_branch(repo, "spec-500");
     let script = format!(

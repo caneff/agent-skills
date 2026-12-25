@@ -1,37 +1,31 @@
 #!/usr/bin/env python3
 """Gemini usage reader: the weekly window's percent used, read from `agy -p /usage`.
+It gates nothing; the refresh timer and fresh-eyes (`reading`, `live_windows`) use it.
 
-Two command-line modes, and the reader fresh-eyes loads (`reading`, `live_windows`). The file kept
-its name when the review wave's Gemini pass, the launch gate it was written for, was retired
-(#2582): the refresh timer and fresh-eyes name it.
+Percent used is `1 - remaining_fraction` of the `gemini-weekly` bucket.
 
-Percent used is `1 - remaining_fraction` of the `gemini-weekly` bucket; the `gemini-5h` bucket is
-the status line's to show and `live_windows` returns it beside the weekly one.
+`--refresh` (the timer's call, `flow/systemd/gemini-usage-refresh.timer`) reads live and
+writes the cache the status line's `flow/ccstatusline-table/helpers/gemini-usage.py`
+shows; exit 0 refreshed, 30 with the reason. This file is
+the cache's only writer.
 
-`--refresh` is the timer's call (`flow/systemd/gemini-usage-refresh.timer`, every 15 minutes): it
-reads `agy -p /usage` live, writes the cache the status line's
-`flow/ccstatusline-table/helpers/gemini-usage.py` shows, and exits, 0 refreshed or 30 with the
-reason. This file stays the cache's only writer.
-
-`--percent` prints the weekly percentage used and its reset time (`12.5 1790000000`), or `unknown`
-with exit 30, and is always 0 or 30. It ignores the cache and reads live. The reset time names the
-window, so two readings of different windows are never subtracted.
+`--percent` reads live, ignoring the cache, and prints the weekly percent used and its reset
+time (`12.5 1790000000`), or `unknown` with exit 30; it is always 0 or 30. The reset
+time names the window, so two readings of different windows are never subtracted.
 
 Any other argument list, none included, is 30 with a usage line.
 
-A live reading that fails raises `agy_session.UsageUnread` naming the case (launch error, refused
-launch, timeout, non-zero exit, non-SUCCESS status, unparseable reply, no weekly bucket, or one
-with no current reading), for `reading(live_only=True)` and `live_windows`; `reading()` on the
-cached path answers None instead. `--percent` puts the reason on stderr, `--refresh` in its line.
+A live reading that fails raises `agy_session.UsageUnread` naming the case, for
+`reading(live_only=True)` and `live_windows`; `reading()` on the cached path answers None.
+`--percent` puts the reason on stderr, `--refresh` in its line.
 
-A missing, stale or malformed weekly reading is no reading, never headroom. That includes a missing
-`gemini-weekly` bucket, a missing fraction and a `1970-01-01` reset, except the unused week: a
-fraction of exactly 1 with that reset is 0% used (`gemini-usage.py` § docstring), its `--percent`
-reading `0 0`.
+A missing, stale or malformed weekly reading is no reading, never headroom: a missing
+`gemini-weekly` bucket, a missing fraction, a `1970-01-01` reset. The exception is the unused
+week: a fraction of exactly 1 with that reset is 0% used (`gemini-usage.py` §
+docstring), `--percent` reading `0 0`.
 
-No `agy` without a login (`common/agy_session.py`): when
-`~/.gemini/antigravity-cli/antigravity-oauth-token` holds no refresh token nothing starts `agy`,
-and `--refresh` says `agy not logged in: ...`.
+With no refresh token in `~/.gemini/antigravity-cli/antigravity-oauth-token` nothing starts
+`agy`, and `--refresh` says `agy not logged in: ...`.
 """
 
 from __future__ import annotations
@@ -61,8 +55,6 @@ PROCEED, UNKNOWN = 0, 30
 
 
 class Verdict(NamedTuple):
-    """A mode's answer: its exit status and its line."""
-
     status: int
     line: str
 
@@ -86,8 +78,6 @@ def load_helper():
 
 
 def parse_reply(text: str) -> dict:
-    """The buckets by id of an `agy -p /usage` JSON reply. Raises UsageUnread when it is not a
-    successful one."""
     unread = agy_session().UsageUnread
     try:
         reply = json.loads(text)
@@ -109,7 +99,7 @@ def fetch_live() -> dict:
     """The buckets of a fresh `agy -p /usage`; raises UsageUnread without them. Costs no model
     turn. Without a login `agy` is never started (`agy_session.launch_env`): it would open a
     sign-in page."""
-    session = agy_session()  # outside the try: a failed import is its own error
+    session = agy_session()
     try:
         with session.launch_env() as env:
             proc = subprocess.Popen(
@@ -143,8 +133,6 @@ def fetch_live() -> dict:
 
 
 def fetch_weekly(helper, now: float) -> tuple[dict, tuple[float, float]]:
-    """(the buckets of one `fetch_live`, their weekly reading); raises UsageUnread without
-    both."""
     buckets = fetch_live()
     weekly = helper.window(buckets, helper.WEEKLY, now)
     if weekly is not None:
@@ -171,10 +159,10 @@ def write_cache(path: Path, buckets: dict, now: float) -> None:
 
 
 def reading(live_only: bool = False) -> tuple[float, float] | None:
-    """(weekly percent used, its reset time) from the cache, refreshed from `agy`
-    when it is missing, stale or holds no weekly reading, or None when no fresh weekly
-    reading exists. `live_only` skips the cache: a reading taken around an event must
-    not be older than the event, and a failed one raises UsageUnread instead of None."""
+    """`(weekly percent used, its reset time)` from the cache, refreshed from `agy`
+    when missing or stale, or None when there is no fresh weekly reading.
+    `live_only` skips the cache, since a reading taken around an event must not be
+    older than it, and raises UsageUnread on failure instead of returning None."""
     helper = load_helper()
     now = time.time()
     buckets = None if live_only else helper.read_cache(now)
@@ -202,8 +190,6 @@ def live_windows() -> tuple[tuple[float, float], tuple[float, float] | None]:
 
 
 def refresh() -> Verdict:
-    """Read `agy -p /usage` live and write the cache: the status cell's feed. It starts nothing
-    without a login."""
     problem = agy_session().login_problem()
     if problem:
         return Verdict(UNKNOWN, problem)
@@ -239,8 +225,6 @@ class Parser(argparse.ArgumentParser):
 
 
 class Once(argparse.Action):
-    """Set the flag, refusing a repeated one."""
-
     def __call__(self, parser, namespace, values, option_string=None):
         if getattr(namespace, self.dest):
             parser.error(f"{option_string} given twice")

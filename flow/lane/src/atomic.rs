@@ -1,20 +1,16 @@
-//! Replace a file so a reader, or a process that dies partway, sees the old
-//! contents or the new ones and never a mix. One writer for the worker
-//! sidecar, the trust seed and the installed hooks.
+//! Replace a file so a reader, or a process that dies partway, never sees a mix.
 
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
-/// Writes `bytes` to `tmp`, fsyncs them, optionally sets `mode`, renames
-/// `tmp` over `path`, and fsyncs `path`'s directory so the rename itself
-/// survives a crash. A failure before the rename removes `tmp` and leaves
-/// `path` as it was. `before_write` sees the open temp file first: a test
-/// failpoint's seam, a no-op everywhere else.
+/// Writes `bytes` to `tmp` and renames it over `path`, fsyncing the file and
+/// then `path`'s directory so the rename survives a crash. A failure before
+/// the rename removes `tmp` and leaves `path` as it was. `before_write` sees
+/// the open temp file first: a test failpoint's seam.
 ///
-/// The rename has landed by the time the directory is synced, so a failed
-/// directory fsync is noted on stderr rather than returned: a caller told a
-/// landed write failed acts on a false answer.
+/// A failed directory fsync is noted on stderr, not returned: the rename has
+/// landed, and a caller told a landed write failed acts on a false answer.
 pub fn replace(path: &Path, tmp: &Path, bytes: &[u8], mode: Option<u32>, before_write: impl FnOnce(&mut std::fs::File)) -> std::io::Result<()> {
     let written = (|| {
         let mut f = std::fs::File::create(tmp)?;

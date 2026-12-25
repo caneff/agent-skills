@@ -1,6 +1,3 @@
-"""The sweep index page: one table, a row per audit, built from one `IndexModel`
-(moved out of driver.py, which may not grow, #2479)."""
-
 import dataclasses
 import html
 from pathlib import Path
@@ -18,8 +15,7 @@ _INDEX_CSS = """main { --vt-measure: 1080px; }
 
 @dataclasses.dataclass
 class IndexModel:
-    """Everything the sweep index renders — one value the collect step fills
-    in, so the renderer takes a model instead of nine positionals."""
+    """Everything the sweep index renders, filled in by the collect step."""
 
     collection: str
     repo: str
@@ -40,19 +36,17 @@ class IndexModel:
     )  # audit -> diagram-check status
     gap_note: dict = dataclasses.field(
         default_factory=dict
-    )  # audit -> the part of it that did not run (#2987)
+    )  # audit -> the part of it that did not run
     second_opinion: dict = (
         None  # audit -> (agy report link or "", status); None: no column
     )
     comparisons: dict = dataclasses.field(
         default_factory=dict
-    )  # audit -> second_opinion.Comparison, or None for "not compared" (#2481)
+    )  # audit -> second_opinion.Comparison, or None for "not compared"
     agy_ran: list = dataclasses.field(default_factory=list)  # primary runs on agy
 
 
 def _numbers_table(rows):
-    """The sweep numbers (#2081). The change column exists only when an
-    earlier stored sweep of the repo does."""
     with_change = rows[0][2] is not None
     head = "<th>Number</th><th>This sweep</th>" + (
         "<th>Change since the last sweep</th>" if with_change else ""
@@ -70,8 +64,6 @@ def _numbers_table(rows):
 
 
 def _second_cell(second, name, comparisons=None):
-    """One row's second-opinion cell (#2479): the agy report link, else the
-    named status; none when the sweep ran no second opinion."""
     if second is None:
         return ""
     link, status = second.get(name, ("", ""))

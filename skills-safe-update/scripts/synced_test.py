@@ -1,7 +1,3 @@
-"""Tests for upstream.py's one-skill sync (synced.py): the synced-hash record, moving the
-live lock from it, fetching an upstream tree into git, and the stale-lock
-warning. A local git repo stands in for github (fake_gh.py). No network."""
-
 import json
 import os
 import subprocess
@@ -40,9 +36,6 @@ def commit(repo, files):
 
 
 class World:
-    """An upstream repo with skills/foo at an old and a new version, and a
-    local skills repo holding the old version. `old`/`new` are tree shas."""
-
     def __init__(self, tmp_path):
         self.up, self.local = tmp_path / "up", tmp_path / "local"
         for d in (self.up, self.local):
@@ -206,9 +199,6 @@ def test_malformed_record_is_an_error_not_an_empty_one(world):
     world.synced.write_text("{")
     with pytest.raises(json.JSONDecodeError):
         synced.apply_synced(str(world.lock), str(world.synced))
-
-
-# --- stale-lock warning ----------------------------------------------------
 
 
 def warnings(world):

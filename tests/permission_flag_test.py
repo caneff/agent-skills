@@ -1,11 +1,10 @@
-"""No tracked code carries a permission-skipping flag (#2714).
+"""No tracked code carries a permission-skipping flag.
 
 # all.sh: repo-wide (scans every tracked file)
 
-`flow/RULES.md` bans the flag; `flow/claude/hooks/block-footguns.py`
-refuses it in a Bash command, and this holds it out of files. Exempt: `docs/`,
-tests (`*_test.py`, `*.test.*`) and the guard itself, which names what it
-refuses.
+`flow/claude/hooks/block-footguns.py` refuses the flag in a Bash command; this
+holds it out of files. Exempt: `docs/`, tests and the guard itself, which names
+what it refuses.
 """
 
 from pathlib import Path
@@ -29,7 +28,6 @@ def is_exempt(path):
 
 
 def offenders(root):
-    """`path:line` for each tracked, non-exempt line under `root` holding a literal."""
     return [
         f"{path}:{number}"
         for literal in LITERALS

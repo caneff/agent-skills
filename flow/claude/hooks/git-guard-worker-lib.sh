@@ -1,13 +1,10 @@
 # shellcheck shell=bash
 # Sourced by block-dangerous-git.sh, never run: a worker's PR goes through
-# implement/pr_tail.py (#3067), which refuses a body with no `Door:` line and
-# runs its `gh` in a process this hook does not read. It reads the hook's
-# COMMAND and the ownership lib's create_re, runs_gh and gh_dir.
-# check_worker_pr either returns or exits 2.
+# implement/pr_tail.py, which refuses a body with no `Door:` line and runs its
+# `gh` in a process this hook does not read. check_worker_pr either returns or
+# exits 2.
 
-# A worker's workspace: a linked worktree of either harness, or any checkout on
-# an `implement-<n>` branch. WORKER_AT names what matched.
-worker_checkout() { # <dir>
+worker_checkout() {
   local top branch
   top=$(git -C "$1" rev-parse --show-toplevel 2>/dev/null) || return 1
   case "$top/" in

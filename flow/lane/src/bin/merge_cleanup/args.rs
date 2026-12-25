@@ -1,4 +1,3 @@
-//! The command line, parsed, and the `--help` text, `help.txt`.
 
 use super::*;
 
@@ -34,7 +33,6 @@ pub(super) enum Parsed {
     Err(String),
 }
 
-/// A flag's value; a flag with nothing after it reads as empty.
 fn value(it: &mut impl Iterator<Item = String>) -> String {
     it.next().unwrap_or_default()
 }
@@ -53,8 +51,6 @@ pub(super) fn parse_args(argv: impl IntoIterator<Item = String>) -> Parsed {
             "--discard" => a.discard = true,
             "--keep-e2e-artifacts" => a.keep_e2e = true,
             "--unlock-agent" => {
-                // A following flag is not an id, and a missing one must not
-                // read as the flag left off.
                 let id = value(&mut it);
                 if id.is_empty() || id.starts_with('-') {
                     return Parsed::Err("--unlock-agent needs an agent id".into());
@@ -70,7 +66,6 @@ pub(super) fn parse_args(argv: impl IntoIterator<Item = String>) -> Parsed {
                 if !a.branch.is_empty() || !a.pr.is_empty() {
                     return Parsed::Err("one branch at a time".into());
                 }
-                // A bare number or a PR URL is a PR; anything else is a branch.
                 if arg.starts_with(|c: char| c.is_ascii_digit()) {
                     if arg.chars().all(|c| c.is_ascii_digit()) {
                         a.pr = arg;
@@ -88,7 +83,6 @@ pub(super) fn parse_args(argv: impl IntoIterator<Item = String>) -> Parsed {
     Parsed::Args(a)
 }
 
-/// The text after the last `/pull/` of a URL.
 fn pr_url_tail(arg: &str) -> Option<&str> {
     let scheme = arg.find("://")?;
     let after = &arg[scheme + 3..];

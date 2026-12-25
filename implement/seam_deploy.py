@@ -1,9 +1,6 @@
-"""The seam section's `Deploy` line: reading it, running it and carrying what it
-leaves owed. The CLI over it is `selector_check.py deploy`.
-
-`deploy_of` reads the optional `- **Deploy**: `<command>`` line and its
-`- **Owed marker**:` line (#1726) for `drain`'s post-merge step; neither is gate
-text, so editing them never owes a merge a seam run.
+"""The seam section's `Deploy` line and its `Owed marker` line, for
+`selector_check.py deploy` and `drain`'s post-merge step. Neither is gate text,
+so editing them never owes a merge a seam run.
 """
 
 import collections
@@ -20,8 +17,8 @@ sys.path.insert(0, str(_HERE.parent / "common"))
 import scratch_run
 import shellcmd
 
-# What a deploy's output line starts with to be carried into drain's report
-# when the repo declares no `Owed marker` of its own; a declared one adds to it.
+# A deploy output line starting with this is carried into drain's report; a
+# declared `Owed marker` adds to it.
 DEFAULT_OWED = "owed:"
 
 # `command` is the declared deploy command, `markers` the line starts that name
@@ -61,17 +58,15 @@ DEPLOY_SECONDS = float(os.environ.get("DRAIN_DEPLOY_SECONDS", 1800))
 
 def owed_lines(deploy, lines):
     """Every output line starting with one of `deploy`'s owed markers, case
-    ignored, stripped: what the deploy still owes by eye. `drain` reads the
-    same."""
+    ignored, stripped: what the deploy still owes by eye."""
     markers = tuple(m.lower() for m in deploy.markers)
     return [x.strip() for x in lines if x.strip().lower().startswith(markers)]
 
 
 def deploy_refusal(root, before):
     """Why a deploy at `root` with `{before}` set to `before` must not run, or
-    None: `before` is not a commit there (empty, or a placeholder never
-    filled), or the checkout is not on its default branch, which is the tree
-    the deploy would ship. `drain` refuses both (class 1)."""
+    None: `before` is not a commit there, or the checkout is not on its default
+    branch, the tree the deploy would ship (class 1)."""
     found = shellcmd.git(
         ["-C", root, "rev-parse", "--verify", "--quiet", f"{before}^{{commit}}"],
         ok=(0, 1),
@@ -91,16 +86,13 @@ def deploy_refusal(root, before):
 
 
 def run_deploy(root, before):
-    """`deploy --root <dir> --before <sha>` (#2296): the merge routes other than
-    `drain` (`/implement`, a `--chris-merges` hand-over) run the repo's `Deploy`
-    line the way `drain` does. It runs the command from `<dir>` with `{before}`
-    filled, prints its output, then each line starting with an `Owed marker` as
-    `deploy: <line>`. Exit 0 when the deploy exited 0, or printing `no deploy
-    declared` when the repo declares none; 1 printing `deploy failed: <why>` for
-    a refused `--before` or checkout (`deploy_refusal`), a non-zero exit, a
-    timeout (its process group killed) or a command that would not start; 2
-    with the reason on stderr when the declaration cannot be read, never "no
-    deploy" (class 1)."""
+    """`deploy --root <dir> --before <sha>`: run the repo's `Deploy` line from
+    `<dir>` with `{before}` filled, as `drain` does, print its output, then each
+    line starting with an `Owed marker` as `deploy: <line>`. Exit 0 when the deploy
+    exited 0, or printing `no deploy declared`; 1 printing `deploy failed: <why>`
+    (a refused `--before` or checkout, a non-zero exit, a timeout, a command that
+    would not start); 2 with the reason on stderr when the declaration cannot be
+    read, never "no deploy" (class 1)."""
     deploy, why = deploy_of(root)
     if why:
         print(f"selector_check.py deploy: {why}", file=sys.stderr)

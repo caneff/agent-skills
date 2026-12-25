@@ -52,12 +52,13 @@ The judgment pass below reads those rows and reassigns the real bucket.
 
 2. **Pass one — run ruff D1xx over the scope, parse it.**
    ```sh
-   scope="$(realpath "${ARGUMENTS:-.}")"
    mkdir -p .scratch/docstring-coverage
-   ~/.agents/skills/.venv/bin/ruff check --select D100,D101,D102,D103,D104,D105,D106,D107 --output-format json "$scope" > .scratch/docstring-coverage/ruff-out.json
+   ~/.agents/skills/.venv/bin/ruff check --select D100,D101,D102,D103,D104,D105,D106,D107 --output-format json <scope> > .scratch/docstring-coverage/ruff-out.json
    python3 ~/.agents/skills/docstring-coverage/audit.py .scratch/docstring-coverage/ruff-out.json
    ```
-   ruff is the pinned copy
+   `<scope>` is the absolute path step 1 resolved (the folder the user named,
+   else the default), written into the command itself: the shell has no
+   `ARGUMENTS` variable. ruff is the pinned copy
    (`~/.agents/skills/all-audits/SKILL.md` § Pinned tools).
 
    Only the D1xx "missing docstring" codes are selected — not the D2xx/D4xx
@@ -100,14 +101,3 @@ The judgment pass below reads those rows and reassigns the real bucket.
      *Actionable only*). No per-hit cards. Call out the `skip` finds in a
      `vt-callout` — the ones a naive tool-only read would have wrongly told
      the user to document.
-
-## Verify against the fixture
-
-`~/.agents/skills/docstring-coverage/fixtures/sample.py` carries one undocumented public
-function (`undocumented_public`, no docstring — ruff D103 flags it), one
-documented public function (`documented_public` — not flagged), and one
-private function (`_helper`, no docstring but not public — not flagged by
-D1xx). `~/.agents/skills/docstring-coverage/fixtures/answer-key.md` has the captured ruff
-output and the expected finding. Running this skill over
-`~/.agents/skills/docstring-coverage/fixtures/` should reproduce that table: one row,
-`undocumented_public` at line 9, `bucket: document`.

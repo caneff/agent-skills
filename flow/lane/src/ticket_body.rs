@@ -1,6 +1,3 @@
-//! What a ticket body's text declares, read the way
-//! `body_grammar.py` reads it: quotation skipped, headings, the
-//! `Blocked by` declaration and bare `#<n>` references.
 
 /// Fenced, indented and blockquoted lines are quotation, never a ticket's own
 /// declaration. A port of `body_grammar.py`'s `visible()`: a
@@ -37,7 +34,6 @@ pub fn heading_text(line: &str) -> Option<&str> {
         .then(|| t[hashes..].trim())
 }
 
-/// The rest of an inline `Blocked by: ...` / `**Blocked by:** ...` line.
 fn inline_blocked_by(line: &str) -> Option<String> {
     let t = line.trim_start_matches(' ');
     if line.len() - t.len() > 3 || t.starts_with('\t') {
@@ -61,14 +57,11 @@ pub enum Declared {
     Silent,
     /// More than one declaration: which is the ticket's own cannot be told.
     Ambiguous,
-    /// The one declaration's text.
     Text(String),
 }
 
-/// `body_grammar.py`'s `blocked_by_section`, ported: the lines
-/// under a `## Blocked by` heading up to the next heading, or the rest of an
-/// inline `Blocked by:` line in the preamble. A change to one is a change to
-/// both.
+/// `body_grammar.py`'s `blocked_by_section`, ported: a change to one is a
+/// change to both.
 pub fn declared_blockers(body: &str) -> Declared {
     let lines = visible_lines(body);
     let mut answers: Vec<String> = Vec::new();
@@ -134,12 +127,11 @@ fn foreign_refs(text: &str) -> Vec<String> {
     refs
 }
 
-/// What a `Blocked by` declaration's text says, as `body_grammar.py`'s
-/// `section_blockers` answers it: the references it names (each bare `#<n>` as
-/// `<n>`, then each cross-repo `owner/repo#<n>` as written), none, or nothing
-/// this grammar can read (empty, or prose such as `TBD`). A cross-repo form
-/// naming `slug`, the ticket's own repo, in any case is its number. A change to
-/// one is a change to both.
+/// `body_grammar.py`'s `section_blockers`, ported: the references named (each
+/// bare `#<n>` as `<n>`, then each cross-repo `owner/repo#<n>` as written, or
+/// as its number when it names `slug`, the ticket's own repo, in any case),
+/// none, or nothing this grammar can read (empty, or prose such as `TBD`). A
+/// change to one is a change to both.
 #[derive(Debug, PartialEq)]
 pub enum SectionBlockers {
     Refs(Vec<String>),

@@ -1,9 +1,6 @@
-//! Tests: moot branches, late scratch files and the refusal wording.
 
 use super::*;
 
-/// `implement-<n>` cut from main at once and pushed, with `commits` commits
-/// of its own and no merged PR recorded for it.
 fn mk_unmerged_branch(c: &Cleanup, r: &std::path::Path, n: &str, commits: usize) {
     let d = s(r);
     let b = format!("implement-{n}");
@@ -52,8 +49,6 @@ fn an_open_ticket_with_no_commits_ahead_is_still_refused() {
 
 #[test]
 fn a_slice_moot_branch_is_judged_against_its_spec_base() {
-    // One commit lands on spec-9, and the slice sits on it: ahead of main by
-    // that commit, ahead of its recorded base by none.
     let c = Cleanup::new();
     let r = c.mkfixture("r1545d");
     let d = s(&r);
@@ -103,8 +98,6 @@ fn reap_removes_a_moot_workspace_and_keeps_one_with_a_commit() {
 
 #[test]
 fn a_live_session_refusal_prints_no_discard_line_and_keeps_the_scratch() {
-    // The listing names files that went; a removal a live session refuses
-    // took none of them.
     let c = Cleanup::new();
     let (r, wt) = lane_workspace(&c, "r1699b", "implement-1699b");
     ignored_dirs(&r, &wt, &[".scratch"]);
@@ -152,8 +145,6 @@ fn reap_removes_a_landed_workspace_holding_scratch() {
 
 #[test]
 fn reap_holds_a_no_commit_workspace_holding_scratch_instead_of_failing() {
-    // Not landed, so its scratch is not discarded; the plan must say so
-    // rather than promise a removal the guard then refuses.
     let c = Cleanup::new();
     let r = c.mkfixture("r1699f");
     mk_unmerged_branch(&c, &r, "1550", 0);
@@ -187,7 +178,6 @@ fn an_ignored_name_refusal_names_the_discardable_line_as_the_fix() {
 
 #[test]
 fn a_scratch_refusal_does_not_offer_the_discardable_line() {
-    // .scratch/ is evidence, never something to declare discardable.
     let c = Cleanup::new();
     let (r2, wt2) = unlanded_workspace(&c, "r1545g", "implement-1547");
     ignored_dirs(&r2, &wt2, &[".scratch"]);

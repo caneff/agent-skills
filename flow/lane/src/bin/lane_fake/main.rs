@@ -1,20 +1,11 @@
 //! A test-only fake standing in for `gh`, invoked through a PATH entry named
-//! `gh` that points at this same binary — it picks its role from argv[0].
-//! Every call is appended to `$CALL_LOG` (when set) as `<role> <args...>`,
-//! then checked against a typed allowlist of real subcommands (from `gh
-//! --help`) before any scenario logic runs: a subcommand missing from that
-//! list is refused, the lesson of a stub that accepted a subcommand that does
-//! not exist and hid a command that fails on the real machine. Scenario
-//! behavior is driven by env vars: GH_STATE, GH_LABELS for implement-dispatch;
-//! GH_PR_HEADS, GH_ASSIGNEES, GH_ISSUE_EDIT_FAIL, GH_PR_CLOSES,
-//! GH_PR_CLOSES_FAIL for merge-cleanup; GH_SUBISSUES_<n>, GH_PARENT_<n> and
-//! the `git` role's GIT_BEFORE_PUSH for a spec's integration branch. A second
-//! role, `git`, is a passthrough proxy to the real binary (`REAL_GIT`, an
-//! absolute path) rather than a scenario stub, since replicating real git is
-//! not this fake's job; `GIT_HANG`/`GH_HANG` make it or `gh` hang forever on a
-//! call whose args contain the given substring, standing in for a hung
-//! subprocess so a test can prove an OS-level bound actually fires. Never
-//! installed — see install.sh.
+//! `gh` that points at this same binary: it picks its role from argv[0]. Every
+//! call is appended to `$CALL_LOG` as `<role> <args...>`. A subcommand missing
+//! from the typed allowlist is refused before any scenario logic: a stub once
+//! accepted a subcommand that does not exist and hid a command that fails on
+//! the real machine. The `git` role proxies the real binary (`REAL_GIT`);
+//! `GIT_HANG`/`GH_HANG` hang a call whose args contain the given substring.
+//! Never installed: see install.sh.
 
 mod allow;
 mod barrier;
@@ -57,8 +48,6 @@ fn main() -> ExitCode {
 
     let allowed = match role.as_str() {
         "gh" => gh_allowed(&args),
-        // A passthrough proxy to the real git (the hang tests use it): its
-        // subcommand surface is git's own, not ours to allowlist.
         "git" => true,
         _ => {
             eprintln!("lane-fake: invoked as unknown role '{role}' (expected gh or git)");

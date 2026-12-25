@@ -1,5 +1,3 @@
-"""The fixtures the `drain` suites share."""
-
 import os
 import shutil
 from pathlib import Path
@@ -16,8 +14,6 @@ import drain
 
 @pytest.fixture(scope="session")
 def _herdr_guard_bin(tmp_path_factory):
-    """A directory holding a failing `herdr` executable so any un-sandboxed
-    subprocess on `PATH` fails instead of reaching the real `herdr`."""
     bin_dir = tmp_path_factory.mktemp("no-herdr")
     stub = Path(bin_dir, "herdr")
     stub.write_text(
@@ -32,11 +28,10 @@ def _herdr_guard_bin(tmp_path_factory):
 
 @pytest.fixture(autouse=True)
 def no_real_herdr(monkeypatch, _herdr_guard_bin):
-    """Keep every `drain` test from reaching the real `herdr` daemon: in-process
-    calls fail via `pytest.fail` (a `BaseException` that `except Exception` /
-    `DrainStop` / `CmdError` cannot swallow) unless `PATH` points `herdr` at a
-    sandbox stub (such as `Sandbox.bin/herdr`), and `PATH` puts a failing stub
-    ahead of the outer `PATH`."""
+    """Keep every `drain` test from reaching the real `herdr` daemon. In-process
+    calls fail via `pytest.fail`, a `BaseException` that drain's `except
+    Exception` / `DrainStop` / `CmdError` cannot swallow, unless `PATH` points
+    `herdr` at a sandbox stub; a failing stub sits ahead of the outer `PATH`."""
     blocked = {
         os.path.realpath(p)
         for p in (str(Path(_herdr_guard_bin, "herdr")), shutil.which("herdr"))
@@ -73,7 +68,6 @@ def no_real_herdr(monkeypatch, _herdr_guard_bin):
 
 @pytest.fixture(autouse=True)
 def clean_backend_env(monkeypatch):
-    """Tests start with no outer ANTIGRAVITY_AGENT so `--backend` defaults stay deterministic."""
     monkeypatch.delenv("ANTIGRAVITY_AGENT", raising=False)
 
 
@@ -92,8 +86,8 @@ def sb(tmp_path):
 
 @pytest.fixture
 def d(monkeypatch, tmp_path):
-    """The drain module with every wait knob shortened for one test; monkeypatch restores them.
-    `JOBS_DIR` is an empty directory, so no test reads this machine's live `job-run` jobs."""
+    """The drain module with a short poll and an empty `JOBS_DIR`, so no test reads this
+    machine's live `job-run` jobs."""
 
     monkeypatch.setattr(drain_config, "POLL_SECONDS", 0.05)
     empty = tmp_path / "no-jobs"

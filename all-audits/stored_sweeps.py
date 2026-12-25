@@ -1,13 +1,10 @@
-"""The stored sweeps and their audit records (#1679, #1680, #1747).
+"""The stored sweeps and their audit records.
 
 A `multi` sweep is stored outside the pruned cache, under
-`stored_sweeps_base()/<repo>/<sweep-id>/`, and files one audit record, a
-GitHub issue, in the swept repo. This module owns that layout and every `gh`
-call about it: who owns the repo, its triage label, filing the record,
-posting its missing comments, reading its state, and pruning the sweeps whose
-record is closed. The sweep driver calls it; it never spawns `claude`.
-Every `gh` call goes through `common/tracker.py` (#1730, #1879), so each is
-bounded by a timeout and a failed call raises rather than reading as an answer.
+`stored_sweeps_base()/<repo>/<sweep-id>/`, and files one audit record, a GitHub
+issue, in the swept repo. This module owns that layout and every `gh` call
+about it, each through `common/tracker.py`: bounded by a timeout, and a failed
+call raises rather than reading as an answer.
 """
 
 import datetime as _dt
@@ -25,9 +22,7 @@ import records
 import tracker
 import tracker_core
 
-MULTI_DIR = (
-    "multi"  # under stored_sweeps_base(): one folder per sweep id, never a repo's
-)
+MULTI_DIR = "multi"
 
 
 def new_tracker(slug=None):
@@ -48,14 +43,15 @@ def stored_sweeps_base():
 
 def repo_identity(repo):
     """(`owner/name` on GitHub, None) when `gh` reports an owner on the shared
-    owner list (`common/owned-owners.txt`) for the repo, else (None, why it is
-    refused). The empty login passed to `is_owned` means only the list decides. The GitHub name, never the checkout's
-    directory, keys the stored sweeps, so two checkouts of one repo share
-    them. Anything `gh` cannot answer is a refusal, never a pass."""
-    # `not repo`: Path("") is ".", a directory; os.path.isdir("") is False.
+    owner list (`common/owned-owners.txt`), else (None, why it is refused). The
+    empty login passed to `is_owned` means only the list decides. The GitHub
+    name, never the checkout's directory, keys the stored sweeps, so two
+    checkouts of one repo share them. Anything `gh` cannot answer is a refusal,
+    never a pass."""
+    # `bool(repo)`: Path("") is ".", a directory.
     try:
         is_dir = bool(repo) and Path(repo).is_dir()
-    except OSError:  # os.path.isdir answered False on EACCES; Path raises
+    except OSError:  # Path raises on EACCES
         is_dir = False
     if not is_dir:
         return None, "no such directory"
@@ -104,14 +100,14 @@ RECORD_TITLE_PREFIX = "Audit record: "
 
 def _hidden_by_glob(entry, pattern):
     """True for a dot-name that `pattern` does not itself start with a dot for:
-    glob.glob never matched one with a wildcard, but Path.glob does."""
+    Path.glob matches one with a wildcard."""
     return entry.startswith(".") and not pattern.startswith(".")
 
 
 def repo_sweep_dirs(name="*", sweep_id="*"):
     """Every repo's stored sweep folder, sorted, `name` and `sweep_id` as glob
-    patterns. The multi-repo index folder (`MULTI_DIR`, #1721) holds no repo's
-    sweeps and is never one."""
+    patterns. The multi-repo index folder (`MULTI_DIR`) holds no repo's sweeps
+    and is never one."""
     found = []
     for d in Path(stored_sweeps_base()).glob(f"{name}/{sweep_id}"):
         repo_dir = d.parent.name
@@ -210,10 +206,10 @@ SPEC_LIST_LIMIT = 1000
 def open_specs_of(sweep, rec):
     """(numbers of the open issues in the record's repo whose body carries a
     `Sweep run:` line naming this stored sweep, None), or (None, why). The
-    specs the triage filed are found by that line (#1851), the one every spec
-    carries (`harness/GRILLING.md`), not by parsing the record's closing
-    comment. A listing that fails, is not a list of bodies, or fills the
-    limit (so may hide an open spec) is a refusal, never "none open"."""
+    specs the triage filed are found by that line, which every spec carries
+    (`harness/GRILLING.md`), not by parsing the record's closing comment. A
+    listing that fails, is not a list of bodies, or fills the limit (so may
+    hide an open spec) is a refusal, never "none open"."""
     try:
         listed = new_tracker(record_repo(sweep, rec)).open_issues(
             "number,body", SPEC_LIST_LIMIT
@@ -237,16 +233,14 @@ def open_specs_of(sweep, rec):
 
 
 def prune_closed_sweeps(ttl_days):
-    """Delete each stored sweep whose audit record is CLOSED on GitHub and
-    whose filed specs are all closed too: the record closes when triage files
-    the specs, and each spec cites the sweep as its evidence. One whose
-    record is open, unreadable, whose state `gh` does not answer, or that an
-    open spec still names (or whose spec lookup fails) is kept, and a failed
-    lookup is printed, never read as closed. A stored sweep with no record at
-    all (its issue was never filed) is deleted once it is older than
-    `ttl_days`, so nothing grows without bound. A multi-repo index is deleted
-    once it is that old and no stored sweep carrying its sweep id is left for
-    it to link."""
+    """Delete each stored sweep whose audit record is CLOSED on GitHub and whose
+    filed specs are all closed too: each spec cites the sweep as its evidence.
+    One whose record is open, unreadable or unanswered by `gh`, or that an open
+    spec still names (or whose spec lookup fails), is kept, and a failed lookup
+    is printed, never read as closed. A stored sweep with no record at all is
+    deleted once it is older than `ttl_days`. A multi-repo index is deleted once
+    it is that old and no stored sweep carrying its sweep id is left for it to
+    link."""
     for sweep, rec in stored_records():
         if rec is None:
             print(
@@ -308,10 +302,10 @@ def write_json(path, data):
 
 
 def file_audit_record(stored, title, label, chunks, meta):
-    """Open the issue with `chunks[0]` and add the rest as comments, in order.
-    The chunks stay in the stored sweep, and the record file is written the
-    moment the issue exists, naming every comment not yet posted, so a failure
-    part-way loses nothing. Returns (url, None) or (url_or_"", why it failed)."""
+    """Open the issue with `chunks[0]`, then add the rest as comments. The record
+    file is written the moment the issue exists, naming every comment not yet
+    posted, so a failure part-way loses nothing. Returns (url, None) or
+    (url_or_"", why it failed)."""
     paths = []
     for i, text in enumerate(chunks):
         paths.append(str(Path(stored, f"audit-record-{i}.md")))

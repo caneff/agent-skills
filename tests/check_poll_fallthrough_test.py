@@ -1,8 +1,3 @@
-"""The poll-fallthrough gate (#3029): its suite run in a scratch repo that holds
-the gate's files and the suite under test, and once through `bash tests/all.sh`.
-
-Every red asserts the checker's own `file:line` message (defect class 3)."""
-
 import pytest
 from gate_fixture import commit, make_repo, suite
 from gate_fixture import seam as gate_seam

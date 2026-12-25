@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Contract test for bin/backstop-nightly: it runs the backstop once per repo in
-# the list file, and a missing, unreadable or empty list fails loudly instead
-# of running zero repos. backstop.py is a recording stub.
-# Run: bash flow/bin/backstop-nightly.test.sh
 set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 tool="$here/backstop-nightly"
@@ -91,8 +87,6 @@ else fail "missing list notify (rc=$rc): $(cat "$nlog")"; fi
 if [ "$rc" -ne 0 ] && [ -s "$nlog" ]; then pass "an empty list notifies"
 else fail "empty list notify (rc=$rc): $(cat "$nlog")"; fi
 
-# backstop.py exits 1-3 after notifying itself; any other exit is a crash the
-# wrapper must announce. Both stay non-zero.
 for code in 1 2 3; do
   : > "$nlog"
   STUB_RC=$code STUB_FAIL_ON="$tmp/a" HOME="$tmp/home" "$tool" "$tmp/list" >/dev/null 2>&1; rc=$?
@@ -106,9 +100,8 @@ for code in 4 137; do
   else fail "exit $code (rc=$rc): $(cat "$nlog")"; fi
 done
 
-# The shipped list is one the tool accepts: it runs at least one repo, each
-# against an absolute path (a relative entry would not be). A typo'd path still
-# passes: the tool expands `~/` and never checks the directory exists.
+# The shipped list is one the tool accepts. A typo'd path still passes: the tool expands
+# `~/` and never checks the directory exists.
 : > "$log"
 out=$(HOME="$tmp/home" "$tool" "$here/../backstop-repos" 2>&1); rc=$?
 if [ "$rc" = 0 ] && [ "$(wc -l < "$log")" -ge 1 ] && ! grep -qv -- '^--repo /' "$log"; then
@@ -117,8 +110,6 @@ else
   fail "shipped list (rc=$rc): $out / $(cat "$log")"
 fi
 
-# Both repos with a CI nightly are read from it, not run here (#1956): the
-# shipped run above passed `--workflow ci.yml` for each.
 if grep -qx -- "--repo $tmp/home/src/sudokumaker-custom-constraints .*--workflow ci.yml" "$log" \
    && grep -qx -- "--repo $tmp/home/src/grid-hunts .*--workflow ci.yml" "$log"; then
   pass "the shipped list reads sudokumaker-custom-constraints and grid-hunts from ci.yml"

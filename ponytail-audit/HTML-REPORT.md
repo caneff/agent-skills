@@ -17,7 +17,7 @@ toggle the theme, and match that look.
 ## Tag badges
 
 Every card carries exactly one tag `vt-pill`, colored by kind, plus a
-line-count `vt-chip` (`−45 lines`) so the reader scans the ranking by size:
+line-count `vt-badge` (`−45 lines`) so the reader scans the ranking by size:
 
 - `delete:` — `vt-pill bad` (red). Dead code, unused flexibility, speculative
   feature. Replacement: nothing.
@@ -38,7 +38,7 @@ the centerpiece. Prose is sparse and plain. Anatomy:
 
 - **Title** — names the cut as an action ("Delete `canonical_identity`", "Replace
   the hand-rolled decode with `decode_document`"), in the `<h2>`.
-- **Badge row** — the tag `vt-pill` + the line-count `vt-chip` + a monospaced
+- **Badge row** — the tag `vt-pill` + the line-count `vt-badge` + a monospaced
   file list.
 - **Problem** — one sentence in a `<p>`. What the code is and why it does not
   earn its place: never called outside its own test, config never set off its default,

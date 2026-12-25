@@ -1,4 +1,3 @@
-"""What the mutation-audit parser suite and run suite both build and read."""
 # test-only: the mutation-audit suites' shared fixtures
 
 import json

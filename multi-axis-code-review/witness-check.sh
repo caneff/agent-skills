@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# The witness check (references/witness.md): ONE mutation per call,
-# given by flags, applied as one literal string replacement in its own throwaway git worktree,
-# its covering command run there, and the outcome reported under its id. An unreached mutation
-# is reported `unknown`, never as a pass. This is the only way to run a mutation (#1708): no
-# `mutate` file to write, no hand-made worktree, no hand-written ledger row.
+# The witness check (references/witness.md): ONE mutation per call, given by flags, applied as
+# one literal string replacement in its own throwaway git worktree, its covering command run
+# there, and the outcome reported under its id. An unreached mutation is `unknown`, never a
+# pass. This is the only way to run a mutation: no `mutate` file, no hand-made worktree, no
+# hand-written ledger row.
 #
 #   witness-check.sh --list|--dispose <file> <flags>   (witness_list.py)
 #   witness-check.sh --worktree <reviewed tree> --id <id> --test <command>
@@ -13,57 +13,25 @@
 #                    [--memory <size>] [--await-memory <s>]
 #                    [--with-working-tree] [--call-site | --worker [--tokens <in,out,cache_write,cache_read>]]
 #
-# `--file` is a path inside the reviewed tree (relative, tracked at HEAD); `--old` is replaced by
-# `--new` once, literally: bytes only, no regex, no escapes, no shell, no newline stripped. `--old`
-# that does not occur exactly once in HEAD's copy of the file (overlapping occurrences count) is
-# refused with exit 2 before any worktree exists and writes no ledger row. `--new ''` deletes.
-# `--patch <file>` is the same one mutation as a unified diff (`git apply` at HEAD, for
-# mutation-audit/witness.sh); one that does not apply is `unknown`. `--test` is a shell
-# command, run as a `bash -o pipefail` script from the witness's top level, for the covering
-# suite only. Several mutations are one `--list` call (`--slots` bounds calls).
+# `--old` is replaced by `--new` once, literally: bytes only, no regex, no escapes, no newline
+# stripped. An `--old` that does not occur exactly once in HEAD's copy of `--file` is refused
+# with exit 2 before any worktree exists and writes no ledger row. `--new ''` deletes.
+# `--patch` is the same one mutation as a unified diff; one that does not apply is `unknown`.
+# `--with-working-tree` builds the witness from the tree as it stands (not `.scratch/`), for a
+# fan-out sub-worker, which cannot commit; `--old` is then counted in the working file,
+# which need not be tracked.
+# `--call-site` and `--worker` type the ledger row; not both. Each row records the mutated file
+# and the sha256 of `--old` (a `--patch` has neither: its target reads unknown) and names a
+# red's failing test. `--worker --tokens` records the worker's token cost; without it, unknown.
 #
-# `--with-working-tree` builds the witness from the reviewed tree as it stands, uncommitted edits
-# and untracked files included (but not `.scratch/`), instead of from HEAD alone: for a fan-out
-# sub-worker (implement/briefs/fanout-worker.md), which cannot commit. `--old` is then counted
-# in the working file, not HEAD's copy, and the file need not be tracked.
+# The outcome is the covering command's own exit status, `pipefail` set. A reader that exits
+# early (`head`, `grep -q`) can SIGPIPE the test: status 141 reads `unknown`; write the output
+# to a file instead. A command that fails having printed nothing is `unknown` too: make it print.
 #
-# `--call-site` types the ledger row call-site-mutation instead of witness-mutation, and `--worker`
-# worker-mutation (a worker's own mutations, implement/SKILL.md § Build); not both. The outcome of every row is
-# this script's own, from the covering command's exit status, never a hand `--outcome` (#1969).
-# Each row also records the mutated file and the sha256 of `--old` (a `--patch` has neither: its
-# target reads unknown), so a reviewer's green at a target the worker already showed red joins,
-# and the covering output, from which the row names a red's failing test (#2114). `--worker
-# --tokens` records the worker's token cost for its mutation pass; without it that reads unknown.
-#
-# A fresh witness's setup (`node_modules`, `uv sync`, uncommitted edits) is
-# witness-setup.sh's, with its reasons.
-#
-# The outcome is the covering command's own exit status, `pipefail` set: a command piped
-# through `tail` reports the test's status, not the filter's (#1969). A reader that exits
-# early (`head`, `grep -q`) can SIGPIPE the test: status 141 reads `unknown`; write the
-# output to a file instead. A command that fails having printed nothing (`grep -q`, `cmp -s`) has
-# no message to read and is `unknown` too: make it print.
-#
-# The covering command's suite runs under a time limit (#1854); witness.md *The time
-# limit* gives the reason. `--baseline-seconds <s>` (the unmutated run's own
-# time) sets it to 3x that, 60 s at least; with neither flag it is 240 s, said
-# in the output; `--timeout <s>` sets it outright, and not with a baseline. A
-# mutant that reached its suite and hit the limit reads `red (timeout)`, its
-# ledger row is `red` with `timeout: true`, and its process group is killed.
-#
-# It also runs under a memory cap (#2904), 4G unless `--memory`: witness-cap.sh says what a
-# cap kill, an admission wait and a refusal read.
-#
-# Calls run alone or side by side: each takes one of `k` slots, a flock on a file under
-# `~/.cache/agent-reviews/.witness-slots/`, and waits for one rather than refusing. `k` is a third of
-# the box's headroom under the agent cap, 4 at most and 1 when the working agents cannot be
-# counted, lowered to `--slots` when that is smaller; a waiting call counts again every 5 s
-# (witness.md *The bound*).
-#
-# Each run with `--repo` first prunes the repo's cache-home `witness.*`
-# directories older than 7 days (#1547); the code below says how.
-#
-# witness.md *What a call costs* says why every call makes its own worktree and setup.
+# Time limit: 3x `--baseline-seconds`, 60 s at least; 240 s with neither flag; `--timeout` sets
+# it outright. A mutant that hit the limit reads `red (timeout)`, its ledger row is `red` with
+# `timeout: true`, and its process group is killed. Memory cap, 4G unless `--memory`:
+# witness-cap.sh. Slots: witness-slots.sh. Setup: witness-setup.sh.
 #
 # Exit: 0 the mutation was run and reported (red, HOLLOW or unknown — read the
 # output); 1 setup failed before it ran, or the mutation could not be taken back out for the
@@ -98,7 +66,7 @@ while [ $# -gt 0 ]; do
       case "${2-}" in ''|*[!0-9]*|0) die "$1 needs a positive integer, got '${2-}'" ;; esac
       if [ "$1" = --timeout ]; then limit="$2"; else baseline="$2"; fi; shift 2 ;;
     --memory)
-      # job-run's own spelling, and never 0: an uncapped mutant is what took WSL down (#2904).
+      # job-run's own spelling, and never 0: an uncapped mutant is what took WSL down.
       [[ "${2-}" =~ ^[1-9][0-9]{0,6}[MG]$ ]] || die "--memory needs a cap like 512M or 4G (up to 7 digits), got '${2-}'"
       memory="$2"; shift 2 ;;
     --await-memory)
@@ -119,10 +87,8 @@ done
 [ "$worker" -eq 0 ] || kind=worker-mutation
 [ "$call_site" -eq 0 ] || kind=call-site-mutation
 [ -n "$id" ] || die "--id is required"
-# An id names a directory and an output file, so it is checked before anything exists: a pytest
-# nodeid (`tests/a.py::t1[x]`) would put the output file inside its own worktree. Refused by
-# name — map the test to a short id and report the mapping — never mangled. A `*` reaches here
-# only when the caller's shell left it unexpanded, and is refused the same way.
+# An id names a directory and an output file: a pytest nodeid (`tests/a.py::t1[x]`) would put
+# the output file inside its own worktree. Refused by name, never mangled; so is an unexpanded `*`.
 case "$id" in .|..) die "'$id' is not usable as a mutation id (it names the directory itself)" ;; esac
 case "$id" in *[!A-Za-z0-9._-]*) die "'$id' is not usable as a mutation id (letters, digits, . - _)" ;; esac
 [ -n "$test_cmd" ] || die "--test is required: the command that runs only the covering suite"
@@ -138,15 +104,15 @@ else
   [ "$old" != "$new" ] || die "--old and --new are identical: that mutation changes nothing"
   case "$file" in /*|..|../*|*/..|*/../*) die "--file '$file' is outside the reviewed tree: give a relative path without .." ;; esac
 fi
-# The per-mutant limit (#1854). 240 s with nothing to scale from, so one hung mutant
-# ends well inside the 600 s a foreground Bash call allows (#1921).
+# 240 s with nothing to scale from, so one hung mutant ends well inside the 600 s a
+# foreground Bash call allows.
 [ -z "$limit" ] || [ -z "$baseline" ] || die "--timeout and --baseline-seconds: not both, --timeout would silently win"
 if [ -n "$limit" ]; then limit_basis="--timeout"
 elif [ -n "$baseline" ]; then
   limit=$(( baseline * 3 )); [ "$limit" -ge 60 ] || limit=60; limit_basis="3x baseline $baseline s, 60 s floor"
 else limit=240; limit_basis="no --baseline-seconds given; pass the unmutated run's time to scale it"; fi
-# Ledger rows are the review's cost record (#1270): a run that forgot its
-# --repo/--ticket would otherwise drop them silently, so skipping them is said.
+# Ledger rows are the review's cost record: a run that forgot its --repo/--ticket
+# would otherwise drop them silently, so skipping them is said.
 if [ "$no_ledger" -eq 1 ]; then
   [ "${#ledger_args[@]}" -eq 0 ] || die "--no-ledger with ledger arguments"
 else
@@ -155,8 +121,8 @@ else
   esac
 fi
 top=$(git -C "$worktree" rev-parse --show-toplevel) || exit 1
-# The one occurrence is counted in HEAD's copy, the tree every witness is built from, before
-# anything is created: a mutation that cannot land is refused, never run and read as a pass.
+# Counted before anything is created: a mutation that cannot land is refused, never run
+# and read as a pass.
 if [ -z "$patch" ]; then
   if [ "$with_wt" -eq 1 ]; then
     [ -f "$top/$file" ] || die "--file '$file' does not exist in $top"
@@ -172,19 +138,17 @@ fi
 # Job control, so the background mutation is its own process group and an interrupt can reach
 # the covering suite's whole process tree rather than only the wrapper shell around it.
 set -m
-# One home (#1324): the review cache's `<repo>` directory, where every other
-# file of a review lives, rather than a /tmp directory nothing names. The
-# 14-day sweep removes files only; a root kept after exit 3 is pruned by a
-# later run once it is 7 days old. `--no-ledger` runs have no repo and keep `mktemp -d`.
+# One home: the review cache's `<repo>` directory, not a /tmp directory nothing names. The
+# 14-day sweep removes files only; a root kept after exit 3 is pruned by a later run once it
+# is 7 days old. `--no-ledger` runs have no repo and keep `mktemp -d`.
 if [ -n "$repo_name" ]; then
-  # The ledger's own fold of the name (#1527), so `--repo agent-skills` lands in `skills/`.
+  # The ledger's own fold of the name, so `--repo agent-skills` lands in `skills/`.
   home_dir=$(python3 "$here/review_ledger.py" cache-dir --repo "$repo_name") || exit 1
   mkdir -p "$home_dir" || exit 1
-  # Prune first (#1547): a killed run is the case the exit sweep misses. A
-  # worktree git still lists goes through `git worktree remove`; a directory it
-  # does not list (a gitdir already gone) has no registration to leave behind,
-  # so `rm` is safe. A failure keeps the directory and says so, and never stops
-  # the review. `-mmin +10080` is exactly 7 days; `-mtime +7` would be 8.
+  # Prune first: a killed run is the case the exit sweep misses. A worktree git still lists goes
+  # through `git worktree remove`; one it does not list has no registration, so `rm` is safe. A
+  # failure keeps the directory, says so, and never stops the review. `-mmin +10080` is exactly
+  # 7 days; `-mtime +7` would be 8.
   if stale_list=$(find "$home_dir" -mindepth 1 -maxdepth 1 -type d -name 'witness.*' -mmin +10080 2>&1); then
     while IFS= read -r stale; do
       [ -n "$stale" ] || continue
@@ -220,10 +184,9 @@ mkdir -p "$root/worktrees" || exit 1
 witness="$root/worktrees/$id"
 out="$root/output"
 echo "witness check: per-mutant limit $limit s ($limit_basis), memory cap $memory"
-# Cleanup that reports rather than covers: an `rm -rf` over a worktree git
-# failed to deregister - a full disk is the plausible way - leaves exactly the
-# stale entry witness.md says never to create, and the run would exit 0 having
-# created it. A failed removal keeps its directory, keeps the root, and says so.
+# Cleanup that reports rather than covers: an `rm -rf` over a worktree git failed to deregister
+# (a full disk, say) leaves the stale entry witness.md says never to create, with exit 0.
+# A failed removal keeps its directory, keeps the root, and says so.
 cleanup() {
   cleanup_failed=0
   for w in "$root"/worktrees/*/; do
@@ -238,13 +201,11 @@ cleanup() {
   fi
   rm -rf "$root" 2>/dev/null
 }
-# Armed before the first `worktree add`, because a witness check that WORKS makes the covering
-# suite fail: that failure is the ordinary outcome. INT and TERM as well: this run is minutes
-# long, so a reviewer's ctrl-C is an ordinary way for it to end, and it would otherwise leave a
-# registered worktree behind to stall the next `worktree remove` and any later `merge-cleanup`.
-# Signalling this shell does not reach its background child, so without this the covering suite
-# keeps running after its worktree is force-removed, holding the box and writing into deleted
-# paths. Stop it, reap it, and only then clean up.
+# Armed before the first `worktree add`: a check that WORKS makes the covering suite fail, and
+# a reviewer's ctrl-C is an ordinary end to a minutes-long run; either would leave a registered
+# worktree to stall the next `worktree remove` and `merge-cleanup`. Signalling this shell does
+# not reach its background child, which would keep running after its worktree is force-removed:
+# stop it, reap it, and only then clean up.
 stop_children() {
   pids=$(jobs -pr)
   [ -n "$pids" ] || return 0
@@ -257,8 +218,6 @@ stop_children() {
   wait 2>/dev/null
 }
 trap cleanup EXIT
-# The run's last step on every path that gets this far: the worktree goes, the traps with it, and
-# `$1`, when given, is the exit status.
 close_out() {
   cleanup || exit 3
   trap - EXIT INT TERM
@@ -269,10 +228,8 @@ trap 'stop_children; cleanup; exit 130' INT TERM
 take_slot "$here" "$root" "$max_slots"
 . "$here/witness-setup.sh" || exit 1
 
-# The mutation lands, then the covering command runs, in that order and nowhere else. `reached`
-# is set on the line before the command starts: a witness that never got that far (a worktree
-# that failed to create, a setup that failed, a patch that did not apply) is `unknown`, whatever
-# the exit status of what did run.
+# `reached` is set on the line before the covering command starts: a witness that never got
+# that far is `unknown`, whatever the exit status of what did run.
 reached=0 status="" timed_out=0 cap_end=""
 . "$here/witness-cap.sh" || exit 1
 started=$(date +%s)
@@ -298,7 +255,7 @@ seconds=$(( $(date +%s) - started ))
 
 . "$here/witness-report.sh" || exit 1
 { outcome=$(witness_outcome "$id" "$out" "$reached" "$status" "$timed_out" "$limit" "$(nm_missing_for "$out" "$test_cmd")" "$cap_end" "$memory" 3>&4); } 4>&1 || exit 1
-# One ledger row (#1270), before cleanup removes its files.
+# Before cleanup, which removes the files the row reads.
 append_ok=1
 if [ "$no_ledger" -eq 0 ]; then
   printf '%s\n' "$outcome" >"$root/outcome"

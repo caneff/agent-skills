@@ -1,10 +1,6 @@
 #!/usr/bin/env bash
-# A push, a forced worktree removal and a `gh pr create` judged where each one
-# runs, with a literal `NAME=...` resolved in `-C` and `--repo` (#3091,
-# git-guard-walk-lib.sh, git_guard_walk.py). The allowed shapes are the ones in
-# docs/research/2026-12-20-hook-friction-review.md items R1, R2 and R4; the
-# refused ones are what the rulings keep refused.
-# Run: bash flow/claude/hooks/git-guard-walk.test.sh
+# The allowed shapes are those of docs/research/2026-12-20-hook-friction-review.md
+# items R1, R2 and R4; the refused ones are what its rulings keep refused.
 set -uo pipefail
 # shellcheck source=git-guard-testlib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/git-guard-testlib.sh" || exit 1
@@ -16,7 +12,6 @@ git -C "$repo" commit -q --allow-empty -m init
 printf '[ -d x ]\n' > "$tmp/script.sh"
 ln -s "$repo" "$HOME/r"
 
-# --- R1: the cds before a push, read in order. ---
 RUN_CWD="$tmp" run "a leading cd; allowed" 0 "cd $repo; git push origin main"
 RUN_CWD="$tmp" run "a leading cd and a newline allowed" 0 "cd $repo"$'\n'"git push origin main"
 RUN_CWD="$tmp" run "a leading cd && allowed (unchanged)" 0 "cd $repo && git push origin main"
@@ -34,7 +29,6 @@ RUN_CWD="$tmp" run "a push piped to tail, then more commands, allowed" 0 \
 RUN_CWD="$tmp" run "a push in a loop after the cd allowed" 0 \
   "cd $repo; for b in main; do git push origin \$b; done"
 
-# Each push is judged in the directory current at its position.
 RUN_CWD="$tmp" run "a foreign push after an owned cd blocked" 2 \
   "cd $repo; git push origin main; cd $fork; git push upstream master" "swaroopg92/penpa-edit"
 RUN_CWD="$repo" run "a push before the cd runs in the session checkout, and a later foreign one is blocked" 2 \
@@ -42,7 +36,6 @@ RUN_CWD="$repo" run "a push before the cd runs in the session checkout, and a la
 RUN_CWD="$fork" run "a foreign push before the cd that would make it owned is blocked" 2 \
   "git push upstream master; cd $repo; git push origin main" "swaroopg92/penpa-edit"
 
-# What stays refused.
 for shape in \
   "(cd $repo && git push origin main)" \
   "if true; then cd $repo; git push origin main; fi" \
@@ -70,8 +63,6 @@ done
 RUN_CWD="$tmp" run "GIT_DIR exported before the cds: the old reading refuses, the walk does not judge it" 2 \
   "export GIT_DIR=$fork/.git; cd $solo; git push upstream master" "a cd or pushd"
 
-# A wrapper the walk does not unwrap still holds a push or a create: it is judged
-# in the directory current at its position, never skipped.
 for wrapper in setsid "flock /tmp/x.lock" "sudo -E" "time -p" taskset doas; do
   RUN_CWD="$tmp" run "a push behind '$wrapper' after a ; cd is judged, blocked as foreign" 2 \
     "cd $fork; $wrapper git push upstream master" "swaroopg92/penpa-edit"
@@ -85,20 +76,17 @@ RUN_CWD="$tmp" run "a push behind setsid in a subshell cd stays refused" 2 \
 RUN_CWD="$tmp" run "a function that rewrites the variable clears what was known of it" 2 \
   "f() { W=$fork; }; W=$solo; f; git -C \$W push origin master" "cannot tell where to"
 
-# Text handed to a shell is read whole by the old reading, never by the walk.
 RUN_CWD="$tmp" run "a push in a heredoc fed to bash, after a ; cd, refused" 2 \
   "cd $solo; bash <<EOS"$'\n'"git push upstream master"$'\nEOS' "BLOCKED"
 RUN_CWD="$tmp" run "a push in a \$'...' word, after a ; cd, refused" 2 \
   "cd $solo; git push \$'upstream' master" "BLOCKED"
 
-# --- R1: gh pr create in the directory current at its position. ---
 RUN_CWD="$tmp" run "gh pr create after a ; cd allowed" 0 "cd $repo; gh pr create --title t"
 RUN_CWD="$tmp" run "gh pr create after a later cd to a fork blocked" 2 \
   "cd $solo; gh pr create --title t; cd $fork; gh pr create --title t" "swaroopg92/penpa-edit"
 RUN_CWD="$tmp" run "gh pr create behind a subshell cd refused" 2 \
   "(cd $repo && gh pr create --title t)" "cannot tell its base"
 
-# --- R1, R4: a forced worktree removal. ---
 for n in 1 2 3 4 5 6; do
   git -C "$repo" worktree add -q --detach "$repo/.scratch/rm-$n"
 done
@@ -136,7 +124,6 @@ run "R4: a removal in a substitution names the substitution" 2 \
 run "R4: a removal in a find -exec stays refused" 2 \
   "find $repo/.scratch -maxdepth 1 -name 'rm-5' -exec git worktree remove --force {} \\;" "find runs it"
 
-# --- R2: a literal NAME= resolved in -C and --repo. ---
 RUN_CWD="$tmp" run "R2: -C \$W from a literal assignment, allowed" 0 "W=$repo; git -C \$W push origin main"
 RUN_CWD="$tmp" run "R2: -C \${W} in quotes, allowed" 0 "W=$repo; git -C \"\${W}\" push origin main"
 RUN_CWD="$tmp" run "R2: -C \$W resolves to the value, and a foreign one is blocked" 2 \

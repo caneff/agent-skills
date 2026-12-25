@@ -1,15 +1,11 @@
-"""The pure parts of drain's visual check before a merge (#2087): which
-images pair up, what the judge is asked, and how its answer is read.
-`drain` runs the screenshots and the judge and owns every side effect;
-this file reads and writes only what its callers hand it.
+"""The pure parts of drain's visual check before a merge: which images pair up, what the
+judge is asked and how its answer is read. `drain` owns every side effect.
 
-A **pair** is one surface rendered on current main (`base`) and on the PR
-merged into it (`head`), the same file name in each side's output
-directory. The judge answers one line per pair, `verdict <name>: <word>`
-(`judge_prompt` states the words). Only `pass` lets the PR merge: a pair the
-judge left unanswered or answered unreadably is `unsure`, one answered
-twice takes the worse answer, and a surface only one side rendered is
-`unsure` without asking the judge (class 1: never a benign default).
+A **pair** is one surface rendered on current main (`base`) and on the PR merged into it
+(`head`), the same file name in each side's output directory. The judge answers one line
+per pair, `verdict <name>: <word>`. Only `pass` lets the PR merge: a pair unanswered or
+answered unreadably is `unsure`, one answered twice takes the worse answer, and a surface
+only one side rendered is `unsure` without asking the judge: never a benign default.
 """
 
 import collections
@@ -19,25 +15,19 @@ from pathlib import Path
 
 PASS, REGRESSION, UNSURE = "pass", "regression", "unsure"
 IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp", ".gif")
-# Characters of the PR's "What changed" the judge's prompt carries.
 WHAT_CHANGED_CHARS = 1500
-# The longest reason kept from a judge's verdict line.
 WHY_CHARS = 200
-# `verdict <name>: <word>...`: the name is everything up to the first colon.
 VERDICT_LINE = re.compile(
     r"^[ \t]*verdict[ \t]+(\S+?):[ \t]*(.*?)[ \t]*$", re.MULTILINE
 )
 _SECTION_START = re.compile(r"^\s*(?:#{1,6}\s|\*\*)")
 _WHAT_CHANGED = re.compile(r"^\s*(?:#{1,6}\s*|\*\*)what changed\b", re.IGNORECASE)
 
-# `base` / `head` are a path, or `None` when that side rendered no such image.
 Pair = collections.namedtuple("Pair", "name base head")
-# `kind` is `PASS`, `REGRESSION` or `UNSURE`; `why` is empty for a pass.
 Verdict = collections.namedtuple("Verdict", "kind why")
 
 
 def images_in(directory):
-    """The image files under `directory`, as paths relative to it, sorted."""
     return sorted(
         os.path.relpath(Path(root, name), directory)
         for root, _, files in os.walk(directory)
@@ -60,8 +50,7 @@ def pair_up(base_dir, head_dir):
 
 
 def what_changed(body):
-    """The PR body's "What changed" section, else its start, cut to `WHAT_CHANGED_CHARS`;
-    `(no PR body)` when it has none."""
+    """The PR body's "What changed" section, else its start."""
     lines = (body or "").splitlines()
     for i, line in enumerate(lines):
         if _WHAT_CHANGED.match(line):

@@ -1,13 +1,13 @@
-"""Whether a merge must wait because it would change scripts under a live drain (#2426).
+"""Whether a merge must wait because it would change scripts under a live drain.
 
-Skills are read in place from this repo's primary checkout, so a merge into its default branch
-that touches `MACHINERY` waits while any other drain on the box is alive. `reason` is the one
-answer, read by `pr_settle.py --merge` (the lane) and drain (`drain/drain_merge.py` before the
-seam, `drain/drain_work.py` at the merge), which both turn it into their exit-75 deferral.
+Skills are read in place from this repo's primary checkout, so a merge into its
+default branch that touches `MACHINERY` waits while any other drain on the box is
+alive. `reason` is the one answer; `pr_settle.py --merge` and drain turn it into
+their exit-75 deferral.
 
-A drain is alive while a process holds the lock on its `drain_mark` file under `DRAIN_DIR`, so a
-killed drain stops counting by dying. A merging drain's own lock never holds it. The file holds the
-drain's `owner/name`, which `drain --stop` reads (`drain/drain_hold.py`).
+A drain is alive while a process holds the lock on its `drain_mark` file under
+`DRAIN_DIR`, so a killed drain stops counting by dying. A merging drain's own lock
+never holds it.
 
 An answer that cannot be read holds the merge, never passes it.
 """

@@ -1,14 +1,9 @@
-"""The siblings lens's units, per repo, and the listing of their files
-(`polish.py siblings`)."""
-
 import subprocess
 import sys
 
-# The siblings lens compares units of one repo; this is the one home of which
-# units. A repo with no entry has the lens skipped. `read` names what was read
-# to decide each set, so a later reader can tell a read set from a guessed one.
-# `include` and `exclude` are git glob
-# pathspecs: `*` stops at a `/`, `**` crosses.
+# The one home of which units the siblings lens compares; a repo with no entry has the lens
+# skipped. `read` names what was read to decide each set, so a later reader can tell a read set
+# from a guessed one. `include` and `exclude` are git glob pathspecs: `*` stops at a `/`, `**` crosses.
 SIBLINGS = {
     "sudokupad-scripts": {
         "what": "the userscripts",
@@ -83,15 +78,12 @@ SIBLINGS = {
 
 
 class SiblingsError(Exception):
-    """The listing cannot be given whole; `code` is the exit status."""
-
     def __init__(self, message, code):
         super().__init__(message)
         self.code = code
 
 
 def _listed(root, include, exclude):
-    """The tracked files under `root` that `include` names and `exclude` does not."""
     specs = [f":(glob){include}"] + [f":(exclude,glob){p}" for p in exclude]
     try:
         out = subprocess.run(

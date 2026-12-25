@@ -1,8 +1,8 @@
-"""The one way a Python script asks git, GitHub or herdr a question (#1778, spec #1730).
+"""The one way a Python script asks git, GitHub or herdr a question.
 
 Every call has an `ok=` exit contract (an exit outside it raises `CmdError`, so a tool that failed
 outright is never read as the answer an exit 1 can be), a timeout, and an environment with the
-git-redirecting variables removed (#625): a leaked `GIT_DIR` would otherwise point every `git -C`
+git-redirecting variables removed: a leaked `GIT_DIR` would otherwise point every `git -C`
 call at another repo. The directory belongs to no skill; callers wrap `CmdError` in their own
 exception type at their edge."""
 
@@ -17,11 +17,9 @@ import sys
 import threading
 from pathlib import Path
 
-TIMEOUT = (
-    120  # seconds; every call is bounded, a hung tool is an error and never a wait
-)
+TIMEOUT = 120
 
-# Git reads these ahead of any `-C` or path argument (#625).
+# Git reads these ahead of any `-C` or path argument.
 # Mirrored in flow/lane/src/runner.rs GIT_REDIRECT_VARS; change both together.
 GIT_REDIRECT_VARS = (
     "GIT_DIR",
@@ -44,7 +42,7 @@ def scrubbed_env():
 
 def _run(cmd, ok, cwd, timeout):
     try:
-        # errors="replace": non-UTF-8 output still counts lines (#1979).
+        # errors="replace": non-UTF-8 output must not raise.
         r = subprocess.run(
             cmd,
             capture_output=True,
@@ -116,7 +114,7 @@ def herdr_agent(name, timeout=TIMEOUT):
     cmd = ["herdr", "agent", "get", name]
     r = _run(cmd, (0, 1, 2), None, timeout)
     body = {}
-    for text in (r.stdout, r.stderr):  # a result prints on stdout, an error on stderr
+    for text in (r.stdout, r.stderr):
         with contextlib.suppress(ValueError):
             body = json.loads(text)
             break

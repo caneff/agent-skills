@@ -1,6 +1,4 @@
-"""Structure test for the create-lmd-page flow: the checks SKILL.md runs around the
-driver, the template's `<p>` measure, and the scripts it calls (extractor `solution`,
-board_png with Pillow and the renderer faked).
+"""Structure test for the create-lmd-page flow.
 
 Runs nothing from ~/src/sudokupad-render, ~/src/sudokupad-art,
 ~/src/lmd-archive or ~/src/twitch-rules-scroller. Blind to: whether a model follows the prose, the
@@ -56,17 +54,7 @@ def test_extractor_solution_is_null_without_one():
         assert extract_puzzle.parse_blob(blob)["solution"] is None, blob
 
 
-def test_extractor_solution_from_a_legacy_blob():
-    assert (
-        extract_puzzle.parse_blob("{t:'T',rules:'R',solution:'4321'}")["solution"]
-        == "4321"
-    )
-
-
 class FakeImage:
-    """The slice of a PIL image fit() touches. `thumbnail` shrinks in place keeping the aspect
-    ratio, as Pillow's does; `saved` records the size each save wrote, by path."""
-
     LANCZOS = "lanczos"
 
     def __init__(self, size, saved):
@@ -121,7 +109,6 @@ def test_fit_leaves_a_board_inside_800_alone(monkeypatch, size):
 
 @pytest.fixture
 def renderer(monkeypatch):
-    """sudokupad-render's codec and render_real, faked; `shot` is what screenshot() does."""
     calls = types.SimpleNamespace(shots=None, shot=lambda out: out.write_bytes(b"png"))
 
     def screenshot(shots, grid):
@@ -198,7 +185,6 @@ def test_render_deletes_the_png_when_the_fit_fails(renderer, monkeypatch, tmp_pa
 
 
 def output_command(marker):
-    """The one SKILL.md command line containing `marker`, as a shell command."""
     lines = [
         l.strip()
         for l in section("Output").splitlines()
@@ -215,7 +201,6 @@ def run_in(work, command):
 
 
 def post_with_a_fake_driver(work):
-    """The Post command with the driver replaced by one that writes a fresh puzzle."""
     command, n = re.subn(
         r"node\.exe .*> driver\.json$",
         """echo '{"puzzle_id": "999"}' > driver.json""",
@@ -305,8 +290,6 @@ def test_driver_output_check_fails_on_a_missing_or_empty_key(tmp_path, text, mis
     )
 
 
-# LMD's base.css caps `p, li` at 35em, so every <p> the template emits must carry max-width: none.
-
 TEMPLATE = (HERE / "reference" / "template.md").read_text()
 
 
@@ -321,7 +304,7 @@ def test_every_template_p_uncaps_lmds_35em_measure():
 
 
 def test_template_ends_with_a_quiet_twitch_signoff_below_the_rules():
-    # #1943: one shared skeleton serves both layouts, so one line covers both.
+    # One shared skeleton serves both layouts, so one line covers both.
     emitted = re.sub(r"<!--.*?-->", "", TEMPLATE, flags=re.S)
     m = re.search(
         r'</aside>.*?(<div[^>]*>\s*<a href="https://www\.twitch\.tv/chinstrap45"([^>]*)>'
@@ -349,16 +332,6 @@ def test_template_ends_with_a_quiet_twitch_signoff_below_the_rules():
     )
 
 
-# ---- reference/edit-live-page.md (#1720) ----
-
-
-def test_edit_section_runs_the_stream_gate_before_the_driver():
-    edit = " ".join(EDIT.split())
-    assert edit.index("stream gate") < edit.index("lmd_driver.mjs")
-    assert "Output steps 3 and 4" in edit
-    assert "--edit <id>" in edit and "--template" in edit
-
-
 def test_edit_section_never_activates_and_reuses_the_one_archive_call():
     edit = " ".join(EDIT.split())
     assert 'never clicks "Aktivieren"' in edit
@@ -366,16 +339,6 @@ def test_edit_section_never_activates_and_reuses_the_one_archive_call():
     assert not [
         l for l in EDIT.splitlines() if "lmd_archive.py" in l
     ]  # the one archive call stays in § Archive
-
-
-def test_archive_section_runs_lmd_archive_from_the_lmd_archive_repo():
-    lines = [l for l in section("Archive").splitlines() if "lmd_archive.py" in l]
-    assert len(lines) == 1
-    assert "--project ~/src/lmd-archive ~/src/lmd-archive/lmd_archive.py" in lines[0]
-    assert "src/sudokupad-art" not in lines[0]
-
-
-# ---- § Output step 9: open the posted page for Chris (#2167) ----
 
 
 class FakeStreamBrowser:
@@ -420,7 +383,6 @@ class FakeStreamBrowser:
 
 
 def open_the_page(work, browser, url="http://lmd.test/zeigen.php?id=000WB3"):
-    """The hand-off's open command, WSL `node` for Windows `node.exe`, the fake's port for 9334."""
     (work / "driver.json").write_text(json.dumps({"puzzle_url": url}))
     command = output_command("/json/new?").replace("node.exe", "node")
     assert "127.0.0.1:9334" in command

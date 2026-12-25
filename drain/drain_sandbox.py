@@ -17,7 +17,6 @@ HERE = str(Path(__file__).absolute().parent)
 sys.path.insert(0, str(Path(HERE).parent / "implement"))
 from gemini_usage_fixtures import install_agy, write_agy_token
 
-# What `drain` ends every issue comment with, so the worker brief's ticket render skips it.
 STATUS_TAIL = "\n\n<!-- agent-status -->"
 
 
@@ -44,7 +43,6 @@ SPEC = {
 
 
 def write_agy_onboarding(home):
-    """Create `~/.gemini/antigravity-cli/cache/onboarding.json` under `home`."""
     path = Path(home, ".gemini", "antigravity-cli", "cache", "onboarding.json")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text('{"onboardingComplete": true}\n')
@@ -109,9 +107,6 @@ class Sandbox:
         self.write_state({})
 
     def set_seam(self, seam, narrowed=None, listing=None):
-        """Commit to main an `AGENTS.md` that declares `seam`, and a `Narrowed`
-        line when `narrowed` is given (`AGENTS.md` § End-to-end seam): what
-        `selector_check.py command` reads for every merge's run."""
         text = f"## End-to-end seam\n\n- **Seam**: `{seam}`\n- **Blind to**: the live editor\n"
         if narrowed:
             text += f"- **Narrowed**: `{narrowed}`\n"
@@ -167,8 +162,6 @@ class Sandbox:
         write(self.state_path, json.dumps(st))
 
     def state(self):
-        """The fake tracker's state, each issue comment without the status marker it ends
-        with; `raw_state` keeps it."""
         st = self.raw_state()
         st["comments"] = [
             [n, b.removesuffix(STATUS_TAIL)] for n, b in st.get("comments", [])
@@ -210,7 +203,6 @@ class Sandbox:
         )
 
     def drain_live(self, *argv, env=None):
-        """Start drain and hand back the process, its stdout a pipe to read while it runs."""
         return subprocess.Popen(
             [sys.executable, DRAIN, "--repo", self.repo, *argv],
             stdout=subprocess.PIPE,
@@ -223,7 +215,6 @@ class Sandbox:
         return [x for x in result.stdout.splitlines() if x.startswith("bundle ended:")]
 
     def dispatch_runs(self):
-        """The `implement-dispatch` calls, one per bundle started."""
         return (
             [json.loads(line) for line in read(self.dispatch_log).splitlines()]
             if Path(self.dispatch_log).exists()
@@ -253,7 +244,6 @@ class Sandbox:
         )
 
     def prompts(self):
-        """The `herdr agent prompt` calls that are not a bundle's hand to the host session."""
         return [
             c
             for c in self.herdr_calls()
@@ -261,7 +251,6 @@ class Sandbox:
         ]
 
     def hands(self):
-        """The prompts that hand a bundle to the host session."""
         return [
             c
             for c in self.herdr_calls()
@@ -282,7 +271,6 @@ class Sandbox:
         ]
 
     def spec_state(self, slices=(2, 3), extra=None):
-        """Spec #1 with `slices`, all ready, and the `extra` tickets."""
         self.write_state(
             {1: SPEC, **{n: {"parent": 1} for n in slices}, **(extra or {})}
         )
@@ -295,10 +283,6 @@ class Sandbox:
         )
 
     def lockfile_repo(self, lock=True, where=""):
-        """A main with `package-lock.json` (or not) in the `where` directory,
-        and an `npm` stub on PATH whose `ci` makes `node_modules` in its cwd and
-        logs the call; the seam command logs `seam` only when
-        `<where>/node_modules` is there."""
         write(
             str(Path(self.bin, "npm")),
             '#!/bin/sh\necho "npm $*" >> "$SEAM_LOG"\ntest "$NPM_RED" = 1 && exit 1\n'

@@ -1,6 +1,5 @@
-/* Free-recall prompt + click-to-reveal answer, built on native
-   <details>/<summary>. No JS: the browser owns open/close state. Pairs with
-   quiz (recognition) as its self-graded recall counterpart. */
+/* Built on native <details>/<summary>: no JS, the browser owns open/close
+   state. */
 .vt-reveal {
   border: 1px solid var(--vt-rule);
   border-radius: 8px;
@@ -38,7 +37,6 @@
   padding: 0 0 1rem 1.4rem;
   font-size: 0.97rem;
 }
-/* small "recall" hint chip authors can drop next to a group of prompts */
 .vt-reveal-hint {
   font-family: var(--vt-ui-font);
   font-size: 0.85rem;

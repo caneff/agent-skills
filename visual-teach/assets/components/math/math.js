@@ -1,6 +1,6 @@
-/* Owns its own KaTeX dependency: if the katex global is absent, injects
-   katex.min.css + katex.min.js + auto-render.min.js (in that order) from
-   assets/katex/. Consumers only need to include math.js. */
+/* If the katex global is absent, injects katex.min.css, katex.min.js and
+   auto-render.min.js (in that order) from assets/katex/, so consumers include
+   only math.js. */
 (function () {
   /* Resolve assets/ base from this script's own URL while currentScript is
      still valid (it's null inside the async callbacks below). */
@@ -42,8 +42,7 @@
     }
   }
 
-  /* Reuses an existing tag if a consumer already included it — idempotent,
-     safe to double-wire. */
+  /* Reuses an existing tag if a consumer already included it. */
   function loadScript(src) {
     return new Promise(function (resolve) {
       var existing = document.querySelector('script[src="' + src + '"]');

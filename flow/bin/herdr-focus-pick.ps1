@@ -1,23 +1,17 @@
-# Windows-side half of the herdrfocus: toast click. Finds the window hosting
-# herdr and brings it to the foreground itself.
+# Windows-side half of the herdrfocus: toast click: finds the window hosting herdr and
+# brings it to the foreground.
 #
-# Terminal choice (2026-09-17): the old version matched titles containing
-# "Visual Studio Code", so after the move to WezTerm a toast click raised
-# nothing at all. Match the OWNING PROCESS instead — one of $env:HERDR_HOSTS
-# (default "Zed,wezterm-gui,WindowsTerminal,Code") in that order of preference;
-# Zed leads since herdr moved into its terminal later the same day —
-# and treat $env:HERDR_MARKER as a tiebreak among that process's windows, not
-# a filter. A host with one window therefore works with no marker in its title,
-# which WezTerm's is (herdr sets it to the workspace name).
+# Windows are matched by owning process, in $env:HERDR_HOSTS order (default
+# "Zed,wezterm-gui,WindowsTerminal,Code"), never by title: WezTerm retitles itself on
+# every workspace switch. $env:HERDR_MARKER is a tiebreak among that process's windows,
+# not a filter, so a host with one window needs no marker in its title.
 #
-# Activation happens here, by HWND. AppActivate took a title, and WezTerm
-# retitles itself on every workspace switch, so the title could go stale
-# between pick and activate. Foreground rights are borrowed from the current
-# foreground thread (AttachThreadInput) because Windows otherwise refuses a
-# background process's SetForegroundWindow.
+# Activation is by HWND. Foreground rights are borrowed from the current foreground
+# thread (AttachThreadInput) because Windows otherwise refuses a background process's
+# SetForegroundWindow.
 #
-# Writes the chosen window's title to $env:HERDR_OUT when it activated one,
-# and nothing at all when no host window exists.
+# Writes the chosen window's title to $env:HERDR_OUT when it activated one, and nothing
+# when no host window exists.
 
 Add-Type @"
 using System; using System.Text; using System.Runtime.InteropServices; using System.Collections.Generic;

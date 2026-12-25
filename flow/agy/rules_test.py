@@ -1,5 +1,3 @@
-"""What the agy plugin's manifest, rules file and agent definition hold."""
-
 from __future__ import annotations
 
 import json
@@ -38,12 +36,9 @@ def test_plugin_manifest_rules_and_agent_definition() -> None:
     assert "edit_file" not in agent_text.split("---", 2)[1]
 
 
-# The rules both harnesses share live once, in SHARED_RULES, and the Quill voice
-# once, in QUILL_SOURCE; the agy file imports both and restates neither.
 REPO_PREFIX = "/home/caneff/.agents/skills/"
 CLAUDE_IMPORT = "@/home/caneff/.agents/skills/flow/RULES.md"
 AGY_INCLUDE = re.compile(r"^@\[[^\]]+\]\(([^)]+)\)$", re.MULTILINE)
-# Names of a tool or guard one harness has and the other does not.
 HARNESS_ONLY_WORDS = (
     "Agent call",
     "agent-model guard",
@@ -62,19 +57,16 @@ def _in_tree(target: str) -> Path:
 
 
 def _included(agy: str) -> list[Path]:
-    """The files of this repo the agy rules text includes, as paths in this tree."""
     return [_in_tree(t) for t in AGY_INCLUDE.findall(agy) if t.startswith(REPO_PREFIX)]
 
 
 def _flat(text: str) -> str:
-    """The whole text on one line, bullet markers and bold dropped, whitespace
-    collapsed, so a re-wrapped or re-bolded copy still matches."""
+    """So a re-wrapped or re-bolded copy still matches."""
     lines = (re.sub(r"^- ", "", line.strip()) for line in text.splitlines())
     return " ".join(" ".join(lines).replace("**", "").split())
 
 
 def _sentences(text: str) -> list[str]:
-    """Each sentence of five words or more outside headings and comments."""
     text = re.sub(r"<!--.*?-->", " ", text, flags=re.DOTALL)
     body = "\n".join(line for line in text.splitlines() if not line.startswith("#"))
     return [s for s in re.split(r"(?<=[.!?])\s+", _flat(body)) if len(s.split()) >= 5]
@@ -127,10 +119,9 @@ REFUSED_PHRASES = ("You are Claude Code",)
 
 
 def _loaded_rules() -> tuple[dict[str, str], list[str]]:
-    """Every file of the text `agy` loads as rules, keyed by name: AGENTS.md and
-    each file it includes, followed through the @[NAME](path) lines. A file under
-    this repo's prefix is read from this tree; one outside it (the vault) is read
-    when it exists and is named in the second result when it does not."""
+    """Every file `agy` loads as rules, keyed by name: AGENTS.md and each file it includes
+    through the @[NAME](path) lines. A file under this repo's prefix is read from this tree;
+    one outside it (the vault) is read when it exists, else named in the second result."""
     texts: dict[str, str] = {}
     skipped: list[str] = []
     pending = [RULES_FILE]

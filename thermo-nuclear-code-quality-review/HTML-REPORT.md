@@ -32,7 +32,7 @@ Repo name, date, and a one-line **verdict** — the honest state of the code in 
 
 Every finding carries exactly one, built from `vt-pill`:
 
-- **Blocker** — `vt-pill bad` (red). A real defect or a regression that must not ship.
+- **Blocker** — `vt-pill bad` (red). A real defect that should not stay in the repo.
 - **Strong** — `vt-pill warn` (amber). A high-conviction structural fix; do it.
 - **Worth it** — `vt-pill` (accent). A clear improvement, lower stakes.
 - **Nit** — `vt-pill neutral` (grey). Cosmetic; listed only if it rides along cheaply.

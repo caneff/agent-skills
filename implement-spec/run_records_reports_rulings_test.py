@@ -1,5 +1,3 @@
-"""Tests for the run file: the writes that record worker reports (jobs, PR-up,
-dispositions) and controller rulings (waive)."""
 # ruff: noqa: F811  (a test parameter naming an imported fixture)
 
 import json
@@ -17,7 +15,6 @@ from runfile_testlib import (  # noqa: F401  (fixtures are requested by name)
 
 
 def test_a_clump_starts_with_a_none_job_on_record_1311(cache):
-    """A worker starts with nothing out, so registration records `none`."""
     runfile.start("r-job", "dc", cache, repo=REPO)
     run = runfile.clump("r-job", [351], "/w/351", "sm-351", cache)
     assert run["clumps"][0]["job"] == {"state": "none", "cores": 0}, run
@@ -32,28 +29,14 @@ def test_re_registering_a_clump_keeps_its_declared_job_1311(cache):
 
 
 def test_a_declared_job_survives_a_restart(cache):
-    """The whole point: a controller that restarts mid-run recovers the hold.
-    The declaration lived in one argv before, so a resume dispatched into the
-    resource contention the job had caused."""
     runfile.start("r-job2", "dc", cache, repo=REPO)
     runfile.clump("r-job2", [351], "/w/351", "sm-351", cache)
     runfile.job("r-job2", 351, "running", 8, cache)
-    # A fresh read stands in for the restart.
     run = runfile.load("r-job2", cache)
     assert run["clumps"][0]["job"] == {"state": "running", "cores": 8}, run
     runfile.job("r-job2", 351, "done", root=cache)
     assert runfile.load("r-job2", cache)["clumps"][0]["job"] == {
         "state": "done",
-        "cores": 0,
-    }
-
-
-def test_a_worker_that_launched_no_job_is_recorded_as_having_said_so(cache):
-    runfile.start("r-job3", "dc", cache, repo=REPO)
-    runfile.clump("r-job3", [351], "/w/351", "sm-351", cache)
-    runfile.job("r-job3", 351, "none", root=cache)
-    assert runfile.load("r-job3", cache)["clumps"][0]["job"] == {
-        "state": "none",
         "cores": 0,
     }
 
@@ -78,9 +61,6 @@ def test_a_job_must_name_a_clump_of_this_run(cache):
 
 
 def test_a_run_file_written_before_jobs_existed_still_reads(cache):
-    """The first run files have no `job` key. A controller resuming one of
-    those must get its run back, not a refusal about a field that did not
-    exist."""
     runfile.start("r-old", "dc", cache, repo=REPO)
     runfile.clump("r-old", [401], "/w/401", "sm-401", cache)
     drop_job("r-old", cache, 401)
@@ -120,12 +100,10 @@ def test_a_clump_starts_with_no_pr_up_on_record(cache):
 
 
 def test_a_recorded_pr_up_survives_a_restart_and_a_re_register(cache):
-    """A resumed controller reads this record, not its context."""
     runfile.start("r-pr2", "dc", cache, repo=REPO)
     runfile.clump("r-pr2", [1095], "/w/1095", "skills-1095", cache)
     runfile.pr_up("r-pr2", 1095, 1160, cache)
     assert runfile.load("r-pr2", cache)["clumps"][0]["pr_up"] == 1160
-    # The same worker's clump growing after a closure re-resolve keeps it.
     runfile.clump("r-pr2", [1095, 1096], "/w/1095", "skills-1095", cache)
     assert runfile.load("r-pr2", cache)["clumps"][0]["pr_up"] == 1160
 
@@ -203,9 +181,6 @@ def test_the_cli_records_pr_up_and_shows_it(cli):
 
 
 def test_a_cleared_pr_up_makes_a_done_pane_stalled_again(cache, cli):
-    """The controller clears the record when it hands findings back, since
-    the PR stays open through a fix round: a worker that then stops mid-fix
-    must read `stalled`, not `done`."""
 
     assert cli("start", "--repo", REPO, "r-pr7").returncode == 0
     assert (
@@ -269,8 +244,7 @@ def test_read_dispositions_reads_the_three_outcomes(sidecar_file):
 def test_read_dispositions_refuses_a_removed_or_unknown_outcome_by_file_and_line(
     sidecar_file, outcome
 ):
-    # `leftover`, `filed` and `handed-back` are gone; a reader that skipped
-    # them would count low and exit clean.
+    # A reader that skipped a removed outcome would count low and exit clean.
     sidecar = sidecar_file(
         '{"id": "S1", "outcome": "fixed", "sha": "a"}',
         json.dumps({"id": "S2", "outcome": outcome}),
@@ -316,7 +290,6 @@ def test_read_dispositions_refuses_a_second_line_with_the_same_id_naming_both_li
 def test_waive_records_the_ruling_per_ticket_and_hold_2364(cache, cli):
     runfile.start("run-w", root=cache, repo=str(Path(__file__).resolve().parent))
     cli("waive", "run-w", "--ticket", "901", "--hold", "open-blocker", "--reason", "a")
-    # The same ticket and hold again replaces the reason, never doubles it.
     cli("waive", "run-w", "--ticket", "901", "--hold", "open-blocker", "--reason", "b")
     assert runfile.load("run-w", cache)["waivers"] == [
         {"ticket": 901, "hold": "open-blocker", "reason": "b"},

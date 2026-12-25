@@ -1,6 +1,3 @@
-"""Shared fixtures of the frontier and body-grammar tests: ticket objects and the
-`frontier(repo, label)` seam with its tracker faked. No network.
-"""
 # test-only: the frontier suites'
 
 import json
@@ -28,11 +25,8 @@ def issue(
     pull_request=False,
 ):
     """One GitHub REST issue object, trimmed to the fields the reader reads.
-
-    `blocked_by` / `total_blocked_by` are the native dependency counts;
-    leaving both out is a ticket the tracker holds no dependency data for,
-    which is what every pre-dependencies repo looks like.
-    """
+    Leaving out `blocked_by` / `total_blocked_by` is a ticket the tracker holds
+    no dependency data for."""
     out = {
         "number": number,
         "title": title or f"ticket {number}",
@@ -54,20 +48,12 @@ def issue(
 
 
 def read(issues, states=None, parents=None, landed=None, native=None, asked=None):
-    """`frontier(repo, label)` over a fixture list, with blocker states from a
-    dict instead of the tracker. A number missing from `states` is a blocker
-    whose state could not be read.
-
-    `parents` maps a ticket number to its parent issue object, `None` for a
-    ticket with no parent, or an exception to raise for a parent that could
-    not be read. A ticket missing from it has no parent, which is what every
-    ticket in the cases that predate slices looks like.
-
-    `landed` maps a `spec-<p>` branch to the ticket numbers whose PR merged
-    into it (an exception for a lookup that fails); `native` maps a ticket
-    number to its open native blockers, or to `{blocker: state}` to name closed
-    ones too (an exception for a list that could not be read). `asked` collects
-    the integration branches looked up."""
+    """`frontier(repo, label)` over a fixture list. `states`: blocker -> state; a
+    missing number could not be read. `parents`: ticket -> parent issue, `None`, or
+    an exception to raise. `landed`: `spec-<p>` branch -> tickets merged into it;
+    `native`: ticket -> open native blockers, or `{blocker: state}` to name closed
+    ones too; either may hold an exception. `asked` collects the integration
+    branches looked up."""
     broken, stored = {}, {}
     for number, state in (states or {}).items():
         stored[number] = {"number": number, "state": state, "labels": []}
@@ -98,9 +84,7 @@ def read(issues, states=None, parents=None, landed=None, native=None, asked=None
             merged[branch] = ["".join(f"Closes #{n}\n" for n in answer)]
 
     class Listed(tracker_memory.MemoryTracker):
-        def issues(
-            self, label
-        ):  # these tests are of classification, not of the label query
+        def issues(self, label):
             return issues
 
         def merged_bodies(self, base):
@@ -116,18 +100,17 @@ def read(issues, states=None, parents=None, landed=None, native=None, asked=None
 
 
 def as_stdout(run):
-    """`run`, a `gh_json` stand-in, as the adapter's `gh` stdout seam."""
     return lambda args: json.dumps(run(args))
 
 
 def gh_tracker(run):
-    """The gh adapter over `run`, a `gh_json` stand-in."""
+    """The gh adapter over `run`, a `GhTracker._json` stand-in."""
     return T.GhTracker("owner/repo", run=as_stdout(run))
 
 
 def gh_frontier(issues, run=None, state="closed", landed=None):
-    """`frontier` over the gh adapter with `run` for its api calls, the listing and blocker state
-    fixed: the parent and landed lookups are what these tests exercise."""
+    """`frontier` over the gh adapter with `run` for its api calls; the listing
+    and blocker state are fixed."""
 
     class Fake(T.GhTracker):
         def issues(self, label):
@@ -150,9 +133,8 @@ def numbers(bucket):
     return [entry["number"] for entry in bucket]
 
 
-# Every bucket empty: what a ticket that is off the frontier altogether
-# leaves behind. Spelled out rather than derived, so a bucket added without
-# a thought about the off-the-frontier cases fails here.
+# Spelled out, not derived, so a bucket added without a thought about the
+# off-the-frontier cases fails here.
 EMPTY = {
     "unblocked": [],
     "blocked": [],
@@ -168,9 +150,9 @@ NO_BLOCKERS = "Blocked by: None"
 
 
 def spec_parent(number=483, labels=("spec",)):
-    """The parent issue as `/issues/<n>/parent` answers: a full issue object.
-    Its labels omit the queried one by default, the shape a real spec
-    parent had: it carried `spec` and no `ready-for-agent`."""
+    """The parent issue as `/issues/<n>/parent` answers: a full issue object. Its
+    labels omit the queried one by default, as a real spec parent's did: it
+    carried `spec` and no `ready-for-agent`."""
     out = issue(number, labels=labels)
     out["repository_url"] = "https://api.github.com/repos/owner/repo"
     return out
@@ -185,7 +167,7 @@ def blocker(number, state="open", repo="owner/repo"):
 
 
 def native_run(*pages):
-    """A `gh_json` stand-in answering the native blocker list with `pages`."""
+    """A `GhTracker._json` stand-in answering the native blocker list with `pages`."""
 
     def run(args):
         assert "--paginate" in args and "--slurp" in args, args

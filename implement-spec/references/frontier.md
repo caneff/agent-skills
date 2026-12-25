@@ -2,7 +2,7 @@
 
 The **frontier** is the set of tickets a run may dispatch right now: open,
 carrying the run's label, unclaimed, and not waiting on anything. Reading it
-is `implement-spec/frontier.py` — `python3 implement-spec/frontier.py
+is `implement-spec/frontier.py` — `python3 ~/.agents/skills/implement-spec/frontier.py
 <owner/repo> <label>`, or `frontier(repo, label)` in process — and it answers
 in seven buckets, not two. The body grammar is `body_grammar.py`, the tracker
 reads `frontier_fetch.py`. With every bucket empty it prints one line naming
@@ -20,7 +20,7 @@ stranded    895 Slice two  (a slice of spec #880, which is closed or its state u
 
 **A bucket is a claim about what an entry is**, so an entry that fits no
 existing bucket gets a bucket rather than the nearest wrong one. That is the
-rule behind the fourth bucket below, and the reason not to collapse it back
+rule behind the `spec` bucket below, and the reason not to collapse it back
 into `unresolved` for tidiness. A ticket with no `Blocked by` of any form is
 not in `unresolved`: Chris ruled on 2026-11-28 (#2060) that it reads as
 `unblocked`, as if the section said `None — can start immediately.`
@@ -55,8 +55,8 @@ bucket was created to prevent.
 
 ## `spec` — dispatchable, by a different verb
 
-A `spec`-labelled parent is **neither** of the above, which is why it has a
-bucket of its own (#910).
+A `spec`-labelled parent is **neither** `unblocked` nor `unresolved`, which is
+why it has a bucket of its own (#910).
 
 `implement-dispatch` refuses it in plain mode while naming the route that takes
 it, `drain --repo <checkout> --anchor <n>`, so its entry **names that line** with
@@ -113,7 +113,7 @@ outranks it.
 **1. The tracker's native dependencies, where it has them.** On GitHub that
 is `issue_dependencies_summary.blocked_by`, which counts **open blockers
 only** and so is the live gate: nonzero is blocked, zero is unblocked (a blocker landed on the spec
-branch is met, as above). This is the canonical path — the edges are queryable, the UI shows them, and
+branch is met, as below). This is the canonical path — the edges are queryable, the UI shows them, and
 closing a blocker moves the count without anyone editing prose. Set them with
 `gh issue edit <n> --add-blocked-by <#>` (see `docs/agents/issue-tracker.md`).
 

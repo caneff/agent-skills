@@ -1,9 +1,6 @@
-"""Contract tests for flow/bin/automode-entry.
-
-Every test runs the command as Chris would, against a fake HOME whose
-~/.claude/settings.json is a symlink into a throwaway git repo (with a bare
-remote), and reads the real `claude auto-mode config` back. Nothing here
-touches the live settings.
+"""Contract tests for flow/bin/automode-entry, run as Chris would against a fake HOME whose
+~/.claude/settings.json is a symlink into a throwaway git repo (with a bare remote). The
+real `claude auto-mode config` is read back on purpose; nothing touches the live settings.
 """
 
 import json
@@ -15,7 +12,7 @@ import fixture_identity
 import pytest
 
 SCRIPT = Path(__file__).with_name("automode-entry")
-ODD = "Odd   spacing\tentry."  # collapses to one space per run of whitespace
+ODD = "Odd   spacing\tentry."
 BASE = {
     "env": {"X": "1"},
     "permissions": {"allow": ["Bash(ls)"]},
@@ -28,7 +25,6 @@ BASE = {
 
 
 def clean_env(**extra):
-    """The test's environment with no GIT_* leaking in from a hook or wrapper."""
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     return {**env, **extra}
 
@@ -70,9 +66,7 @@ class Rig:
         git(self.repo, "push", "-q", "-u", "origin", "main")
         self.link.parent.mkdir(parents=True)
         self.worktree = None
-        if (
-            via_worktree
-        ):  # the live link may point into a linked worktree of the primary checkout
+        if via_worktree:
             self.worktree = tmp / "wt"
             git(self.repo, "worktree", "add", "-q", "-b", "wt", str(self.worktree))
             self.settings = self.worktree / "flow" / "claude" / "settings.json"
@@ -85,12 +79,10 @@ class Rig:
         return json.loads(self.settings.read_text())
 
     def commit_settings(self, text):
-        """Replace the settings file's bytes and commit them, so the tree stays clean."""
         self.settings.write_text(text)
         git(self.repo, "commit", "-q", "-am", "edit")
 
     def stub_claude(self, stdout):
-        """A `claude` on PATH that prints stdout for every call."""
         bindir = self.tmp / "bin"
         bindir.mkdir(exist_ok=True)
         stub = bindir / "claude"
@@ -177,7 +169,7 @@ def test_add_reads_text_from_stdin_and_file(rig, tmp_path):
         (("add", "nonsense", "x"), None),
         (("add", "allow", "   "), None),
         (("add", "allow", "Alpha entry."), None),  # duplicate
-        (("add", "allow", "-"), b"bad \xff byte"),  # stdin that is not UTF-8
+        (("add", "allow", "-"), b"bad \xff byte"),
     ],
 )
 def test_add_refusals_leave_file_and_history_alone(rig, args, stdin):
@@ -224,9 +216,7 @@ def test_apply_diffs_per_entry_writes_in_place_and_commits(rig):
     rig.run("open")
     text = rig.doc().read_text()
     text = text.replace("Alpha entry.", "Gamma entry.").replace("Beta entry.\n\n", "")
-    text = text.replace(
-        "# environment", "Soft two.\n\n# environment"
-    )  # lands in soft_deny
+    text = text.replace("# environment", "Soft two.\n\n# environment")
     rig.doc().write_text(text)
     r = rig.run("apply")
     assert r.returncode == 0, out(r)
@@ -317,7 +307,7 @@ def test_apply_moving_an_entry_between_sections_commits(rig):
         .replace("Soft one.\n\n", "")
         .replace("# soft_deny", "Soft one.\n\n# soft_deny")
     )
-    rig.doc().write_text(text)  # Soft one. now sits under # allow
+    rig.doc().write_text(text)
     r = rig.run("apply")
     assert r.returncode == 0, out(r)
     d = rig.data()["autoMode"]
@@ -347,9 +337,7 @@ def test_readback_that_disagrees_leaves_the_change_written_but_uncommitted(rig):
     assert "not committed" in out(r)
     assert "Gamma entry." in rig.data()["autoMode"]["allow"]
     assert rig.commits() == 1
-    again = rig.run(
-        "add", "allow", "Delta entry."
-    )  # the dirty file blocks a second edit
+    again = rig.run("add", "allow", "Delta entry.")
     assert again.returncode != 0 and "uncommitted" in out(again)
     assert again.stderr.startswith(b"refused: "), out(again)
     assert "Delta entry." not in rig.data()["autoMode"]["allow"]

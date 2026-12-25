@@ -1,4 +1,3 @@
-// Which runs the mod watches, and the wake each one brings the session.
 import { test, expect } from 'claude-code/testing'
 import { JOBS, POLL, ALIVE, DONE, START, job, world, bash } from './harness'
 

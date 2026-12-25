@@ -1,15 +1,12 @@
 """The one stub `agy` every test installs (`gemini_usage_fixtures.install_agy`); never run real.
 
-Every call appends its argv, as one JSON line, to `$HOME/agy-called`: the marker each "a render
-called agy" assertion reads. It also writes the names of the `HERDR_*` variables it was given,
-as a JSON list, to `$HOME/agy-herdr`. `-p /usage --output-format json` prints `$FAKE_AGY`, or fails when it
-is unset; `$FAKE_AGY_SEQ`, a JSON list of such replies, answers the k-th `/usage` call with
-its k-th entry instead ("" fails; the last repeats). A stream-json session records
-`$HOME/agy-review.json` (its argv, cwd, the messages and what the cwd held), keeps a transcript under `$HOME` as the real one does, and answers one result
-per message: every result but the last is `OK` and the last is `$FAKE_ANSWER` followed by a
-`## Sentinels` list. Before each result come that turn's `step_update` events:
-its `user_input` and one `agent_response` with STEP_USAGE. `-p <prompt>` answers `$FAKE_ANSWER`
-(or `$FAKE_AGY_HOOK`'s `reply_prompt` when set), wrapped as JSON under `--output-format json`.
+Every call appends its argv, one JSON line, to `$HOME/agy-called`, and writes the
+names of its `HERDR_*` variables to `$HOME/agy-herdr`. `-p /usage --output-format json`
+prints `$FAKE_AGY`, or fails when it is unset; `$FAKE_AGY_SEQ`, a JSON list, answers
+the k-th `/usage` call with its k-th entry ("" fails; the last repeats). A stream-json
+session records `$HOME/agy-review.json` (argv, cwd, messages, what the cwd held) and
+answers `OK` per message, the last with `$FAKE_ANSWER` and a `## Sentinels` list.
+`-p <prompt>` answers `$FAKE_ANSWER`, or `$FAKE_AGY_HOOK`'s `reply_prompt` when set.
 Any other call fails.
 
   FAKE_STREAM  replaces the session's stdout; FAKE_EXIT is its exit status (default 0)
@@ -65,7 +62,6 @@ STEP_USAGE = {
 
 
 def usage_reply():
-    """The `/usage` reply of this call, or "" for none."""
     if "FAKE_AGY_SEQ" not in os.environ:
         return os.environ.get("FAKE_AGY", "")
     seq = json.loads(os.environ["FAKE_AGY_SEQ"])

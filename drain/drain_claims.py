@@ -1,7 +1,3 @@
-"""`drain`'s claims: anchors, handed-over tickets and resume of claimed work. The contract:
-`drain/CONTRACT.md`.
-"""
-
 import contextlib
 import fcntl
 import os
@@ -17,23 +13,14 @@ import drain_config
 import drain_dispatch
 import drain_errors
 import drain_shell
-import drain_spec
+import drain_slices
 import frontier
 import runfile
 from scratch_run import one_line
 
 
-def branch_of(n, kind):
-    """The branch and workspace name `implement-dispatch` gives an anchor."""
-    return f"{'spec' if kind == drain_config.SPEC else 'implement'}-{n}"
-
-
 def workspace_of(ctx, branch):
     return str(Path(ctx.root, ".claude", "worktrees", branch))
-
-
-def workspace_path(ctx, n, kind):
-    return workspace_of(ctx, branch_of(n, kind))
 
 
 def other_backend_clump(ctx, branch):
@@ -64,13 +51,11 @@ def other_backend_clump(ctx, branch):
 
 def subagent_clump(ctx, branch):
     """`(run id, clump)` of the plain bundle whose branch is `branch`
-    (`implement-<anchor>`): its worker's clump in run `drain-<repo>-<anchor>`, which
-    names the subagent's agent id and its isolation worktree
-    (`.claude/worktrees/agent-<id>`, not `implement-<anchor>`; spec #2583). A spec's finish
-    worker is one too, on `spec-<n>`.
-    None when the branch is no bundle's or its run file has no clump. A
-    run file that exists and cannot be read raises `RunFileError`: it is never
-    read as no worker."""
+    (`implement-<anchor>`): its worker's clump in run `drain-<repo>-<anchor>`, which names
+    the subagent's agent id and its isolation worktree (`.claude/worktrees/agent-<id>`, not
+    `implement-<anchor>`). A spec's finish worker is one too, on `spec-<n>`. None when the
+    branch is no bundle's or its run file has no clump. A run file that exists and cannot
+    be read raises `RunFileError`: it is never read as no worker."""
     found = re.fullmatch(r"(?:implement|spec)-(\d+)", branch)
     if not found:
         return None
@@ -79,7 +64,7 @@ def subagent_clump(ctx, branch):
         return None
     run = runfile.load(run_id, runfile.env_root())
     if run.get("repo") != os.path.realpath(ctx.root):
-        return None  # another repo's run is never this repo's worker
+        return None
     for entry in run["clumps"]:
         if entry["kind"] == runfile.SUBAGENT and int(found[1]) in entry["tickets"]:
             return run_id, entry
@@ -89,10 +74,9 @@ def subagent_clump(ctx, branch):
 def kept_workspace(ctx, n, kind):
     """The workspace drain keeps for anchor `n`, or None: `implement-<n>` (or
     `spec-<n>`) when it is a directory, else the isolation worktree of the
-    plain bundle's unsettled subagent clump when that is one. A run file that
-    cannot be read keeps the ticket, named by its run file: an unread one is
-    never read as no workspace."""
-    branch = branch_of(n, kind)
+    plain bundle's unsettled subagent clump. A run file that cannot be read
+    keeps the ticket, named by its run file: never read as no workspace."""
+    branch = drain_slices.branch_of(n, kind)
     if Path(workspace_of(ctx, branch)).is_dir():
         return workspace_of(ctx, branch)
     try:
@@ -106,9 +90,8 @@ def kept_workspace(ctx, n, kind):
 
 def anchors(ctx, queue):
     """The queue's tickets that may anchor a bundle: those with no kept
-    workspace (`kept_workspace`). A ticket drain handed to Chris keeps its
-    workspace, and `implement-dispatch` refuses to start where one exists, so a
-    re-readied one would stop every later drain at it."""
+    workspace. `implement-dispatch` refuses to start where one exists, so a
+    re-readied handed-over ticket would stop every later drain at it."""
     return [t for t in queue if kept_workspace(ctx, t[0], t[2]) is None]
 
 
@@ -129,7 +112,7 @@ def last_mark(view):
 
 def handed_over(ctx, n):
     """Whether drain's latest note on ticket `n` is its hand-over, not counting an anchor whose
-    dispatch claimed nothing (#3210): the ticket was relabelled after it."""
+    dispatch claimed nothing: the ticket was relabelled after it."""
     standing = []
     for note in marks(drain_shell.issue_view(ctx, n, "comments")):
         if note.startswith(drain_config.WITHDRAWN_NOTE):
@@ -141,7 +124,6 @@ def handed_over(ctx, n):
 
 
 def free_attempt(ctx, n):
-    """`attempt-<n>-<k>` for the lowest `k` with no such branch and no such workspace."""
     k = 1
     while True:
         name = f"attempt-{n}-{k}"
@@ -155,7 +137,7 @@ def free_attempt(ctx, n):
         k += 1
 
 
-_KEPT_SAID = set()  # tickets whose `kept:` line is out, so a re-read says nothing twice
+_KEPT_SAID = set()
 
 
 def say_kept(n, why):
@@ -182,7 +164,7 @@ def pr_kept_for(ctx, branch):
 def kept_for_pr(ctx, n, kind):
     """Why ticket `n` is not started, or `None`: its branch, here or only on origin, has an open
     PR, whatever its notes say (#3210)."""
-    _, why = pr_kept_for(ctx, branch_of(n, kind))
+    _, why = pr_kept_for(ctx, drain_slices.branch_of(n, kind))
     if why:
         say_kept(n, why)
     return why
@@ -191,18 +173,17 @@ def kept_for_pr(ctx, n, kind):
 def landable(ctx, issue, labels):
     """Whether the open PR of a handed-over, readied ticket is one `drain_landing` lands: a plain
     ticket's, not a spec's finish or a slice's (#2632). A failed read raises `DrainError`."""
-    return frontier.SPEC_LABEL not in labels and not drain_spec.is_slice(ctx, issue)
+    return frontier.SPEC_LABEL not in labels and not drain_slices.is_slice(ctx, issue)
 
 
 def release_handed(ctx, listing):
-    """Move aside the kept workspace and branch of each ready ticket drain handed to Chris and
-    Chris relabelled `ready-for-agent`, so the next build starts fresh (#2317):
-    `implement-dispatch` refuses to start where either exists, and a removed workspace leaves
-    its branch behind. The branch is renamed `attempt-<n>-<k>` and the workspace, when there is
-    one, moved with it. A ticket whose branch has an open PR is not moved: its build exists. A
-    handed-over plain ticket's is landed (`drain_landing`); any other, whatever its notes say,
-    gets a `kept:` line naming the PR. A move that fails is rolled back and said, and the ticket
-    stays kept. `listing` is `read_queue`'s one READY read, so the move adds none."""
+    """Move aside the kept workspace and branch of each handed-over ticket Chris relabelled
+    `ready-for-agent`, so the next build starts fresh: `implement-dispatch` refuses to start
+    where either exists. The branch is renamed `attempt-<n>-<k>` and the workspace moved with
+    it. A ticket whose branch has an open PR is not moved: a handed-over plain ticket's is
+    landed (`drain_landing`); any other gets a `kept:` line naming the PR. A move that fails is
+    rolled back and said, and the ticket stays kept. `listing` is `read_queue`'s one READY read,
+    so the move adds none."""
     for issue in listing:
         n, labels = issue["number"], drain_shell.labels_of(issue)
         if (
@@ -211,7 +192,7 @@ def release_handed(ctx, listing):
             or drain_config.CLAIMED in labels
         ):
             continue
-        branch = branch_of(
+        branch = drain_slices.branch_of(
             n,
             drain_config.SPEC if frontier.SPEC_LABEL in labels else drain_config.TICKET,
         )
@@ -262,7 +243,7 @@ def release_handed(ctx, listing):
                         cwd=ctx.root,
                     )
                 except drain_errors.DrainError:
-                    if has_branch:  # the branch goes back, so nothing is half moved
+                    if has_branch:
                         drain_shell.git(["branch", "-m", attempt, branch], cwd=ctx.root)
                     raise
             if worker:
@@ -284,7 +265,7 @@ def release_handed(ctx, listing):
 
 def refuse_behind(want, behind):
     """Refuse `--anchor` on a spec `order_by_upstream_specs` placed behind another: it anchors
-    only after that spec (#2166), and `put_first` would move it ahead (#2301)."""
+    only after that spec, and `put_first` would move it ahead."""
     if want in behind:
         up = ", ".join(f"#{u}" for u in behind[want])
         raise drain_errors.DrainError(
@@ -294,9 +275,7 @@ def refuse_behind(want, behind):
 
 
 def put_first(queue, want):
-    """`queue` with ticket `want` first; refused when it is not in it. The
-    queue is the unblocked ready tickets, so `want` is open, ready and unblocked
-    exactly when it is there."""
+    """`queue` with ticket `want` first; refused when it is not in it."""
     chosen = [t for t in queue if t[0] == want]
     if not chosen:
         raise drain_errors.DrainError(
@@ -315,7 +294,7 @@ def claim_lock(ctx):
     with path.open("a") as lock:
         for _ in range(
             90
-        ):  # past `implement-dispatch`'s own retried reads under its lock (#2133)
+        ):  # past `implement-dispatch`'s own retried reads under its lock
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 break
@@ -346,12 +325,11 @@ def anchor_kind(note, n):
 
 
 def note_anchor(ctx, anchor, kind):
-    """True when the anchor is still ready and drain left its `drain anchor:`
-    note, False when another claim took it since the pick (read again under the
-    lock, as `implement-dispatch` does). The claim itself is `implement-dispatch`'s
-    and comes after: the note first, so a kill between the two leaves a ready
-    ticket with a stray note, which the next pick simply notes again, where the
-    other order leaves an in-progress ticket no rerun resumes."""
+    """True when the anchor is still ready and drain left its `drain anchor:` note,
+    False when another claim took it since the pick (read again under the lock).
+    The note comes before `implement-dispatch`'s claim: a kill between the two
+    leaves a ready ticket with a stray note, which the next pick notes again, where
+    the other order leaves an in-progress ticket no rerun resumes."""
     with claim_lock(ctx):
         view = drain_shell.issue_view(ctx, anchor, "state,labels")
         if (
@@ -361,7 +339,7 @@ def note_anchor(ctx, anchor, kind):
         ):
             return False
         note = drain_config.status(
-            f"{drain_config.ANCHOR_NOTE} {branch_of(anchor, kind)}"
+            f"{drain_config.ANCHOR_NOTE} {drain_slices.branch_of(anchor, kind)}"
         )
         drain_shell.asked(ctx.tracker.comment, anchor, note)
     return True
@@ -369,11 +347,9 @@ def note_anchor(ctx, anchor, kind):
 
 def withdraw_anchor(ctx, anchor, refused=False):
     """Say the anchor's note is no claim of drain's, when its dispatch claimed nothing: a hand
-    dispatch that claims the ticket later would else read as drain's to resume (#2301). A ticket
-    the dispatch did claim keeps its note; after a `refused` one, a claim is another session's.
-    The claim is read under the lock `implement-dispatch` claims under. A note that cannot be
-    posted is said, never a reason to fail the bundle: the dispatch's own outcome is the one
-    reported. A drain killed before it gets here leaves the note `note_anchor` documents."""
+    dispatch that claims the ticket later would else read as drain's to resume. A ticket the
+    dispatch did claim keeps its note; after a `refused` one, a claim is another session's. A
+    note that cannot be posted is said, never a reason to fail the bundle."""
     try:
         with claim_lock(ctx):
             if refused or drain_config.CLAIMED not in drain_shell.labels_of(
@@ -408,17 +384,14 @@ def claimed_issues(ctx):
 def resumable(ctx, ended):
     """`(taken, mixed)`: `taken` is `(number, kind)` of the lowest open in-progress
     ticket or spec whose latest drain comment is its anchor note, or `None`. A worker
-    `implement-dispatch` started has none, a ticket drain handed to Chris
-    ends in `HANDED_NOTE`, and an anchor whose dispatch claimed nothing ends in
-    `WITHDRAWN_NOTE`, so none of them is taken.
-    When a ticket's `drain-<repo>-<anchor>` clump belongs to another backend, it is
-    resumed only when its PR is already open; otherwise (or when its run file
-    cannot be read) it is passed over, and `mixed` maps it to why (the caller
-    keeps that so it is announced once). A slice is never returned: its spec is, and
-    `drain_spec.next_bundle` resumes the slice (a landed one is still in progress).
-    The open list can still carry a ticket just closed, so each candidate's
-    state and labels are read again, and an anchor in `ended` (taken up by
-    this drain and not since released as deferred) is never taken twice."""
+    `implement-dispatch` started has no note, a handed-over ticket ends in
+    `HANDED_NOTE` and an anchor whose dispatch claimed nothing ends in
+    `WITHDRAWN_NOTE`, so none of them is taken. A ticket whose clump belongs to
+    another backend is resumed only when its PR is already open; otherwise, or when
+    its run file cannot be read, it is passed over and `mixed` maps it to why. A
+    slice is never returned: its spec is. The open list can still carry a ticket just
+    closed, so each candidate is read again, and an anchor in `ended` is never taken
+    twice."""
     mixed_tickets = {}
     for issue in claimed_issues(ctx):
         if issue["number"] in ended:
@@ -437,9 +410,9 @@ def resumable(ctx, ended):
         ):
             continue
         if kind == drain_config.TICKET:
-            if drain_spec.is_slice(ctx, issue):
+            if drain_slices.is_slice(ctx, issue):
                 continue
-            branch = branch_of(issue["number"], kind)
+            branch = drain_slices.branch_of(issue["number"], kind)
             try:
                 mixed = other_backend_clump(ctx, branch)
             except runfile.RunFileError as exc:
@@ -478,9 +451,8 @@ def bundle_notes(ctx, anchor):
 
 def noted(ctx, anchor):
     """The numbers in `drain bundle:` comments posted after the anchor's latest
-    claim: what the agent says it took. Digits are read with `findall`, so a
-    note that wraps lines or ends in punctuation still parses; the
-    `(of <k> candidates)` count is cut first, since it is not a ticket."""
+    claim. The `(of <k> candidates)` count is cut first, since it is not a
+    ticket."""
     return {
         int(x)
         for note in bundle_notes(ctx, anchor)
@@ -489,10 +461,10 @@ def noted(ctx, anchor):
 
 
 def bundle_of(ctx, anchor):
-    """The anchor plus the tickets it is still holding: those the agent named, each read
-    live, so a closed, human-held or unclaimed one is not the bundle's. A ticket the PR closes
-    and no `drain bundle:` note names is never drain's to relabel (#2301): a spec whose finish
-    failed is handed over alone, its landed slices left as they are."""
+    """The anchor plus the tickets it is still holding: those the agent named, each read live,
+    so a closed, human-held or unclaimed one is not the bundle's. A ticket the PR closes and
+    no `drain bundle:` note names is never drain's to relabel: a spec whose finish failed is
+    handed over alone, its landed slices left as they are."""
     held = []
     for n in sorted(noted(ctx, anchor)):
         view = drain_shell.issue_view(ctx, n, "state,labels")

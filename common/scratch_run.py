@@ -1,11 +1,9 @@
-"""Run a long command, alone or in a throwaway worktree, under a wall clock (spec #1730).
+"""Run a long command, alone or in a throwaway worktree, under a wall clock.
 
-The one copy of what drain's per-merge run and the nightly backstop's full run share: a command in
-its own process group, so the wall clock, ctrl-C and SIGTERM reach everything it started, and a
-detached scratch worktree of a revision (`shellcmd.scratch_worktree`) with every tracked
-`package-lock.json` installed before the command. Every failure raises `ScratchError`; callers wrap
-it in their own exception type at their edge. The directory belongs to no skill, so backstop uses
-this without importing drain (#1779)."""
+The one copy of what drain's per-merge run and the nightly backstop's full run share. The command
+runs in its own process group, so the wall clock, ctrl-C and SIGTERM reach everything it started.
+Every failure raises `ScratchError`; callers wrap it in their own exception type at their edge.
+The directory belongs to no skill, so backstop uses this without importing drain."""
 
 import contextlib
 import fcntl
@@ -47,7 +45,7 @@ def _kill(proc):
 # `run_group(..., lifeline=True)`: the group leader holds a read end whose
 # write end only the caller has, and kills its own group when that closes, so
 # a caller that is SIGKILLed (which reaches its group, not this one) still
-# takes the command with it (#2240).
+# takes the command with it.
 _LIFELINE = """exec 3<&0
 (read _ <&3; kill -KILL 0) >/dev/null 2>&1 &
 watch=$!
@@ -69,8 +67,8 @@ def run_group(
     """`(exit code, output)` of `cmd` in its own process group, with the git-redirecting variables
     scrubbed. With `out` (an open file) the output goes there and `output` is ''. Past `timeout`
     seconds the whole group is killed and `ScratchError` raised; a command that cannot start raises
-    `OSError`. `stderr` is where stderr goes, with the output by default. `lifeline` also kills the
-    group when this process dies without unwinding; a command that cannot start then exits 127."""
+    `OSError`. `lifeline` also kills the group when this process dies without unwinding; a command
+    that cannot start then exits 127."""
     ends = os.pipe() if lifeline else ()
     try:
         proc = subprocess.Popen(
@@ -99,7 +97,6 @@ def run_group(
 
 
 def _json(path):
-    """The JSON object in `path`, or None when there is none to read."""
     try:
         data = json.loads(path.read_text())
     except (OSError, ValueError):
@@ -205,8 +202,8 @@ def _install(directory, timeout, out):
 
 
 def _link(directory, twin, timeout, out):
-    """Make `directory`'s node_modules a link to `twin`'s, ignored by git, and run the package's
-    own `prepare` as `npm ci` would (husky writes the worktree's git hooks there)."""
+    """Runs the package's own `prepare` as `npm ci` would: husky writes the
+    worktree's git hooks there."""
     modules = directory / "node_modules"
     if modules.is_symlink():
         modules.unlink()
@@ -223,13 +220,11 @@ def _link(directory, twin, timeout, out):
 
 
 def install_node_deps(directory, timeout, out=None):
-    """Give `directory` the node_modules its `package-lock.json` pins; the one install of the
-    suites, the scratch run (#1445, #1502), the lane's worktree creation (#1624) and
-    `merge-cleanup`. In a linked worktree whose manifests equal the primary checkout's that is a
-    link to the primary's (#3155), brought up to date there first; otherwise it is `directory`'s
-    own. npm does not run when it is already in place, and concurrent callers wait for one install.
-    A failure raises `ScratchError`; a directory with no lockfile is left alone. With `out` (an
-    open file) npm's output goes there."""
+    """Give `directory` the node_modules its `package-lock.json` pins. In a linked worktree whose
+    manifests equal the primary checkout's that is a link to the primary's, brought up to date
+    there first; otherwise it is `directory`'s own. npm does not run when it is already in place,
+    and concurrent callers wait for one install. A failure raises `ScratchError`; a directory
+    with no lockfile is left alone."""
     directory = Path(directory).resolve()
     modules = directory / "node_modules"
     if not (directory / "package-lock.json").is_file():
@@ -255,7 +250,7 @@ def run_in_scratch_tree(root, rev, cmd, log, timeout, head=None):
     """`cmd` (a shell string) in a throwaway detached worktree of `root` at `rev`, with `head`
     merged in first when given (the merge commit uses the identity the repo is configured with).
     Each directory holding a tracked `package-lock.json` gets `install_node_deps` before `cmd`,
-    since a bare worktree has no `node_modules` (#1445, #1502). Everything after the merge writes
+    since a bare worktree has no `node_modules`. Everything after the merge writes
     to `log`. Raises `ScratchError` on a failed add, a conflict, a failed install or a non-zero exit, the
     last one carrying the exit status as `code`."""
     scratch = tempfile.mkdtemp(prefix="scratch-run-")
@@ -302,11 +297,10 @@ def run_in_scratch_tree(root, rev, cmd, log, timeout, head=None):
 
 
 def _install_cli(directory, timeout, tail=20):
-    """`scratch_run.py install <dir> <timeout-seconds>`: what the shell suites run before node, and
-    the lane on a fresh worktree. Exit 0 when node_modules is in place or the tree has no lockfile;
-    exit 1 with npm's last `tail`
-    lines and the command to re-run when it did not, so a failed install is never read as a bare
-    worktree. A directory that does not exist is a failure, never "no lockfile"."""
+    """`scratch_run.py install <dir> <timeout-seconds>`. Exit 0 when node_modules is in place or the
+    tree has no lockfile; exit 1 with npm's last `tail` lines and the command to re-run when it did
+    not, so a failed install is never read as a bare worktree. A directory that does not exist is a
+    failure, never "no lockfile"."""
     if not directory or not Path(directory).is_dir():
         print(
             f"cannot install Node dependencies: {directory!r} is not a directory",

@@ -1,24 +1,20 @@
 #!/usr/bin/env bash
-# nvbroadcast-mcp-wait — the nvidia-broadcast MCP server's command (#2359).
+# nvbroadcast-mcp-wait — the nvidia-broadcast MCP server's command.
 #
-# NvBroadcastMCP.exe answers -32001 until NVIDIA Broadcast listens on
-# 127.0.0.1:18100, and Claude Code keeps a failed MCP server failed for the
-# session's life. After a Windows boot, herdr resumes every session before
-# Broadcast is up. This waits for the port, up to a cap, then execs the exe with
-# stdio untouched. A run-out cap execs too, so the server's own error shows.
+# NvBroadcastMCP.exe answers -32001 until NVIDIA Broadcast listens on 127.0.0.1:18100, and
+# Claude Code keeps a failed MCP server failed for the session's life; after a Windows
+# boot, herdr resumes every session before Broadcast is up. So this waits for the port, up
+# to a cap under MCP_TIMEOUT (claude/settings.json, 180 s), then execs the exe either way,
+# so the server's own error shows.
 #
-# The probe is Windows' curl.exe: WSL's loopback is not Windows'. Only a
-# positive connect time counts as up, so a probe that cannot run reads as down.
+# The probe is Windows' curl.exe: WSL's loopback is not Windows'. Only a positive connect
+# time counts as up, so a probe that cannot run reads as down.
 #
-# The exe starts through windows-session-exec (its header says why), so it never
-# inherits a socket reaching session 0 (#1625); the probes need no desktop.
+# The exe starts through windows-session-exec (its header says why). The NVB_* overrides
+# are the test's seams.
 #
-# The cap stays under MCP_TIMEOUT (claude/settings.json, 180 s). The NVB_*
-# overrides are the test's seams.
-#
-# ~/.claude.json is not in the repo. This points its entry here, local scope,
-# run from /home/caneff/src/twitch-rules-scroller, the only repo whose sessions
-# call its tools:
+# ~/.claude.json is not in the repo. This points its entry here, local scope, run from
+# /home/caneff/src/twitch-rules-scroller, the only repo whose sessions call its tools:
 #   claude mcp add-json -s local nvidia-broadcast '{"type":"stdio","command":"/home/caneff/.agents/skills/flow/bin/nvbroadcast-mcp-wait","args":[],"env":{}}'
 set -u
 curl="${NVB_CURL:-/mnt/c/Windows/System32/curl.exe}"

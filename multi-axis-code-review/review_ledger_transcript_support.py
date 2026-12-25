@@ -1,5 +1,3 @@
-"""The layer under `review_ledger_support.py`: sidecar rows, subagent transcripts
-and the cost fixture's edge cases."""
 # test-only: the review_ledger suites'
 
 import json
@@ -74,10 +72,7 @@ OTHER_PROJ = "-home-u-src-otherrepo"
 
 
 def add_edge_cases(cache: Path, tr: Path) -> None:
-    """Transcripts the real tree holds that a plain fixture would not: a stated round, a torn or
-    malformed transcript, a spec-level review run from a ticket worktree, two sidecar rows for one
-    key, a repo spelled differently in the cache and the project directory, a worktree that is not
-    `implement-N`, a verification pass whose round differs from its sidecar's, a conflicting axis."""
+    """Transcript shapes the real tree holds that a plain fixture would not."""
     skills = cache / "skills"
 
     def sidecar(repo_dir: Path, axis: str, n: int, name=None, fid="S1", prefix=""):

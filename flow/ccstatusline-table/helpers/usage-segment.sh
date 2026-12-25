@@ -1,18 +1,13 @@
 #!/usr/bin/env bash
-# Compliant ccstatusline usage segments.
-#
-# Renders weekly/session percentages and 5h/weekly reset countdowns from the
-# session JSON that Claude Code pipes to a ccstatusline custom-command on stdin
-# (the `rate_limits.*` block, present for Pro/Max). No credential read, no
-# /api/oauth/usage call — that path violates Anthropic's "ordinary use of
-# native applications only" credential clause. This reads only what the
-# official client already handed us.
+# ccstatusline usage segments from the session JSON Claude Code pipes to a custom-command
+# on stdin (the `rate_limits.*` block, present for Pro/Max). No credential read, no
+# /api/oauth/usage call: that path violates Anthropic's "ordinary use of native
+# applications only" credential clause.
 #
 # Usage: usage-segment.sh weekly|session|wreset|breset|all   (session JSON on stdin)
 # Empty output when the field is absent (non-subscriber, or older Claude Code).
-# `all` prints all four fields tab-separated on one line, in the order
-# weekly, wreset, session, breset, each blank when absent — one jq pass, one
-# process spawn, instead of a caller running the four single-field modes.
+# `all` prints the four fields tab-separated on one line, in the order weekly, wreset,
+# session, breset, each blank when absent: one process spawn in place of four.
 set -uo pipefail
 
 # ponytail: jq does the epoch math via its `now` builtin — no shell `date`.
@@ -25,10 +20,8 @@ compact_countdown='(. - now) as $s | if $s <= 0 then "0m" else
      (if $m>0 then "\($m)m" else "" end) ] | join("")) as $o
   | if $o=="" then "0m" else $o end end'
 
-# `all`'s null-safe versions of the percentage/countdown filters above: each
-# takes the raw field value (which may be `null` when absent) instead of a
-# pre-filtered `// empty`, since a generator producing nothing would drop that
-# field out of the joined array entirely.
+# `all`'s null-safe filters: each takes the raw field (`null` when absent), since a
+# `// empty` generator producing nothing would drop that field out of the joined array.
 all_filter='
 def pct: if . == null then "" else "\(floor)%" end;
 def cd: if . == null then "" else ('"$compact_countdown"') end;

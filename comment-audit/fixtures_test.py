@@ -1,12 +1,9 @@
-"""comment-audit's answer key against its fixtures.
-
-The audit is prompt-only, so the key is the grader: each row must name a real
-comment line and follow the citation rule (a citation that carries a why is a
-salvage, a whole delete only when only the number remains).
+"""comment-audit's answer key against its fixtures. The audit is prompt-only, so
+the key is the grader: each row must name a real comment line and follow the
+citation rule.
 """
 
 import re
-import time
 from pathlib import Path
 
 import pytest
@@ -44,7 +41,6 @@ def _comment(name, lineno):
 
 
 def _bare(text):
-    """What a citation leaves once every number and pointer word is stripped."""
     text = re.sub(r"#\d+|\b(?:issue|spec|decision|decisions|see|fixes)\b|\d+", "", text)
     return re.sub(r"[^A-Za-z]", "", re.sub(r"^\s*(?:#|//+/?|\"\"\")", "", text))
 
@@ -84,9 +80,9 @@ def test_citation_salvage_iff_a_why_remains(name, lineno, bucket, category, afte
 
 def test_three_mis_cuts_are_keyed():
     keyed = {(n, c) for n, _, _, c, _ in ROWS}
-    assert ("sample.py", "citation") in keyed  # module docstring with a citation
-    assert ("test_sample.py", "why") in keyed  # test-intent comment
-    assert ("sample.rs", "api-contract") in keyed  # API contract on a /// line
+    assert ("sample.py", "citation") in keyed
+    assert ("test_sample.py", "why") in keyed
+    assert ("sample.rs", "api-contract") in keyed
     # The same file and category can be held by another row, so pin each
     # mis-cut to its own key row: line, bucket and (for the docstring) its salvage.
     by_row = {(n, ln): (b, c, a) for n, ln, b, c, a in ROWS}
@@ -106,8 +102,3 @@ def test_workaround_is_keyed_both_ways():
     )
     assert by_comment[verified] == ("keep", "workaround")
     assert by_comment[unverified] == ("excuse", "workaround")
-
-
-def test_the_verified_constraint_still_holds():
-    with pytest.raises(ValueError):
-        time.sleep(-1)

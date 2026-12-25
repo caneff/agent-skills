@@ -1,14 +1,10 @@
 #!/usr/bin/env bash
-# Contract test for job-run: serve mode.
-# Run: bash flow/bin/job-run-serve.test.sh
 set -uo pipefail
 # shellcheck source=flow/bin/job-run-testlib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/job-run-testlib.sh" || exit 1
 
-# --- serve mode (#2150) -------------------------------------------------------
-# Every case runs against a stub tailscale.exe first on PATH: the real one would
-# publish on this box's tailnet. The stub logs its arguments and keeps its
-# serve entries in $TS_STATE, one https port per file.
+# Every case runs against a stub tailscale.exe first on PATH: the real one would publish on
+# this box's tailnet. The stub keeps its serve entries in $TS_STATE, one https port per file.
 stub="$tmp/ts"; mkdir -p "$stub"; export TS_STATE="$tmp/ts-state"; mkdir -p "$TS_STATE"
 cat > "$stub/tailscale.exe" <<'STUB'
 #!/usr/bin/env bash
@@ -38,7 +34,7 @@ export PATH="$stub:$PATH"
 free_port() { python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])'; }
 server() { echo python3 -u -m http.server "$1" --bind 127.0.0.1; }
 listening() { [ -n "$(ss -ltnH "sport = :$1")" ]; }
-await_line() { # await_line <file> <fixed string> — up to ~15s
+await_line() {
   local i; for i in $(seq 1 300); do grep -qsF -- "$2" "$1" && return 0; sleep 0.05; done; return 1
 }
 
@@ -60,8 +56,6 @@ kill -0 "$spid" 2>/dev/null && listening "$port" \
   && ok "--status of a live serve job names its URL" \
   || no "--status of a live serve job names its URL" "$("$job_run" --status served)"
 
-# A second serve on the same port, and a port held by something else, are
-# refused before the command starts.
 out=$("$job_run" --serve "$port" --name twice -- touch "$tmp/started" 2>&1); rc=$?
 [ "$rc" = 1 ] && [[ "$out" == *"port $port is already listening"* ]] && [ ! -e "$tmp/started" ] && [ ! -d "$jobs_dir/twice" ] \
   && ok "a port already listening is refused before the command starts" \
@@ -77,7 +71,6 @@ out=$("$job_run" --serve "$taken" --timeout 5 --name timed -- true 2>&1); rc=$?
 [ "$rc" = 1 ] && [[ "$out" == *"--timeout"* ]] \
   && ok "--serve takes no --timeout" || no "--serve takes no --timeout" "rc=$rc out=$out"
 
-# A failed publish leaves the server running, says why, and prints no URL.
 for how in fails missing; do
   p=$(free_port)
   if [ "$how" = fails ]; then : > "$TS_STATE/fail"; said="Serve is not enabled on your tailnet."; ts_bin="$stub/tailscale.exe"
@@ -93,7 +86,6 @@ for how in fails missing; do
   rm -f "$TS_STATE/fail"
 done
 
-# A server that exits on its own takes its tailnet entry with it and keeps its rc.
 p=$(free_port)
 "$job_run" --serve "$p" --name crashes -- python3 -c 'import socket,sys,time; s=socket.socket(); s.bind(("127.0.0.1",int(sys.argv[1]))); s.listen(); time.sleep(2); sys.exit(3)' "$p" >"$tmp/crash.out" 2>&1; rc=$?
 [ "$rc" = 3 ] && grep -q ts.net "$tmp/crash.out" && [ ! -e "$TS_STATE/port-$p" ] \
@@ -101,7 +93,6 @@ p=$(free_port)
   && ok "a server that exits on its own is withdrawn and keeps its rc" \
   || no "a server that exits on its own is withdrawn and keeps its rc" "rc=$rc $(cat "$tmp/crash.out") $(ls "$TS_STATE")"
 
-# --stop withdraws the entry, ends the job and records it stopped, not failed.
 out=$("$job_run" --stop served 2>&1); rc=$?
 wait "$spid" 2>/dev/null
 [ "$rc" = 0 ] && grep -qxF "serve --https=$port off" "$TS_STATE/log" && [ ! -e "$TS_STATE/port-$port" ] \
@@ -116,7 +107,6 @@ line=$("$job_run" --status served); rc=$?
   && ok "--status reads a stopped serve job as stopped" \
   || no "--status reads a stopped serve job as stopped" "rc=$rc $line"
 
-# A server that ignores TERM, under a shell that does too, is KILLed after the grace.
 p=$(free_port)
 JOB_RUN_KILL_GRACE=1 "$job_run" --serve "$p" --name stubborn -- sh -c 'trap "" TERM; '"$(server "$p")"'; true' >"$tmp/stubborn.out" 2>&1 &
 hpid=$!
@@ -128,8 +118,6 @@ timeout 10 tail --pid="$hpid" -f /dev/null
   && ok "--stop KILLs a server that ignores TERM" \
   || no "--stop KILLs a server that ignores TERM" "rc=$rc $("$job_run" --status stubborn)"
 
-# A SIGKILLed wrapper leaves its entry published; --stop still withdraws it,
-# and until it has, the name is not reused.
 p=$(free_port)
 "$job_run" --serve "$p" --name orphaned -- sh -c 'echo started; sleep 4' >/dev/null 2>&1 &
 hpid=$!
@@ -145,7 +133,6 @@ out=$("$job_run" --stop orphaned 2>&1); rc=$?
   && ok "--stop withdraws the entry of a killed serve job" \
   || no "--stop withdraws the entry of a killed serve job" "rc=$rc out=$out"
 
-# A --stop that arrives while `serve` is still running leaves no entry behind.
 p=$(free_port); : > "$TS_STATE/slow"; rm -f "$TS_STATE/publishing"
 rm -f "$TS_STATE/serve-returned"
 "$job_run" --serve "$p" --name midway -- $(server "$p") >"$tmp/midway.out" 2>&1 &
@@ -165,7 +152,6 @@ out=$("$job_run" --stop hello-none 2>&1); rc=$?
 out=$("$job_run" --stop plain 2>&1); rc=$?
 [ "$rc" = 1 ] && [[ "$out" == *"not a serve job"* ]] && ok "--stop of an ordinary job is refused" || no "--stop of an ordinary job is refused" "rc=$rc out=$out"
 
-# Values and combinations --serve and --stop refuse, before anything runs.
 refuse "--serve needs a port" --serve ""
 for bad in abc 0 0808 70000; do refuse "port number" --serve "$bad" --name badport -- true; done
 refuse "--group" --serve 8 --group g --name grouped -- true
@@ -174,7 +160,6 @@ for extra in "--timeout 5" "--group g" "--memory 1G" "--stdin" "--check" "--name
   refuse "takes a name and nothing else" --stop served $extra
 done
 
-# A serve job holds its port from the start, before anything listens on it.
 p=$(free_port)
 "$job_run" --serve "$p" --name slow-bind -- sh -c 'echo started; sleep 5' >/dev/null 2>&1 &
 hpid=$!
@@ -185,7 +170,6 @@ out=$("$job_run" --serve "$p" --name second -- true 2>&1); rc=$?
   || no "a port another live serve job holds is refused" "rc=$rc out=$out"
 "$job_run" --stop slow-bind >/dev/null 2>&1; wait "$hpid" 2>/dev/null
 
-# A server 127.0.0.1 cannot reach is never published, and that is said.
 p=$(free_port)
 "$job_run" --serve "$p" --name six -- python3 -u -m http.server "$p" --bind ::1 >"$tmp/six.out" 2>&1 &
 hpid=$!
@@ -195,8 +179,6 @@ grep -qF "port $p is listening on [::1]:$p, not on 127.0.0.1; not published" "$t
   || no "a server only on ::1 is reported as not published" "$(cat "$tmp/six.out")"
 "$job_run" --stop six >/dev/null 2>&1; wait "$hpid" 2>/dev/null
 
-# An entry whose URL never came back is withdrawn, not forgotten; one whose
-# state cannot be read stays on record.
 p=$(free_port); : > "$TS_STATE/no-url"
 "$job_run" --serve "$p" --name no-url -- $(server "$p") >"$tmp/nourl.out" 2>&1 &
 hpid=$!
@@ -216,7 +198,6 @@ kill -0 "$other" 2>/dev/null \
   && ok "--stop signals only its own wrapper" || no "--stop signals only its own wrapper"
 kill "$other" 2>/dev/null; wait "$other" 2>/dev/null
 
-# An ss that cannot answer is said, never read as "not listening".
 mkdir -p "$tmp/noss"; printf '#!/bin/sh\necho "ss broke" >&2\nexit 1\n' > "$tmp/noss/ss"; chmod +x "$tmp/noss/ss"
 out=$(PATH="$tmp/noss:$PATH" "$job_run" --serve "$(free_port)" --name blind -- true 2>&1); rc=$?
 [ "$rc" = 1 ] && [[ "$out" == *"cannot ask ss"* ]] \

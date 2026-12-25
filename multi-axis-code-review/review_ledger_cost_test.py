@@ -1,6 +1,3 @@
-"""Tests for how review_ledger.py's harvest attributes cost from transcripts, read from the ledger rows and the
-review file. The run conventions are those of review_ledger_test.py."""
-
 import json
 
 import pytest

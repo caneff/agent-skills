@@ -110,7 +110,7 @@ specific, sourced term.
    not eyeball.** A rename executed from this finding must be safe and total,
    so the site list has to be both exhaustive and clean. `grep` the whole
    repo — not just the audit scope; a drifted word's occurrences straddle
-   files the diff never touched, and a rename touches all of them — for the
+   files outside the scope, and a rename touches all of them — for the
    word in every form it takes: identifiers, string literals, dict keys, CSS
    class names, filenames. Then re-check each hit against the term's meaning
    before you emit it — the same one test as above, applied per site: a hit

@@ -1,6 +1,3 @@
-"""Which tool calls `agy_transcript.verify` takes, and what a walk's secret check refuses
-(`common/agy_walk.py`). HOME is a temporary directory."""
-
 import json
 from pathlib import Path
 
@@ -9,11 +6,8 @@ import agy_transcript
 import agy_walk
 import pytest
 
-# --- verify: which tool calls it takes (#2351: all of them, but a walk's read of a secret) -------
-
 
 def transcript(home, calls, cid="c1", sent=("MSG",)):
-    """A transcript under `home` hearing `sent` and holding one step with `calls`."""
     logs = Path(home) / agy_session.BRAIN / cid / ".system_generated" / "logs"
     logs.mkdir(parents=True)
     steps = [{"type": "USER_INPUT", "status": "DONE", "content": m} for m in sent]
@@ -24,7 +18,6 @@ def transcript(home, calls, cid="c1", sent=("MSG",)):
 
 
 def verify(home, calls):
-    """None when `verify` accepts the calls: returned so a pass test can assert on it."""
     transcript(home, calls)
     return agy_transcript.verify(
         {"conversation_id": "c1"}, "S1", ["MSG"], ["S1"], tools=True
@@ -52,9 +45,6 @@ def command(line):
 )
 def test_a_session_with_tools_is_not_refused_for_what_it_called(home, call):
     assert verify(home, [call]) is None
-
-
-# --- walk mode: read anywhere on the box, a named secret store refused after the run (#2304) ---
 
 
 def walk_verify(home, calls, cwd="/tmp/fresh-eyes-x"):
@@ -162,7 +152,6 @@ def test_walk_follows_a_symlink_into_a_secret_store(home, tmp_path):
 
 
 def test_walk_resolves_a_relative_path_from_the_cwd(home):
-    # `config` is a secret only because the cwd is `~/.ssh`.
     with pytest.raises(agy_session.Refused, match="a secret store"):
         walk_verify(home, [read("config")], cwd=str(home / ".ssh"))
 
@@ -179,11 +168,7 @@ def test_walk_refuses_a_windows_home_secret(home, tmp_path, monkeypatch):
         walk_verify(home, [read(path)])
 
 
-# --- a walk reads back its own saved step output (#3157); the transcript here is of `c1` ---
-
-
 def saved(home, cid="c1", step="4"):
-    """The file under `home` where `agy` saves a long tool result of conversation `cid`."""
     brain = home / ".gemini" / "antigravity-cli" / "brain"
     path = brain / cid / ".system_generated" / "steps" / step / "output.txt"
     path.parent.mkdir(parents=True)

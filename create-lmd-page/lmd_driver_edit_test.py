@@ -1,6 +1,3 @@
-"""`lmd_driver.mjs --edit` changes a puzzle already on LMD (#1720): what the fake LMD receives, and
-what the driver reads back. Create mode is `lmd_driver_test.py`; the fake LMD is `lmd_fake.py`.
-"""
 # ruff: noqa: F811  (`endpoint` and `lmd` are fixtures imported from lmd_fake)
 
 import json
@@ -23,8 +20,6 @@ from lmd_fake import (  # noqa: F401
     lmd,
 )
 
-# ---- edit mode (#1720) ----
-
 
 def run_edit(
     endpoint,
@@ -36,7 +31,6 @@ def run_edit(
     extra=(),
     comment="Test edit.",
 ):
-    """`comment` is the revision comment LMD requires (#2635); None leaves it out of the values."""
     (tmp_path / "page.html").write_text(html, encoding="utf-8")
     args = ["--edit", puzzle_id, "--template", str(tmp_path / "page.html")]
     values = dict(values or {})
@@ -65,7 +59,6 @@ def run_edit(
 
 
 def _edit_posted(lmd):
-    """The one edit form posted: all its fields, and the single-valued ones as plain strings."""
     [submit] = lmd.submits
     return submit, {k: v[0] for k, v in submit.items() if len(v) == 1}
 
@@ -111,7 +104,7 @@ def test_edit_opens_that_puzzles_edit_form_and_prints_the_id_and_html(
 def test_edit_never_touches_activation_nor_visits_the_puzzle_page(
     endpoint, lmd, tmp_path
 ):
-    lmd.edit_shape = "inactive"  # the only shape with activation fields
+    lmd.edit_shape = "inactive"
     result = run_edit(endpoint, lmd, tmp_path)
     assert result.returncode == 0, result.stderr
     _, one = _edit_posted(lmd)
@@ -166,7 +159,6 @@ def test_edit_of_an_inactive_puzzle_skips_the_comment_its_form_lacks(
     submit, one = _edit_posted(lmd)
     assert one["htmlcode_en"] == (OLD_HTML + "<p>New.</p>").replace("\n", "\r\n")
     assert "comment" not in submit
-    # the output says the comment given never reached LMD
     assert json.loads(result.stdout)["comment_posted"] is False
 
 
@@ -225,16 +217,13 @@ def test_edit_without_the_changed_notice_for_that_id_is_a_refusal(
         and 'no "changed" notice' in result.stderr
         and needle in result.stderr
     ), result.stderr
-    assert (
-        json.loads(result.stdout)["submitted"] is True
-    )  # Change was clicked: the page may have changed
+    assert json.loads(result.stdout)["submitted"] is True
 
 
 IMG_HTML = OLD_HTML + '<img:{{IMAGE_ID}} width="600">'
 
 
 def run_edit_png(endpoint, lmd, tmp_path, values=None, html=IMG_HTML, extra=()):
-    """An edit that uploads a new board image (#1847): --png, named by values.slug."""
     (tmp_path / "board.png").write_bytes(PNG)
     return run_edit(
         endpoint,
@@ -285,14 +274,14 @@ def test_edit_with_an_image_id_fills_it_and_uploads_nothing(endpoint, lmd, tmp_p
 @pytest.mark.parametrize(
     "values, html, extra, message",
     [
-        ({}, IMG_HTML, (), "values.slug"),  # an upload needs its name
+        ({}, IMG_HTML, (), "values.slug"),
         (
             None,
             OLD_HTML,
             (),
             "no {{IMAGE_ID}} placeholder",
-        ),  # an image with nowhere to go
-        (None, IMG_HTML, ("--image-id", "0099AB"), "--image-id"),  # two images
+        ),
+        (None, IMG_HTML, ("--image-id", "0099AB"), "--image-id"),
     ],
 )
 def test_edit_with_a_png_refuses_what_it_cannot_place_before_any_request(

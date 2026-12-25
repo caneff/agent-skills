@@ -1,5 +1,4 @@
-"""Fixtures the `table-statusline.py` suites share. `isolated_git` is not
-autouse, so this directory's other suites do not get it."""
+"""`isolated_git` is not autouse, so this directory's other suites do not get it."""
 
 import os
 import sys

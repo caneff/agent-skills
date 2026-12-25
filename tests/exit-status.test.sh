@@ -1,12 +1,7 @@
 #!/usr/bin/env bash
-# A failing suite's report carries its exit status, so a suite that fails
-# silently can still be diagnosed.
-#
-# Each case builds a throwaway repo holding the working tree's tests/all.sh and
-# one fixture suite from tests/fixtures/exit-status/, then reads the failure
-# report. Every assertion is on a phrase that only the gate's note carries:
-# the fixtures never print the words "status", "signal" or "no output", so a
-# suite echoing them cannot satisfy a check (defect class 3,
+# A failing suite's report carries its exit status, so a silent failure can be
+# diagnosed. Every assertion is on a phrase only the gate's note carries: the
+# fixtures never print "status", "signal" or "no output" (defect class 3,
 # docs/agents/defect-classes.md).
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)"
@@ -14,13 +9,10 @@ root=$PWD
 
 fail() { echo "FAIL: $*"; exit 1; }
 
-# Runs the gate over a one-suite repo (tests/gate-fixture.sh): prints the
-# gate's output, returns its exit status, or 99 if the scratch repo could not
-# be built.
 . "$root/tests/gate-fixture.sh"
 run_gate() { run_gate_fixture exit-status "$1"; }
 
-gate_red() { # <fixture> -> sets $out, fails the test unless the gate exited 1
+gate_red() {
   out=$(run_gate "$1"); local rc=$?
   [ "$rc" = 99 ] && fail "could not build the scratch repo for $1"
   [ "$rc" = 1 ] || fail "gate exited $rc, not 1, on $1"$'\n'"$out"
@@ -36,8 +28,6 @@ printf '%s\n' "$out" | grep -q 'printed no output' \
 printf '%s\n' "$out" | grep -qi 'signal' \
   && fail "silent exit 3: the report named a signal for a plain exit"$'\n'"$out"
 
-# An exit 255: no signal bears that number, so none is named (a plain exit code
-# a suite chose, or ssh's, is not reported as a kill).
 gate_red exit255
 printf '%s\n' "$out" | grep -q 'exited with status 255' \
   || fail "exit 255: the report never named the exit status"$'\n'"$out"

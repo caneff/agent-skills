@@ -1,7 +1,3 @@
-"""Tests for `drain`: a dispatch refused at a cap. The seam and the sandbox:
-`drain/drain_sandbox.py`.
-"""
-
 import json
 from pathlib import Path
 

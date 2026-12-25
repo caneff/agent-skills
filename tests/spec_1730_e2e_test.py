@@ -1,38 +1,18 @@
-"""End-to-end test for spec #1730: one helper for git, gh and herdr.
+"""End-to-end test for the one helper for git, gh and herdr, driven through the
+entry points a person or a nightly job reaches, in throwaway repos whose
+`origin` is a bare clone given a github.com URL, with a fake `gh` and a fake
+`herdr` first on PATH, and a decoy repo leaked in through `GIT_DIR` on every run.
 
-The spec's acceptance criteria, driven through the entry points a person or a
-nightly job reaches, in throwaway repos whose `origin` is a bare clone given a
-github.com URL, with a fake `gh` and a fake `herdr` first on PATH, and a decoy
-repo leaked in through `GIT_DIR` on every run:
-
-- the landed page (the spec's one user story): a repo whose `origin/HEAD` is
-  unset says so, with the `git remote set-head` that fixes it, and shows no
-  commit of another branch or of the leaked repo; a dotted slug links whole;
-  no author is printed;
-- the nightly backstop on a repo whose `origin/HEAD` is unset is inconclusive
-  and names the fix, reads a dotted slug whole, treats a `gh` that cannot say
-  who it is as a refusal rather than an answer, and no longer loads drain;
-- the helper itself, as its callers use it: a scratch worktree that is gone
-  after an exception, a default branch that is read and never guessed, and a
-  herdr that hangs being an error inside the timeout, not a worker that left;
-- the collapse the spec names: `gitcmd.py` gone, and one home each for the
-  git env scrub, the `origin/HEAD` read, the detached scratch worktree, the
-  `herdr agent get` probe and the origin-slug regex; every caller the spec and
-  its slices name asks git, gh and herdr through the helper, never through a
-  bare `subprocess` call, and parses labels through the tracker.
-
-What a green run does NOT cover (the seam, `bash tests/all.sh`, is blind to it):
-- GitHub and herdr themselves: the fake `gh` and `herdr` answer the shapes the
-  helper and tracker expect, so a real `gh` or `herdr` that changed its output
+Not covered by a green run:
+- GitHub and herdr themselves: a real `gh` or `herdr` that changed its output
   is caught only by running the real thing;
 - a hung `gh` or `git` in the field: the timeout is witnessed for herdr only;
   `git` and `gh` share its code path in `common/shellcmd.py`;
-- callers the spec does not name, the Rust lane's own git and gh code, and the
-  shell scripts' git calls (all out of the spec's scope), and a new bare
-  `subprocess` git call written in a form the structural check does not parse
-  (a command built in a variable before the call);
+- callers outside `NAMED_CALLERS`, the Rust lane's own git and gh code, the
+  shell scripts' git calls, and a bare `subprocess` git call built in a
+  variable before the call, which the structural check does not parse;
 - whether a model follows the prose in any `SKILL.md` that points at these
-  scripts, and the harness behaviours around a run (#925).
+  scripts.
 """
 
 import ast
@@ -61,8 +41,8 @@ REDIRECTS = (
     "GIT_ALTERNATE_OBJECT_DIRECTORIES",
 )
 
-# The callers spec #1730 and its slices (#1778-#1786) move onto the helper and
-# the tracker. Each asks git, gh and herdr through them; none runs a bare one.
+# The callers that must ask git, gh and herdr through the helper and the tracker;
+# none runs a bare one.
 NAMED_CALLERS = [
     "all-audits/audit_run.py",
     "all-audits/driver.py",
@@ -107,7 +87,6 @@ NAMED_CALLERS = [
     "implement/selector_check.py",
     "implement/stale_refs.py",
     "landed/generate.py",
-    "multi-axis-code-review/ledger_escapes.py",
     "multi-axis-code-review/review_ledger.py",
 ]
 
@@ -163,8 +142,6 @@ def commit(repo, name, subject):
 
 
 def clone_of_bare(tmp, name, url, subject):
-    """A checkout cloned from its own bare origin, its origin then given `url`; `origin/HEAD`
-    is set, as `git clone` sets it."""
     seed = tmp / f"{name}-seed"
     seed.mkdir()
     git(seed, "init", "-q", "-b", "main")
@@ -179,7 +156,6 @@ def clone_of_bare(tmp, name, url, subject):
 
 @pytest.fixture
 def world(tmp_path):
-    """Two repos, a decoy leaked in through `GIT_DIR`, fake `gh`/`herdr`, a notifier and a HOME."""
     bindir = tmp_path / "bin"
     bindir.mkdir()
     executable(bindir / "gh", FAKE_GH)
@@ -193,7 +169,6 @@ def world(tmp_path):
     decoy = clone_of_bare(
         tmp_path, "decoy", "file:///not-github/decoy.git", "DECOY landed"
     )
-    # `good` records its default branch and has a dotted slug.
     good = clone_of_bare(
         tmp_path, "good", f"https://github.com/{SLUG}.git", "GOOD landed"
     )
@@ -239,7 +214,6 @@ def run(world, cmd, timeout=60, **extra):
 
 
 def helper(world, code, **extra):
-    """Run `code` with `common/` importable, as a caller does; its stdout, or the failure."""
     try:
         r = run(
             world,
@@ -257,9 +231,6 @@ def helper(world, code, **extra):
         )
     assert r.returncode == 0, r.stderr
     return r.stdout.strip()
-
-
-# --- the landed page: the spec's user story -------------------------------------------------
 
 
 def test_landed_says_an_unset_origin_head_and_never_shows_another_branch(world):
@@ -294,9 +265,6 @@ def test_landed_says_an_unset_origin_head_and_never_shows_another_branch(world):
     assert "Ada Author" not in page and "ada@example.invalid" not in page, (
         "an author column is back"
     )
-
-
-# --- the nightly backstop -------------------------------------------------------------------
 
 
 def backstop(world, repo, **extra):
@@ -345,9 +313,6 @@ def test_backstop_loads_without_drain(world):
         "print(sorted(m for m in sys.modules if m in ('drain', 'gitcmd')))",
     )
     assert loaded == "[]"
-
-
-# --- the helper, as its callers use it ------------------------------------------------------
 
 
 def test_the_helper_reads_the_repo_asked_about_and_never_guesses(world):
@@ -405,9 +370,6 @@ except shellcmd.CmdError as e:
     assert hung.startswith("error: ") and "timed out after 2s" in hung, hung
 
 
-# --- the collapse: one home for each thing the spec found duplicated --------------------------
-
-
 @pytest.mark.parametrize(
     "marker, what",
     [
@@ -455,7 +417,6 @@ BARE_CALLS = {"run", "Popen", "check_output", "check_call", "call"}
 
 
 def bare_tool_calls(path, tools):
-    """`(line, tool)` of each `subprocess.<call>([<tool>, ...])` in `path` for a tool in `tools`."""
     found = []
     for node in ast.walk(ast.parse((ROOT / path).read_text(), str(path))):
         if not (

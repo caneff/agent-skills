@@ -1,7 +1,3 @@
-"""Tests for `drain`: which tickets drain may claim, relabel or record, and in what order
-(#2301, #2302). The seam and the sandbox: `drain/drain_sandbox.py`.
-"""
-
 import drain_bundles
 import drain_claims
 import drain_config
@@ -21,11 +17,8 @@ from drain_testlib import (
     rendered,
 )
 
-# --- #2301: tickets drain never claimed, and the order drain/CONTRACT.md promises -----------------
-
 
 def hand_dispatch(sb, n):
-    """Chris starts ticket `n` by hand: `implement-dispatch` claims it and posts no drain note."""
     st = sb.state()
     issue = st["issues"][str(n)]
     issue["labels"] = ["in-progress"]
@@ -65,8 +58,6 @@ def test_a_note_for_a_dispatch_that_claimed_nothing_does_not_hide_the_ticket_fro
 
 
 def test_a_failed_bundle_never_relabels_a_ticket_only_the_pr_names_2301(sb):
-    # Ticket 9 is another session's claim. The worker's PR says `Closes #9` but no
-    # `drain bundle:` comment names it, so drain never claimed it.
     sb.write_state({1: {}, 9: {"labels": ["in-progress"], "assignees": ["me"]}})
     sb.drain("--once", env={"EXTRA_CLOSE": "9"})
     assert "which no drain bundle: comment on #1 names" in sb.handed_comment(1)[0]
@@ -168,9 +159,6 @@ def test_a_parent_naming_a_missing_issue_is_malformed_not_transient_2301(d):
         {},
         {},
     )
-
-
-# --- #2302: a spec's slices when the spec ends ---------------------------------------------------
 
 
 def test_anchor_on_a_downstream_spec_is_refused_before_a_resumable_bundle_is_taken_2301(

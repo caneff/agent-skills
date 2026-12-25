@@ -1,7 +1,3 @@
-"""Tests for `drain`: the live jobs and shells that keep an idle worker working. The seam
-and the sandbox: `drain/drain_sandbox.py`.
-"""
-
 import contextlib
 import os
 import pathlib
@@ -21,8 +17,6 @@ from drain_testlib import SHELL, SNAPSHOT, ResumeRig, session, wait_outcome
 
 
 def _job(jobs, name, pid, ended=False):
-    """A `job-run` run directory: `pid`, and `exit` once it has ended. The wrapper's cwd is its
-    process's, which is what `live_job` reads."""
     run = jobs / name
     run.mkdir(parents=True)
     (run / "pid").write_text(f"{pid}\n")
@@ -32,14 +26,11 @@ def _job(jobs, name, pid, ended=False):
 
 @pytest.fixture
 def jobs(d):
-    """The empty job-run cache `d` points `JOBS_DIR` at."""
     return pathlib.Path(drain_config.JOBS_DIR)
 
 
 @contextlib.contextmanager
 def wrapper(cwd, name="job-run"):
-    """A live process standing in for a job's wrapper: `name` in its command line (a copy of
-    `sleep` named so), running in `cwd`."""
     cwd.mkdir(exist_ok=True)
     exe = cwd.parent / name
     shutil.copy("/bin/sleep", exe)
@@ -180,7 +171,6 @@ def test_a_live_job_does_not_outlast_the_wall_clock(d, ctx, monkeypatch):
 def agy_session(
     tmp_path, host_cwd, shell_cwd, own_sid=True, exec_bin=False, exec_a=False
 ):
-    """Stand-in `agy` process in `host_cwd` with a direct child in `shell_cwd`."""
     host_cwd.mkdir(parents=True, exist_ok=True)
     shell_cwd.mkdir(parents=True, exist_ok=True)
     agy_exe = tmp_path / "agy"

@@ -1,9 +1,6 @@
 #!/usr/bin/env python3
-"""PreToolUse(run_command) hook: force_ask on host desktop/OBS hazards.
-
-Mirrors the `permissions.ask` host guards in `flow/claude/settings.json`:
-- `e2e.sh` with `--main-monitor` or `--cursor-bench` (which implies it)
-- `taskkill` or `Stop-Process` targeting `obs64` / `obs` / `stream-rig`
+"""PreToolUse(run_command) hook: force_ask on host desktop/OBS hazards, mirroring the
+`permissions.ask` host guards in `flow/claude/settings.json`.
 
 Input it cannot inspect is denied, never asked about: `hooks/guard.sh` does the
 same for a crash or a hang of this process.

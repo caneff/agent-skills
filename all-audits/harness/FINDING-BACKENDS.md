@@ -4,7 +4,7 @@ Read from `GRILLING.md` § Name each finding's backend.
 
 Applies only when the sweep ran with a second opinion, which is when
 `collection/agy/` exists beside `collection/`. A sweep with no
-`collection/agy/` is grilled exactly as the rest of this file says, with no
+`collection/agy/` is grilled exactly as `GRILLING.md` says, with no
 label and no extra read.
 
 Read each audit's agy findings from `collection/agy/<audit>/findings.jsonl`

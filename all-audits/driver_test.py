@@ -1,5 +1,3 @@
-"""Tests for the sweep driver: driver."""
-
 import re
 import subprocess
 from pathlib import Path
@@ -22,7 +20,7 @@ MODE_ENTRIES = (
 def _stub_every_entry(monkeypatch, handler):
     """Replace every mode entry and every `claude` spawn with
     `handler(name, args, kwargs)`, so a routing mismatch reaches the handler
-    instead of doing real work (#1815)."""
+    instead of doing real work."""
     for entry in MODE_ENTRIES:
         monkeypatch.setattr(driver, entry, lambda *a, _e=entry, **k: handler(_e, a, k))
     real_run = subprocess.run
@@ -36,7 +34,6 @@ def _stub_every_entry(monkeypatch, handler):
 
 
 def _main_exit(argv, capsys):
-    """`driver.main` on `argv`, which must exit through argparse: (code, stdout, stderr)."""
     with pytest.raises(SystemExit) as e:
         driver.main(["driver.py", *argv])
     out = capsys.readouterr()
@@ -58,8 +55,6 @@ EVERY_FLAG = sorted({f for flags in MODE_FLAGS.values() for f in flags})
 
 
 def test_top_level_help_prints_the_docstring_and_names_every_mode(capsys, monkeypatch):
-    """The module docstring is the help text, so the reference has one
-    home, and the modes are subcommands it lists."""
     _stub_every_entry(
         monkeypatch, lambda name, a, k: pytest.fail(f"{name} ran on --help")
     )
@@ -72,7 +67,6 @@ def test_top_level_help_prints_the_docstring_and_names_every_mode(capsys, monkey
 
 @pytest.mark.parametrize("mode", sorted(MODE_FLAGS))
 def test_each_mode_help_lists_its_own_flags_and_no_other(mode, capsys, monkeypatch):
-    """#1747: a mode's `--help` names exactly the flags it takes."""
     _stub_every_entry(
         monkeypatch, lambda name, a, k: pytest.fail(f"{name} ran on {mode} --help")
     )
@@ -120,9 +114,8 @@ def test_each_mode_help_lists_its_own_flags_and_no_other(mode, capsys, monkeypat
 def test_each_mode_refuses_a_flag_it_does_not_take_through_argparse(
     argv, refusal, capsys, monkeypatch
 ):
-    """#1747: argparse, not a hand-written exclusion chain, refuses the flag,
-    exit 2, before any mode starts. Every mode entry is replaced with one that
-    fails the test, so a refusal that came late cannot pass."""
+    """Every mode entry is replaced with one that fails the test, so a refusal
+    that came after a mode started cannot pass."""
     _stub_every_entry(
         monkeypatch, lambda name, a, k: pytest.fail(f"{name} ran on {argv}")
     )
@@ -191,8 +184,6 @@ def test_each_mode_refuses_a_flag_it_does_not_take_through_argparse(
 def test_each_mode_calls_its_entry_with_its_own_arguments(
     argv, entry, call, monkeypatch
 ):
-    """#1747: `main(argv)` routes each subcommand to its mode with the values
-    its flags were given, and nothing else."""
     calls = []
 
     def handler(name, a, k):

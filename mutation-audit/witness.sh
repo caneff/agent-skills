@@ -45,7 +45,6 @@ report="$(bash "$here/../multi-axis-code-review/witness-check.sh" \
 status=$?
 [ -n "$report" ] && printf '%s\n' "$report"
 [ "$status" -eq 0 ] || exit "$status"
-# The report's line for the id is the outcome; its absence is never a pass.
 case "$(printf '%s\n' "$report" | sed -n "s/^$id: \([A-Za-z]*\) .*/\1/p" | head -1)" in
   red) echo "outcome: red" ;;
   HOLLOW) echo "outcome: green" ;;

@@ -1,7 +1,3 @@
-"""The AST detectors of test-audit's pass one: one function per smell, each
-taking a test function's AST node. `DETECTORS` lists the per-function ones
-`audit.py` runs; the module imports nothing from its siblings."""
-
 import ast
 
 MOCK_NAMES = {"Mock", "MagicMock", "patch"}
@@ -26,9 +22,8 @@ def call_name(node):
 
 
 def _bare_name(node):
-    """`call_name` with leading underscores stripped. `_assert_*` is the
-    private-helper spelling of a delegated assertion, and every detector that
-    keys off the `assert` prefix means the same thing by it."""
+    """`_assert_*` is the private-helper spelling of a delegated assertion, so
+    detectors match the `assert` prefix with leading underscores stripped."""
     name = call_name(node)
     return name.lstrip("_") if name else name
 
@@ -38,12 +33,8 @@ def is_unittest_testcase(cls):
 
 
 def walk_test_functions(tree):
-    """Yield pytest-style test_* functions: module-level, or methods of a
-    class that isn't a unittest.TestCase subclass. unittest is a different
-    framework from pytest (different assertion API, different discovery) —
-    a TestCase's test_ methods are out of scope here, not silently treated
-    as pytest. This is the framework-detection line: filename + test_ name
-    alone can't tell pytest from unittest, but the base class can."""
+    """Yield pytest-style test_* functions: module-level, or methods of a class
+    that is not a unittest.TestCase (a different framework, out of scope)."""
     unittest_ranges = [
         (n.lineno, n.end_lineno)
         for n in ast.walk(tree)
@@ -80,8 +71,7 @@ def assertion_mechanisms(func):
             mechs.append(n)
         else:
             bare = _bare_name(n)
-            # `raises` stays on the raw name: `pytest.raises` is spelled one
-            # way, and there is no `_raises` private-helper convention.
+            # `raises` is matched raw: there is no `_raises` private-helper convention.
             if (bare and bare.startswith("assert")) or call_name(n) == "raises":
                 mechs.append(n)
     return mechs
@@ -130,9 +120,6 @@ def is_mock_the_world(func):
 
 
 def _interaction_check(node):
-    """`(is_check, receiver)` for an assertion that a mock was called: `assert
-    m.called` or `m.assert_called*(...)`. The receiver is the source text of
-    `m`, None when the check is not on an attribute."""
     if isinstance(node, ast.Expr):
         node = node.value
     if isinstance(node, ast.Assert):
@@ -177,8 +164,7 @@ def _has_stub_keyword(call):
 
 
 def _patch_decorator_stubs(func):
-    """Names of the parameters `@patch(..., return_value=...)` stubs. Decorators
-    apply bottom-up, so the bottom one fills the first parameter."""
+    """Decorators apply bottom-up: the bottom `@patch` fills the first parameter."""
     patches = [
         d
         for d in reversed(func.decorator_list)
@@ -191,10 +177,6 @@ def _patch_decorator_stubs(func):
 
 
 def _stubbed_receivers(func):
-    """Source text of every mock the test gives an input to: `m.return_value =`
-    or `m.side_effect =` assigns it to `m`; `m = Mock(return_value=...)`, `with
-    patch(..., return_value=...) as m` and `@patch(..., return_value=...)` give
-    it to `m`."""
     stubbed = _patch_decorator_stubs(func)
     for n in ast.walk(func):
         if isinstance(n, ast.Assign):
@@ -213,10 +195,8 @@ def _stubbed_receivers(func):
 
 
 def has_called_stub(func):
-    """11. stub asserted called -- the same mock gets a `return_value` or
-    `side_effect` and is also checked with `assert_called*` or `.called`.
-    `is_interaction_only` misses this mixed form (scan.md: stub asserted
-    called)."""
+    """11. stub asserted called -- one mock is given a `return_value` or
+    `side_effect` and is also checked with `assert_called*` or `.called`."""
     stubbed = _stubbed_receivers(func)
     return any(_interaction_check(n)[1] in stubbed for n in ast.walk(func))
 
@@ -226,15 +206,13 @@ VACUOUS_SMELL = "vacuous loop assertion"
 
 
 def _is_private_name(name):
-    """`_x` or `__x`, not a dunder such as `__class__`."""
     return name.startswith("_") and not (name.startswith("__") and name.endswith("__"))
 
 
 def has_private_access(func):
     """12. private-API access -- `x._name` on a receiver other than `self` or
-    `cls`. It reaches into what a caller cannot see, so an internal rename
-    turns the test red though no behavior changed. Candidate only: a stdlib
-    `sys._getframe` reads the same, and the judgment pass tells them apart."""
+    `cls`. Candidate only: a stdlib `sys._getframe` reads the same, and the
+    judgment pass tells them apart."""
     return any(
         isinstance(n, ast.Attribute)
         and _is_private_name(n.attr)
@@ -244,8 +222,7 @@ def has_private_access(func):
 
 
 def private_imports(tree):
-    """Lines of `from mod import _name`: the import form of private-API access,
-    which sits at module scope, outside every test function."""
+    """Lines of `from mod import _name`: private-API access at module scope."""
     return [
         n.lineno
         for n in ast.walk(tree)
@@ -254,9 +231,8 @@ def private_imports(tree):
     ]
 
 
-# Wrappers that pass their argument's contents through, so the iterable of
-# `for i, x in enumerate(result)` is `result`. `range` and `len` are absent on
-# purpose: they build numbers from nothing the code under test returned.
+# Wrappers that pass their argument's contents through. `range` and `len` are
+# absent on purpose: their numbers come from nothing the code under test returned.
 _PASS_THROUGH = frozenset(
     {"enumerate", "zip", "sorted", "reversed", "list", "tuple", "set", "iter"}
 )
@@ -268,19 +244,14 @@ def _is_literal(node):
 
 
 def _is_output_call(call):
-    """A call whose result is the code under test's: not a method on a literal
-    (`[1, 2].copy()`) and not a call whose every argument is a literal
-    (`sorted([1, 2])`)."""
     if isinstance(call.func, ast.Attribute) and _is_literal(call.func.value):
         return False
     return not (call.args and all(_is_literal(a) for a in call.args))
 
 
 def _is_output_iterable(node, from_call):
-    """Does iterating `node` walk something the code under test returned: a
-    call's result, or a local name assigned from one (`from_call`)? A literal
-    collection or a name the test never assigns (a module constant, a fixture)
-    is a fixed input and is never empty by accident."""
+    """Does iterating `node` walk what the code under test returned? A literal or
+    a name the test never assigns is a fixed input, never empty by accident."""
     if isinstance(node, ast.Name):
         return node.id in from_call
     if isinstance(node, ast.Attribute):
@@ -380,7 +351,6 @@ def has_dead_assertion_in_raises(func):
 
 
 def _expected_exception(call):
-    """The exception argument of a `raises(...)` call, positional or by keyword."""
     if call.args:
         return call.args[0]
     return next(

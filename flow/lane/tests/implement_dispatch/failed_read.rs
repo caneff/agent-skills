@@ -1,4 +1,3 @@
-//! A failed read exits 75, an answer about the ticket exits 65.
 
 use super::*;
 
@@ -76,4 +75,3 @@ fn a_blocked_ticket_is_an_answer_and_exits_65_3210() {
     assert_eq!(out.status.code(), Some(65), "{}", out_text(&out));
 }
 
-// #2152: one shared cap on live implement sessions, spec runs and workers alike.

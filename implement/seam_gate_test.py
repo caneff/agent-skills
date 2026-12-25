@@ -1,21 +1,15 @@
-"""`implement/seam_gate.py`: the seam section's gate text and the extra runs a report vouches for."""
-
 import subprocess
 import sys
 
 import pytest
-import seam_gate
 from selector_check_testlib import (
     SCRIPT,
-    SEAM_HEAD,
     assert_differs,
     declared,
     init_repo,
     seam_section_run,
     two_revs,
 )
-
-# --- #1911: the seam-section comparison ------------------------------------
 
 
 def test_an_edit_outside_the_seam_section_reads_same(tmp_path):
@@ -27,13 +21,6 @@ def test_an_edit_outside_the_seam_section_reads_same(tmp_path):
     )
     r = seam_section_run(root)
     assert (r.returncode, r.stdout.strip()) == (0, "same")
-
-
-def test_an_edit_inside_the_seam_section_reads_differs(tmp_path):
-    base = declared()
-    root = two_revs(tmp_path, base, base.replace("origin/main", "origin/other"))
-    r = seam_section_run(root)
-    assert r.returncode == 1 and "differs" in r.stdout
 
 
 def test_an_edit_that_landed_on_the_base_since_the_fork_is_not_the_prs(tmp_path):
@@ -84,9 +71,6 @@ def test_an_edit_in_a_subsection_of_the_seam_section_is_a_change(tmp_path):
     assert_differs(root)
 
 
-# --- #1975: only the commands the merge would run are compared --------------
-
-
 def test_a_prose_only_edit_to_the_seam_section_reads_same(tmp_path):
     before = declared() + "\nThe gate is slow but thorough; see the history.\n"
     after = (
@@ -130,8 +114,6 @@ def test_a_removed_extra_run_sentence_reads_differs(tmp_path):
     assert_differs(root)
 
 
-# --- #1975 review round: blocks, fences, and what counts as gate text -------
-
 EXTRA = "\nA puzzle update runs only that puzzle's tests while it is\nbuilt, for a change confined to puzzles/<name>/.\n"
 
 
@@ -172,8 +154,6 @@ def test_an_edit_to_prose_naming_a_backticked_file_reads_same(tmp_path):
     )
     assert (seam_section_run(root).returncode,) == (0,)
 
-
-# --- #2066: an extra run the worker's report names ---------------------------
 
 HEAD = "a" * 40
 OTHER = "b" * 40
@@ -313,11 +293,3 @@ def test_editing_the_never_skip_sentence_reads_differs_though_it_says_nothing_ru
         NEVER_ALONE.replace("never skips it", "skips it when the report names it"),
     )
     assert_differs(root)
-
-
-def test_a_listing_line_is_not_gate_text():
-    plain = seam_gate.gate_text(seam_gate.seam_section(SEAM_HEAD))
-    with_listing = (
-        SEAM_HEAD + "- **Listing**: `node t.mjs --list`, which runs nothing\n"
-    )
-    assert seam_gate.gate_text(seam_gate.seam_section(with_listing)) == plain

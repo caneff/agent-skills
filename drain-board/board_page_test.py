@@ -46,8 +46,8 @@ console.log(JSON.stringify(out));
 @pytest.fixture(scope="module", autouse=True)
 def jsdom_installed():
     """jsdom is in node_modules only once the installer ran. It holds a lock, so a suite
-    installing at the same time is waited for, not read half-finished (#3149). Module
-    scope runs it before `world` narrows PATH, so npm is still found."""
+    installing at the same time is waited for, not read half-finished. Module scope runs
+    it before `world` narrows PATH, so npm is still found."""
     scratch_run.install_node_deps(REPO, 900)
 
 
@@ -67,14 +67,14 @@ def test_the_page_draws_the_servers_own_state_with_no_request(world, get):
         "drain-alpha",
         world.repos["alpha"],
         [
-            (stamp(0.05), "bundle started: #1 First thing  pane alpha-1"),
+            (stamp(0.05), "bundle started: #1 First thing  host session alpha-host"),
             (stamp(0.04), f"bundle ended: #1  merged  {pr}11  abc"),
-            (stamp(0.04), "bundle started: #2 Second thing  pane alpha-2"),
+            (stamp(0.04), "bundle started: #2 Second thing  host session alpha-host"),
             (
                 stamp(0.03),
                 f"bundle ended: #2  handed to Chris: look at {pr}12 then `! gh pr merge 12 --repo o/alpha --squash`",
             ),
-            (stamp(0.002), "bundle started: #3 Third thing  pane alpha-3"),
+            (stamp(0.002), "bundle started: #3 Third thing  host session alpha-host"),
             (stamp(0.001), "step: PR checks alpha-3"),
         ],
         alive="alive",
@@ -110,5 +110,5 @@ def test_the_page_draws_the_servers_own_state_with_no_request(world, get):
         "PR #12 · #2 Second thing (handed)",
         "PR #11 · #1 First thing",
     ]
-    assert drawn["detail"]["buttons"] == ["Triage"]  # a running drain offers no Drain
+    assert drawn["detail"]["buttons"] == ["Triage"]
     assert drawn["asked"] == 0

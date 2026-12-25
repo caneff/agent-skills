@@ -1,11 +1,11 @@
-"""The second opinion's comparison (#2481): which findings both models raised
-and which only one did, read from two `findings.jsonl` logs.
+"""The second opinion's comparison: which findings both models raised and which
+only one did, read from two `findings.jsonl` logs.
 
-Two rows are the same finding when `file` and `category` match and their
-`line` values are within `LINE_TOLERANCE`; `bucket` need not match. Matching
-is one to one, nearest line first. Rows in the audit's kept buckets are left
-out first. A row that is not a JSON object, or lacks a string `file`, a
-string `category` or an integer `line`, is skipped and counted."""
+Two rows are the same finding when `file` and `category` match and their `line`
+values are within `LINE_TOLERANCE`; `bucket` need not match. Matching is one to
+one, nearest line first. Rows in the audit's kept buckets are left out first. A
+row that is not a JSON object, or lacks a string `file`, a string `category` or
+an integer `line`, is skipped and counted."""
 
 import dataclasses
 import html
@@ -29,7 +29,7 @@ class Comparison:
     claude_only: list
     agy_only: list
     unreadable: int = 0
-    error: str = ""  # a log that exists but could not be read (not a missing one)
+    error: str = ""
 
 
 def _readable(row):
@@ -42,8 +42,6 @@ def _readable(row):
 
 
 def _load(path, kept):
-    """(rows to compare, unreadable count) of the log at `path`; a log that
-    cannot be read raises `OSError`, a missing one `FileNotFoundError`."""
     log = findings_log.read(path)
     rows = [r for r in log.rows if str(r.get("bucket", "")).lower() not in kept]
     good = [r for r in rows if _readable(r)]

@@ -12,13 +12,11 @@ use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
-/// Held while this process forks and while it has a script open for writing.
-/// A forked child keeps every inherited fd until its own `exec`, so a fork
-/// that lands inside a script's write window leaves that script "text file
-/// busy" to the next `exec` of it — merge-cleanup then read its fake `git` as
-/// failed (#1385). `Command::spawn` returns only after the child's `exec`, so
-/// a write that holds this lock sees no child still holding a stale fd, and a
-/// fork cannot start while a script is open for writing.
+/// Held while this process forks and while it has a script open for writing. A
+/// forked child keeps every inherited fd until its own `exec`, so a fork that
+/// lands inside a script's write window leaves that script "text file busy" to
+/// the next `exec` of it. `Command::spawn` returns only after the child's
+/// `exec`, so a write that holds this lock sees no child holding a stale fd.
 static EXEC_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// Start `cmd`, returning once its `exec` has succeeded or failed. Every
@@ -177,12 +175,11 @@ impl Cleanup {
         dir
     }
 
-    /// A scratch origin plus a clone where caneff/merged-one is
-    /// squash-merged (a merged PR at its tip), caneff/merged-then-more had
-    /// a PR merged then kept going, caneff/ff-merged is a real
-    /// fast-forward merge, caneff/local-only was never pushed,
-    /// caneff/open-one is open — and origin/main sits one commit ahead of
-    /// the local main, so the fast-forward has work.
+    /// A scratch origin plus a clone: caneff/merged-one is squash-merged,
+    /// caneff/merged-then-more had a PR merged then kept going,
+    /// caneff/ff-merged is a real fast-forward merge, caneff/local-only was
+    /// never pushed, caneff/open-one is open. origin/main sits one commit
+    /// ahead of the local main, so the fast-forward has work.
     pub fn mkfixture(&self, rel: &str) -> PathBuf {
         let dir = self.clone_origin(rel);
         let d = dir.to_str().unwrap();
@@ -217,10 +214,8 @@ impl Cleanup {
         dir
     }
 
-    /// Records the tickets merged PR `pr` closes: a bare number for one in
-    /// the same repo, `<owner>/<name>#<number>` for one elsewhere. Keyed by
-    /// PR number, since a branch name can carry several merged PRs and only
-    /// the one matching the landing says what that landing closed.
+    /// Records the tickets merged PR `pr` closes: a bare number for one in the
+    /// same repo, `<owner>/<name>#<number>` for one elsewhere.
     pub fn record_pr_closes(&self, pr: &str, tickets: &[&str]) {
         std::fs::write(self.pr_closes().join(pr), tickets.join("\n")).unwrap();
     }
@@ -236,9 +231,8 @@ impl Cleanup {
         std::fs::write(self.pr_heads().join(branch.replace('/', "__")), self.rev(repo, rev)).unwrap();
     }
 
-    /// A merged `implement-<n>` branch in `repo`, for the ticket-clearing
-    /// tests: pushed, its tip recorded as a merged PR's head, main left
-    /// checked out.
+    /// A merged `implement-<n>` branch in `repo`: pushed, its tip recorded as
+    /// a merged PR's head, main left checked out.
     pub fn mk_implement_branch(&self, repo: &Path, n: &str) {
         self.mk_merged_branch(repo, &format!("implement-{n}"));
     }

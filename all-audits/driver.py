@@ -16,8 +16,8 @@ and render the index). The `index` mode calls collect alone.
 caller (`references/backends.md`).
 
 Environment: `SWEEP_JOBS` caps how many audits a sweep runs at once after
-the smoke test (a positive integer, default 4; anything else exits 2 before
-any audit starts). `MUTATION_JOBS` does the same for the modules of a
+the smoke test (a positive integer, default 4, or 1 on `--backend agy`;
+anything else exits 2 before any audit starts). `MUTATION_JOBS` does the same for the modules of a
 `mutation` sweep (default 4); `MUTATION_CONCURRENCY` bounds the workers each
 of those modules' Stryker or mutmut starts (default 2, read by
 `mutation-audit/audit.py`).
@@ -39,13 +39,10 @@ from sweep import rebuild_index, sweep
 
 
 def _split(value):
-    """A comma-separated flag value as a list — the one place the CLI splits."""
     return [v.strip() for v in value.split(",") if v.strip()]
 
 
 def _modules(value):
-    """`--modules`: a list naming at least one module. An empty one is refused,
-    never read as a run that mutated nothing."""
     modules = _split(value)
     if not modules:
         raise argparse.ArgumentTypeError(f"{value!r} names no module")
@@ -61,14 +58,11 @@ def _backend_flag(p):
 
 
 def _backend(args):
-    """The backend as the mode's keyword, left out for Claude, the modes'
-    default."""
     name = args.backend or caller_backend(os.environ)
     return {"backend": name} if name == AGY else {}
 
 
 def _sweep_flags(p):
-    """The flags a sweep takes, shared by `sweep` and `multi`."""
     p.add_argument(
         "--out", metavar="DIR", help="write into DIR, accumulating (no wipe)"
     )

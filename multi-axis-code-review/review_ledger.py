@@ -13,8 +13,6 @@
                              [--ledger PATH]
     review_ledger.py disposition --repo R --ticket N --row ROW_ID --disposition strengthened|rewrote|accepted
                              --reason WHY [--sha FIX_SHA] [--ledger PATH]
-    review_ledger.py escapes --repo-dir CHECKOUT [--ledger PATH] [--days 14] [--fix-pattern RE] [--no-fetch]
-                             [--format md|json]
     review_ledger.py cache-dir [--repo NAME]
     review_ledger.py report  [--ledger PATH] [--weights FILE] [--prices FILE] [--split 1/k|none]
                              [--format md|json]
@@ -43,7 +41,7 @@ reason, never zero; over-engineering's cost stays inside its standards row. A tr
 no row holds becomes a row with unknown findings; one that cannot be attributed is listed.
 A mutation row written with a wrong outcome is corrected, never edited (#1658): `correct`
 appends a `correction` row naming it by id, and `read_ledger` (every reader's door: `report`,
-`escapes`, `fix_check`, the audit range) serves the named row with the correction's outcome,
+`fix_check`, the audit range) serves the named row with the correction's outcome,
 the highest-numbered correction of a row winning. The false row's line stays in the file;
 `update_ledger` alone reads it raw. A correction holds the digest of the row it was made
 against, so a mutation re-run under the same id is not read as already corrected.
@@ -95,7 +93,6 @@ from ledger_append import (
     cmd_correct,
     cmd_disposition,
 )
-from ledger_escapes import ESCAPE_DAYS, FIX_PATTERN, cmd_escapes
 from ledger_merge import cmd_harvest
 from ledger_outcomes import findings_name
 from ledger_report import cmd_report
@@ -136,8 +133,7 @@ def cmd_cache_dir(args) -> int:
 
 
 def parse_append(argv: list[str]) -> argparse.Namespace:
-    """`append`'s arguments, read by the parser of the one type `--type` names. A flag of
-    another family is refused by argparse; an absent one reads as None (`--round` as 1)."""
+    """`append`'s arguments, parsed by the parser of the one type `--type` names; a flag of another family is refused."""
     pre = argparse.ArgumentParser(prog="review_ledger.py append", add_help=False)
     pre.add_argument("--type", choices=APPEND_CHOICES, required=True)
     row_type = pre.parse_known_args(argv)[0].type
@@ -181,28 +177,6 @@ def main(argv=None) -> int:
     sub.add_parser(
         "append", help="`append --type T --help` lists the flags type T takes"
     )
-    e = sub.add_parser(
-        "escapes",
-        help="bugs fixed on the default branch within days of a reviewed PR landing, "
-        "on lines it wrote, by skipped review component (#1401)",
-    )
-    e.add_argument(
-        "--repo-dir", type=Path, required=True, help="a checkout of the reviewed repo"
-    )
-    e.add_argument("--ledger", type=Path, default=DEFAULT_LEDGER)
-    e.add_argument("--days", type=int, default=ESCAPE_DAYS)
-    e.add_argument(
-        "--fix-pattern",
-        default=FIX_PATTERN,
-        help="regex a fix commit's subject must match",
-    )
-    e.add_argument(
-        "--no-fetch",
-        action="store_true",
-        help="read origin as it stands, without `git fetch origin`",
-    )
-    e.add_argument("--format", choices=("md", "json"), default="md")
-    e.set_defaults(func=cmd_escapes)
     k = sub.add_parser(
         "correct",
         help="append a row superseding one mutation row's outcome; nothing is rewritten (#1658)",

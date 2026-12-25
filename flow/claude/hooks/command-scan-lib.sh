@@ -1,16 +1,8 @@
 #!/bin/bash
-# Command-text scanning shared by the Bash hooks that must tell a command
-# being run from text that merely mentions it: block-dangerous-git.sh (a
-# guard) and the teaching hooks (teach-*.sh). Sourced, never run.
 
-# A heredoc body is data being written to a file, not a command being run.
-# Scanning it for a command produces false positives: writing a doc that
-# mentions a blocked git verb is harmless, yet a raw grep would block it.
-# Strip heredoc bodies, keeping the opener line, which may carry the real
-# command. A caller scans the result and still quotes the original command in
-# any message.
-# Neither a here-string (`<<<`) nor a shift inside `$(( ))` opens a heredoc:
-# taking one for an opener would drop every line after it, a command included.
+# Heredoc bodies are data, not commands: strip them, keeping the opener line,
+# which may carry the real command. A here-string (`<<<`) or a shift inside
+# `$(( ))` is no opener: taking one for it would drop every later line.
 strip_heredocs() {
   local line delim="" indoc=0 trimmed rest before
   local re='(^|[^<])<<-?[[:space:]]*["'"'"'`]?([A-Za-z_][A-Za-z0-9_]*)'
@@ -32,32 +24,23 @@ strip_heredocs() {
   done
 }
 
-# Two views of $1, each from one pass that tracks quoting: BARE drops every
-# quoted character (what the shell runs as words); EXPANDS drops only
-# single-quoted ones, since `$(...)` and backticks still run inside double quotes. Both drop
-# an unquoted `#` comment up to its newline: nothing in it runs, and an
-# apostrophe in one would otherwise open a quote that hides every line after
-# it. Byte-wise (LC_ALL=C): every character it acts on is ASCII.
-# A `#` opens a comment only at the start of a word: after an unquoted,
-# unescaped blank or separator. `a\ #x` is one word, and its `#` is text.
-# One awk pass per view, linear in the command: a bash loop that appended to
-# two strings per character took 2.6 s on 44 KB and 5.9 s on 66 KB, and
-# the teaching hooks, which run it on every Bash call, time out at 5 s. Both
-# are `$(...)` captures, so trailing newlines are dropped. An awk that fails
-# leaves the raw command as the view: every quoted word then counts as run,
-# which a guard may over-block on but never lets through, where an empty view
-# would read as a command with nothing in it.
+# BARE drops every quoted character (what the shell runs as words); EXPANDS drops
+# only single-quoted ones, since `$(...)` and backticks still run inside double
+# quotes. Both drop an unquoted `#` comment, which opens only at the start of a
+# word (`a\ #x` is one word): an apostrophe in one would hide every later line.
+# Byte-wise (LC_ALL=C) is safe: every character it acts on is ASCII.
+# awk, not a bash loop: the loop took 2.6 s on 44 KB, and the teaching hooks
+# time out at 5 s. A failed awk leaves the raw command as the view: a guard may
+# over-block, where an empty view would read as a command with nothing in it.
 quote_views() {
   BARE=$(printf '%s' "$1" | LC_ALL=C awk -v view=bare "$QUOTE_VIEW_AWK") || BARE=$1
   EXPANDS=$(printf '%s' "$1" | LC_ALL=C awk -v view=exp "$QUOTE_VIEW_AWK") || EXPANDS=$1
 }
 
-# The lexer, state carried across lines: q is the open quote ("A": inside
-# `$'...'`, where a backslash escapes the next byte), word_start says
-# the next unquoted character begins a word. Per line it walks the bytes;
-# `eat` is set when a backslash took the line's newline as its escaped char:
-# 1 unquoted, so both views keep it; 2 inside double quotes, where only
-# EXPANDS does, as for every other quoted character.
+# State carried across lines: q is the open quote ("A": inside `$'...'`, where a
+# backslash escapes the next byte); word_start: the next unquoted character
+# begins a word; eat: a backslash took the line's newline (1 unquoted, both
+# views keep it; 2 inside double quotes, only EXPANDS does).
 QUOTE_VIEW_AWK='
 function put(b, e) { printf "%s", (view == "bare" ? b : e) }
 BEGIN { q = ""; word_start = 1 }
@@ -105,8 +88,7 @@ BEGIN { q = ""; word_start = 1 }
   else if (q == "\"") put("", "\n")
 }'
 
-# A `git push`, global options before the verb included (`-C <dir>`,
-# `-c <key=value>`, `--no-pager`). Read with the unquoted words of a command:
-# `git stash push`, `pushd` and the word in a message are no push. The git
-# guard's push check and refresh-landed.sh share it.
+# A `git push`, global options before the verb included. Match it against a
+# command's unquoted words: `git stash push`, `pushd` and the word in a message
+# are no push. Shared by the git guard's push check and refresh-landed.sh.
 push_re='(^|[;&|(`[:space:]])git([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+push([[:space:]]|$)'

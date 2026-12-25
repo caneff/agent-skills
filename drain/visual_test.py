@@ -1,5 +1,3 @@
-"""Tests for `visual.py`: the parts of the visual check that read text and name files."""
-
 import visual
 
 

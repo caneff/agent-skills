@@ -1,5 +1,3 @@
-"""The bundle chooser and the dispatch of a worker. The contract: `drain/CONTRACT.md`."""
-
 import os
 import re
 import subprocess
@@ -21,14 +19,14 @@ from scratch_run import one_line
 
 
 def suffixed(ctx, suffix):
-    """The checkout's directory name cut so that it and `suffix` fit 32 characters."""
+    """The checkout's name with `suffix`, inside herdr's 32-character limit on an
+    agent name."""
     return Path(ctx.root).name[: 32 - len(suffix)] + suffix
 
 
 def host_name(ctx):
     """The herdr agent of the repo's one controller session, the host of every plain
-    bundle's subagent worker (`<repo-short>-host` on `claude`, `<repo-short>-host-agy`
-    on `agy`)."""
+    bundle's subagent worker."""
     suffix = (
         "-host-agy" if drain_config.backend_of(ctx) == drain_config.AGY else "-host"
     )
@@ -41,11 +39,10 @@ def scoped_run_id(ctx, anchor):
 
 
 def run_id(ctx, anchor):
-    """The run file a plain bundle's worker is recorded in: one per repo and anchor,
-    `drain-<repo slug>-<anchor>`, so two repos draining one ticket number never share a
-    file. A legacy `drain-<anchor>` file is used only while the new one is absent and its
-    `repo` is this checkout (an unsettled legacy run is not stranded); another repo's is
-    never read."""
+    """The run file a plain bundle's worker is recorded in: `drain-<repo slug>-<anchor>`,
+    so two repos draining one ticket number never share a file. A legacy `drain-<anchor>`
+    file is used only while the new one is absent and its `repo` is this checkout;
+    another repo's is never read."""
     fresh = scoped_run_id(ctx, anchor)
     root = runfile.env_root()
     if Path(runfile.path(fresh, root)).exists():
@@ -107,16 +104,14 @@ def prompt_file(ctx, anchor):
 
 
 def ensure_host(ctx):
-    """The repo's controller session: the herdr agent `host_name` when one is there, else a
-    `claude` or `agy` in a new tab of the repo's workspace, resuming the session last
-    recorded for it when there is one and starting a fresh one only when none can be resumed."""
+    """The repo's controller session: the herdr agent `host_name` when one is there, else a new
+    one, resuming the last recorded session before starting fresh."""
     return drain_session.ensure_host(ctx, host_name(ctx), agent_info)
 
 
 def via_host(text, backend=drain_config.CLAUDE):
-    """`text`, written to a worker, put to the host session that holds it (spec #2583): a
-    plain bundle's worker is a subagent, reached by `SendMessage` (`send_message` on `agy`)
-    to its id."""
+    """`text`, written to a worker, put to the host session that holds it: a plain bundle's
+    worker is a subagent, reached by `SendMessage` (`send_message` on `agy`) to its id."""
     if backend == drain_config.AGY:
         return (
             "Unattended drain host: the bundle's worker is a subagent of yours, and it is not "
@@ -134,8 +129,8 @@ def via_host(text, backend=drain_config.CLAUDE):
 
 
 def forward_prompt(run, tickets=(), backend=drain_config.CLAUDE):
-    """What both host briefs say about a stray nested-agent report (#3001,
-    docs/research/2026-12-16-nested-agent-report-routing.md): scoped to this
+    """What both host briefs say about a stray nested-agent report
+    (docs/research/2026-12-16-nested-agent-report-routing.md): scoped to this
     bundle's run file so earlier handed-over or deferred clumps never take it."""
     scope = (
         " for " + ", ".join(f"#{n}" for n in sorted(tickets))
@@ -197,17 +192,16 @@ def host_prompt(ctx, bundle, model, worker_prompt):
 
 def ticket_text(view, limit):
     """A ticket view's body and comments as one line cut to `limit`; a ticket
-    with neither says so rather than rendering blank."""
+    with neither says so."""
     text = " ".join([view["body"] or "", *(c["body"] or "" for c in view["comments"])])
     return one_line(text, limit) or "(empty body, no comments)"
 
 
 def excerpt(ctx, n):
-    """A candidate's body and comments, read live and cut to `EXCERPT_CHARS`, so
-    the chooser judges from text and the log shows what it judged from. A ticket
-    that cannot be read says so: a blank excerpt would read as an empty ticket.
-    A ticket unblocked by GitHub's native dependencies alone may have no body and
-    no comments, and says so rather than rendering blank."""
+    """A candidate's body and comments, read live and cut to `EXCERPT_CHARS`,
+    so the chooser judges from text and the log shows what it judged from. A
+    ticket that cannot be read says so: a blank excerpt would read as an empty
+    ticket."""
     try:
         view = drain_shell.issue_view(ctx, n, "body,comments")
     except drain_errors.DrainError as exc:
@@ -216,7 +210,6 @@ def excerpt(ctx, n):
 
 
 def chooser_prompt(anchor, others, bundle_max):
-    """`others` is `(number, title, excerpt)` per candidate."""
     listing = (
         "\n".join(f"- #{n} {title}: {text}" for n, title, text in others) or "- (none)"
     )
@@ -262,11 +255,10 @@ def ask_backend(ctx, prompt, log):
 
 def choose_bundle(ctx, anchor, others, log):
     """`([anchor, ...], why)`: the tickets one headless session picks from the
-    other unblocked ready ones, read from its last `drain bundle:` line, and a
-    reason when it did not answer. It is one turn with no reviewer to wait for,
-    so `-p` is safe here. A chooser that fails, times out or answers with nothing
-    usable gives the anchor alone and the reason: bundling is an optimization,
-    never a reason not to build, and the reason is left on the ticket."""
+    other unblocked ready ones, read from its last `drain bundle:` line. It is
+    one turn with no reviewer to wait for, so `-p` is safe here. A chooser that
+    fails, times out or answers with nothing usable gives the anchor alone and
+    the reason: bundling is never a reason not to build."""
     if not others:
         return [anchor], None
     prompt = chooser_prompt(
@@ -352,17 +344,14 @@ def ensure_run(ctx, anchor):
 
 def dispatch(ctx, bundle):
     """Start a plain bundle's worker through `implement-dispatch`, the one dispatch path:
-    claim, then the worker's prompt, which the repo's host session starts as its subagent (a
-    spec's slice is one too: `implement-dispatch` reads its base off its parent). A refusal
-    claims and creates nothing. One about a ticket (exit `TICKET_REFUSED_EXIT`) is
-    `TicketRefused`: that bundle is passed over. Any other is the environment's (a cap that
-    cannot be counted, the quota gate) and stops the drain rather than looping over the queue.
-    A failure after the claim leaves the claim in place: that is this bundle's failed build,
-    not the environment's. A refusal whose cause is a failed GitHub read (exit
-    `READ_FAILED_EXIT`) is `ReadFailed`: the ticket was never judged, so it is passed over, not
-    a stop. A refusal at a cap (exit `AT_CAP_EXIT`) is neither: drain says `waiting:`, waits in
-    `implement-dispatch --await-slot` and dispatches again; a wait that fails stops the drain.
-    Several numbers are one clump only when the caller says so (#1701)."""
+    claim, then the worker's prompt, which the repo's host session starts as its subagent. A
+    refusal claims and creates nothing. One about a ticket (exit `TICKET_REFUSED_EXIT`) is
+    `TicketRefused`: that bundle is passed over. One whose cause is a failed GitHub read (exit
+    `READ_FAILED_EXIT`) is `ReadFailed`: the ticket was never judged, so it is passed over too.
+    One at a cap (exit `AT_CAP_EXIT`) waits in `implement-dispatch --await-slot` and dispatches
+    again; a wait that fails stops the drain. Any other stops the drain rather than looping
+    over the queue. A failure after the claim leaves the claim in place: that is this bundle's
+    failed build."""
     which = (["--clump"] if len(bundle) > 1 else []) + [str(n) for n in bundle]
     host = ensure_host(ctx)  # before the claim: a host that cannot start claims nothing
     run = ensure_run(ctx, min(bundle))
@@ -417,7 +406,7 @@ def dispatch(ctx, bundle):
 
 def hand_over(ctx, host, anchor, hand):
     """Keep the bundle's host prompt `hand` and submit it to `host`."""
-    try:  # a restarted host is handed it again
+    try:
         prompt_file(ctx, anchor).write_text(hand)
     except OSError as exc:
         drain_shell.say(

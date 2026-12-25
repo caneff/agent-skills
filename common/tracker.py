@@ -1,13 +1,8 @@
-"""The one way a Python script asks GitHub about its issues, PRs and workflow runs, and writes
-comments, issues and merges back (#1785, #1786, spec #1730).
-
-`GhTracker` runs `gh`; `MemoryTracker` (`tracker_memory.py`) answers the same calls from a list, so
-a test of a caller drives the real seam without faking a binary. A `gh` that cannot answer (it
-failed, timed out, printed nothing, or printed something that is not the shape asked for) raises
-`TrackerError`: never an empty answer, since an empty queue and an unreadable one are different
-facts. Issues are GitHub REST objects. `TrackerError` and the other names both adapters share are
-`tracker_core`'s, and a caller imports them from there. `GhTracker`'s PR and Actions-run calls are
-`tracker_prs.PullRequests`'s."""
+"""`GhTracker` runs `gh`; `MemoryTracker` (`tracker_memory.py`) answers the same calls from a list.
+A `gh` that cannot answer (it failed, timed out, printed nothing or printed the wrong shape) raises
+`TrackerError`, never an empty answer: an empty queue and an unreadable one are different facts.
+Issues are GitHub REST objects. Names both adapters share are `tracker_core`'s; import them from
+there."""
 
 import json
 import re
@@ -28,8 +23,6 @@ from tracker_prs import PullRequests
 
 
 def gh_text(args, cwd=None):
-    """`gh <args>`'s stdout, run in `cwd` when given. Raises TrackerError when gh cannot answer: the
-    one place a `CmdError` becomes a `TrackerError`."""
     try:
         return shellcmd.gh(list(args), cwd=cwd).stdout
     except shellcmd.CmdError as exc:
@@ -37,7 +30,6 @@ def gh_text(args, cwd=None):
 
 
 def _parsed(args, out):
-    """`out` parsed as JSON, empty output being None. Raises TrackerError on unreadable JSON."""
     try:
         return json.loads(out or "null")
     except ValueError as exc:
@@ -47,15 +39,9 @@ def _parsed(args, out):
         ) from None
 
 
-def gh_json(args):
-    """`gh <args>` parsed as JSON (empty output is None). Raises TrackerError when gh cannot answer."""
-    return _parsed(args, gh_text(args))
-
-
 class GhTracker(PullRequests):
-    """The issues, PRs and runs of one repo, read and written through `gh`. Every call goes through
-    `run(args)`, which returns gh's stdout and is the seam a test of this adapter replaces;
-    `repo_identity` alone passes `cwd=<checkout>` too, so a replacement accepts that keyword."""
+    """One repo's issues, PRs and runs through `gh`. `run(args)` is the seam a test replaces;
+    `repo_identity` also passes `cwd=`, so a replacement accepts that keyword."""
 
     def __init__(self, repo=None, run=gh_text):
         self.repo = repo
@@ -68,17 +54,17 @@ class GhTracker(PullRequests):
         return f"repos/{quote(self.repo, safe='/')}/{tail}"
 
     def _pages(self, path, what):
-        """Every item of every page of `path`. A non-list page is an error, and so is empty output:
-        `--slurp` prints `[[]]` for an empty list, so nothing printed is no answer."""
+        """Every item of every page of `path`. Empty output is an error: `--slurp` prints `[[]]`
+        for an empty list."""
         pages = self._json(["api", "--paginate", "--slurp", path])
         if not isinstance(pages, list) or not all(isinstance(p, list) for p in pages):
             raise TrackerError(f"gh answered with something other than pages of {what}")
         return [item for page in pages for item in page]
 
     def issues(self, label):
-        """Every open issue with `label` (pull requests included), from the REST endpoint: the
-        GraphQL one `gh issue list` uses carries no `issue_dependencies_summary`. The label is
-        percent-encoded, since a raw `#` is a fragment marker gh drops, answering a broader queue."""
+        """Every open issue with `label`, PRs included. REST, since `gh issue list` carries no
+        `issue_dependencies_summary`; the label is percent-encoded because gh drops a raw `#` as a
+        fragment and answers a broader queue."""
         return self._pages(
             self._path(
                 f"issues?state=open&per_page=100&labels={quote(label, safe='')}"
@@ -87,19 +73,17 @@ class GhTracker(PullRequests):
         )
 
     def claimed(self):
-        """Every open issue carrying the in-progress label: the one claimed-queue read."""
         return self.issues(CLAIMED_LABEL)
 
     def issue(self, number):
-        """One issue's REST object."""
         answer = self._json(["api", self._path(f"issues/{int(number)}")])
         if not isinstance(answer, dict) or "number" not in answer:
             raise TrackerError(f"issue #{number}: gh answered with no issue")
         return answer
 
     def state(self, number):
-        """`"open"`, `"closed"`, or None when it cannot be read: a number that names nothing here is
-        not a closed blocker, and neither is a failed lookup."""
+        """`"open"`, `"closed"`, or None when unreadable: a failed lookup is not a closed
+        blocker."""
         try:
             return (self._json(["api", self._path(f"issues/{int(number)}")]) or {}).get(
                 "state"
@@ -109,7 +93,7 @@ class GhTracker(PullRequests):
 
     def parent_link(self, ticket):
         """The issue `ticket` is a sub-issue of, or None on the endpoint's 404 (no link). Any other
-        failure raises: a call that did not answer is not "no parent"."""
+        failure raises."""
         try:
             answer = self._json(
                 ["api", self._path(f"issues/{int(ticket['number'])}/parent")]
@@ -125,9 +109,9 @@ class GhTracker(PullRequests):
 
     def native_edges(self, ticket):
         """`{blocker: "open" | "closed"}` over every native blocker: an in-repo one as its number,
-        one in another repo as `owner/repo#N` (a bare number there would name an issue here). A
-        closed blocker whose repo cannot be read is left out, being met wherever it lives. A bad
-        entry, or an open one whose repo cannot be read, raises."""
+        one in another repo as `owner/repo#N`. A closed blocker whose repo cannot be read is left
+        out, being met wherever it lives. A bad entry, or an open one whose repo cannot be read,
+        raises."""
         out = {}
         for b in self._pages(
             self._path(
@@ -176,9 +160,9 @@ class GhTracker(PullRequests):
         return self._view("issue", number, fields)
 
     def create_issue(self, title, body, labels, blockers=()):
-        """File an issue and return its URL. The body ends with a `## Blocked by` section
-        (`with_blocked_by`), and each of `blockers` gets a native edge once the issue exists; an
-        edge that fails raises `BlockedByEdgeError` and the issue stays."""
+        """File an issue and return its URL. The body gets a `## Blocked by` section and each of
+        `blockers` a native edge; an edge that fails raises `BlockedByEdgeError` and the issue
+        stays."""
         refs = blocker_refs(blockers, self.repo)
         body = with_blocked_by(body, refs, self.repo)
         args = [
@@ -214,11 +198,9 @@ class GhTracker(PullRequests):
         return url
 
     def create_issue_from_file(self, title, body_file, labels, blockers=()):
-        """`create_issue` with the body read from `body_file`; returns the URL."""
         return self.create_issue(title, read_text(body_file), labels, blockers)
 
     def comment_from_file(self, number, body_file):
-        """`comment` with the body read by gh from `body_file`."""
         self._run(
             [
                 "issue",
@@ -232,7 +214,6 @@ class GhTracker(PullRequests):
         )
 
     def relabel(self, number, add, remove, unassign=None, assign=None):
-        """One `gh issue edit`: labels `add`/`remove`, logins `assign`/`unassign`."""
         args = ["issue", "edit", str(number), "--repo", self.repo]
         for label in remove:
             args += ["--remove-label", label]
@@ -245,15 +226,13 @@ class GhTracker(PullRequests):
         self._run(args)
 
     def closed_events(self, number):
-        """The `closed` events of issue `number`, every page, oldest first."""
+        """The `closed` events of issue `number`, oldest first."""
         events = self._pages(self._path(f"issues/{int(number)}/events"), "events")
         if not all(isinstance(e, dict) for e in events):
             raise TrackerError(f"issue #{number}: an event came back malformed")
         return [e for e in events if e.get("event") == "closed"]
 
     def repo_identity(self, checkout):
-        """`(owner login, name)` of the GitHub repo the checkout `checkout` is a clone of. A reply
-        that does not name both raises."""
         try:
             reply = _parsed(
                 ["repo", "view"],
@@ -271,7 +250,6 @@ class GhTracker(PullRequests):
         return owner, name
 
     def label_names(self):
-        """The set of the repo's label names (up to 1000)."""
         rows = self._json(
             ["label", "list", "--repo", self.repo, "--limit", "1000", "--json", "name"]
         )
@@ -284,7 +262,6 @@ class GhTracker(PullRequests):
         return {r["name"] for r in rows}
 
     def open_issues(self, fields, limit):
-        """The open issues as `gh issue list --json <fields>` prints them, at most `limit`."""
         rows = self._json(
             [
                 "issue",
@@ -306,13 +283,12 @@ class GhTracker(PullRequests):
         return rows
 
     def workflow_texts(self):
-        """The text of every workflow file in `.github/workflows` on the repo's default branch; `[]`
-        only when the directory does not exist (a 404). Any other failure raises: an unreadable
-        directory is not a repo with no workflows."""
+        """The text of every workflow file in `.github/workflows` on the default branch; `[]` only
+        when the directory does not exist (a 404). Any other failure raises."""
         try:
             entries = self._json(["api", self._path("contents/.github/workflows")])
         except TrackerError as exc:
-            # gh's own status ends the message; the command before it names the repo, whose name may hold "404".
+            # Anchored on gh's trailing status: the repo name earlier in the message may hold "404".
             if not re.search(r"\(HTTP 404\)\s*$", str(exc)):
                 raise
             self._json(
@@ -344,7 +320,6 @@ class GhTracker(PullRequests):
         ]
 
     def file_text(self, path, ref):
-        """The text of `path` as committed at `ref`; `None` when gh answers 404 for it."""
         where = self._path(f"contents/{quote(path)}?ref={quote(ref, safe='')}")
         try:
             return self._run(["api", "-H", "Accept: application/vnd.github.raw", where])
@@ -354,14 +329,12 @@ class GhTracker(PullRequests):
             return None
 
     def viewer_login(self):
-        """The login `gh` is authenticated as."""
         login = self._run(["api", "user", "--jq", ".login"]).strip()
         if not login:
             raise TrackerError("gh api user printed no login")
         return login
 
     def comment(self, number, body):
-        """Comment on issue or PR `number`."""
         self._run(
             ["issue", "comment", str(number), "--repo", self.repo, "--body", body]
         )

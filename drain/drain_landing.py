@@ -15,6 +15,7 @@ import drain_config
 import drain_errors
 import drain_finish
 import drain_shell
+import drain_slices
 import drain_tries
 import drain_work
 from scratch_run import one_line
@@ -61,7 +62,7 @@ def find(ctx, queue, ended, want):
         workspace = drain_claims.kept_workspace(ctx, n, kind)
         if workspace and workspace.startswith("("):  # an unreadable run file
             continue
-        branch = drain_claims.branch_of(n, kind)
+        branch = drain_slices.branch_of(n, kind)
         if not (workspace or has_branch(ctx, branch)):
             continue
         if not drain_claims.handed_over(ctx, n):
@@ -102,17 +103,15 @@ def land(ctx, landing, started, reran, tries):
     except drain_errors.Deferred as exc:
         return [drain_work.defer(ctx, landing.tickets, exc)], None
     except drain_errors.DrainError as exc:
-        reason = drain_work.failure_reason(exc)
+        failure = drain_work.failure_of(exc)
         tries.append(
             drain_tries.line(
                 1,
                 "landed the open PR, no worker started",
                 "no new commit",
                 [],
-                one_line(reason, drain_config.REASON_CHARS),
+                one_line(failure, drain_config.REASON_CHARS),
             )
         )
-        if isinstance(exc, drain_errors.DoorHold):
-            reason = drain_errors.DoorReason(reason)
-        return None, reason
+        return None, failure
     return drain_finish.finish(ctx, anchor, branch, view), None

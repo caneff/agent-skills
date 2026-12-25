@@ -1,4 +1,3 @@
-//! Open blockers, and the run file that can waive one.
 
 use super::*;
 use lane::ticket_body::{section_blockers, SectionBlockers};
@@ -27,8 +26,7 @@ pub(crate) fn run_file_path(id: &str) -> PathBuf {
 }
 
 /// The reason of the run file's `open-blocker` waiver for ticket `n`, if it
-/// records one (`implement-spec/runfile.py waive`). A file with no `waivers`
-/// key has none. A list that cannot be read is an `Err`, never "no waiver".
+/// records one. A list that cannot be read is an `Err`, never "no waiver".
 pub(crate) fn open_blocker_waiver(run_id: &str, n: &str) -> Result<Option<String>, String> {
     let file = run_file_path(run_id);
     let bad = |why: String| format!("could not read the waivers in {}: {why}", file.display());
@@ -51,18 +49,15 @@ pub(crate) fn open_blocker_waiver(run_id: &str, n: &str) -> Result<Option<String
     Ok(None)
 }
 
-/// `s` past the blanks it must open with, or `None` when it opens with none.
 fn after_blanks(s: &str) -> Option<&str> {
     s.starts_with([' ', '\t']).then(|| s.trim_start_matches([' ', '\t']))
 }
 
-/// `s` past a leading `word`, in any case, and the blanks that must follow it.
 fn after_word<'a>(s: &'a str, word: &str) -> Option<&'a str> {
     let rest = s.get(word.len()..).filter(|_| s[..word.len()].eq_ignore_ascii_case(word))?;
     after_blanks(rest)
 }
 
-/// `s` past one of GitHub's closing keywords, its optional colon and blanks.
 fn after_keyword(s: &str) -> Option<&str> {
     let end = s.find(|c: char| !c.is_ascii_alphabetic()).unwrap_or(s.len());
     let word = s[..end].to_ascii_lowercase();
@@ -72,7 +67,6 @@ fn after_keyword(s: &str) -> Option<&str> {
     after_blanks(s[end..].strip_prefix(':').unwrap_or(&s[end..]))
 }
 
-/// A leading `#<digits>` that ends at a word boundary, and what follows it.
 fn leading_ref(s: &str) -> Option<(&str, &str)> {
     let digits = s.strip_prefix('#')?;
     let end = digits.find(|c: char| !c.is_ascii_digit()).unwrap_or(digits.len());
@@ -81,8 +75,6 @@ fn leading_ref(s: &str) -> Option<(&str, &str)> {
     (!n.is_empty() && bounded).then_some((n, rest))
 }
 
-/// The next number of a closing line's list: past a comma or `and`, and a
-/// repeated keyword if there is one.
 fn next_ref(s: &str) -> Option<(&str, &str)> {
     let t = s.trim_start_matches([' ', '\t']);
     let t = match t.strip_prefix(',') {
@@ -90,7 +82,6 @@ fn next_ref(s: &str) -> Option<(&str, &str)> {
             let after = after.trim_start_matches([' ', '\t']);
             after_word(after, "and").unwrap_or(after)
         }
-        // With no comma, only an `and` set off by blanks goes on.
         None => after_word(after_blanks(s)?, "and")?,
     };
     leading_ref(after_keyword(t).unwrap_or(t))
@@ -110,12 +101,11 @@ fn closed_numbers(line: &str) -> Vec<String> {
     found
 }
 
-/// The ticket numbers whose PR merged into `spec-<p>`: each merged PR's
-/// closing lines (`closed_numbers`), as `frontier_fetch.py`'s `fetch_landed`
-/// reads them (GitHub's closing references stay empty for a PR into a
-/// non-default branch). A slice merged there stays open until the
-/// integration PR closes it, so open alone would stall every dependent slice
-/// of the run.
+/// The ticket numbers whose PR merged into `spec-<p>`, read from each merged
+/// PR's closing lines as `frontier_fetch.py`'s `fetch_landed` reads them:
+/// GitHub's closing references stay empty for a PR into a non-default branch.
+/// A slice merged there stays open until the integration PR closes it, so
+/// open alone would stall every dependent slice.
 pub(crate) fn landed_on(slug: &str, spec: &str) -> Result<Vec<String>, String> {
     let bodies = quiet_stdout_bounded(
         "gh",
@@ -202,8 +192,6 @@ pub(crate) fn open_blockers(slug: &str, n: &str, body: Option<&str>, clump: &[St
 mod tests {
     use super::*;
 
-    /// `closed_numbers` and `implement-spec/frontier_fetch.py`'s `_CLOSES` read
-    /// one grammar: both run this table.
     #[test]
     fn closing_lines_match_the_shared_table() {
         let table: Value = serde_json::from_str(include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../implement-spec/closing_line_cases.json"))).unwrap();
@@ -215,9 +203,6 @@ mod tests {
         }
     }
 
-    /// `valid_run_id` copies `implement-spec/runfile.py`'s grammar, and an id one
-    /// accepts and the other refuses is a brief naming a run file the run
-    /// cannot open, or a run id dispatch will not carry. Ask runfile.py.
     #[test]
     fn run_id_grammar_matches_runfile_py() {
         let ids = [

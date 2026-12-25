@@ -1,5 +1,3 @@
-"""The `suggest` mode: the owned repos worth sweeping."""
-
 import datetime as _dt
 import sys
 from pathlib import Path
@@ -26,10 +24,9 @@ SEARCH_LIMIT = 1000  # `gh search` returns at most 1000 results
 
 def recent_pr_repos():
     """Sorted `owner/name`s of owned repos where the user authored a PR in the
-    last `SUGGEST_DAYS` days. Raises RuntimeError on any `gh` failure, on an
-    unreadable owner list (only the list decides, no login), and on a
-    reply that hit the result limit: an empty or short list must mean "no
-    more PRs", never "the search broke" or "the search was cut off"."""
+    last `SUGGEST_DAYS` days. Raises RuntimeError on any `gh` failure, an
+    unreadable owner list, or a reply that hit the result limit: a short list
+    must mean "no more PRs", never "the search broke" or "was cut off"."""
     since = (_dt.datetime.now(_dt.UTC) - _dt.timedelta(days=SUGGEST_DAYS)).strftime(
         "%Y-%m-%d"
     )
@@ -72,9 +69,8 @@ def local_checkouts(roots):
             try:
                 slug = shellcmd.origin_slug(path)
             except shellcmd.CmdError as e:
-                # origin_slug raises on a checkout with no origin remote, which has no slug to
-                # sweep under, and on a git that could not answer; either way it is skipped, and
-                # named, so a failed read is never silently taken for "no origin".
+                # Skipped and named: a failed git read must never be silently
+                # taken for "no origin".
                 print(f"skipped checkout {path}: {e}", file=sys.stderr)
                 continue
             if slug:

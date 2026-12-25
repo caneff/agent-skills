@@ -1,15 +1,10 @@
 #!/usr/bin/env bash
-# Skipping the git hooks is refused (git-guard-destroyers-lib.sh, which asks
-# footgun_hook_bypass.py).
-# Run: bash flow/claude/hooks/git-guard-hook-bypass.test.sh
 set -uo pipefail
 # shellcheck source=git-guard-testlib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/git-guard-testlib.sh" || exit 1
 export STUB_LOGIN=caneff STUB_OWNER=caneff
 git -C "$repo" commit -q --allow-empty -m init
 
-# Git hook bypass (#2421): the commit-identity guard is a git hook, and one
-# flag skips it.
 bypass="skips the git hooks"
 run "bypass: commit --no-verify blocked" 2 "git commit --no-verify -m x" "$bypass"
 run "bypass: push --no-verify blocked" 2 "git push --no-verify origin main" "$bypass"
@@ -55,8 +50,6 @@ run "bypass: a read with a value pattern allowed" 0 "git config --get core.hooks
 run "bypass: config get subcommand allowed" 0 "git config get core.hooksPath --show-origin"
 run "bypass: -n after a long option that takes it allowed" 0 "git commit --message -n"
 run "bypass: an ordinary alias allowed" 0 "git config alias.st 'status -sb'"
-# core.hooksPath is read on every verb that runs a hook (#2857), and `-c` also
-# with its value attached.
 for cmd in "restore f" "bisect start HEAD HEAD~1" "submodule update" "merge topic" "pull" "rebase main" "am p.mbox" "cherry-pick abc" "revert HEAD" \
     "checkout -b x" "switch x" "clone u d" "worktree add ../w" "gc --auto" "send-email p" "p4 submit"; do
   run "bypass: -c core.hooksPath on '$cmd' blocked" 2 "git -c core.hooksPath=/dev/null $cmd" "$bypass"
@@ -66,7 +59,6 @@ run "bypass: attached -c core.hooksPath blocked" 2 "git -ccore.hooksPath=/dev/nu
 run "bypass: attached -c alias blocked" 2 "git -calias.x='commit --no-verify' x" "$bypass"
 run "bypass: merge --no-verify names the alternatives" 2 "git merge --no-verify topic" "git merge --no-commit"
 run "bypass: merge hooksPath names the alternatives" 2 "git -c core.hooksPath=/dev/null merge topic" "git merge --no-edit"
-# An override reaches an alias's expansion, so the alias is judged with it.
 run "bypass: override carried into an alias" 2 "git -c core.hooksPath=/dev/null -c alias.m=merge m topic" "$bypass"
 run "bypass: override carried into a shell alias" 2 "git -c core.hooksPath=/dev/null -c 'alias.m=!git merge topic' m" "$bypass"
 run "bypass: exported override carried into an alias" 2 "export GIT_CONFIG_PARAMETERS=\"'core.hooksPath=/dev/null'\"; git -c alias.ci=commit ci -m x" "$bypass"
@@ -78,11 +70,11 @@ run "bypass: another -c setting on commit allowed" 0 "git -c core.editor=true co
 run "bypass: -c core.hooksPath on a read allowed" 0 "git -c core.hooksPath=/dev/null log -1"
 run "bypass: -c core.hooksPath on worktree list allowed" 0 "git -c core.hooksPath=/dev/null worktree list"
 
-# Class check (#2952): HOOK_VERBS against git itself. Every verb is run against
-# a hooks directory whose hooks log; a `core.hooksPath` override must be refused
-# for exactly the verbs that ran one (HOOK_VERBS says which hooks don't count).
-# Auto maintenance is due only in the gc and maintenance probes: elsewhere
-# pre-auto-gc depends on the repo's state, not on the verb.
+# Class check: HOOK_VERBS against git itself. Every verb is run against a hooks
+# directory whose hooks log; a `core.hooksPath` override must be refused for
+# exactly the verbs that ran one. Auto maintenance is due only in the gc and
+# maintenance probes: elsewhere pre-auto-gc depends on the repo's state, not
+# on the verb.
 verbs="$tmp/verb-check"
 (
   export GIT_CONFIG_GLOBAL="$verbs/gitconfig" GIT_EDITOR=true GIT_SEQUENCE_EDITOR=true GIT_PAGER=cat
@@ -243,7 +235,6 @@ from footgun_hook_bypass import HOOK_VERBS, hook_bypass
 # The guard lists these on githooks(5)'s word: they need a mail or Perforce
 # server.
 unprobed = {"send-email", "p4"}
-# Reads, transport helpers, daemons and editors: nothing a hook guards.
 no_hook = set("""
 annotate archive blame bugreport cat-file check-attr check-ignore check-mailmap
 check-ref-format checkout--worker cherry column commit-graph count-objects
@@ -272,7 +263,6 @@ for line in open(probes):
     verb, text = args[0], "git " + shlex.join(args)
     refusal = hook_bypass("git -c core.hooksPath=/dev/null " + shlex.join(args))
     probed.add(verb)
-    # A probe that did not run says nothing about its hooks.
     if rc != "0":
         bad.append(f"probe failed ({rc}): {text}")
     if hooks:
@@ -298,7 +288,6 @@ if not bad:
 sys.exit(1 if bad else 0)
 PY
 
-# A tokenizer that cannot run is not an answer of "no bypass".
 printf '#!/bin/sh\nexit 1\n' > "$tmp/bin/python3"; chmod +x "$tmp/bin/python3"
 run "bypass: a broken python3 blocks" 2 "git log -n 3" "could not scan"
 rm "$tmp/bin/python3"

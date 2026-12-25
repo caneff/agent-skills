@@ -9,7 +9,8 @@ instead of restating the sections below.
 
 Whole-repo is the default — the tree, not a git diff or recent-changes
 review, and not any audit's own hot-spot default; `driver.py`'s
-`audit_prompt` enforces this on each audit process it launches. This is the
+`audit_prompt` (in `audit_run.py`) enforces this on each audit process
+it launches. This is the
 one place the rule is stated: an audit that takes an explicit branch scope
 instead resolves it via `git merge-base` against the origin's default
 branch — never an assumed `main`.
@@ -53,9 +54,8 @@ own excluded-directory set, source walk, or parse CLI dispatch
 one definition of the excluded-directory set; regenerate its JSON mirror
 (`excluded-dirs.json`, read by the `test-audit/audit.mjs` JS twin) with
 `python3 auditlib.py --write-json-mirror excluded-dirs.json` whenever the set
-changes. `walk_source`'s optional `skip=` predicate filters out test files,
-fixtures, and `__init__.py` on top of the directory pruning; `auditlib.is_test_or_fixture`
-is the one definition of that check (mutation-audit's `sibling_tests` uses it
+changes. `auditlib.is_test_or_fixture` is the one definition of the test-file,
+fixture and `__init__.py` check (mutation-audit's `sibling_tests` uses it
 directly rather than keeping its own copy).
 
 ## Write the findings log and render the summary — the default deliverable

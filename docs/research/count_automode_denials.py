@@ -87,7 +87,7 @@ EDITS = [
 @dataclass(frozen=True)
 class Denial:
     at: datetime
-    kind: str  # classifier | unavailable | hook | reject
+    kind: str
     reason: str
     tool: str
     detail: str
@@ -124,7 +124,6 @@ def _detail(inp) -> str:
 
 
 def _classify(text: str):
-    """The denial kind and reason a tool_result's error text carries, or None."""
     m = _NO_VERDICT_RE.search(text)
     if m:
         return "unavailable", m.group(1)
@@ -148,7 +147,7 @@ def read_transcripts(root: Path) -> Transcripts:
     out = Transcripts()
     uses: dict[str, tuple[str, str]] = {}
     seen_result: set[str] = set()
-    pending: list[tuple[datetime, str, str]] = []  # (at, tool_use_id, error text)
+    pending: list[tuple[datetime, str, str]] = []
 
     def note(at: datetime) -> None:
         out.first = at if out.first is None or at < out.first else out.first
@@ -206,7 +205,7 @@ def read_transcripts(root: Path) -> Transcripts:
         if got is None:
             continue
         if got[0] == "hook" and got[1].startswith(PROBE_PREFIX):
-            out.probe_hooks += 1  # a /tmp probe hook, not a configured one
+            out.probe_hooks += 1
             continue
         tool, detail = uses.get(tid, ("?", ""))
         out.denials.append(Denial(at, got[0], got[1], tool, detail))
@@ -215,7 +214,6 @@ def read_transcripts(root: Path) -> Transcripts:
 
 
 def rate_per_1k(n: int, calls: int) -> float | None:
-    """Events per 1,000 calls; None, not 0, when there were no calls."""
     return round(1000 * n / calls, 1) if calls else None
 
 
