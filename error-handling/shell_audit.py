@@ -101,6 +101,15 @@ def run_shellcheck(binary, files, cwd):
     return parse_shellcheck(r.stdout)
 
 
+def _dollar_run(line, i):
+    """How many `$` come right before `line[i]`: an odd run is `$$` (the pid)
+    pairs and a lone `$`, so a `'` after it is an ordinary quote."""
+    run = 0
+    while run < i and line[i - run - 1] == "$":
+        run += 1
+    return run
+
+
 def _code_part(line):
     """`line` with its comment cut off and quoted text blanked, so a `|` or a
     `set -e` inside a string or a comment is not read as shell. A command
@@ -112,6 +121,13 @@ def _code_part(line):
         if top == "'":
             out.append(" ")
             if ch == "'":
+                stack.pop()
+        elif top == "$":  # inside `$'...'`: a backslash escapes the next character
+            out.append(" ")
+            if ch == "\\":
+                out.append(" ")
+                i += 1
+            elif ch == "'":
                 stack.pop()
         elif top == '"':
             if line.startswith("$(", i):
@@ -125,6 +141,13 @@ def _code_part(line):
                     i += 1
                 elif ch == '"':
                     stack.pop()
+        elif ch == "\\":  # an escaped character is no quote, `$` or operator
+            out.append("  ")
+            i += 1
+        elif ch == "$" and line.startswith("$'", i) and _dollar_run(line, i) % 2 == 0:
+            stack.append("$")
+            out.append("  ")
+            i += 1
         elif ch in "'\"":
             stack.append(ch)
             out.append(" ")

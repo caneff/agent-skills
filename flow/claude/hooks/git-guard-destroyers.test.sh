@@ -197,6 +197,24 @@ run "destroyer text: multi-line substitution body blocked" 2 \
 git reset --hard
 )\"" "protected pattern"
 
+# A hard reset is read by git's flags too (#3257): the adjacency pattern misses
+# a second space, a flag or an operand between `reset` and `--hard`.
+for cmd in "git reset  --hard" "git reset HEAD~1 --hard" "git reset -q --hard" \
+    "git -C /tmp reset -q --hard HEAD" "git reset --ha" "git reset --hard -q" \
+    "ls && git reset -q --hard" "echo \"\$(git reset HEAD~1 --hard)\""; do
+  run "hard reset blocked: $cmd" 2 "$cmd" "BLOCKED"
+done
+for cmd in "git reset --soft HEAD~1" "git reset -q HEAD file" "git reset --mixed" "git reset --keep HEAD~1" \
+    "git commit -m 'git reset -q --hard'"; do
+  run "allowed: $cmd" 0 "$cmd"
+done
+run "hard reset blocked, the cause named" 2 "git reset -q --hard" "a hard 'git reset'"
+run_without_reader "reset blocked when the flag reader cannot run" 2 "git reset -q" "for a destructive git flag"
+# A dot pathspec spelled `./` or `:/` discards the tree as `.` does.
+for cmd in "git checkout -- ./" "git restore ./" "git checkout :/" "git restore :/" "git restore -- :/" "git checkout -- ./." "git restore :(top)"; do
+  run "dot discard blocked: $cmd" 2 "$cmd" "discards every uncommitted change"
+done
+
 # The destroyers and the force-push are read by git's flags, not by adjacency
 # (#2859).
 for cmd in "git clean -df" "git clean -xfd" "git clean --force" "git -C /tmp clean -fd" \
