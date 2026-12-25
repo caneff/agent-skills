@@ -141,9 +141,9 @@ def test_a_running_drain_with_no_step_line_says_why_it_has_no_strip(world, get):
         world,
         get,
         [
-            (stamp(300 / 1440), "bundle started: #6 Old bundle  pane beta-6"),
+            (stamp(300 / 1440), "bundle started: #6 Old bundle  host session beta-6-host"),
             (stamp(300 / 1440), "bundle ended: #6  merged"),
-            (stamp(100 / 1440), "bundle started: #7 Fix the thing  pane beta-7"),
+            (stamp(100 / 1440), "bundle started: #7 Fix the thing  host session beta-7-host"),
             (stamp(90 / 1440), "waiting: #7 no spec-run slot yet"),
         ],
     )
@@ -158,7 +158,7 @@ def test_a_running_drain_with_no_step_line_says_why_it_has_no_strip(world, get):
 
 def test_a_just_started_drain_with_no_step_line_says_it_is_starting(world, get):
     w = wait_of(
-        world, get, [(stamp(1 / 1440), "bundle started: #7 Fix the thing  pane beta-7")]
+        world, get, [(stamp(1 / 1440), "bundle started: #7 Fix the thing  host session beta-7-host")]
     )
     assert w["step"] is None and w["why"] == "Starting: no step line yet."
 

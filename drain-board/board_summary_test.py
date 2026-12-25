@@ -28,7 +28,7 @@ def row(state, name):
 
 def test_summary_counts_match_the_row_states():
     stalled = [
-        (600, "bundle started: #5 Fix  pane a"),
+        (600, "bundle started: #5 Fix  host session a-host"),
         (300, f"step: seam x  until {at(100)} (wall clock)"),
     ]
     state = build(
@@ -54,15 +54,15 @@ def test_summary_counts_match_the_row_states():
 
 def test_merged_today_counts_bundles_by_the_local_day_of_their_ended_stamp():
     done = [
-        (600, "bundle started: #1 One  pane a"),
+        (600, "bundle started: #1 One  host session a-host"),
         (500, "bundle ended: #1  merged PR https://github.com/o/r/pull/9"),
-        (400, "bundle started: #2 Two  pane a"),
+        (400, "bundle started: #2 Two  host session a-host"),
         (300, "bundle ended: #2  merged PR https://github.com/o/r/pull/10"),
-        (200, "bundle started: #3 Three  pane a"),
+        (200, "bundle started: #3 Three  host session a-host"),
         (100, "bundle ended: #3  deferred: x"),
     ]
     old = [
-        (3 * 86400, "bundle started: #4 Old  pane b"),
+        (3 * 86400, "bundle started: #4 Old  host session b-host"),
         (3 * 86400 - 5, "bundle ended: #4  merged PR https://github.com/o/r/pull/1"),
     ]
     state = build(
@@ -121,7 +121,7 @@ def test_a_repo_with_a_needs_you_card_is_not_idle_and_ranks_first():
 
 def test_stalled_unknown_and_failed_rank_with_needs_you_and_queued_after_running():
     stalled = [
-        (600, "bundle started: #5 Fix  pane a"),
+        (600, "bundle started: #5 Fix  host session a-host"),
         (300, f"step: seam x  until {at(100)} (wall clock)"),
     ]
     state = build(

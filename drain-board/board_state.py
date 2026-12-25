@@ -41,12 +41,12 @@ def ended_at(job):
 
 def bundle_lines(progress):
     """Drain's `bundle started:` and `bundle ended:` lines, parsed here only: `("started",
-    stamp, text)` with the pane or host-session tail cut, and `("ended", stamp, ticket
+    stamp, text)` with the host-session tail cut, and `("ended", stamp, ticket
     numbers, outcome text)`."""
     for at, text in progress:
         if text.startswith("bundle started:"):
             body = text[len("bundle started:") :].strip()
-            yield "started", at, re.split(r"\s{2}(?:pane|host session) ", body)[0]
+            yield "started", at, re.split(r"\s{2}host session ", body)[0]
         elif text.startswith("bundle ended:"):
             head, _, rest = text[len("bundle ended:") :].strip().partition("  ")
             yield "ended", at, tickets(head), rest

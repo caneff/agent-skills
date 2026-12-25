@@ -30,7 +30,7 @@ def view_of(jobs, queue=(), triage=2):
 
 
 RUNNING = [
-    (600, "bundle started: #5 Fix it; #6 More  pane a-5"),
+    (600, "bundle started: #5 Fix it; #6 More  host session a-5-host"),
     (300, f"step: seam x  until {at(-900)} (wall clock)"),
 ]
 
@@ -45,7 +45,7 @@ def test_a_live_drain_is_running_with_step_bundle_times_and_no_drain_button():
 
 def test_a_drain_past_its_stated_deadline_is_stalled():
     late = [
-        (600, "bundle started: #5 Fix it  pane a-5"),
+        (600, "bundle started: #5 Fix it  host session a-5-host"),
         (300, f"step: seam x  until {at(100)} (wall clock)"),
     ]
     v = view_of([job(late)])
@@ -60,11 +60,11 @@ def test_a_repo_waiting_in_the_queue_is_queued_without_a_drain_button():
 
 def test_a_finished_drain_lists_done_bundles_newest_first_with_pr_and_outcome():
     lines = [
-        (900, "bundle started: #5 Fix it  pane a-5"),
+        (900, "bundle started: #5 Fix it  host session a-5-host"),
         (800, "bundle ended: #5  merged  https://github.com/o/r/pull/2984  abc"),
-        (700, "bundle started: #7 Other  pane a-7"),
+        (700, "bundle started: #7 Other  host session a-7-host"),
         (600, "bundle ended: #7  handed to Chris: done with no PR"),
-        (500, "bundle started: #8 Later  pane a-8"),
+        (500, "bundle started: #8 Later  host session a-8-host"),
         (400, "bundle ended: #8  deferred: line"),
     ]
     v = view_of(
@@ -132,11 +132,11 @@ def test_hovercards_are_prefetched_for_handed_and_deferred_done_bundles_too():
     import board_server
 
     lines = [
-        (900, "bundle started: #7 Other  pane a-7"),
+        (900, "bundle started: #7 Other  host session a-7-host"),
         (800, "bundle ended: #7  handed to Chris: done with no PR"),
-        (700, "bundle started: #8 Later  pane a-8"),
+        (700, "bundle started: #8 Later  host session a-8-host"),
         (600, "bundle ended: #8  deferred: line"),
-        (500, "bundle started: #9 Open one  pane a-9"),
+        (500, "bundle started: #9 Open one  host session a-9-host"),
     ]
     counts = {"/r/a": {"ready": 1, "human": 0, "triage": {"total": 0}}}
     jobs = [job(lines), job(lines, repo="/r/unlisted")]
