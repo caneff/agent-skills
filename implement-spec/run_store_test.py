@@ -294,7 +294,7 @@ def test_clumps_of_lists_every_clump_an_agent_holds_and_raises_only_when_it_hold
         ("run-1", [351]),
         ("run-2", [353]),
     ]
-    with pytest.raises(runfile.RunFileError, match="broken.json"):
+    with pytest.raises(runfile.RunFileError, match=r"broken\.json"):
         runfile.clumps_of("nobody", cache)
     Path(cache, "broken.json").unlink()
     assert runfile.clumps_of("nobody", cache) == []
