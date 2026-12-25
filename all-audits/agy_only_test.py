@@ -200,7 +200,8 @@ def test_an_audit_cut_off_on_quota_resumes_its_conversation(tmp_path):
 def test_a_quota_stop_whose_log_names_no_conversation_starts_afresh(tmp_path):
     box = Box(tmp_path)
     r, flags, starts = _quota_once(box, FAKE_AGY_NO_ID="1")
-    assert len(starts) == 2 and not any("--conversation" in f for f in flags)
+    assert len(starts) == 2, r.stdout
+    assert not any("--conversation" in f for f in flags)
     assert starts[1] == starts[0] == f"/dead-code {box.tmp}", r.stdout
 
 

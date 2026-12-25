@@ -145,7 +145,8 @@ def test_a_third_quota_stop_fails_only_that_audit(tmp_path, monkeypatch):
     assert list(failed) == ["dead-code"]
     assert failed["dead-code"].startswith(agy_half.QUOTA_REASON)
     names = [line.split()[0] for line in box.starts_seen()]
-    assert names == ["/dead-code"] * 3 + ["/mechanism-audit"]
+    # the first start is the audit; each rerun resumes its conversation
+    assert names == ["/dead-code", "The", "The", "/mechanism-audit"]
 
 
 def test_a_pause_holds_every_other_start_not_just_the_caller(tmp_path, monkeypatch):
