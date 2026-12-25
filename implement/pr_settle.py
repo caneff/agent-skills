@@ -2,60 +2,45 @@
 """`pr_settle.py <pr> --repo <owner/name> [--head <sha>] [--merge]`: wait for a
 PR to read CLEAN, then optionally squash-merge it.
 
-One wait for both callers, `drain` and `implement/references/merge.md`,
-which used to raise on UNKNOWN and "poll a few seconds" respectively.
-Prints one line, `draft=<bool> state=<mergeStateStatus> head=<sha>` (the last
-view read, on a failure too; none when no view was read), and exits 0 only on
-a PR that is not a draft, reads CLEAN and
-(with `--head`) still has that head; with `--merge` it has then been merged,
-and a second line `merged=<sha>` names the squash commit (`merged=unread`,
-reason on stderr, still exit 0, when GitHub gives none).
-`--merge` also reads the body's door line (`pr_door.door_refusal`, #2424): a PR that
-is not two-way is one-way, is not merged and exits 4 (`ONE_WAY_EXIT`), and its
-merge is Chris's to run. A spec's integration PR is also one-way over a slice PR
-whose `Door:` line is not two-way; a slice with no `Door:` line holds nothing.
-`--merge` also asks `run_hold.reason` (#2426): a PR that changes the lane's own
-scripts is not merged while a drain is alive, and exits 75
-(`HOLD_EXIT`, the seam's "not now"), so the same line is rerun later.
-Exit 1 is a refusal or the UNKNOWN limit, named on stderr with the last state
-read; exit 3 (`PENDING_EXIT`) is checks still running when `--checks-seconds`
-ran out, none failed, so the caller waits again rather than fixing anything;
-exit 2 is a usage error. `--merge` refuses a repo that is not the user's
-(`require_own_repo`: the `gh` login or an owner on `common/owners.py`'s
-list) and a PR named by anything but its number. The ownership rule's one
-owner is the hook (`block-dangerous-git.sh`, which reads this
-command line for `pr_settle.py ... --merge` as it does for `gh pr merge`);
-this check is the same rule inside the process, for a caller the hook does not
-see, drain's own subprocess included.
+Prints `draft=<bool> state=<mergeStateStatus> head=<sha>` (the last view read,
+on a failure too; none when no view was read) and, after a merge, `merged=<sha>`
+(`merged=unread`, still exit 0, when GitHub gives none).
+
+Exit 0: not a draft, CLEAN, and (with `--head`) still at that head; with
+`--merge`, merged.
+Exit 1: a refusal or the UNKNOWN limit, named on stderr with the last state.
+Exit 2: a usage error.
+Exit 3 (`PENDING_EXIT`): checks still running at `--checks-seconds`, none
+failed; wait again, fix nothing.
+Exit 4 (`ONE_WAY_EXIT`): `--merge` on a PR whose body is not two-way
+(`pr_door.py`); the merge is Chris's to run.
+Exit 75 (`HOLD_EXIT`): `--merge` of a change to the lane's own scripts while a
+drain is alive (`run_hold.reason`); rerun the same line later.
+
+`--merge` refuses a repo that is not the user's (`require_own_repo`) and a PR
+named by anything but its number. The hook (`block-dangerous-git.sh`) owns that
+rule; this is the same rule for a caller the hook does not see, drain's own
+subprocess included.
 
 What it waits for:
-- `UNKNOWN` (GitHub still computing), or a non-CLEAN state with no check
-  registered yet: re-read for up to 60 s.
-- `CLEAN` with no check registered, or with one still running, in a repo
-  with a workflow that runs on `pull_request` (#1985): CI has not finished on
-  the head, so it is not settled. Either gets the checks wait below (#3072);
-  if none registers by its end it fails saying so, never passes. A repo with
-  no such workflow accepts CLEAN at once. A workflow lookup that fails counts
-  as "has CI" (`runs_on_pull_request`), and is asked again each 60 s of the
-  wait. A workflow whose `pull_request` trigger filters out this PR (`paths:`,
-  `branches:`) registers no check, so that PR fails at that limit: the ruled
-  behaviour, not a bug to route around.
-- `UNSTABLE` or `BLOCKED` with a check still running: until the checks finish,
-  capped at `--checks-seconds` (default `CHECKS_SECONDS`). CI on these repos
-  is GitHub Actions, not local:
-  in the 2026-10-08 drain run that handed #755 and #757 over on UNSTABLE, the
-  `gate (check)` job ran about 7 minutes (#755: 17:00:33 to 17:07:18) and
-  drain read UNSTABLE at 17:01:42, while it was still running. The default
-  covers a 22-minute CI.
+- `UNKNOWN`, or a non-CLEAN state with no check registered yet: up to 60 s.
+- `CLEAN` with no check registered, or one still running, in a repo with a
+  workflow that runs on `pull_request`: the checks wait below; if none
+  registers by its end it fails, never passes. A repo with no such workflow
+  accepts CLEAN at once. A workflow lookup that fails counts as "has CI" and
+  is asked again each 60 s of the wait. A workflow whose `pull_request` trigger
+  filters out this PR (`paths:`, `branches:`) registers no check, so that PR fails
+  at the limit: the ruled behaviour, not a bug to route around.
+- `UNSTABLE` or `BLOCKED` with a check still running: up to `--checks-seconds`
+  (default `CHECKS_SECONDS`, which covers a 22-minute CI).
 - A "Base branch was modified" refusal at `gh pr merge`: re-settled and
   retried, up to 3 times.
 
 It does not wait for a failed check, a draft, a closed or merged PR, or any
-state but the three above (`BEHIND`, `DIRTY`, ...): nothing waited on resolves
-those, even with a check running.
+other state (`BEHIND`, `DIRTY`, ...): nothing waited on resolves those,
+even with a check running.
 
-Which checks count, the cancelled-run rule and advisory checks: `pr_checks.py`.
-The door line: `pr_door.py`.
+Which checks count: `pr_checks.py`.
 """
 
 import argparse
@@ -82,14 +67,13 @@ from pr_door import merge_refusal
 
 UNKNOWN_SECONDS = 60
 CHECKS_SECONDS = 30 * 60  # penpa-edit CI runs 13-22 min; the 2026-10-08 gate ran 7
-PENDING_EXIT = 3  # checks still running at the limit: not a refusal, wait again
-ONE_WAY_EXIT = 4  # no two-way door line: not a failure, the merge is Chris's
-HOLD_EXIT = 75  # a live run holds the merge: not a failure, merge later (#2426)
+PENDING_EXIT = 3
+ONE_WAY_EXIT = 4
+HOLD_EXIT = 75
 MERGE_RETRIES = 3
 POLL_SECONDS = float(os.environ.get("PR_SETTLE_POLL", 5))  # a test sets it to 0
 BASE_MODIFIED = "Base branch was modified"
 FIELDS = "isDraft,mergeStateStatus,headRefOid,state,statusCheckRollup,body,baseRefName,headRefName"
-# The only states a wait can change: GitHub still computing, or checks pending.
 WAITED = {"UNKNOWN", "UNSTABLE", "BLOCKED"}
 
 
@@ -102,9 +86,9 @@ class SettleError(Exception):
 
 
 class FailedCheckError(SettleError):
-    """A check completed badly and nothing else is wrong yet. `failed_runs` is
-    the Actions run ids behind the failed checks (`failed_run_ids`), what a
-    caller that re-runs a failed job needs."""
+    """A check completed badly and nothing else is wrong yet. `failed_runs` is the
+    Actions run ids behind the failed checks, for a caller that re-runs a failed
+    job."""
 
     def __init__(self, message, view=None, failed_runs=(), advisory=()):
         super().__init__(message, view)
@@ -181,22 +165,15 @@ def settle(
     advisory,
     checks_seconds=CHECKS_SECONDS,
 ):
-    """Re-read `read()` (a `gh pr view` as a dict) until the PR is CLEAN and
-    return that view, or raise `SettleError` on a limit or a refusal. With
-    `head`, a PR whose head is another sha is refused too. `ci()` says whether
-    the repo runs workflows on `pull_request`: when it does, a CLEAN read with
-    no check registered, or one still running, is waited on (#1985). Required,
-    so no caller opts out by omission; asked only on such a read, and a yes, which
-    may be a lookup that failed, again after `UNKNOWN_SECONDS`. `checks_seconds`
-    (default `CHECKS_SECONDS`) is how long pending checks are waited on, and a
-    first check to register; pending past it raises `PendingError`.
-
-    `advisory(base)` is the set of check names the base branch declares
-    advisory (`advisory_checks`; what that excuses is in `pr_checks.py`'s docstring),
-    asked once per base and only when a check is registered. The view returned
-    names the red ones in `advisoryRed`."""
+    """Re-read `read()` (a `gh pr view` as a dict) until the PR is CLEAN and return
+    that view, or raise `SettleError` on a limit or a refusal, `PendingError` when
+    checks are still pending past `checks_seconds`. With `head`, a PR at another
+    sha is refused. `ci()` says whether the repo runs workflows on `pull_request`;
+    it is required, so no caller opts out by omission. `advisory(base)` is the set
+    of check names the base branch declares advisory, asked once per base; the view
+    returned names the red ones in `advisoryRed`."""
     start = quiet_since = now()
-    asked = None  # (when, answer) of the last `ci()`
+    asked = None
     declared = {}
 
     def has_ci():
@@ -208,7 +185,7 @@ def settle(
     while True:
         view = read()
         missing = [k for k in FIELDS.split(",") if k not in view]
-        if missing:  # an answer without a field is not a CLEAN one
+        if missing:
             raise SettleError(f"gh pr view returned no {', '.join(missing)}", view)
         state = view["mergeStateStatus"]
         if view["state"] != "OPEN":
@@ -286,17 +263,13 @@ def merge(
     checks_seconds=CHECKS_SECONDS,
     merged_prs,
 ):
-    """Settle, then `gh_merge(head)` -> `(exit code, output)`; a "Base branch
-    was modified" refusal settles again and retries, up to `MERGE_RETRIES`
-    times. The merge is bound to `head`: a PR whose head moved is refused.
-    A settled view whose body is not two-way raises `OneWayError` (#2424), except
-    a PR into a spec integration branch, which deploys nothing: the door is held
-    on the integration PR, which also raises when its body says two-way over a
-    slice PR whose `Door:` line is not (`merged_prs(branch)` ->
-    `[{number, body}]`, #2503; a slice with no `Door:` line holds nothing).
-    A merge over a red advisory check names it through `comment(body)`, a PR
-    comment (#2888). One `hold()` gives a reason to wait on raises `BusyError`
-    (#2426), asked before each attempt."""
+    """Settle, then `gh_merge(head)` -> `(exit code, output)`; a "Base branch was
+    modified" refusal settles again and retries, up to `MERGE_RETRIES` times. The
+    merge is bound to `head`: a PR whose head moved is refused. A view the door
+    refuses (`pr_door.py`) raises `OneWayError`; `merged_prs(branch)` ->
+    `[{number, body}]` gives it an integration branch's slice PRs. A merge over a
+    red advisory check names it through `comment(body)`. A reason from `hold()`,
+    asked before each attempt, raises `BusyError`."""
     refusal = ""
     for _attempt in range(MERGE_RETRIES + 1):
         view = settle(
@@ -379,12 +352,11 @@ def gh_merger(pr, repo, tracker=None):
 
 
 def require_own_repo(repo, tracker=None):
-    """`--merge` runs `gh pr merge` inside this process, where the ownership
-    hook (`flow/claude/hooks/block-dangerous-git.sh`, which reads a command
-    line for the words `gh pr merge`) cannot see it. So the same rule is kept
-    here, failing closed: a repo whose owner is neither the `gh` login nor on
-    the owned-owners list (`common/owners.py`), a login `gh` cannot give, or a
-    list that cannot be read, is not merged."""
+    """`--merge` runs `gh pr merge` inside this process, where the ownership hook
+    (`flow/claude/hooks/block-dangerous-git.sh`) cannot see it, so the same rule is
+    kept here, failing closed: a repo whose owner is neither the `gh` login nor on
+    `common/owners.py`'s list, a login `gh` cannot give, or a list that cannot be
+    read, is not merged."""
     try:
         login = (tracker or issue_tracker.GhTracker(repo)).viewer_login()
     except tracker_core.TrackerError as exc:

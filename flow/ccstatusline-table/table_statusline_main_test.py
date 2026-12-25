@@ -1,10 +1,3 @@
-"""table-statusline.py: `main`.
-
-Seam: the script's command line (session JSON on stdin, a temp transcript,
-a temp git repo, a temp `$HOME`), and `ts.main` in-process; the rendered table
-is the observable.
-"""
-
 import json
 import shutil
 import subprocess
@@ -38,7 +31,7 @@ pytestmark = pytest.mark.usefixtures("isolated_git")
 
 def test_main_renders_cells(env, repo, tmp_path):
     t = tmp_path / "t.jsonl"
-    t.write_text(usage_line(1000, 40000, 1500) + "\n")  # 42.5k
+    t.write_text(usage_line(1000, 40000, 1500) + "\n")
     (repo / "f.txt").write_text("a\nb\nc\n")
     now = time.time()
     session = {
@@ -54,9 +47,7 @@ def test_main_renders_cells(env, repo, tmp_path):
             },
         },
     }
-    assert render_raw(env, json.dumps(session), repo).startswith(
-        frame_top(ts.GREEN)
-    )  # a read transcript paints green
+    assert render_raw(env, json.dumps(session), repo).startswith(frame_top(ts.GREEN))
     out = render(env, session, repo)
     assert cells(out) == [
         "O 4.8 (M)",
@@ -130,7 +121,6 @@ def test_main_gemini_cell_with_no_login_says_login(env, repo):
 def test_main_gemini_cell_is_unknown_when_its_helper_prints_nothing(
     monkeypatch, capsys, env, repo
 ):
-    """A helper that crashed or timed out prints nothing: the cell says unknown, never vanishes."""
     real = ts.run
 
     def silent_gemini(cmd, *args, **kwargs):
@@ -151,7 +141,7 @@ def test_main_graft_line_when_wired(env, repo):
     assert out.splitlines()[-1] == "graft 12 nodes"
 
 
-# --- main, in-process (so coverage sees `main` and its nested cells) --------
+# In-process, so coverage sees `main` and its nested cells.
 
 
 def test_main_in_process_full_row(monkeypatch, capsys, env, repo, tmp_path):
@@ -188,7 +178,7 @@ def test_main_unreadable_transcript_has_its_own_marker(env, repo, tmp_path):
     out = render_raw(env, json.dumps(session), repo)
     assert "Ctx ?" in plain(out)
     assert "Ctx —" not in plain(out)
-    assert out.startswith(frame_top(ts.ORANGE))  # not the purple "no data yet" frame
+    assert out.startswith(frame_top(ts.ORANGE))
 
 
 def test_main_new_session_keeps_no_data_marker(env, repo):
@@ -211,7 +201,7 @@ def test_usage_cell_does_not_swallow_programming_errors(monkeypatch, capsys, env
 
 
 def test_failed_helper_load_is_logged(monkeypatch, tmp_path, capsys):
-    monkeypatch.setattr(ts, "CFG", tmp_path)  # no claude-usage.py here
+    monkeypatch.setattr(ts, "CFG", tmp_path)
     ts.write_usage_cache({})
     assert "claude-usage" in capsys.readouterr().err
 
@@ -231,7 +221,7 @@ def test_render_fails_when_a_render_called_agy(env, repo):
 def test_a_helper_the_script_cannot_load_is_named_on_stderr(env, tmp_path):
     lone = tmp_path / "lone"
     lone.mkdir()
-    shutil.copy(LINE, lone)  # no helpers/ beside it
+    shutil.copy(LINE, lone)
     p = subprocess.run(
         [sys.executable, str(lone / "table-statusline.py")],
         input="{}",

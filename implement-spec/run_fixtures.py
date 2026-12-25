@@ -1,4 +1,3 @@
-"""Fixtures the run suites share; not a suite itself."""
 # test-only: the run suites'
 
 import json
@@ -15,7 +14,7 @@ import contextlib
 
 def _commit_shas():
     """Two distinct commits of this repo: `land` refuses a sha that is no
-    commit there (#1979). A one-commit clone has only one, and says so."""
+    commit there. A one-commit clone has only one, and says so."""
     here = str(Path(__file__).resolve().parent)
     top = runfile.checkout_top(here)
     out = subprocess.run(

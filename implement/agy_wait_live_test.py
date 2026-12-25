@@ -1,5 +1,3 @@
-"""`implement/agy_wait.py`: waiting on live work (`job-run` jobs and `agy` command
-shells) and `--timeout`."""
 # ruff: noqa: F811  (`wait_env` is a fixture imported from agy_wait_testlib)
 
 import contextlib
@@ -29,11 +27,11 @@ def stub_child_shell(
     done_file=None,
     sleep_seconds=60.0,
 ):
-    """Spawn a real child OS process registered as an `agy` command shell in `proc_dir`.
+    """Spawn a real child process registered as an `agy` command shell in `proc_dir`.
 
-    When `ready_file` is given, the child waits for `ready_file` to appear (instead of
-    sleeping a fixed wall time), removes its stub `/proc/<pid>`, optionally creates
-    `done_file`, and exits. Otherwise it sleeps `sleep_seconds` until terminated.
+    With `ready_file`, the child waits for it, removes its stub `/proc/<pid>`,
+    optionally creates `done_file`, and exits; otherwise it sleeps
+    `sleep_seconds` until terminated.
     """
     add_stub_proc(proc_dir, agy_pid, ppid=1, sid=1, comm="agy", cmdline=["agy"], cwd=ws)
     if ready_file is not None:
@@ -121,7 +119,6 @@ def test_idle_with_live_job_and_preexisting_pr_still_waits_for_job(wait_env):
 
 
 def test_job_exit_followed_by_agy_working_turn_does_not_wake_early(wait_env):
-    """C1: after job-run exits, wait through the transition window for agy to enter working."""
     add_stub_proc(
         wait_env["proc_dir"],
         4004,
@@ -167,7 +164,7 @@ def test_idle_ignores_non_live_or_unrelated_job_run(wait_env, case):
 
 
 def test_idle_waits_for_exec_optimized_agy_command_shell_exit(wait_env):
-    """#3019 P2: direct child of agy with pid==sid and cwd in worktree (even comm=cargo) blocks early exit."""
+    """bash execs a simple command, so agy's command shell can appear as `cargo`."""
     ws = wait_env["ws"]
     proc_dir = wait_env["proc_dir"]
     done_file = wait_env["tmp_path"] / "done.marker"
@@ -198,7 +195,6 @@ def test_idle_waits_for_exec_optimized_agy_command_shell_exit(wait_env):
 
 @pytest.mark.parametrize("status", ["working", "blocked"])
 def test_idle_waits_for_agy_shell_via_herdr_status(wait_env, status):
-    """C2: while shell is present, herdr wakes on working (loops) or blocked."""
     ws = wait_env["ws"]
     proc_dir = wait_env["proc_dir"]
     add_stub_proc(
@@ -223,7 +219,6 @@ def test_idle_waits_for_agy_shell_via_herdr_status(wait_env, status):
 
 
 def test_wait_for_shell_fails_closed_on_non_timeout_herdr_error(wait_env):
-    """C2: agent_not_found while shell_pid is alive must fail immediately, not wait for shell exit."""
     ws = wait_env["ws"]
     proc_dir = wait_env["proc_dir"]
     t0 = time.monotonic()
@@ -273,7 +268,6 @@ def test_non_zero_timeout_herdr_until_working_does_not_spin_while_shell_alive(
 
 @pytest.mark.parametrize("after_timeout", ["blocked", "working"])
 def test_unbounded_shell_wait_rearms_herdr_after_timeout(wait_env, after_timeout):
-    """#3141 D2 / C2: with deadline=None, timeout backs off and re-arms inside wait_for_shell."""
     ws = wait_env["ws"]
     proc_dir = wait_env["proc_dir"]
     done_file = wait_env["tmp_path"] / "done.marker"
@@ -298,7 +292,6 @@ def test_unbounded_shell_wait_rearms_herdr_after_timeout(wait_env, after_timeout
 
 
 def test_bounded_shell_wait_fails_on_early_herdr_timeout(wait_env):
-    """C3: with deadline set, an early TimeoutWaitError from herdr must abort immediately."""
     ws = wait_env["ws"]
     proc_dir = wait_env["proc_dir"]
     t0 = time.monotonic()
@@ -325,7 +318,6 @@ def test_bounded_shell_wait_fails_on_early_herdr_timeout(wait_env):
     ],
 )
 def test_wait_for_shell_pidfd_open_fallback_reaps_herdr(tmp_path, monkeypatch, seq):
-    """C4: os.pidfd_open(proc.pid) OSError fallback still reaps herdr and re-arms on timeout."""
     bindir = tmp_path / "bin"
     bindir.mkdir()
     calls_file = tmp_path / "calls.txt"
@@ -425,7 +417,6 @@ def test_idle_ignores_non_command_children_and_other_dirs(wait_env, case):
 
 
 def test_timeout_during_shell_wait_aborts_promptly_and_forwards_timeout(wait_env):
-    """C4: wait_for_shell enforces deadline directly even when shell sleeps 60s."""
     ws = wait_env["ws"]
     proc_dir = wait_env["proc_dir"]
     t0 = time.monotonic()
@@ -447,7 +438,6 @@ def test_timeout_during_shell_wait_aborts_promptly_and_forwards_timeout(wait_env
 
 
 def test_timeout_during_job_wait_aborts_promptly(wait_env):
-    """C4: wait_for_job enforces deadline when job-run --wait hangs."""
     add_stub_proc(
         wait_env["proc_dir"],
         4010,
@@ -470,7 +460,6 @@ def test_timeout_during_job_wait_aborts_promptly(wait_env):
 
 
 def test_timeout_during_herdr_wait_forwards_timeout_and_aborts_promptly(wait_env):
-    """C4: herdr_wait forwards --timeout and aborts promptly if herdr hangs."""
     t0 = time.monotonic()
     r, st = wait_env["run"](
         "--timeout",
@@ -487,7 +476,6 @@ def test_timeout_during_herdr_wait_forwards_timeout_and_aborts_promptly(wait_env
 
 
 def test_done_with_live_job_in_worktree_waits_for_the_job_before_exiting(wait_env):
-    """#3184: herdr answers `done` for an unwatched pane whose background job still runs."""
     add_stub_proc(
         wait_env["proc_dir"],
         4010,
@@ -508,7 +496,6 @@ def test_done_with_live_job_in_worktree_waits_for_the_job_before_exiting(wait_en
 
 
 def test_done_with_live_agy_shell_waits_for_shell_exit_without_spinning(wait_env):
-    """#3184: a `done` pane with a live command shell waits for the shell, not for herdr."""
     ws = wait_env["ws"]
     ready_file = wait_env["tmp_path"] / "herdr-started"
     with stub_child_shell(
@@ -533,7 +520,6 @@ def test_done_with_live_agy_shell_waits_for_shell_exit_without_spinning(wait_env
 def test_done_after_transition_wait_still_waits_for_live_job(
     tmp_path, monkeypatch, capsys
 ):
-    """#3184: the transition wait's `done` is checked for live work like the first wait's."""
     jobs = iter(["first", None, "second", None])
     waited = []
     monkeypatch.setattr(agy_wait, "live_job", lambda *a, **k: next(jobs))
@@ -554,7 +540,6 @@ def test_done_after_transition_wait_still_waits_for_live_job(
 def test_wait_for_shell_without_pidfd_notices_shell_exit_when_pane_stays_done(
     tmp_path, monkeypatch
 ):
-    """#3184 C1: no pidfd and a pane that never turns working must not hang."""
     proc_dir = tmp_path / "proc"
     (proc_dir / "777").mkdir(parents=True)
     calls = []

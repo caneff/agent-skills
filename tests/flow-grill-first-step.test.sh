@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # all.sh: prose-check
-# #2450: the flow's grill always loads domain-modeling. #2900: the flow names
-# what runs, `/grilling` + `/domain-modeling`, never the wrapper skill nothing
-# invokes. `grill-me`, a local edit to an upstream skill that a sync could
-# undo, loads both skills.
+# The flow names what runs, `/grilling` + `/domain-modeling`, never the wrapper
+# skill nothing invokes. `grill-me` is a local edit to an upstream skill that a
+# sync could undo.
 #
 # Blind to: whether a model makes both Skill calls.
 set -uo pipefail

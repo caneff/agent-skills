@@ -1,7 +1,5 @@
-"""The tracked files of each repo the section-reference checker must reject, and the message it prints for each."""
 # test-only: the section-reference checker suite's
 
-# Each invalid case is rejected for its own reason: (case, the message the checker prints).
 INVALID_MESSAGES = {
     "pointer-suffix-invalid": "§ Build typo not found in target.md",
     "renamed-heading-invalid": "§ Build not found in target.md",

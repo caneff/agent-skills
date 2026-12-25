@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Contract test for job-run: --status and --wait, signals, retention and
-# groups.
-# Run: bash flow/bin/job-run-status.test.sh
 set -uo pipefail
 # shellcheck source=flow/bin/job-run-testlib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/job-run-testlib.sh" || exit 1
@@ -18,8 +15,6 @@ else
   no "a SIGTERMed run records that cause" "$(cat "$jobs_dir/termed/exit" 2>&1)"
 fi
 
-# A job that ignores the forwarded signal and finishes on its own exited — the
-# cause follows what the job returned, never what the wrapper was asked to do.
 "$job_run" --name outlives -- bash -c 'trap "" TERM; echo started; sleep 1; exit 5' >/dev/null 2>&1 &
 pid=$!
 await_started outlives
@@ -41,10 +36,7 @@ sleep 3.5
   && ok "a kill -9ed run leaves no exit file" \
   || no "a kill -9ed run leaves no exit file" "$(cat "$jobs_dir/killed/exit" 2>&1)"
 
-# One line each, and an exit status a caller can branch on without parsing it:
-# 0 finished, 10 alive, 11 killed, 12 no such run — the last three above the
-# range bash and the script use for their own errors.
-status_of() { # status_of <name> ; prints "<rc>|<line>"
+status_of() {
   local out rc
   out=$("$job_run" --status "$1" 2>&1); rc=$?
   printf '%s|%s' "$rc" "$out"
@@ -115,8 +107,6 @@ out=$("$job_run" --name held -- echo second 2>&1); rc=$?
 kill -TERM "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
 await "$jobs_dir/held/exit"
 
-# The same name against a dead pid reuses the directory, and the previous run's
-# exit record does not survive into the new run.
 "$job_run" --name held -- sh -c 'echo rerun; sleep 0.1' >/dev/null 2>&1
 grep -q 'rerun' "$jobs_dir/held/progress" \
   && ok "the same name against a dead pid reuses the directory" \
@@ -125,7 +115,7 @@ grep -q '^cause=exit$' "$jobs_dir/held/exit" \
   && ok "a reused directory does not carry the previous run's exit file" \
   || no "a reused directory does not carry the previous run's exit file" "$(cat "$jobs_dir/held/exit")"
 
-age() { # age <name> <days> — a finished run whose files are <days> old
+age() {
   mkdir -p "$jobs_dir/$1"
   printf 'rc=0\ncause=exit\nended=old\n' > "$jobs_dir/$1/exit"
   printf 'old\n' > "$jobs_dir/$1/progress"
@@ -142,10 +132,6 @@ age recent 13
   && ok "a run directory newer than 14 days is kept" \
   || no "a run directory newer than 14 days is kept"
 
-# Retention ages a run by the newest thing inside it, not the directory's own
-# mtime: appending to progress never touches the directory, so a killed run that
-# logged for weeks would otherwise be pruned first — exactly the record this is
-# all for.
 mkdir -p "$jobs_dir/long-runner"
 printf '999999\n' > "$jobs_dir/long-runner/pid"
 printf 'old\n' > "$jobs_dir/long-runner/progress"
@@ -164,9 +150,6 @@ touch -d "60 days ago" "$jobs_dir/old-but-live"
   || no "a live run is never pruned regardless of age"
 kill -TERM "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
 
-# Retention asks find once for the whole cache, not once per run directory
-# (#3028): 1,676 of them took 32 s of every launch. Only a directory that read
-# stale is asked about again.
 for i in 1 2 3 4 5; do age "fresh-$i" 1; done
 age ancient-2 15
 mkdir -p "$tmp/findlog"
@@ -178,9 +161,7 @@ calls=$(wc -l < "$tmp/findlog/calls")
   && ok "prune runs one find for the cache and one for each stale run" \
   || no "prune runs one find for the cache and one for each stale run" "calls=$calls"
 
-# A prune that cannot remove a directory must not stop the job it was launched
-# alongside, and must not leak its own noise into the caller's output — the job's
-# stdout is what the caller reads. A read-only run directory makes rm -rf fail.
+# A read-only run directory makes rm -rf fail.
 age stubborn 20
 chmod 500 "$jobs_dir/stubborn"
 out=$("$job_run" --name survives-a-prune-failure -- echo ran 2>&1); rc=$?
@@ -195,8 +176,6 @@ chmod 700 "$jobs_dir/stubborn"
   && ok "a directory prune could not remove is left alone" \
   || no "a directory prune could not remove is left alone"
 
-# Launched as a run_in_background Bash call so the harness wakes the session
-# when the job ends. Never returns 10: a live run is waited on, not reported.
 "$job_run" --name waited -- sh -c 'echo going; sleep 2' >/dev/null 2>&1 &
 wpid=$!
 await "$jobs_dir/waited/pid"
@@ -270,15 +249,12 @@ refuse "--wait cannot be combined with --name" --name b --wait a
 refuse "--wait cannot be combined with a command" --wait a -- true
 refuse "--wait needs a value" --wait
 
-# --status still ignores what it always ignored: the refusals are --wait's own.
 out=$("$job_run" --status clean --name whatever 2>&1); rc=$?
 case "$rc|$out" in
   0\|finished\ clean*) ok "--status is unchanged by --name beside it" ;;
   *) no "--status is unchanged by --name beside it" "rc=$rc out=$out" ;;
 esac
 
-# A run directory with no pid and no exit record is a run mid-start, not a dead
-# one: it is `starting` (10), so a --wait keeps waiting instead of ending on it.
 mkdir -p "$jobs_dir/midstart"
 got=$(status_of midstart)
 case "$got" in
@@ -291,8 +267,6 @@ timeout 4 "$job_run" --wait midstart >/dev/null 2>&1; rc=$?
   || no "--wait keeps waiting on a run mid-start" "rc=$rc"
 rmdir "$jobs_dir/midstart"
 
-# A reused name drops the previous run's pid and exit record together, so a
-# reader of the new run never sees the old verdict once the new pid is down.
 "$job_run" --name reuse -- sh -c 'exit 4' >/dev/null 2>&1
 old_pid=$(cat "$jobs_dir/reuse/pid" 2>/dev/null)
 if ! [[ $old_pid =~ ^[0-9]+$ ]]; then
@@ -349,8 +323,6 @@ refuse "--group cannot be combined with --wait" --wait a --group b
   && ok "a refused --group creates no run directory" \
   || no "a refused --group creates no run directory"
 
-# A run waiting for memory (--await-memory) reads as waiting, not alive: its
-# cap, what live runs can still claim, free memory and the seconds left.
 printf 'MemAvailable:   %s kB\n' $((300 * 1024)) > "$tmp/meminfo-short"
 JOB_RUN_MEMINFO="$tmp/meminfo-short" JOB_RUN_AWAIT_INTERVAL=10 "$job_run" --name waits --await-memory 60 --memory 400M -- true >/dev/null 2>&1 &
 wpid=$!

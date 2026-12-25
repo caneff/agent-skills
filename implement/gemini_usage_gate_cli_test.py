@@ -1,12 +1,3 @@
-"""The Gemini usage reader's command line: `gemini-usage-gate.py`'s `--percent` and `--refresh`.
-Its `reading()` and `live_windows()` are `gemini_usage_gate_test.py`.
-
-Every run gets `HOME` set to its temporary directory, so the real cache never reaches a test.
-
-Seam: the script's command line — stdout line and exit status — against a cache file under a
-temporary `HOME`, with a stub `agy` the only thing on `PATH`.
-"""
-
 import json
 import subprocess
 import sys
@@ -38,8 +29,6 @@ def newdir(tmp_path_factory):
 
 
 def stub_home(d, token="refresh-token"):
-    """The env of a gate run with `d` as `HOME` and a stub `agy`, the only thing on `PATH`; `agy` is
-    logged in with `token`, or has no token file when it is None."""
     bindir = d / "bin"
     bindir.mkdir()
     install_agy(bindir)
@@ -65,9 +54,6 @@ def run(newdir, cache, *args):
 
 
 def run_live(newdir, stale_cache, live, *args):
-    """A stale cache with a stub `agy` answering `live` (a reply, a str, or None: it fails).
-
-    Returns (exit status, stdout, the cache file's content after the run)."""
     d = newdir()
     path = put_cache(d, stale_cache)
     env = stub_home(d)
@@ -98,8 +84,6 @@ def test_the_live_read_starts_agy_without_herdr_variables(newdir):
     assert json.loads((d / "agy-herdr").read_text()) == []
 
 
-# `--percent` prints the weekly percentage and reset time from a live read, never the cache: a
-# cached 10% must not stand in for the 12% the pass just spent.
 def test_percent_reads_live_not_the_cache(newdir):
     reset = int(time.time() + 4 * DAY)
     items = buckets(resets=stamp(reset))
@@ -108,7 +92,6 @@ def test_percent_reads_live_not_the_cache(newdir):
     assert (status, out) == (0, f"12.5 {reset}\n"), (status, out)
 
 
-# A fresh-looking cache with no live answer is unknown, never the cached number.
 def test_percent_fresh_cache_without_live_answer_is_unknown(newdir):
     status, out, _ = run_live(newdir, cache(10), None, "--percent")
     assert (status, out) == (30, "unknown\n"), (status, out)
@@ -123,7 +106,6 @@ def test_percent_with_no_cache_and_a_failing_agy_is_unknown(newdir):
     assert run(newdir, None, "--percent") == (30, "unknown\n")
 
 
-# An unreadable reading keeps stdout's `unknown` and says why on stderr.
 def test_percent_names_the_cause_on_stderr_and_keeps_stdout(newdir):
     d = newdir()
     # A copy of the gate with no helper beside it: the helper load raises FileNotFoundError.
@@ -144,9 +126,8 @@ def test_percent_names_the_cause_on_stderr_and_keeps_stdout(newdir):
     assert "gemini usage unknown: FileNotFoundError:" in p.stderr, p.stderr
 
 
-# Anything but `--percent` or `--refresh` alone is unknown (30) with a usage line. The launch
-# modes went with the Gemini pass (#2582): a bare call, `--audit` and `--base`/`--tickets` are
-# refused, never read as a launch.
+# The old launch modes (a bare call, `--audit`, `--base`/`--tickets`) are refused,
+# never read as a launch.
 @pytest.mark.parametrize(
     "bad",
     [
@@ -173,15 +154,10 @@ def test_anything_but_one_reading_mode_is_unknown_with_usage(newdir, bad):
     )
 
 
-# --- No launch without a login (#2252) -----------------------------------------------------------
-
 NOT_LOGGED_IN = "agy not logged in: no refresh token in ~/.gemini/antigravity-cli/antigravity-oauth-token"
 
 
 def run_login(newdir, token, *args, live=None):
-    """(exit status, stdout, calls, the cache path) of one gate run under a temporary HOME holding a
-    recording stub `agy`, with a token file when `token` (the refresh token text, or None for no
-    file)."""
     d = newdir()
     env = stub_home(d, token)
     env["FAKE_AGY"] = json.dumps(reply(buckets(weekly=12)) if live is None else live)
@@ -219,7 +195,6 @@ def test_a_refresh_agy_cannot_answer_is_30_and_leaves_the_cache_alone(newdir):
 
 
 def test_a_refresh_whose_cache_write_failed_is_30_even_beside_an_older_cache(newdir):
-    """An older cache under the 30-minute TTL would read as fresh: the write itself is checked."""
     d = newdir()
     older = put_cache(d, cache(5, fetched=time.time() - 900))
     older.parent.chmod(
@@ -272,7 +247,6 @@ def test_refresh_names_why_the_live_reading_failed(newdir):
 
 
 def test_an_unknown_fake_mode_fails_instead_of_running_as_ok(tmp_path):
-    # A misspelled FAKE_MODE used to run as `ok` and pass for the wrong reason (#3100).
     import os
 
     agy = install_agy(tmp_path)

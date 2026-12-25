@@ -1,5 +1,3 @@
-"""#1958: the reader over the run records tests/all.sh keeps."""
-
 import json
 import subprocess
 import sys

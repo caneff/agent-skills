@@ -1,5 +1,3 @@
-"""Tests for error-handling's JavaScript pass, against the real pinned ESLint."""
-
 import json
 import os
 import subprocess
@@ -21,8 +19,6 @@ SCRIPT = str(HERE / "js_audit.py")
 
 @pytest.fixture(scope="session", autouse=True)
 def node_tools():
-    """The pinned ESLint, installed once from the lockfile; never fetched by
-    the audit itself."""
     scratch_run.install_node_deps(REPO, 900)
 
 
@@ -173,8 +169,6 @@ def test_jsx_syntax_is_judged(tmp_path):
 
 
 def test_the_swept_repo_eslint_config_is_neither_read_nor_written(tmp_path):
-    """A config that would throw if loaded, and a config comment that would
-    switch the rule off: neither changes the answer."""
     root = _repo(
         tmp_path,
         {
@@ -240,7 +234,6 @@ def test_several_sites_on_one_line_are_counted(tmp_path):
     "sloppy", ["if (x) return;", "with (o) {}", "var n = 017;", "var await = 1;"]
 )
 def test_a_classic_script_is_judged_not_unparsed(tmp_path, sloppy):
-    """A `.js` file that is no strict module is read again as a script."""
     root = _repo(tmp_path, {"sub/old.js": f"{sloppy}\ntry {{ a() }} catch {{}}\n"})
     assert [(r["file"], r["line"], r["category"]) for r in _rows(root)] == [
         ("sub/old.js", 2, "empty-catch")

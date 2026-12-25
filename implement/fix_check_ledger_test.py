@@ -1,6 +1,3 @@
-"""The merge check over the review ledger: a row or a skip per axis, matched to
-the sidecar on disk, and later review rounds. Seam: `fix_check_test.py`;
-world: `fix_check_testlib.py`."""
 # ruff: noqa: F811 (a test takes an imported fixture by name)
 
 import json
@@ -20,7 +17,6 @@ from fix_check_testlib import (  # noqa: F401 (fixtures are taken by name)
 )
 
 
-# The ablation: a review the ledger records as skipped needs no sidecar.
 @pytest.fixture
 def no_standards(clean):
     for name in ("findings-standards-5.jsonl", "findings-standards-5.done"):
@@ -46,7 +42,6 @@ def test_a_standards_axis_the_ledger_records_as_skipped_the_ablation_passes_with
     assert_fix_check(no_standards, 0, "0 findings")
 
 
-# The cache directory is the folded repo name, the same key the ledger rows carry.
 def test_a_checkout_named_agent_skills_reads_the_skills_cache_directory(make_world):
     w = make_world(checkout="agent-skills")
     w.findings()
@@ -54,8 +49,6 @@ def test_a_checkout_named_agent_skills_reads_the_skills_cache_directory(make_wor
     assert_fix_check(w, 0, "0 findings")
 
 
-# A review that ran left a ledger row beside its sidecar. The sidecar alone is
-# not the row: a wave that never ran `append` leaves the ledger blind to the axis.
 def test_an_axis_with_a_sidecar_and_no_ledger_row_is_refused(make_world):
     w = make_world()
     w.findings(ledger=False)
@@ -102,11 +95,7 @@ def test_a_ledger_row_of_another_ticket_is_no_row_for_this_one(make_world):
     assert_fix_check(w, 1, "no ledger row for the standards review")
 
 
-# The row must date to this wave. Rows carry the sha256 of the sidecar
-# `append` read, and the gate wants one matching the sidecar on disk, so an
-# earlier dispatch's row cannot satisfy it.
 def second_wave(w):
-    """A world whose first wave appended its rows, then rewrote the spec sidecar with one finding."""
     w.findings()
     w.put(
         f"findings-spec-{w.n}.jsonl",
@@ -183,9 +172,6 @@ def test_a_mutation_correction_row_in_the_ledger_is_no_row_for_a_review(clean):
     assert_fix_check(clean, 0, "0 findings")
 
 
-# A later round's sidecar is read like round 1's.
-
-
 def test_a_round_two_finding_with_no_disposition_fails_and_names_its_id(world):
     world.findings(standards=["S1"])
     world.round_two("standards", ["S2"])
@@ -221,10 +207,8 @@ def test_a_round_two_sidecar_whose_digest_has_no_ledger_row_fails(world):
 
 
 def test_a_round_one_row_does_not_vouch_for_a_byte_identical_round_two_sidecar(world):
-    world.findings()  # three empty round-1 sidecars, each rowed
-    world.round_two(
-        "spec", [], ledger=False
-    )  # empty too: the same digest as round 1's row
+    world.findings()
+    world.round_two("spec", [], ledger=False)
     world.dispositions()
     assert_fix_check(world, 1, "no ledger row for the spec review of #5 round 2")
 

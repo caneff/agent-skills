@@ -1,9 +1,3 @@
-"""Tests for extract_puzzle (#1744; were its `--selfcheck`, which never ran).
-
-`layout_hint` and `main` had no coverage; `main` runs here with the network and
-`lzstring` stubbed.
-"""
-
 import json
 import sys
 import types
@@ -15,8 +9,8 @@ import pytest
 @pytest.mark.parametrize(
     "blob,expected",
     [
-        ("t:'it\\'s here',x:'y'", "it's here"),  # escaped quote mid-value
-        ("t:'plain',x:'y'", "plain"),  # stops at the closing quote
+        ("t:'it\\'s here',x:'y'", "it's here"),
+        ("t:'plain',x:'y'", "plain"),
     ],
 )
 def test_field_reads_single_quoted_value(blob, expected):
@@ -49,7 +43,7 @@ class _FakeResponse:
 def _run_main(monkeypatch, capsys, decompressed, arg="https://sudokupad.app/abc"):
     class FakeLZ:
         def decompressFromBase64(self, body):
-            assert body == "BLOB"  # the "scl" tag is stripped first
+            assert body == "BLOB"
             return decompressed
 
     monkeypatch.setitem(sys.modules, "lzstring", types.SimpleNamespace(LZString=FakeLZ))

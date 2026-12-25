@@ -1,8 +1,3 @@
-"""`implement/run_hold.py`: a machinery merge waits while a drain is alive (#2426).
-
-Seam: `reason` in-process over the in-memory tracker, an isolated HOME and real drain locks.
-"""
-
 import sys
 from pathlib import Path
 

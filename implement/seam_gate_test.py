@@ -1,5 +1,3 @@
-"""`implement/seam_gate.py`: the seam section's gate text and the extra runs a report vouches for."""
-
 import subprocess
 import sys
 
@@ -14,8 +12,6 @@ from selector_check_testlib import (
     seam_section_run,
     two_revs,
 )
-
-# --- #1911: the seam-section comparison ------------------------------------
 
 
 def test_an_edit_outside_the_seam_section_reads_same(tmp_path):
@@ -84,9 +80,6 @@ def test_an_edit_in_a_subsection_of_the_seam_section_is_a_change(tmp_path):
     assert_differs(root)
 
 
-# --- #1975: only the commands the merge would run are compared --------------
-
-
 def test_a_prose_only_edit_to_the_seam_section_reads_same(tmp_path):
     before = declared() + "\nThe gate is slow but thorough; see the history.\n"
     after = (
@@ -130,8 +123,6 @@ def test_a_removed_extra_run_sentence_reads_differs(tmp_path):
     assert_differs(root)
 
 
-# --- #1975 review round: blocks, fences, and what counts as gate text -------
-
 EXTRA = "\nA puzzle update runs only that puzzle's tests while it is\nbuilt, for a change confined to puzzles/<name>/.\n"
 
 
@@ -172,8 +163,6 @@ def test_an_edit_to_prose_naming_a_backticked_file_reads_same(tmp_path):
     )
     assert (seam_section_run(root).returncode,) == (0,)
 
-
-# --- #2066: an extra run the worker's report names ---------------------------
 
 HEAD = "a" * 40
 OTHER = "b" * 40

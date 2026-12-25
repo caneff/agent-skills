@@ -1,5 +1,3 @@
-"""Tests for reading a ticket's parent, by the sub-issue link or the body line."""
-
 import frontier as F
 import pytest
 import tracker_core
@@ -15,8 +13,6 @@ from frontier_testlib import (
 
 
 def gh_answers(table):
-    """A `gh_json` stand-in: `table` maps the api path to an answer or an
-    exception to raise."""
 
     def run(args):
         if args[-1] not in table:
@@ -76,8 +72,8 @@ def test_fetch_parent_does_not_read_a_failed_call_as_no_parent():
 
 
 def test_a_failure_naming_404_in_its_url_is_not_a_missing_parent():
-    # gh's own message for a dropped connection carries the request URL, so a
-    # ticket 1404 matched a bare "404" and was read as having no parent.
+    # gh's dropped-connection message carries the request URL, so ticket 1404
+    # matched a bare "404" and read as having no parent.
     url_failure = tracker_core.TrackerError(
         'gh: Get "https://api.github.com/repos/o/r/issues/1404/parent": connection refused'
     )
@@ -116,8 +112,6 @@ def _parent_run():
 
 
 def test_a_parent_named_by_two_slices_is_read_once():
-    # Slices of one spec each fall back to `Part of #483`; the parent issue
-    # is read once per frontier read, as a blocker's state is.
     asked = []
     table = {"repos/owner/repo/issues/483": spec_parent(483)}
     for n in (491, 492):
@@ -169,19 +163,14 @@ def test_fetch_parent_reads_a_bare_issue_url_under_the_parent_heading():
 
 
 def unreadable_parent(body):
-    """The `TrackerError` `fetch_parent` raises for `body`'s `## Parent`, or
-    an `AssertionError` when it answered instead."""
     with pytest.raises(tracker_core.TrackerError) as excinfo:
         F.fetch_parent(gh_tracker(_parent_run()), issue(491, body=body))
     return excinfo.value
 
 
-# A `## Parent` section that states something this reader cannot resolve is
-# a parent it could not read, never "no parent": read as none, a slice of a
-# spec dispatches as an ordinary ticket.
+# A `## Parent` this reader cannot resolve is an unread parent, never "no parent":
+# read as none, a slice of a spec dispatches as an ordinary ticket.
 def test_the_parent_section_ends_at_the_next_heading():
-    # Read past the heading, `#483` would answer; the section's own prose
-    # names nothing, so it is unreadable.
     body = "## Parent\n\nto be decided\n\n## TL;DR\n\nSee #483.\n"
     assert "## Parent" in str(unreadable_parent(body))
 
@@ -226,8 +215,6 @@ def test_a_parent_section_linking_another_repo_is_unreadable():
     assert "## Parent" in str(unreadable_parent(body))
 
 
-# The same declaration as a bare `Part of` line, with no heading, is just
-# as unreadable; read as none, the slice dispatches.
 def test_a_part_of_line_linking_another_repo_is_unreadable():
     body = "Part of [Spec](https://github.com/other/place/issues/12).\n\nBody.\n"
     assert "`Part of`" in str(unreadable_parent(body))

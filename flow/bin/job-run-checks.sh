@@ -1,6 +1,4 @@
 # shellcheck shell=bash
-# job-run's reading of the command: what it refuses, and how it hardens
-# `bash -c`. Sourced by job-run, never run.
 
 cmd_index() { # cmd_index <command> [args...] ; sets CMD_I, the index of the command proper
   local a=("$@") i=0 n=$#
@@ -33,12 +31,11 @@ cmd_index() { # cmd_index <command> [args...] ; sets CMD_I, the index of the com
   CMD_I=$i
 }
 
-# The one reader of `<shell> [flags] -c [options] <script>`, behind the prefixes
-# cmd_index skips: refuse_script judges the script it finds and harden rewrites
-# it, so the two cannot disagree on what a command is (#1703). Sets SHELL_I and
-# SCRIPT_I; SCRIPT_I is -1 for any other shape (a script file, a non-shell
-# program). `-o <option>` before -c and options after -c (`-c -- 'x'`) are read.
-locate_script() { # locate_script <command> [args...]
+# The one reader of `<shell> [flags] -c [options] <script>`, behind the prefixes cmd_index
+# skips: refuse_script judges the script it finds and harden rewrites it, so the two cannot
+# disagree on what a command is. Sets SHELL_I and SCRIPT_I; SCRIPT_I is -1 for any other
+# shape (a script file, a non-shell program).
+locate_script() {
   local a=("$@") n=$# j
   SHELL_I=-1 SCRIPT_I=-1
   cmd_index "$@"
@@ -61,11 +58,10 @@ locate_script() { # locate_script <command> [args...]
   return 0
 }
 
-# The one place a shell script is judged (#1901, #1705). Two refusals: a poll
-# loop (exit 2, so the wrap hook can tell a denial from a pass-through) and a
-# trailing & (exit 1). The poll loop is judged first, so a loop ending in & is
-# denied and never passed through to run unwrapped.
-refuse_script() { # refuse_script <command> [args...]
+# Two refusals: a poll loop (exit 2, so the wrap hook can tell a denial from a
+# pass-through) and a trailing & (exit 1). The poll loop is judged first, so a loop ending
+# in & is denied and never passed through to run unwrapped.
+refuse_script() {
   locate_script "$@"
   [ "$SCRIPT_I" -ge 0 ] || return 0
   local a=("$@") script
@@ -79,15 +75,13 @@ refuse_script() { # refuse_script <command> [args...]
   esac
 }
 
-# A poll loop in a job is the spin the no-poll rule bans, with the wrapper
-# hiding it from the session (#1705). Read: an `until`/`while` loop that sleeps
-# in its condition or its body, a `for` loop that both sleeps and `break`s (a
-# poll that gives up after N tries; a `for` that only paces itself is not one),
-# or a `sleep` chained straight into `gh run watch`. A `while read` loop pacing
-# itself is not a condition poll. The text after the script's last `done` is
-# outside every loop. It is a text match, so a quoted mention of the same shape
-# is refused too; the cure is the same (use the tool, or reword).
-refuse_poll_loop() { # refuse_poll_loop <script>
+# A poll loop in a job is the spin the no-poll rule bans, with the wrapper hiding it from
+# the session. Refused: an `until`/`while` loop that sleeps in its condition or body, a
+# `for` loop that both sleeps and `break`s (a `for` that only paces itself is not a poll),
+# or a `sleep` chained straight into `gh run watch`. A `while read` loop pacing itself
+# passes. It is a text match, so a quoted mention of the same shape is refused too; the
+# cure is the same (use the tool, or reword).
+refuse_poll_loop() {
   local s="$1" msg nl=$'\n' lead='(^|[^[:alnum:]_.-])'
   local loop="$lead(until|while)[[:space:]]+(![[:space:]]*)?sleep[[:space:]]|$lead(until|while)[[:space:]].*[;$nl][[:space:]]*do[[:space:]].*sleep[[:space:]]"
   local forloop="${lead}for[[:space:]].*[;$nl][[:space:]]*do[[:space:]].*(sleep[[:space:]].*break|break.*sleep[[:space:]])"
@@ -101,15 +95,14 @@ refuse_poll_loop() { # refuse_poll_loop <script>
   fi
 }
 
-# `bash -c <script>` gets pipefail and an ERR trap that saves the failing
-# pipeline's PIPESTATUS (#1703). The command is read by locate_script, the same
-# reader refuse_script uses. Any other shape (sh, a script file) runs as given.
+# Only `bash -c <script>` is hardened, with pipefail and an ERR trap that saves the failing
+# pipeline's PIPESTATUS: sh has no ERR trap, and any other shape runs as given.
 harden() { # harden <command> [args...] ; sets HARD
   locate_script "$@"
   local a=("$@")
   [ "$SCRIPT_I" -ge 0 ] && [ "${a[SHELL_I]##*/}" = bash ] || return 0
-  # The path is written into the trap, not read from the environment, so a job
-  # run under `env -i` still reports. The name is checked, HOME is the user's.
+  # The path is written into the trap, not read from the environment, so a job run under
+  # `env -i` still reports.
   local trap_line
   trap_line="trap 'printf \"%s\" \"\${PIPESTATUS[*]}\" > $(printf '%q' "$dir/pipestatus")' ERR; "
   a[SCRIPT_I]="$trap_line${a[SCRIPT_I]}"

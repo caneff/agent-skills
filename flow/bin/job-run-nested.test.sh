@@ -1,19 +1,14 @@
 #!/usr/bin/env bash
-# Contract test for job-run: admission of a job-run inside a job.
-# Run: bash flow/bin/job-run-nested.test.sh
 set -uo pipefail
 # shellcheck source=flow/bin/job-run-testlib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/job-run-testlib.sh" || exit 1
-# The waiting-child case rechecks each second, not each 15.
 export JOB_RUN_AWAIT_INTERVAL=1
 
-# #3000: a job-run inside a job is not charged twice. The launched scripts are
-# files, since job-run refuses a `-c` script that polls.
+# The launched scripts are files, since job-run refuses a `-c` script that polls.
 cat > "$tmp/hold.sh" <<'SH'
 echo started
 while [ ! -e "$1" ]; do sleep 0.05; done
 SH
-# The outer job: runs a child job-run, says when it has ended, then stays up.
 cat > "$tmp/outer.sh" <<'SH'
 job_run=$1 tmp=$2 out=$3; shift 3
 "$job_run" "$@" > "$tmp/$out.out" 2>&1
@@ -62,7 +57,6 @@ out=$(admit --name after-kid --memory 700M -- echo ran); rc=$?
   || no "once the child ends the parent reserves its unused cap again" "rc=$rc out=$out"
 : > "$tmp/kid.stop"; wait "$opid"
 
-# A child as large as its parent leaves the parent reserving nothing (#3000).
 outer bigpar bigkid 300M --name bigkid --await-memory 30 --memory 300M -- bash "$tmp/hold.sh" "$tmp/bigkid.go"
 opid=$!
 await_started bigkid
@@ -100,7 +94,7 @@ out=$(admit --name beside-sibs --memory 380M -- echo ran); rc=$?
   || no "a parent's live children's caps are summed" "rc=$rc out=$out"
 : > "$tmp/sibA.go"; : > "$tmp/sibB.go"; wait "$opid"
 
-# A grandchild's cap comes off every job above it: 900M less 50M less 500M.
+# 900M less 50M less 500M.
 outer gpar2 gpkid 900M --name gpmid --await-memory 30 --memory 50M -- "$job_run" --name gpleaf --await-memory 30 --memory 500M -- bash "$tmp/hold.sh" "$tmp/gpleaf.go"
 opid=$!
 await_started gpleaf
@@ -110,7 +104,6 @@ out=$(admit --name beside-leaf --memory 100M -- echo ran); rc=$?
   || no "a nested grandchild's cap comes off its grandparent's reservation" "rc=$rc out=$out"
 : > "$tmp/gpleaf.go"; await "$tmp/gpkid.rc"; : > "$tmp/gpkid.stop"; wait "$opid"
 
-# Another run's reservation still counts against a nested launch.
 "$job_run" --name other --await-memory 30 --memory 300M -- bash "$tmp/hold.sh" "$tmp/other.go" >/dev/null 2>&1 &
 hpid=$!
 await_started other
@@ -123,7 +116,6 @@ out=$(cat "$tmp/contested.out")
   || no "a nested launch is still refused by another run's reservation" "$out"
 : > "$tmp/contested.stop"; : > "$tmp/other.go"; wait "$opid" "$hpid"
 
-# A child still waiting for memory holds no claim, so its parent keeps its own.
 mem 400
 outer wpar wkid 300M --name wkid --await-memory 30 --memory 500M -- echo ran
 opid=$!

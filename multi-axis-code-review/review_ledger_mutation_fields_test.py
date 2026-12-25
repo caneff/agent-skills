@@ -1,6 +1,3 @@
-"""#2114: what a mutation row records so worker mutation can be judged. Seams: `append`,
-`disposition` and `report` on the command line over a throwaway ledger, and `read_ledger`."""
-
 import json
 import os
 import subprocess
@@ -230,7 +227,6 @@ def test_report_join_and_round_split(tmp_path):
         ticket=8,
         extra=["--mutated-file", "g.py", "--old-sha256", "ef" * 32],
     )
-    # review rounds: ticket 7 had worker mutations and 2 rounds; ticket 8 none and 1 round
     led = ledger_store.read_ledger_raw(ledger)
     for t, rnd in ((7, 1), (7, 2), (8, 1)):
         led.append(
@@ -266,9 +262,6 @@ def test_report_join_and_round_split(tmp_path):
     assert s["without_worker_mutations"] == {"tickets": 1, "rounds": 1, "mean": 1.0}
     md = run(tmp_path, "report", "--ledger", ledger).stdout
     assert "worker-red targets" in md and "review rounds per ticket" in md
-
-
-# --- the review's findings (#2114 fix round) ---
 
 
 def disp(tmp_path, ledger, rid, *extra, ticket=7, repo="skills"):

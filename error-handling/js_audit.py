@@ -1,18 +1,15 @@
 #!/usr/bin/env python3
-"""Pass one of error-handling for JavaScript: swallowed errors, through the
-pinned ESLint.
+"""Pass one of error-handling for JavaScript: swallowed errors, through the pinned ESLint.
 
-`js_audit.py <root>` prints one findings row per line of JSON for every
-JavaScript file git tracks under `root`. The shapes, and how a disable
-comment suppresses one, are SKILL.md's (§ JavaScript). ESLint runs with config
-lookup off, inline config off and its one rule on the command line, so the
-swept repo's ESLint config is neither read nor written. `ESLINT_BIN` names
-another ESLint for the tests; nothing is ever fetched (#2214).
+`js_audit.py <root>` prints one findings row per line of JSON for every JavaScript file git
+tracks under `root`. The shapes, and how a disable comment suppresses one, are SKILL.md's
+(§ JavaScript). ESLint runs with config lookup off, inline config off and its one rule on
+the command line, so the swept repo's ESLint config is neither read nor written.
+`ESLINT_BIN` names another ESLint for the tests; nothing is ever fetched.
 
-An ESLint that cannot run, or whose output is not a report on every file it
-was handed, raises `AuditFailed` and the CLI exits non-zero with no rows on
-stdout: a failed audit is never an empty findings list (defect class 1). A
-file ESLint cannot parse was not judged, so it is a row of its own."""
+An ESLint that cannot run, or whose output is not a report on every file it was handed,
+raises `AuditFailed` and the CLI exits non-zero with no rows: a failed audit is never an
+empty findings list. A file ESLint cannot parse was not judged, so it is a row of its own."""
 
 import json
 import re
@@ -85,11 +82,8 @@ class AuditFailed(RuntimeError):
 
 
 def _disable(lines, line):
-    """What the disable comments say about a finding on 1-based `line`:
-    "reason" when one that covers it states a reason (`-- <why>`), "bare" when
-    one covers it with none, else None. A comment covers the finding when it is
-    `eslint-disable-line` on that line or `eslint-disable-next-line` on the
-    line above, and names no rule or one of `_SUPPRESSORS`."""
+    """ "reason" when a disable comment covering 1-based `line` states one (`-- <why>`),
+    "bare" when one covers it with none, else None."""
     found = None
     for n, kind in ((line, "line"), (line - 1, "next-line")):
         if not 0 < n <= len(lines):
@@ -112,7 +106,6 @@ def _disable(lines, line):
 
 
 def read_report(report_text, root):
-    """ESLint's `--format json` report as {`root`-relative file: messages}."""
     try:
         results = {
             Path(r["filePath"]).relative_to(root).as_posix(): r["messages"]
@@ -126,10 +119,8 @@ def read_report(report_text, root):
 
 
 def findings(results, texts):
-    """`read_report`'s messages to findings rows. `texts` maps each file
-    handed to ESLint to its source. One row per (file, line, shape),
-    `extra.sites` counting the sites it stands for (a minified file puts many
-    on one line). Pure."""
+    """One row per (file, line, shape); `extra.sites` counts the sites a row stands for, since a
+    minified file puts many on one line."""
     judged = results.keys() & texts.keys()
     if len(judged) != len(texts):
         raise AuditFailed(f"ESLint reported {len(judged)} of {len(texts)} files")
@@ -185,7 +176,6 @@ _ESLINT_ARGS = (
 
 
 def _lint(args, root, stdin=None):
-    """One ESLint run in `root` over `args`, read as `read_report` does."""
     done = auditlib.run_tool(
         auditlib.node_tool("eslint", "ESLINT_BIN"),
         [*_ESLINT_ARGS, *args],

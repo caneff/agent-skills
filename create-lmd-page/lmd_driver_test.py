@@ -1,9 +1,3 @@
-"""`lmd_driver.mjs` posts a new puzzle to LMD: what a fake LMD receives, and what the driver reads back.
-
-This and `lmd_driver_edit_test.py` (edit mode) are the end-to-end tests: they drive the driver, the half
-of the skill that posts, through every acceptance criterion it carries, and `bash tests/all.sh` runs them.
-The fake LMD, the browser and what both suites are blind to: `lmd_fake.py`.
-"""
 # ruff: noqa: F811  (`endpoint` and `lmd` are fixtures imported from lmd_fake)
 
 import base64
@@ -127,9 +121,7 @@ def test_a_login_page_exits_before_anything_is_sent(endpoint, lmd, tmp_path, pag
 
 def test_no_new_image_id_after_upload_exits_before_the_submit(endpoint, lmd, tmp_path):
     lmd.upload_mode = "noid"
-    lmd.rows = [
-        ("0099ZZ", "test-puzzle")
-    ]  # an earlier upload under the same name is not this one
+    lmd.rows = [("0099ZZ", "test-puzzle")]
     _assert_refused(
         run_driver(endpoint, lmd, tmp_path),
         'no new image named "test-puzzle"',
@@ -313,10 +305,6 @@ def test_a_label_the_form_lacks_exits_before_the_submit(endpoint, lmd, tmp_path)
 
 
 class FakeCdp:
-    """A CDP endpoint that hands out one tab and then stalls: the websocket handshake never completes
-    (`handshake`), or it completes and no command is ever answered (`commands`); or /json/new answers
-    with a body that is not JSON (`notjson`)."""
-
     def __init__(self, mode):
         self.mode = mode
         self.requests = []
@@ -328,12 +316,10 @@ def _cdp_handler(cdp):
             pass
 
         def _hold(self):
-            """Keep the connection open, saying nothing, until the driver hangs up."""
             while self.rfile.read(1):
                 pass
 
         def do_PUT(self):
-            """/json/new: the one tab."""
             cdp.requests.append(urllib.parse.urlsplit(self.path).path)
             port = self.server.server_port
             body = (
@@ -373,7 +359,7 @@ def _cdp_handler(cdp):
                     self.wfile.flush()
                 self._hold()
                 return
-            self.send_response(200)  # /json/close/<id>
+            self.send_response(200)
             self.send_header("Content-Length", "0")
             self.end_headers()
 

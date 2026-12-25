@@ -1,20 +1,15 @@
-//! Port of `flow/bin/git-origin.sh`: what both lane commands read from a
-//! repo's origin. Shells out to `git`, matching bash exactly rather than
-//! parsing `.git` on disk, so behavior tracks the installed git.
+//! Shells out to `git` rather than parsing `.git` on disk, so behavior tracks
+//! the installed git.
 
 use crate::runner::{quiet_ok, quiet_ok_bounded, quiet_stdout, quiet_stdout_bounded};
 use std::path::Path;
 use std::time::Duration;
 
-/// The branch `refs/remotes/origin/HEAD` names, from `symbolic-ref --short`
-/// output; `None` when it printed nothing.
 fn head_branch(out: &str) -> Option<String> {
     let d = out.trim();
     (!d.is_empty()).then(|| d.strip_prefix("origin/").unwrap_or(d).to_string())
 }
 
-/// `owner/name` out of an origin URL (ssh or https, `.git` or not); `None`
-/// for an empty URL or one that is not on github.com.
 fn slug_of_url(url: &str) -> Option<String> {
     let url = url.trim();
     if url.is_empty() {
@@ -25,8 +20,6 @@ fn slug_of_url(url: &str) -> Option<String> {
         Some(i) => &url[i + "github.com/".len()..],
         None => &url[url.find("github.com:")? + "github.com:".len()..],
     };
-    // Whatever follows the host must be `owner/name`: a bare host or a lone
-    // owner is no slug for `gh --repo`.
     let (owner, name) = url.split_once('/')?;
     (!owner.is_empty() && !name.is_empty() && !name.contains('/')).then(|| url.to_string())
 }
@@ -54,11 +47,9 @@ pub fn origin_slug(repo: &Path) -> Option<String> {
     slug_of_url(&quiet_stdout("git", &["-C", &repo_s, "remote", "get-url", "origin"])?)
 }
 
-/// `default_branch`, bounded: `implement-dispatch` is the only caller of
-/// this variant, so a hang on any of the underlying `git` calls fails
-/// loud — naming the command — rather than falling through to
-/// `default_branch`'s own "main"/"master" guess, which is a legitimate
-/// answer only when the calls that produced it actually ran.
+/// `default_branch`, bounded: a hang on an underlying `git` call is an `Err`
+/// naming the command, never a fall-through to the "main"/"master" guess,
+/// which is a legitimate answer only when the calls that produced it ran.
 pub fn default_branch_timeout(repo: &Path, timeout: Duration) -> Result<String, String> {
     let repo_s = repo.to_string_lossy();
     if let Some(d) =
@@ -174,10 +165,9 @@ mod tests {
         assert_eq!(origin_slug(&repo), None);
     }
 
-    // The bounded variants match the unbounded ones on every case that
-    // isn't about a hang — that behavior belongs to implement-dispatch's own
-    // contract tests, which can make a real "git" hang; a unit test here
-    // cannot without shadowing "git" process-wide for every parallel test.
+    // Hangs are tested in implement-dispatch's contract tests: a unit test
+    // here cannot hang "git" without shadowing it process-wide for every
+    // parallel test.
     #[test]
     fn default_branch_timeout_matches_default_branch_when_origin_head_names_it() {
         let tmp = TempDir::new().unwrap();

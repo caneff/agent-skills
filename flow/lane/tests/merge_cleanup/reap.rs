@@ -1,4 +1,3 @@
-//! Tests: `--reap`.
 
 use super::*;
 
@@ -19,7 +18,6 @@ fn reap_with_yes_removes_the_landed_workspace_and_leaves_the_rest() {
     let c = Cleanup::new();
     let r = reap_repo(&c, "r31", &["101", "102"]);
     let (landed, kept) = (r.join(".claude/worktrees/implement-101"), r.join(".claude/worktrees/implement-102"));
-    // implement-102 kept going past the sha its merged PR covers.
     std::fs::write(kept.join("f"), "one\nmore\n").unwrap();
     c.git_ok(&["-C", s(&kept), "commit", "-qam", "past the PR"]);
     let tip = c.rev(&r, "implement-101");
@@ -68,10 +66,9 @@ fn reap_considers_only_this_repos_implement_workspaces() {
     let r = reap_repo(&c, "r34", &["105"]);
     let other = reap_repo(&c, "r35", &["109"]);
     let wts = r.join(".claude/worktrees");
-    // Landed, clean and dead like implement-105, and every one of them out
-    // of the reaper's reach: a branch that is not implement-*, a workspace
-    // outside .claude/worktrees/, one under a directory that merely starts
-    // with that path, and another repo's workspace.
+    // Four decoys out of the reaper's reach: a branch that is not implement-*,
+    // a workspace outside .claude/worktrees/, one under a directory that
+    // merely starts with that path, and another repo's workspace.
     c.worktree_add(&r, &[s(&wts.join("agent-old")), "caneff/merged-one"]);
     for (n, at) in [("107", r.join("elsewhere/implement-107")), ("108", r.join(".claude/worktrees-evil/implement-108"))] {
         c.mk_implement_branch(&r, n);
@@ -134,11 +131,6 @@ fn reap_on_a_repo_with_no_implement_workspaces_says_so() {
     assert!(run.ok && run.has(&want), "{}", run.text());
 }
 
-/// Every claim here is one a test above holds the behaviour to — the dry-run
-/// default (`reap_without_yes_...`), what --yes then does
-/// (`reap_with_yes_...`), the missing overrides
-/// (`reap_refuses_every_flag_...`) and the reach
-/// (`reap_considers_only_this_repos_...`).
 #[test]
 fn help_describes_reap_as_dry_run_by_default_and_unable_to_discard() {
     let c = Cleanup::new();

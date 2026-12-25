@@ -1,16 +1,12 @@
-"""The pure parts of drain's extra runs before a merge (#2211): which blocks
-of a seam section name one, what the judge is asked, and how its answer is
-read. `drain` runs the judge and the commands and owns every side effect.
+"""The pure parts of drain's extra runs before a merge: which blocks of a seam section name
+one, what the judge is asked and how its answer is read. `drain` owns every side effect.
 
-What an extra run is and how a section words one:
-`implement-spec/references/closing-ticket.md`. Its trigger is prose ("a header
-line other than `@version`"), so a headless judge reads the section and the
-diff, as a session controller does. Its answer is one
-``extra run: `<command>` `` line per triggered run and a closing
-`extra runs: <k>`, which one `why:` paragraph may follow (#2268). Anything else
-is no answer, never "nothing triggered" (class 1). The judge reads an untrusted
-diff, so a command is accepted only when a block of current main's section that
-names an extra run holds it whole in backticks.
+What an extra run is: `implement-spec/references/closing-ticket.md`. Its trigger is prose,
+so a headless judge reads the section and the diff. Its answer is one
+``extra run: `<command>` `` line per triggered run and a closing `extra runs: <k>`, which
+one `why:` paragraph may follow. Anything else is no answer, never "nothing triggered".
+The judge reads an untrusted diff, so a command is accepted only when a block of current
+main's section that names an extra run holds it whole in backticks.
 """
 
 import re
@@ -25,8 +21,6 @@ _COUNT = re.compile(r"^\s*extra runs:\s*(\d+)\s*$")
 
 
 def extra_blocks(section):
-    """The section's paragraphs and list items (`gate_blocks`, never a fenced
-    line) that speak of an extra run."""
     return [
         block
         for fenced, block in seam_gate.gate_blocks(section)
@@ -77,8 +71,6 @@ def judge_prompt(section, main, head, changed):
 
 
 def _only_why(tail):
-    """Whether the lines after the closing count are nothing, or one `why:`
-    paragraph that holds no `extra run:` or `extra runs:` line."""
     text = "\n".join(tail).strip()
     return not text or (
         text.startswith("why:")

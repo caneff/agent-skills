@@ -1,6 +1,3 @@
-"""table-statusline.py: Antigravity CLI (agy) payloads, mostly at the
-script's command line."""
-
 import json
 import sys
 import time

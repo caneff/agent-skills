@@ -1,5 +1,3 @@
-"""Tests for the sweep driver: sweep record ignore."""
-
 import json
 from pathlib import Path
 
@@ -58,8 +56,6 @@ def test_no_suppressed_count_is_asked_for_without_an_ignore_file(tmp_path):
 
 
 def _sweep_with_ignore(tmp, ignore, rows, only="dead-code", expect=0, **extra):
-    """One `multi` sweep of a repo whose `.audit-ignore.md` is `ignore`, its
-    dead-code audit writing `rows`; returns (completed process, env)."""
     (a,), env = _multi_fixture(tmp, ["alpha"])
     Path(a, ".audit-ignore.md").write_text(ignore)
     _git_out(a, "add", ".audit-ignore.md")
@@ -71,7 +67,6 @@ def _sweep_with_ignore(tmp, ignore, rows, only="dead-code", expect=0, **extra):
 
 
 def _stored_rows(tmp, name, audit="dead-code"):
-    """The rows of alpha's stored `audit` log called `name`."""
     root = Path(tmp, "data", "all-audits", "alpha")
     path = next(root.iterdir()) / "collection" / audit / name
     return [json.loads(line) for line in path.read_text().splitlines()]
@@ -93,7 +88,7 @@ def test_a_match_line_drops_only_its_audit_and_category_from_log_and_record(tmp_
         _WHY_ENTRY
         + "- match: comment-audit inferable-why\n"
         + "- match: comment-audit why\n"  # keep rows are never dropped
-        + "- match: duplication restatement\n"  # another audit's category
+        + "- match: duplication restatement\n"
     )
     r, env = _sweep_with_ignore(tmp, ignore, _WHY_ROWS, only="comment-audit")
     body = _bodies(env)
@@ -181,7 +176,6 @@ def test_a_corrupt_log_line_survives_a_drop(tmp_path):
 
 
 def test_a_report_collected_under_a_match_line_is_filtered(tmp_path):
-    """A `match` line drops its rows from the collected report."""
     (repo,) = _mkdirs(tmp_path, "repo")
     _init_git_repo(repo)
     Path(repo, ".audit-ignore.md").write_text("### x\n- match: domain-drift unused\n")
@@ -292,6 +286,4 @@ def test_record_carries_the_synthesis_as_is_and_a_malformed_finding_line_is_kept
     assert r.returncode == 0, r.stdout + r.stderr
     body = _bodies(env)
     assert "## Synthesis" in body and "ceiling=" in body.split("## Synthesis", 1)[1]
-    assert (
-        "line 2: {not json" in body
-    )  # the corrupt line is named by its number, not skipped
+    assert "line 2: {not json" in body

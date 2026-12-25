@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
 """One skill synced on a ticket branch, and the warning for a hand sync.
 
-A sync on a branch must not move the live lock until the branch lands, so
-`record` writes the new hash to a tracked `.skill-sync.json`
-({name: {"replaces": [hashes], "treeSha": hash}}) and `apply-synced` moves the
-lock from it in the primary checkout. A recorded hash counts only while the
-lock still holds a hash it replaces, and the run that moves the lock drops the
-entry. Extras need no record: their manifest is tracked.
+A sync on a branch must not move the live lock until the branch lands, so `record`
+writes the new hash to a tracked `.skill-sync.json` ({name: {"replaces": [hashes],
+"treeSha": hash}}) and `apply-synced` moves the lock from it in the primary checkout. A
+recorded hash counts only while the lock still holds a hash it replaces, and the run
+that moves the lock drops the entry. Extras need no record: their manifest is tracked.
 
-Subcommands: `sync-plan`, `record`, `apply-synced` (safe-update.sh) and
-`warnings` (skills-status.sh). Tests: `synced_test.py`.
+Subcommands: `sync-plan`, `record`, `apply-synced` (safe-update.sh) and `warnings`
+(skills-status.sh).
 """
 
 import argparse
@@ -26,9 +25,6 @@ import upstream
 
 
 def tree_listing(owner, repo, sha):
-    """{path: (mode, object sha)} of every non-directory under a tree, from the
-    local git database when it holds it, else from upstream; None when neither
-    can serve it."""
     r = subprocess.run(["git", "ls-tree", "-r", "-z", sha], capture_output=True)
     if r.returncode == 0:
         listing = {}
@@ -153,8 +149,6 @@ def apply_synced(lock_path, synced_path):
 
 
 def sync_plan(name, lock_path, extras_path, synced_path):
-    """(installed-from hash, current upstream hash) for one skill, both fetched
-    into git. Raises RuntimeError when either cannot be had."""
     item = _find(name, lock_path, extras_path, synced_path)
     known, up = upstream.current_upstream(item, {})
     if not known:
@@ -168,7 +162,7 @@ def sync_plan(name, lock_path, extras_path, synced_path):
 
 def stale_lock_warnings(base, lock_path, extras_path, synced_path, cache):
     """One line per lock-tracked skill whose recorded hash is behind its
-    content (#2548): a file differing from that base already equals current
+    content: a file differing from that base already equals current
     upstream. A skill that cannot be checked says so."""
     out = []
     for it in upstream.load_items(lock_path, extras_path, synced_path):

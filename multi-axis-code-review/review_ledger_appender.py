@@ -1,5 +1,3 @@
-"""The `append`/`harvest` command runner shared by the
-`review_ledger.py append` suites."""
 # test-only: the review_ledger append suites'
 
 import json

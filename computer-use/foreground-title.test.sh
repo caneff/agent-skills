@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Contract test for foreground-title.sh: the foreground check run before a
-# Type, and the --show open-and-confirm. powershell.exe, chrome.exe and wslpath
-# are stubs, so no Windows process starts.
-# Run: bash computer-use/foreground-title.test.sh
 set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 script="$here/foreground-title.sh"
@@ -11,17 +7,16 @@ trap 'rm -rf "$tmp"' EXIT
 fails=0
 pass() { echo "PASS: $1"; }
 fail() { echo "FAIL: $1"; fails=1; }
-want() { # want <name> <expected> <actual>
+want() {
   if [ "$2" = "$3" ]; then pass "$1"; else fail "$1 — want [$2], got [$3]"; fi
 }
-has() { # has <name> <needle> <haystack>
+has() {
   case "$3" in *"$2"*) pass "$1" ;; *) fail "$1 — [$2] not in [$3]" ;; esac
 }
 
 cat > "$tmp/powershell" <<'STUB'
 #!/usr/bin/env bash
 if [[ " $* " == *" -List "* ]]; then
-  # The snapshot: note whether Chrome had already been launched.
   [ -e "$STUB_DIR/chrome-args" ] && echo late > "$STUB_DIR/list-late"
   printf '%b' "${PS_LIST-}"
   exit "${PS_LIST_EXIT:-0}"
@@ -46,12 +41,12 @@ export STUB_DIR="$tmp" FOREGROUND_POWERSHELL="$tmp/powershell" FOREGROUND_CHROME
 export PATH="$tmp/bin:$PATH"
 unset PS_ANSWER PS_EXIT PS_LIST PS_LIST_EXIT
 
-run() { # run <args>... -> sets out (stdout+stderr) and rc
+run() {
   rm -f "$tmp/ps-args" "$tmp/chrome-args"
   out=$(bash "$script" "$@" 2>&1)
   rc=$?
 }
-chrome_args() { # the stub runs in the background: give it up to 5 s to write
+chrome_args() {
   local i
   for i in $(seq 50); do [ -f "$tmp/chrome-args" ] && break; sleep 0.1; done
   [ -f "$tmp/chrome-args" ] || { echo "FAIL: the chrome stub wrote no args in 5 s" >&2; return 1; }

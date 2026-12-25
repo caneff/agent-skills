@@ -68,11 +68,7 @@ class Unreadable(Exception):
     """Input that could not be read or parsed; str() is `<path>: <why>`."""
 
 
-# --- the YAML ----------------------------------------------------------------
-
-
 def _get(node, *keys):
-    """The value node at `keys` under a mapping node, or None."""
     import yaml
 
     for key in keys:
@@ -94,7 +90,6 @@ def _items(node):
 
 
 def _step_lists(root):
-    """`(steps, default working directory)` for each job and composite action."""
     top = _text(root, "defaults", "run", "working-directory")
     jobs = _get(root, "jobs")
     for _, job in _items(jobs):
@@ -161,7 +156,6 @@ def _provided(folder):
 
 
 def _listed(folders):
-    """`listed()` for `downloads`: read only when a script calls `npx`."""
     return lambda: set().union(*map(_provided, folders))
 
 
@@ -188,8 +182,6 @@ def _markers(lines, pattern=MARKER):
 
 
 def _allowed(markers, *lines):
-    """True when a reasoned marker sits on one of `lines`, or alone on the
-    line above one."""
     for line in lines:
         if markers.get(line, (False, False))[0]:
             return True
@@ -199,7 +191,6 @@ def _allowed(markers, *lines):
 
 
 def _parse(path):
-    """`(root node, raw lines)` of a workflow or action file."""
     try:
         import yaml
     except ImportError as e:
@@ -215,7 +206,6 @@ def _parse(path):
 
 
 def _on_cache_hit(step, caches):
-    """True when the step's `if:` reads the `cache-hit` of a cache step."""
     condition = _text(step, "if")
     return any(
         i and re.search(rf"steps\.{re.escape(i)}\.outputs\.cache-hit\b", condition)
@@ -232,7 +222,6 @@ def _file_line(run, offset):
 
 
 def _step_findings(step, caches, folders, markers, scan):
-    """What `scan` finds in one step's `run:`."""
     run = _get(step, "run")
     if run is None or not isinstance(run.value, str) or _on_cache_hit(step, caches):
         return
@@ -262,7 +251,6 @@ def _bare_markers(markers):
 
 
 def _gate_findings(path, scan, bare):
-    """What `scan` finds in one local gate file, and a bare marker if `bare`."""
     lines = _read(path).split("\n")
     markers = _markers(lines)
     findings = _bare_markers(markers) if bare else []
@@ -277,10 +265,9 @@ def _gate_findings(path, scan, bare):
 
 def _code_findings(path, bare):
     """`[(line, category, text), ...]` for the argument lists of one test or
-    script file (`execFileSync('uv', [...])`): findings when `bare`, else the
-    lists that name a program only by a variable, for a reader to decide. A
-    quoted string is a shell idea: none is listed here. Nor is a bare marker
-    reported: a test quotes the marker as often as it carries one."""
+    script file: findings when `bare`, else the lists that name a program only
+    by a variable, for a reader to decide. No bare marker is reported: a test
+    quotes the marker as often as it carries one."""
     markers = _markers(_read(path).split("\n"), CODE_MARKER)
     listed = _listed(gatefiles.ancestors(path))
     found = []
@@ -321,7 +308,6 @@ def check_by_eye(path, seam=()):
 
 
 def _scan_file(path, scan, bare, seam=()):
-    """What `scan` yields for one file, and its bare markers if `bare`."""
     if gatefiles.is_gate(path) or (
         path in seam and path.suffix in gatefiles.SHELL_SUFFIXES
     ):
@@ -335,7 +321,7 @@ def _scan_file(path, scan, bare, seam=()):
     findings = _bare_markers(markers) if bare else []
     repo = _repo_root(path)
     for steps, default_dir in _step_lists(root):
-        caches = {}  # id -> cached paths, for the cache steps seen so far
+        caches = {}
         for step in steps:
             if CACHE_ACTION.match(_text(step, "uses")):
                 caches[_text(step, "id")] = _text(step, "with", "path")
@@ -346,8 +332,6 @@ def _scan_file(path, scan, bare, seam=()):
 
 
 def _runs_in_ci(path):
-    """True for the YAML GitHub runs steps from: a workflow, or an action's
-    own `action.yml`, outside any installed package."""
     parts = path.resolve().parts
     if "node_modules" in parts or path.suffix not in (".yml", ".yaml"):
         return False
@@ -358,8 +342,6 @@ def _runs_in_ci(path):
 
 
 def _files(path):
-    """The files `path` names: itself, or a folder's workflow and action YAML
-    and local gate files."""
     if path.is_file():
         return [path]
     if not path.is_dir():
@@ -376,7 +358,6 @@ def _seam_files(path):
 
 
 def targets(path):
-    """`_files`, refusing a folder with nothing to read."""
     files = _files(path)
     if not files:
         raise Unreadable(f"{path}: no workflow, action or local gate file to read")
@@ -467,7 +448,6 @@ def main(argv):
         print(NOT_CHECKED_HEADING)
         print(*unread, sep="\n")
     if by_eye:
-        # Not findings: no exit status and no `--run` row follows from these.
         print(BY_EYE_HEADING)
         print(*by_eye, sep="\n")
     return status

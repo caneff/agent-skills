@@ -1,5 +1,3 @@
-"""The time budget check (#2071), fed stubbed timings."""
-
 import json
 import subprocess
 import sys

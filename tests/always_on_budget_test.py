@@ -1,11 +1,4 @@
 # all.sh: prose-check (reads the always-on Markdown: a Markdown-only change in a directory with no suites runs it)
-"""The always-on budget gate: every session loads the global
-CLAUDE.md plus its `@`-imports, and tests/check-always-on.py reports that
-text's word count against its budget without failing on it (#2016: the count
-includes files outside this repo) and fails when an import cannot be read or a
-pointer line names a path that does not exist. Each case runs the checker's command line and reads its exit status
-and output; the real-tree case is the gate itself, the rest are fixtures
-that prove each failure is caught by its own assertion."""
 
 import os
 import re
@@ -35,8 +28,6 @@ def run(claude_md: Path, root: Path = ROOT, home: str | None = None):
 
 
 def test_real_claude_md_reports_its_count_and_passes():
-    # The count is a reported number (#2016): the real tree's dead pointers and
-    # wording still fail here, its size never does, whatever the vault holds.
     code, out = run(REAL)
     print(out, end="")
     assert code == 0, out
@@ -83,8 +74,6 @@ def test_nested_import_is_counted(fx):
 
 
 def test_absolute_import_under_home_skills_maps_into_the_checkout(fx):
-    # CLAUDE.md imports the shared rules by absolute path, the form the vault
-    # import already proves (#2411): it must count the checkout's copy.
     (fx.root / "flow" / "RULES.md").write_text("x y z w\n")
     code, out = fx.check(f"@{fx.home}/.agents/skills/flow/RULES.md\n")
     assert code == 0, out
@@ -92,7 +81,6 @@ def test_absolute_import_under_home_skills_maps_into_the_checkout(fx):
 
 
 def test_missing_import_fails(fx):
-    # An import that cannot be read must not count as zero words.
     code, out = fx.check("@~/mem/Gone.md\n")
     assert code != 0, out
     assert "import not found: ~/mem/Gone.md" in out
@@ -109,8 +97,7 @@ def test_dead_pointer_fails(fx):
 
 
 def test_live_pointer_maps_into_the_checkout(fx):
-    # ~/.agents/skills/ is this repo: a pointer resolves into the checkout
-    # under test, so a doc a branch adds is found before it merges.
+    # ~/.agents/skills/ is this repo: a doc a branch adds must be found before it merges.
     code, out = fx.check(
         "- Before you land work: read `~/.agents/skills/flow/claude/WORKFLOW.md`.\n"
     )
@@ -125,8 +112,6 @@ def test_wrapped_pointer_is_read_as_one_line(fx):
 
 
 def test_dead_pointer_in_an_imported_repo_file_fails(fx):
-    # The shared rules sit behind an import (#2411): a pointer there is this
-    # repo's own text, checked as if it were in CLAUDE.md.
     (fx.root / "flow" / "RULES.md").write_text(
         "- Before you land work: read `~/.agents/skills/flow/claude/NOPE.md`.\n"
     )
@@ -164,8 +149,7 @@ def test_over_budget_with_a_dead_pointer_still_fails_on_the_pointer(fx):
 
 
 def test_summary_prints_one_line_and_never_a_fail_line(fx):
-    # tests/all.sh prints this line on every run; a FAIL line at column 0 in its
-    # output would read as a failed suite to the nightly backstop.
+    # A column-0 FAIL in all.sh's output reads as a failed suite to the nightly backstop.
     f = fx.write(
         "alpha\n- Before you land work: read `~/.agents/skills/flow/claude/NOPE.md`.\n@~/mem/Gone.md\n"
     )

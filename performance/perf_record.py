@@ -1,5 +1,3 @@
-"""The recording directory: `--record` writes it, `--recording` reads it."""
-
 import json
 import os
 import subprocess
@@ -18,7 +16,7 @@ from perf_base import (
 )
 from perf_cost import context_sole_covers, parse_junit, run_audit
 
-WAIT_SECONDS = 540  # how long `--run` waits for a sweep's recording to appear
+WAIT_SECONDS = 540
 POLL_SECONDS = 10
 STAMP = "run.json"
 JUNIT = "junit.xml"
@@ -62,12 +60,10 @@ def record(
     run=subprocess.call,
     env=os.environ,
 ):
-    """Run the suite `command` and stamp `out/run.json` around it: the sweep,
-    start and end times, the larger of the load before and after, the exit
-    code, whether crap-audit's Node hook instrumented the run (named in
-    `env`'s NODE_OPTIONS or in the command), and the `junit.xml` and coverage
-    data it wrote. With no command, stamp `why` there is no recording. Returns
-    the command's exit code."""
+    """Run the suite `command` and stamp `out/run.json` around it; with no command,
+    stamp `why` there is no recording. The load stamped is the larger of before and
+    after; crap-audit's Node hook counts as present when named in `env`'s NODE_OPTIONS
+    or in the command. Returns the command's exit code."""
     Path(out).mkdir(parents=True, exist_ok=True)
     for stale in (STAMP, JUNIT):
         if (Path(out) / stale).exists():

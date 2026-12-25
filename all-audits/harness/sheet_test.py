@@ -1,6 +1,6 @@
-"""The picture sheet (#2254). The tool needs Pillow, which the box has on the
-system python3 and the locked test venv does not, so the tool and every read of
-its output run there."""
+"""The picture sheet. The tool needs Pillow, which the system python3 has and
+the locked test venv does not, so the tool and every read of its output run
+there."""
 
 import subprocess
 from pathlib import Path
@@ -40,8 +40,6 @@ def _sheet(*args):
     return subprocess.run([PYTHON, SHEET, *args], capture_output=True, text=True)
 
 
-# Prints the sheet's size, the pixel at the middle of each tile and, per tile,
-# how many pixels of its label strip are not white and a digest of the strip.
 _READ = """
 import hashlib, sys
 from PIL import Image
@@ -75,7 +73,6 @@ def test_two_images_are_tiled_each_under_its_label(tmp_path):
 
 
 def test_the_label_text_is_what_is_drawn(tmp_path):
-    """The same picture under two labels gives two different strips."""
     _image(tmp_path / "a.png", "#ff0000", (100, 50))
     path = tmp_path / "a.png"
     out = tmp_path / "sheet.png"

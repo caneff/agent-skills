@@ -1,7 +1,3 @@
-"""The review sidecars' record format: the findings-<axis>-<n>.jsonl and
-dispositions-<n>.jsonl filenames, their line parsers, and the reader that
-skips a bad line."""
-
 from __future__ import annotations
 
 import json
@@ -13,20 +9,14 @@ from pathlib import Path
 ALL_AXES = ("standards", "spec", "correctness")
 AXIS_ALTS = "|".join(ALL_AXES)
 
-# findings-<axis>-<n>.jsonl — one round-1 axis's sidecar.
 _FINDING_SIDECAR_RE = re.compile(rf"^findings-({AXIS_ALTS})-(\d+)\.jsonl$")
 
-# dispositions-<n>.jsonl — the worker's sidecar, one per issue (the verification
-# pass's, in a legacy sidecar), joining the review's findings across all
-# axes by id.
 _DISPOSITION_SIDECAR_RE = re.compile(r"^dispositions-(\d+)\.jsonl$")
 
 _VALID_SEVERITIES = {"hard", "judgement"}
 
-# outcome -> the field on that outcome's line that carries its detail
-# (the fixing commit sha / the dispute reason / the ticket a finding was
-# moved onto). `filed`, `handed-back` and `leftover` are the legacy
-# outcomes, still read so their sidecars tally.
+# outcome -> the field carrying its detail (fixing sha / dispute reason / ticket moved onto).
+# `filed`, `handed-back` and `leftover` are legacy outcomes, still read so their sidecars tally.
 OUTCOME_DETAIL_FIELD = {
     "fixed": "sha",
     "disputed": "reason",
@@ -57,7 +47,7 @@ _OUTCOME_DETAIL_TYPE = {
 class Finding:
     id: str
     axis: str
-    severity: str  # "hard" | "judgement"
+    severity: str
     file: str
     title: str
 
@@ -65,8 +55,6 @@ class Finding:
 @dataclass(frozen=True)
 class Disposition:
     id: str
-    # "fixed" | "disputed" | "moved", or a legacy "filed" | "handed-back" |
-    # "leftover"
     outcome: str
     detail: str  # the outcome's field per OUTCOME_DETAIL_FIELD, always as str
 
@@ -88,9 +76,8 @@ def parse_disposition_sidecar_filename(filename: str) -> int | None:
 
 
 def parse_finding_line(raw: str) -> Finding | None:
-    """Parse one findings-*.jsonl line. Never raises — a malformed or
-    incomplete line returns None instead, so a partial write costs one
-    line, not the file (the sidecar's whole reason to exist)."""
+    """Parse one findings-*.jsonl line. Never raises: a malformed or incomplete line
+    returns None, so a partial write costs one line, not the file."""
     try:
         obj = json.loads(raw)
     except json.JSONDecodeError:
@@ -112,8 +99,8 @@ def parse_finding_line(raw: str) -> Finding | None:
 
 
 def parse_disposition_line(raw: str) -> Disposition | None:
-    """Parse one dispositions-*.jsonl line. Never raises, same reason as
-    parse_finding_line."""
+    """Parse one dispositions-*.jsonl line. Never raises, for the reason
+    `parse_finding_line` gives."""
     try:
         obj = json.loads(raw)
     except json.JSONDecodeError:
@@ -136,18 +123,16 @@ def parse_disposition_line(raw: str) -> Disposition | None:
     if expected is str:
         if not (isinstance(detail, str) and detail):
             return None
-    else:  # int — `filed`'s ticket number
+    else:
         if not isinstance(detail, int):
             return None
     return Disposition(id=fid, outcome=outcome, detail=str(detail))
 
 
 def load_jsonl(path: Path, parse_line) -> list:
-    """Read a sidecar file line by line, skipping blank lines and any line
-    `parse_line` rejects, rather than failing the whole file on one bad
-    write. A file truncated mid multibyte character fails decoding before
-    any line is even seen — that costs this one file, logged to stderr,
-    never the rest of the tally."""
+    """Read a sidecar line by line, skipping blank lines and any line `parse_line` rejects.
+    A file truncated mid multibyte character fails decoding whole: that costs this one file,
+    logged to stderr, never the rest of the tally."""
     try:
         text = path.read_text()
     except UnicodeDecodeError as e:
@@ -165,17 +150,15 @@ def load_jsonl(path: Path, parse_line) -> list:
 
 
 def find_sidecar_files(root: Path) -> list[tuple[str, str]]:
-    """(repo_dir, filename) of every findings-*.jsonl or dispositions-*.jsonl exactly one level
-    under `root`, skipping any scratch*-prefixed dir (not real reviews). Raises
-    FileNotFoundError if `root` doesn't exist, rather than silently reporting zero files."""
+    """(repo_dir, filename) of every findings-*.jsonl or dispositions-*.jsonl one level
+    under `root`, skipping scratch*-prefixed dirs (not real reviews). A missing `root`
+    raises FileNotFoundError, never zero files."""
     if not root.is_dir():
         raise FileNotFoundError(f"reviews cache not found: {root}")
     out = []
     for pattern in ("findings-*.jsonl", "dispositions-*.jsonl"):
         for path in sorted(root.rglob(pattern)):
             rel_parts = path.relative_to(root).parts
-            # the cache layout is exactly root/<repo>/<file>: a stray file in root or a deeper
-            # nesting is not a real review bucket
             if len(rel_parts) == 2 and not rel_parts[0].startswith("scratch"):
                 out.append((rel_parts[0], path.name))
     return out

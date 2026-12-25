@@ -1,5 +1,4 @@
-"""print_pdf.py at its command line: shot-scraper prints a real page; a
-printer that leaves no PDF, and a git that cannot answer, are caught.
+"""print_pdf.py at its command line.
 
 Blind to: the page's layout, and whether the skill's prose calls the script.
 """
@@ -51,7 +50,6 @@ def test_refuses_a_missing_page(tmp_path):
 
 
 def fake_tool(tmp_path, name, script):
-    """A directory holding an executable `name` running `script`, for PATH."""
     bin_dir = tmp_path / f"fake-{name}"
     bin_dir.mkdir()
     (bin_dir / name).write_text("#!/bin/sh\n" + script)

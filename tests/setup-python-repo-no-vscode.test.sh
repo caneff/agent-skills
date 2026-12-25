@@ -13,7 +13,7 @@ for f in "${files[@]}"; do
 done
 hits=$(grep -n -i 'peacock\|vscode' "${files[@]}"); rc=$?
 case $rc in
-  1) ;;  # no match: the only clean answer
+  1) ;;
   0) echo "FAIL: setup-python-repo still mentions peacock/vscode:"; echo "$hits"; exit 1 ;;
   *) echo "FAIL: grep exited $rc, not a clean no-match"; exit 1 ;;
 esac

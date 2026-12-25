@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# What backup-sync.sh --commit holds back (#2633): a file whose suites do not
-# pass, and a repo copy changed since the last backup. Plus the two things that
-# keep that honest: the suite list is complete, and the refusals reach a session.
-# Run: bash flow/backup-sync-gates.test.sh
 set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 fails=0
@@ -10,15 +6,13 @@ fails=0
 . "$here/backup-sync-fixture.sh"
 agy_rel=.gemini/antigravity-cli/settings.json
 
-# How a suite names each real file. vscode's is read only by the whole-tree
-# scans, so its path pattern matches nothing.
+# The pattern a suite names each real file by. No suite names vscode's by path: only the
+# whole-tree scans read it.
 declare -A COPIED_PATHS=(
   ["claude/settings.json"]='(\$here/(\.\./)?(claude/)?|\$(root|repo)/flow/claude/|CLAUDE / ")settings\.json'
   ["agy/settings.json"]='\$(here|root/flow|repo/flow)/agy/settings\.json'
   ["vscode/settings.json"]='\$(here|root/flow|repo/flow)/vscode/settings\.json'
 )
-# The suites that read a file run before it is committed (#2633). One red or
-# missing suite keeps its file out; the rest still commit.
 for case in failed missing; do
   c="$tmp/suite-$case"; scratch_repo "$c"
   if [ "$case" = failed ]; then
@@ -39,8 +33,6 @@ for case in failed missing; do
   fi
 done
 
-# A repo copy that changed since the last backup is not overwritten, committed
-# or uncommitted (#2633).
 for case in committed uncommitted; do
   c="$tmp/repo-edit-$case"; scratch_repo "$c"
   printf '{"vscode":"repo-edit"}\n' > "$c/vscode/settings.json"
@@ -57,7 +49,6 @@ for case in committed uncommitted; do
   fi
 done
 
-# Making the two match re-arms the backup.
 c="$tmp/repo-edit-committed"
 cp "$c/vscode/settings.json" "$c/fake-vscode/settings.json"
 HOME="$tmp/edit-home" commit_wait "$c" >/dev/null
@@ -86,7 +77,6 @@ else
   echo "FAIL held=$held out=[$out]"; fails=1
 fi
 
-# No record and no earlier backup commit is not "unchanged".
 c="$tmp/unrecorded"; scratch_repo "$c"
 git -C "$c" commit -q --amend -m base
 printf '{"vscode":"live-edit"}\n' > "$c/fake-vscode/settings.json"
@@ -97,7 +87,6 @@ else
   echo "FAIL unrecorded copy overwritten: $(cat "$c/vscode/settings.json") out=[$out]"; fails=1
 fi
 
-# Every file held: nothing is committed, least of all what else sits staged.
 c="$tmp/all-held"; scratch_repo "$c"
 printf 'exit 1\n' > "$c/settings-lint.test.sh"
 printf '{"vscode":"repo-edit"}\n' > "$c/vscode/settings.json"
@@ -115,7 +104,6 @@ else
   echo "FAIL all held (rc=$rc): $(git -C "$c" show --name-only --format=%s HEAD) out=[$out]"; fails=1
 fi
 
-# A write that lands while the suites run was not the content they passed.
 c="$tmp/raced"; scratch_repo "$c"
 printf 'echo "{\\"env\\":{\\"LATE\\":1}}" > "$(dirname "$0")/claude/settings.json"\n' > "$c/settings-lint.test.sh"
 git -C "$c" commit -q -am suite
@@ -145,8 +133,7 @@ else
   echo "FAIL routine=[$routine] refused=[$refused] hook=[$hook]"; fails=1
 fi
 
-# A variable the env block of claude/settings.json names never reaches a suite
-# (#3207): the list is read from the tree, so a variable added there is covered.
+# The names are read from the committed tree, so a variable added to the env block is covered.
 c="$tmp/envclear"; scratch_repo "$c"
 printf '{"env":{"SEAM_ENV_PROBE":"1"}}\n' > "$c/claude/settings.json"
 git -C "$c" commit -q -am env
@@ -174,9 +161,8 @@ for case in malformed noenv; do
   fi
 done
 
-# --commit returns once the copy step is done (#3204): the run that tests,
-# commits and pushes is detached and holds none of the hook's output, so this
-# command substitution would block on it if it did.
+# The command substitution is part of the check: it would block if the detached run still
+# held any of the hook's output.
 c="$tmp/bg"; scratch_repo "$c"
 printf 'echo x >> "$(dirname "$0")/.runs"; sleep 3\n' > "$c/settings-lint.test.sh"
 git -C "$c" commit -q -am slow
@@ -186,7 +172,6 @@ start=$(date +%s%N)
 out=$(HOME="$tmp/bg-home" bash "$c/backup-sync.sh" --commit 2>/dev/null); rc=$?
 ms=$(( ($(date +%s%N) - start) / 1000000 ))
 alive=$(flock -n "$c/.git/backup-sync/lock" echo free || echo busy)
-# A session that starts while the run is alive does not start another.
 HOME="$tmp/bg-home" bash "$c/backup-sync.sh" --commit >/dev/null 2>&1
 HOME="$tmp/bg-home" bash "$c/backup-sync.sh" --commit >/dev/null 2>&1
 if [ "$rc" -eq 0 ] && [ "$ms" -lt 2000 ] && [ "$alive" = busy ] && [ -z "$out" ] \
@@ -202,8 +187,6 @@ else
   echo "FAIL runs=$(wc -l < "$c/.runs") head=$(git -C "$c" log --oneline -1)"; fails=1
 fi
 
-# A refusal found in the background is saved, printed by the next --commit, and
-# cleared once the file commits or no longer differs.
 c="$tmp/saved"; scratch_repo "$c"
 printf 'exit 1\n' > "$c/settings-lint.test.sh"
 git -C "$c" commit -q -am red
@@ -236,7 +219,6 @@ else
   echo "FAIL refusal outlived the change: [$gone] $(ls "$c/.git/backup-sync/refused")"; fails=1
 fi
 
-# The commit is pushed from main only: the commit went onto whatever HEAD is.
 for branch in main feature; do
   c="$tmp/push-$branch"; scratch_repo "$c"
   git init -q --bare "$tmp/push-$branch.git"
@@ -257,7 +239,6 @@ for branch in main feature; do
   fi
 done
 
-# A run killed before it finished is a refusal, not a success.
 c="$tmp/died"; scratch_repo "$c"
 printf 'echo $$ > "$(dirname "$0")/.suite-pid"; exec sleep 300\n' > "$c/settings-lint.test.sh"
 git -C "$c" commit -q -am slow

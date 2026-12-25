@@ -1,7 +1,3 @@
-"""Tests for `drain`: a lost host session started again, and a spec parent handed to it. The
-seam and the sandbox: `drain/drain_sandbox.py`.
-"""
-
 import json
 from pathlib import Path
 
@@ -138,7 +134,6 @@ def test_agy_host_is_started_with_trust_settings_and_reused_and_leaves_settings_
     assert not sb.claude_calls()
     assert hashlib.sha256(settings_file.read_bytes()).hexdigest() == before_hash
 
-    # Second run reuses the already-started host without starting another.
     sb.write_state({2: {}})
     r2 = sb.drain("--backend", "agy", "--once", env={"HERDR_UNSTARTED": "1"})
     assert r2.returncode == 0, r2.stdout + r2.stderr
@@ -280,8 +275,6 @@ def test_agy_host_model_blank_env_falls_back_to_default(sb):
 
 
 def mcp_config(start):
-    """The `mcpServers` dict in the file `--mcp-config` names in one `agent start`, else
-    `None`. The argv never carries the servers themselves: their keys stay off it."""
     tail = start[start.index("--") + 1 :]
     if "--mcp-config" not in tail:
         return None

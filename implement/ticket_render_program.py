@@ -1,9 +1,8 @@
 """Finds `implement/SKILL.md`'s ticket read: the jq program that renders a ticket and its comments.
 
-`gh issue view ... --json body,comments --jq '<program>'`: the program runs to the closing quote,
-which ends the last line of the snippet. The suites that run the skill's own program, rather than
-a copy of it, take it from here (`implement/ticket_comment_render_test.py`,
-`drain/drain_testlib.py`), and so does `multi-axis-code-review/review_launch.py`.
+The program runs to the closing quote that ends the snippet's last line. Suites
+and `multi-axis-code-review/review_launch.py` take it from here so they run the
+skill's own program, never a copy.
 """
 
 import re

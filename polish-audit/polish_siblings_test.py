@@ -1,13 +1,9 @@
-"""`polish.py siblings <repo> <root>`: the siblings lens's file list (#2889)."""
-
 import os
 import subprocess
 import sys
 
 import polish_testlib as lib
 
-# twitch-rules-scroller's shipped pages and modules: the ticket's twelve and the
-# userscripts and pages listed before it.
 SHIPPED = [
     "alert-page.mjs",
     "alert.html",

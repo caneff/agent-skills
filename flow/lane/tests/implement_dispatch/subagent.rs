@@ -1,8 +1,6 @@
-//! `--subagent`.
 
 use super::*;
 
-/// A dispatch of slice #395 of spec #500 in `--subagent` mode, run `run-1`.
 fn subagent_slice(extra: &[(&'static str, &'static str)], args: &[&str]) -> (Fixture, std::path::PathBuf, std::process::Output) {
     let f = Fixture::new();
     f.reset_home(true);
@@ -93,7 +91,6 @@ fn subagent_mode_carries_the_clump_and_chris_merges() {
     assert!(prompt.contains("-- Clump: "), "{prompt}");
 }
 
-/// A dispatch in `--subagent` mode of a ticket with no spec parent.
 fn subagent_plain(args: &[&str]) -> (Fixture, std::path::PathBuf, std::process::Output) {
     let f = Fixture::new();
     f.reset_home(true);

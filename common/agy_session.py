@@ -1,16 +1,11 @@
 """One headless `agy` session over stream-json, and the checks that the model saw all of it.
 
 The one home of `agy`'s headless limits and their evidence
-(docs/research/2026-12-05-agy-headless-message-limit.md); `fresh-eyes/fresh_eyes.py` sends
-through here.
+(docs/research/2026-12-05-agy-headless-message-limit.md).
 
 - No launch without a login: a logged-out `agy` opens a Google sign-in page on the desktop (about
-  11 of them on 2026-12-05, from a test run under a temporary HOME). Every launch goes through
-  `launch_env`, which refuses unless `~/.gemini/antigravity-cli/antigravity-oauth-token` holds a
-  non-empty `token.refresh_token` (`login_problem`), and puts a directory of `xdg-open`,
-  `wslview` and `rundll32` stubs that exit 1 first on the child's PATH. It also drops every
-  `HERDR_*` variable (see its docstring). `run`, `agy_audit.audit` and the usage gate's
-  `fetch_live` start `agy`.
+  11 of them on 2026-12-05, from a test run under a temporary HOME). Every launch (`run`,
+  `agy_audit.audit`, the usage gate's `fetch_live`) goes through `launch_env`.
 - A message over MAX_MESSAGE_BYTES is cut by `agy`, which says nothing and still reports
   SUCCESS: it kept 192,000 bytes of 1.8 MB. So material goes in as several messages, each
   under the limit, as stream-json lines on stdin (Linux caps one argument at 128 KiB anyway).
@@ -23,20 +18,19 @@ through here.
   sentinel, so `agy_transcript.verify` also reads `agy`'s transcript: each message whole, no
   cancelled or compaction step, no step opening with the compaction heading, and, unless the
   caller allows them, no tool call.
-- `agy` runs its tools as it wants (ruled 2026-12-09, #2351): this module asks for no deny rule
+- `agy` runs its tools as it wants (ruled 2026-12-09): this module asks for no deny rule
   and refuses no run for which tool it called. What holds it to audit work is the callers'
   prompts and where they start it. Without a user-wide deny block headless `agy` runs commands,
   writes files, and under `--sandbox` lifts it on its own
   (docs/research/2026-12-06-agy-deny-rules-headless.md). A walk's reads are checked after the run
   (`agy_walk`).
-- No `--sandbox` is passed, and `--mode accept-edits` is (#2800; why:
+- No `--sandbox` is passed, and `--mode accept-edits` is (why:
   docs/research/agy-headless-cli-reference.md, section 12).
 
 Tokens: each `step_update` event carries one step's `usage`
 (https://antigravity.google/docs/cli/headless/). `run` fills `turns`, one dict per message sent,
-on every way out, a refusal included. A turn's figure is the sum over its steps that carry
-`usage` or should: every step but `user_input` and `tool`. It is `unknown`, never zero, when one
-of those never reached DONE or lacks the figure, when the turn has none of them, and when no
+on every way out, a refusal included. A turn's figure is `unknown`, never zero, when a step that
+owes `usage` never reached DONE or lacks the figure, when the turn has none of them, and when no
 result closed the turn.
 
 `Refused` carries a non-zero status: 127 `agy` would not start, 124 a timeout,
@@ -69,13 +63,11 @@ if TYPE_CHECKING:
 MODEL = "gemini-4-neon-xhigh"
 MAX_MESSAGE_BYTES = 180_000
 MAX_TOTAL_BYTES = 1_150_000
-# How `agy` opens the summary it puts in place of a compacted history.
 # Where `agy` keeps each conversation's own record of what reached the model.
 BRAIN = Path(".gemini") / "antigravity-cli" / "brain"
 TOKEN = Path(".gemini") / "antigravity-cli" / "antigravity-oauth-token"
 # What `agy` calls to open a sign-in page; each is stubbed to fail, so none opens a browser.
 BROWSER_OPENERS = ("xdg-open", "wslview", "rundll32", "rundll32.exe")
-# The quota errors `agy` words itself; "disk quota exceeded" is not one.
 QUOTA = re.compile(
     r"(?<!disk )quota (?:reached|exceeded|exhausted)|RESOURCE_EXHAUSTED|exhausted your capacity",
     re.IGNORECASE,
@@ -121,7 +113,7 @@ def launch_env(env: dict[str, str] | None = None):
     """The environment for one `agy` launch: `env` (default: this process's) less every `HERDR_*`
     variable, with PATH led by a temporary directory of browser-opener stubs that exit 1.
     herdr's `agy` hook reports the conversation for the pane `HERDR_PANE_ID` names, so an
-    inherited one would claim the caller's own pane (#2354). Raises Refused without a login,
+    inherited one would claim the caller's own pane. Raises Refused without a login,
     before anything is made (status 127: `agy` was not started); the directory is removed on exit."""
     problem = login_problem()
     if problem:
@@ -137,7 +129,6 @@ def launch_env(env: dict[str, str] | None = None):
         yield env
 
 
-# Our name for each token figure, and `agy`'s.
 TOKEN_FIELDS = {
     "uncached_input": "input_tokens",
     "cached_input": "cache_read_tokens",
@@ -170,7 +161,6 @@ def _turn(steps: list[dict]) -> dict:
 
 
 def turn_tokens(events: list[tuple[str, dict]], count: int) -> list[dict]:
-    """The tokens of each of `count` messages, from the session's (event, payload) pairs."""
     turns, steps = [], {}
     for event, payload in events:
         if event == "step_update":
@@ -184,7 +174,6 @@ def turn_tokens(events: list[tuple[str, dict]], count: int) -> list[dict]:
 
 
 def totals(turns: list[dict]) -> dict:
-    """The session's tokens: a figure any turn lacks, or of no turns at all, is `unknown`."""
     out = {}
     for name in TOKEN_FIELDS:
         values = [t[name] for t in turns]
@@ -218,7 +207,7 @@ def split_text(text: str, limit: int) -> list[str]:
                 pieces.append("".join(current))
                 current, size = [], 0
                 continue
-            cut = line.encode()[:limit].decode(errors="ignore")  # one oversized line
+            cut = line.encode()[:limit].decode(errors="ignore")
             pieces.append(cut)
             line = line[len(cut) :]
     return [*pieces, "".join(current)] if current else pieces
@@ -264,10 +253,10 @@ def run(
     budget: Budget | None = None,
     settings: dict | None = None,
 ) -> list[dict]:
-    """The result events of one `agy` session over `sent` in `cwd`, one successful per message,
-    the last with a non-empty response. `extra` adds flags (the pass's `--json-schema`).
-    `settings` is this session's own `--settings` (a walk's `agy_walk.walk_settings`). `turns`
-    is filled with each message's tokens; `budget` bounds the weekly spend (`agy_budget`)."""
+    """The result events of one `agy` session over `sent` in `cwd`: one successful per message,
+    the last with a non-empty response. `extra` adds flags; `settings` is this session's own
+    `--settings`. `turns` is filled in place with each message's tokens; `budget` bounds the
+    weekly spend (`agy_budget`)."""
     turns = [] if turns is None else turns
     turns[:] = turn_tokens([], len(sent))
     argv = [
@@ -325,7 +314,7 @@ def run(
             finally:
                 elapsed = time.monotonic() - started
                 done.set()
-                with contextlib.suppress(OSError):  # whatever it started goes with it
+                with contextlib.suppress(OSError):
                     os.killpg(proc.pid, signal.SIGKILL)
                 proc.wait()
                 if watcher and watcher.is_alive():

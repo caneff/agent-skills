@@ -1,6 +1,3 @@
-"""Tests for a `review_ledger.py harvest` that follows an `append`: the rows,
-costs, outcomes and credit the appended rows hold must survive it."""
-
 import pytest
 from review_ledger_appender import Appender
 from review_ledger_transcript_support import (
@@ -27,7 +24,6 @@ class TestHarvestAfterAppend:
     def test_a_harvest_after_the_sidecars_are_pruned_keeps_the_rows_and_adds_no_second_cost(
         self, ap
     ):
-        # The prune takes ticket 400's sidecars; its transcripts outlive them.
         ap.ok(400, "spec")
         appended = ap.rows()
         ap.harvest()
@@ -44,7 +40,6 @@ class TestHarvestAfterAppend:
             rows["skills/400/spec/1/findings-spec-400"]
             == appended["skills/400/spec/1/findings-spec-400"]
         )
-        # The spec transcript's cost is held by the appended row: no transcript-only spec row beside it.
         assert [k for k in rows if k.startswith("skills/400/spec/")] == [
             "skills/400/spec/1/findings-spec-400"
         ]
@@ -52,7 +47,6 @@ class TestHarvestAfterAppend:
     def test_a_harvest_keeps_a_later_rounds_row_from_a_sidecar_an_appended_row_shares(
         self, ap
     ):
-        # One sidecar holds round 1 and round 2 ids; only round 1 was appended, so its sources are held.
         write_jsonl(
             ap.cache / "skills" / "findings-spec-600.jsonl",
             [
@@ -97,7 +91,6 @@ class TestHarvestAfterAppend:
     def test_a_harvest_after_one_of_two_transcripts_is_cleaned_up_keeps_the_summed_cost(
         self, ap
     ):
-        # Ticket 405's spec review ran twice, in two sessions; cleanup takes the second session first.
         ap.ok(405, "spec")
         appended = ap.rows()["skills/405/spec/1/findings-spec-405"]
         for name in ("agent-sp2.jsonl", "agent-sp2.meta.json"):
@@ -108,7 +101,6 @@ class TestHarvestAfterAppend:
         )
 
     def test_a_harvest_adds_a_retry_transcript_written_after_the_append(self, ap):
-        # The append counted one run; a retry of the same review lands later.
         ap.ok(400, "spec")
         transcript(
             ap.tr,
@@ -171,9 +163,7 @@ class TestHarvestAfterAppend:
         )
         ap.ok(700, "verification", 1)
         ap.ok(700, "verification", 2)
-        (
-            skills / "findings-verify-700.jsonl"
-        ).unlink()  # round 1 is older, so the prune takes it first
+        (skills / "findings-verify-700.jsonl").unlink()
         ap.harvest()
         rows = [r for r in ap.rows().values() if r["ticket"] == 700]
         assert sorted(r["cost"]["tokens"]["input"] for r in rows) == [1, 100]
@@ -181,7 +171,6 @@ class TestHarvestAfterAppend:
     def test_a_harvest_never_adds_an_appended_rows_transcript_to_a_harvested_row(
         self, ap
     ):
-        # gemini-gate-1 / V1: round 1 appended, round 2 only harvested, round 1's sidecar pruned.
         skills = ap.cache / "skills"
         write_jsonl(
             skills / "findings-verify-700.jsonl",

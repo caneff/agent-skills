@@ -1,7 +1,3 @@
-"""Tests for `drain`: the wait on a worker. The seam and the sandbox:
-`drain/drain_sandbox.py`.
-"""
-
 import subprocess
 
 import drain_claims
@@ -112,8 +108,6 @@ def test_a_worker_that_never_goes_idle_fails_at_the_wall_clock(d, ctx, monkeypat
 def test_a_plain_worker_idle_beside_live_work_in_its_worktree_is_working_not_a_failed_build(
     d, ctx, monkeypatch, tmp_path
 ):
-    """The host session sits idle while its subagent works: the run file's clump, with live
-    work in its worktree, is what says the bundle is working (spec #2583)."""
     import runfile
 
     rig = ResumeRig(d, ctx, monkeypatch, pr_at=8)

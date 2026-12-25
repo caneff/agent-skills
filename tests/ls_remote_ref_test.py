@@ -1,14 +1,12 @@
-"""Every `git ls-remote` lookup names a full ref (#2963).
+"""Every `git ls-remote` lookup names a full ref.
 
 # all.sh: repo-wide (reads every tracked code file and command block)
 
-`ls-remote` matches the end of a ref name, so `fix` also matches `caneff/fix`
-(#2894). A pattern after the remote starts `refs/` (or is `HEAD`), written out
-or assigned that way earlier in the file.
+`ls-remote` matches the end of a ref name, so `fix` also matches `caneff/fix`.
+A pattern after the remote starts `refs/` (or is `HEAD`), written out or
+assigned that way earlier in the file.
 
-Read: tracked `*.sh`, `*.py`, `*.rs`, `*.mjs`, `*.js`, extensionless files with a
-shebang, and the fenced blocks of Markdown outside `docs/`. Comment lines are
-skipped, as is this file, whose cases are the bare names.
+Comment lines are skipped, as is this file, whose cases are the bare names.
 """
 
 import os
@@ -60,7 +58,6 @@ def elements(text):
 
 
 def command_words(rest):
-    """The words of the shell command line `rest` continues."""
     found = []
     for word in TOKEN.findall(rest):
         if STOP.match(word):
@@ -73,7 +70,6 @@ def command_words(rest):
 
 
 def chained(rest):
-    """The arguments of the `.arg(...)` and `.args([...])` calls `rest` continues."""
     args = []
     while call := re.match(r"\s*\.args?\(\s*\[?", rest):
         items = elements(rest[call.end() :])
@@ -87,7 +83,6 @@ def chained(rest):
 
 
 def is_full(pattern, before):
-    """Whether `pattern` is a full ref, as written or as `before` assigned it."""
     value = re.sub(r"""^&?\s*(format!\(\s*|[rf](?=["']))?["']?""", "", pattern)
     if value.startswith(("refs/", "HEAD")):
         return True
@@ -99,7 +94,6 @@ def is_full(pattern, before):
 
 
 def bare_lookups(path, source):
-    """The line of each lookup in `source` given a pattern that is not a full ref."""
     text, found = code_text(path, source), []
     for match in re.finditer("ls-remote", text):
         start, end = match.span()
@@ -135,7 +129,6 @@ def is_read(path, source):
 
 
 def offenders(root):
-    """`path:line` for each bare lookup in the tracked files under `root`."""
     found = []
     for raw in tracked(root):
         path = os.fsdecode(raw)

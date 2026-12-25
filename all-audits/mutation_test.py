@@ -1,5 +1,3 @@
-"""Tests for the sweep driver: mutation."""
-
 import contextlib
 import json
 import re
@@ -27,9 +25,6 @@ from driver_testlib import (
 
 
 def test_mutation_worktree_add_ignores_leaked_git_dir(tmp_path):
-    """The mutation worktree is the one git call that bypasses _run —
-    under a leaked GIT_DIR it registered its worktree in the caller's repo
-    instead of the audited one."""
     victim, repo, tmp = _mkdirs(tmp_path, "victim", "repo", "tmp")
     # the victim has no commit, so a `worktree add HEAD` aimed at it by a
     # leak fails outright while the same call on `repo` succeeds
@@ -53,9 +48,6 @@ def test_mutation_worktree_add_ignores_leaked_git_dir(tmp_path):
 
 
 def test_crashed_no_tests_probe_renders_could_not_determine_not_zero(tmp_path):
-    """A no-tests probe that crashes or returns garbage must render as
-    "could not determine" in the sub-index and the main-index verdict —
-    never as a silent zero, which would read as a clean 0%-no-tests repo."""
     tmp = str(tmp_path)
     d = str(Path(tmp, "collection", "solver.py"))
     Path(d).mkdir(parents=True)
@@ -101,14 +93,10 @@ def test_mutation_audit_that_succeeds_prints_done_and_exits_zero(tmp_path):
     assert r.returncode == 0, r.stdout + r.stderr
     assert "[mutation:solver.py] done" in r.stdout, r.stdout
     log = Path(tmp, "out", "logs", "mutation-solver.py.log").read_text()
-    assert "ceiling=0" in log, (
-        log
-    )  # the mutation audit gets claude_env's wait ceiling too
+    assert "ceiling=0" in log, log
 
 
 def test_mutation_audit_exiting_nonzero_fails_the_run_even_with_a_manifest(tmp_path):
-    """The sweep's nonzero-exit rule in mutation mode: a nonzero `claude`
-    exit is a failure line and a nonzero exit, never `done`."""
     repo, tmp = _mkdirs(tmp_path, "repo", "tmp")
     _repo_with_env_manifest(repo)
     r = _mutation_with_fake_claude(
@@ -133,9 +121,6 @@ def test_mutation_stale_manifest_from_an_earlier_run_does_not_count_as_success(
 
 
 def test_every_claude_launch_runs_in_auto_permission_mode(tmp_path):
-    """#2338: the audit, the synthesis pass, the mutation prepass and the
-    mutation audit all launch with `--permission-mode auto`, never a
-    permission-skipping flag."""
     swept, cache_dir, bin_dir, repo, tools = _mkdirs(
         tmp_path, "swept", "cache_dir", "bin_dir", "repo", "tools"
     )
@@ -162,9 +147,6 @@ def test_every_claude_launch_runs_in_auto_permission_mode(tmp_path):
 
 
 def _js_mutation(tmp_path, tracked=(), npm_exit=0):
-    """Mutation mode over `solver.mjs` in a repo with no Python manifest, fake
-    claude on PATH, a `uv` that fails and an `npm` that records its arguments
-    and cwd. Returns (run, the npm calls, the module's log)."""
     repo, tmp = _mkdirs(tmp_path, "repo", "tmp")
     _init_git_repo(repo)
     env = procs.scrubbed_env()
@@ -201,7 +183,6 @@ def _js_mutation(tmp_path, tracked=(), npm_exit=0):
 
 
 def test_mutation_js_module_with_no_python_manifest_runs_its_audit(tmp_path):
-    """#2208: the uv env step is for a `.py` target only."""
     r, npm_calls, log = _js_mutation(tmp_path)
     assert r.returncode == 0, r.stdout + r.stderr
     assert "[mutation:solver.mjs] done" in r.stdout, r.stdout
@@ -236,10 +217,6 @@ def test_mutation_js_module_whose_npm_ci_fails_is_failed_and_not_audited(tmp_pat
 
 
 def test_mutation_worktree_is_removed_even_when_the_failure_report_raises(tmp_path):
-    """Worktree cleanup is one try/finally per worktree. Before it, an
-    exception between `git worktree add` and the explicit cleanup call left
-    the worktree registered and on disk; here the failure-report write is made
-    to fail (a regular file where the collection should be) and the worktree must still be gone."""
     repo, tmp = _mkdirs(tmp_path, "repo", "tmp")
     _init_git_repo(repo)
     run = _seed_run_dir(tmp, worktrees=True)

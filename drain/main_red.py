@@ -1,4 +1,4 @@
-"""A red seam run compared with the same command on main (#2622): which of its failures were
+"""A red seam run compared with the same command on main: which of its failures were
 already red there, and which only the PR's tree shows. The contract: `drain/CONTRACT.md`.
 
 By hand, from the primary checkout, after the merge-step run went red (`merge-seam.md`):
@@ -28,12 +28,10 @@ _TIMING = re.compile(r"\s*\([^()]*\d(?:\.\d+)?m?s\b[^()]*\)$")
 NAMES_SHOWN = 8
 # the shell's "cannot execute" and "not found": the command did not run
 _UNRUNNABLE = (126, 127)
-# main's runs already made by this process, so a second try does not pay for one again
 _RUNS = {}
 
 
 def results(text):
-    """`(failed, passed)` names in a run's output, in first-seen order."""
     found = {"FAIL": {}, "PASS": {}}
     for kind, rest in _RESULT.findall(text):
         name = _TIMING.sub("", rest.split(" — ")[0]).strip()
@@ -86,15 +84,13 @@ def names(items):
 
 
 def _unchecked(why):
-    """`split`'s answer for a main run that says nothing about main."""
     return f"main not checked: {why}", [], [], False
 
 
 def split(failed, main_code, main_text, main):
-    """`(line, on_main, only_pr, main_failed)`: what a red run whose output named `failed` owes
-    to main, whose run of the same command exited `main_code` printing `main_text`. A run that
-    could not run, or said nothing, answers nothing: `main not checked:` and `main_failed`
-    false."""
+    """`(line, on_main, only_pr, main_failed)`: what a red run whose output named `failed` owes to
+    main, whose run exited `main_code` printing `main_text`. A main run that could not run, or
+    said nothing, is `main not checked:` with `main_failed` false."""
     sha = main[:12]
     if main_code == drain_config.DEFER_EXIT:
         return _unchecked(f"its run at {sha} exited {main_code} (not now)")
@@ -102,7 +98,7 @@ def split(failed, main_code, main_text, main):
         return _unchecked(f"its command could not run at {sha} (exit {main_code})")
     main_failed, main_passed = results(main_text)
     # an exit status alone cannot tell a red main from a command that never got going
-    # (`python3` on a script only the PR adds exits 2), so it is no answer (#2653)
+    # (`python3` on a script only the PR adds exits 2), so it is no answer
     if main_code and not (main_failed or main_passed):
         return _unchecked(
             f"its run at {sha} exited {main_code} and printed no `FAIL` or `PASS` "

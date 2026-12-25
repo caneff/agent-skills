@@ -1,20 +1,16 @@
 #!/usr/bin/env python3
 """`job-run --name seam-<n> -- python3 revalidate.py [--cores <k>]
-[--run <run-id> --clump <n>]`: revalidation after a fix, in one call (#2866).
+[--run <run-id> --clump <n>]`: revalidation after a fix, in one call.
 
 In order: `git fetch origin`, `git merge origin/<default>` (`origin/spec-<p>`
 on a branch recording one), `selector_check.py command`, and that command
-with `TESTS_JOBS=<k>`. `--command`
-runs a repo's scope in place of the resolved command; `--extra` runs an extra
-run on HEAD as it is, with no fetch or merge. With `--run`, the job is declared with `runfile.py job`
-before the command starts and closed after it; a refused declaration starts
-nothing.
+with `TESTS_JOBS=<k>`. `--command` runs a repo's scope in place of the resolved
+command; `--extra` runs an extra run on HEAD as it is, with no fetch or merge.
+With `--run`, the job is declared with `runfile.py job` first; a refused
+declaration starts nothing.
 
-It is started under `job-run` by its caller, never by itself: the job-wake mod
-and the background-wrap hook read `job-run` off the command line.
-
-A green run of the resolved command on a PR into the default branch leaves its
-`selector:` comment for `pr_tail.py` to post (`seam_listing.py`).
+Its caller starts it under `job-run`, never itself: the job-wake mod and the
+background-wrap hook read `job-run` off the command line.
 
 The last line is the verdict: `Seam run at: <sha>` (exit 0), `Seam deferred
 at: <sha> | <last line>` (exit 75), `seam red (exit <n>)`, or what stopped it
@@ -52,8 +48,6 @@ def require_committed():
 
 
 def merge_in_base():
-    """Fetch, then merge the branch's base in. Returns the recorded slice base
-    or ''."""
     require_committed()
     base = recorded_base(".", git("branch", "--show-current"))
     git("fetch", "--quiet", "origin")
@@ -68,7 +62,6 @@ def merge_in_base():
 
 
 def resolve(slice_base):
-    """The command to run, '' when the repo declares no local suite."""
     args = [sys.executable, str(HERE / "selector_check.py"), "command", "--root", "."]
     if slice_base:
         args += ["--slice", "--base", f"origin/{slice_base}"]
@@ -93,7 +86,6 @@ def declare(args, *flags):
 
 
 def run_seam(command):
-    """`(status, last output line)`."""
     status, out = shellcmd.stream(["bash", "-o", "pipefail", "-c", command])
     lines = [ln.strip() for ln in out.splitlines() if ln.strip()]
     return status, lines[-1] if lines else ""

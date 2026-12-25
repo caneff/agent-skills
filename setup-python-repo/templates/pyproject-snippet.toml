@@ -10,11 +10,11 @@ line-length = 88
 [tool.ruff.lint]
 # Curated allowlist (predictable gate > maximal). NOT select=["ALL"].
 select = [
-  "E", "F", "I", "B", "UP",   # errors, pyflakes, imports, bugbear, pyupgrade
-  "SIM", "RUF",               # simplify, ruff-native
-  "C4", "PIE", "PERF",        # comprehensions, misc, perf
-  "PT", "A", "PTH",           # pytest-style, builtins-shadowing, pathlib
-  "S", "N", "ANN", "RET", "ISC",  # security, naming, annotations, returns, str-concat
+  "E", "F", "I", "B", "UP",
+  "SIM", "RUF",
+  "C4", "PIE", "PERF",
+  "PT", "A", "PTH",
+  "S", "N", "ANN", "RET", "ISC",
 ]
 ignore = [
   "N803", "N806",  # capital-X feature matrices are a data-science idiom
@@ -47,10 +47,8 @@ xfail_strict = true
 [tool.coverage.run]
 branch = true
 
-# --- wheel: don't ship interleaved test files ---
-# uv init --lib uses the uv_build backend. source-exclude keeps *_test.py out of
-# the built wheel (verified empirically). If the repo uses a different backend
-# (hatchling/setuptools), use that backend's exclude instead.
+# uv init --lib uses the uv_build backend: source-exclude keeps *_test.py out of the built wheel.
+# With another backend (hatchling/setuptools), use that backend's exclude instead.
 [tool.uv.build-backend]
 source-exclude = ["**/*_test.py"]
 

@@ -1,6 +1,5 @@
-"""What drain's hand-over comment says was tried (#2631): one line per try, with what the
-worker committed in it and how it ended. The contract: `drain/CONTRACT.md`.
-"""
+"""What drain's hand-over comment says was tried: one line per try, with what the worker
+committed in it and how it ended. The contract: `drain/CONTRACT.md`."""
 
 import sys
 from pathlib import Path

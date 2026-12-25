@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# Test for `tests/all.sh --changed <base>`: it keeps the suites under the
-# directories the diff touches plus `tests/`, and widens to everything for a diff
-# it cannot pin to a directory with suites. Every case runs the real tests/all.sh
-# in a shadow repo of fake suites (all-fixture.sh). What the runner does with the
-# suites it selected is runner.test.sh.
 set -uo pipefail
 # shellcheck source=all-fixture.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/all-fixture.sh"
@@ -50,8 +45,7 @@ check "a file with no extension, in a directory with suites, lists everything" "
 fresh; change tests/suite-edges.py; list
 check "a diff touching the edge finder lists everything" "$(has a/a.test.sh && has b/b.test.sh; echo $?)"
 
-# A Markdown-only diff in a directory with no suites runs the prose checks only.
-prose_fresh() { # a prose-check suite under tests/, a plain one beside it
+prose_fresh() {
   fresh; printf '#!/usr/bin/env bash\n# all.sh: prose-check (reads Markdown)\nexit 0\n' >"$shadow/repo/tests/p.test.sh"
   git -C "$shadow/repo" add -A; git -C "$shadow/repo" commit -qm prose; base=$(git -C "$shadow/repo" rev-parse HEAD)
 }
@@ -90,8 +84,6 @@ out=$(cd "$shadow/repo" && bash tests/all.sh --changed "$base" 2>&1); rc=$?
 check "a --changed run passes and runs the narrowed set" "$([ "$rc" = 0 ] && has_pass a/a.test.sh && has_pass tests/t.test.sh && ! has_pass b/b.test.sh; echo $?)"
 check "...and says which scope it chose" "$(has 'changed suites: a + tests'; echo $?)"
 
-# A narrowed green says it was narrowed (defect class 1): the final line
-# carries both counts and the scope, where a full green keeps its plain line.
 check "a narrowed run's last line says N of M and what it narrowed to" "$(grep -qxF '2 of 3 suites passed (narrowed: a + tests)' <<<"$out"; echo $?)"
 fresh
 out=$(cd "$shadow/repo" && bash tests/all.sh 2>&1); rc=$?
@@ -100,9 +92,7 @@ fresh; echo ": touched" >>"$shadow/repo/tests/all.sh"; git -C "$shadow/repo" com
 out=$(cd "$shadow/repo" && bash tests/all.sh --changed "$base" 2>&1); rc=$?
 check "a --changed run that widened to the full suite prints the plain line" "$([ "$rc" = 0 ] && grep -qxF '3 suites passed' <<<"$out"; echo $?)"
 
-# Cross-directory edges: a change to the directory a suite loads from keeps
-# that suite's directory.
-edge() { # <file> <line>: commit a tracked file whose line reaches another directory
+edge() {
   mkdir -p "$(dirname "$shadow/repo/$1")"; printf '%s\n' "$2" >"$shadow/repo/$1"
   git -C "$shadow/repo" add -A; git -C "$shadow/repo" commit -qm "edge $1"; base=$(git -C "$shadow/repo" rev-parse HEAD)
 }
@@ -146,7 +136,6 @@ check "a sys.path call split over two lines (os.pardir) is still an edge" "$(has
 fresh; edge b/lib.py 'LABEL = "a"  # a word that names a directory, not a path to it'; change a/x.txt; list
 check "a bare quoted word naming a directory is not an edge" "$(has b/b.test.sh; echo $((1 - $?)))"
 
-# A suite that reads the whole tree says so and is always kept.
 fresh; printf '#!/usr/bin/env bash\n# all.sh: repo-wide (scans every tracked file)\nexit 0\n' >"$shadow/repo/b/b.test.sh"
 git -C "$shadow/repo" add -A; git -C "$shadow/repo" commit -qm wide; base=$(git -C "$shadow/repo" rev-parse HEAD); change a/x.txt; list
 check "a '# all.sh: repo-wide' suite is kept whatever directory changed" "$(has b/b.test.sh; echo $?)"

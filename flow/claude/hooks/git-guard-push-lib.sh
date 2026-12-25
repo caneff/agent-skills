@@ -1,10 +1,6 @@
 # shellcheck shell=bash
-# Sourced by block-dangerous-git.sh, never run: push-target resolution and the
-# push policy. It reads the hook's COMMAND, SCAN, push_re, split_segments,
-# git_target and the ownership lib's lookups. check_push either returns or
-# exits 2.
+# Sourced by block-dangerous-git.sh, never run. check_push either returns or exits 2.
 
-# --- Push policy: judged by the repo each push is sent to. ---
 # The repository a push segment $1 names, into PUSH_WORD (empty when none):
 # the first word after `push` that is not an option, an option's value or a
 # redirection, or the value of `--repo`. Quotes and parentheses are dropped,
@@ -39,12 +35,11 @@ push_named_remote() {
 }
 # The URLs a push segment $1 sends to, one per line, into PUSH_URLS. The
 # remote is the one the command names, else the branch's pushRemote,
-# remote.pushDefault, the branch's remote, then origin: git's own order. It is
-# read in the checkout `git_target` resolves, so a `cd` other than a leading `cd <absolute path> &&`, a comment or a
-# GIT_DIR is refused, not guessed at. PUSH_REMOTE is the remote's name when it
-# is a configured one, for the block text; a URL the command spells out is
-# never printed, as it can carry a token. 3, PUSH_WHY saying why, when the
-# target cannot be told.
+# remote.pushDefault, the branch's remote, then origin: git's own order. Read
+# in the checkout `git_target` resolves; what that cannot resolve is refused,
+# not guessed at. PUSH_REMOTE is a configured remote's name, for the block
+# text; a URL the command spells out is never printed, as it can carry a
+# token. 3, PUSH_WHY saying why, when the target cannot be told.
 push_target() {
   local dir branch
   OWNERSHIP_ERR="" OWNERSHIP_REPO="" PUSH_REMOTE=""
@@ -71,7 +66,7 @@ push_target() {
     *) PUSH_WHY="'$PUSH_WORD' is no remote configured in $dir, nor a URL or a path"; return 3 ;;
   esac
 }
-push_is_owned() { # <segment>
+push_is_owned() {
   local url
   push_target "$1" || return
   while IFS= read -r url; do
@@ -82,7 +77,7 @@ push_is_owned() { # <segment>
 check_push() {
 local text re=$push_re
 # Text handed to a shell is read whole, heredoc bodies included, and with its
-# quotes dropped, since one can sit against `git` or `push` (#2939).
+# quotes dropped, since one can sit against `git` or `push`.
 read_text_for push
 text=$COMMAND_TEXT
 if [ "$cmd_handed" = 1 ]; then

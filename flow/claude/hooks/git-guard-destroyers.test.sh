@@ -1,33 +1,20 @@
 #!/usr/bin/env bash
-# Tree and history discards, gh default and force-push
-# (git-guard-destroyers-lib.sh).
-# Run: bash flow/claude/hooks/git-guard-destroyers.test.sh
 set -uo pipefail
 # shellcheck source=git-guard-testlib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/git-guard-testlib.sh" || exit 1
 export STUB_LOGIN=caneff STUB_OWNER=caneff
 git -C "$repo" commit -q --allow-empty -m init
 
-# Unrelated destructive guards survive the rework.
 run "history destroyer still blocked" 2 "git reset --hard HEAD~3" "BLOCKED"
 run "bare force-push still blocked" 2 "git push --force origin main" "BLOCKED"
 
-# The rejection message must name the matched pattern generically — not lean
-# on gh-pr-merge-specific wording for a different pattern. The rest of the
-# message is prose, which this suite does not pin.
 run "history destroyer message names its own pattern, not gh pr merge" 2 \
   "git reset --hard HEAD~3" "protected pattern 'git reset --hard'"
 
-# A protected pattern anywhere in a compound chain still blocks the whole
-# chain (whole-command matching, unchanged), and the message names the
-# specific segment that tripped it.
 run "chain blocked names the tripping segment's pattern" 2 \
   "ls -la && git branch -D foo" "protected pattern 'git branch -D'"
 
-git -C "$repo" worktree add -q --detach "$tmp/clean-wt"  # a removal #2491 allows
-# The force-push guard is per segment: a `--force` that belongs to some other
-# command in the chain, or a `push` that is only a word in a path, is not a
-# force-push (#637 — three false blocks in one burn).
+git -C "$repo" worktree add -q --detach "$tmp/clean-wt"
 run "force on a non-push segment after a push allowed" 0 \
   "git push -q origin b; git worktree remove --force $tmp/clean-wt"
 run "pre-push path plus worktree remove --force allowed" 0 \
@@ -36,7 +23,7 @@ run "git -C push -f still blocked" 2 "git -C /r push -f origin main" "force-push
 run "force-push in a later segment still blocked" 2 \
   "git fetch && git push --force origin main" "force-push"
 
-# An escaped quote in $'...' must not hide a destroyer after it (#3094).
+# An escaped quote in $'...' must not hide a destroyer after it.
 run "reset --hard after an ANSI-C quoted word blocked" 2 \
   "echo \$'it\\'s' && git reset --hard HEAD~1" "BLOCKED"
 run "clean -fd after an ANSI-C quoted word blocked" 2 \
@@ -47,8 +34,6 @@ run "reset --hard after \$\$ and an escaped quote blocked" 2 \
   "echo \$\$'a\\' ; git reset --hard HEAD~1 #'" "BLOCKED"
 run "force-push behind eval blocked" 2 "eval git push --force origin main" "BLOCKED"
 
-# Declaring a fork standalone is the user's call, so the agent cannot set the
-# marker that loosens the merge check; reading it stays allowed.
 run "agent setting the gh default blocked" 2 "gh repo set-default caneff/agent-skills" "standalone"
 run "agent writing the gh-resolved marker blocked" 2 \
   "git -C /r config remote.origin.gh-resolved base" "standalone"
@@ -57,8 +42,6 @@ run "reading the gh default allowed" 0 "gh repo set-default --view"
 run "reading the gh-resolved marker allowed" 0 "git config --get remote.origin.gh-resolved"
 run "the marker named in a commit message allowed" 0 \
   "git commit -m 'needs gh repo set-default first'"
-# A read in the same line exempts only its own segment, and a quoted key is
-# still the key.
 run "a read chained before a marker write does not exempt it" 2 \
   "git config --get remote.origin.gh-resolved || git config remote.origin.gh-resolved base" "standalone"
 run "a --view chained before a set-default does not exempt it" 2 \
@@ -70,15 +53,10 @@ run "a single-quoted marker key still blocked" 2 \
 run "a quoted read of the marker allowed" 0 \
   'git config --get "remote.origin.gh-resolved"'
 
-# Reading git is untouched.
 run "ordinary git command allowed" 0 "git status"
 
-# The dot-pathspec discard (#1387, #1539): blocked everywhere, except a linked
-# worktree under .scratch/, a disposable copy where discarding every change is
-# the point. The target is `git -C <path>` or the cwd, resolved. The mutation-*
-# cases below are the original ones; the wider rule has its own block after.
 make_scratch_and_worker_worktrees
-mkdir -p "$repo/plain/.scratch/mutation-fake"   # named like one, not a worktree
+mkdir -p "$repo/plain/.scratch/mutation-fake"
 blocked="discards every uncommitted change under '.'"
 run "dot discard: -C a mutation worktree allowed" 0 \
   "git -C $repo/.scratch/mutation-m1 checkout -q -- ."
@@ -116,9 +94,8 @@ run "dot discard: mutation-named dir that is no worktree blocked" 2 \
 run "dot discard: allowed target chained to a blocked one blocked" 2 \
   "git -C $repo/.scratch/mutation-m1 checkout -- . && git checkout -- ." "$blocked"
 
-# The exemption covers any linked worktree under .scratch/, not a named set of
-# prefixes (#1539, Chris's ruling 2026-10-11): `.scratch/` is throwaway by
-# convention, and a prefix list refuses the next spike name the same way.
+# Any linked worktree under .scratch/ is exempt, not a named set of prefixes
+# (Chris's ruling 2026-10-11).
 git -C "$repo" worktree add -q --detach "$repo/.scratch/spike-s1"
 mkdir -p "$repo/.scratch/deep"
 git -C "$repo" worktree add -q --detach "$repo/.scratch/deep/spike-s2"
@@ -135,7 +112,7 @@ run "dot discard: .scratch worktree chained to a primary discard blocked" 2 \
   "git -C $repo/.scratch/spike-s1 checkout -- . && git checkout -- ." "$blocked"
 
 # A standalone repository under .scratch/ is no linked worktree: only the
-# linked check keeps a discard there blocked (C3).
+# linked check keeps a discard there blocked.
 git init -q "$repo/.scratch/standalone"
 run "dot discard: standalone repo under .scratch blocked" 2 \
   "git -C $repo/.scratch/standalone checkout -- ." "$blocked"
@@ -146,8 +123,6 @@ run "dot discard: quoted text then a real discard blocked" 2 \
 run "dot discard: quoted -C path to the primary still blocked" 2 \
   "git -C \"$repo\" checkout -- ." "$blocked"
 
-# The destroyer patterns match the git command run, not text in an argument
-# (#1539): quoted text is data, as in the stash and PR-merge guards.
 run "destroyer text: single-quoted rg pattern allowed" 0 \
   "rg -n 'reset --hard' docs"
 run "destroyer text: double-quoted grep pattern allowed" 0 \
@@ -165,8 +140,6 @@ run "destroyer text: destroyer in a command substitution blocked" 2 \
   "echo \"\$(git reset --hard)\"" "protected pattern"
 run "destroyer text: destroyer piped into a shell blocked" 2 \
   "echo 'git branch -D x' | bash" "protected pattern"
-# Commands that hand their quoted argument to a shell (C1), shells named by
-# path or with flags before -c (C2), a heredoc into a shell (P1).
 run "destroyer text: submodule foreach blocked" 2 \
   "git submodule foreach --recursive 'git clean -fd'" "protected pattern"
 run "destroyer text: rebase -x blocked" 2 \
@@ -187,7 +160,6 @@ run "destroyer text: heredoc into cat naming a destroyer allowed" 0 \
   "cat > notes.md <<EOF
 never run git reset --hard here
 EOF"
-# A command substitution elsewhere in the line does not make the rest code (P2).
 run "destroyer text: pattern beside a substitution allowed" 0 \
   "rg \"reset --hard\" \$(git ls-files docs)"
 run "destroyer text: message with a substitution allowed" 0 \
@@ -215,8 +187,7 @@ for cmd in "git checkout -- ./" "git restore ./" "git checkout :/" "git restore 
   run "dot discard blocked: $cmd" 2 "$cmd" "discards every uncommitted change"
 done
 
-# The destroyers and the force-push are read by git's flags, not by adjacency
-# (#2859).
+# The destroyers and the force-push are read by git's flags, not by adjacency.
 for cmd in "git clean -df" "git clean -xfd" "git clean --force" "git -C /tmp clean -fd" \
     "git -C /tmp branch -D foo" "git branch --delete --force foo" "git branch -d -f foo" \
     "git branch -qD foo" "git push -uf origin main" "git push -fu origin main" \
@@ -237,11 +208,11 @@ run "git clean --f blocked, the cause named" 2 "git clean --f" "a forced 'git cl
 run "git branch --delete --force blocked, the cause named" 2 "git -C /tmp branch --delete --force foo" \
   "a forced 'git branch' delete"
 
-# Every abbreviation of each long option git-guard-read.py reads (#2942), with
-# git itself as the oracle: each prefix runs in a throwaway repo, and the
-# option counts as read when git did what the option does.
+# Every abbreviation of each long option git-guard-read.py reads, with git
+# itself as the oracle: each prefix runs in a throwaway repo, and the option
+# counts as read when git did what the option does.
 pr="$tmp/prefix"
-prefix_repo() { # a repo with one commit on main, one ahead on `side`, a bare remote
+prefix_repo() {
   rm -rf "$pr"; mkdir -p "$pr"
   git init -q --bare "$pr/bare"
   git init -q -b main "$pr/w"
@@ -288,7 +259,6 @@ prefixes --force reads_push 2 0 "git push %s origin main"
 # `--force` alone is the bare force, which the push lines above cover.
 prefixes --force-with-lease reads_push 0 2 "git push %s origin +main" "--force"
 
-# A forced clean that is also a dry run removes nothing (#2953).
 for dry in "git clean -f --dry-run" "git clean -f --d" "git clean -f -n" "git clean -fdn" \
     "git clean -fd --dry-run" "git clean -f -n && git status"; do
   run "allowed: $dry" 0 "$dry"
@@ -305,7 +275,7 @@ run_without_reader "a dry clean stays blocked when the reader cannot run" 2 \
   "git clean -f -n" "protected pattern"
 
 # A forced branch delete loses nothing when the branch's tip is reachable from a
-# remote-tracking ref (C6, #3091); every other shape stays refused.
+# remote-tracking ref; every other shape stays refused.
 git -C "$repo" branch pushed
 git -C "$repo" branch behind
 git -C "$repo" update-ref refs/remotes/origin/pushed "$(git -C "$repo" rev-parse pushed)"

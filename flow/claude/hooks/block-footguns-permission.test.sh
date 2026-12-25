@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Contract test for block-footguns.py's permission-skipping guard (#2714):
-# a Bash command holding a permission-skipping flag is refused.
-# Run: bash flow/claude/hooks/block-footguns-permission.test.sh
 set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 hook="$here/block-footguns.py"
@@ -14,12 +11,12 @@ run() {
   printf '%s' "$1" | jq -Rs '{tool_name:"Bash",tool_input:{command:.}}' > "$tmp/in.json"
   err=$(timeout 10 python3 -I "$hook" < "$tmp/in.json" 2>&1 >"$tmp/out"); rc=$?
 }
-blocks() { # blocks <name> <command>
+blocks() {
   run "$2"
   if [ "$rc" = 2 ] && [[ "$err" == *"permission-skipping flag"* ]]; then echo "PASS: $1"
   else echo "FAIL: $1 — want exit 2 naming the permission-skipping flag, got $rc: $err"; fails=1; fi
 }
-allows() { # allows <name> <command>
+allows() {
   run "$2"
   if [ "$rc" = 0 ] && [ ! -s "$tmp/out" ] && [ -z "$err" ]; then echo "PASS: $1"
   else echo "FAIL: $1 — want silent exit 0, got $rc: $err $(cat "$tmp/out")"; fails=1; fi

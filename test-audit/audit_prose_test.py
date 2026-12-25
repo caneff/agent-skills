@@ -1,5 +1,3 @@
-"""Tests for test-audit's prose-assertion detectors and `--prose-gate` (#1959)."""
-
 import ast
 import os
 import shutil
@@ -90,8 +88,6 @@ def test_is_shell_prose_test(source, expected):
 
 
 def test_scan_path_flags_prose_tests_by_language():
-    """the detector is wired into scanning: a prose Python test, a prose
-    shell test, and a test that runs code"""
     tmp = tempfile.mkdtemp()
     try:
         with Path(tmp, "test_prose.py").open("w", encoding="utf-8") as f:
@@ -113,8 +109,6 @@ def test_scan_path_flags_prose_tests_by_language():
     finally:
         shutil.rmtree(tmp)
 
-
-# ---- --prose-gate (#1959) ----
 
 PROSE_TEST = (
     "from pathlib import Path\nSKILL = Path('SKILL.md')\n\n"

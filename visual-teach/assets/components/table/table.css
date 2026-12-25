@@ -50,13 +50,11 @@ td {
   /* match td's divider — the generic `th` rule's 2px underline is for thead only */
   border-bottom: 1px solid var(--vt-rule);
 }
-/* comparison-matrix: subdue the row-label column header so data columns read first */
 .vt-table thead th:first-child {
   color: var(--vt-muted);
   font-weight: 400;
 }
 
-/* cell status: ✓ / ✗ / ~ auto-rendered, tinted, themeable */
 .vt-ok,
 .vt-no,
 .vt-partial {
@@ -84,7 +82,6 @@ td {
 .vt-partial::before {
   content: "~";
 }
-/* optional flavor under an icon cell: e.g. ✗ / "rewrite the list" */
 .vt-ok .note,
 .vt-no .note,
 .vt-partial .note {
@@ -95,12 +92,9 @@ td {
   margin-top: 0.15rem;
 }
 
-/* comparison highlight: recommended column via <col> + .vt-th-pick header.
-   The soft background tints text-cell tables, but loses to zebra stripes and to
-   cell fills (.vt-ok/.vt-no) since <col> is the lowest paint layer. The accent
-   side+bottom rails are box-shadow, which paints ABOVE cell/row backgrounds, so
-   the column stays highlighted even when every cell is a status fill. Together
-   with .vt-th-pick's top border this frames the recommended column. */
+/* <col> is the lowest paint layer, so its background loses to zebra stripes and
+   cell fills (.vt-ok/.vt-no). The accent rails are box-shadow, which paints
+   above cell and row backgrounds, so the column stays framed. */
 .vt-col-pick {
   background: var(--vt-accent-soft);
   box-shadow:
@@ -108,7 +102,8 @@ td {
     inset -2px 0 var(--vt-accent),
     inset 0 -2px var(--vt-accent);
 }
-/* .vt-th-pick on the <th> adds the top accent border (border on <col> is unreliable with border-collapse) */
+/* the top accent border sits on the <th>: a border on <col> is unreliable with
+   border-collapse */
 .vt-th-pick {
   background: var(--vt-accent-soft);
   border-top: 3px solid var(--vt-accent);

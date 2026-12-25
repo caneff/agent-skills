@@ -1,12 +1,3 @@
-"""`review_ledger.py cache-dir`: the one place the review cache directory is
-chosen. The key is the repo's own name read off the common `.git`, folded by the
-ledger's `fold_repo`, so a checkout named `agent-skills` and one named `skills` write
-one directory.
-
-Seam: the real script, run from a checkout (or a linked worktree of one) of a
-throwaway repo, with HOME pointed at a temp dir.
-"""
-
 import subprocess
 from pathlib import Path
 

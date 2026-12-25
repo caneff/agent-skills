@@ -27,7 +27,6 @@ def run(tmp_path, *args):
 
 
 def append_mutation(tmp_path, ledger, mutation_id, outcome, seconds, ticket=130):
-    """A mutation row the only way `append` takes one: from a status file."""
     status = tmp_path / f"status-{mutation_id}"
     status.write_text(outcome + "\n")
     return run(
@@ -98,7 +97,7 @@ def test_correction_supersedes_the_row_in_report_and_leaves_the_original_line_un
     r = correct(tmp_path, ledger)
     assert r.returncode == 0, r.stderr
     after = ledger.read_text()
-    assert before.strip() in after  # the false row's line is still there, byte for byte
+    assert before.strip() in after
     assert len(after.splitlines()) == 2
     assert report(tmp_path, ledger)["red_rate"] == 0.0
 
@@ -348,7 +347,6 @@ def test_harvest_keeps_the_correction_row(tmp_path):
 
 
 def test_append_refuses_a_hand_written_outcome_on_a_mutation_row(tmp_path):
-    """#1969: a mutation row's outcome comes from a status file, never from the caller's word."""
     ledger = tmp_path / "ledger.jsonl"
     r = run(
         tmp_path,

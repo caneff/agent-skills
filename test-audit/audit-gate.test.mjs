@@ -1,5 +1,3 @@
-// Tests for audit.mjs's gate and CLI: which files it reads, what fails a
-// build, and its exit statuses. The detector cases are in audit.test.mjs.
 import { test } from "node:test";
 import assert from "node:assert";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
@@ -23,10 +21,6 @@ import {
   parseSource,
 } from "./syntax.mjs";
 
-/** `[exitStatus, stderrText]` -- `main` with its report swallowed, so a
- * passing suite prints only `ok`. The gate reports its suppressed-fixtures
- * count on stderr, so the selfcheck reads it there. Mirrors audit.py's
- * `_main_stderr`. */
 function mainStderr(argv) {
   const out = process.stdout.write;
   const errWrite = process.stderr.write;
@@ -65,30 +59,21 @@ test('recognize-or-skip gate: runner imports identify a test file (#685)', () =>
     !isVitestFile(parseSource(nodeTestSrc, "s.test.js")),
     "gate: node:test file is not vitest",
   );
-  // An import of the runner is what identifies the harness, so an
-  // all-hollow node:test file is audited rather than skipped.
   assert(
     isNodeTestFile(
       parseSource("import { test } from 'node:test';\ntest('x', () => { doStuff(a, b); });\n", "s.test.js"),
     ),
     "a node:test import identifies the file even with no assert.* call",
   );
-  // The same for vitest: importing the runner is proof enough, so a file whose
-  // every test is assertion-free is no longer skipped whole.
   assert(
     isVitestFile(parseSource("import { it } from 'vitest';\nit('x', () => { compute(); });\n", "s.test.js")),
     "a vitest import identifies the file even with no expect call",
   );
-  // The older assertion-vocabulary guard still holds: a homegrown harness
-  // imports neither runner, so it stays skipped whether or not it imports
-  // something of its own.
   assert.deepEqual(
     smellsInSource("import { ok, eq } from './harness.mjs';\ntest('x', () => { ok(compute()); });\n", "s.test.mjs"),
     [],
     "gate still skips a homegrown harness that imports neither runner",
   );
-  // A test call with no runner import and no `expect`: only the gate keeps it
-  // out of the report.
   assert.deepEqual(
     smellsInSource("it('x', () => { check(a, b); })", "s.test.js"),
     [],
@@ -116,7 +101,6 @@ test('smellsInSource: one file in, its findings out, nothing for a non-test file
 test('scanPath: each file is read by its own name, and a non-test file is left out', () => {
   const tmp = mkdtempSync(join(tmpdir(), "test-audit-scan-"));
   try {
-    // A type annotation parses only if the `.ts` path reaches the parser.
     writeFileSync(join(tmp, "typed.test.ts"), "import { it } from 'vitest';\nit('x', () => { const n: number = f(); });\n");
     writeFileSync(join(tmp, "homegrown.test.js"), "import { ok } from './harness.mjs';\ntest('x', () => { ok(f()); });\n");
     assert.deepEqual(
@@ -129,23 +113,15 @@ test('scanPath: each file is read by its own name, and a non-test file is left o
 });
 
 test('gate mode: fixtures exemption, exit statuses and a missing root (#685)', () => {
-  // gate mode: assertion-free only (the duplicate-name case is below), and never a fixture.
   const tmp = mkdtempSync(join(tmpdir(), "test-audit-gate-"));
   try {
-    // These two files carry a real `expect`, so the assertion signal alone
-    // admits them; the all-hollow case further down is the one that needs the
-    // runner import to be seen at all.
     const hollow = "it('hollow', () => { compute(); });\nit('real', () => { expect(a).toBe(1); });\n";
     mkdirSync(join(tmp, "fixtures"));
     writeFileSync(join(tmp, "fixtures", "specimen.test.js"), hollow);
     writeFileSync(join(tmp, "taut.test.js"), "it('x', () => { expect(x).toBe(x); });\n");
-    // a deliberate specimen and a report-only smell: neither fails a build
     assert.deepEqual(gate(tmp)[0], [], "gate skips fixtures and non-gated smells");
     assert(scanPath(tmp).length > 0, "the report pass still sees both");
 
-    // ...but the exemption is counted and reported. `fixtures` matches any
-    // directory of that name at any depth, so without this line a repo could
-    // park hollow tests under one and never see it.
     assert.deepEqual(gate(tmp)[1], { "assertion-free": 1 }, "gate counts what the fixtures exemption dropped");
     {
       const [code, err] = mainStderr(["node", "audit.mjs", "--gate", tmp]);
@@ -165,8 +141,6 @@ test('gate mode: fixtures exemption, exit statuses and a missing root (#685)', (
     unlinkSync(join(tmp, "hollow.test.js"));
     assert.deepEqual(gate(tmp)[0], [], "gate is clean once the hollow test is gone");
 
-    // The duplicate-name smell joins the gate, with its own fixtures exemption
-    // and its own suppression count. A broad `toThrow()` stays report-only.
     const dup =
       "describe('g', () => {\nit('a', () => { expect(a).toBe(1); });\nit('a', () => { expect(a).toBe(2); });\n});\n";
     writeFileSync(join(tmp, "fixtures", "dup-specimen.test.js"), dup);
@@ -192,10 +166,8 @@ test('gate mode: fixtures exemption, exit statuses and a missing root (#685)', (
     unlinkSync(join(tmp, "broad.test.js"));
     unlinkSync(join(tmp, "fixtures", "dup-specimen.test.js"));
 
-    // Two ordinary node:test assertion spellings. The runner import admits
-    // these files, so a vocabulary that did not recognize their assertions
-    // would report every test in them as assertion-free and block the build --
-    // the inverse of the bug the import signal exists to fix.
+    // The runner import admits these files, so a vocabulary that missed their
+    // assertions would report every test in them as assertion-free and block the build.
     const ctxAssert = join(tmp, "ctx-assert.test.js");
     writeFileSync(
       ctxAssert,
@@ -207,8 +179,6 @@ test('gate mode: fixtures exemption, exit statuses and a missing root (#685)', (
       "import { test } from 'node:test';\nimport { strictEqual } from 'node:assert';\n" +
         "test('x', () => { strictEqual(compute(), 3); });\n",
     );
-    // node's strict mode reaches the same matchers through a `strict` segment,
-    // as a member of the default export or as its own named import.
     const strictAssert = join(tmp, "strict-assert.test.js");
     writeFileSync(
       strictAssert,
@@ -221,11 +191,8 @@ test('gate mode: fixtures exemption, exit statuses and a missing root (#685)', (
       "import { test } from 'node:test';\nimport { strict } from 'node:assert';\n" +
         "test('x', () => { strict.equal(compute(), 3); });\n",
     );
-    // A root binding is callable as the `assert.ok` shorthand under any name,
-    // and `default` is a spelling of that binding. (`importedName` also reads a
-    // string-literal specifier; no input distinguishes that half, since such a
-    // specifier otherwise falls through to `roots` and still reads as an
-    // assertion, so nothing here claims to witness it.)
+    // `importedName` also reads a string-literal specifier; no input distinguishes that half,
+    // so nothing here witnesses it.
     const bareRoot = join(tmp, "bare-root.test.js");
     writeFileSync(
       bareRoot,
@@ -251,18 +218,11 @@ test('gate mode: fixtures exemption, exit statuses and a missing root (#685)', (
     unlinkSync(defaultSpec);
 
 
-    // The file the gate most wants to catch: every test in it is hollow, so
-    // there is no `expect` anywhere to identify it by. The runner import is
-    // what identifies it now.
     const allHollow = join(tmp, "all-hollow.test.js");
     writeFileSync(allHollow, "import { it } from 'vitest';\nit('x', () => { compute(); });\n");
     assert.equal(quietMain(["node", "audit.mjs", "--gate", tmp]), 1, "an all-hollow vitest file fails the gate");
     unlinkSync(allHollow);
 
-    // A root that does not exist was not checked, so the gate must not report
-    // success: EXIT_UNABLE, distinct from both 0 (clean) and 1 (hollow tests
-    // found), so a typo in a repo's wiring reads differently from a real
-    // finding.
     const missing = join(tmp, "no-such-dir");
     {
       // Each guard is witnessed by its own message: `accessSync` also rejects a
@@ -279,19 +239,15 @@ test('gate mode: fixtures exemption, exit statuses and a missing root (#685)', (
 });
 
 test('a root that cannot be read is refused, not reported clean (#685)', () => {
-  // A root that exists but cannot be read was not checked either -- the same
-  // lie as a missing root, reached by EACCES instead of ENOENT. Its own
-  // root, never the shared one above: a hollow fixture parked under a root that
-  // later assertions gate on is what makes those assertions pass.
-  //
-  // Skipped for uid 0, which is granted access whatever the mode, so the tree
-  // would scan and the gate would find the fixture.
+  // Its own root, never the shared one above: a hollow fixture parked under a root that later
+  // assertions gate on is what makes those assertions pass.
+  // Skipped for uid 0, which is granted access whatever the mode, so the tree would scan.
   if (!(process.getuid && process.getuid() === 0)) {
     const denied = mkdtempSync(join(tmpdir(), "test-audit-eacces-"));
     try {
       writeFileSync(join(denied, "hollow.test.js"), "it('x', () => { compute(); });\nit('y', () => { expect(a).toBe(1); });\n");
-      // Readable but not listable, then not readable at all: both leave the
-      // walk with nothing, so both must refuse rather than report clean.
+      // 0o444 lists the names but opens no file; 0o000 lists nothing. Both scan
+      // to zero files.
       for (const mode of [0o444, 0o000]) {
         chmodSync(denied, mode);
         const [code, err] = mainStderr(["node", "audit.mjs", "--gate", denied]);

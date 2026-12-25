@@ -1,4 +1,3 @@
-// Which progress lines the mod reads as a failure.
 import { test, expect } from 'claude-code/testing'
 import { POLL, ALIVE, START, job, world, bash } from './harness'
 
@@ -36,9 +35,8 @@ for (const line of ['t not ok 3 - fails', 't [shard 2] not ok 5 - fails', 't Err
     expect(w.wakes[0]).toContain(`matched line: ${line}`)
   })
 
-// Lines from the progress logs of green runs (#2148: merge-1123,
-// seam-spec-1071, merge-1082-live2, live967-cover), and the shapes ruled out
-// with them: a mid-line Error, an echoed rc= and a bare summary header.
+// Lines from the progress logs of green runs, and the shapes ruled out with
+// them: a mid-line Error, an echoed rc= and a bare summary header.
 for (const line of [
   '2026-11-22T05:08:57Z pen-tool-extras: colors skipped because SudokuPad changed: Error: same',
   '2026-11-22T05:16:07Z ✖ failing tests:',

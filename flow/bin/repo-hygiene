@@ -1,40 +1,35 @@
 #!/usr/bin/env python3
-"""repo-hygiene -- list what the tracker and the checkout have left lying around (#2013).
+"""repo-hygiene -- list what the tracker and the checkout have left lying around.
 
   repo-hygiene [--repo <checkout>] [--stale-days N] [--min-ignored-mb N]
 
-Runs on one repo (default: the current directory's) and prints eight sections,
-the last of which covers every public repo of that repo's owner:
+Eight sections for one repo (default: the current directory's); the last covers every
+public repo of that repo's owner:
 
   worktrees           linked worktrees with uncommitted work and no open PR
-  branches            local branches merged into origin/<default> or whose PR
-                      merged at this exact tip (a squash merge), and branches
-                      with no commit for --stale-days (default 30) and no open PR
-  open PRs            open PRs not updated for --stale-days, or in conflict with
-                      their base. A PR whose conflict state GitHub has still not
-                      computed on a second ask is listed as unknown. Nothing is
-                      rebased or closed
-  scheduled runs      the latest scheduled workflow run of each workflow, when red
+  branches            local branches merged into origin/<default> or whose PR merged at
+                      this exact tip (a squash merge), and branches with no commit for
+                      --stale-days (default 30) and no open PR
+  open PRs            open PRs not updated for --stale-days, or in conflict with their
+                      base; unknown when GitHub has not computed it on a second ask.
+                      Nothing is rebased or closed
+  scheduled runs      the latest scheduled run of each workflow, when red
   unlabelled tickets  open tickets with no label
   bot tickets         open tickets a bot filed that have no comment and no assignee
-                      (the closest the tracker gets to "nobody has read it")
-  ignored folders     git-ignored paths in the checkout of at least
-                      --min-ignored-mb (default 50; 0 lists every one) MB.
-                      A path that holds a worktree or a nested .git is listed
-                      with its size but never with a delete line.
-  PR creation policy  public repos of this repo's owner -- every one, not just
-                      this repo -- where someone who is not a collaborator can
-                      open a PR (#2627), each with the `! <command>` that sets
-                      it to collaborators_only. Archived repos and repos with
-                      PRs turned off are skipped
+  ignored folders     git-ignored paths of at least --min-ignored-mb (default 50; 0 lists
+                      every one). A path holding a worktree or a nested .git is listed
+                      with its size but never with a delete line
+  PR creation policy  the owner's public repos where a non-collaborator can open a PR,
+                      each with the `! <command>` that sets it to collaborators_only.
+                      Archived repos and repos with PRs turned off are skipped
 
-It lists and never deletes. A deletion it would propose is printed as a
-`! <command>` line, with what it would remove, for Chris to run or not.
-Dependency advisories are not part of it (the `dependencies` audit, #2012).
+It lists and never deletes: a deletion it would propose is printed as a `! <command>`
+line, with what it would remove, for Chris to run or not. Dependency advisories
+belong to the `dependencies` audit.
 
-A check that cannot run prints `did not run: <why>` under its heading, never
-`none`, and the exit status is 3. Exit 0 means every check ran, findings or
-not; exit 2 is a usage error.
+A check that cannot run prints `did not run: <why>` under its heading, never `none`, and
+the exit status is 3. Exit 0 means every check ran, findings or not; exit 2 is a usage
+error.
 """
 
 import argparse
@@ -65,7 +60,7 @@ def run(cmd, cwd=None, quiet=False):
         raise DidNotRun(f"`{cmd[0]}` is not installed or not on PATH")
     if p.returncode != 0:
         why = (p.stderr.strip() or p.stdout.strip() or f"exit {p.returncode}").splitlines()[0]
-        shown = cmd[3:] if cmd[:2] == ["git", "-C"] else cmd[1:]  # drop `git -C <path>`
+        shown = cmd[3:] if cmd[:2] == ["git", "-C"] else cmd[1:]
         raise DidNotRun(f"`{cmd[0]} {' '.join(shown[:2])}` failed: {why}")
     if quiet and p.stderr.strip():
         raise DidNotRun(f"`{cmd[0]}` warned, so its answer may be missing entries: {p.stderr.strip().splitlines()[0]}")
@@ -92,7 +87,6 @@ LIMIT = 1000
 
 
 def need(slug):
-    """The GitHub slug, or the reason there is none, raised as that check's own."""
     if isinstance(slug, DidNotRun):
         raise slug
     return slug
@@ -122,12 +116,10 @@ def merged_pr_tips(slug):
 
 
 def default_branch(repo):
-    """The remote's default branch name, e.g. `main`."""
     return git(repo, "symbolic-ref", "--short", "refs/remotes/origin/HEAD").strip().removeprefix("origin/")
 
 
 def worktrees(repo):
-    """[(path, branch or None)] of the linked worktrees, primary excluded."""
     entries, cur = [], {}
     for line in git(repo, "worktree", "list", "--porcelain").splitlines() + [""]:
         if line:
@@ -150,7 +142,6 @@ def check_worktrees(repo, slug, args):
 
 
 def stale_before(args):
-    """The epoch second a last change must be older than to count as --stale-days old."""
     return time.time() - args.stale_days * 86400
 
 
@@ -269,7 +260,7 @@ def check_ignored(repo, slug, args):
         if not entry.startswith("!! "):
             continue
         p = top / entry[3:]
-        out = run(["du", "-sk", "--", str(p)])  # any unreadable entry fails the whole check
+        out = run(["du", "-sk", "--", str(p)])
         kb = int(out.split()[0])
         if kb < floor_kb:
             continue

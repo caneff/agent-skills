@@ -1,5 +1,3 @@
-"""The names and row shapes every ledger module shares."""
-
 from __future__ import annotations
 
 import hashlib
@@ -187,7 +185,7 @@ REVIEWER_TYPES = (*APPEND_TYPES, "over-engineering")
 MUTATION_OUTCOMES = ("red", "green", "unknown")
 
 
-# What a worker does with a green of its own mutation (#2114), and the row type that records it.
+# What a worker does with a green of its own mutation, and the row type that records it.
 DISPOSITION_TYPE = "worker-disposition"
 
 

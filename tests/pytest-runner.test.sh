@@ -1,14 +1,6 @@
 #!/usr/bin/env bash
-# The end-to-end test of spec #1494 (pytest everywhere, ADR 0007), at the seam
-# AGENTS.md names, `bash tests/all.sh`. In a shadow repo of fixture suites it
-# runs the working tree's tests/all.sh, with the repo's pyproject.toml and
-# uv.lock, and checks that every `*_test.py` runs as `uv run --locked pytest
-# <file>` (#1503), that the run fails on a `*_test.py` importing `unittest`,
-# `unittest.mock` included and in any spelling, naming the file, and on one
-# from which pytest collects no tests (exit 5, #1510), that a check which
-# cannot read the suites stops the run, that labels and the summary line keep
-# their shape, that suites run on the system python3, and that both testing
-# skills state the ruling (#1511).
+# The end-to-end test of pytest everywhere (ADR 0007), at the seam AGENTS.md
+# names, `bash tests/all.sh`, run in a shadow repo of fixture suites.
 #
 # Blind to: whether a model reading python-testing-patterns or
 # setup-python-repo then writes its next test as pytest, which only a reading
@@ -31,12 +23,11 @@ trap 'rm -rf "$shadow"' EXIT
 # One environment for every shadow run, so each case does not build its own.
 export UV_PROJECT_ENVIRONMENT=$shadow/venv
 fail=0
-check() { # <name> <0|1 condition status>
+check() {
   if [ "$2" = 0 ]; then echo "ok   $1"; else echo "  FAIL $1"; fail=1; fi
 }
 
-# fresh <dest>=<fixture>...: a shadow repo holding tests/all.sh,
-# pyproject.toml, uv.lock and each fixture at its dest path.
+# fresh <dest>=<fixture>...: a shadow repo with each fixture at its dest path.
 fresh() {
   local pair
   rm -rf "$shadow/repo"; mkdir -p "$shadow/repo/tests"
@@ -62,7 +53,6 @@ fresh a/red_test.py=pytest_red
 gate
 check "a failing pytest-idiom suite goes red" "$([ "$rc" = 1 ] && has "FAIL a/red_test.py"; echo $?)"
 
-# Each import form beside a good suite, which must not be the one named.
 for form in unittest_import unittest_from_import unittest_mock_import unittest_mock_dotted_import \
     unittest_comma_import unittest_paren_import unittest_dynamic_import; do
   fresh a/idiom_test.py=pytest_idiom b/old_test.py=$form
@@ -72,9 +62,8 @@ for form in unittest_import unittest_from_import unittest_mock_import unittest_m
   check "$form: ...and names only that file" "$(! has "a/idiom_test.py imports"; echo $?)"
 done
 
-# A unittest check that cannot run has not found the tree clean: a suite it
-# cannot parse, and a `git ls-files -z` that fails (a git shim fails only that
-# call, the check's own, so the run's other git calls still work).
+# A unittest check that cannot run has not found the tree clean. The git shim
+# fails only the check's own `ls-files -z`, so the run's other git calls work.
 fresh a/idiom_test.py=pytest_idiom b/broken_test.py=unparsable
 gate
 check "a suite the unittest check cannot parse stops the gate, naming it" \

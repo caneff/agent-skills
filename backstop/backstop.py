@@ -2,32 +2,19 @@
 """`backstop.py --repo <checkout> --jobs <k> [--workflow <file>] [--notify
 <cmd>]`: the nightly full run of one repo's seam.
 
-Per change the lane runs only the repo's narrowed command; this is the one
-full run, once a night. It fetches origin and reads the tip of
-`origin/<default>`. A repo with CI is one whose caller names its full-gate
-workflow with `--workflow <file>` (`ci.yml`): that workflow already ran the
-full gate on GitHub on a daily schedule, so no seam runs locally and the night
-is the latest scheduled run of that workflow on `<default>` (`gh run list
---workflow <file> --event schedule`), whatever its status. Without
-`--workflow` the repo runs locally, whatever its workflows hold: its `**Seam**`
-command (`AGENTS.md` § End-to-end seam), runs on the tip in a throwaway
-worktree. Either way the night is one of three outcomes:
+Without `--workflow` the repo's `**Seam**` command (`AGENTS.md` § End-to-end
+seam) runs on the tip of `origin/<default>` in a throwaway worktree. With it
+no seam runs locally: the night is the latest scheduled run of that workflow
+on `<default>`, whatever its status, and its sha, not the tip, is what the
+night records.
 
     green          the seam exited 0, printed something itself (`npm ci`'s
                    output before it does not count), and no line starts
-                   `FAIL `: the tip is recorded as the last green sha.
-                   A suite whose PASS line says it ran over its CPU budget
-                   (`tests/all.sh` measures it and does not fail on it) is
-                   printed and notified as such; the night stays green. A red
-                   night prints them too, without a second notice. The same
-                   holds for the always-on word count `tests/all.sh` prints
-                   (`always-on: total <n> words, over its budget of <b>`, #2016)
-                   and for a time budget the seam did not judge
-                   (`time budget: NOT JUDGED: <why>`, #2071): the night counts
-                   the nights in a row it was not judged, under `$BACKSTOP_DIR`
-                   in `time-budget-unjudged-<owner>__<name>`, and names that
-                   count. A judged night resets it; a seam that prints no
-                   `time budget:` line leaves it as it was
+                   `FAIL `: the tip is recorded as the last green sha. A
+                   suite over its CPU budget, an always-on word count over
+                   budget, or a time budget not judged is notified; the
+                   night stays green. A red night prints them too, without
+                   a second notice
     red            the seam exited non-zero and named its failing suites with
                    `FAIL <suite>` lines
     inconclusive   anything else: the repo's origin, its owner or its
@@ -42,61 +29,45 @@ worktree. Either way the night is one of three outcomes:
                    and any exception the backstop did not expect, a failed
                    import of its neighbours included
 
-A CI run's sha, not the tip, is what a green night records and what a red
-night lists the merges up to. `MAX_RUN_HOURS` is 26: a daily schedule's latest
-run is under 24 hours old plus GitHub's start delay, so an older one means the
-run due since has not happened (dropped, or the schedule disabled after 60 days
-without a push), and yesterday's result is not tonight's.
+`MAX_RUN_HOURS` is 26: a daily schedule's latest run is under 24 hours old
+plus GitHub's start delay, so an older one means the run due since has not
+happened (dropped, or the schedule disabled after 60 days without a push),
+and yesterday's result is not tonight's.
 
-A red night files one `bug` + `ready-for-agent` ticket in the repo, naming the
-failing suites, the merges since the last green sha (the first-parent commits
-on `<default>` since it that carry a PR number, as a squash merge does) and,
-under their own heading, the direct commits since it (those that name no PR, or
-end in a number GitHub says is no PR),
-and notifies. Each failing suite carries its selector verdict, read from the
-last `selector:` comment on each merge's PR, which the worker's green run left
-there (`implement/pr_tail.py`), or the merge's own run when it made one:
+A red night files one `bug` + `ready-for-agent` ticket and notifies. Each
+failing suite carries its selector verdict, read from the last `selector:`
+comment on the PR of each merge since the last green sha:
 
     hit       the suite is in at least one merge's listing
     miss      every merge has a listing and the suite is in none of them
-    unknown   it is in no listing, but a merge has none (no comment, a
-              `not checked` one, the old verdict format, comments that could
-              not be read), there is no green sha to list merges from, or no
-              PR merge landed since it
+    unknown   it is in no listing, but a merge has none, there is no green
+              sha to list merges from, or no PR merge landed since it
 
-A failing suite that a merge's `cache:` listing names (#3079), by its command
-or its Pants address, is also tagged `cache miss` beside that verdict: the
-ticket names the address to drop from the repo's cache allowlist
-(`tests/cacheable.txt`) and the verdict row carries `cache_miss`. A merge whose
-reuse is not known (no `selector:` comment, unreadable comments, a `cache: not
-checked`) is named on the ticket with the reason.
-
-A direct commit is the non-code lane (only non-code ships directly on the
-default branch), which runs no narrowed command, so it owes no listing and
-does not make a verdict unknown. An unknown is never a miss: a merge whose
-listing is absent may have selected the suite (class 1). The verdict of each
-suite a ticket is filed for is appended to
-`selector-verdicts-<owner>__<name>.jsonl` under `$BACKSTOP_DIR`, once per
-filing so a repeat red night does not count its miss again; its `miss` rows
-are the running count the notification states. A failing suite already named
-by an open backstop ticket (one whose body carries the `<!-- backstop suites:
-[...] -->` marker) is not filed again: a red night whose every failing suite
-is named by one files nothing and notifies that it is still red, naming those
-tickets. A red CI run, once filed or named that way, has its run id appended
-to `reported-runs-<owner>__<name>`, so the same run read on a later night is
-never reported again. An inconclusive night is notified and never recorded
-green (`AGENTS.md` § Recurring defect classes, class 1). A failure to list the
-open tickets, file one or notify is said on stderr and in the exit code, never
-swallowed.
+An unknown is never a miss: a merge whose listing is absent may have selected
+the suite (class 1). A direct commit is the non-code lane, which runs no
+narrowed command, so it owes no listing and does not make a verdict unknown.
+A failing suite that a merge's `cache:` listing names, by its command or its
+Pants address, is also tagged `cache miss`: the ticket names the address to
+drop from the repo's cache allowlist (`tests/cacheable.txt`). A failing suite
+already named by an open backstop ticket (one whose body carries the
+`<!-- backstop suites: [...] -->` marker) is not filed again; a night whose
+every failing suite is so named files nothing and notifies that it is still
+red. An inconclusive night is notified and never recorded green (`AGENTS.md`
+§ Recurring defect classes, class 1). A failure to list the open tickets,
+file one or notify is said on stderr and in the exit code, never swallowed.
 
 `--jobs <k>` is required, never `nproc`: it reaches the seam as `TESTS_JOBS`,
-the job count `tests/all.sh` reads, so the full run never crowds the agents
-sharing the box. A seam that ignores `TESTS_JOBS` is that repo's to fix.
-`--notify` is the notifier, called as `<cmd> <title> <body>`; it defaults to
-this repo's `flow/bin/notify-send`. The record is `last-green-<owner>__<name>`
-under `$BACKSTOP_DIR` (default `~/.cache/backstop`), beside the night's log,
-`full-seam-<owner>__<name>.log`. Only a repo whose origin owner is the `gh`
-login is run: filing a ticket is outward-facing.
+so the full run never crowds the agents sharing the box. A seam that ignores
+`TESTS_JOBS` is that repo's to fix. `--notify` is called as `<cmd> <title>
+<body>` and defaults to this repo's `flow/bin/notify-send`. Only a repo whose
+origin owner is the `gh` login is run: filing a ticket is outward-facing.
+
+Files under `$BACKSTOP_DIR` (default `~/.cache/backstop`), each named for
+`<owner>__<name>`: `last-green-*`, the night's log `full-seam-*.log`,
+`selector-verdicts-*.jsonl` (one row per suite filed, so a repeat red night
+does not count its miss again; its `miss` rows are the count the notification
+states), `reported-runs-*` (a red CI run's id, so it is never reported twice)
+and `time-budget-unjudged-*` (the nights in a row not judged).
 
 Exit 0 green, 1 red, 2 inconclusive, 3 when a red or inconclusive night's
 ticket or notification, or a green night's over-budget notification, could not
@@ -114,9 +85,7 @@ _HERE = Path(__file__).resolve().parent
 # edge and a change there runs this directory's suites.
 sys.path.insert(0, str(_HERE))
 sys.path.insert(0, str(_HERE.parent / "common"))
-# This script's modules are the `backstop_*.py` files beside it. The origin slug
-# and the default branch come from the shared helpers. A neighbour that no longer
-# imports is an inconclusive night, said by `main`.
+# A neighbour that no longer imports is an inconclusive night, said by `main`.
 try:
     import owners
     import shellcmd
@@ -136,7 +105,7 @@ try:
     from scratch_run import one_line
 
     _IMPORT_ERROR = None
-except Exception as exc:  # any import failure, reported by main
+except Exception as exc:
     _IMPORT_ERROR = exc
 
 
@@ -174,7 +143,6 @@ def notify(cmd, title, body):
 
 
 def report_red(ctx, red, notifier):
-    """File or name the ticket for a red `Night`, notify; the exit code."""
     try:
         with last_green_path(ctx).open() as f:
             last = f.read().strip() or None
@@ -203,7 +171,6 @@ def report_red(ctx, red, notifier):
 
 
 def report_inconclusive(repo, why, notifier):
-    """Notify a night that is neither green nor red; the exit code."""
     print(f"backstop.py: {repo} inconclusive: {why}", file=sys.stderr)
     return (
         INCONCLUSIVE
@@ -283,7 +250,6 @@ def backstop(args):
         with last_green_path(ctx).open("w") as f:
             f.write(result.sha + "\n")
         print(f"backstop: {repo} green at {result.sha}")
-        # One notice per green night, naming every reported number at once.
         heads, bodies = [], []
         if over:
             heads.append(

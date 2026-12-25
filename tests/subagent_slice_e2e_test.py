@@ -1,40 +1,18 @@
-"""End-to-end test for a spec-run slice worked by a background subagent.
+"""End-to-end test for a spec-run slice worked by a background subagent: one
+slice's life through the run file, the one record every reader of a slice
+shares, in a throwaway checkout with the run cache under `SPEC_RUN_CACHE_DIR`
+and a fake HOME for the hook's settings.
 
-One subagent slice's life through the run file, which is the one record every
-reader of a slice shares, in a throwaway checkout with the run cache under
-`SPEC_RUN_CACHE_DIR` and a fake HOME for the hook's settings:
-
-- `runfile.py clump` registers a slice whose workspace is the isolation
-  worktree Claude Code made for it (`.claude/worktrees/agent-<id>`) as a
-  **subagent** clump, beside an ordinary pane clump, and refuses another
-  agent's worktree;
-- `runfile.py resume` lists it under "resume by `SendMessage` to the agent
-  id", apart from the pane worker it re-announces to;
-- `drain_worker.subagent_trees` finds its worktree for each of its tickets, so
-  `host_status` can look for live work there;
-- the named-ask hook, fed a `PreToolUse` event carrying that agent id and an
-  ask-gated command, answers `ask` naming the slice's tickets and run id, and
-  answers nothing for the main session's call;
-- a plain ticket's worker is registered the same way in a run file of its own,
-  started by the dispatching session outside any spec run, and every reader
-  above reads it (`test_a_plain_worker_in_its_own_run_file_is_read_by_every_reader`);
-- `runfile.py resume` with no run id lists the plain worker from the repo's
-  run files, which is how a compacted or resumed session finds its workers;
-- once the slice lands, resume and drain drop it.
-
-Not driven here, though the same `bash tests/all.sh` runs them:
-`implement-dispatch --subagent` and `merge-cleanup --unlock-agent` are the
-Rust lane's, each driven through its own CLI by
-`flow/lane/tests/implement_dispatch/` and
-`flow/lane/tests/merge_cleanup/`. They meet this test's chain
-at the run file only through the controller's own steps (the `Agent` call
+Not driven here: `implement-dispatch --subagent` and `merge-cleanup
+--unlock-agent` are the Rust lane's, driven by its own tests. They meet this
+chain at the run file only through the controller's own steps (the `Agent` call
 between the prep and `runfile.py clump`), which no test can drive.
 
-What a green run does NOT cover (the seam is blind to it):
+Not covered by a green run:
 - Claude Code itself: that the `Agent` call makes the `agent-<id>` worktree,
   that the hook's `ask` reason reaches the permission prompt, and that a
   subagent resumes after `claude --resume`. Those are checked by opening the
-  real thing (Chris, 2026-12-10, after #2402);
+  real thing (Chris, 2026-12-10);
 - whether a controller or a slice worker follows the prose in
   `implement/references/dispatch.md` and `implement/SKILL.md`.
 """
@@ -221,8 +199,8 @@ def test_a_plain_worker_in_its_own_run_file_is_read_by_every_reader(life):
         ([2905], "subagent", plain_agent)
     ]
     assert "resume by `SendMessage`" in life.cli("resume", plain_run)
-    # After a compaction the session has no run id to give: the repo's run
-    # files answer "which workers are mine", this one's plain worker included.
+    # After a compaction the session has no run id to give: the repo's run files
+    # answer for it.
     listed = life.cli("resume", "--repo", str(life.repo))
     assert f"subagent   {plain_agent}  #2905  in flight" in listed
     assert f"run {plain_run}" in listed
@@ -249,7 +227,6 @@ def test_a_plain_worker_in_its_own_run_file_is_read_by_every_reader(life):
 def test_an_agy_subagent_clump_records_backend_kind_and_branch_and_legacy_loads_as_claude(
     life, tmp_path
 ):
-    # Pre-existing run file written before `backend` existed loads as "claude".
     life.cli(
         "clump",
         RUN,

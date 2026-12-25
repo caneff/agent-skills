@@ -1,5 +1,5 @@
 # all.sh: repo-wide
-"""A class check (#2959): no seam key documented as not gate text is in
+"""A class check: no seam key documented as not gate text is in
 `implement/seam_gate.py` `gate_text`, and every key any module reads from the
 seam section is documented one way or the other. Repo-wide, since a new reader
 may land in any directory."""
@@ -16,7 +16,6 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def _classified(label):
-    """The lowercased keys of closing-ticket.md's `<label>:` paragraph."""
     doc = (ROOT / "implement-spec/references/closing-ticket.md").read_text()
     found = re.findall(rf"^{label}: (.*?)(?=^\S[^\n]*text:|\n\n)", doc, re.M | re.S)
     assert len(found) == 1, f"closing-ticket.md needs one `{label}:` paragraph"
@@ -26,8 +25,6 @@ def _classified(label):
 
 
 def _readers():
-    """`{path: tree}` of each tracked module that reads the seam section: the
-    reader itself and whatever imports `declaration` from it."""
     listed = subprocess.run(
         ["git", "-C", str(ROOT), "ls-files", "-z", "--", "*.py"],
         check=True,
@@ -134,7 +131,6 @@ def test_every_seam_key_any_module_reads_is_classified():
 
 
 def _gate_text_of(key, prose):
-    """The gate text of a section declaring only `key`."""
     return seam_gate.gate_text(f"## End-to-end seam\n\n- **{key}**: `marker` {prose}\n")
 
 

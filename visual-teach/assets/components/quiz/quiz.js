@@ -69,8 +69,8 @@
       badT = ctx.badT,
       liveRegion = ctx.liveRegion;
     // Single-answer never locks: a wrong pick shows feedback without revealing the
-    // answer, and the learner keeps picking until correct. Buttons stay clickable
-    // even after a correct pick, so they can browse the wrong-answer explanations.
+    // answer, and buttons stay clickable after a correct pick so the learner can
+    // browse the wrong-answer explanations.
     function reveal(chosen) {
       opts.forEach(function (b) {
         b.classList.remove("correct", "wrong");

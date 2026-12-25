@@ -1,20 +1,16 @@
 #!/usr/bin/env python3
-"""Pass one of error-handling for Python: run ruff over a scope and turn its JSON
-output into findings rows, one per handler.
+"""Pass one of error-handling for Python: run ruff over a scope and turn its JSON output
+into findings rows, one per handler.
 
-`audit.py --run <scope>` runs the pinned ruff (`--select
-BLE001,E722,S110,S112,B904,SIM105`) from the skills repo's `.venv`
-(`$RUFF_BIN` names another for the tests), never one on PATH and never fetched
-(#2214). A tool that is not installed, fails or prints something other than
-its JSON is `INCONCLUSIVE: <why>` on stderr, exit 3, no rows: a failed audit is
-never an empty findings list.
+`audit.py --run <scope>` runs the pinned ruff from the skills repo's `.venv` (`$RUFF_BIN`
+names another for the tests), never one on PATH and never fetched. A tool that is not
+installed, fails or prints something other than its JSON is `INCONCLUSIVE: <why>` on
+stderr, exit 3, no rows: a failed audit is never an empty findings list.
 
-`parse_findings` turns the output into rows (`audit.py <ruff.json>` runs it
-over a captured file); it never judges justified vs unjustified, which is the
-judgment pass (SKILL.md) reading these rows and re-bucketing them. Ruff
-reports one handler under several rules (BLE001, S110 at the `except` line,
-SIM105 at the `try` line): they merge into one row naming every rule. B904
-is a separate finding on the `raise`, so it stays its own row.
+`parse_findings` never judges justified vs unjustified: that is the judgment pass
+(SKILL.md). Ruff reports one handler under several rules (BLE001, S110 at the `except`
+line, SIM105 at the `try` line): they merge into one row naming every rule. B904 is a
+separate finding on the `raise`, so it stays its own row.
 """
 
 import json
@@ -34,7 +30,6 @@ _CATEGORY = {
     "S112": "try-except-continue",
     "B904": "raise-without-from",
 }
-# lower index wins when >1 category fires on the same handler.
 _PRIORITY = [
     "bare-except",
     "raise-without-from",
@@ -44,11 +39,8 @@ _PRIORITY = [
 
 
 def _merge_onto_handlers(hits, spans):
-    """Move hits onto the handler they belong to. A handler is anchored by
-    its S110 / S112 hit, whose span covers the `except` clause and its body:
-    a hit that starts inside that span (BLE001 on a name on a later line of a
-    wrapped `except`) joins it, and so does a SIM105, reported at the `try`
-    line, whose span contains the handler. A hit with no anchor stays."""
+    """Move hits onto their handler, anchored by its S110 / S112 hit: ruff reports BLE001 on a
+    later line of a wrapped `except` and SIM105 at the `try` line. A hit with no anchor stays."""
     anchors = [
         k
         for k, fired in hits.items()
@@ -73,20 +65,14 @@ def _merge_onto_handlers(hits, spans):
 
 
 def parse_findings(ruff_json):
-    """Parse ruff's JSON output into findings rows.
-
-    Pure: raw captured JSON text in, a list of findings-schema dict rows out.
-    No subprocess, no filesystem. `bucket` defaults to "fix" — a
-    caught-and-dropped exception is a real smell by construction, same
-    reasoning `duplication`'s parser uses for a token clone — pass two
-    downgrades a row to "justified" once it reads the except in context. Hits
-    on the same handler merge into one row noting every code that fired. A
-    file ruff could not parse (`invalid-syntax`) was not judged: one
-    `unparsed` row.
+    """Ruff's JSON output as findings rows. `bucket` defaults to "fix": a caught-and-dropped
+    exception is a smell by construction, and pass two downgrades a row to "justified" once it
+    reads the except in context. Hits on one handler merge into one row. A file ruff could
+    not parse (`invalid-syntax`) was not judged: one `unparsed` row.
     """
-    hits = {}  # (file, line) -> list of (code, category, message)
+    hits = {}
     spans = {}  # (file, line) -> last row of the statement ruff reported
-    unparsed = {}  # file -> (line, message), the first report of it
+    unparsed = {}
     for item in json.loads(ruff_json):
         # A syntax error comes back whatever was selected, with this code or
         # none: the file was not judged.
@@ -142,8 +128,6 @@ class Inconclusive(Exception):
 
 
 def _run_json(tool, env_var, args):
-    """The stdout of the pinned `tool`, which exits 0 or 1 (findings) with a
-    JSON report there; anything else raises `Inconclusive`."""
     done = auditlib.run_tool(
         auditlib.python_tool(tool, env_var), args, None, Inconclusive
     )

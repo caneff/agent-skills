@@ -1,6 +1,3 @@
-"""Setup the split run-file suites share; not a suite itself. Each suite
-points `SPEC_RUN_CACHE_DIR` at a per-test directory through the `cache`
-fixture, which keeps every case off the real `~/.cache/spec-run`."""
 # test-only: the run-file suites'
 
 import json
@@ -18,9 +15,8 @@ from run_fixtures import SHA_A, make_pane, reopen_permissions
 RUNFILE = str(Path(__file__).resolve().parent / "runfile.py")
 
 
-# A real git checkout for every `start` that is not about the target repo: this
-# repo's own primary checkout, which `runfile.start` resolves the same way
-# (this suite may run from a linked worktree).
+# This repo's own primary checkout, resolved as `runfile.start` resolves it: the
+# suite may run from a linked worktree.
 REPO = runfile.checkout_top(str(Path(__file__).resolve().parent / ".."))
 
 AGENT_ID = "a503d30c019106b32"
@@ -29,10 +25,9 @@ AGENT_TREE = f"/w/.claude/worktrees/agent-{AGENT_ID}"
 
 @pytest.fixture
 def cache(tmp_path, monkeypatch):
-    """An empty cache dir standing in for `~/.cache/spec-run`, named by
-    `SPEC_RUN_CACHE_DIR` for the test. Two tests take a directory's read or
-    write permission away, so teardown opens the tree back up before pytest's
-    own cleanup reaches it."""
+    """An empty cache dir named by `SPEC_RUN_CACHE_DIR` for the test. Teardown
+    reopens the permissions two tests take away, before pytest's own cleanup
+    reaches the tree."""
     root = tmp_path / "cache"
     root.mkdir()
     monkeypatch.setenv("SPEC_RUN_CACHE_DIR", str(root))

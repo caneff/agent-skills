@@ -1,6 +1,6 @@
 # all.sh: repo-wide (reads every audit's code)
-"""No audit fetches a tool at run time (#2214): every audit module runs the
-copy this repo's lockfiles install."""
+"""No audit fetches a tool at run time: every audit module runs the copy this
+repo's lockfiles install."""
 
 import ast
 import re
@@ -22,9 +22,6 @@ _SOURCE = re.compile(
 
 
 def _python_fetches(source):
-    """The lines of `source` building a command that starts with `uvx`, or
-    with `npx` and a package to fetch: a list or tuple of words, or one
-    string. A name merely mentioning a tool is not a command."""
     found = []
     for node in ast.walk(ast.parse(source)):
         if isinstance(node, (ast.List, ast.Tuple)) and node.elts:
@@ -99,9 +96,6 @@ def test_no_audit_module_builds_a_fetching_command():
 
 
 def test_no_skill_tells_a_session_to_fetch_a_pinned_tool():
-    """ruff, mutmut, pytest and Stryker, which this repo pins for the
-    audits, are never run through `uvx` or `npx -p` by a skill's own recipe
-    either."""
     pinned = re.compile(
         r"\buvx\s+(?:--with\s+\S+\s+)?(?:ruff|mutmut|pytest)\b"
         r"|\bnpx\b.*@stryker-mutator/"
