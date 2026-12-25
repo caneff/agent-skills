@@ -128,7 +128,7 @@ def verify_pr(ctx, branch, anchor, kind, reran):
     held = run_hold.reason(view["number"], ctx.repo, ctx.tracker)
     if held:  # asked again at the merge; here so a held PR runs no seam
         raise drain_errors.Deferred(held, view)
-    check_merge(ctx, branch, view)
+    check_merge(ctx, branch, view, kind)
     visual_check(ctx, branch, view)
     return view
 
@@ -227,13 +227,14 @@ def merge(ctx, view):
         raise drain_errors.Deferred(exc.line, view) from exc
 
 
-def check_merge(ctx, branch, view):
+def check_merge(ctx, branch, view, kind=None):
     """`drain_seam.seam` on the PR, once: a main that moves under it owes no
-    second run (#3134). A slice whose repo declares that its CI runs the seam (#2277)
-    merges on the checks its head has, with no run here."""
+    second run (#3134). A slice, or a spec's integration PR (`kind` SPEC, #3282),
+    whose repo declares that its CI runs the seam (#2277) merges on the checks its
+    head has, with no run here; a head with no check at all takes the run."""
     log = str(Path(ctx.log_dir, f"{branch}-seam.log"))
     if (
-        drain_config.into_spec(ctx)
+        (drain_config.into_spec(ctx) or kind == drain_config.SPEC)
         and view["statusCheckRollup"]
         and seam_declaration.ci_of(ctx.root, ctx.default)[0]
     ):

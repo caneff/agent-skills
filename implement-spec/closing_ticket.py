@@ -197,6 +197,20 @@ def seam_command(seam):
     return command
 
 
+def ci_declared(root):
+    """Whether the repo's `AGENTS.md` declares that its CI runs the seam on PRs
+    into a spec's integration branch (`- **CI**: runs the seam on PRs into
+    spec-<p>`): then the integration PR's green CI is the spec's full run and
+    the closing check runs no full seam locally (#3282). Imported inside the
+    function for the reason `seam_command` is."""
+    implement_dir = str(Path(__file__).resolve().parent.parent / "implement")
+    if implement_dir not in sys.path:
+        sys.path.insert(0, implement_dir)
+    from seam_declaration import ci_of
+
+    return ci_of(root)[0]
+
+
 def _after_it_passes(spec, one_slice):
     """What becomes of the end-to-end test once the closing check has passed.
 
@@ -288,6 +302,7 @@ def body(
             "or an empty list to say there are none"
         )
     seam, blind_to = seam_of(root, seam, blind_to)
+    in_ci = ci_declared(root)
     surfaces = [s.strip() for s in surfaces if s and s.strip()]
     branch = f"spec-{spec}"
     # The slices merged into origin/spec-<n> on GitHub; the spec run's own
@@ -347,8 +362,15 @@ def body(
     lines += _after_it_passes(spec, one_slice)
     if not one_slice:
         lines += [
-            f"The end-to-end check is that seam run on `{branch}` merged with "
-            f"current `origin/{default}`.",
+            (
+                f"The end-to-end check is the new end-to-end test run on "
+                f"`{branch}` merged with current `origin/{default}`; this "
+                "repo's CI runs the full seam on the integration PR, so the "
+                "full seam is not run locally."
+                if in_ci
+                else f"The end-to-end check is that seam run on `{branch}` "
+                f"merged with current `origin/{default}`."
+            ),
             "",
             "### The spec-level review",
             "",
@@ -370,9 +392,15 @@ def body(
             "finding (steps 2–3 of `implement/references/review.md` § Review) and runs "
             "what `python3 ~/.agents/skills/implement/selector_check.py "
             f"command --root .` prints on `{branch}` with `origin/{default}` "
-            "merged in again, the repo's per-change command; the closing "
-            "check's end-to-end run is the one full run besides the nightly "
-            "backstop. "
+            "merged in again, the repo's per-change command; "
+            + (
+                "the integration PR's green CI is the spec's full seam run, "
+                "so no full seam runs locally. "
+                if in_ci
+                else "the closing check's end-to-end run is the one full run "
+                "besides the nightly backstop. "
+            )
+            +
             f"`fix-check.sh {spec} origin/{branch}` then exits 0.",
             "",
         ]
@@ -380,8 +408,13 @@ def body(
         "### Acceptance criteria",
         "",
         "- [ ] One end-to-end test drives the whole spec's acceptance "
-        f"criteria at the seam above, and `{seam_command(seam)}` runs "
-        "it green before the file goes",
+        "criteria at the seam above, and "
+        + (
+            "it runs green on its own, with the per-change command, before "
+            "the file goes; the full seam is CI's on the integration PR"
+            if in_ci
+            else f"`{seam_command(seam)}` runs it green before the file goes"
+        ),
         "- [ ] What the seam is blind to is stated in the test's own "
         "comment and repeated in the evidence comment on the spec, so "
         "the next reader knows what a green run does not cover",
