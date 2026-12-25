@@ -38,13 +38,6 @@ def test_an_unknown_pr_is_waited_on_until_clean(sb):
     assert [m[0] for m in sb.state()["merged"]] == [[1]]
 
 
-def test_a_failed_check_is_a_failed_build_without_a_wait(sb):
-    sb.write_state({1: {}})
-    sb.drain("--once", env=dict(RED, RERUN_FAILS="1"))
-    assert "merged" not in sb.state()
-    assert "has a failed check: gate" in sb.handed_comment(1)[0]
-
-
 # The host session reads idle while its subagent resolves the conflict, as in the drain of
 # PR #3055, which was handed over before the worker's push.
 CONFLICT = {

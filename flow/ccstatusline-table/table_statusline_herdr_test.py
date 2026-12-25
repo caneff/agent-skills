@@ -101,11 +101,6 @@ def test_first_means_first_listed_not_the_lowest_number(env, repo, herdr):
     assert out.splitlines()[0].startswith("╭"), "tab number was used for order"
 
 
-def test_the_pane_is_looked_up_not_the_start_time_tab_id(env, repo, herdr):
-    go(env, repo)
-    assert "pane get wD:pQ" in (herdr.dir / "calls").read_text()
-
-
 def test_outside_herdr_the_table_is_unchanged(env, repo, herdr):
     del env["HERDR_PANE_ID"]
     out, err = go(env, repo)

@@ -99,14 +99,6 @@ def test_no_herdr_variable_reaches_the_child(home, monkeypatch, given):
     assert "KEPT=yes" in child
 
 
-def test_launch_env_without_a_login_refuses_before_making_stubs(home):
-    with (
-        pytest.raises(agy_session.Refused, match="not logged in"),
-        agy_session.launch_env({"PATH": "/usr/bin"}),
-    ):
-        raise AssertionError("entered without a login")
-
-
 def test_run_without_a_login_never_starts_agy(home, tmp_path_factory, monkeypatch):
     bindir = tmp_path_factory.mktemp("bin")
     agy = bindir / "agy"

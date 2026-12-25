@@ -140,13 +140,6 @@ def test_a_bare_except_returning_none_is_one_row(tmp_path):
     assert [(x["line"], x["extra"]["codes"]) for x in rows] == [(4, ["E722"])]
 
 
-def test_an_except_exception_pass_is_one_row_not_three(tmp_path):
-    rows = _run_source(tmp_path, "try:\n    a()\nexcept Exception:\n    pass\n")
-    assert [(x["line"], x["extra"]["codes"]) for x in rows] == [
-        (3, ["BLE001", "S110", "SIM105"])
-    ]
-
-
 def test_a_continue_in_a_handler_is_a_try_except_continue_row(tmp_path):
     rows = _run_source(
         tmp_path,

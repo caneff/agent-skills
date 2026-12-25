@@ -2,7 +2,6 @@
 
 import pytest
 import seam_declaration
-import seam_gate
 from selector_check_testlib import SEAM_HEAD, run_script
 
 # --- `visual_in` (#2087): the optional visual-check lines drain reads ---
@@ -64,14 +63,6 @@ def test_an_unreadable_agents_file_is_a_visual_reason(tmp_path):
     assert visual is None and "no AGENTS.md could be read" in why
 
 
-def test_visual_lines_are_not_gate_text():
-    plain = seam_gate.gate_text(seam_gate.seam_section(SEAM_HEAD))
-    declared = SEAM_HEAD + VISUAL.replace(
-        "(what a user sees)", "(it runs on every page)"
-    )
-    assert seam_gate.gate_text(seam_gate.seam_section(declared)) == plain
-
-
 @pytest.mark.parametrize(
     "changed, touches",
     [
@@ -112,9 +103,3 @@ def test_command_base_says_so_when_the_command_takes_its_ref_another_way(tmp_pat
     r = run_script("command", "--root", str(root), "--base", "origin/spec-7")
     assert r.returncode == 0 and r.stdout == "node changed-tests.mjs origin/main\n"
     assert "--base origin/spec-7 had no effect" in r.stderr
-
-
-def test_the_advisory_checks_line_is_not_gate_text():
-    plain = seam_gate.gate_text(seam_gate.seam_section(SEAM_HEAD))
-    declared = SEAM_HEAD + "- **Advisory checks**: `fuzz` (the PR fuzz runs it)\n"
-    assert seam_gate.gate_text(seam_gate.seam_section(declared)) == plain

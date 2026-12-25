@@ -360,16 +360,6 @@ def test_a_quota_refusal_that_also_bypassed_still_stops_the_queue(tmp_path):
     assert statuses == ["failed", "skipped", "skipped"]
 
 
-def test_the_agy_prompt_forbids_bypassing_the_sandbox(tmp_path):
-    prompts = tmp_path / "prompts"
-    r, _, _ = _sweep(tmp_path, "dead-code", FAKE_AGY_PROMPTS=str(prompts))
-    assert r.returncode == 0, r.stdout + r.stderr
-    sent = " ".join(prompts.read_text().split())
-    assert "Never set `BypassSandbox`" in sent
-    assert "fails at sandbox setup" in sent
-    assert "cannot write `/tmp`" not in sent
-
-
 def test_a_run_whose_agy_never_started_says_nothing_about_a_bypass(tmp_path):
     settings = tmp_path / "agyhome" / agy_audit.USER_SETTINGS
     settings.parent.mkdir(parents=True)

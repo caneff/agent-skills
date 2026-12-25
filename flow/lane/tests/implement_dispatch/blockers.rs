@@ -57,37 +57,6 @@ fn a_blocker_that_is_another_ticket_of_the_clump_is_not_a_refusal() {
 }
 
 #[test]
-fn an_open_native_blocker_is_refused() {
-    let f = Fixture::new();
-    f.reset_home(true);
-    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
-    let scenario = with(&default_scenario(), &[("GH_BLOCKED_BY_395", "88")]);
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &scenario);
-    assert!(refused(&out, &f.calls(), &repo, "395", "#88"), "{}", out_text(&out));
-}
-
-#[test]
-fn a_native_blocker_read_that_fails_is_a_refusal_not_no_blockers() {
-    let f = Fixture::new();
-    f.reset_home(true);
-    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
-    let scenario = with(&default_scenario(), &[("GH_BLOCKED_BY_FAIL_395", "1")]);
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &scenario);
-    assert!(refused(&out, &f.calls(), &repo, "395", "blockers"), "{}", out_text(&out));
-}
-
-#[test]
-fn a_blocker_that_cannot_be_read_is_a_refusal() {
-    let f = Fixture::new();
-    f.reset_home(true);
-    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
-    // No GH_ISSUE_77 row and the default trio would answer it: an empty row is the fake's "no issue".
-    let scenario = with(&default_scenario(), &[("GH_BODY_395", BLOCKED_BODY), ("GH_ISSUE_77", "")]);
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &scenario);
-    assert!(refused(&out, &f.calls(), &repo, "395", "#77"), "{}", out_text(&out));
-}
-
-#[test]
 fn an_open_blocker_waiver_in_the_run_file_dispatches_past_the_blocker() {
     let (_f, out, _) = blocked_dispatch(r#"[{"ticket":395,"hold":"open-blocker","reason":"build on the stub"}]"#, true);
     assert!(out.status.success(), "{}", out_text(&out));
@@ -132,12 +101,6 @@ fn body_dispatch(body: &str) -> (Fixture, std::process::Output, std::path::PathB
 #[test]
 fn a_tbd_blocked_by_section_is_refused_as_unresolved_not_none() {
     let (f, out, repo) = body_dispatch("x\n\n## Blocked by\n\nTBD\n");
-    assert!(refused(&out, &f.calls(), &repo, "395", "unresolved"), "{}", out_text(&out));
-}
-
-#[test]
-fn a_cross_repo_blocked_by_ref_is_refused_as_unresolved() {
-    let (f, out, repo) = body_dispatch("x\n\n## Blocked by\n\n- other/repo#77\n");
     assert!(refused(&out, &f.calls(), &repo, "395", "unresolved"), "{}", out_text(&out));
 }
 

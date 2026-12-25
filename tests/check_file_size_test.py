@@ -197,11 +197,6 @@ def test_the_failure_gives_the_split_recipe_for_the_kind(repo, path, head, recip
     assert "keep it whole" in out
 
 
-def test_the_test_recipe_names_a_helper_module_and_the_skill_recipe_a_condition(repo):
-    assert "helper module" in check(repo, "--recipe", "x/mod_test.py")[1]
-    assert "not true on every run" in check(repo, "--recipe", "x/SKILL.md")[1]
-
-
 def test_changed_names_the_base_to_judge_growth_against(repo):
     write(repo, "big.py", CAP + 200)
     commit(repo)

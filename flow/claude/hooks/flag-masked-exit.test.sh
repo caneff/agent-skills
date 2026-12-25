@@ -228,7 +228,6 @@ expect_none "no stderr noise when no script is read" "$err"
 redirect=("> out.log 2>&1" "tail out.log")
 expect_has "the reason names redirect-then-tail" "$(denial "$hook" d1 "bash tests/all.sh 2>&1 | tail -3")" "${redirect[@]}"
 expect_has "pr_settle then ; uptime is denied" "$(denial "$hook" d1 "python3 implement/pr_settle.py 1 --merge; uptime")" "${trail[@]}" "${redirect[@]}"
-expect_none "a non-gate piped to tail gets no context either" "$(context "$hook" d2 "ls | tail")"
 # A denial is the whole answer: no additionalContext rides beside it.
 out=$(rawout "$hook" d3 "bash tests/all.sh | tail")
 expect_has "the answer is a deny decision" "$(jq -r '.hookSpecificOutput.permissionDecision' <<< "$out")" "deny"

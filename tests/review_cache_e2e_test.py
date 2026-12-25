@@ -13,9 +13,8 @@ byte-identical. This drives the shipped scripts as subprocesses, from a linked w
      the split (#1777): `review_cache_e2e_golden/` was written by render-brief at 84c70295,
      with the temp directory masked as `<TMP>`. A deliberate change to a brief's text
      rewrites them.
-  4. The ledger report over every row family is byte-identical to the pre-refactor ledger's
-     (#1775, #1776): `multi-axis-code-review/review_ledger_golden/families.*`, also written at
-     84c70295. The harvest-fixture pin beside it covers the harvest path.
+  4. (The ledger report over every row family is pinned by
+     `multi-axis-code-review/review_ledger_report_pin_test.py`.)
 
 Seam: `bash tests/all.sh`, which runs this file.
 
@@ -38,7 +37,6 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 MACR = ROOT / "multi-axis-code-review"
 GOLDEN = Path(__file__).resolve().parent / "review_cache_e2e_golden"
-LEDGER_GOLDEN = ROOT / "multi-axis-code-review" / "review_ledger_golden"
 FLAGS = [
     "--base",
     "origin/main",
@@ -154,22 +152,3 @@ def test_each_axis_brief_is_byte_identical_to_the_renderer_before_the_split(box,
         written.read_text().replace(str(tmp), "<TMP>")
         == (GOLDEN / f"brief-9-{axis}.md").read_text()
     )
-
-
-def test_the_report_over_every_row_family_is_byte_identical_to_the_ledger_before_the_refactor(
-    box,
-):
-    tmp, _wt, env = box
-    ledger = LEDGER_GOLDEN / "families.jsonl"
-    for args, golden in (
-        (["--format", "md"], "families.md"),
-        (["--format", "json"], "families.json"),
-        (
-            ["--prices", LEDGER_GOLDEN / "prices.json", "--split", "none"],
-            "families-priced.md",
-        ),
-    ):
-        out = run(
-            tmp, env, MACR / "review_ledger.py", "report", "--ledger", ledger, *args
-        )
-        assert out + "\n" == (LEDGER_GOLDEN / golden).read_text(), golden

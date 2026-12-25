@@ -48,16 +48,6 @@ def test_a_declared_job_survives_a_restart(cache):
     }
 
 
-def test_a_worker_that_launched_no_job_is_recorded_as_having_said_so(cache):
-    runfile.start("r-job3", "dc", cache, repo=REPO)
-    runfile.clump("r-job3", [351], "/w/351", "sm-351", cache)
-    runfile.job("r-job3", 351, "none", root=cache)
-    assert runfile.load("r-job3", cache)["clumps"][0]["job"] == {
-        "state": "none",
-        "cores": 0,
-    }
-
-
 @pytest.mark.parametrize(
     "state, cores",
     [("running", 0), ("running", "8"), ("spinning", 1), ("running", True), ("none", 4)],

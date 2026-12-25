@@ -66,17 +66,12 @@ def read_gap(report_dir):
 KEPT_DOT_DIRS = frozenset({".github", ".claude", ".husky", ".circleci", ".gitlab"})
 
 
-def walk_source(root, suffix=".py", skip=None):
+def walk_source(root, suffix=".py"):
     """Sorted repo-relative `suffix` paths (a string or a tuple of them)
     under `root`, pruning `EXCLUDED_DIRS` and dot-dirs other than
     `KEPT_DOT_DIRS` before descending into them. Only paths that resolve
     to a regular file: a dangling symlink is dropped, a live link to a file
-    is kept.
-
-    `skip`, when given, is a callable taking a `/`-joined relative path and
-    returning True to drop it from the result — an additional per-file
-    filter on top of the directory pruning above (e.g. `is_test_or_fixture`
-    below, for a caller that wants only "real" source modules)."""
+    is kept."""
     paths = []
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = [
@@ -87,9 +82,7 @@ def walk_source(root, suffix=".py", skip=None):
         for filename in filenames:
             path = Path(dirpath, filename)
             if filename.endswith(suffix) and path.is_file():
-                rel = os.path.relpath(path, root).replace(os.sep, "/")
-                if skip is None or not skip(rel):
-                    paths.append(rel)
+                paths.append(os.path.relpath(path, root).replace(os.sep, "/"))
     return sorted(paths)
 
 
@@ -344,8 +337,7 @@ def is_test_or_fixture(path):
     `.mjs` or `.js` file, or under an excluded or `fixtures/` directory.
 
     The one home for the skip rule mutation-audit's `sibling_tests` used to
-    carry by hand — pass it as `walk_source`'s `skip=` to get only "real"
-    source modules, or call it directly the way `sibling_tests` does."""
+    carry by hand; callers call it directly the way `sibling_tests` does."""
     parts = path.split("/")
     dirs, name = parts[:-1], parts[-1]
     if EXCLUDED_DIRS & set(dirs):

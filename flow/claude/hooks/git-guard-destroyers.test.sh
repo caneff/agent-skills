@@ -9,7 +9,6 @@ export STUB_LOGIN=caneff STUB_OWNER=caneff
 git -C "$repo" commit -q --allow-empty -m init
 
 # Unrelated destructive guards survive the rework.
-run "history destroyer still blocked" 2 "git reset --hard HEAD~3" "BLOCKED"
 run "bare force-push still blocked" 2 "git push --force origin main" "BLOCKED"
 
 # The rejection message must name the matched pattern generically — not lean

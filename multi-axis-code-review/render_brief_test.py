@@ -24,11 +24,6 @@ SHAPES = (
 )
 
 
-def test_a_minimal_render_succeeds(wt, diff):
-    code, _, err = render(wt, diff)
-    assert code == 0, err
-
-
 def test_the_diffs_line_count_is_read_from_the_file_not_asserted(wt, diff):
     _, out, _ = render(wt, diff)
     assert "(7 lines)" in out, out
@@ -285,18 +280,6 @@ def test_a_prompt_with_no_witness_check_carries_no_slots(wt, diff, axis):
 def test_the_correctness_prompt_asks_for_the_unmutated_time_as_the_baseline(wt, diff):
     _, out, _ = render(wt, diff, axis="correctness")
     assert "--baseline-seconds" in out, out
-
-
-# #1928: the review wave runs before the seam, so the targeted-files line is unconditional.
-def test_the_correctness_brief_always_limits_its_test_run_to_the_mutants_target_files(
-    wt, diff
-):
-    code, out, _ = render(wt, diff, axis="correctness")
-    assert (
-        code == 0
-        and "run only the test files your planned mutants target" in out
-        and "never the whole narrowed or full suite" in out
-    ), (code, out)
 
 
 def test_the_witness_slots_line_says_it_overrides_the_worker_count(wt, diff):

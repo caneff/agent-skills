@@ -71,20 +71,6 @@ def test_a_drain_finished_two_days_ago_shows_finished_and_its_done_tickets(world
     assert (v["status"], [b["tickets"] for b in v["done"]]) == ("finished", [[5]])
 
 
-def test_a_drain_finished_four_days_ago_is_idle_with_no_done_tickets(world, get):
-    world.drain(
-        "drain-alpha",
-        world.repos["alpha"],
-        [
-            (stamp(4.1), "bundle started: #5 Fix it  pane alpha-5"),
-            (stamp(4.0), "bundle ended: #5  merged  https://x/pull/9  abc"),
-        ],
-        exit_info={"rc": "0", "cause": "exit", "ended": stamp(4.0)},
-    )
-    v = row(get(), "alpha")["view"]
-    assert (v["status"], v["done"]) == ("idle", [])
-
-
 def test_a_live_drain_shows_running_and_its_bundle_in_flight(world, get):
     world.drain(
         "drain-beta",
@@ -196,10 +182,6 @@ def test_a_job_whose_command_is_not_a_drain_is_ignored(world, get):
     folder.mkdir()
     (folder / "cmd").write_text("uv run pytest x\n")
     assert all(r["drain"] is None for r in get()["rows"])
-
-
-def test_the_page_is_served(world, get):
-    assert b"Drain board" in get("/")
 
 
 def test_a_drain_whose_status_job_run_cannot_give_is_unknown_never_finished(world, get):

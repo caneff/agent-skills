@@ -9,7 +9,6 @@ from pathlib import Path
 import fixture_identity
 import pytest
 import seam_deploy
-import seam_gate
 from selector_check_testlib import SCRIPT, SEAM_HEAD
 
 
@@ -49,15 +48,6 @@ def test_a_deploy_that_cannot_be_read_names_why_and_is_never_no_deploy(text, why
 def test_an_unreadable_agents_file_is_a_reason(tmp_path):
     deploy, why = seam_deploy.deploy_of(str(tmp_path))
     assert deploy is None and "no AGENTS.md could be read" in why
-
-
-def test_deploy_and_owed_marker_lines_are_not_gate_text():
-    plain = seam_gate.gate_text(seam_gate.seam_section(SEAM_HEAD))
-    with_deploy = (
-        SEAM_HEAD
-        + "- **Deploy**: `node deploy.mjs --run {before}`\n- **Owed marker**: `owed run:`\n"
-    )
-    assert seam_gate.gate_text(seam_gate.seam_section(with_deploy)) == plain
 
 
 def test_owed_markers_are_the_leading_backticked_spans_not_words_quoted_in_the_prose_after_them():

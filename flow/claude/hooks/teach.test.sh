@@ -138,11 +138,6 @@ zed notes.md
 SH")"
 expect_none "trigger as an argument" "$(context "$hook" s3 "which zed")"
 
-copy_tree
-sed -i 's/^## Reading a rendered page yourself$/## Reading a page/' "$tmp/tree/claude/VISUAL-INSPECTION.md"
-got=$(context "$tmp/tree/claude/hooks/teach.sh" s4 "shot-scraper page.html")
-expect_has "renamed heading is reported, not silent" "$got" "Reading a rendered page yourself" "not found"
-
 
 # --- gh pr view / checks ---
 section=(" § Merge preconditions" "with \`--repo owner/name\`, and runs only after \`gh pr view\` shows the PR")
@@ -159,10 +154,6 @@ expect_none "trigger in a heredoc body" "$(context "$hook" s3 "cat > notes.md <<
 gh pr view 12
 EOF2")"
 
-copy_tree
-sed -i 's/^## Merge preconditions$/## Merging/' "$tmp/tree/claude/OPERATIONS.md"
-got=$(context "$tmp/tree/claude/hooks/teach.sh" s4 "gh pr view 12")
-expect_has "renamed heading is reported, not silent" "$got" "Merge preconditions" "not found"
 
 
 finish

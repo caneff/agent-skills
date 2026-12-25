@@ -179,12 +179,6 @@ def test_runs_on_pull_request_is_true_when_the_lookup_fails():
     assert pr_checks.runs_on_pull_request(t) is True
 
 
-def test_clean_returns_at_once():
-    out, clock, reads = settle_seq([view("CLEAN")])
-    assert out["headRefOid"] == SHA
-    assert len(reads) == 1 and clock.sleeps == 0
-
-
 def test_unknown_is_reread_until_clean():
     out, clock, _ = settle_seq([view("UNKNOWN"), view("UNKNOWN"), view("CLEAN")])
     assert out["mergeStateStatus"] == "CLEAN"

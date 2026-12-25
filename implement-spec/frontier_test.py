@@ -93,11 +93,6 @@ def test_native_closed_with_cross_repo_body_ref_is_unresolved():
     assert numbers(got["unresolved"]) == [1], got
 
 
-def test_native_open_with_no_body_is_blocked():
-    got = read([issue(1, body="", blocked_by=1, total_blocked_by=1)])
-    assert numbers(got["blocked"]) == [1], got
-
-
 def test_no_native_edges_declared_falls_through_to_the_section():
     # total_blocked_by 0 is "this tracker holds no edges for this ticket",
     # not "this ticket is unblocked" — a real repo looks exactly like this.

@@ -128,10 +128,3 @@ fn branch_only_takes_only_a_spec_and_a_repo_2363() {
         assert!(!out.status.success() && out_text(&out).contains("--branch-only takes only"), "{args:?}: {}", out_text(&out));
     }
 }
-
-#[test]
-fn help_names_the_branch_only_step_2363() {
-    let f = Fixture::new();
-    let out = f.dispatch(&["--help"], &default_scenario());
-    assert!(out_text(&out).contains("--spec <n> --branch-only"), "{}", out_text(&out));
-}

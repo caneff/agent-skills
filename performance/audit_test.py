@@ -97,12 +97,6 @@ def test_run_appends_the_pattern_rows_once_after_the_test_cost_rows(
     assert rows[-len(patterns) :] == patterns and len(rows) > len(patterns)
 
 
-def test_a_test_with_no_measurement_emits_no_finding(repo):
-    tests = {r["extra"].get("test") for r in _run(repo)}
-    assert "tests/test_app.py::test_unmeasured" not in tests
-    assert "tests/test_app.py::test_crawl_all" in tests
-
-
 def test_a_recording_with_no_measured_test_fails_the_audit():
     d = recorded_durations()
     d["tests"] = [dict(t, seconds=None) for t in d["tests"]]

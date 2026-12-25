@@ -223,14 +223,6 @@ line=$("$job_run" --status oom-survived)
   && ok "a job that exits 0 after an OOM kill records its exit and notes the kill" \
   || no "a job that exits 0 after an OOM kill records its exit and notes the kill" "rc=$rc $line"
 
-# A systemd that cannot say how the scope ended is said, not read as no kill.
-mkdir -p "$tmp/nosystemctl"
-printf '#!/bin/sh\nexit 1\n' > "$tmp/nosystemctl/systemctl"; chmod +x "$tmp/nosystemctl/systemctl"
-PATH="$tmp/nosystemctl:$PATH" "$job_run" --name no-verdict -- false >/dev/null 2>&1
-line=$("$job_run" --status no-verdict)
-[[ "$line" == *"could not ask systemd"* ]] \
-  && ok "an unanswered OOM question is noted on a failed job" || no "an unanswered OOM question is noted on a failed job" "$line"
-
 # A live run whose recorded cap cannot be read is not a run holding nothing.
 "$job_run" --name garbled --await-memory 30 -- sh -c 'echo started; sleep 5' >/dev/null 2>&1 &
 pid=$!

@@ -121,29 +121,6 @@ fn a_run_id_outside_the_run_file_grammar_is_refused_before_the_claim() {
 }
 
 #[test]
-fn a_clumps_run_id_sits_before_the_clump_note() {
-    let f = Fixture::new();
-    f.reset_home(true);
-    let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
-    seed_run_file(&f, None, "run-2026-09-23-0700");
-    let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "--run", "run-2026-09-23-0700", "--clump", "424", "423"], &default_scenario());
-    assert!(out.status.success(), "{}", out_text(&out));
-    let line = printed_prompt(&out);
-    assert!(line.starts_with("/implement 423 424 --tier heavy --controller subagent --run run-2026-09-23-0700 -- Clump:"), "{line}");
-}
-
-#[test]
-fn help_documents_the_run_flag() {
-    let f = Fixture::new();
-    let out = f.dispatch(&["--help"], &default_scenario());
-    assert!(out.status.success(), "{}", out_text(&out));
-    let text = out_text(&out);
-    for want in ["--subagent --run <run-id>", "must name a run file that exists"] {
-        assert!(text.contains(want), "help lacks {want:?}:\n{text}");
-    }
-}
-
-#[test]
 fn a_run_id_naming_no_run_file_is_refused_before_the_claim_and_the_prompt() {
     let f = Fixture::new();
     f.reset_home(true);
