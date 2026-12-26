@@ -16,7 +16,7 @@ subcommands exit 0 whatever they recorded, and a failed post is said on stdout,
 so no caller has a status to read as a reason to hold or allow a merge.
 
 A repo with no `Narrowed` line gets no listing run (`list` exits 3 and writes no
-state) and no comment.
+state) and no comment. For a slice's scope (`--slice`) read `Slice` for `Narrowed`.
 
 The listing command is the section's `Listing` line, else the narrowed command
 with `--list` appended when that is one plain command, else none
@@ -73,16 +73,20 @@ Listing = collections.namedtuple("Listing", "command error", defaults=(None,))
 _NOT_PLAIN = re.compile(r"[;&|<>()#]")
 
 
-def listing_in(text, base=None):
+def listing_in(text, base=None, scoped=False):
     """`None` when `text` (an `AGENTS.md`) declares no `Narrowed` line (no
     comment is owed), else a `Listing`: the `Listing` line's command as
     declared, or the `Narrowed` command with `--list` appended when that is one
-    plain command. Anything else names no listing command, and says why."""
+    plain command. Anything else names no listing command, and says why.
+    `scoped` reads the `Slice` line in place of `Narrowed`."""
     found = declaration(text)
-    if not found or "narrowed" not in found:
+    run = "slice" if scoped else "narrowed"
+    if not found or run not in found:
         return None
-    key = "listing" if "listing" in found else "narrowed"
-    command = command_of(found[key])
+    key, value = run, found[run]
+    if "listing" in found:
+        key, value = "listing", found["listing"]
+    command = command_of(value)
     if not command:
         return Listing(None, f"the `{key.title()}` line names no command")
     command = against(command, base)
@@ -117,21 +121,21 @@ def log_end(path):
         return 0
 
 
-def read_listing(root, rev=None, base=None):
+def read_listing(root, rev=None, base=None, scoped=False):
     """`listing_in` for `root/AGENTS.md` (at `rev`); no file declares
     nothing."""
     text, _ = agents_text(root, rev)
-    return None if text is None else listing_in(text, base)
+    return None if text is None else listing_in(text, base, scoped)
 
 
-def record_listing(root, state_path, rev=None, base=None):
+def record_listing(root, state_path, rev=None, base=None, scoped=False):
     """Run the listing and write the state file. Returns False when the repo
-    declares no narrowed line: nothing is written. Any state an earlier run
-    left is removed first, so a run that dies before writing is read as
-    "no listing record", never as the previous merge's listing."""
+    declares no such line (`listing_in`): nothing is written. Any state an
+    earlier run left is removed first, so a run that dies before writing is read
+    as "no listing record", never as the previous merge's listing."""
     if Path(state_path).is_file():
         Path(state_path).unlink()
-    lister = read_listing(root, rev, base)
+    lister = read_listing(root, rev, base, scoped)
     if lister is None:
         return False
     state = {

@@ -203,6 +203,17 @@ def _barren_ctx(issues, broken=None):
     )()
 
 
+def merged_into(sb):
+    return sb.state().get("merged_into", [])
+
+
+def declare(sb, line):
+    with Path(sb.repo, "AGENTS.md").open("a") as f:
+        f.write(line + "\n")
+    sb.git(sb.repo, "commit", "-qam", "declare")
+    sb.git(sb.repo, "push", "-q", "origin", "main")
+
+
 def pr_comments(sb):
     return [b for _, b in sb.state().get("pr_comments", [])]
 
