@@ -92,9 +92,7 @@ specific, sourced term.
 ## Run
 
 1. **Scope.** Audit `$ARGUMENTS` if given; with no argument, scope defaults
-   per `~/.agents/skills/all-audits/SKILL.md`'s Scope section. Skip vendored, generated, and dependency trees
-   (`node_modules`, `dist`, `.venv`, build output, lockfiles) and any
-   `worktrees/` tree.
+   per `~/.agents/skills/all-audits/SKILL.md`'s Scope section. Skip the folders `~/.agents/skills/all-audits/harness/AUDIT-RUN.md` § Folders an audit skips names.
 
 2. **Extract and print the term set** as above, before judging any code.
 

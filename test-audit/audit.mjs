@@ -31,9 +31,16 @@ const EXT_RE = /\.(js|jsx|ts|tsx|mjs|cjs|mts)$/;
 const FILE_RE = /\.(test|spec)\.(js|jsx|ts|tsx|mjs|cjs|mts)$/;
 // Generated from auditlib.py's excluded-directory set by `python3 all-audits/harness/auditlib.py
 // --write-json-mirror all-audits/harness/excluded-dirs.json`; never hand-edit the JSON.
-const PRUNE_DIRS = new Set(
-  JSON.parse(readFileSync(new URL("../all-audits/harness/excluded-dirs.json", import.meta.url), "utf8")),
+const DIRS = JSON.parse(
+  readFileSync(new URL("../all-audits/harness/excluded-dirs.json", import.meta.url), "utf8"),
 );
+const PRUNE_DIRS = new Set(DIRS.excluded);
+const KEPT_DOT_DIRS = new Set(DIRS.keptDotDirs);
+
+// auditlib.kept_dir: a dot-dir is walked only when it holds executed code.
+function keptDir(name) {
+  return !PRUNE_DIRS.has(name) && (KEPT_DOT_DIRS.has(name) || !name.startsWith("."));
+}
 
 function inNet(dir, name) {
   return FILE_RE.test(name) || (basename(dir) === "__tests__" && EXT_RE.test(name));
@@ -49,7 +56,7 @@ function collect(root, out) {
   for (const e of entries) {
     const p = join(root, e.name);
     if (e.isDirectory()) {
-      if (!PRUNE_DIRS.has(e.name)) collect(p, out);
+      if (keptDir(e.name)) collect(p, out);
     } else if (inNet(root, e.name)) {
       out.push(p);
     }

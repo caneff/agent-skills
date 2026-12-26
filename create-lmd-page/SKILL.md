@@ -61,10 +61,10 @@ user page: `https://logic-masters.de/Raetselportal/Benutzer/eingestellt.php?name
 After the link, run:
 
 ```
-~/.agents/skills/create-lmd-page/extract_puzzle.py "<sudokupad-url-or-id>"
+uv run --project ~/src/sudokupad-render python ~/.agents/skills/create-lmd-page/extract_puzzle.py "<sudokupad-url-or-id>"
 ```
 
-(needs `uv`, shebang pulls `lzstring`). It prints JSON `{title, author, rules, dropped_rules,
+(needs `uv`; sudokupad-render's codec reads the puzzle). It prints JSON `{title, author, rules, dropped_rules,
 solution, layout}` pulled from the puzzle's `metadata`. `rules` is the ruleset — one named rule per
 paragraph, `\n\n`-separated — without any paragraph about solution checking (the puzzle
 telling solvers the grid checks their answer): those stay off the LMD page, and

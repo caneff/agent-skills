@@ -1,5 +1,5 @@
 # Sourced by backup-sync.test.sh and backup-sync-gates.test.sh, with $here set.
-# shellcheck shell=bash disable=SC2034,SC2154
+# shellcheck shell=bash disable=SC2154
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 
 eval "$(sed -n '/^declare -A SUITES=(/,/^)/p' "$here/backup-sync.sh")"

@@ -59,15 +59,23 @@ class ReposUnreadable(Exception):
     """REPOS.md could not be read; the message names the file and why."""
 
 
-def listed_repos():
+def listed_repos(section=None):
     """`[(name, checkout path)]` from the bullets of REPOS.md between `Active repos` and
-    the next `## ` heading. Raises `ReposUnreadable` when the file cannot be read."""
+    the next `## ` heading; with `section`, the bullets under that `## <section>` heading
+    (an absent heading is no rows). Raises `ReposUnreadable` when the file cannot be read."""
     try:
         text = repos_file().read_text()
-    except OSError as err:
-        raise ReposUnreadable(f"cannot read {repos_file()}: {err.strerror}") from err
+    except (OSError, UnicodeDecodeError) as err:
+        raise ReposUnreadable(f"cannot read {repos_file()}: {getattr(err, 'strerror', None) or err}") from err
+    if section is None:
+        body = text.split("## ", 1)[0]
+    else:
+        parts = re.split(r"^## ", text, flags=re.M)[1:]
+        body = "".join(
+            p.partition("\n")[2] for p in parts if p.partition("\n")[0].strip() == section
+        )
     out = []
-    for line in text.split("## ", 1)[0].splitlines():
+    for line in body.splitlines():
         m = re.match(r"^- ([\w.-]+): `([^`]+)`", line)
         if m:
             out.append((m.group(1), str(Path(m.group(2)).expanduser())))
@@ -84,6 +92,9 @@ def active_repos():
 
 
 def read_exit(folder):
+    """`{key: value}` (strings) from the `key=value` lines of `folder/exit`; None when no
+    `exit` file can be read. A file with no such line is `{}`, which is falsy: a caller that
+    means "finished" tests `is not None`, one that means "has an exit record" tests truth."""
     try:
         pairs = (
             ln.split("=", 1)
@@ -214,8 +225,10 @@ ISSUE_LIMIT = 500
 
 def fetch_counts(path):
     """`{ready, human, triage: {unlabeled, needs-triage, needs-info, total}, open}` for the repo at `path`,
-    from one `gh issue list`; `None` when gh cannot answer. Ready is counted as `implement-spec/frontier.py`
-    counts it: `ready-for-agent`, no OPEN blocker, unclaimed. `open` is every open issue's number, sorted, or
+    from one `gh issue list`; `None` when gh cannot answer. `ready` is a rough count, not
+    `implement-spec/frontier.py`'s: `ready-for-agent`, unclaimed, and no OPEN blocker in gh's `blockedBy`.
+    It reads no `## Blocked by` text, spec parent or slice rule, so it can run high; a drain started
+    on nothing ready exits by itself. `open` is every open issue's number, sorted, or
     None when the list may be cut at the limit or lacks a number."""
     try:
         done = subprocess.run(
@@ -437,6 +450,8 @@ class TicketCache:
         self.pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
 
     def get(self, path, number):
+        """`(view, None)` or `(None, why)`. A cached view is returned at once, stale or not (a
+        stale one also queues a refresh); a miss blocks on one `gh issue view` (`fetch_ticket`)."""
         key = (path, number)
         with self.lock:
             stamp, value = self.data.get(key, (0, None))

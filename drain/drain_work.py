@@ -372,8 +372,10 @@ def defer(ctx, tickets, exc):
 
 
 def hand_to_chris(ctx, anchor, reason, kind, tries=(), bundle=None):
-    """Hand `bundle` (default: `bundle_of` the anchor) to Chris. A landing passes the PR's own
-    tickets: none of them is claimed, so `bundle_of` would name the anchor alone."""
+    """Hand `bundle` (default: `bundle_of` the anchor) to Chris: relabel every ticket in it
+    `HUMAN` (dropping `READY`) and comment the reason on each, then return the bundle. A
+    landing passes the PR's own tickets: none of them is claimed, so `bundle_of` would name
+    the anchor alone."""
     branch, landed = drain_slices.branch_of(anchor, kind), bundle is not None
     bundle = bundle or drain_claims.bundle_of(ctx, anchor)
     worker = (

@@ -328,5 +328,5 @@ def test_every_test_audit_suite_that_runs_node_installs_first():
         if re.search(r"(^|[^\w.-])node( |$)|audit\.mjs", s.read_text(), re.M)
     ]
     assert len(node) >= 4, node
-    call = "python3 ../common/scratch_run.py install . 900"
+    call = "python3 ../common/scratch_run.py install .. 900"
     assert [s.name for s in node if call not in s.read_text().splitlines()] == []

@@ -5,6 +5,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, str(Path(__file__).parent / "harness"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "common"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "drain-board"))
+import board_sources
 import owners
 import shellcmd
 import tracker
@@ -50,6 +52,16 @@ def recent_pr_repos():
         raise RuntimeError(f"owner list unreadable ({e})") from e
 
 
+def not_active_names():
+    """Names of the repos REPOS.md lists under `## Not active`: left out of every audit and
+    sweep. Raises RuntimeError when REPOS.md cannot be read: an unreadable list must never
+    pass for "nothing is excluded"."""
+    try:
+        return {name for name, _ in board_sources.listed_repos("Not active")}
+    except board_sources.ReposUnreadable as e:
+        raise RuntimeError(f"not-active repo list unreadable ({e})") from e
+
+
 def local_checkouts(roots):
     """Map `owner/name` -> one checkout path, from the git checkouts directly
     under each root. Of several checkouts of one repo, a primary checkout (a
@@ -81,9 +93,11 @@ def local_checkouts(roots):
 
 def suggest_mode(roots):
     """Print `suggest: <path>` per repo worth sweeping, `skipped: <repo> (no
-    local checkout)` per repo that has recent PRs but no checkout."""
+    local checkout)` per repo that has recent PRs but no checkout. A repo under
+    REPOS.md's `## Not active` is in neither."""
     try:
-        recent = recent_pr_repos()
+        skip = not_active_names()
+        recent = [s for s in recent_pr_repos() if s.split("/", 1)[1] not in skip]
     except RuntimeError as e:
         sys.exit(f"driver.py suggest: {e}")
     if not recent:

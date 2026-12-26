@@ -351,6 +351,9 @@ def run_sweep(
 
 
 def sweep(repo, out, only, short, second_opinion=False, backend=CLAUDE):
+    """Run the sweep over `repo`, after deleting stored sweeps that are closed and past
+    `RUN_TTL_DAYS`. Returns None; when any audit failed it names them on stderr and
+    exits the process with status 1."""
     prune_closed_sweeps(RUN_TTL_DAYS)
     ignore = load_ignore(_abspath(repo))
     failed = run_sweep(

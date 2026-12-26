@@ -1,44 +1,16 @@
-#!/usr/bin/env -S uv run --with lzstring --quiet python
 """Pull title/author/rules from a SudokuPad link or id.
 
-Usage: extract_puzzle.py <sudokupad-url-or-id>
+Usage: uv run --project ~/src/sudokupad-render python extract_puzzle.py <sudokupad-url-or-id>
 Prints JSON {title, author, rules, dropped_rules, solution, layout} to stdout; exits non-zero if
 fetch/decode fails. `solution` is the embedded solution string (row-major digits) or null.
 `rules` leaves out paragraphs about solution checking; `dropped_rules` lists them.
 
-SudokuMaker exports are JSON with the fields under "metadata"; legacy SudokuPad blobs are a JS
-object literal (unquoted keys, `t`/`f` bools), so those are string-sliced, not parsed."""
+The puzzle is read by sudokupad-render's codec, which reads every blob format SudokuPad serves
+and hoists the fields into `metadata`."""
 
 import json
 import re
 import sys
-import urllib.request
-
-
-def puzzle_id(arg):
-    m = re.search(r"sudokupad\.app/(?:puzzle/)?([^/?#]+)", arg)
-    return m.group(1) if m else arg.split("?")[0].strip("/")
-
-
-def field(blob, key):
-    i = blob.find(key + ":'")
-    if i < 0:
-        return None
-    i += len(key) + 2
-    esc = {"n": "\n", "t": "\t", "r": "\r", "'": "'", "\\": "\\"}
-    out = []
-    while i < len(blob):
-        c = blob[i]
-        if c == "\\":
-            nxt = blob[i + 1]
-            out.append(esc.get(nxt, nxt))
-            i += 2
-            continue
-        if c == "'":
-            break
-        out.append(c)
-        i += 1
-    return "".join(out)
 
 
 def layout_hint(rules_text):
@@ -76,37 +48,17 @@ def split_rules(rules_text):
     return "\n\n".join(kept), dropped
 
 
-def parse_blob(data):
-    """{title, author, rules, solution} from a decompressed blob;
-    `solution` is None when absent or empty."""
-    try:  # SudokuMaker export
-        m = json.loads(data)["metadata"]
-        out = {k: m.get(k) for k in ("title", "author", "rules", "solution")}
-    except (ValueError, KeyError, TypeError):  # legacy SudokuPad JS-literal blob
-        out = {
-            "title": field(data, "t"),
-            "author": field(data, "author"),
-            "rules": field(data, "rules"),
-            "solution": field(data, "solution"),
-        }
-    out["solution"] = out["solution"] or None
-    return out
-
-
 def main():
-    import lzstring
-
     if len(sys.argv) != 2:
         sys.exit("usage: extract_puzzle.py <sudokupad-url-or-id>")
-    pid = puzzle_id(sys.argv[1])
-    url = f"https://sudokupad.app/api/puzzle/{pid}"
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-    raw = urllib.request.urlopen(req, timeout=20).read().decode().strip()
-    body = re.sub(r"^scl", "", raw)
-    data = lzstring.LZString().decompressFromBase64(body)
-    if not data:
-        sys.exit("decompress failed (unexpected blob format)")
-    out = parse_blob(data)
+    from sudokupad_render import codec
+
+    try:
+        metadata = codec.load(sys.argv[1]).get("metadata") or {}
+    except (ValueError, OSError, RuntimeError) as exc:
+        sys.exit(f"could not read the puzzle: {exc}")
+    out = {k: metadata.get(k) for k in ("title", "author", "rules", "solution")}
+    out["solution"] = out["solution"] or None
     if not out["rules"]:
         sys.exit("no rules field found in puzzle data")
     out["rules"], out["dropped_rules"] = split_rules(out["rules"])

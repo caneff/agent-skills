@@ -270,6 +270,8 @@ def _scan(s, i, line, in_substitution, found):
 
 
 def skip_flags(words, valued):
+    """Pop the leading `-` flags off the list `words`, in place; returns None. A flag in
+    `valued` also pops the word after it."""
     while words and words[0].startswith("-"):
         flag = words.pop(0)
         if flag in valued and words:

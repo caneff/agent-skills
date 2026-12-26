@@ -46,9 +46,7 @@ The judgment pass below reads those rows and reassigns the real bucket.
 
 1. **Scope tight.** Audit `$ARGUMENTS` if given; with no argument, scope
    defaults per `~/.agents/skills/all-audits/SKILL.md`'s Scope section.
-   Target the package's public modules — skip tests,
-   vendored/generated/dependency trees (`node_modules`, `dist`, `.venv`,
-   `vendor`, build output, lockfiles), and any `.git/` or `worktrees/` tree.
+   Target the package's public modules — skip tests, and skip the folders `~/.agents/skills/all-audits/harness/AUDIT-RUN.md` § Folders an audit skips names.
 
 2. **Pass one — run ruff D1xx over the scope, parse it.**
    ```sh

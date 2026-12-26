@@ -21,6 +21,14 @@ def test_the_three_seeded_rules_are_candidates_with_their_lines():
     assert {("AGENTS.md", 3), ("AGENTS.md", 5), ("AGENTS.md", 7)} <= found
 
 
+def test_a_kept_dot_dir_is_read_and_a_tool_state_one_is_not(tmp_path):
+    for name in (".github", ".scratch"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "a.py").write_text("# falls back to x\n", encoding="utf-8")
+    got = {c["file"] for c in candidates(str(tmp_path))}
+    assert got == {".github/a.py"}
+
+
 def test_a_heading_with_no_trigger_word_is_not_a_candidate():
     assert ("AGENTS.md", 1) not in {(c["file"], c["line"]) for c in candidates(SAMPLE)}
 

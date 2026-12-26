@@ -21,7 +21,7 @@ import pytest
 HERE = Path(__file__).resolve().parent
 SKILL = (HERE / "SKILL.md").read_text()
 import board_png
-import extract_puzzle
+import extract_puzzle_test
 
 EDIT = (HERE / "reference" / "edit-live-page.md").read_text()
 
@@ -32,26 +32,17 @@ def section(name):
     return m.group(1)
 
 
-def test_extractor_outputs_solution_from_a_sudokumaker_blob():
-    blob = json.dumps(
-        {
-            "metadata": {
-                "title": "T",
-                "author": "A",
-                "rules": "R",
-                "solution": "123456789",
-            }
-        }
-    )
-    assert extract_puzzle.parse_blob(blob)["solution"] == "123456789"
+def test_extractor_outputs_solution_from_the_codec_metadata(monkeypatch, capsys):
+    metadata = {"title": "T", "author": "A", "rules": "R: x", "solution": "123456789"}
+    out, _ = extract_puzzle_test._run_main(monkeypatch, capsys, {"metadata": metadata})
+    assert out["solution"] == "123456789"
 
 
-def test_extractor_solution_is_null_without_one():
-    no_key = json.dumps({"metadata": {"title": "T", "rules": "R"}})
-    empty = json.dumps({"metadata": {"title": "T", "rules": "R", "solution": ""}})
-    legacy = "{t:'T',rules:'R'}"
-    for blob in (no_key, empty, legacy):
-        assert extract_puzzle.parse_blob(blob)["solution"] is None, blob
+def test_extractor_solution_is_null_without_one(monkeypatch, capsys):
+    for extra in ({}, {"solution": ""}):
+        puzzle = {"metadata": {"title": "T", "rules": "R: x", **extra}}
+        out, _ = extract_puzzle_test._run_main(monkeypatch, capsys, puzzle)
+        assert out["solution"] is None, extra
 
 
 class FakeImage:

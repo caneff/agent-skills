@@ -121,8 +121,8 @@ repo's own installs (`~/.agents/skills/.venv/bin`,
 `package-lock.json`, and never fetches them. A missing one is a failed audit:
 report it, naming `uv sync` or `npm ci` in `~/.agents/skills`, and stop.
 Never run the install yourself mid-audit or borrow another copy. The same holds
-for `test-audit`'s `@babel/parser` (locked in `test-audit/package-lock.json`):
-name `npm ci` in `~/.agents/skills/test-audit`.
+for `test-audit`'s `@babel/parser`, locked in the root `package-lock.json` with
+the rest.
 
 ## Not applicable
 

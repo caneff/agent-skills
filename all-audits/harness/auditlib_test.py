@@ -26,10 +26,12 @@ def test_walk_source_prunes_excluded_dirs(tmp_path):
 def test_excluded_dirs_json_mirror_is_not_stale():
     mirror = Path(__file__).parent / "excluded-dirs.json"
     with mirror.open(encoding="utf-8") as f:
-        assert set(json.load(f)) == auditlib.EXCLUDED_DIRS, (
+        mirrored = json.load(f)
+        assert set(mirrored["excluded"]) == auditlib.EXCLUDED_DIRS, (
             "excluded-dirs.json is stale: re-run "
             "`python3 auditlib.py --write-json-mirror excluded-dirs.json`"
         )
+        assert set(mirrored["keptDotDirs"]) == auditlib.KEPT_DOT_DIRS
 
 
 def test_run_cli_has_no_selfcheck_flag(tmp_path, capsys):

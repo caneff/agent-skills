@@ -25,10 +25,13 @@ def _suggest_fixture(tmp, clones):
         subprocess.run(
             ["git", "-C", path, "remote", "add", "origin", url], check=True, env=genv
         )
+    repos = Path(tmp, "REPOS.md")
+    repos.write_text("# Repos\n\n- alpha: `~/src/alpha`.\n\n## Not active\n\n")
     env = {
         **os.environ,
         "PATH": f"{bindir}:{os.environ['PATH']}",
         "FAKE_GH_LOG": str(Path(tmp, "gh.log")),
+        "DRAIN_BOARD_REPOS": str(repos),
     }
     return roots, env
 
@@ -79,6 +82,37 @@ def test_suggest_lists_exactly_the_owned_repos_with_a_recent_pr_and_a_local_chec
     assert r.returncode == 0, r.stdout + r.stderr
     assert _suggested(r) == [str(Path(roots, "alpha")), str(Path(roots, "beta"))]
     assert "search prs" in Path(env["FAKE_GH_LOG"]).read_text()
+
+
+def test_suggest_leaves_out_a_repo_listed_as_not_active(tmp_path):
+    tmp = str(tmp_path)
+    roots, env = _suggest_fixture(
+        tmp,
+        {
+            "alpha": "https://github.com/caneff/alpha.git",
+            "career-ops": "https://github.com/caneff/career-ops.git",
+        },
+    )
+    Path(env["DRAIN_BOARD_REPOS"]).write_text(
+        "# Repos\n\n- alpha: `~/src/alpha`. x\n\n## Not active\n\n"
+        "- career-ops: `~/src/career-ops`. Job search.\n  more prose\n\n## Archived\n\n"
+    )
+    r = _suggest(roots, env, FAKE_GH_PRS=_prs("caneff/alpha", "caneff/career-ops"))
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert _suggested(r) == [str(Path(roots, "alpha"))]
+    assert "career-ops" not in r.stdout
+
+
+def test_suggest_with_an_unreadable_repos_list_exits_nonzero_never_excludes_nothing(
+    tmp_path,
+):
+    tmp = str(tmp_path)
+    roots, env = _suggest_fixture(tmp, {"alpha": "https://github.com/caneff/alpha.git"})
+    env["DRAIN_BOARD_REPOS"] = str(Path(tmp, "missing-REPOS.md"))
+    r = _suggest(roots, env, FAKE_GH_PRS=_prs("caneff/alpha"))
+    assert r.returncode != 0
+    assert "not-active repo list unreadable" in r.stderr
+    assert "suggest:" not in r.stdout
 
 
 def test_suggest_lists_a_repo_with_two_checkouts_once(tmp_path):

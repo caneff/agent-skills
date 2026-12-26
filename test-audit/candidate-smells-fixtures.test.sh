@@ -2,7 +2,7 @@
 # Expected line numbers are the fixtures' own: edit a fixture and this file together.
 set -euo pipefail
 cd "$(cd "$(dirname "$0")" && pwd)"
-python3 ../common/scratch_run.py install . 900
+python3 ../common/scratch_run.py install .. 900
 
 fail=0
 check() {
