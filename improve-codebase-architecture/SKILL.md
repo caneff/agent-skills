@@ -22,7 +22,9 @@ This command is _informed_ by the project's domain model and built on a shared d
 - If the user named a direction — a module, a subsystem, a pain point — take it, and skip the inference below.
 - Otherwise, walk back a good stretch of the commit history (`git log --oneline`) to find the codebase's hot spots — the files and areas that keep coming up — and let those paths pull your attention first. If the changes are scattered with no clear hot spot, widen the net.
 
-Whatever you scope to, skip the folders `~/.agents/skills/all-audits/harness/AUDIT-RUN.md` § Folders an audit skips names — deepen only the project's own tracked source.
+Whatever you scope to, skip the folders in
+`all-audits/harness/AUDIT-RUN.md` § Folders an audit skips
+— deepen only the project's own tracked source.
 
 Read the project's domain glossary (`GLOSSARY.md`) and any ADRs in the area you're touching first.
 

@@ -111,6 +111,7 @@ def test_suggest_with_an_unreadable_repos_list_exits_nonzero_never_excludes_noth
     env["DRAIN_BOARD_REPOS"] = str(Path(tmp, "missing-REPOS.md"))
     r = _suggest(roots, env, FAKE_GH_PRS=_prs("caneff/alpha"))
     assert r.returncode != 0
+    assert "Traceback" not in r.stderr, r.stderr
     assert "not-active repo list unreadable" in r.stderr
     assert "suggest:" not in r.stdout
 
@@ -123,6 +124,7 @@ def test_suggest_with_no_not_active_heading_exits_nonzero_never_excludes_nothing
     Path(env["DRAIN_BOARD_REPOS"]).write_text("# Repos\n\n- alpha: `~/src/alpha`.\n")
     r = _suggest(roots, env, FAKE_GH_PRS=_prs("caneff/alpha"))
     assert r.returncode != 0
+    assert "Traceback" not in r.stderr, r.stderr
     assert "no `## Not active` heading" in r.stderr
     assert "suggest:" not in r.stdout
 

@@ -74,8 +74,7 @@ Apply the baseline prompt above, plus these explicit review rules:
 Before the manual read-through, run two mechanical passes over the files
 in scope as lead-generation — not verdicts, the judgment above still decides
 what's worth a card. Point `<scope>` at the project's own tracked source only:
-skip the folders `~/.agents/skills/all-audits/harness/AUDIT-RUN.md`
-§ Folders an audit skips names.
+skip the folders in `all-audits/harness/AUDIT-RUN.md` § Folders an audit skips.
 
 - `~/.agents/skills/.venv/bin/radon cc --json --min C <scope>` — cyclomatic
   complexity, ranked A–F

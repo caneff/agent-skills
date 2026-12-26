@@ -161,9 +161,9 @@ value = external_api.fetch()  # type: ignore[no-any-return]  # boundary — SDK 
    exit 0, go on.
 
 1. **Scope.** Audit `$ARGUMENTS` if given; with no argument, scope defaults
-   per `~/.agents/skills/all-audits/SKILL.md`'s Scope section. Skip the
-   folders `~/.agents/skills/all-audits/harness/AUDIT-RUN.md` § Folders an
-   audit skips names. The Python steps below read Python files; JavaScript
+   per `~/.agents/skills/all-audits/SKILL.md`'s Scope section. Skip the folders in
+   `all-audits/harness/AUDIT-RUN.md` § Folders an audit skips.
+   The Python steps below read Python files; JavaScript
    has its own pass (step 3c).
 
 2. **Run the gate and subtract.** `~/.agents/skills/.venv/bin/ruff check --select ANN

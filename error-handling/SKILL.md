@@ -62,8 +62,7 @@ are not selected. A file ruff cannot parse was not judged: one `unparsed` row,
 
 1. **Scope tight.** Audit `$ARGUMENTS` if given; with no argument, scope
    defaults per `~/.agents/skills/all-audits/SKILL.md`'s Scope section. Skip
-   the folders `~/.agents/skills/all-audits/harness/AUDIT-RUN.md` § Folders an
-   audit skips names.
+   the folders in `all-audits/harness/AUDIT-RUN.md` § Folders an audit skips.
 
 2. **Pass one — run ruff over the scope.**
    ```sh
