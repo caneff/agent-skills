@@ -130,7 +130,7 @@ def checked_sha(sha):
 
 def close_reason(reason):
     """Why a clump closed with no landing: a ruling's reason, which
-    `render_resume` prints on one line."""
+    `render` prints on one line."""
     return ruling_reason(reason, "close")
 
 

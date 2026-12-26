@@ -9,7 +9,6 @@
     python3 implement-spec/runfile.py pr-up    <run-id> --clump 901 --pr 950 | --clear
     python3 implement-spec/runfile.py waive    <run-id> --ticket 902 --hold open-blocker --reason <text>
     python3 implement-spec/runfile.py show     <run-id>
-    python3 implement-spec/runfile.py resume   <run-id> --live a,b [--controller <agent>]
     python3 implement-spec/runfile.py resume   [--repo <checkout>]
 
 It holds the run id, the controller's herdr agent name, the **target repo**
@@ -19,15 +18,11 @@ one entry per clump — its ticket list, its workspace, its worker's kind (a
 or the subagent's agent id), and its squash sha once it lands — or, for a clump
 that closed with no landing of its own, the reason it closed. It also holds the
 **waivers**: per ticket, a ruling that dispatch goes past that ticket's
-open-blocker hold (`implement-dispatch --run` reads it). `resume` reads the
-file back and splits the clumps against the agents that are alive: the live
-workers to re-announce the controller to, the subagents to resume by message,
-the vanished ones to reconcile by hand, the landings already banked, and the
-clumps closed with no landing. `resume` with no run id is the session's own
-question after a compaction or `claude --resume`, "which workers are mine": it
-reads every run file of the repo, plain and spec run, and lists each unsettled
-subagent worker with its agent id and state, which are the ones to resume by
-`SendMessage`. Only the controller writes.
+open-blocker hold (`implement-dispatch --run` reads it). `resume` is the
+session's own question after a compaction or `claude --resume`, "which workers
+are mine": it reads every run file of the repo, plain and spec run, and lists
+each unsettled subagent worker with its agent id and state, which are the ones
+to resume by `SendMessage`. Only the controller writes.
 
 Why one file per run, why `~/.cache`, why the herdr agent name and why each
 write replaces the file in one step: `references/run-file.md`, which is where
@@ -67,10 +62,8 @@ from run_store import (
     clumps_of,
     env_root,
     load,
-    locked,
     path,
     run_files,
-    save,
     target_repo,
 )
 
@@ -93,10 +86,7 @@ __all__ = [
     "path",
     "pr_up",
     "read_dispositions",
-    "reconcile",
     "render",
-    "render_resume",
-    "resume",
     "run_files",
     "settled",
     "start",
@@ -128,50 +118,6 @@ def settled(entry):
     """A clump that has finished in this run, landed or closed: no worker
     to reach, no workspace holding files."""
     return bool(entry.get("landed") or entry.get("closed"))
-
-
-def reconcile(run, live_agents):
-    """Split a run's clumps five ways against the live agents: live workers,
-    subagents to resume by message (herdr lists none, so `live_agents` says nothing
-    about one), vanished workers, landings, and clumps closed with no landing. A
-    landed or closed clump is in neither working bucket however its worker looks.
-    """
-    live = set(live_agents)
-    announce, message, vanished, landed, closed = [], [], [], [], []
-    for entry in run["clumps"]:
-        if entry["landed"]:
-            landed.append(entry)
-        elif entry["closed"]:
-            closed.append(entry)
-        elif entry["kind"] == SUBAGENT:
-            message.append(entry)
-        elif entry["agent"] in live:
-            announce.append(entry)
-        else:
-            vanished.append(entry)
-    return {
-        "run_id": run["run_id"],
-        "controller": run["controller"],
-        "announce": announce,
-        "message": message,
-        "vanished": vanished,
-        "landed": landed,
-        "closed": closed,
-    }
-
-
-def resume(run_id, live_agents, controller=None, root=None):
-    """Read the run back and reconcile it against the live agents. Given the
-    controller's current herdr agent name, record it: the address every live
-    worker's brief carries is the one the restart just invalidated."""
-    if controller is not None:
-        named(controller, "herdr agent name")
-    with locked(run_id, root):
-        run = load(run_id, root)
-        if controller is not None and controller != run["controller"]:
-            run["controller"] = controller
-            save(run, root)
-    return reconcile(run, live_agents)
 
 
 def session_workers(repo, root=None):
@@ -247,35 +193,6 @@ def render_pr_up(pr):
 
 def tickets_of(entry):
     return ",".join(f"#{n}" for n in entry["tickets"])
-
-
-def render_resume(state):
-    """What resume owes the controller: one line per clump, in `reconcile`'s
-    five buckets."""
-    lines = [f"run {state['run_id']}  controller {state['controller'] or '-'}"]
-    lines.extend(
-        f"re-announce  {entry['agent']}  {tickets_of(entry)}  {entry['workspace']}"
-        for entry in state["announce"]
-    )
-    if state["message"]:
-        lines.append("resume by `SendMessage` to the agent id:")
-    lines.extend(
-        f"  subagent   {entry['agent']}  {tickets_of(entry)}  {entry['workspace']}"
-        for entry in state["message"]
-    )
-    lines.extend(
-        f"vanished     {entry['agent']}  {tickets_of(entry)}  {entry['workspace']}"
-        for entry in state["vanished"]
-    )
-    lines.extend(
-        f"landed       {entry['landed']}  {tickets_of(entry)}"
-        for entry in state["landed"]
-    )
-    lines.extend(
-        f"closed       {tickets_of(entry)}  {entry['closed']}"
-        for entry in state["closed"]
-    )
-    return "\n".join(lines)
 
 
 def parse_tickets(text):
@@ -385,19 +302,10 @@ def main(argv):
     out = subs.add_parser("show", help="print the run file")
     out.add_argument("run_id")
 
-    back = subs.add_parser("resume", help="reconcile against the live agents")
-    back.add_argument(
-        "run_id",
-        nargs="?",
-        help="omit to list this repo's unsettled subagent workers in every run file",
+    back = subs.add_parser(
+        "resume", help="list this repo's unsettled subagent workers in every run file"
     )
-    back.add_argument(
-        "--repo", help="with no run id: the checkout to list (default: the cwd's)"
-    )
-    back.add_argument(
-        "--live", default="", help="comma-separated herdr agent names that are alive"
-    )
-    back.add_argument("--controller", help="the controller's current name")
+    back.add_argument("--repo", help="the checkout to list (default: the cwd's)")
 
     args = parser.parse_args(argv[1:])
     root = env_root()
@@ -436,21 +344,9 @@ def main(argv):
             print(render(waive(args.run_id, args.ticket, args.hold, args.reason, root)))
         elif args.command == "show":
             print(render(load(args.run_id, root)))
-        elif args.command == "resume" and args.run_id is None:
-            if args.live or args.controller:
-                raise RunFileError(
-                    "resume with no run id lists the session's workers: --live and "
-                    "--controller take a run id"
-                )
+        elif args.command == "resume":
             repo = checkout_top(args.repo or ".")
             print(render_session_workers(*session_workers(repo, root)))
-        elif args.command == "resume":
-            if args.repo:
-                raise RunFileError(
-                    "resume <run-id> reads that run's own target: --repo takes no run id"
-                )
-            live = args.live.replace(",", " ").split()
-            print(render_resume(resume(args.run_id, live, args.controller, root)))
     except RunFileError as exc:
         print(f"runfile.py: {exc}", file=sys.stderr)
         return 1

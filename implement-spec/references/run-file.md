@@ -14,11 +14,10 @@ python3 implement-spec/runfile.py close    <run-id> --clump 901 --reason <text>
 python3 implement-spec/runfile.py pr-up    <run-id> --clump 901 --pr 950 | --clear
 python3 implement-spec/runfile.py waive    <run-id> --ticket 902 --hold open-blocker --reason <text>
 python3 implement-spec/runfile.py show     <run-id>
-python3 implement-spec/runfile.py resume   <run-id> --live a,b [--controller <agent>]
 python3 implement-spec/runfile.py resume   [--repo <checkout>]
 ```
 
-`resume` with no run id reads every run file of the repo (the cwd's, or
+`resume` reads every run file of the repo (the cwd's, or
 `--repo`) and lists each unsettled subagent worker with its agent id, tickets,
 job, PR and run id: the workers to resume by `SendMessage` after a compaction or
 `claude --resume`. A landed or closed clump and a pane worker are not listed,
@@ -86,11 +85,6 @@ this file exists for. One file per run, because a per-repo log left "which
 tickets are out" to be read by eye (#781).
 
 ## Resume
-
-`resume <run-id> --live <names>` splits one run's clumps: subagents to resume by
-`SendMessage`, pane workers of an older file to `re-announce`, `vanished` ones,
-and the landed and closed, which get no message. The live names come from the
-machine, never from the file.
 
 **A vanished worker** is one no message reaches. Read its workspace, decide
 whether the work is there, and dispatch it again. `implement-dispatch` refuses a
