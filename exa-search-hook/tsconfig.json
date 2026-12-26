@@ -1,0 +1,5 @@
+{
+  "extends": "../flow/mods/agent-model/.claude-plugin/types/tsconfig.json",
+  "compilerOptions": { "noImplicitAny": true },
+  "include": ["hooks-handlers"]
+}

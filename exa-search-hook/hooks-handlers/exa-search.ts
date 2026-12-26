@@ -7,8 +7,8 @@ export const register: Register = (on, options) => {
   // ({ query, results, durationSeconds, searchCount }).
   on("tool.call", { tool: "WebSearch" }, async ($, e, next) => {
     const started = Date.now();
-    const { query } = e as any;
-    const out: any = await $.tool.call({
+    const { query } = e;
+    const out = await $.tool.call({
       tool: "mcp__exa__web_search_exa", query, numResults: 5,
     });
     // $.tool.call may answer with a string, or with { text } / { result }.
@@ -35,14 +35,17 @@ export const register: Register = (on, options) => {
   // goes to the built-in fetch with `next`: a throw ends there too, but logs
   // "tool.call hook skipped: threw HooksError: crawl4ai 500" on every such call.
   on("tool.call", { tool: "WebFetch" }, async ($, e, next) => {
-    const { url, prompt } = e as any;
+    const { url, prompt } = e;
     let md: string | undefined;
     try {
       const res = await $.http.fetch("http://localhost:11235/md", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ url, f: "fit" }),
       });
-      if (res.ok) md = JSON.parse(res.text).markdown;
+      if (res.ok) {
+        const body: { markdown?: unknown } = JSON.parse(res.text);
+        if (typeof body.markdown === "string") md = body.markdown;
+      }
     } catch {
       // service down or body not JSON: same fallback as a non-OK answer
     }
