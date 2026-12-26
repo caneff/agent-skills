@@ -1,4 +1,3 @@
-import importlib.util
 import sys
 from pathlib import Path
 
@@ -6,15 +5,11 @@ import pytest
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-spec = importlib.util.spec_from_file_location(
-    "git_guard_read", HERE / "git-guard-read.py"
-)
-reader = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(reader)
+import git_guard_walk as reader
 
 
 def walked(command):
-    fields = reader.walk(command, reader.changes_directory)
+    fields = reader.walk(command)
     if fields[0].startswith("X"):
         return fields[0][1:]
     assert fields[-1] == "OK"
@@ -85,6 +80,11 @@ def test_a_push_in_a_substitution_runs_where_its_statement_does(dirs):
 )
 def test_other_cds_are_refused(dirs, command):
     got = walked(command.replace("{a}", str(dirs / "a")))
+    assert isinstance(got, str), got
+
+
+def test_a_backgrounded_cd_chain_places_nothing_after_it(dirs):
+    got = walked(f"cd {dirs}/a && true & git push")
     assert isinstance(got, str), got
 
 

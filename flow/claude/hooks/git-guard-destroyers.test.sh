@@ -159,6 +159,12 @@ run "destroyer text: heredoc into cat naming a destroyer allowed" 0 \
   "cat > notes.md <<EOF
 never run git reset --hard here
 EOF"
+# The replay of saved chats (#3276) found the old guard refusing a python heredoc
+# that merely quoted a force-push: python reads that body as data, not as git.
+run "destroyer text: a force-push quoted in a python heredoc allowed" 0 \
+  "python3 - <<'EOF'
+print('git push --force origin main')
+EOF"
 run "destroyer text: pattern beside a substitution allowed" 0 \
   "rg \"reset --hard\" \$(git ls-files docs)"
 run "destroyer text: message with a substitution allowed" 0 \
@@ -180,7 +186,7 @@ for cmd in "git reset --soft HEAD~1" "git reset -q HEAD file" "git reset --mixed
   run "allowed: $cmd" 0 "$cmd"
 done
 run "hard reset blocked, the cause named" 2 "git reset -q --hard" "a hard 'git reset'"
-run_without_reader "reset blocked when the flag reader cannot run" 2 "git reset -q" "for a destructive git flag"
+run_without_reader "reset blocked when the flag reader cannot run" 2 "git reset -q" "could not scan"
 # A dot pathspec spelled `./` or `:/` discards the tree as `.` does.
 for cmd in "git checkout -- ./" "git restore ./" "git checkout :/" "git restore :/" "git restore -- :/" "git checkout -- ./." "git restore :(top)"; do
   run "dot discard blocked: $cmd" 2 "$cmd" "discards every uncommitted change"
@@ -202,7 +208,7 @@ for cmd in "git clean -n" "git clean -dn" "git clean -n -d -f" "git push -o +not
     "git commit -m 'run git clean -df and git push -uf'"; do
   run "allowed: $cmd" 0 "$cmd"
 done
-run_without_reader "clean blocked when the flag reader cannot run" 2 "git clean -d" "for a destructive git flag"
+run_without_reader "clean blocked when the flag reader cannot run" 2 "git clean -d" "could not scan"
 run "git clean --f blocked, the cause named" 2 "git clean --f" "a forced 'git clean'"
 run "git branch --delete --force blocked, the cause named" 2 "git -C /tmp branch --delete --force foo" \
   "a forced 'git branch' delete"
@@ -271,7 +277,7 @@ for wet in "git clean -f" "git clean -fd" "git clean -f -e -n" "git clean -f -- 
 done
 run "a \$'...' word keeps a dry clean refused" 2 "git clean -f -n \$'x'" "protected pattern"
 run_without_reader "a dry clean stays blocked when the reader cannot run" 2 \
-  "git clean -f -n" "protected pattern"
+  "git clean -f -n" "could not scan"
 
 # A forced branch delete loses nothing when the branch's tip is reachable from a
 # remote-tracking ref; every other shape stays refused.
