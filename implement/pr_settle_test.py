@@ -130,10 +130,19 @@ def test_clean_with_a_check_running_past_the_limit_fails_naming_it():
 
 
 def test_settle_and_merge_require_the_ci_answer():
-    with pytest.raises(TypeError):
-        pr_settle.settle(lambda: view())
-    with pytest.raises(TypeError):
-        pr_settle.merge(lambda: view(), lambda head: (0, ""), SHA)
+    # every other required keyword is given, and the error must name ci
+    with pytest.raises(TypeError, match="'ci'"):
+        pr_settle.settle(lambda: view(), advisory=lambda base: set())
+    with pytest.raises(TypeError, match="'ci'"):
+        pr_settle.merge(
+            lambda: view(),
+            lambda head: (0, ""),
+            SHA,
+            advisory=lambda base: set(),
+            comment=lambda body: None,
+            hold=lambda: None,
+            merged_prs=lambda base: [],
+        )
 
 
 @pytest.mark.parametrize(

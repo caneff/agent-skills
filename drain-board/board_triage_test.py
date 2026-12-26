@@ -1,3 +1,4 @@
+import json
 import threading
 import time
 import urllib.request
@@ -44,8 +45,13 @@ def test_a_repo_with_no_triage_count_is_not_queued(world, get, herdr):
 
 def test_triage_all_before_the_counts_arrive_says_so(world, get, herdr):
     (world.repos["alpha"] / "issues.json").unlink()
-    urllib.request.urlopen(f"http://127.0.0.1:{get.port}/api/state").read()
-    time.sleep(0.5)  # beta's count arrives; alpha's never does
+
+    def beta_counted():
+        with urllib.request.urlopen(f"http://127.0.0.1:{get.port}/api/state") as r:
+            rows = {x["name"]: x for x in json.loads(r.read())["rows"]}
+        return rows["beta"]["ready"] is not None  # alpha's never arrives
+
+    assert wait_for(beta_counted), "beta's count never arrived"
     code, text = post(get, "", path="/api/triage-all")
     assert (code, text) == (
         200,

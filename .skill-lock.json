@@ -194,15 +194,6 @@
       "updatedAt": "2026-11-23T15:22:42.736Z",
       "commit": "abeeaf95660ba9e8b7c753eb38f441ca707a8823"
     },
-    "setup-pre-commit": {
-      "source": "mattpocock/skills",
-      "sourceType": "github",
-      "sourceUrl": "https://github.com/mattpocock/skills.git",
-      "skillPath": "skills/misc/setup-pre-commit/SKILL.md",
-      "skillFolderHash": "5b63f9f665bacc9be04cae51982e9ef1469d6699",
-      "installedAt": "2026-05-30T20:11:57.423Z",
-      "updatedAt": "2026-09-03T18:40:21.787Z"
-    },
     "diagnosing-bugs": {
       "source": "mattpocock/skills",
       "sourceType": "github",
@@ -334,16 +325,6 @@
       "skillFolderHash": "ad2925850efb8973a72d2e666f7a975f9a2d4a9b",
       "installedAt": "2026-08-05T15:41:02.868Z",
       "updatedAt": "2026-09-03T18:40:40.050Z"
-    },
-    "wizard": {
-      "source": "mattpocock/skills",
-      "sourceType": "github",
-      "sourceUrl": "https://github.com/mattpocock/skills.git",
-      "skillPath": "skills/engineering/wizard/SKILL.md",
-      "skillFolderHash": "e396d3ba97c723a78ffd350fb14a3c409137b306",
-      "installedAt": "2026-08-05T15:43:52.566Z",
-      "updatedAt": "2026-11-23T15:22:44.491Z",
-      "commit": "abeeaf95660ba9e8b7c753eb38f441ca707a8823"
     },
     "setup-ts-deep-modules": {
       "source": "mattpocock/skills",

@@ -104,7 +104,7 @@ KA=(--repo skills --ticket 2 --ledger "$wl")
 run "$repo" --id k1 "${break_m1[@]}" --test 'exit 1' "${KA[@]}" >/dev/null || true
 run "$repo" --id k2 "${break_m1[@]}" --test 'echo x; exit 1' --call-site "${KA[@]}" >/dev/null || true
 run "$repo" --id k3 "${break_m1[@]}" --test 'echo x; exit 1' --worker "${KA[@]}" >/dev/null || true
-for want in "k2|call-site-mutation red" "k3|worker-mutation red"; do
+for want in "k1|witness-mutation unknown" "k2|call-site-mutation red" "k3|worker-mutation red"; do
   check "mutation ${want%%|*}'s ledger row is '$(row_field "$wl" "${want%%|*}" type outcome)', wanted '${want#*|}'" \
     [ "$(row_field "$wl" "${want%%|*}" type outcome)" = "${want#*|}" ]
 done

@@ -143,8 +143,8 @@ grep -q '^cause=exit$' "$jobs_dir/fast/exit" && ! pgrep -fx "sleep $lim" >/dev/n
 await "$jobs_dir/orphan/pid" && sleep 0.3
 orphaned=$(pgrep -P "$opid")
 kill -9 "$opid" 2>/dev/null; wait "$opid" 2>/dev/null
-sleep 2.5
-"$job_run" --name orphan --timeout 30 -- true >/dev/null 2>&1; rc=$?
+# The later run is live when the orphan's 2 s limit passes.
+"$job_run" --name orphan --timeout 30 -- sleep 4 >/dev/null 2>&1; rc=$?
 [ "$rc" = 0 ] && grep -q '^cause=exit$' "$jobs_dir/orphan/exit" \
   && ok "an orphaned watchdog does not mark a later run as a timeout" \
   || no "an orphaned watchdog does not mark a later run as a timeout" \

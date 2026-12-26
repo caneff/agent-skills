@@ -193,14 +193,11 @@ def wait_outcome(ctx, branch, agent, bundle):
         return f"{type(exc).__name__}: {exc}"
 
 
-def _barren_ctx(issues, broken=None):
+def _barren_ctx(issues, broken=None, merged=None):
     import tracker_memory
 
-    return type(
-        "Ctx",
-        (),
-        {"repo": "o/r", "tracker": tracker_memory.MemoryTracker(issues, broken=broken)},
-    )()
+    tracker = tracker_memory.MemoryTracker(issues, merged=merged, broken=broken)
+    return type("Ctx", (), {"repo": "o/r", "tracker": tracker})()
 
 
 def merged_into(sb):

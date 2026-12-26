@@ -172,7 +172,7 @@ def test_a_first_seen_session_does_not_replace_an_existing_reading(tmp_path, res
 def test_remembered_sessions_are_bounded(tmp_path, resets):
     for i in range(300):
         got = render(tmp_path, session(f"s{i}", block(resets, 5)))
-    assert len(got.get("sessions", {})) <= 50, "session memory grows without limit"
+    assert 0 < len(got["sessions"]) <= 50, "session memory grows without limit"
 
 
 def test_a_session_that_rendered_recently_keeps_its_baseline_under_the_bound(

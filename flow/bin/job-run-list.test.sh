@@ -42,7 +42,11 @@ mkdir -p "$tmp/mvbin"
 printf '#!/bin/bash\ncase "$1" in */exit.new) [ -e "$1" ] && [ "${2##*/}" = exit ] && echo "$1" >> "%s/renames" ;; esac\nexec %s "$@"\n' "$tmp" "$(type -P mv)" > "$tmp/mvbin/mv"
 chmod +x "$tmp/mvbin/mv"
 PATH="$tmp/mvbin:$PATH" "$job_run" --name atomic -- sh -c 'exit 4' >/dev/null 2>&1
-PATH="$tmp/mvbin:$PATH" "$job_run" --name atomic-wait --await-memory 1 --memory 400M -- true >/dev/null 2>&1
+mem 300
+PATH="$tmp/mvbin:$PATH" admit --name atomic-wait --await-memory 1 --memory 400M -- true >/dev/null
+grep -qx "$jobs_dir/atomic-wait/exit.new" "$tmp/renames" 2>/dev/null \
+  && ok "a timed-out wait's exit record is renamed into place from exit.new" \
+  || no "a timed-out wait's exit record is renamed into place from exit.new" "$(cat "$tmp/renames" 2>&1)"
 grep -qx "$jobs_dir/atomic/exit.new" "$tmp/renames" 2>/dev/null \
   && ok "a finished run's exit record is renamed into place from exit.new" \
   || no "a finished run's exit record is renamed into place from exit.new" "$(cat "$tmp/renames" 2>&1)"

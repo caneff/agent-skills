@@ -2,10 +2,12 @@
 
 import json
 import subprocess
+import sys
 
 import polish
 import polish_testlib as lib
 import pytest
+import shellcmd
 
 GITATTRIBUTES = """\
 # comment
@@ -48,12 +50,38 @@ def test_each_of_the_four_repos_has_a_sibling_entry_naming_its_reading(repo):
     assert entry["read"], f"{repo}: the sibling set must say what was read"
 
 
-def test_penpa_siblings_exclude_the_upstream_grid_type_classes():
-    entry = polish.SIBLINGS["penpa-edit"]
-    assert any(
-        "file-upstream-triage" in g or ".github/scripts" in g for g in entry["include"]
+def test_penpa_siblings_list_the_included_files_and_not_the_grid_type_classes(
+    tmp_path,
+):
+    included = [
+        "docs/ui/panel.js",
+        "docs/js/recorder.js",
+        ".github/scripts/file-issue-once.sh",
+        ".github/scripts/nightly-seam-issue.sh",
+        ".github/scripts/ui-corpus-issue.sh",
+    ]
+    root = tmp_path / "checkout"
+    for name in [*included, "docs/js/class_p.js"]:
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("x\n")
+    env = shellcmd.scrubbed_env()
+    subprocess.run(["git", "init", "-q", str(root)], check=True, env=env)
+    subprocess.run(["git", "-C", str(root), "add", "-A"], check=True, env=env)
+    out = subprocess.run(
+        [
+            sys.executable,
+            str(lib.HERE / "polish.py"),
+            "siblings",
+            "penpa-edit",
+            str(root),
+        ],
+        capture_output=True,
+        text=True,
+        env=env,
     )
-    assert "docs/js/class_*.js" in entry["exclude"]
+    assert out.returncode == 0, out.stderr
+    assert sorted(out.stdout.splitlines()) == sorted(included)
 
 
 def test_fork_owned_patterns_are_the_merge_ours_lines():

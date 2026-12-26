@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
 
+import pytest
+
 LOST = {"HERDR_GONE": "1", "PR_ON_PROMPT": "1"}
 
 
@@ -259,19 +261,19 @@ def test_agy_missing_token_onboarding_or_path_stops_before_chooser_and_claiming(
     assert not any("drain chooser:" in b for _, b in sb.state()["comments"])
 
 
-def test_agy_host_model_blank_env_falls_back_to_default(sb):
-    for blank in ("", "   "):
-        sb.write_state({1: {}})
-        r = sb.drain(
-            "--backend",
-            "agy",
-            "--once",
-            env={"HERDR_UNSTARTED": "1", "DRAIN_AGY_HOST_MODEL": blank},
-        )
-        assert r.returncode == 0, r.stdout + r.stderr
-        start = starts(sb)[-1]
-        tail = start[start.index("--") + 1 :]
-        assert tail[tail.index("--model") + 1] == "gemini-helium-high"
+@pytest.mark.parametrize("blank", ["", "   "])
+def test_agy_host_model_blank_env_falls_back_to_default(sb, blank):
+    sb.write_state({1: {}})
+    r = sb.drain(
+        "--backend",
+        "agy",
+        "--once",
+        env={"HERDR_UNSTARTED": "1", "DRAIN_AGY_HOST_MODEL": blank},
+    )
+    assert r.returncode == 0, r.stdout + r.stderr
+    (start,) = starts(sb)
+    tail = start[start.index("--") + 1 :]
+    assert tail[tail.index("--model") + 1] == "gemini-helium-high"
 
 
 def mcp_config(start):

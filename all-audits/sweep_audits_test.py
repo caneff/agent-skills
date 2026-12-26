@@ -8,7 +8,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).absolute().parent / "harness"))
 import audits_data
-import driver
 import procs
 import sweep
 from driver_testlib import (
@@ -102,37 +101,44 @@ def _load_module(name, path):
     return module
 
 
+def _git_repo_with(tmp_path, name, filename, text):
+    (repo,) = _mkdirs(tmp_path, name)
+    env = procs.scrubbed_env()
+    subprocess.run(["git", "-C", repo, "init", "-q"], check=True, env=env)
+    Path(repo, filename).write_text(text)
+    subprocess.run(["git", "-C", repo, "add", "."], check=True, env=env)
+    return repo
+
+
 def test_mechanism_audit_is_in_the_default_sweep_and_not_the_short_one(tmp_path):
     from audits_data import AUDITS, SHORT_SET
 
     entry = next(a for a in AUDITS if a["name"] == "mechanism-audit")
     assert (entry["short"], entry["languages"]) == (False, [])
-    assert not any("python_only" in a for a in AUDITS)
     assert "mechanism-audit" not in SHORT_SET
 
-    (repo,) = _mkdirs(tmp_path, "repo")
-    env = procs.scrubbed_env()
-    subprocess.run(["git", "-C", repo, "init", "-q"], check=True, env=env)
-    Path(repo, "app.js").write_text("export const a = 1;\n")
-    subprocess.run(["git", "-C", repo, "add", "."], check=True, env=env)
+    repo = _git_repo_with(tmp_path, "repo", "app.js", "export const a = 1;\n")
+    plan = sweep.plan_sweep(repo, list(audits_data.AUDIT_NAMES))
+    assert "mechanism-audit" in plan.to_run
+    assert "mechanism-audit" not in plan.not_applicable
+
+
+def test_a_js_repo_and_a_python_repo_each_plan_the_audits_of_their_language(tmp_path):
+    repo = _git_repo_with(tmp_path, "repo", "app.js", "export const a = 1;\n")
     plan = sweep.plan_sweep(repo, list(audits_data.AUDIT_NAMES))
     assert "docstring-coverage" in plan.not_applicable, "setup: this repo has no Python"
     assert not {"dead-code", "type-tightness", "error-handling"} & set(
         plan.not_applicable
     ), "all three read JavaScript (#2074, #2075, #2161)"
-    assert {"mechanism-audit", "error-handling"} <= set(plan.to_run)
+    assert "error-handling" in plan.to_run
 
-    (py_repo,) = _mkdirs(tmp_path, "py_repo")
-    subprocess.run(["git", "init", "-q", py_repo], check=True, env=env)
-    Path(py_repo, "app.py").write_text("A = 1\n")
-    subprocess.run(["git", "-C", py_repo, "add", "."], check=True, env=env)
+    py_repo = _git_repo_with(tmp_path, "py_repo", "app.py", "A = 1\n")
     py_plan = sweep.plan_sweep(py_repo, list(audits_data.AUDIT_NAMES))
     assert set(py_plan.not_applicable) <= {"polish-audit"}, (
         "a Python repo is in every listed audit's languages; polish-audit is "
         "ruled by repo name (#2082), and this fixture has no origin"
     )
     assert {"dead-code", "type-tightness", "docstring-coverage"} <= set(py_plan.to_run)
-    assert "mechanism-audit" not in plan.not_applicable
 
 
 def test_a_sweep_runs_mechanism_audit_over_the_seeded_fixture_and_its_findings_validate(
@@ -217,8 +223,6 @@ def test_the_skills_sweep_launch_line_runs_with_no_time_limit():
     assert (env, jobs, python) == ("env", "SWEEP_JOBS=<k>", "python3")
     assert script == "~/.agents/skills/all-audits/driver.py"
     assert args == ["sweep", "[--short]", "<repo>"]
-    parsed = driver._parser().parse_args(["sweep", "--short", "/some/repo"])
-    assert (parsed.short, parsed.repo) == (True, "/some/repo")
 
 
 def test_a_sweep_writes_the_audits_it_starts_for_an_audit_that_waits(tmp_path):
@@ -312,10 +316,9 @@ def test_a_default_sweep_never_invokes_an_opt_in_lens(tmp_path):
     )
     prompt = Path(prompts).read_text()
     assert prompt.startswith(f"/polish-audit {repo}\n"), prompt
-    assert (
-        "The driven and designer lenses are opt-in by name and neither ever runs "
-        "in a sweep: do not run them."
-    ) in prompt, prompt
+    scope = audits_data.SWEEP_SCOPE["polish-audit"]
+    assert "driven" in scope and "designer" in scope, scope
+    assert scope in prompt, prompt
 
 
 def test_the_repo_check_cli_answers_by_exit_code(tmp_path):

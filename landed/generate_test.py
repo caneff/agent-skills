@@ -149,8 +149,23 @@ def test_dotted_slug_links_the_whole_name(repo, tmp_path):
     assert "https://github.com/o/my.repo/commit/" in _page(repo, tmp_path)
 
 
-def test_commit_has_no_author_field():
-    assert "author" not in generate.Commit.__dataclass_fields__
+def test_no_author_reaches_the_page(repo, tmp_path):
+    with (Path(repo) / "b.txt").open("w") as f:
+        f.write("x\n")
+    _git(repo, "add", "b.txt")
+    _git(
+        repo,
+        "commit",
+        "-q",
+        "--author",
+        "Author Probe <probe@example.invalid>",
+        "-m",
+        "third commit",
+    )
+    _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    page = _page(repo, tmp_path)
+    assert "third commit" in page
+    assert "Author Probe" not in page and "probe@example.invalid" not in page
 
 
 def _commit(**kw):
@@ -235,6 +250,11 @@ def test_render_commit_mark_ignores_diff_size_and_holds_across_runs():
         big = generate.render_commit(
             _commit(full_hash=h, add=5000, rem=0, diff=None), None, 5000
         )
-        again = generate.render_commit(_commit(full_hash=h), None, 5000)
         assert ("read this one" in small) == ("read this one" in big)
-        assert small == again
+
+
+def test_the_mark_comes_from_the_hash_alone_so_a_rebuild_marks_the_same_commits():
+    # 0x...a is 10 and 0x...b is 11: the mark is hash % 10, with no per-process salt.
+    marked = generate.render_commit(_commit(full_hash="0" * 39 + "a"), None, 4)
+    plain = generate.render_commit(_commit(full_hash="0" * 39 + "b"), None, 4)
+    assert "read this one" in marked and "read this one" not in plain

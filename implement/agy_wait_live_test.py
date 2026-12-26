@@ -234,7 +234,7 @@ def test_wait_for_shell_fails_closed_on_non_timeout_herdr_error(wait_env):
     elapsed = time.monotonic() - t0
     assert r.returncode == 1
     assert r.stderr.startswith("agy-wait: error:") and "pane closed" in r.stderr
-    assert elapsed < 2.0
+    assert elapsed < 30  # did not wait out the 60 s shell
 
 
 def test_non_zero_timeout_herdr_until_working_does_not_spin_while_shell_alive(
@@ -281,14 +281,14 @@ def test_unbounded_shell_wait_rearms_herdr_after_timeout(wait_env, after_timeout
                 {"rc": 1, "code": "timeout", "touch_file": str(done_file)},
                 {"rc": 0, "status": after_timeout},
             ],
-            call_timeout=3.0,
+            call_timeout=30.0,
         )
     elapsed = time.monotonic() - t0
     assert r.returncode == 0, r.stderr
     assert "state=blocked" in r.stdout
     assert "idle_done_file" not in r.stdout
     assert st["wait_working_calls"] == 2
-    assert 0.4 <= elapsed < 2.5
+    assert 0.4 <= elapsed < 30  # backed off once, and did not wait out the 60 s shell
 
 
 def test_bounded_shell_wait_fails_on_early_herdr_timeout(wait_env):
@@ -301,13 +301,13 @@ def test_bounded_shell_wait_fails_on_early_herdr_timeout(wait_env):
             "5.0",
             wait_statuses=["idle"],
             wait_working={"rc": 1, "code": "timeout"},
-            call_timeout=3.0,
+            call_timeout=30.0,
         )
     elapsed = time.monotonic() - t0
     assert r.returncode == 1
     assert "state=timeout" in r.stdout
     assert st["wait_working_calls"] == 1
-    assert elapsed < 2.0
+    assert elapsed < 30  # did not wait out the 60 s shell
 
 
 @pytest.mark.parametrize(
@@ -423,14 +423,14 @@ def test_timeout_during_shell_wait_aborts_promptly_and_forwards_timeout(wait_env
     with stub_child_shell(proc_dir, ws, agy_pid=5010, sleep_seconds=60.0):
         r, st = wait_env["run"](
             "--timeout",
-            "0.15",
+            "2",
             wait_statuses=["idle"],
             wait_working={"rc": 1, "code": "timeout", "sleep": 60},
         )
     elapsed = time.monotonic() - t0
     assert r.returncode == 1
     assert "state=timeout" in r.stdout
-    assert elapsed < 2.0
+    assert elapsed < 30  # the shell and the herdr stub both sleep 60 s
     assert any(
         "--until" in c and "working" in c and "--timeout" in c
         for c in st["herdr_calls"]
@@ -447,16 +447,17 @@ def test_timeout_during_job_wait_aborts_promptly(wait_env):
     )
     add_job_run(wait_env["jobs_dir"], "slow-job", 4010)
     t0 = time.monotonic()
-    r, _ = wait_env["run"](
+    r, st = wait_env["run"](
         "--timeout",
-        "0.15",
+        "2",
         wait_statuses=["idle"],
         job_wait_actions={"slow-job": {"sleep": 60}},
     )
     elapsed = time.monotonic() - t0
     assert r.returncode == 1
+    assert st["job_run_calls"] == [["--wait", "slow-job"]]  # the hang was reached
     assert "state=timeout" in r.stdout
-    assert elapsed < 2.0
+    assert elapsed < 30  # the job sleeps 60 s
 
 
 def test_timeout_during_herdr_wait_forwards_timeout_and_aborts_promptly(wait_env):

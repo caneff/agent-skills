@@ -135,6 +135,7 @@ def test_thirty_quiet_minutes_with_no_deadline_set_stalled(world, get):
 
 
 def test_a_running_drain_with_no_step_line_says_why_it_has_no_strip(world, get):
+    began = stamp(100 / 1440)  # one reading, used in the line and the expected text
     w = wait_of(
         world,
         get,
@@ -145,13 +146,15 @@ def test_a_running_drain_with_no_step_line_says_why_it_has_no_strip(world, get):
             ),
             (stamp(300 / 1440), "bundle ended: #6  merged"),
             (
-                stamp(100 / 1440),
+                began,
                 "bundle started: #7 Fix the thing  host session beta-host",
             ),
             (stamp(90 / 1440), "waiting: #7 no spec-run slot yet"),
         ],
     )
-    started = time.strftime("%H:%M", time.localtime(time.time() - 100 * 60))
+    started = time.strftime(
+        "%H:%M", time.localtime(board_server.board_state.epoch(began))
+    )
     assert w["step"] is None and w["stalled"] is False
     assert w["why"] == (
         "No step lines: this drain started before the board could follow it; "

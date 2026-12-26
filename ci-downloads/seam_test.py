@@ -186,7 +186,7 @@ def test_a_package_json_that_is_not_an_object_is_named_not_a_crash(tmp_path):
 def test_plain_mode_names_the_unread_seam_commands(tmp_path):
     repo = _seam_repo(tmp_path, seam="make check")
     result = _run(repo)
-    assert result.returncode == 2 or "not checked" in result.stdout, result
+    assert (result.returncode, "`make`" in result.stdout) == (2, True), result
     (repo / "justfile").write_text("a:\n    echo ok\n", encoding="utf-8")
     result = _run(repo)
     assert (result.returncode, "`make`" in result.stdout) == (0, True), result

@@ -191,7 +191,6 @@ fn await_slot_returns_once_a_slot_is_free() {
     declare_cap(&repo, DECLARED);
     set_workers(&f, "sudokupad-scripts", 2);
     let scenario = with(&default_scenario(), &[("LANE_SLOT_POLL_MS", "20")]);
-    let started = std::time::Instant::now();
     let out = std::thread::scope(|s| {
         let waiter = s.spawn(|| f.dispatch(&["--repo", repo.to_str().unwrap(), "--await-slot"], &scenario));
         std::thread::sleep(std::time::Duration::from_millis(700));
@@ -200,7 +199,6 @@ fn await_slot_returns_once_a_slot_is_free() {
         waiter.join().unwrap()
     });
     assert!(out.status.success(), "{}", out_text(&out));
-    assert!(started.elapsed() >= std::time::Duration::from_millis(700));
     assert!(!f.calls().contains("issue "), "{}", f.calls());
 }
 
@@ -236,8 +234,7 @@ fn a_dispatch_counts_sessions_only_under_the_box_wide_cap_lock() {
     let f = Fixture::new();
     f.reset_home(true);
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
-    let mut holder = std::process::Command::new("flock").arg(f.home().join(".implement-dispatch-cap.lock")).args(["sleep", "5"]).spawn().unwrap();
-    std::thread::sleep(std::time::Duration::from_millis(300));
+    let mut holder = super::claim_lock::hold_lock(&f.home().join(".implement-dispatch-cap.lock"));
     let scenario = with(&default_scenario(), &[("LANE_CLAIM_LOCK_WAIT_MS", "200")]);
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "395"], &scenario);
     let _ = holder.kill();

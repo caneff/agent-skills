@@ -279,7 +279,7 @@ fn a_spec_prefixed_branch_with_a_non_numeric_suffix_clears_no_claim() {
 }
 
 #[test]
-fn an_integration_branchs_ticket_is_never_cleared() {
+fn an_implement_branch_with_a_non_numeric_suffix_clears_no_claim() {
     let c = Cleanup::new();
     let r = c.mkfixture("r9");
     c.mk_implement_branch(&r, "spec-46");

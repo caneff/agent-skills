@@ -369,5 +369,6 @@ def test_a_stored_legacy_reused_outcome_still_links_its_report(tmp_path):
     (root / "domain-drift").mkdir(parents=True)
     (root / "domain-drift" / "report.html").write_text("<html></html>")
     outcome = {"status": "reused", "reason": "unchanged since abcd1234"}
-    cells = agy_half._cells(root, {"domain-drift": outcome})
+    (root / "outcomes.json").write_text(json.dumps({"domain-drift": outcome}))
+    _, cells = agy_half.stored(str(tmp_path))
     assert cells["domain-drift"][0] == "agy/domain-drift/report.html"

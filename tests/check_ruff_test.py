@@ -170,7 +170,20 @@ def test_the_success_lines_count_the_files_ruff_read(repo):
         text=True,
     )
     assert r.returncode == 0, r.stdout + r.stderr
-    # tests/check-ruff.py, tests/pinned_gate.py, auditlib.py, shellcmd.py,
-    # clean.py and two.py: six read, the excluded fixture not counted.
-    assert "check-ruff: check: 6 files read: All checks passed!" in r.stdout, r.stdout
-    assert "check-ruff: format: 6 files read: 6 files already formatted" in r.stdout
+    # Every tracked Python file but the excluded fixture, the gate's own copied
+    # modules included: reading the fixture too would make the count one more.
+    tracked = subprocess.run(
+        ["git", "ls-files", "*.py"],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.split()
+    n = len([p for p in tracked if not p.startswith("fixtures/")])
+    assert n > 0 and len(tracked) == n + 1, tracked
+    assert f"check-ruff: check: {n} files read: All checks passed!" in r.stdout, (
+        r.stdout
+    )
+    assert (
+        f"check-ruff: format: {n} files read: {n} files already formatted" in r.stdout
+    )

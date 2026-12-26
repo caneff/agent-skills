@@ -198,6 +198,7 @@ test("Dismiss and Clear all post to the board at once, each with the page's toke
     return { ok: true, text: async () => "dismissed" };
   };
   const doc = page().window.document;
+  doc.querySelector('meta[name="board-token"]').content = "tok";
   const m = mount(doc, fetchFn, { EventSourceCtor: StubSource, setTimer: () => {}, setTick: () => {} });
   const second = { ...card, key: "k2" };
   m.source.emit({ summary: EMPTY_SUMMARY, rows: [row("a", 1)], needs_you: [{ ...card, key: "k1" }, second] });
@@ -205,12 +206,12 @@ test("Dismiss and Clear all post to the board at once, each with the page's toke
   await tick();
   assert.equal(calls[0].url, "/api/dismiss");
   assert.deepEqual(calls[0].body.key, "k1");
-  assert.equal(typeof calls[0].token, "string");
   assert.equal(doc.querySelectorAll("#needs-you .card").length, 1);
   doc.querySelector("#clear-all").click();
   await tick();
   assert.equal(calls[1].url, "/api/dismiss-all");
   assert.deepEqual(calls[1].body.keys, ["k2"]);
+  assert.deepEqual(calls.map((c) => c.token), ["tok", "tok"]);
   assert.equal(doc.querySelectorAll("#needs-you .card").length, 0);
 });
 

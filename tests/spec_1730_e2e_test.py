@@ -8,7 +8,7 @@ Not covered by a green run:
   is caught only by running the real thing;
 - a hung `gh` or `git` in the field: the timeout is witnessed for herdr only;
   `git` and `gh` share its code path in `common/shellcmd.py`;
-- callers outside `NAMED_CALLERS`, the Rust lane's own git and gh code, the
+- callers outside `HELPER_SCOPE`, the Rust lane's own git and gh code, the
   shell scripts' git calls, and a bare `subprocess` git call built in a
   variable before the call, which the structural check does not parse;
 - whether a model follows the prose in any `SKILL.md` that points at these
@@ -42,7 +42,8 @@ REDIRECTS = (
 )
 
 # The callers that must ask git, gh and herdr through the helper and the tracker;
-# none runs a bare one.
+# none runs a bare one. The bare-call check scans every module under HELPER_SCOPE;
+# the labels check reads only this list.
 NAMED_CALLERS = [
     "all-audits/audit_run.py",
     "all-audits/driver.py",
@@ -435,12 +436,28 @@ def bare_tool_calls(path, tools):
     return found
 
 
-@pytest.mark.parametrize("path", NAMED_CALLERS)
-def test_a_named_caller_asks_git_gh_and_herdr_through_the_helper(path):
-    assert (ROOT / path).is_file(), f"{path} moved; update NAMED_CALLERS"
-    bare = bare_tool_calls(path, {"git", "gh", "herdr"})
-    assert bare == [], (
-        f"{path} runs a bare git/gh/herdr (no scrub, no timeout) at {bare}"
+# The directories whose production modules the bare-call check scans.
+HELPER_SCOPE = (
+    "all-audits/",
+    "backstop/",
+    "drain/",
+    "implement-spec/",
+    "implement/",
+    "landed/generate",
+    "multi-axis-code-review/review_ledger",
+)
+
+
+def test_a_production_module_of_a_named_caller_asks_git_gh_and_herdr_through_the_helper():
+    scoped = [p for p in production_python(ROOT) if p.startswith(HELPER_SCOPE)]
+    assert set(NAMED_CALLERS) <= set(scoped), "a named caller is not scanned"
+    offenders = {
+        path: bare
+        for path in scoped
+        if (bare := bare_tool_calls(path, {"git", "gh", "herdr"}))
+    }
+    assert offenders == {}, (
+        f"a bare git/gh/herdr (no scrub, no timeout) runs at {offenders}"
     )
 
 
