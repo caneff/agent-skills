@@ -9,6 +9,7 @@
 # takes its own copy, then the primary checkout's, then any mod's. Nothing is
 # copied into git. With none anywhere, or no `tsc`, the suite exits 1 saying
 # NOT RUN: a check that could not look must never read as a pass.
+# all.sh: repo-wide (exa-search-hook/ has no suite of its own; a change there must still reach this check)
 set -uo pipefail
 root=$(git rev-parse --show-toplevel) || exit 1
 cd "$root" || exit 1
