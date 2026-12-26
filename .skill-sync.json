@@ -4,5 +4,11 @@
       "ea30ee454ba264543dbe40737973b1a5afb9f0e6"
     ],
     "treeSha": "6e2e1a485c9806f700102f7da1a5b0fa8a851dda"
+  },
+  "visual-teach": {
+    "replaces": [
+      "164e122e5fd1b1e674cffe32f0c096958ff5c69e"
+    ],
+    "treeSha": "7193a69aba8917cb34aa4b05c73fbc61cbeae59d"
   }
 }

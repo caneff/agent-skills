@@ -3,10 +3,7 @@
 
   function wireSandbox(sandbox) {
     var ensure = window.vtBase.ensure;
-    var blockClass =
-      Array.from(sandbox.classList).find(function (c) {
-        return c.startsWith("vt-");
-      }) || sandbox.className;
+    var blockClass = window.vtBase.blockClass(sandbox);
 
     if (!ensure(sandbox, ["input, textarea", ".vt-sandbox-output"])) return;
 
@@ -63,7 +60,7 @@
     });
   }
 
-  if (typeof window !== "undefined" && window.vtBase) {
+  if (typeof window !== "undefined" && window.vtBase?.register) {
     window.vtBase.register(".vt-sandbox", wireSandbox, "sandbox");
   } else if (typeof window !== "undefined") {
     console.warn(
