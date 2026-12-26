@@ -226,14 +226,16 @@ def test_a_listing_that_prints_nothing_is_not_checked_and_a_green_seam_still_mer
     assert "printed nothing" in pr_comments(sb)[0]
 
 
-def test_a_repo_with_no_narrowed_line_gets_no_selector_comment_green_or_red(sb):
+@pytest.mark.parametrize("red", ["", "zeta/z.test.sh"])
+def test_a_repo_with_no_narrowed_line_gets_no_selector_comment_green_or_red(sb, red):
     sb.write_state({1: {}})
     gate_repo(sb, ["alpha/a.test.sh"], declared=False)
-    sb.drain("--once", env={"RESET_TO_OLD": "1"})
-    assert [m[0] for m in sb.state()["merged"]] == [[1]]
-    sb.write_state({1: {}})
-    sb.drain("--once", env={"RESET_TO_OLD": "1", "SEAM_RED": "zeta/z.test.sh"})
-    assert pr_comments(sb) == []
+    env = {"RESET_TO_OLD": "1"}
+    if red:
+        env["SEAM_RED"] = red
+    sb.drain("--once", env=env)
+    assert ("merged" in sb.state()) is (not red)
+    assert not [c for c in pr_comments(sb) if c.startswith("selector:")]
 
 
 def test_a_comment_that_cannot_be_posted_does_not_stop_a_green_merge(sb):

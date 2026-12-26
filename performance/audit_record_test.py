@@ -132,7 +132,7 @@ def test_a_recording_from_another_sweep_is_never_read(tmp_path, repo):
         clock=lambda: next(ticks),
         sleep=slept.append,
     )
-    assert slept == [10, 5][: len(slept)] and slept
+    assert slept == [10, 5]
     assert [r["category"] for r in rows if r["extra"].get("lens") == "test cost"] == [
         "lens-not-run"
     ]

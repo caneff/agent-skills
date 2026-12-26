@@ -228,7 +228,8 @@ def test_a_visual_hold_is_not_called_two_attempts(sb):
     sb.drain(
         "--once", env=visual_env(sb, JUDGE_SAY="verdict board-light.png: unsure: x")
     )
-    assert "after two attempts" not in sb.handed_comment(1)[0]
+    comment = sb.handed_comment(1)[0]
+    assert "- try 1" in comment and "- try 2" not in comment, comment
 
 
 def test_a_judge_that_cannot_start_is_a_hand_off_never_a_nudge_or_a_crash(sb):

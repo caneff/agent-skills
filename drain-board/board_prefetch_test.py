@@ -70,10 +70,8 @@ def test_a_shown_ticket_is_prefetched_and_its_hovercard_needs_no_gh_call(
     for n in (21, 22):
         (alpha / f"view-{n}.json").unlink()
     for n in (21, 22):
-        start = time.monotonic()
         t = json.loads(get(f"/api/ticket?repo={alpha}&number={n}"))
-        assert t["title"] == f"T{n}"
-        assert time.monotonic() - start < 0.1
+        assert t["title"] == f"T{n}"  # gh can no longer answer: this came from the cache
     assert json.loads(get(f"/api/ticket?repo={alpha}&number=23"))["title"] == "T23"
     assert "23" in views.read_text().split()
     server.shutdown()

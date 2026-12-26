@@ -25,7 +25,7 @@ def _model(**kw):
     return audit_record.RecordModel(**{**base, **kw})
 
 
-def test_a_record_with_nothing_dropped_is_the_record_without_match_lines():
+def test_the_whole_record_of_a_one_audit_sweep_with_nothing_found_or_dropped():
     assert audit_record.build(_model()) == [
         "# Audit record\n\n- Sweep: s\n- Time: t\n- Audited commit: abc\n"
         "- Worktree clean: yes\n- Stored sweep: p\n\n## Audits\n\nAudits run: x\n\n"

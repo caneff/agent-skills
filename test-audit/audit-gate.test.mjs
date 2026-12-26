@@ -112,9 +112,17 @@ test('scanPath: each file is read by its own name, and a non-test file is left o
   }
 });
 
-test('gate mode: fixtures exemption, exit statuses and a missing root (#685)', () => {
+function inTmp(fn) {
   const tmp = mkdtempSync(join(tmpdir(), "test-audit-gate-"));
   try {
+    fn(tmp);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+test('gate mode: a hollow test under fixtures/ is counted and passes, one outside fails (#685)', () => {
+  inTmp((tmp) => {
     const hollow = "it('hollow', () => { compute(); });\nit('real', () => { expect(a).toBe(1); });\n";
     mkdirSync(join(tmp, "fixtures"));
     writeFileSync(join(tmp, "fixtures", "specimen.test.js"), hollow);
@@ -123,14 +131,12 @@ test('gate mode: fixtures exemption, exit statuses and a missing root (#685)', (
     assert(scanPath(tmp).length > 0, "the report pass still sees both");
 
     assert.deepEqual(gate(tmp)[1], { "assertion-free": 1 }, "gate counts what the fixtures exemption dropped");
-    {
-      const [code, err] = mainStderr(["node", "audit.mjs", "--gate", tmp]);
-      assert.equal(code, 0, "a fixtures-only finding still passes the gate");
-      assert(
-        err.includes("1 assertion-free finding(s) suppressed under fixtures/"),
-        `gate reports the suppressed count: ${err}`,
-      );
-    }
+    const [code, err] = mainStderr(["node", "audit.mjs", "--gate", tmp]);
+    assert.equal(code, 0, "a fixtures-only finding still passes the gate");
+    assert(
+      err.includes("1 assertion-free finding(s) suppressed under fixtures/"),
+      `gate reports the suppressed count: ${err}`,
+    );
 
     writeFileSync(join(tmp, "hollow.test.js"), hollow);
     const [gated, suppressed] = gate(tmp);
@@ -140,102 +146,81 @@ test('gate mode: fixtures exemption, exit statuses and a missing root (#685)', (
 
     unlinkSync(join(tmp, "hollow.test.js"));
     assert.deepEqual(gate(tmp)[0], [], "gate is clean once the hollow test is gone");
+  });
+});
 
+test('gate mode: a duplicate title fails the gate outside fixtures/ and is only counted inside it (#685)', () => {
+  inTmp((tmp) => {
     const dup =
       "describe('g', () => {\nit('a', () => { expect(a).toBe(1); });\nit('a', () => { expect(a).toBe(2); });\n});\n";
+    mkdirSync(join(tmp, "fixtures"));
     writeFileSync(join(tmp, "fixtures", "dup-specimen.test.js"), dup);
     writeFileSync(join(tmp, "broad.test.js"), "it('x', () => { expect(() => f()).toThrow(); });\n");
     assert.deepEqual(gate(tmp)[0], [], "a broad toThrow and a fixtures duplicate do not fail the gate");
-    assert.deepEqual(gate(tmp)[1], { "assertion-free": 1, "duplicate-name": 1 }, "both exemptions are counted");
-    {
-      const [code, err] = mainStderr(["node", "audit.mjs", "--gate", tmp]);
-      assert.equal(code, 0, "fixtures-only duplicates still pass the gate");
-      assert(err.includes("1 duplicate-name finding(s) suppressed under fixtures/"), `gate reports it: ${err}`);
-    }
+    assert.deepEqual(gate(tmp)[1], { "duplicate-name": 1 }, "the fixtures duplicate is counted");
+    const [code, err] = mainStderr(["node", "audit.mjs", "--gate", tmp]);
+    assert.equal(code, 0, "fixtures-only duplicates still pass the gate");
+    assert(err.includes("1 duplicate-name finding(s) suppressed under fixtures/"), `gate reports it: ${err}`);
+
     writeFileSync(join(tmp, "dup.test.js"), dup);
-    {
-      const [gatedDup] = gate(tmp);
-      assert.deepEqual(
-        gatedDup.map(([path, line, smell]) => [basename(path), line, smell]),
-        [["dup.test.js", 3, LOST_DUPLICATE]],
-        "a duplicate title outside fixtures fails the gate",
-      );
-    }
+    const [gatedDup] = gate(tmp);
+    assert.deepEqual(
+      gatedDup.map(([path, line, smell]) => [basename(path), line, smell]),
+      [["dup.test.js", 3, LOST_DUPLICATE]],
+      "a duplicate title outside fixtures fails the gate",
+    );
     assert.equal(quietMain(["node", "audit.mjs", "--gate", tmp]), 1, "and the exit status says so");
-    unlinkSync(join(tmp, "dup.test.js"));
-    unlinkSync(join(tmp, "broad.test.js"));
-    unlinkSync(join(tmp, "fixtures", "dup-specimen.test.js"));
+  });
+});
 
-    // The runner import admits these files, so a vocabulary that missed their
-    // assertions would report every test in them as assertion-free and block the build.
-    const ctxAssert = join(tmp, "ctx-assert.test.js");
-    writeFileSync(
-      ctxAssert,
-      "import { test } from 'node:test';\ntest('x', (t) => { t.assert.strictEqual(compute(), 3); });\n",
-    );
-    const namedAssert = join(tmp, "named-assert.test.js");
-    writeFileSync(
-      namedAssert,
-      "import { test } from 'node:test';\nimport { strictEqual } from 'node:assert';\n" +
-        "test('x', () => { strictEqual(compute(), 3); });\n",
-    );
-    const strictAssert = join(tmp, "strict-assert.test.js");
-    writeFileSync(
-      strictAssert,
-      "import { test } from 'node:test';\nimport assert from 'node:assert';\n" +
-        "test('x', () => { assert.strict.equal(compute(), 3); });\n",
-    );
-    const strictNamed = join(tmp, "strict-named.test.js");
-    writeFileSync(
-      strictNamed,
-      "import { test } from 'node:test';\nimport { strict } from 'node:assert';\n" +
-        "test('x', () => { strict.equal(compute(), 3); });\n",
-    );
-    // `importedName` also reads a string-literal specifier; no input distinguishes that half,
-    // so nothing here witnesses it.
-    const bareRoot = join(tmp, "bare-root.test.js");
-    writeFileSync(
-      bareRoot,
-      "import { test } from 'node:test';\nimport a from 'node:assert';\n" +
-        "test('x', () => { a(compute()); });\n",
-    );
-    const defaultSpec = join(tmp, "default-spec.test.js");
-    writeFileSync(
-      defaultSpec,
-      "import { test } from 'node:test';\nimport { default as a } from 'node:assert';\n" +
-        "test('x', () => { a.equal(compute(), 3); });\n",
-    );
-    assert.equal(
-      quietMain(["node", "audit.mjs", "--gate", tmp]),
-      0,
-      "every ordinary node:assert spelling is a real assertion",
-    );
-    unlinkSync(ctxAssert);
-    unlinkSync(namedAssert);
-    unlinkSync(strictAssert);
-    unlinkSync(strictNamed);
-    unlinkSync(bareRoot);
-    unlinkSync(defaultSpec);
+// The runner import admits these files, so a vocabulary that missed their
+// assertions would report every test in them as assertion-free and block the build.
+// `importedName` also reads a string-literal specifier; no input distinguishes that half,
+// so nothing here witnesses it.
+const NODE_ASSERT_SPELLINGS = {
+  "t.assert on the test context":
+    "import { test } from 'node:test';\ntest('x', (t) => { t.assert.strictEqual(compute(), 3); });\n",
+  "a named strictEqual import":
+    "import { test } from 'node:test';\nimport { strictEqual } from 'node:assert';\n" +
+    "test('x', () => { strictEqual(compute(), 3); });\n",
+  "assert.strict.equal":
+    "import { test } from 'node:test';\nimport assert from 'node:assert';\n" +
+    "test('x', () => { assert.strict.equal(compute(), 3); });\n",
+  "a named strict import":
+    "import { test } from 'node:test';\nimport { strict } from 'node:assert';\n" +
+    "test('x', () => { strict.equal(compute(), 3); });\n",
+  "the default import called bare":
+    "import { test } from 'node:test';\nimport a from 'node:assert';\n" +
+    "test('x', () => { a(compute()); });\n",
+  "a default specifier":
+    "import { test } from 'node:test';\nimport { default as a } from 'node:assert';\n" +
+    "test('x', () => { a.equal(compute(), 3); });\n",
+};
 
+for (const [name, src] of Object.entries(NODE_ASSERT_SPELLINGS)) {
+  test(`node:assert spelling is a real assertion: ${name}`, () => {
+    assert.deepEqual(smellsInSource(src, "s.test.js"), []);
+  });
+}
 
-    const allHollow = join(tmp, "all-hollow.test.js");
-    writeFileSync(allHollow, "import { it } from 'vitest';\nit('x', () => { compute(); });\n");
+test('gate mode: an all-hollow vitest file fails the gate (#685)', () => {
+  inTmp((tmp) => {
+    writeFileSync(join(tmp, "all-hollow.test.js"), "import { it } from 'vitest';\nit('x', () => { compute(); });\n");
     assert.equal(quietMain(["node", "audit.mjs", "--gate", tmp]), 1, "an all-hollow vitest file fails the gate");
-    unlinkSync(allHollow);
+  });
+});
 
+test('gate mode: a missing root is refused with its own message (#685)', () => {
+  inTmp((tmp) => {
     const missing = join(tmp, "no-such-dir");
-    {
-      // Each guard is witnessed by its own message: `accessSync` also rejects a
-      // missing path, so a status-only assertion would leave the existence
-      // branch passing with its constraint stripped.
-      const [code, err] = mainStderr(["node", "audit.mjs", "--gate", missing]);
-      assert.equal(code, EXIT_UNABLE, "gate refuses a missing root");
-      assert(err.includes("no such path"), `gate names a missing root: ${err}`);
-    }
+    // Each guard is witnessed by its own message: `accessSync` also rejects a
+    // missing path, so a status-only assertion would leave the existence
+    // branch passing with its constraint stripped.
+    const [code, err] = mainStderr(["node", "audit.mjs", "--gate", missing]);
+    assert.equal(code, EXIT_UNABLE, "gate refuses a missing root");
+    assert(err.includes("no such path"), `gate names a missing root: ${err}`);
     assert.equal(quietMain(["node", "audit.mjs", missing]), EXIT_UNABLE, "report refuses a missing root");
-  } finally {
-    rmSync(tmp, { recursive: true, force: true });
-  }
+  });
 });
 
 test('a root that cannot be read is refused, not reported clean (#685)', () => {

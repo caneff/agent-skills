@@ -33,7 +33,8 @@ b_out=$(bash "$w" "$shadow/b/Cargo.toml" -- cargo run -q --manifest-path "$shado
 
 mkdir -p "$xdg/agent-skills"
 ( exec 8>"$xdg/agent-skills/cargo-target.lock"; flock 8; sleep 20 ) & holder=$!
-sleep 0.5
+for _ in $(seq 100); do flock -n "$xdg/agent-skills/cargo-target.lock" true || break; sleep 0.1; done
+flock -n "$xdg/agent-skills/cargo-target.lock" true && no "the background holder never took the lock"
 got=$(LANE_CARGO_WAIT=1 bash "$w" "$shadow/a/Cargo.toml" -- bash -c 'printf %s "$CARGO_TARGET_DIR"; exit 7' 2>/dev/null); rc=$?
 kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null
 case "$got" in "$xdg/agent-skills/cargo-target-private."*) ;; *) no "busy lock did not fall back to a private dir: '$got'" ;; esac

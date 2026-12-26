@@ -5,6 +5,18 @@ fn claim_lock(f: &Fixture) -> std::path::PathBuf {
     f.home().join(".implement-dispatch-claim-caneff__claimrace.lock")
 }
 
+/// `flock <lock> sleep 5`, returned only once the lock is really held: polls `flock -n` to a
+/// deadline instead of sleeping and hoping the spawned holder got there.
+pub(super) fn hold_lock(lock: &std::path::Path) -> std::process::Child {
+    let holder = std::process::Command::new("flock").arg(lock).args(["sleep", "5"]).spawn().unwrap();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while std::process::Command::new("flock").arg("-n").arg(lock).arg("true").status().unwrap().success() {
+        assert!(std::time::Instant::now() < deadline, "flock never took {}", lock.display());
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    holder
+}
+
 fn claim_edits(calls: &str, n: &str) -> usize {
     calls.lines().filter(|l| l.starts_with(&format!("gh issue edit {n} ")) && l.contains("--add-label in-progress")).count()
 }
@@ -43,8 +55,7 @@ fn a_held_claim_lock_refuses_naming_the_holder_and_claims_nothing() {
     let repo = f.mkfixture("claimrace", "main");
     let lock = claim_lock(&f);
     std::fs::write(&lock, "pid 4242 claiming #601\n").unwrap();
-    let mut holder = std::process::Command::new("flock").arg(&lock).args(["sleep", "5"]).spawn().unwrap();
-    std::thread::sleep(std::time::Duration::from_millis(300));
+    let mut holder = hold_lock(&lock);
     let scenario = with(&default_scenario(), &[("LANE_CLAIM_LOCK_WAIT_MS", "200")]);
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "601"], &scenario);
     let _ = holder.kill();
@@ -105,8 +116,7 @@ fn a_held_claim_lock_with_no_note_says_so() {
     let repo = f.mkfixture("claimrace", "main");
     let lock = claim_lock(&f);
     std::fs::write(&lock, "").unwrap();
-    let mut holder = std::process::Command::new("flock").arg(&lock).args(["sleep", "5"]).spawn().unwrap();
-    std::thread::sleep(std::time::Duration::from_millis(300));
+    let mut holder = hold_lock(&lock);
     let scenario = with(&default_scenario(), &[("LANE_CLAIM_LOCK_WAIT_MS", "200")]);
     let out = f.dispatch(&["--repo", repo.to_str().unwrap(), "601"], &scenario);
     let _ = holder.kill();

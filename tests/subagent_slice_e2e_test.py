@@ -224,9 +224,7 @@ def test_a_plain_worker_in_its_own_run_file_is_read_by_every_reader(life):
     )
 
 
-def test_an_agy_subagent_clump_records_backend_kind_and_branch_and_legacy_loads_as_claude(
-    life, tmp_path
-):
+def test_a_clump_with_no_backend_key_loads_as_claude(life):
     life.cli(
         "clump",
         RUN,
@@ -244,6 +242,10 @@ def test_an_agy_subagent_clump_records_backend_kind_and_branch_and_legacy_loads_
     run_path.write_text(json.dumps(raw))
     assert runfile.load(RUN, runfile.env_root())["clumps"][0]["backend"] == "claude"
 
+
+def test_an_agy_subagent_clump_is_refused_without_workspace_or_branch_and_records_backend_kind_and_branch(
+    life, tmp_path
+):
     agy_run = "plain-3017-run"
     conv_id = "conv-3017-uuid"
     branch = "subagent-Worker-3017-self-abcd"

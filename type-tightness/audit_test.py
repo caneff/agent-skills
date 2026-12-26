@@ -79,8 +79,10 @@ def test_cli_exits_nonzero_on_unknown_extension(tmp_path):
     r = subprocess.run(
         [sys.executable, str(HERE / "audit.py"), "--file", str(p)],
         capture_output=True,
+        text=True,
     )
     assert r.returncode == 2
+    assert "no suppression syntax known for" in r.stderr
 
 
 JS_TYPED = FIX / "js-typed"

@@ -16,7 +16,11 @@ SLOW_JOB_RUN = """#!/usr/bin/env python3
 import os, sys, time
 with open(os.environ["FAKE_STATUS_DIR"] + "/job-run-calls", "a") as f:
     f.write(sys.argv[2] + "\\n")
+with open(os.environ["FAKE_STATUS_DIR"] + "/job-run-spans", "a") as f:
+    f.write("start\\n")
 time.sleep(0.3)
+with open(os.environ["FAKE_STATUS_DIR"] + "/job-run-spans", "a") as f:
+    f.write("end\\n")
 print("alive")
 """
 
@@ -33,19 +37,22 @@ def test_a_warm_state_read_with_eight_live_drains_does_not_wait_on_job_run(
     world, get, slow_drains
 ):
     get()
-    start = time.monotonic()
     state = get()
-    assert time.monotonic() - start < 0.25  # one status call alone sleeps 0.3 s
     assert {r["drain"]["state"] for r in state["rows"] if r["drain"]} == {"running"}
+    # the warm read asked no one, so it waited on no one
     assert len(slow_drains.read_text().split()) == 8
 
 
 def test_a_cold_state_read_runs_the_eight_status_calls_in_parallel(
     world, get, slow_drains
 ):
-    start = time.monotonic()
     get()
-    assert time.monotonic() - start < 1.2  # eight in series would be 2.4 s
+    spans = (slow_drains.parent / "job-run-spans").read_text().split()
+    open_now = most_open = 0
+    for event in spans:
+        open_now += 1 if event == "start" else -1
+        most_open = max(most_open, open_now)
+    assert most_open > 1  # in series, a call always ends before the next starts
 
 
 def test_a_hovercard_does_not_list_drain_jobs(world, get, slow_drains):
@@ -55,10 +62,8 @@ def test_a_hovercard_does_not_list_drain_jobs(world, get, slow_drains):
             {"number": 7, "title": "T", "state": "OPEN", "blockedBy": blocked_by()}
         )
     )
-    start = time.monotonic()
     assert json.loads(get(f"/api/ticket?repo={alpha}&number=7"))["title"] == "T"
-    assert time.monotonic() - start < 0.25
-    assert not slow_drains.exists()
+    assert not slow_drains.exists()  # no status call was made at all
 
 
 def test_the_served_page_carries_the_first_state(world, get):

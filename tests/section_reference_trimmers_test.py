@@ -15,13 +15,18 @@ def checker():
     return module
 
 
-def test_trimmers_run_in_order(checker):
-    assert [name for name, _ in checker.PROSE_TRIMMERS] == [
-        "cross-reference conjunction",
-        "trailing conjunction",
-        "possessive",
-    ]
-    assert checker.PUNCTUATION_TRIMMER[0] == "sentence punctuation"
+@pytest.mark.parametrize(
+    "prose",
+    [
+        "See § Alpha and § Beta",  # cross-reference conjunction
+        "See § Alpha and `x`",  # trailing conjunction
+        "See § Alpha's rule",  # possessive
+        "See § Alpha. Then more",  # sentence punctuation
+    ],
+)
+def test_each_trimmer_cuts_the_prose_to_the_heading_name(checker, prose):
+    match = re.search(checker.SECTION, prose)
+    assert checker.reference_targets(match) == [("Alpha", [])]
 
 
 def test_a_trimmer_added_to_prose_trimmers_runs(checker, monkeypatch):

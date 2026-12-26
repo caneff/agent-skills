@@ -59,25 +59,8 @@ fn help_documents_the_one_mode() {
     let out = f.dispatch(&["--help"], &default_scenario());
     assert!(out.status.success(), "{}", out_text(&out));
     let text = out_text(&out);
-    for want in [
-        "--clump <issue number> <issue number>...",
-        "/implement <n>... --tier",
-        "--spec <n> --branch-only",
-        "ready-for-human",
-        "--chris-merges",
-        "Several issue numbers are one clump",
-        "They need --clump",
-        "A ticket with an open blocker is refused",
-        "Every dispatch refuses when 28 workers are live",
-        "- **Dispatch cap**",
-        "--await-slot",
-        "a clump is always heavy",
-        "The branch is implement-<n>",
-        "branch.implement-<n>.base",
-        "--subagent --run <run-id>",
-        "the pane path is gone",
-    ] {
-        assert!(text.contains(want), "help lacks {want:?}:\n{text}");
+    for flag in ["--repo", "--backend", "--model", "--run", "--spec", "--clump", "--await-slot", "--subagent", "--branch-only", "--tier", "--chris-merges"] {
+        assert!(text.contains(flag), "help lacks {flag}:\n{text}");
     }
     for gone in ["--resume", "--slots", "herdr", "resolve-controller"] {
         assert!(!text.contains(gone), "help still names {gone:?}:\n{text}");

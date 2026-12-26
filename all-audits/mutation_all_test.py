@@ -297,11 +297,7 @@ def test_mutation_all_prompt_asks_for_the_findings_log_and_the_inconclusive_key(
     r = _mutation_all(repo, tmp, str(Path(tmp, "out")))
     assert r.returncode == 0, r.stdout + r.stderr
     log = Path(tmp, "out", "logs", "mutation-alpha.py.log").read_text()
-    assert (
-        '"inconclusive" key' in log
-        and "findings.jsonl" in log
-        and "still write the report" in log
-    ), log
+    assert audit_run.INCONCLUSIVE_INSTRUCTION in log, log
 
 
 def test_mutation_module_prompt_forbids_opening_its_report(tmp_path):

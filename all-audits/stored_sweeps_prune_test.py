@@ -43,7 +43,9 @@ def test_unanswerable_state_keeps_the_stored_sweep(tmp_path):
     tmp = str(tmp_path)
     (a,), env = _multi_fixture(tmp, ["alpha"])
     d = _stored(tmp, "beta", "20200101-000000", 1)
-    _single(a, env, FAKE_GH_ISSUE_STATE="BOGUS")
+    r = _single(a, env, FAKE_GH_ISSUE_STATE="BOGUS")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "gh answered state 'BOGUS'" in r.stdout + r.stderr
     assert Path(d).is_dir()
 
 

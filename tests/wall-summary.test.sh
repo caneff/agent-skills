@@ -79,11 +79,13 @@ git -C "$repo" rm -qf tests/run_summary.py
 printf '#!/usr/bin/env bash\nsleep 6\n' >"$repo/tests/hang.test.sh"
 git -C "$repo" add -A
 for sig in KILL TERM; do
+  n=$(field 'len(r)')
   ( cd "$repo" && exec bash tests/all.sh >/dev/null 2>&1 ) &
   pid=$!
-  sleep 2
+  for _ in $(seq 100); do [ "$(field 'len(r)' 2>/dev/null)" = "$((n + 1))" ] && break; sleep 0.1; done
+  [ "$(field 'len(r)')" = "$((n + 1))" ] || { echo "  FAIL the $sig run never began its record"; fail=1; }
   kill -"$sig" "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
-  check "a run killed by $sig mid-way leaves an incomplete record" "$([ "$(field 'r[-1]["status"]')" = incomplete ]; echo $?)"
+  check "a run killed by $sig mid-way leaves its own incomplete record" "$([ "$(field 'len(r), r[-1]["status"]')" = "$((n + 1)) incomplete" ]; echo $?)"
 done
 
 rm -rf "$runs"; mkdir "$runs"; git -C "$repo" rm -qf tests/hang.test.sh

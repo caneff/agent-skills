@@ -129,8 +129,10 @@ mod tests {
     #[test]
     fn default_branch_is_main_when_origin_head_names_it() {
         let tmp = TempDir::new().unwrap();
-        let repo = init_origin_and_clone(tmp.path(), "repo-main", "main");
-        assert_eq!(default_branch(&repo), "main");
+        // "trunk" is neither fallback's answer: only origin/HEAD can say it.
+        let repo = init_origin_and_clone(tmp.path(), "repo-head", "trunk");
+        git(&repo, &["remote", "set-head", "origin", "trunk"]);
+        assert_eq!(default_branch(&repo), "trunk");
     }
 
     #[test]
@@ -171,8 +173,9 @@ mod tests {
     #[test]
     fn default_branch_timeout_matches_default_branch_when_origin_head_names_it() {
         let tmp = TempDir::new().unwrap();
-        let repo = init_origin_and_clone(tmp.path(), "repo-main-b", "main");
-        assert_eq!(default_branch_timeout(&repo, Duration::from_secs(5)), Ok("main".to_string()));
+        let repo = init_origin_and_clone(tmp.path(), "repo-head-b", "trunk");
+        git(&repo, &["remote", "set-head", "origin", "trunk"]);
+        assert_eq!(default_branch_timeout(&repo, Duration::from_secs(5)), Ok("trunk".to_string()));
     }
 
     #[test]

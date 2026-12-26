@@ -8,7 +8,6 @@ import fixture_identity
 import pytest
 from audit import (
     IndexFailed,
-    _references,
     env_rows,
     orphan_rows,
     read_tracked,
@@ -52,9 +51,8 @@ def test_a_referenced_script_is_not_reported_and_names_who_reached_it():
         ".github/workflows/ci.yml": "- run: python scripts/used.py\n",
     }
     assert orphan_rows(files) == []
-    assert _references("scripts/used.py", files) == [
-        {"file": ".github/workflows/ci.yml", "kind": "workflow"}
-    ]
+    unreached = {"scripts/used.py": files["scripts/used.py"]}
+    assert [r["file"] for r in orphan_rows(unreached)] == ["scripts/used.py"]
 
 
 def test_an_unreferenced_script_is_reported_with_its_class():
@@ -202,7 +200,9 @@ def test_ordinary_keys_in_lockfiles_manifests_and_test_files_are_not_checked(pat
         Path(path).suffix, "retry_limit: 1\n"
     )
     assert env_rows({path: text}) == []
-    assert len(env_rows({"conf/ok" + Path(path).suffix: text})) <= 1
+    suffix = Path(path).suffix
+    control = "conf/ok" + (".yaml" if suffix == ".lock" else suffix)
+    assert [r["extra"]["subject"] for r in env_rows({control: text})] == ["retry_limit"]
 
 
 def test_a_submodule_and_a_directory_symlink_are_skipped_not_a_failure(tmp_path):

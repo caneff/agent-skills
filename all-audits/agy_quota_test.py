@@ -204,9 +204,13 @@ def test_the_closing_synthesis_waits_the_same_way(tmp_path, monkeypatch):
     assert len(box.starts_seen()) == 1
 
 
-def test_the_live_reader_is_the_usage_gates(tmp_path):
-    assert agy_quota.GATE.is_file()
-    assert "def live_windows" in agy_quota.GATE.read_text()
+def test_the_live_reader_is_the_usage_gates(tmp_path, monkeypatch):
+    assert agy_quota.GATE.name == "gemini-usage-gate.py" and agy_quota.GATE.is_file()
+    assert agy_quota.QuotaPacer().read is agy_quota.live_windows
+    gate = tmp_path / "gate.py"
+    gate.write_text("def live_windows():\n    return ('weekly', 'five')\n")
+    monkeypatch.setattr(agy_quota, "GATE", gate)
+    assert agy_quota.live_windows() == ("weekly", "five")
 
 
 def test_a_whole_sweep_paces_its_closing_synthesis_too(tmp_path, monkeypatch):

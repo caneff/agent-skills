@@ -31,7 +31,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn gh_issue_view_is_allowed_and_repo_delete_is_not_confused_with_it() {
+    fn an_issue_verb_gh_has_is_allowed_and_one_it_lacks_is_rejected() {
         assert!(gh_allowed(&["issue".into(), "view".into()]));
         assert!(!gh_allowed(&["issue".into(), "vaporize".into()]));
     }

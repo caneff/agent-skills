@@ -238,15 +238,40 @@ def test_a_fail_closed_hook_that_prints_non_json_on_exit_zero_is_denied(
     assert _pre(tmp_path, monkeypatch, body, False) == {"decision": "allow"}
 
 
-def test_native_rule_reads_a_string_rule_list_as_unreadable(tmp_path, monkeypatch):
-    monkeypatch.syspath_prepend(str(HOOKS_DIR))
-    import claude_hook_adapter
-
+def test_a_string_rule_list_leaves_a_command_unwrapped_and_says_it_cannot_be_read(
+    tmp_path: Path,
+) -> None:
     settings = tmp_path / ".gemini" / "antigravity-cli" / "settings.json"
     settings.parent.mkdir(parents=True)
     settings.write_text(json.dumps({"permissions": {"ask": "command(ls)"}}))
-    monkeypatch.setattr(Path, "home", lambda: tmp_path)
-    assert "cannot be read" in claude_hook_adapter._native_rule("ls")
+    out, _ = run_hook(
+        HOOKS_DIR / "claude_hook_adapter.py",
+        {
+            "toolCall": {
+                "id": "call_1234567890",
+                "name": "run_command",
+                "args": {"CommandLine": "sleep 30", "WaitMsBeforeAsync": 500},
+            },
+            "conversationId": "conv-1",
+            "rootConversationId": "conv-1",
+            "artifactDirectoryPath": str(tmp_path / "artifacts"),
+            "cwd": str(tmp_path),
+        },
+        "pre",
+        "wrap-background-jobs.sh",
+        home=tmp_path,
+    )
+    assert out == {"decision": "allow"}
+    queued, _ = run_hook(
+        HOOKS_DIR / "inject_context.py",
+        {
+            "conversationId": "conv-1",
+            "artifactDirectoryPath": str(tmp_path / "artifacts"),
+        },
+        home=tmp_path,
+    )
+    notes = [s["systemMessage"]["systemMessage"] for s in queued["injectSteps"]]
+    assert "not wrapped" in notes[0] and "cannot be read" in notes[0], notes
 
 
 def test_drain_keeps_the_good_notes_around_a_bad_line(tmp_path, monkeypatch):

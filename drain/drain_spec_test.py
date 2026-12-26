@@ -217,7 +217,7 @@ def test_a_slice_that_is_not_ready_for_agent_starts_no_worker(sb, label):
     sb.save(st)
     r = sb.drain()
     assert [c["tickets"] for c in sb.dispatch_runs()] == [["2"]]
-    assert "ready for its finish" not in r.stdout
+    assert finishes(sb) == []
     assert any(
         x.startswith("spec: #1 ") and "#3 is" in x for x in r.stdout.splitlines()
     ), r.stdout
@@ -434,7 +434,7 @@ def test_a_one_slice_spec_lands_on_main_with_its_closing_check_and_closes(sb):
     ]
     assert "only slice of spec #1" in check and "agent-status" not in check
     assert [i["state"] for i in sb.state()["issues"].values()] == ["closed"] * 2
-    assert "ready for its finish" not in r.stdout
+    assert finishes(sb) == []
 
 
 def test_a_one_slice_spec_worked_again_has_its_closing_check_once(sb):
