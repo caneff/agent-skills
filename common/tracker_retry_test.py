@@ -1,5 +1,6 @@
 import json
 import subprocess
+import time
 
 import pytest
 import shellcmd
@@ -17,8 +18,8 @@ class Gh:
         self.lost, self.error, self.calls, self.naps = lost, error, [], []
         self.clock = 0.0
         monkeypatch.setattr(shellcmd, "gh", self)
-        monkeypatch.setattr(tracker.time, "sleep", self.nap)
-        monkeypatch.setattr(tracker.time, "monotonic", lambda: self.clock)
+        monkeypatch.setattr(time, "sleep", self.nap)
+        monkeypatch.setattr(time, "monotonic", lambda: self.clock)
 
     def nap(self, seconds):
         self.naps.append(seconds)

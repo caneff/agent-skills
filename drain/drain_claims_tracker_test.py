@@ -228,6 +228,7 @@ def test_a_ticket_read_that_loses_its_connection_a_few_times_carries_on(
 ):
     import json
     import subprocess
+    import time
 
     import shellcmd
     import tracker
@@ -241,7 +242,7 @@ def test_a_ticket_read_that_loses_its_connection_a_few_times_carries_on(
         return subprocess.CompletedProcess(args, 0, stdout=json.dumps({"comments": []}))
 
     monkeypatch.setattr(shellcmd, "gh", gh)
-    monkeypatch.setattr(tracker.time, "sleep", lambda s: None)
+    monkeypatch.setattr(time, "sleep", lambda s: None)
     ctx.tracker = tracker.GhTracker("o/r")
     assert drain_shell.issue_view(ctx, 5, "comments") == {"comments": []}
     assert len(calls) == 4
