@@ -108,6 +108,11 @@ read, which is not a match. Give the most specific part of the title (the page
 or file name, not `Chrome`), and run the check again before the next `Type`:
 an earlier pass says nothing about focus now.
 
+To bring any program's window to the front by its handle (for `winapp ui`, which
+refuses keys and clicks to a window behind another; microsoft/winappCli 1451),
+run `foreground-title.sh --window <hwnd>`: exit 0 when that same handle is in
+front, 1 naming what is, 2 for a handle that is not an open window.
+
 ## What doesn't apply here
 
 - **Claude Code's built-in `computer-use` MCP server** — macOS only, absent

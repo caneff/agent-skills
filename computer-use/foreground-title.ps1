@@ -6,7 +6,11 @@
 #                  one that is not in -Old (new, or retitled by the launch),
 #                  else after 5 s the only one there is. Exit 3 when neither
 #                  turns up in 10 s or it does not come to the front.
-param([string]$Raise = '', [string]$List = '', [string]$Old = '')
+#   -Window <hwnd> brings that one window (any program's) to the front. Exit 4
+#                  when <hwnd> is not an open window, 1 when that same handle
+#                  is not the foreground window afterwards (never judged by
+#                  title).
+param([string]$Raise = '', [string]$List = '', [string]$Old = '', [string]$Window = '')
 
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 Add-Type @"
@@ -15,6 +19,7 @@ public class Fg {
   public delegate bool EnumProc(IntPtr h, IntPtr l);
   [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc p, IntPtr l);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
   [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
@@ -70,6 +75,13 @@ if ($List) {
 }
 
 $status = 0
+if ($Window) {
+  $n = [long]0
+  if (-not [long]::TryParse($Window, [ref]$n) -or -not [Fg]::IsWindow([IntPtr]$n)) { exit 4 }
+  [Fg]::Front([IntPtr]$n)
+  Start-Sleep -Milliseconds 300
+  if ([Fg]::GetForegroundWindow() -ne [IntPtr]$n) { $status = 1 }
+}
 if ($Raise) {
   $before = @($Old -split ',' | Where-Object { $_ })
   $start = Get-Date
