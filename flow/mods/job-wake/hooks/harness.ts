@@ -22,7 +22,8 @@ export const ended = (n: string, rc = 0, cause = 'exit'): [number, string] => [0
 
 // An agent row as the engine lists it: the fields the mod reads come from the
 // test, the rest are fixed, so the fake has the engine's whole shape.
-const agentInfo = (a: { id: string; name?: string; status?: AgentStatus }): AgentInfo => ({
+type AgentRow = { id: string; name?: string; status?: AgentStatus }
+const agentInfo = (a: AgentRow): AgentInfo => ({
   description: '', type: 'general-purpose', status: 'idle', kind: 'local_agent', taskStatus: 'running', label: '',
   startTime: 0, cwd: '/home/test', tokenCount: 0, tokenSamples: [], hasRow: false, ...a,
 })
@@ -38,7 +39,7 @@ export const world = (on: On) => {
   const rows: string[] = []
   const order: ('append' | 'submit')[] = []
   // `refuse` maps an agent to the reason its inbox turns a message away.
-  const agents: { id: string; name?: string; status?: AgentStatus }[] = []
+  const agents: AgentRow[] = []
   const sends: { to: string; text: string }[] = []
   const refuse: Record<string, string> = {}
   const logs: string[] = []
