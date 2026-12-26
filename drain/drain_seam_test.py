@@ -234,7 +234,10 @@ def test_a_repo_with_no_narrowed_line_gets_no_selector_comment_green_or_red(sb, 
     if red:
         env["SEAM_RED"] = red
     sb.drain("--once", env=env)
-    assert ("merged" in sb.state()) is (not red)
+    if red:
+        assert "merged" not in sb.state()
+    else:
+        assert [m[0] for m in sb.state()["merged"]] == [[1]]
     assert not [c for c in pr_comments(sb) if c.startswith("selector:")]
 
 

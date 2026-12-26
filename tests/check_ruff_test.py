@@ -173,9 +173,17 @@ def test_the_success_lines_count_the_files_ruff_read(repo):
     # Every tracked Python file but the excluded fixture, the gate's own copied
     # modules included: reading the fixture too would make the count one more.
     tracked = subprocess.run(
-        ["git", "ls-files", "*.py"], cwd=repo, capture_output=True, text=True, check=True
+        ["git", "ls-files", "*.py"],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=True,
     ).stdout.split()
     n = len([p for p in tracked if not p.startswith("fixtures/")])
     assert n > 0 and len(tracked) == n + 1, tracked
-    assert f"check-ruff: check: {n} files read: All checks passed!" in r.stdout, r.stdout
-    assert f"check-ruff: format: {n} files read: {n} files already formatted" in r.stdout
+    assert f"check-ruff: check: {n} files read: All checks passed!" in r.stdout, (
+        r.stdout
+    )
+    assert (
+        f"check-ruff: format: {n} files read: {n} files already formatted" in r.stdout
+    )

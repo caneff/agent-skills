@@ -8,7 +8,7 @@ Not covered by a green run:
   is caught only by running the real thing;
 - a hung `gh` or `git` in the field: the timeout is witnessed for herdr only;
   `git` and `gh` share its code path in `common/shellcmd.py`;
-- callers outside `NAMED_CALLERS`, the Rust lane's own git and gh code, the
+- callers outside `HELPER_SCOPE`, the Rust lane's own git and gh code, the
   shell scripts' git calls, and a bare `subprocess` git call built in a
   variable before the call, which the structural check does not parse;
 - whether a model follows the prose in any `SKILL.md` that points at these
@@ -42,7 +42,8 @@ REDIRECTS = (
 )
 
 # The callers that must ask git, gh and herdr through the helper and the tracker;
-# none runs a bare one.
+# none runs a bare one. The bare-call check scans every module under HELPER_SCOPE;
+# the labels check reads only this list.
 NAMED_CALLERS = [
     "all-audits/audit_run.py",
     "all-audits/driver.py",
@@ -435,6 +436,7 @@ def bare_tool_calls(path, tools):
     return found
 
 
+# The directories whose production modules the bare-call check scans.
 HELPER_SCOPE = (
     "all-audits/",
     "backstop/",

@@ -109,13 +109,6 @@ def test_anchor_naming_a_spec_held_by_another_specs_branch_is_refused_2166(sb):
     assert sb.dispatch_runs() == []
 
 
-def _ctx_with_merged(issues, merged, broken=None):
-    import tracker_memory
-
-    tracker = tracker_memory.MemoryTracker(issues, merged=merged, broken=broken)
-    return type("Ctx", (), {"repo": "o/r", "tracker": tracker})()
-
-
 def test_a_native_blocker_landed_on_the_slices_own_spec_branch_is_not_an_upstream_spec_2166(
     d,
 ):
@@ -124,7 +117,7 @@ def test_a_native_blocker_landed_on_the_slices_own_spec_branch_is_not_an_upstrea
         mem_issue(2, [], parent=1),
         mem_issue(3, [], parent=1, blockers=[2]),
     ]
-    ctx = _ctx_with_merged(issues, {"spec-1": ["Closes #2"]})
+    ctx = _barren_ctx(issues, merged={"spec-1": ["Closes #2"]})
     buckets = {
         "upstream": [],
         "blocked": [{"number": 3, "blockers": [], "why": "native dependencies"}],
@@ -138,7 +131,7 @@ def test_a_native_blocker_landed_on_the_slices_own_spec_branch_is_not_an_upstrea
 
 
 def test_a_native_blocker_landed_on_another_specs_branch_is_an_upstream_spec_2166(d):
-    ctx = _ctx_with_merged(_upstream_issues(), {"spec-4": ["Closes #3"]})
+    ctx = _barren_ctx(_upstream_issues(), merged={"spec-4": ["Closes #3"]})
     by_number = {i["number"]: i for i in _upstream_issues()}
     got = drain_queue.upstream_specs(ctx, by_number, _UPSTREAM_BUCKETS, {1})
     assert got == ({1: {4: [2]}}, {})
@@ -146,8 +139,8 @@ def test_a_native_blocker_landed_on_another_specs_branch_is_an_upstream_spec_216
 
 @pytest.mark.parametrize("op", ["native_edges:2", "merged_bodies:spec-4", "issue"])
 def test_an_unreadable_blocker_holds_that_spec_instead_of_anchoring_it_2166(d, op):
-    ctx = _ctx_with_merged(
-        _upstream_issues(), {"spec-4": ["Closes #3"]}, broken={op: "boom"}
+    ctx = _barren_ctx(
+        _upstream_issues(), merged={"spec-4": ["Closes #3"]}, broken={op: "boom"}
     )
     by_number = {i["number"]: i for i in _upstream_issues()}
     out, failed = drain_queue.upstream_specs(ctx, by_number, _UPSTREAM_BUCKETS, {1})

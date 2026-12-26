@@ -7,6 +7,7 @@ import sys
 import polish
 import polish_testlib as lib
 import pytest
+import shellcmd
 
 GITATTRIBUTES = """\
 # comment
@@ -64,8 +65,9 @@ def test_penpa_siblings_list_the_included_files_and_not_the_grid_type_classes(
         path = root / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("x\n")
-    subprocess.run(["git", "init", "-q", str(root)], check=True)
-    subprocess.run(["git", "-C", str(root), "add", "-A"], check=True)
+    env = shellcmd.scrubbed_env()
+    subprocess.run(["git", "init", "-q", str(root)], check=True, env=env)
+    subprocess.run(["git", "-C", str(root), "add", "-A"], check=True, env=env)
     out = subprocess.run(
         [
             sys.executable,
@@ -76,6 +78,7 @@ def test_penpa_siblings_list_the_included_files_and_not_the_grid_type_classes(
         ],
         capture_output=True,
         text=True,
+        env=env,
     )
     assert out.returncode == 0, out.stderr
     assert sorted(out.stdout.splitlines()) == sorted(included)

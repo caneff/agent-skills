@@ -63,7 +63,7 @@ def test_a_hovercard_does_not_list_drain_jobs(world, get, slow_drains):
         )
     )
     assert json.loads(get(f"/api/ticket?repo={alpha}&number=7"))["title"] == "T"
-    assert not slow_drains.exists()  # no status call was made at all
+    assert not slow_drains.exists()
 
 
 def test_the_served_page_carries_the_first_state(world, get):
