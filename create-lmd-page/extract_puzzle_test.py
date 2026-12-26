@@ -5,7 +5,6 @@ import types
 import extract_puzzle
 import pytest
 
-
 SHORT = (
     "Normal sudoku rules apply.\n\nHit Counts: short clue.\n\nHit Lines: short clue."
 )
@@ -18,7 +17,8 @@ def test_layout_hint(rules, expected):
 
 
 def _run_main(monkeypatch, capsys, puzzle, arg="https://sudokupad.app/abc"):
-    """`main` against a fake codec: `puzzle` is what `codec.load` returns, or an exception to raise."""
+    """`main` against a fake codec: `puzzle` is what `codec.load` returns, or an
+    exception to raise."""
     seen = {}
 
     def load(src):
@@ -58,6 +58,22 @@ def test_main_keeps_the_title_when_a_longer_key_ends_in_t(monkeypatch, capsys):
     assert out["title"] == "right"
 
 
+def test_main_reads_an_older_blob_whose_fields_sit_at_the_top_level(
+    monkeypatch, capsys
+):
+    """What the real codec returns for `{t:'T',author:'A',rules:..,solution:'123'}`
+    (checked offline against sudokupad-render): no `metadata` key."""
+    puzzle = {"title": "T", "author": "A", "rules": SHORT, "solution": "123"}
+    out, _ = _run_main(monkeypatch, capsys, puzzle)
+    assert (out["title"], out["author"], out["solution"]) == ("T", "A", "123")
+
+
+def test_main_prints_the_solution_the_puzzle_carries(monkeypatch, capsys):
+    puzzle = {"metadata": {"title": "T", "rules": SHORT, "solution": "123456789"}}
+    out, _ = _run_main(monkeypatch, capsys, puzzle)
+    assert out["solution"] == "123456789"
+
+
 def test_main_exits_when_the_codec_cannot_read_the_puzzle(monkeypatch, capsys):
     with pytest.raises(SystemExit, match="could not read the puzzle: bad blob"):
         _run_main(monkeypatch, capsys, ValueError("bad blob"))
@@ -80,7 +96,9 @@ CHECKING = "Solution checking: the puzzle will check your solution and turn the 
 def test_main_leaves_solution_checking_paragraphs_out_and_lists_them(
     monkeypatch, capsys
 ):
-    puzzle = {"metadata": {"title": "T", "author": "A", "rules": f"{SHORT}\n\n{CHECKING}"}}
+    puzzle = {
+        "metadata": {"title": "T", "author": "A", "rules": f"{SHORT}\n\n{CHECKING}"}
+    }
     out, _ = _run_main(monkeypatch, capsys, puzzle)
     assert out["rules"] == SHORT
     assert out["dropped_rules"] == [CHECKING]

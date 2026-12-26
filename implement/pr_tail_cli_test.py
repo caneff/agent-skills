@@ -201,9 +201,7 @@ def test_a_body_lacking_a_bare_door_line_is_refused_before_the_push(world, body)
     assert not world.remote_has("work")
 
 
-@pytest.mark.parametrize(
-    "line", ["SEAMLINE", "  TESTRESULTS  ", "ABCDE"]
-)
+@pytest.mark.parametrize("line", ["SEAMLINE", "  TESTRESULTS  ", "ABCDE"])
 def test_a_body_with_a_leftover_placeholder_line_is_refused_naming_it(world, line):
     got = tail(world, body=BODY + f"\n{line}\n")
     assert got.returncode == 1 and "preflight  FAIL:" in got.stdout, got.stdout

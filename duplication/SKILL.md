@@ -42,7 +42,9 @@ carries jscpd's token count for a `token-clone` or `data-clone` row, and
 ## Run
 
 1. **Scope tight.** Audit `$ARGUMENTS` if given; with no argument, scope
-   defaults per `~/.agents/skills/all-audits/SKILL.md`'s Scope section. Skip the folders `~/.agents/skills/all-audits/harness/AUDIT-RUN.md` § Folders an audit skips names.
+   defaults per `~/.agents/skills/all-audits/SKILL.md`'s Scope section. Skip
+   the folders `~/.agents/skills/all-audits/harness/AUDIT-RUN.md` § Folders an
+   audit skips names.
 
 2. **Pass one — run jscpd, parse it.**
    ```sh

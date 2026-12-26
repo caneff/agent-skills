@@ -255,7 +255,9 @@ just no longer this test's problem.
 
 1. **Scope.** This report edits nothing, so a dirty tree does not matter.
    Scope: audit `$ARGUMENTS` if given; with no argument, scope defaults
-   per `~/.agents/skills/all-audits/SKILL.md`'s Scope section. Either way, skip the folders `~/.agents/skills/all-audits/harness/AUDIT-RUN.md` § Folders an audit skips names (a worktree mirrors the repo, so scanning one multiplies every finding), and leave load-bearing
+   per `~/.agents/skills/all-audits/SKILL.md`'s Scope section. Either way,
+   skip the folders `~/.agents/skills/all-audits/harness/AUDIT-RUN.md` §
+   Folders an audit skips names, and leave load-bearing
    scaffolding alone (see above). `audit.py` prunes these directory names
    itself; the same skip applies to the judgment sweep.
 

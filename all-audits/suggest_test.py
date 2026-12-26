@@ -115,6 +115,18 @@ def test_suggest_with_an_unreadable_repos_list_exits_nonzero_never_excludes_noth
     assert "suggest:" not in r.stdout
 
 
+def test_suggest_with_no_not_active_heading_exits_nonzero_never_excludes_nothing(
+    tmp_path,
+):
+    tmp = str(tmp_path)
+    roots, env = _suggest_fixture(tmp, {"alpha": "https://github.com/caneff/alpha.git"})
+    Path(env["DRAIN_BOARD_REPOS"]).write_text("# Repos\n\n- alpha: `~/src/alpha`.\n")
+    r = _suggest(roots, env, FAKE_GH_PRS=_prs("caneff/alpha"))
+    assert r.returncode != 0
+    assert "no `## Not active` heading" in r.stderr
+    assert "suggest:" not in r.stdout
+
+
 def test_suggest_lists_a_repo_with_two_checkouts_once(tmp_path):
     tmp = str(tmp_path)
     roots, env = _suggest_fixture(

@@ -29,7 +29,7 @@ function scanFile(path) {
 
 const EXT_RE = /\.(js|jsx|ts|tsx|mjs|cjs|mts)$/;
 const FILE_RE = /\.(test|spec)\.(js|jsx|ts|tsx|mjs|cjs|mts)$/;
-// Generated from auditlib.py's excluded-directory set by `python3 all-audits/harness/auditlib.py
+// Generated from auditlib.py's excluded-directory and kept-dot-dir sets by `python3 all-audits/harness/auditlib.py
 // --write-json-mirror all-audits/harness/excluded-dirs.json`; never hand-edit the JSON.
 const DIRS = JSON.parse(
   readFileSync(new URL("../all-audits/harness/excluded-dirs.json", import.meta.url), "utf8"),

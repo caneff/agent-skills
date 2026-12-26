@@ -194,7 +194,9 @@ answer.
 ## Run
 
 1. **Scope.** Audit `$ARGUMENTS` if given; with no argument, scope defaults
-   per `~/.agents/skills/all-audits/SKILL.md`'s Scope section. Skip the folders `~/.agents/skills/all-audits/harness/AUDIT-RUN.md` § Folders an audit skips names.
+   per `~/.agents/skills/all-audits/SKILL.md`'s Scope section. Skip the
+   folders `~/.agents/skills/all-audits/harness/AUDIT-RUN.md` § Folders an
+   audit skips names.
 
 2. **Sweep — every comment, not a sample.** Walk the files in scope and read
    every comment in the context of the code it sits on. Judgment needs the code

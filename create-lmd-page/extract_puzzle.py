@@ -54,9 +54,12 @@ def main():
     from sudokupad_render import codec
 
     try:
-        metadata = codec.load(sys.argv[1]).get("metadata") or {}
+        puzzle = codec.load(sys.argv[1])
     except (ValueError, OSError, RuntimeError) as exc:
         sys.exit(f"could not read the puzzle: {exc}")
+    # The codec hoists a SudokuMaker export's fields into `metadata`; an older SudokuPad
+    # blob keeps them at the top level.
+    metadata = puzzle.get("metadata") or puzzle
     out = {k: metadata.get(k) for k in ("title", "author", "rules", "solution")}
     out["solution"] = out["solution"] or None
     if not out["rules"]:

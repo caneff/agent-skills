@@ -21,7 +21,6 @@ import pytest
 HERE = Path(__file__).resolve().parent
 SKILL = (HERE / "SKILL.md").read_text()
 import board_png
-import extract_puzzle_test
 
 EDIT = (HERE / "reference" / "edit-live-page.md").read_text()
 
@@ -30,19 +29,6 @@ def section(name):
     m = re.search(rf"^## {name}\n(.*?)(?=^## |\Z)", SKILL, re.S | re.M)
     assert m, f"SKILL.md has no '## {name}' section"
     return m.group(1)
-
-
-def test_extractor_outputs_solution_from_the_codec_metadata(monkeypatch, capsys):
-    metadata = {"title": "T", "author": "A", "rules": "R: x", "solution": "123456789"}
-    out, _ = extract_puzzle_test._run_main(monkeypatch, capsys, {"metadata": metadata})
-    assert out["solution"] == "123456789"
-
-
-def test_extractor_solution_is_null_without_one(monkeypatch, capsys):
-    for extra in ({}, {"solution": ""}):
-        puzzle = {"metadata": {"title": "T", "rules": "R: x", **extra}}
-        out, _ = extract_puzzle_test._run_main(monkeypatch, capsys, puzzle)
-        assert out["solution"] is None, extra
 
 
 class FakeImage:

@@ -55,7 +55,8 @@ suite isn't watching it at all.
    dependency trees from both the complexity scan and the coverage run —
    they inflate or deflate scores for code nobody is asking about:
    `**/test_*.py`, `**/*_test.py`, `**/*.test.ts`, `**/*.spec.ts`,
-   `**/tests/*`, `**/__tests__/*`, `**/fixtures/*`, the folders `~/.agents/skills/all-audits/harness/AUDIT-RUN.md`
+   `**/tests/*`, `**/__tests__/*`, `**/fixtures/*`, the folders
+   `~/.agents/skills/all-audits/harness/AUDIT-RUN.md`
    § Folders an audit skips names, and
    anything the repo itself marks generated (`# generated`/`@generated`
    headers, `*_pb2.py`, migration folders). TypeScript: `crap-typescript`

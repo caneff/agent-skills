@@ -62,18 +62,26 @@ class ReposUnreadable(Exception):
 def listed_repos(section=None):
     """`[(name, checkout path)]` from the bullets of REPOS.md between `Active repos` and
     the next `## ` heading; with `section`, the bullets under that `## <section>` heading
-    (an absent heading is no rows). Raises `ReposUnreadable` when the file cannot be read."""
+    (an absent heading raises too: a renamed heading is not an empty list). Raises
+    `ReposUnreadable` when the file cannot be read."""
     try:
         text = repos_file().read_text()
     except (OSError, UnicodeDecodeError) as err:
-        raise ReposUnreadable(f"cannot read {repos_file()}: {getattr(err, 'strerror', None) or err}") from err
+        raise ReposUnreadable(
+            f"cannot read {repos_file()}: {getattr(err, 'strerror', None) or err}"
+        ) from err
     if section is None:
         body = text.split("## ", 1)[0]
     else:
         parts = re.split(r"^## ", text, flags=re.M)[1:]
-        body = "".join(
-            p.partition("\n")[2] for p in parts if p.partition("\n")[0].strip() == section
-        )
+        found = [
+            p.partition("\n")[2]
+            for p in parts
+            if p.partition("\n")[0].strip() == section
+        ]
+        if not found:
+            raise ReposUnreadable(f"{repos_file()} has no `## {section}` heading")
+        body = "".join(found)
     out = []
     for line in body.splitlines():
         m = re.match(r"^- ([\w.-]+): `([^`]+)`", line)
