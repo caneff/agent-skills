@@ -1,4 +1,5 @@
 import os
+import re
 import subprocess
 
 import pytest
@@ -168,17 +169,25 @@ def test_a_library_sourced_through_a_library_is_checked(repo):
 
 
 def test_the_clean_report_counts_only_the_files_checked(repo):
+    def counts():
+        r = subprocess.run(
+            ["bash", "tests/errexit-tail.test.sh"],
+            cwd=repo,
+            env={**os.environ, "CHECK_ERREXIT_TAIL_PROJECT": str(ROOT)},
+            capture_output=True,
+            text=True,
+        )
+        out = r.stdout + r.stderr
+        assert r.returncode == 0, out
+        found = re.search(
+            r"check-errexit-tail: (\d+) errexit files clean, (\d+) without errexit",
+            out,
+        )
+        assert found, out
+        return int(found[1]), int(found[2])
+
+    # The totals include the gate's own copied files, so only the change counts.
+    clean, without = counts()
     (repo / "off.sh").write_text("#!/bin/bash\necho off\n")
     commit(repo, "a script with errexit off")
-    r = subprocess.run(
-        ["bash", "tests/errexit-tail.test.sh"],
-        cwd=repo,
-        env={**os.environ, "CHECK_ERREXIT_TAIL_PROJECT": str(ROOT)},
-        capture_output=True,
-        text=True,
-    )
-    out = r.stdout + r.stderr
-    assert r.returncode == 0, out
-    # clean.sh and the gate's suite turn errexit on; off.sh, all.sh and the
-    # settings-env-names.sh that all.sh reads do not.
-    assert "check-errexit-tail: 2 errexit files clean, 3 without errexit" in out, out
+    assert counts() == (clean, without + 1)

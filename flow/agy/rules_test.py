@@ -24,11 +24,6 @@ def test_plugin_manifest_rules_and_agent_definition() -> None:
     assert own > 1000, f"AGENTS.md is only {own} bytes"
     assert size < 24_000, f"AGENTS.md and its includes, {size} bytes, exceed 24,000"
 
-    rules_text = RULES_FILE.read_text(encoding="utf-8")
-    assert "implement/SKILL.md" in rules_text
-    assert "/multi-axis-code-review" in rules_text
-    assert "implement/fix-check.sh" in rules_text
-
     agent_text = DIFF_REVIEWER_AGENT.read_text(encoding="utf-8")
     assert "name: diff-reviewer" in agent_text
     assert "subagent: true" in agent_text

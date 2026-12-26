@@ -26,13 +26,14 @@ def test_an_age_limit_ignores_an_old_shell_and_no_limit_keeps_it(tmp_path):
     assert job_runs.live_agy_shell(ws, proc, max_age_seconds=10**9) == 200
     uptime = float(Path("/proc/uptime").read_text().split()[0])
     young = int(uptime * os.sysconf("SC_CLK_TCK"))
+    limit = uptime / 2  # the machine's own age is over it, a shell started now under it
     (proc / "200" / "stat").write_text(
         "200 (cargo) S 100 200 200 " + " ".join(["0"] * 15) + f" {young}\n"
     )
-    assert job_runs.live_agy_shell(ws, proc, max_age_seconds=600) == 200
+    assert job_runs.live_agy_shell(ws, proc, max_age_seconds=limit) == 200
     (proc / "200" / "stat").write_text(
         "200 (cargo) S 100 200 200 " + " ".join(["0"] * 15) + " 1\n"
     )
-    assert job_runs.live_agy_shell(ws, proc, max_age_seconds=600) is None
+    assert job_runs.live_agy_shell(ws, proc, max_age_seconds=limit) is None
     assert job_runs.live_agy_shell(ws, proc, exclude_pids=[200]) is None
     assert job_runs.live_agy_shell(tmp_path / "elsewhere", proc) is None

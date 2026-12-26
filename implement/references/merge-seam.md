@@ -128,7 +128,8 @@ suite some merge selected from one no merge did (#1596) by each PR's last
 suites its narrowed command selects and `pr_tail.py` posts them. The one run
 above posts its own, by its `list` and `comment` lines, green or red; `list`
 exiting 3 means the repo declares no narrowed line, and no comment is owed. A
-run scoped by the repo's own rule is not the narrowed command and leaves none.
+run scoped by the repo's own rule is not the narrowed command and leaves none,
+bar a slice's `Slice` run that `drain` makes: it posts one (`list --slice`).
 What the comment says, a listing that is `not checked` and the `cache:` reuse
 included: `implement/seam_listing.py`. It judges nothing: the run's own exit
 alone decides the merge.

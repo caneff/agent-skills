@@ -1,4 +1,3 @@
-import contextlib
 import json
 import re
 import shutil
@@ -8,6 +7,7 @@ from pathlib import Path
 
 import mutation
 import procs
+import pytest
 from driver_testlib import (
     DRIVER,
     _fake_tools_env,
@@ -220,12 +220,11 @@ def test_mutation_worktree_is_removed_even_when_the_failure_report_raises(tmp_pa
     repo, tmp = _mkdirs(tmp_path, "repo", "tmp")
     _init_git_repo(repo)
     run = _seed_run_dir(tmp, worktrees=True)
-    # The module has no env manifest, so the driver writes a setup-failure report
-    # into the collection. A regular file in its place makes that write fail for
-    # root too, where a chmod would be ignored.
-    shutil.rmtree(run.collection)
-    Path(run.collection).write_text("")
-    with contextlib.suppress(OSError):
+    # Fail inside the worktree body: `_resolve_env` writes its log into run.logs,
+    # and a regular file in its place makes that write fail for root too.
+    shutil.rmtree(run.logs)
+    Path(run.logs).write_text("")
+    with pytest.raises(NotADirectoryError):
         mutation._run_mutation_module(repo, "solver.py", run)
     assert not any(Path(run.worktrees).iterdir()), (
         "the worktree must be removed on every exit path"

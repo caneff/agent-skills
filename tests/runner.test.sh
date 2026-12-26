@@ -31,8 +31,21 @@ printf '#!/usr/bin/env bash\nsleep 1; touch "%s/done"\n' "$shadow" >"$shadow/rep
 printf '#!/usr/bin/env bash\n# all.sh: serial (test fixture)\n[ -e "%s/done" ] || { echo ran-before-concurrent; exit 1; }\n' "$shadow" >"$shadow/repo/b/b.test.sh"
 out=$(cd "$shadow/repo" && TESTS_JOBS=4 bash tests/all.sh 2>&1); rc=$?
 check "an 'all.sh: serial' suite runs after the concurrent ones finished" "$([ "$rc" = 0 ]; echo $?)"
-rm -f "$shadow/done"
-sed -i '/all.sh: serial/d' "$shadow/repo/b/b.test.sh"
+# The control: a ends only after b has started and looked for `done`, so b
+# starting early is shown by a handshake, not by a's one-second sleep.
+rm -f "$shadow/done" "$shadow/b-checked"
+cat >"$shadow/repo/a/a.test.sh" <<FIXTURE
+#!/usr/bin/env bash
+for _ in \$(seq 100); do [ -e "$shadow/b-checked" ] && break; sleep 0.1; done
+touch "$shadow/done"
+FIXTURE
+cat >"$shadow/repo/b/b.test.sh" <<FIXTURE
+#!/usr/bin/env bash
+if [ -e "$shadow/done" ]; then touch "$shadow/b-checked"; exit 0; fi
+touch "$shadow/b-checked"
+echo ran-before-concurrent
+exit 1
+FIXTURE
 out=$(cd "$shadow/repo" && TESTS_JOBS=4 bash tests/all.sh 2>&1); rc=$?
 check "...and without the marker the same suite starts early and fails (the fixture can go red)" "$([ "$rc" = 1 ] && printed ran-before-concurrent; echo $?)"
 

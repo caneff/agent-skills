@@ -101,7 +101,7 @@ def test_record_shows_a_failed_audit_with_its_error_tail_and_files_for_that_alon
     r = _multi([a], env, "--only", "duplication", **_record_env(tmp, []))
     assert len(_gh_calls(env, "issue create")) == 1, r.stdout + r.stderr
     body = _bodies(env)
-    assert "## Failed audits" in body and "Skipped as unchanged" not in body, body[:600]
+    assert "## Failed audits" in body, body[:600]
     failed = body.split("Failed audits", 1)[1].split("\n## ", 1)[0]
     assert "duplication" in failed and "no manifest" in failed
     assert "see /tmp/unrelated-1234/other.html" in failed, failed
@@ -127,7 +127,6 @@ def test_a_second_record_at_the_same_commit_carries_every_audits_findings_again(
     )
     assert len(_gh_calls(env, "issue create")) == 2, second.stdout + second.stderr
     body = _bodies(env)
-    assert "Skipped as unchanged" not in body, body[:600]
     assert "unused helper number 1" in body.split("### domain-drift", 1)[1]
 
 

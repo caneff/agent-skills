@@ -45,6 +45,7 @@ also exits 1 when the seam section at `<rev>` says `<cmd>` is never skipped
 status and output in `<file>`, removing what an earlier run left. `comment
 --root <dir> --state <file> [--pr <n> --repo <owner/name>]` prints the record
 and, given a PR, posts it; it runs after the gating run, in that run's tree.
+Both take `--slice` when that run is the `Slice` command.
 What they record: `seam_listing.py`.
 """
 
@@ -107,6 +108,11 @@ def build_parser():
     )
     for p in (lst, cmt):
         p.add_argument("--state", required=True)
+        p.add_argument(
+            "--slice",
+            action="store_true",
+            help="list what the declared `Slice` command selects",
+        )
     cmt.add_argument("--pr")
     cmt.add_argument("--repo")
     return parser
@@ -187,12 +193,13 @@ def run_command(args, parser):
 
 
 def run_list(args, parser):
-    return 0 if record_listing(args.root, args.state, args.rev, args.base) else 3
+    recorded = record_listing(args.root, args.state, args.rev, args.base, args.slice)
+    return 0 if recorded else 3
 
 
 def run_comment(args, parser):
-    if read_listing(args.root, args.rev, args.base) is None:
-        return 0  # no narrowed line: no comment is owed, and none is the answer
+    if read_listing(args.root, args.rev, args.base, args.slice) is None:
+        return 0  # no such line: no comment is owed, and none is the answer
     line = comment_body(args.root, args.state)
     print(line)
     if args.pr:

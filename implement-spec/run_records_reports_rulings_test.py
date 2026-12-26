@@ -180,7 +180,7 @@ def test_the_cli_records_pr_up_and_shows_it(cli):
     assert "PR #1160 up" in cli("show", "r-pr5").stdout
 
 
-def test_a_cleared_pr_up_makes_a_done_pane_stalled_again(cache, cli):
+def test_the_cli_clears_a_recorded_pr_up(cache, cli):
 
     assert cli("start", "--repo", REPO, "r-pr7").returncode == 0
     assert (

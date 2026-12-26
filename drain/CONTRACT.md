@@ -130,9 +130,11 @@ passes specs over.
   landed slice's ticket stays open and `in-progress` until the integration PR. While one waits on
   Chris, on another session or on a deferred PR, no other starts.
 - **A slice's PR** must have `spec-<n>` as its base, a bare `Closes #<slice>` and a valid `Door:`
-  line, but the door does not hold it. The gate reads `spec-<n>` for main. A declared `Slice` scope
-  owes no extra run, and where the repo declares that CI runs the seam, a head with a check merges
-  on its checks. Nothing deploys.
+  line, but the door does not hold it. The gate reads `spec-<n>` for main, the seam section included.
+  Where that section declares a `Slice` command, a run drain makes, its listing and its comparison
+  on `spec-<n>` use that command and no extra run is owed; a `Slice` line that names no command, or
+  several, goes to Chris with the reason. Where the repo declares that CI runs the seam, a head with
+  a check merges on its checks. Nothing deploys.
 - **The finish** is one last worker, briefed by `implement-spec/references/finish.md`. Its PR goes
   to the default branch and must close the spec and every open slice, and nothing else. It counts
   as one ticket toward `--max`. A failure or a question hands Chris the spec alone, and readied

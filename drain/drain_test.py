@@ -342,7 +342,7 @@ def test_an_anchor_refusal_does_not_claim_the_queue_was_never_read(sb):
     sb.write_state({1: {}})
     r = sb.drain("--anchor", "5")
     assert r.returncode == 1
-    assert "not read (no queue read" not in r.stdout
+    assert "not read (" not in r.stdout
     assert "ended: stopped" in r.stdout
 
 

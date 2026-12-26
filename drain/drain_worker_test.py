@@ -105,17 +105,6 @@ def test_a_plain_worker_idle_beside_live_work_in_its_worktree_is_working_not_a_f
     assert rig.prompts == [], "work in the worktree restarted the idle grace"
 
 
-def test_a_plain_worker_idle_with_no_live_work_is_nudged_once_then_a_failed_build(
-    d, ctx, monkeypatch, tmp_path
-):
-    rig = ResumeRig(d, ctx, monkeypatch)
-    monkeypatch.setenv("SPEC_RUN_CACHE_DIR", str(tmp_path / "none"))
-    with pytest.raises(drain_errors.IdleAfterResume, match="did not help"):
-        drain_worker.wait_for_worker(ctx, "implement-1", "repo-host", [1])
-    assert len(rig.prompts) == 1
-    assert "SendMessage" in rig.prompts[0][4]
-
-
 def test_an_unreadable_jobs_directory_is_not_no_job_2303(d, tmp_path, monkeypatch):
     blocked = tmp_path / "jobs-is-a-file"
     blocked.write_text("")

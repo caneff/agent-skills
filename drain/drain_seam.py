@@ -130,20 +130,21 @@ def seam(ctx, head, log, pr, body, branch):
     into current main. The command's own exit status is what comes out, never the
     `selector:` comment's. Then each extra run owed runs, but one the PR body
     vouches for beside a worker's run that stands. A slice under a declared `Slice`
-    scope owes its extra runs to the integration PR."""
+    scope runs that command, and owes its extra runs to the integration PR."""
     drain_shell.git(["fetch", "-q", "origin"], cwd=ctx.root)
     main = drain_shell.git(["rev-parse", ctx.default], cwd=ctx.root)
     # the commands run in the scratch tree, not in drain's cwd
     log = str(Path(log).absolute())
     stem = str(Path(log).with_suffix(""))
+    scope = slice_command(ctx, main)
     stands = worker_run_stands(ctx, head, body, main)
     if stands:
         drain_shell.say(f"seam: the worker's green run at {head} stands")
     else:
-        per_change_run(ctx, head, main, log, pr, branch)
+        per_change_run(ctx, head, main, log, pr, branch, scope)
     owed = (
         []
-        if slice_scoped(ctx, main)
+        if scope
         else extra_runs_owed(ctx, main, head, body, stem + "-extra-judge.log")
     )
     for i, command in enumerate(owed, 1):
@@ -154,22 +155,40 @@ def seam(ctx, head, log, pr, body, branch):
             extra_run(ctx, head, main, command, f"{stem}-extra-{i}.log", pr)
 
 
-def slice_scoped(ctx, main):
-    return bool(
-        drain_config.into_spec(ctx) and seam_declaration.slice_scope(ctx.root, main)[0]
-    )
+def slice_command(ctx, main):
+    """The `Slice` command `main`'s section declares when the PR merges into a
+    spec's branch, a `--changed <ref>` in it pointed at that branch, else `None`.
+    A line that names no one command, or a section that cannot be read, is a
+    `Hold`."""
+    if not drain_config.into_spec(ctx):
+        return None
+    command, why = seam_declaration.slice_scope(ctx.root, main, ctx.default)
+    if why:
+        raise drain_errors.Hold(f"seam: the slice command is refused: {why}")
+    return command
 
 
-def per_change_run(ctx, head, main, log, pr, branch):
-    """The per-change command on `head` merged into `main`, read from `main`'s
-    section so a PR that edits it does not choose its own gate."""
+def per_change_run(ctx, head, main, log, pr, branch, scope):
+    """The per-change command, or the slice's `scope` in its place, on `head`
+    merged into `main`, read from `main`'s section so a PR that edits it does not
+    choose its own gate."""
     state = shlex.quote(str(Path(log).with_suffix("")) + "-selector.json")
     tool = (
         f"{shlex.quote(sys.executable)} {shlex.quote(os.path.normpath(SELECTOR_CHECK))}"
     )
     base = f"--root . --rev {shlex.quote(main)}"
+    # not `command --slice`, which prints no command under a declared CI
+    resolve = f"cmd=$({tool} command {base}) || exit 1"
+    if scope:
+        resolve = f"cmd={shlex.quote(scope)}"
+        if seam_declaration.unnarrowable(scope, ctx.default):
+            drain_shell.say(
+                f"seam: `{scope}` has no `--changed <ref>`, so it runs as "
+                f"declared, not against {ctx.default}"
+            )
+        base += f" --slice --base {shlex.quote(ctx.default)}"
     cmd = (
-        f"export TESTS_JOBS={seam_jobs()}; cmd=$({tool} command {base}) || exit 1; "
+        f"export TESTS_JOBS={seam_jobs()}; {resolve}; "
         f"{tool} list {base} --state {state}; listed=$?; "
         f"printf '{RUNNING}%s\\n' \"$cmd\"; "
         'sh -c "$cmd"; ran=$?; '

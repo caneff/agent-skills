@@ -4,16 +4,11 @@ from pathlib import Path
 
 import pytest
 from drain_sandbox import SPEC
-from drain_seam_extra_test import extra_env, extra_judge_runs, set_extra
-from drain_testlib import AT_HEAD, handed
+from drain_testlib import AT_HEAD, declare, handed, merged_into
 
 
 def order(result, *marks):
     return [m for x in result.stdout.splitlines() for m in marks if x.startswith(m)]
-
-
-def merged_into(sb):
-    return sb.state().get("merged_into", [])
 
 
 def on_origin(sb, ref):
@@ -217,7 +212,7 @@ def test_a_slice_that_is_not_ready_for_agent_starts_no_worker(sb, label):
     sb.save(st)
     r = sb.drain()
     assert [c["tickets"] for c in sb.dispatch_runs()] == [["2"]]
-    assert "ready for its finish" not in r.stdout
+    assert finishes(sb) == []
     assert any(
         x.startswith("spec: #1 ") and "#3 is" in x for x in r.stdout.splitlines()
     ), r.stdout
@@ -388,23 +383,6 @@ def test_a_slice_with_no_green_run_at_its_head_runs_once_on_the_spec_branch(sb):
     assert sb.seam_runs() == ["work-2.txt", "work-2.txt work-3.txt"]
 
 
-def declare(sb, line):
-    with Path(sb.repo, "AGENTS.md").open("a") as f:
-        f.write(line + "\n")
-    sb.git(sb.repo, "commit", "-qam", "declare")
-    sb.git(sb.repo, "push", "-q", "origin", "main")
-
-
-def test_a_slice_under_a_declared_slice_scope_owes_no_extra_run(sb):
-    set_extra(sb)
-    declare(sb, "- **Slice**: `true`")
-    sb.spec_state()
-    env = extra_env(SEAM_AT=AT_HEAD)
-    r = sb.drain("--anchor", "1", "--once", env=env)
-    assert merged_into(sb) == [["102", "spec-1"]], r.stdout
-    assert sb.seam_runs() == [] and extra_judge_runs(sb) == []
-
-
 def test_a_slice_in_a_repo_whose_ci_runs_the_seam_is_not_rerun(sb):
     sb.set_seam('echo full >> "$SEAM_LOG"')
     declare(sb, "- **CI**: runs the seam on PRs into spec-<p>")
@@ -434,7 +412,7 @@ def test_a_one_slice_spec_lands_on_main_with_its_closing_check_and_closes(sb):
     ]
     assert "only slice of spec #1" in check and "agent-status" not in check
     assert [i["state"] for i in sb.state()["issues"].values()] == ["closed"] * 2
-    assert "ready for its finish" not in r.stdout
+    assert finishes(sb) == []
 
 
 def test_a_one_slice_spec_worked_again_has_its_closing_check_once(sb):

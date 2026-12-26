@@ -119,6 +119,7 @@ def test_a_plain_worker_idle_again_after_the_resume_is_a_failed_build_2151(
     with pytest.raises(drain_errors.IdleAfterResume) as caught:
         drain_worker.wait_for_worker(ctx, "implement-1", "repo-host", [1])
     assert len(rig.prompts) == 1
+    assert "SendMessage" in rig.prompts[0][4]
     assert "drain's one resume prompt did not help" in str(caught.value)
     assert rig.clock.tick >= 6, "two full graces, not one"
 
