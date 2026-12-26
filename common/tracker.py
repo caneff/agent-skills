@@ -6,15 +6,20 @@ there."""
 
 import json
 import re
+import time
 from urllib.parse import quote
 
 import shellcmd
 from tracker_core import (
     CLAIMED_LABEL,
+    CONNECT_PAUSE,
+    CONNECT_SECONDS,
     TrackerError,
     add_edges,
     blocker_refs,
+    connection_lost,
     edge_target,
+    is_read,
     open_blockers,
     read_text,
     with_blocked_by,
@@ -23,10 +28,21 @@ from tracker_prs import PullRequests
 
 
 def gh_text(args, cwd=None):
-    try:
-        return shellcmd.gh(list(args), cwd=cwd).stdout
-    except shellcmd.CmdError as exc:
-        raise TrackerError(str(exc)) from None
+    """`gh <args>`'s stdout. A read that cannot connect to GitHub is asked again for
+    `CONNECT_SECONDS`, then raises with the last error; a write is never asked again here."""
+    deadline = time.monotonic() + CONNECT_SECONDS
+    while True:
+        try:
+            return shellcmd.gh(list(args), cwd=cwd).stdout
+        except shellcmd.CmdError as exc:
+            error = TrackerError(str(exc))
+            if not (
+                is_read(args)
+                and connection_lost(error)
+                and time.monotonic() + CONNECT_PAUSE < deadline
+            ):
+                raise error from None
+        time.sleep(CONNECT_PAUSE)
 
 
 def _parsed(args, out):

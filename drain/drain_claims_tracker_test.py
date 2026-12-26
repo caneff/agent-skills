@@ -221,3 +221,27 @@ def test_a_handed_ticket_ends_ready_for_human_and_not_ready_for_agent(
     assert drain_work.hand_to_chris(ctx, 5, "boom.", drain_config.TICKET) == [5, 6]
     for n in (5, 6):
         assert tracker_core.labels(ctx.tracker.issue(n)) == {"ready-for-human"}
+
+
+def test_a_ticket_read_that_loses_its_connection_a_few_times_carries_on(
+    d, ctx, monkeypatch
+):
+    import json
+    import subprocess
+
+    import shellcmd
+    import tracker
+
+    calls = []
+
+    def gh(args, ok=(0,), cwd=None, timeout=0):
+        calls.append(args)
+        if len(calls) <= 3:
+            raise shellcmd.CmdError("error connecting to api.github.com")
+        return subprocess.CompletedProcess(args, 0, stdout=json.dumps({"comments": []}))
+
+    monkeypatch.setattr(shellcmd, "gh", gh)
+    monkeypatch.setattr(tracker.time, "sleep", lambda s: None)
+    ctx.tracker = tracker.GhTracker("o/r")
+    assert drain_shell.issue_view(ctx, 5, "comments") == {"comments": []}
+    assert len(calls) == 4

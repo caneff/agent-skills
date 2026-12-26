@@ -342,11 +342,23 @@ def gh_merger(pr, repo, tracker=None):
     tracker = tracker or issue_tracker.GhTracker(repo)
 
     def do(head):
-        try:
-            tracker.merge(pr, head)
-        except tracker_core.TrackerError as exc:
-            return 1, str(exc)
-        return 0, ""
+        deadline = time.monotonic() + tracker_core.CONNECT_SECONDS
+        while True:
+            try:
+                tracker.merge(pr, head)
+                return 0, ""
+            except tracker_core.TrackerError as exc:
+                if not tracker_core.connection_lost(exc):
+                    return 1, str(exc)
+                lost = exc
+            try:  # the answer was lost, not necessarily the merge: read before any second try
+                if tracker.pr_view(pr, "state").get("state") == "MERGED":
+                    return 0, ""
+            except tracker_core.TrackerError as exc:
+                return 1, f"{lost}; and the PR's state could not be read: {exc}"
+            if time.monotonic() + tracker_core.CONNECT_PAUSE >= deadline:
+                return 1, str(lost)
+            time.sleep(tracker_core.CONNECT_PAUSE)
 
     return do
 

@@ -10,6 +10,31 @@ from pathlib import Path
 CLAIMED_LABEL = "in-progress"
 
 
+# A read that cannot connect to GitHub is asked again for this long, `CONNECT_PAUSE` apart.
+CONNECT_SECONDS = 5 * 60
+CONNECT_PAUSE = 15
+_CONNECTION_LOST = re.compile(
+    r"error connecting to|dial tcp|no such host|connection (?:reset|refused)|i/o timeout",
+    re.IGNORECASE,
+)
+_WRITE_FLAGS = {"-X", "--method", "-f", "-F", "--field", "--raw-field", "--input"}
+
+
+def connection_lost(exc):
+    """Whether `exc` (a `TrackerError`) says `gh` could not reach GitHub."""
+    return bool(_CONNECTION_LOST.search(str(exc)))
+
+
+def is_read(args):
+    """Whether `gh <args>` only reads: `api` with no write flag, `search`, or `view`/`list`. Only a
+    read is repeated; a write is repeated only after a read shows it did not land."""
+    if not args:
+        return False
+    if args[0] == "api":
+        return not _WRITE_FLAGS.intersection(args)
+    return args[0] == "search" or args[1:2] in (["view"], ["list"])
+
+
 class TrackerError(Exception):
     """The tracker could not answer; str() says why in one line."""
 

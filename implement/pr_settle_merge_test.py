@@ -284,3 +284,40 @@ def test_a_one_way_integration_pr_is_held_on_its_own_line():
     exc, calls, _ = merge_integration(SLICES, body=ONE_WAY_BODY)
     assert isinstance(exc, pr_settle.OneWayError) and calls == []
     assert "a version published" in str(exc) and "#12" not in str(exc)
+
+
+class LosesItsAnswer:
+    """A tracker whose merge call raises a lost connection `lost` times; the merge lands on the
+    first call when `lands`, and the PR reads MERGED from then on."""
+
+    def __init__(self, lands, lost=1):
+        self.lands, self.lost, self.merges, self.state = lands, lost, [], "OPEN"
+
+    def merge(self, pr, head):
+        self.merges.append((pr, head))
+        if self.lands and not self.merges[1:]:
+            self.state = "MERGED"
+        if len(self.merges) <= self.lost:
+            raise pr_settle.tracker_core.TrackerError(
+                "gh pr merge: error connecting to api.github.com"
+            )
+        self.state = "MERGED"
+
+    def pr_view(self, pr, fields):
+        return {"state": self.state}
+
+
+def test_a_merge_that_lost_its_answer_after_landing_is_not_merged_twice(monkeypatch):
+    monkeypatch.setattr(pr_settle.time, "sleep", lambda s: None)
+    t = LosesItsAnswer(lands=True)
+    assert pr_settle.gh_merger(7, "o/r", tracker=t)(SHA) == (0, "")
+    assert t.merges == [(7, SHA)]
+
+
+def test_a_merge_that_never_reached_github_is_tried_again_once_the_read_says_so(
+    monkeypatch,
+):
+    monkeypatch.setattr(pr_settle.time, "sleep", lambda s: None)
+    t = LosesItsAnswer(lands=False)
+    assert pr_settle.gh_merger(7, "o/r", tracker=t)(SHA) == (0, "")
+    assert t.merges == [(7, SHA), (7, SHA)]
