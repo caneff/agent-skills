@@ -118,6 +118,7 @@ want "--window fails when another window is in front, even with the same title" 
 has "--window names the window in front instead" "Scratch - Notepad" "$out"
 PS_EXIT=4 run --window 4242
 want "--window on a handle that is not an open window is refused" 2 "$rc"
+has "--window names the handle that is not a window" "4242 is not an open window" "$out"
 PS_EXIT=7 run --window 4242
 want "--window with a failed powershell is unreadable" 2 "$rc"
 for bad in abc 12x -5 ""; do
