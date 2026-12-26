@@ -107,6 +107,36 @@ has "that mismatch says the window is not Chrome" "not a Chrome window" "$out"
 run --show "$tmp/page.html"
 want "--show without a title part is refused" 2 "$rc"
 
+# --window: the verdict is the handle's, never the title's.
+export PS_ANSWER='notepad\tScratch - Notepad\r\n'
+run --window 4242
+want "--window passes when that handle is in front" 0 "$rc"
+has "--window prints the usual in-front line" "in front: Scratch - Notepad (notepad)" "$out"
+has "--window hands powershell the handle" "$(printf -- '-Window\n4242')" "$(cat "$tmp/ps-args")"
+PS_EXIT=1 run --window 4242
+want "--window fails when another window is in front, even with the same title" 1 "$rc"
+has "--window names the window in front instead" "Scratch - Notepad" "$out"
+PS_EXIT=4 run --window 4242
+want "--window on a handle that is not an open window is refused" 2 "$rc"
+has "--window names the handle that is not a window" "4242 is not an open window" "$out"
+PS_EXIT=7 run --window 4242
+want "--window with a failed powershell is unreadable" 2 "$rc"
+for bad in abc 12x -5 ""; do
+  run --window "$bad"
+  want "--window '$bad' is refused" 2 "$rc"
+  has "--window '$bad' is refused as a handle" "usage: --window" "$out"
+  [ -e "$tmp/ps-args" ] && fail "a bad handle reached powershell" || pass "a bad handle reaches nothing"
+done
+run --window
+want "--window with no handle is refused" 2 "$rc"
+run --window 1 2
+want "--window with two handles is refused" 2 "$rc"
+PS_ANSWER='notepad\t\r\n' run --window 4242
+want "--window passes on the handle alone, even when the title is empty" 0 "$rc"
+export PS_ANSWER='notepad\tScratch - Notepad\r\n'
+run "4242"
+want "a title-part that looks like a number still works as a title" 1 "$rc"
+
 # The rule's only entry points are prose.
 has "SKILL.md's pre-Type section runs this script" "computer-use/foreground-title.sh" \
   "$(sed -n '/^## Before each Type$/,/^## What/p' "$here/SKILL.md")"

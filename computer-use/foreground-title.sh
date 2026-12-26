@@ -6,6 +6,10 @@
 #   foreground-title.sh --show <url-or-file> <title-part>
 #       open it in Chris's personal Chrome profile, raise that window, and
 #       confirm it (flow/claude/VISUAL-INSPECTION.md § Showing me a file)
+#   foreground-title.sh --window <hwnd>
+#       bring that window (any program's) to the front and confirm that same
+#       handle is in front; never judged by title. Exit 2 if <hwnd> is not a
+#       number or not an open window.
 #
 # <title-part> is literal text the window title must hold, any case.
 # Exit 0: it is in front. 1: another window is (printed). 2: bad call, or the
@@ -18,15 +22,22 @@ chrome="${FOREGROUND_CHROME:-/mnt/c/Program Files/Google/Chrome/Application/chro
 die() { echo "foreground-title: $1" >&2; exit 2; }
 
 target=""
-if [ "${1-}" = --show ]; then
+window=""
+if [ "${1-}" = --window ]; then
+  [ $# -eq 2 ] && [[ $2 =~ ^[0-9]+$ ]] || die "usage: --window <hwnd> (a number)"
+  window=$2
+elif [ "${1-}" = --show ]; then
   [ $# -eq 3 ] && [ -n "$2" ] || die "usage: --show <url-or-file> <title-part>"
   target=$2
   shift 2
 fi
-[ $# -eq 1 ] && [ -n "$1" ] || die "one non-empty <title-part> is needed"
-expected=$1
+if [ -z "$window" ]; then
+  [ $# -eq 1 ] && [ -n "$1" ] || die "one non-empty <title-part> is needed"
+  expected=$1
+fi
 
 ps_args=()
+[ -z "$window" ] || ps_args=(-Window "$window")
 if [ -n "$target" ]; then
   case "$target" in
     http://* | https://*) ;;
@@ -52,15 +63,18 @@ script=$(wslpath -w "$here/foreground-title.ps1") || die "wslpath failed"
 answer=$("$powershell" -NoProfile -ExecutionPolicy Bypass -File "$script" "${ps_args[@]}" </dev/null)
 status=$?
 # 3: -Raise found no single window to bring forward, or could not bring it.
-[ "$status" -eq 0 ] || [ "$status" -eq 3 ] || die "could not read the foreground window"
+[ -z "$window" ] || [ "$status" -ne 4 ] || die "$window is not an open window"
+[ "$status" -eq 0 ] || [ "$status" -eq 3 ] || { [ -n "$window" ] && [ "$status" -eq 1 ]; } || die "could not read the foreground window"
 answer=${answer//$'\r'/}
 process=${answer%%$'\t'*}
 title=${answer#*$'\t'}
-[[ $answer == *$'\t'* && -n $title ]] ||
+[[ $answer == *$'\t'* && ( -n $title || -n $window ) ]] ||
   die "no foreground window title was read"
 
 why=""
-if [[ "${title,,}" != *"${expected,,}"* ]]; then
+if [ -n "$window" ]; then
+  [ "$status" -eq 0 ] || why="wanted window $window"
+elif [[ "${title,,}" != *"${expected,,}"* ]]; then
   why="wanted \"$expected\""
 elif [ -n "$target" ] && [ "${process,,}" != chrome ]; then
   why="which is not a Chrome window"
