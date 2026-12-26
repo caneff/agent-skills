@@ -49,7 +49,8 @@ declares a repo's slice scope: the one command line a PR into `spec-<p>`
 runs, every scope run in it, so one backtick span; a value with several
 spans is refused, not cut to the first. `implement/selector_check.py
 command --slice` prints it, `--base` rewriting a `--changed <ref>` in it as in
-`Narrowed`; with no `Slice` line it prints the ordinary command, and a line
+`Narrowed`; `drain` lists and runs it for a slice as it does a `Narrowed` line,
+the `Listing` line first; with no `Slice` line it prints the ordinary command, and a line
 that names no command is a refusal (exit 1), never "no scope".
 `selector_check.py slice --rev <rev>` exits 0 printing `declared` for a usable
 line, and 1 otherwise. A declared `CI` outranks the key. Adding or

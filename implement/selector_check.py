@@ -41,9 +41,9 @@ with `<k>` above zero and `<f>` zero, and no other line for it says otherwise;
 also exits 1 when the seam section at `<rev>` says `<cmd>` is never skipped
 (`never_skipped`). Only a vouched run may be skipped at the merge (class 1).
 
-`list --root <dir> --state <file>` runs the listing command and records its exit
+`list --root <dir> --state <file> [--slice]` runs the listing command and records its exit
 status and output in `<file>`, removing what an earlier run left. `comment
---root <dir> --state <file> [--pr <n> --repo <owner/name>]` prints the record
+--root <dir> --state <file> [--slice] [--pr <n> --repo <owner/name>]` prints the record
 and, given a PR, posts it; it runs after the gating run, in that run's tree.
 What they record: `seam_listing.py`.
 """
@@ -107,6 +107,14 @@ def build_parser():
     )
     for p in (lst, cmt):
         p.add_argument("--state", required=True)
+        p.add_argument(
+            "--slice",
+            dest="run",
+            action="store_const",
+            const="slice",
+            default="narrowed",
+            help="list what the declared `Slice` command selects",
+        )
     cmt.add_argument("--pr")
     cmt.add_argument("--repo")
     return parser
@@ -187,12 +195,13 @@ def run_command(args, parser):
 
 
 def run_list(args, parser):
-    return 0 if record_listing(args.root, args.state, args.rev, args.base) else 3
+    recorded = record_listing(args.root, args.state, args.rev, args.base, args.run)
+    return 0 if recorded else 3
 
 
 def run_comment(args, parser):
-    if read_listing(args.root, args.rev, args.base) is None:
-        return 0  # no narrowed line: no comment is owed, and none is the answer
+    if read_listing(args.root, args.rev, args.base, args.run) is None:
+        return 0  # no such line: no comment is owed, and none is the answer
     line = comment_body(args.root, args.state)
     print(line)
     if args.pr:
