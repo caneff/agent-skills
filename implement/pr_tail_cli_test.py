@@ -201,6 +201,33 @@ def test_a_body_lacking_a_bare_door_line_is_refused_before_the_push(world, body)
     assert not world.remote_has("work")
 
 
+@pytest.mark.parametrize(
+    "line", ["SEAMLINE", "  TESTRESULTS  ", "ABCDE"]
+)
+def test_a_body_with_a_leftover_placeholder_line_is_refused_naming_it(world, line):
+    got = tail(world, body=BODY + f"\n{line}\n")
+    assert got.returncode == 1 and "preflight  FAIL:" in got.stdout, got.stdout
+    assert f"`{line.strip()}`" in got.stdout and "not run: stale, gate" in got.stdout
+    assert world.gh_calls("pr", "create") == []
+    assert not world.remote_has("work")
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        "The SEAMLINE placeholder is gone.",
+        "# README",
+        "## SEAMLINE",
+        "```\nSEAMLINE\n```",
+        "ABCD",
+        "Seamline",
+    ],
+)
+def test_a_capital_word_in_a_sentence_heading_or_code_block_passes(world, extra):
+    got = tail(world, body=BODY + f"\n{extra}\n")
+    assert got.returncode == 0, got.stdout + got.stderr
+
+
 def test_a_one_way_door_body_passes_preflight(world):
     got = tail(world, body="Closes #7\n\nDoor: one-way: a version published\n")
     assert got.returncode == 0, got.stdout + got.stderr

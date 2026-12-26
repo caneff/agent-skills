@@ -39,10 +39,13 @@ import shellcmd
 import tracker as issue_tracker
 import tracker_core
 from clump_repo import recorded_base
+from frontier import visible
 from holds import LoopError
 
 CLOSE_READS = 3
 ONE_WAY_DOOR = re.compile(r"\s*one-way\s*:.*")
+# A line of capitals alone: a placeholder (`SEAMLINE`) left where the test results go.
+PLACEHOLDER_LINE = re.compile(r"\s*[A-Z]{5,}\s*")
 
 
 class StepError(Exception):
@@ -113,6 +116,7 @@ class Tail:
             if not re.search(rf"^Closes #{n}[ \t]*\r?$", body, re.M):
                 raise StepError(f"{self.body} has no bare `Closes #{n}` line")
         check_door(body, self.body)
+        check_placeholders(body, self.body)
         say("preflight", "pass")
 
     def stale(self):
@@ -304,6 +308,17 @@ def check_door(body, body_path):
         ONE_WAY_DOOR.fullmatch(v) for v in values
     ):
         raise StepError(f"{body_path} has conflicting `Door:` lines")
+
+
+def check_placeholders(body, body_path):
+    """Refuse a body with a visible line of five or more capitals and nothing else, naming
+    it. A line in a fence, quote or indented block is code or quotation, never a placeholder."""
+    for _, line in visible(body.splitlines()):
+        if PLACEHOLDER_LINE.fullmatch(line):
+            raise StepError(
+                f"{body_path} has a leftover placeholder line `{line.strip()}`: "
+                "write its content or delete it"
+            )
 
 
 def closing_numbers(listed, slug):
