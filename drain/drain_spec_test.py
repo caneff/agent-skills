@@ -408,11 +408,11 @@ def test_a_slice_under_a_declared_slice_scope_owes_no_extra_run(sb):
     assert sb.seam_runs() == [] and extra_judge_runs(sb) == []
 
 
-def scoped(sb, value):
+def scoped(sb, value, narrowed="sh note.sh narrowed --changed origin/main"):
     """A repo whose `Slice` line is `value`; `note.sh` logs and lists by its arguments."""
     script = 'echo "$*" >> "$SEAM_LOG"\necho a.test.sh\ntest -z "$RED"\n'
     Path(sb.repo, "note.sh").write_text(script)
-    sb.set_seam("sh note.sh full", narrowed="sh note.sh narrowed --changed origin/main")
+    sb.set_seam("sh note.sh full", narrowed=narrowed)
     declare(sb, f"- **Slice**: {value}")
     sb.spec_state()
 
@@ -427,6 +427,26 @@ def test_a_slice_with_no_green_run_runs_and_lists_the_slice_command(sb):
     assert comment.startswith(
         f"selector: listed 1 suite from `sh note.sh {ran} --list`"
     )
+
+
+def test_a_chained_slice_command_is_listed_by_the_listing_line(sb):
+    scoped(sb, "`sh note.sh one && sh note.sh two`")
+    declare(sb, "- **Listing**: `sh note.sh list --changed origin/main`")
+    r = sb.drain("--anchor", "1", "--once")
+    assert merged_into(sb) == [["102", "spec-1"]], r.stdout
+    listing = "list --changed origin/spec-1"
+    assert sb.seam_runs() == [listing, "one", "two"]
+    (comment,) = pr_comments(sb)
+    assert comment.startswith(f"selector: listed 1 suite from `sh note.sh {listing}`")
+    # the command itself has no `--changed`: it is as wide as declared, and that is said
+    assert "so it runs as declared, not against origin/spec-1" in r.stdout
+
+
+def test_a_slice_listing_needs_no_narrowed_line(sb):
+    scoped(sb, "`sh note.sh slice`", narrowed=None)
+    sb.drain("--anchor", "1", "--once")
+    (comment,) = pr_comments(sb)
+    assert comment.startswith("selector: listed 1 suite from `sh note.sh slice --list`")
 
 
 def test_a_red_slice_is_compared_by_the_slice_command_on_the_spec_branch(sb):

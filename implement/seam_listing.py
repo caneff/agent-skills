@@ -83,8 +83,10 @@ def listing_in(text, base=None, scoped=False):
     run = "slice" if scoped else "narrowed"
     if not found or run not in found:
         return None
-    key = "listing" if "listing" in found else run
-    command = command_of(found["listing"] if key == "listing" else found[run])
+    key, value = run, found[run]
+    if "listing" in found:
+        key, value = "listing", found["listing"]
+    command = command_of(value)
     if not command:
         return Listing(None, f"the `{key.title()}` line names no command")
     command = against(command, base)
@@ -128,9 +130,9 @@ def read_listing(root, rev=None, base=None, scoped=False):
 
 def record_listing(root, state_path, rev=None, base=None, scoped=False):
     """Run the listing and write the state file. Returns False when the repo
-    declares no such line (`listing_in`): nothing is written. Any state an earlier run
-    left is removed first, so a run that dies before writing is read as
-    "no listing record", never as the previous merge's listing."""
+    declares no such line (`listing_in`): nothing is written. Any state an
+    earlier run left is removed first, so a run that dies before writing is read
+    as "no listing record", never as the previous merge's listing."""
     if Path(state_path).is_file():
         Path(state_path).unlink()
     lister = read_listing(root, rev, base, scoped)

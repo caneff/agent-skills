@@ -157,13 +157,14 @@ def seam(ctx, head, log, pr, body, branch):
 
 def slice_command(ctx, main):
     """The `Slice` command `main`'s section declares when the PR merges into a
-    spec's branch, diffing against that branch, else `None`. A line that names no
-    one command, or a section that cannot be read, is a `Hold`."""
+    spec's branch, a `--changed <ref>` in it pointed at that branch, else `None`.
+    A line that names no one command, or a section that cannot be read, is a
+    `Hold`."""
     if not drain_config.into_spec(ctx):
         return None
     command, why = seam_declaration.slice_scope(ctx.root, main, ctx.default)
     if why:
-        raise drain_errors.Hold(f"seam: the repo declares no slice command: {why}")
+        raise drain_errors.Hold(f"seam: the slice command is refused: {why}")
     return command
 
 
@@ -180,6 +181,11 @@ def per_change_run(ctx, head, main, log, pr, branch, scope):
     resolve = f"cmd=$({tool} command {base}) || exit 1"
     if scope:
         resolve = f"cmd={shlex.quote(scope)}"
+        if seam_declaration.unnarrowable(scope, ctx.default):
+            drain_shell.say(
+                f"seam: `{scope}` has no `--changed <ref>`, so it runs as "
+                f"declared, not against {ctx.default}"
+            )
         base += f" --slice --base {shlex.quote(ctx.default)}"
     cmd = (
         f"export TESTS_JOBS={seam_jobs()}; {resolve}; "
