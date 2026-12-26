@@ -224,11 +224,12 @@ Needs Chris's yes, OBS off air, and no browser timing in progress. About 15 minu
 Steps 2 to 5 and 7 pass: switch. Only step 6 fails: switch for native windows, and use Playwright's
 extension mode for pages, as a separate decision. Steps 2 to 5 fail: take the windows-mcp 0.9.1 fallback.
 
-## Trial results so far (2026-12-25, incomplete)
+## Trial results (2026-12-25)
 
-Chris approved the download. **No verdict yet: steps 4 and 5 are not run.** They need Chris's hands
-off the mouse and keyboard for about five minutes, and OBS off air with no live run going.
-windows-mcp stays registered until Chris has seen the results.
+Chris approved the download. All seven steps are run. **`winapp` is good for work on background
+windows, and cannot yet do real keys or clicks alone, because it cannot bring a window to the front**
+([winappCli #1451](https://github.com/microsoft/winappCli/issues/1451), open; 0.9.0 is the latest
+release). windows-mcp stays registered until Chris decides.
 
 Installed for the trial at `%LOCALAPPDATA%\winapp-trial` (SHA-256 matched, signature valid,
 Microsoft Corporation). The Chrome rows marked (peer) come from another session, which used it to
@@ -238,8 +239,8 @@ move Chris's own Chrome to the Puzzle Megapack; the rest I ran.
 |---|---|
 | 2. Runs from WSL | Pass, through `windows-session-exec`: `list-windows` in 0.2 to 0.5 s |
 | 3. Background write | Pass: `set-value` filled Notepad while Zed was in front; the window did not come forward. Tried with one window, not the two the step names |
-| 4. Keys to the wrong window | Not run |
-| 5. OBS menus | Not run |
+| 4. Keys to the wrong window | Pass: 19 sends with the wrong window in front were all refused (exit 1) and reached no window; 9 of 9 arrived with the right one in front. Tried with two scratch windows that logged their keys and the harmless F24 key. A window grabbing the front at the moment of typing was not tested: the scratch window that should have done it never got the front |
+| 5. OBS menus | Pass with help: sources are named in the tree, and the whole window reads in 1.5 s. The right-click was refused until windows-mcp brought OBS forward; then the menu opened, and Properties and Cancel worked by name. The Properties button under the source list, pressed in the background, reported success and no dialog was found 1 s later |
 | 6. Chrome | Pass (peer), in the Default profile at Chris's word, not a scratch profile: `invoke` worked on page buttons, Chrome's Reload, a tab, a select box and a JavaScript confirm box, also on a window behind another. No mouse, no change of front window |
 | 7. Nothing left running | Pass |
 
@@ -256,11 +257,16 @@ What to know when using it:
 - The logo prints on the first call only. `inspect` wraps long lines, so grep can miss a name.
 - Chrome's accessibility mode is probably on until that Chrome restarts; whether it is slower was
   not measured.
-- Not tested by either session: `click`, `send-keys`, a name with several matches, page scrolling.
+- **It cannot bring a window forward.** `focus`, `click` and `send-keys --via send-input` all exit 1
+  when the target is behind another window. It makes one plain `SetForegroundWindow` call, which
+  Windows ignores from an agent; windows-mcp attaches to the front window's input thread first.
+  `invoke`, `set-value` and `send-keys` without `--via send-input` do not need the front.
+- A Qt popup menu (OBS) is a window of its own: find it with `list-windows -a obs64`, then pass its `-w`.
+- Not tested by either session: a name with several matches, page scrolling.
 
 ## Not verified
 
-- `winapp` with OBS, and whether it refuses keys when the wrong window is in front.
+- Why OBS's background Properties press opened no dialog.
 - Whether the 0.9.1 fallback behaves as its notes say.
 - What ended 12 servers at once on 2026-12-14. A search of up to 60 session transcripts from
   those two minutes for `taskkill` and `Stop-Process` found nothing; it was capped, not exhaustive.
