@@ -14,7 +14,6 @@ python3 implement-spec/runfile.py close    <run-id> --clump 901 --reason <text>
 python3 implement-spec/runfile.py pr-up    <run-id> --clump 901 --pr 950 | --clear
 python3 implement-spec/runfile.py waive    <run-id> --ticket 902 --hold open-blocker --reason <text>
 python3 implement-spec/runfile.py show     <run-id>
-python3 implement-spec/runfile.py resume   <run-id> --live a,b [--controller <agent>]
 python3 implement-spec/runfile.py resume   [--repo <checkout>]
 ```
 
@@ -87,10 +86,8 @@ tickets are out" to be read by eye (#781).
 
 ## Resume
 
-`resume <run-id> --live <names>` splits one run's clumps: subagents to resume by
-`SendMessage`, pane workers of an older file to `re-announce`, `vanished` ones,
-and the landed and closed, which get no message. The live names come from the
-machine, never from the file.
+`resume` (above) lists the workers to message. A worker it does not list, or
+one that no message reaches, is vanished.
 
 **A vanished worker** is one no message reaches. Read its workspace, decide
 whether the work is there, and dispatch it again. `implement-dispatch` refuses a

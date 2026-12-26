@@ -250,15 +250,12 @@ def test_a_close_names_its_reason(three_clumps, reason):
 
 def test_re_registering_a_closed_clump_reopens_it(three_clumps):
     # A clump closed by mistake and dispatched again has a worker in its
-    # files: left closed, resume would never re-announce to that worker and
-    # dispatch would hand its files to another.
+    # files: left closed, dispatch would hand its files to another.
     root = three_clumps
     runfile.close("run-1", 903, "dup", root=root)
     runfile.clump("run-1", [903], "/w/b2", "agent-b2", root=root)
-    got = runfile.resume("run-1", ["agent-a", "agent-b2"], root=root)
-    assert [c["agent"] for c in got["announce"]] == ["agent-a"], got
-    assert [c["agent"] for c in got["message"]] == ["agent-b2"], got
-    assert got["closed"] == [], got
+    entry = runfile.load("run-1", root=root)["clumps"][1]
+    assert entry["agent"] == "agent-b2" and entry["closed"] is None, entry
 
 
 def test_closing_again_with_the_same_reason_is_a_no_op_and_another_is_refused(

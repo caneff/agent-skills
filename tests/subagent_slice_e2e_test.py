@@ -132,12 +132,9 @@ def test_a_subagent_slice_is_read_the_same_way_by_every_reader(life):
     assert f"subagent {AGENT}" in shown
     assert "pane skills-9" in shown
 
-    resumed = life.cli("resume", RUN, "--live", "skills-9", "--controller", "ctl")
+    resumed = life.cli("resume", "--repo", str(life.repo))
     lines = resumed.splitlines()
-    header = lines.index("resume by `SendMessage` to the agent id:")
-    assert any(AGENT in line for line in lines[header + 1 :])
-    assert not any(AGENT in line for line in lines[:header])
-    assert any(line.startswith("re-announce  skills-9") for line in lines)
+    assert any(AGENT in line and f"run {RUN}" in line for line in lines), resumed
 
     trees, unread = drain_worker.subagent_trees(
         types.SimpleNamespace(root=str(life.repo))
@@ -163,8 +160,8 @@ def test_a_subagent_slice_is_read_the_same_way_by_every_reader(life):
     )
 
     life.cli("land", RUN, "--clump", "7", "--sha", life.sha)
-    resumed = life.cli("resume", RUN, "--live", "skills-9", "--controller", "ctl")
-    assert "resume by `SendMessage`" not in resumed
+    resumed = life.cli("resume", "--repo", str(life.repo))
+    assert AGENT not in resumed, resumed
     trees, unread = drain_worker.subagent_trees(
         types.SimpleNamespace(root=str(life.repo))
     )
@@ -198,7 +195,6 @@ def test_a_plain_worker_in_its_own_run_file_is_read_by_every_reader(life):
     assert [(c["tickets"], c["kind"], c["agent"]) for c in run["clumps"]] == [
         ([2905], "subagent", plain_agent)
     ]
-    assert "resume by `SendMessage`" in life.cli("resume", plain_run)
     # After a compaction the session has no run id to give: the repo's run files
     # answer for it.
     listed = life.cli("resume", "--repo", str(life.repo))
@@ -350,4 +346,3 @@ def test_an_agy_subagent_clump_is_refused_without_workspace_or_branch_and_record
     assert f"subagent   {conv_id}  #3017  in flight" in life.cli(
         "resume", "--repo", str(life.repo)
     )
-    assert "resume by `SendMessage`" in life.cli("resume", agy_run)

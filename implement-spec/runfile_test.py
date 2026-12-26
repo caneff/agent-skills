@@ -25,34 +25,6 @@ def test_show_prints_the_recorded_target_repo_and_says_when_there_is_none(cache,
     assert "repo none recorded" in cli("show", "run-1").stdout
 
 
-def test_resume_splits_live_from_vanished_workers_and_from_landings(three_clumps):
-    root = three_clumps
-    got = runfile.resume("run-1", ["agent-a", "someone-elses-agent"], root=root)
-    assert [c["agent"] for c in got["announce"]] == ["agent-a"], got
-    assert [c["agent"] for c in got["vanished"]] == ["agent-b"], got
-    assert [c["tickets"] for c in got["landed"]] == [[905]], got
-
-
-def test_a_landed_clump_is_never_re_announced_even_if_its_agent_is_alive(three_clumps):
-    root = three_clumps
-    got = runfile.resume("run-1", ["agent-a", "agent-c"], root=root)
-    assert [c["agent"] for c in got["announce"]] == ["agent-a"], got
-
-
-def test_a_closed_clump_is_reported_closed(three_clumps):
-    root = three_clumps
-    runfile.close("run-1", 903, "duplicate of #1202, already fixed on main", root=root)
-    got = runfile.resume("run-1", ["agent-a", "agent-b"], root=root)
-    assert [c["agent"] for c in got["announce"]] == ["agent-a"], got
-    assert got["vanished"] == [], got
-    assert [c["tickets"] for c in got["closed"]] == [[903]], got
-    assert [c["tickets"] for c in got["landed"]] == [[905]], got
-    shown = runfile.render_resume(got)
-    assert "closed       #903  duplicate of #1202, already fixed on main" in shown, (
-        shown
-    )
-
-
 def test_a_closed_clump_reads_closed_in_show_and_survives_a_reload(three_clumps):
     root = three_clumps
     runfile.close("run-1", 903, "nested spec run", root=root)
@@ -62,29 +34,12 @@ def test_a_closed_clump_reads_closed_in_show_and_survives_a_reload(three_clumps)
     assert "closed: nested spec run" in runfile.render(run), runfile.render(run)
 
 
-def test_close_from_the_cli_is_what_resume_reads_back(three_clumps, cli):
+def test_close_from_the_cli_is_what_show_reads_back(three_clumps, cli):
     got = cli("close", "run-1", "--clump", "903", "--reason", "nested spec run")
     assert got.returncode == 0, got.stderr
-    back = cli("resume", "run-1", "--live", "agent-a,agent-b")
+    back = cli("show", "run-1")
     assert back.returncode == 0, back.stderr
-    assert "closed       #903  nested spec run" in back.stdout, back.stdout
-    assert "agent-b" not in back.stdout, back.stdout
-
-
-def test_resume_writes_the_controllers_current_agent_name_into_the_run_file(
-    three_clumps,
-):
-    root = three_clumps
-    got = runfile.resume("run-1", ["agent-a"], controller="run-ctl-f3", root=root)
-    assert got["controller"] == "run-ctl-f3", got
-    assert runfile.load("run-1", root=root)["controller"] == "run-ctl-f3"
-
-
-def test_resume_without_a_new_name_leaves_the_recorded_controller_alone(three_clumps):
-    root = three_clumps
-    got = runfile.resume("run-1", [], root=root)
-    assert got["controller"] == "run-ctl-1a", got
-    assert runfile.load("run-1", root=root)["controller"] == "run-ctl-1a"
+    assert "closed: nested spec run" in back.stdout, back.stdout
 
 
 def test_a_run_killed_mid_flight_is_recovered_by_a_second_process(cache, cli):
@@ -128,31 +83,11 @@ def test_a_run_killed_mid_flight_is_recovered_by_a_second_process(cache, cli):
     assert cli("land", "run-1", "--clump", "905", "--sha", SHA_A).returncode == 0
     make_pane("run-1", cache, 901, 905)
 
-    got = cli("resume", "run-1", "--live", "agent-a", "--controller", "run-ctl-f3")
+    got = cli("show", "run-1")
     assert got.returncode == 0, got.stderr
     out = got.stdout
-    assert "run-ctl-f3" in out, out
-    assert "re-announce  agent-a" in out, out
     assert "#901,#902" in out and "/w/a" in out, out
     assert "landed" in out and SHA_A in out, out
-
-
-def test_the_cli_reports_a_vanished_worker_by_its_herdr_agent_name(cache, cli):
-    cli("start", "--repo", REPO, "run-1")
-    cli(
-        "clump",
-        "run-1",
-        "--tickets",
-        "903",
-        "--workspace",
-        "/w/b",
-        "--agent",
-        "agent-b",
-    )
-    make_pane("run-1", cache, 903)
-    got = cli("resume", "run-1", "--live", "agent-a")
-    assert "vanished" in got.stdout and "agent-b" in got.stdout, got.stdout
-    assert "re-announce" not in got.stdout, got.stdout
 
 
 def test_show_prints_the_run_without_touching_it(cache, cli):
@@ -217,15 +152,6 @@ def test_run_file_md_usage_block_mirrors_the_runfile_docstring():
         re.findall(r'subs\.add_parser\(\s*"([a-z0-9-]+)"', Path(RUNFILE).read_text())
     )
     assert listed == defined, (listed, defined)
-
-
-def test_resume_lists_subagents_apart_from_pane_workers(three_clumps, cli):
-    runfile.clump("run-1", [907], AGENT_TREE, AGENT_ID, root=three_clumps)
-    out = cli("resume", "run-1", "--live", "agent-a").stdout.splitlines()
-    head = out.index("resume by `SendMessage` to the agent id:")
-    assert out[head + 1] == f"  subagent   {AGENT_ID}  #907  {AGENT_TREE}", out
-    others = [line for line in out if line.startswith(("re-announce", "vanished"))]
-    assert not any(AGENT_ID in line for line in others), out
 
 
 def test_show_names_each_clumps_kind(cache, cli):
