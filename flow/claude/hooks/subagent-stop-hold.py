@@ -63,17 +63,8 @@ def find_clump(agent_id):
     """`(run, clump)` for the clump `agent_id` works, or None. Raises when
     none is found and a run file could not be read, since the clump may be
     in that one."""
-    unread = None
-    for _, run, error in runfile.run_files(runfile.env_root()):
-        if error is not None:
-            unread = error
-            continue
-        for clump in run["clumps"]:
-            if clump["agent"] == agent_id:
-                return run, clump
-    if unread:
-        raise unread
-    return None
+    found = runfile.clumps_of(agent_id, runfile.env_root())
+    return found[0] if found else None
 
 
 def lines_of(message):

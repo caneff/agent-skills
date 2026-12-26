@@ -111,10 +111,7 @@ fn a_repo_carrying_the_previous_builds_pre_commit_wrapper_has_it_replaced_not_di
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
     let hook = hooks_dir(&repo).join("pre-commit");
     let previous_wrapper = "#!/bin/sh\n# lane commit-identity guard wrapper (#934, hardened against a foreign hook that only appears to call the guard — #1009)\ndir=\"$(dirname \"$0\")\"\nif [ -e \"$dir/pre-commit.foreign\" ]; then\n  \"$dir/pre-commit.foreign\" \"$@\" || exit $?\nfi\nexec \"$dir/commit-identity-guard\"\n";
-    std::fs::write(&hook, previous_wrapper).unwrap();
-    let mut perms = std::fs::metadata(&hook).unwrap().permissions();
-    std::os::unix::fs::PermissionsExt::set_mode(&mut perms, 0o755);
-    std::fs::set_permissions(&hook, perms).unwrap();
+    install_hook(&hook, previous_wrapper, 0o755);
 
     let out = f.dispatch_in_worktree(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
     assert!(out.status.success(), "{}", out_text(&out));

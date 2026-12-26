@@ -8,6 +8,17 @@ import agy_walk
 COMPACTED = "# Resuming from a compaction"
 
 
+def transcript_path(cid: str) -> Path:
+    """Where agy keeps conversation `cid`'s transcript, one JSON step a line."""
+    system = Path.home() / agy_session.BRAIN / cid / ".system_generated"
+    return system / "logs" / "transcript_full.jsonl"
+
+
+def read_steps(path: Path) -> list:
+    """The steps of the transcript at `path`, one JSON object a line."""
+    return [json.loads(x) for x in path.read_text().splitlines() if x.strip()]
+
+
 def tool_calls(steps: list) -> list:
     """Every tool call of a transcript's `steps`, or ValueError where they show the key was
     renamed, which is never read as no tool use: call records ({"name", "args"}) under another
@@ -56,16 +67,9 @@ def verify(
         raise agy_session.Refused(
             "cannot check the transcript: the result names no conversation"
         )
-    path = (
-        Path.home()
-        / agy_session.BRAIN
-        / cid
-        / ".system_generated"
-        / "logs"
-        / "transcript_full.jsonl"
-    )
+    path = transcript_path(cid)
     try:
-        steps = [json.loads(x) for x in path.read_text().splitlines() if x.strip()]
+        steps = read_steps(path)
         heard = [str(s["content"]) for s in steps if s.get("type") == "USER_INPUT"]
         kinds = [(str(s.get("type")), str(s.get("status"))) for s in steps]
         # At the start only: a message may quote the heading.

@@ -278,3 +278,23 @@ def test_run_files_parses_each_run_file_once_and_still_checks_its_name(
     assert by_name["run-1.json"][0]["run_id"] == "run-1"
     assert by_name["bad name.json"][0] is None
     assert "not a run id" in str(by_name["bad name.json"][1])
+
+
+def test_clumps_of_lists_every_clump_an_agent_holds_and_raises_only_when_it_holds_none(
+    cache,
+):
+    runfile.start("run-1", root=cache, repo=REPO)
+    runfile.start("run-2", root=cache, repo=REPO)
+    runfile.clump("run-1", [351], "/w/351", "a1", cache)
+    runfile.clump("run-1", [352], "/w/352", "a2", cache)
+    runfile.clump("run-2", [353], "/w/353", "a1", cache)
+    Path(cache, "broken.json").write_text("{")
+    got = runfile.clumps_of("a1", cache)  # the unread file is no reason to refuse
+    assert sorted((run["run_id"], c["tickets"]) for run, c in got) == [
+        ("run-1", [351]),
+        ("run-2", [353]),
+    ]
+    with pytest.raises(runfile.RunFileError, match=r"broken\.json"):
+        runfile.clumps_of("nobody", cache)
+    Path(cache, "broken.json").unlink()
+    assert runfile.clumps_of("nobody", cache) == []

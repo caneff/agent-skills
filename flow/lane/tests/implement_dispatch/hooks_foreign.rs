@@ -43,10 +43,7 @@ fn a_non_executable_foreign_hook_is_taken_over_and_still_refuses_a_foreign_email
     f.reset_home(true);
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
     let hook = hooks_dir(&repo).join("pre-commit");
-    std::fs::write(&hook, "#!/bin/sh\nexit 0\n").unwrap();
-    let mut perms = std::fs::metadata(&hook).unwrap().permissions();
-    std::os::unix::fs::PermissionsExt::set_mode(&mut perms, 0o644);
-    std::fs::set_permissions(&hook, perms).unwrap();
+    install_hook(&hook, "#!/bin/sh\nexit 0\n", 0o644);
     let out = f.dispatch_in_worktree(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
     assert!(out.status.success(), "{}", out_text(&out));
     let installed = std::fs::metadata(&hook).unwrap().permissions();
@@ -85,10 +82,7 @@ fn a_stale_lane_wrapper_with_different_bytes_is_displaced_like_any_foreign_hook_
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
     let hook = hooks_dir(&repo).join("pre-commit");
     let stale = "#!/bin/sh\n# lane commit-identity guard wrapper (#934)\nexec \"$(dirname \"$0\")/commit-identity-guard\"\n";
-    std::fs::write(&hook, stale).unwrap();
-    let mut perms = std::fs::metadata(&hook).unwrap().permissions();
-    std::os::unix::fs::PermissionsExt::set_mode(&mut perms, 0o755);
-    std::fs::set_permissions(&hook, perms).unwrap();
+    install_hook(&hook, stale, 0o755);
 
     let out = f.dispatch_in_worktree(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
     assert!(out.status.success(), "{}", out_text(&out));
@@ -108,10 +102,7 @@ fn a_hook_that_spoofs_the_wrapper_comment_is_still_taken_over_and_the_guard_stil
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
     let hook = hooks_dir(&repo).join("pre-commit");
     let spoofed = "#!/bin/sh\n# lane commit-identity guard wrapper — nothing else here\nexit 0\n";
-    std::fs::write(&hook, spoofed).unwrap();
-    let mut perms = std::fs::metadata(&hook).unwrap().permissions();
-    std::os::unix::fs::PermissionsExt::set_mode(&mut perms, 0o755);
-    std::fs::set_permissions(&hook, perms).unwrap();
+    install_hook(&hook, spoofed, 0o755);
 
     let out = f.dispatch_in_worktree(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
     assert!(out.status.success(), "{}", out_text(&out));
@@ -128,10 +119,7 @@ fn a_non_executable_hook_that_spoofs_the_wrapper_comment_is_still_taken_over_and
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
     let hook = hooks_dir(&repo).join("pre-commit");
     let spoofed = "#!/bin/sh\n# lane commit-identity guard wrapper — nothing else here\nexit 0\n";
-    std::fs::write(&hook, spoofed).unwrap();
-    let mut perms = std::fs::metadata(&hook).unwrap().permissions();
-    std::os::unix::fs::PermissionsExt::set_mode(&mut perms, 0o644);
-    std::fs::set_permissions(&hook, perms).unwrap();
+    install_hook(&hook, spoofed, 0o644);
 
     let out = f.dispatch_in_worktree(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
     assert!(out.status.success(), "{}", out_text(&out));
@@ -167,8 +155,7 @@ fn a_displaced_shell_hook_over_the_argument_limit_still_runs_and_the_guard_still
     f.reset_home(true);
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
     let hook = hooks_dir(&repo).join("pre-commit");
-    std::fs::write(&hook, format!("#!/bin/sh\n# {}\nexit 0\n", "x".repeat(200_000))).unwrap();
-    std::fs::set_permissions(&hook, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    install_hook(&hook, format!("#!/bin/sh\n# {}\nexit 0\n", "x".repeat(200_000)), 0o755);
     let out = f.dispatch_in_worktree(&["--repo", repo.to_str().unwrap(), "395"], &default_scenario());
     assert!(out.status.success(), "{}", out_text(&out));
     refuses_a_foreign_email_commit(&repo, "395");

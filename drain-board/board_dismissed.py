@@ -6,6 +6,8 @@ import os
 import threading
 from pathlib import Path
 
+import board_sources
+
 LOCK = threading.Lock()
 
 
@@ -40,11 +42,7 @@ def add(keys):
     when the file cannot be read or written, and writes nothing then."""
     with LOCK:
         merged = load() | set(keys)
-        target = dismissed_file()
-        target.parent.mkdir(parents=True, exist_ok=True)
-        tmp = target.with_name(target.name + ".tmp")
-        tmp.write_text(json.dumps(sorted(merged)))
-        tmp.replace(target)
+        board_sources.write_json(dismissed_file(), sorted(merged))
 
 
 def version():

@@ -90,8 +90,7 @@ fn branch_only_exits_non_zero_on_a_failed_push_2363() {
     f.reset_home(true);
     let repo = f.mkfixture(BRANCH_REPO, "main");
     let hook = origin_of(&f, BRANCH_REPO).join("hooks/pre-receive");
-    std::fs::write(&hook, "#!/bin/sh\necho the origin says no >&2\nexit 1\n").unwrap();
-    std::fs::set_permissions(&hook, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    install_hook(&hook, "#!/bin/sh\necho the origin says no >&2\nexit 1\n", 0o755);
     let out = branch_only(&f, &repo, &[]);
     let text = out_text(&out);
     assert!(!out.status.success(), "{text}");

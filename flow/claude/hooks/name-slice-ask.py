@@ -67,18 +67,10 @@ def slice_names(agent_id):
     """`worker #<tickets> of run <id>` for every clump `agent_id` holds. Raises
     when none is found and some run file could not be read, since the clump
     may be in that one."""
-    names, unread = [], None
-    for _, run, error in runfile.run_files(runfile.env_root()):
-        if error is not None:
-            unread = error
-            continue
-        for clump in run["clumps"]:
-            if clump["agent"] == agent_id:
-                tickets = " ".join(f"#{n}" for n in clump["tickets"])
-                names.append(f"worker {tickets} of run {run['run_id']}")
-    if not names and unread:
-        raise unread
-    return names
+    return [
+        f"worker {' '.join(f'#{n}' for n in clump['tickets'])} of run {run['run_id']}"
+        for run, clump in runfile.clumps_of(agent_id, runfile.env_root())
+    ]
 
 
 def main():

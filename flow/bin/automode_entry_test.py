@@ -247,6 +247,8 @@ def test_apply_of_an_untouched_document_changes_nothing(rig):
     [
         (lambda t: t.replace("# soft_deny", "# nonsense"), "unknown section"),
         (lambda t: "stray text\n\n" + t, "before the first"),
+        (lambda t: t.replace("# soft_deny\n\n", ""), "missing the heading"),
+        (lambda t: t + "\n# allow\n\nLate entry.\n", "appears twice"),
     ],
 )
 def test_apply_refuses_a_malformed_document(rig, edit, why):
@@ -363,24 +365,6 @@ def test_uncommitted_edits_to_the_settings_file_block_a_write(rig):
     before = rig.settings.read_bytes()
     r = rig.run("add", "allow", "Gamma entry.")
     assert r.returncode != 0 and "uncommitted" in out(r)
-    assert r.stderr.startswith(b"refused: "), out(r)
-    assert rig.settings.read_bytes() == before
-    assert rig.commits() == 1
-
-
-@pytest.mark.parametrize(
-    "edit,why",
-    [
-        (lambda t: t.replace("# soft_deny\n\n", ""), "missing the heading"),
-        (lambda t: t + "\n# allow\n\nLate entry.\n", "appears twice"),
-    ],
-)
-def test_apply_refuses_a_missing_or_repeated_heading(rig, edit, why):
-    rig.run("open")
-    rig.doc().write_text(edit(rig.doc().read_text()))
-    before = rig.settings.read_bytes()
-    r = rig.run("apply")
-    assert r.returncode != 0 and "refused" in out(r) and why in out(r)
     assert r.stderr.startswith(b"refused: "), out(r)
     assert rig.settings.read_bytes() == before
     assert rig.commits() == 1

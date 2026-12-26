@@ -11,10 +11,7 @@ fn failed_workspace_add(f: &Fixture, repo: &std::path::Path, n: &str, extra: &[(
         which("git").display()
     );
     let path = f.tmp.path().join("bin/git");
-    std::fs::write(&path, script).unwrap();
-    let mut perms = std::fs::metadata(&path).unwrap().permissions();
-    std::os::unix::fs::PermissionsExt::set_mode(&mut perms, 0o755);
-    std::fs::set_permissions(&path, perms).unwrap();
+    install_hook(&path, script, 0o755);
     let parent = format!("GH_PARENT_{n}");
     let scenario = with(&default_scenario(), &[(parent.as_str(), "500")]);
     f.dispatch(&["--repo", repo.to_str().unwrap(), n], &with(&scenario, extra))
