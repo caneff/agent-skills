@@ -15,10 +15,12 @@ cd "$root" || exit 1
 # The primary checkout is the parent of the repo's shared git dir.
 primary=$(cd "$(git rev-parse --git-common-dir)/.." && pwd)
 
-python3 "$root/common/scratch_run.py" install "$root" 900 >/dev/null \
-  || { echo "NOT RUN: could not link node_modules for the pinned tsc"; exit 1; }
-tsc=$root/node_modules/.bin/tsc
-[ -x "$tsc" ] || { echo "NOT RUN: no $tsc"; exit 1; }
+# The pinned tsc is installed once, in the primary checkout; this suite never installs.
+tsc=
+for base in "$root" "$primary"; do
+  [ -x "$base/node_modules/.bin/tsc" ] && { tsc=$base/node_modules/.bin/tsc; break; }
+done
+[ -n "$tsc" ] || { echo "NOT RUN: no node_modules/.bin/tsc in $root or $primary"; exit 1; }
 
 # <plugin dir>: the engine's types folder for it, or nothing.
 types_for() {
