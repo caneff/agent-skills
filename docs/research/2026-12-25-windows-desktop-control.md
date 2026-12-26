@@ -239,7 +239,7 @@ move Chris's own Chrome to the Puzzle Megapack; the rest I ran.
 |---|---|
 | 2. Runs from WSL | Pass, through `windows-session-exec`: `list-windows` in 0.2 to 0.5 s |
 | 3. Background write | Pass: `set-value` filled Notepad while Zed was in front; the window did not come forward. Tried with one window, not the two the step names |
-| 4. Keys to the wrong window | Pass: 19 sends with the wrong window in front were all refused (exit 1) and reached no window; 9 of 9 arrived with the right one in front. Tried with two scratch windows that logged their keys and the harmless F24 key. A window grabbing the front at the moment of typing was not tested: the scratch window that should have done it never got the front |
+| 4. Keys to the wrong window | Pass: 21 sends with the wrong window in front were all refused (exit 1) and reached no window; 9 of 9 arrived with the right one in front. Tried with two scratch windows that logged their keys and the harmless F24 key. A window grabbing the front at the moment of typing was not tested: the scratch window that should have done it never got the front |
 | 5. OBS menus | Pass with help: sources are named in the tree, and the whole window reads in 1.5 s. The right-click was refused until windows-mcp brought OBS forward; then the menu opened, and Properties and Cancel worked by name. The Properties button under the source list, pressed in the background, reported success and no dialog was found 1 s later |
 | 6. Chrome | Pass (peer), in the Default profile at Chris's word, not a scratch profile: `invoke` worked on page buttons, Chrome's Reload, a tab, a select box and a JavaScript confirm box, also on a window behind another. No mouse, no change of front window |
 | 7. Nothing left running | Pass |
