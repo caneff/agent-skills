@@ -4,24 +4,47 @@
   var CHECK_ICON =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
 
+  var FAIL_ICON =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+
+  function announce(region, text) {
+    region.textContent = text;
+  }
+
   function wireCopyButton(container) {
     var btn = container.querySelector(".vt-code-copy");
     var pre = container.querySelector("pre");
     btn.innerHTML = COPY_ICON;
     if (!btn.getAttribute("aria-label"))
       btn.setAttribute("aria-label", "Copy code");
+    var live = document.createElement("span");
+    live.setAttribute("aria-live", "polite");
+    live.style.cssText =
+      "position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);";
+    btn.after(live);
+
+    var timer;
+    function show(icon, status) {
+      clearTimeout(timer);
+      btn.innerHTML = icon;
+      announce(live, status);
+      timer = setTimeout(function () {
+        btn.innerHTML = COPY_ICON;
+        announce(live, "");
+      }, 2000);
+    }
+    function failed() {
+      show(FAIL_ICON, "Copy failed");
+    }
+
     btn.addEventListener("click", function () {
       var text = pre.textContent || "";
       if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard
-          .writeText(text)
-          .then(function () {
-            btn.innerHTML = CHECK_ICON;
-            setTimeout(function () {
-              btn.innerHTML = COPY_ICON;
-            }, 2000);
-          })
-          .catch(function () {});
+        navigator.clipboard.writeText(text).then(function () {
+          show(CHECK_ICON, "Copied");
+        }, failed);
+      } else {
+        failed();
       }
     });
   }
@@ -65,10 +88,12 @@
     });
     try {
       Prism.highlightAll();
-    } catch (e) {}
+    } catch (e) {
+      console.warn("visual-teach prism: failed to highlight", e);
+    }
   }
 
-  if (typeof window !== "undefined" && window.vtBase) {
+  if (typeof window !== "undefined" && window.vtBase?.register) {
     window.vtBase.register(".vt-code", wireCodeBlock, "code");
     window.vtBase.register(".vt-io", wireIO, "io");
     window.vtBase.register(null, initPrism, "prism");

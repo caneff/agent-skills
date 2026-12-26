@@ -38,10 +38,7 @@
     });
 
     if (quiz.hasAttribute("data-multi")) {
-      var blockClass =
-        Array.from(quiz.classList).find(function (c) {
-          return c.startsWith("vt-");
-        }) || quiz.className;
+      var blockClass = window.vtBase.blockClass(quiz);
       if (!quiz.dataset.answer) {
         console.warn(
           "visual-teach: " +
@@ -175,7 +172,7 @@
     });
   }
 
-  if (typeof window !== "undefined" && window.vtBase) {
+  if (typeof window !== "undefined" && window.vtBase?.register) {
     window.vtBase.register(".vt-quiz", wireQuiz, "quiz");
   } else if (typeof window !== "undefined") {
     console.warn(

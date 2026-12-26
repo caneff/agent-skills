@@ -69,7 +69,9 @@
     if (typeof katex !== "undefined") return Promise.resolve();
     var katexBase = mathBase + "katex/";
 
-    if (!document.querySelector('link[href="' + katexBase + 'katex.min.css"]')) {
+    if (
+      !document.querySelector('link[href="' + katexBase + 'katex.min.css"]')
+    ) {
       var link = document.createElement("link");
       link.rel = "stylesheet";
       link.href = katexBase + "katex.min.css";
@@ -92,7 +94,7 @@
     ensureKatex().then(renderKatex);
   }
 
-  if (typeof window !== "undefined" && window.vtBase) {
+  if (typeof window !== "undefined" && window.vtBase?.register) {
     window.vtBase.register(null, initKatex, "math");
   } else if (typeof window !== "undefined") {
     console.warn(

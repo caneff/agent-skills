@@ -26,7 +26,7 @@
     }
   }
 
-  if (typeof window !== "undefined" && window.vtBase) {
+  if (typeof window !== "undefined" && window.vtBase?.register) {
     window.vtBase.register(".vt-flow", wireFlow, "diagram");
   } else if (typeof window !== "undefined") {
     console.warn(

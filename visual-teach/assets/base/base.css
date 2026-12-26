@@ -1,5 +1,5 @@
-/* Component CSS lives in its own file per Component, so each can be copied on
-   its own. */
+/* Component CSS lives in its own file per Component; each is copied together
+   with Base. */
 
 /* light-dark() gives each token one definition for both themes; theme control
    lives in color-scheme alone. */
@@ -21,8 +21,7 @@
   --vt-warn-dk: #9a6b00;
   --vt-ui-font:
     "Helvetica Neue", Arial, sans-serif; /* sans for UI chrome; body stays Georgia serif */
-  --vt-mono-font:
-    ui-monospace, "Cascadia Code", Menlo, monospace;
+  --vt-mono-font: ui-monospace, "Cascadia Code", Menlo, monospace;
 }
 
 :root {
