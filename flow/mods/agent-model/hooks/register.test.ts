@@ -1,13 +1,14 @@
-import type { FsEntry } from 'claude-code'
+import type { FsEntry, On } from 'claude-code'
 import { test, expect, mock } from 'claude-code/testing'
+import type { Engine } from 'claude-code/testing'
 
 const AGENTS = '/home/test/.claude/agents'
 
 // Runs one Agent call through the mod and returns what reached the engine
 // beneath it (`seen`, undefined if the call was denied) and the answer.
-const call = async ($: any, on: any, input: Record<string, unknown>, files: Record<string, string> = {}) => {
+const call = async ($: Engine, on: On, input: Record<string, unknown>, files: Record<string, string> = {}) => {
   mock.env(on, { HOME: '/home/test' })
-  on('fs.read', ($$: any, e: any) => {
+  on('fs.read', ($$, e) => {
     // A relative path reaches the hook resolved against the working directory.
     // An exact key wins, so `/home/test/.claude/agents/x.md` is never taken
     // for the project-relative `.claude/agents/x.md` it ends with.
@@ -18,7 +19,7 @@ const call = async ($: any, on: any, input: Record<string, unknown>, files: Reco
     if (text === undefined) return { deny: `ENOENT ${e.path}` }
     return { value: text }
   })
-  on('fs.list', ($$: any, e: any) => {
+  on('fs.list', ($$, e) => {
     const dir = e.path.replace(/\/$/, '')
     const names = Object.keys(files)
       .filter(k => {
@@ -33,13 +34,13 @@ const call = async ($: any, on: any, input: Record<string, unknown>, files: Reco
     if (names.length === 0) return { deny: `ENOENT ${e.path}` }
     return { value: entries }
   })
-  let seen: any
-  on('tool.call', { tool: 'Agent' }, (_$: any, e: any) => {
-    seen = e
+  const calls: Record<string, unknown>[] = []
+  on('tool.call', { tool: 'Agent' }, (_$, e) => {
+    calls.push(e)
     return { result: 'ran' }
   })
   const answer = await $.tool.call({ tool: 'Agent', description: 'x', prompt: 'p', ...input })
-  return { seen, answer }
+  return { seen: calls[0], answer }
 }
 
 test('Agent call without model is denied, names the rubric', async ($, on) => {
@@ -50,44 +51,44 @@ test('Agent call without model is denied, names the rubric', async ($, on) => {
 
 test('Agent call with model set proceeds', async ($, on) => {
   const { seen } = await call($, on, { model: 'sonnet' })
-  expect(seen.model).toBe('sonnet')
+  expect(seen?.model).toBe('sonnet')
 })
 
 test('fork call without model proceeds untouched', async ($, on) => {
   const { seen } = await call($, on, { subagent_type: 'fork' })
-  expect(seen.model).toBe(undefined)
+  expect(seen?.model).toBe(undefined)
 })
 
 test('Explore with opus is rewritten to sonnet', async ($, on) => {
   const { seen } = await call($, on, { subagent_type: 'Explore', model: 'opus' })
-  expect(seen.model).toBe('sonnet')
+  expect(seen?.model).toBe('sonnet')
 })
 
 test('Explore with fable is rewritten to sonnet', async ($, on) => {
   const { seen } = await call($, on, { subagent_type: 'Explore', model: 'fable' })
-  expect(seen.model).toBe('sonnet')
+  expect(seen?.model).toBe('sonnet')
 })
 
 test('Explore with sonnet proceeds', async ($, on) => {
   const { seen } = await call($, on, { subagent_type: 'Explore', model: 'sonnet' })
-  expect(seen.model).toBe('sonnet')
+  expect(seen?.model).toBe('sonnet')
 })
 
 test('Explore with haiku proceeds, kept haiku', async ($, on) => {
   const { seen } = await call($, on, { subagent_type: 'Explore', model: 'haiku' })
-  expect(seen.model).toBe('haiku')
+  expect(seen?.model).toBe('haiku')
 })
 
 test('Explore with no model is rewritten to sonnet', async ($, on) => {
   const { seen } = await call($, on, { subagent_type: 'Explore' })
-  expect(seen.model).toBe('sonnet')
+  expect(seen?.model).toBe('sonnet')
 })
 
 test('an agent type whose definition sets its own model passes untouched', async ($, on) => {
   const { seen } = await call($, on, { subagent_type: 'diff-reviewer' }, {
     [`${AGENTS}/diff-reviewer.md`]: '---\nname: diff-reviewer\nmodel: opus\n---\nbody',
   })
-  expect(seen.model).toBe(undefined)
+  expect(seen?.model).toBe(undefined)
 })
 
 test('an agent type whose definition sets no model is denied when bare', async ($, on) => {
@@ -121,13 +122,13 @@ test('a project definition without a model is not overridden by a user one that 
 })
 
 test('a non-Agent tool call is untouched', async ($, on) => {
-  let seen: any
-  on('tool.call', { tool: 'Bash' }, (_$: any, e: any) => {
-    seen = e
+  const calls: Record<string, unknown>[] = []
+  on('tool.call', { tool: 'Bash' }, (_$, e) => {
+    calls.push(e)
     return { result: 'ran' }
   })
   await $.tool.call({ tool: 'Bash', command: 'ls' })
-  expect(seen.command).toBe('ls')
+  expect(calls[0]?.command).toBe('ls')
 })
 
 test('a quoted model: "inherit" does not count as an own model either', async ($, on) => {
@@ -153,8 +154,8 @@ const pluginFiles = (extra: Record<string, string> = {}) => ({
 
 test('a bare plugin agent type whose file sets a model passes when its plugin is enabled', async ($, on) => {
   const { seen } = await call($, on, { subagent_type: 'helper:helper-agent' }, pluginFiles())
-  expect(seen.model).toBe(undefined)
-  expect(seen.subagent_type).toBe('helper:helper-agent')
+  expect(seen?.model).toBe(undefined)
+  expect(seen?.subagent_type).toBe('helper:helper-agent')
 })
 
 test('the same plugin agent type is denied when its plugin is disabled', async ($, on) => {
@@ -218,14 +219,14 @@ test('a plugin agent file with no model is denied', async ($, on) => {
 
 test('a bare name not in the project or user dirs is found in an enabled plugin', async ($, on) => {
   const { seen } = await call($, on, { subagent_type: 'helper-agent' }, pluginFiles())
-  expect(seen.model).toBe(undefined)
+  expect(seen?.model).toBe(undefined)
 })
 
 test('a user agent file is found by its name: when the filename differs', async ($, on) => {
   const { seen } = await call($, on, { subagent_type: 'real-name' }, {
     [`${AGENTS}/other-file.md`]: '---\nname: real-name\nmodel: opus\n---\nbody',
   })
-  expect(seen.model).toBe(undefined)
+  expect(seen?.model).toBe(undefined)
 })
 
 test('a file whose name: differs from the requested type is not taken for it by filename', async ($, on) => {

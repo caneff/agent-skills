@@ -1,7 +1,8 @@
 import { test, expect } from 'claude-code/testing'
+import type { Engine } from 'claude-code/testing'
 import { JOBS, POLL, ALIVE, DONE, START, job, world, bash, ended } from './harness'
 
-const shard = ($: any, w: ReturnType<typeof world>, names: string[]) =>
+const shard = ($: Engine, w: ReturnType<typeof world>, names: string[]) =>
   bash($, w, { command: 'for i in 0 1 2; do job-run --group shards -- hb & done', run_in_background: true }, () => {
     names.forEach((n, i) => {
       w.jobs[n] = job(String(100 + i), ALIVE, { group: 'shards' })

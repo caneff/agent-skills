@@ -1,12 +1,14 @@
+import type { On } from 'claude-code'
 import { test, expect } from 'claude-code/testing'
+import type { Engine } from 'claude-code/testing'
 
 // Runs one Bash command through the mod and reports what reached the engine
 // beneath it (`ran`, undefined if the call was denied) and the answer text. No
 // assertion lives here, so a call that never ran fails on `expect`, never on a
 // TypeError.
-const run = async ($: any, on: any, command: string) => {
+const run = async ($: Engine, on: On, command: string) => {
   let ran: string | undefined
-  on('tool.call', { tool: 'Bash' }, (_$: any, e: any) => {
+  on('tool.call', { tool: 'Bash' }, (_$, e) => {
     ran = e.command
     return { result: 'ran' }
   })
@@ -108,11 +110,11 @@ test('a redirect after a heredoc ends is still checked', async ($, on) => {
   expect((await run($, on, 'cat <<EOF\nbody\nEOF\necho x > /tmp/a')).ran).toBe(undefined)
 })
 test('a non-Bash call is untouched', async ($, on) => {
-  let seen: any
-  on('tool.call', { tool: 'Read' }, (_$: any, e: any) => {
-    seen = e
+  const seen: { file_path: string }[] = []
+  on('tool.call', { tool: 'Read' }, (_$, e) => {
+    seen.push(e)
     return { result: 'ran' }
   })
   await $.tool.call({ tool: 'Read', file_path: '/tmp/a' })
-  expect(seen?.file_path).toBe('/tmp/a')
+  expect(seen[0]?.file_path).toBe('/tmp/a')
 })

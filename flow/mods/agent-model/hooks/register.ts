@@ -1,4 +1,4 @@
-import type { FsEntry, Register } from 'claude-code'
+import type { EngineInterface, FsEntry, Register } from 'claude-code'
 
 const DENY =
   "agent-model: this Agent call has no 'model'. Pass one — explore/lookup work uses sonnet, review/diagnosis work uses opus. (subagent_type: \"fork\" is exempt: it always inherits the parent model.)"
@@ -16,18 +16,24 @@ const agentName = (text: string): string | undefined => {
   return key === null ? undefined : key[1]
 }
 
-const readJson = async ($: any, path: string): Promise<Record<string, any> | undefined> => {
+// A JSON object read from disk: the keys are checked where they are used.
+type JsonObject = Record<string, unknown>
+
+const isObject = (value: unknown): value is JsonObject =>
+  value !== null && typeof value === 'object' && !Array.isArray(value)
+
+const readJson = async ($: EngineInterface, path: string): Promise<JsonObject | undefined> => {
   const text = await $.fs.read(path).catch(() => undefined)
   if (typeof text !== 'string') return undefined
   try {
     const value = JSON.parse(text)
-    return value !== null && typeof value === 'object' && !Array.isArray(value) ? value : undefined
+    return isObject(value) ? value : undefined
   } catch {
     return undefined
   }
 }
 
-const findIn = async ($: any, dir: string, name: string): Promise<string | undefined> => {
+const findIn = async ($: EngineInterface, dir: string, name: string): Promise<string | undefined> => {
   const entries = await $.fs.list(dir).catch(() => undefined)
   if (!Array.isArray(entries)) return undefined
   for (const entry of entries) {
@@ -42,18 +48,19 @@ const findIn = async ($: any, dir: string, name: string): Promise<string | undef
 // `agents/` directories of the plugins enabled in settings.json; `only`
 // keeps the one plugin of that name. Unreadable or malformed
 // installed_plugins.json or settings.json gives none, so the call is denied.
-const pluginAgentDirs = async ($: any, home: string, only: string | undefined): Promise<string[]> => {
+const pluginAgentDirs = async ($: EngineInterface, home: string, only: string | undefined): Promise<string[]> => {
   const installed = await readJson($, `${home}/.claude/plugins/installed_plugins.json`)
   const settings = await readJson($, `${home}/.claude/settings.json`)
   const plugins = installed?.plugins
   const enabled = settings?.enabledPlugins
-  if (plugins === null || typeof plugins !== 'object' || enabled === null || typeof enabled !== 'object') return []
+  if (!isObject(plugins) || !isObject(enabled)) return []
   const dirs: string[] = []
-  for (const [key, entries] of Object.entries<any>(plugins)) {
+  for (const [key, entries] of Object.entries(plugins)) {
     if (enabled[key] !== true || !Array.isArray(entries)) continue
     if (only !== undefined && key.split('@')[0] !== only) continue
     for (const entry of entries) {
-      if (typeof entry?.installPath === 'string') dirs.push(`${entry.installPath}/agents`)
+      const installPath = isObject(entry) ? entry.installPath : undefined
+      if (typeof installPath === 'string') dirs.push(`${installPath}/agents`)
     }
   }
   return dirs
@@ -62,7 +69,7 @@ const pluginAgentDirs = async ($: any, home: string, only: string | undefined): 
 // The definition text the engine would spawn for `type`, or undefined.
 // A `plugin:name` type searches only that plugin; a bare name searches the
 // project, the user, then every enabled plugin, first definition found wins.
-const findDefinition = async ($: any, type: string): Promise<string | undefined> => {
+const findDefinition = async ($: EngineInterface, type: string): Promise<string | undefined> => {
   const home = await $.env.get('HOME')
   const colon = type.indexOf(':')
   const plugin = colon === -1 ? undefined : type.slice(0, colon)
