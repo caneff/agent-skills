@@ -18,11 +18,11 @@ one entry per clump — its ticket list, its workspace, its worker's kind (a
 or the subagent's agent id), and its squash sha once it lands — or, for a clump
 that closed with no landing of its own, the reason it closed. It also holds the
 **waivers**: per ticket, a ruling that dispatch goes past that ticket's
-open-blocker hold (`implement-dispatch --run` reads it). `resume` is the session's own
-question after a compaction or `claude --resume`, "which workers are mine": it
-reads every run file of the repo, plain and spec run, and lists each unsettled
-subagent worker with its agent id and state, which are the ones to resume by
-`SendMessage`. Only the controller writes.
+open-blocker hold (`implement-dispatch --run` reads it). `resume` is the
+session's own question after a compaction or `claude --resume`, "which workers
+are mine": it reads every run file of the repo, plain and spec run, and lists
+each unsettled subagent worker with its agent id and state, which are the ones
+to resume by `SendMessage`. Only the controller writes.
 
 Why one file per run, why `~/.cache`, why the herdr agent name and why each
 write replaces the file in one step: `references/run-file.md`, which is where
