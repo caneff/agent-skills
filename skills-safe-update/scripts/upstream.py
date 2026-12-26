@@ -42,6 +42,8 @@ def set_gh_runner(fn):
 
 
 def gh(*args):
+    """`gh <args>` through the swappable runner: the `CompletedProcess` with bytes `stdout` and
+    `stderr`. A non-zero exit does not raise; the caller reads `returncode`."""
     return _gh_runner(*args)
 
 

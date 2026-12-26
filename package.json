@@ -2,8 +2,9 @@
   "name": "agent-skills-tools",
   "version": "0.0.0",
   "private": true,
-  "description": "Not a package: pins the JavaScript tools the audits run (dead-code's knip, type-tightness's tsc, mutation-audit's Stryker, error-handling's ESLint, crap-audit's crap-typescript and istanbul-lib-instrument), locked by package-lock.json.",
+  "description": "Not a package: pins the JavaScript tools the audits run (dead-code's knip, type-tightness's tsc, mutation-audit's Stryker, error-handling's ESLint, crap-audit's crap-typescript and istanbul-lib-instrument, test-audit's @babel/parser), locked by package-lock.json.",
   "devDependencies": {
+    "@babel/parser": "8.0.10",
     "@barney-media/crap-typescript": "0.5.1",
     "@stryker-mutator/core": "10.0.0",
     "@stryker-mutator/tap-runner": "10.0.0",

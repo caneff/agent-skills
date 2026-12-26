@@ -5,7 +5,7 @@ try {
   ({ parse } = await import("@babel/parser"));
 } catch {
   process.stderr.write(
-    "test-audit: @babel/parser is missing. Failed audit: report it, naming `npm ci` in test-audit/.\n",
+    "test-audit: @babel/parser is missing. Failed audit: report it, naming `npm ci` in ~/.agents/skills.\n",
   );
   process.exit(2);
 }

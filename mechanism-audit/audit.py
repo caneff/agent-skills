@@ -86,12 +86,7 @@ def candidates(root):
 
     rows = []
     for dirpath, dirnames, filenames in os.walk(root, onerror=fail):
-        dirnames[:] = sorted(
-            d
-            for d in dirnames
-            if d not in auditlib.EXCLUDED_DIRS
-            and (d == ".claude" or not d.startswith("."))
-        )
+        dirnames[:] = sorted(d for d in dirnames if auditlib.kept_dir(d))
         for name in sorted(filenames):
             path = Path(dirpath) / name
             rel = path.relative_to(root).as_posix()

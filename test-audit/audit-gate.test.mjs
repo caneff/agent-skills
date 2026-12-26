@@ -98,6 +98,23 @@ test('smellsInSource: one file in, its findings out, nothing for a non-test file
   assert.deepEqual(smellsInSource("import { it } from 'vitest';\nit('x', () => {", "s.test.js"), []);
 });
 
+test('scanPath: a tool-state dot-directory such as .scratch is not scanned, a kept one such as .github is', () => {
+  const tmp = mkdtempSync(join(tmpdir(), "test-audit-dots-"));
+  const hollow = "import { it } from 'vitest';\nit('x', () => { compute(); });\n";
+  try {
+    for (const dir of [".scratch", ".github", "src"]) {
+      mkdirSync(join(tmp, dir));
+      writeFileSync(join(tmp, dir, "a.test.js"), hollow);
+    }
+    assert.deepEqual(
+      scanPath(tmp).map(([path]) => path.slice(tmp.length + 1)).sort(),
+      [".github/a.test.js", "src/a.test.js"],
+    );
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 test('scanPath: each file is read by its own name, and a non-test file is left out', () => {
   const tmp = mkdtempSync(join(tmpdir(), "test-audit-scan-"));
   try {

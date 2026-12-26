@@ -17,6 +17,23 @@ branch — never an assumed `main`.
 
 A `.scratch/` tree holds earlier runs' reports and is never audited.
 
+## Folders an audit skips
+
+This is the one place the list is stated; an audit's `SKILL.md` points here.
+An audit reads the project's own tracked source and skips:
+
+- vendored, generated and dependency trees, and build output: `node_modules`,
+  `dist`, `build`, `.venv`, `venv`, `vendor`, `mutants`, plus lockfiles;
+- `.git/`, and any `worktrees/` tree: a git worktree mirrors the whole repo, so
+  scanning it multiplies every finding once per worktree;
+- every other dot-directory, `.scratch/` among them (earlier runs' reports),
+  except the ones that hold executed code: `.github`, `.claude`, `.husky`,
+  `.circleci`, `.gitlab`.
+
+The code lists are `auditlib.EXCLUDED_DIRS` and `auditlib.KEPT_DOT_DIRS`;
+`auditlib.kept_dir` applies both, and `excluded-dirs.json` mirrors them for the
+`test-audit/audit.mjs` JS twin (§ Shared code).
+
 ## Whether it should exist
 
 No audit keeps something, or only proposes tidying or describing it better,
@@ -49,14 +66,14 @@ Past rulings and ignore-file entries: `IGNORE-FILE.md` § New evidence.
 
 A parser-style audit (one with an `audit.py`) imports
 [`auditlib.py`](auditlib.py) via a two-line path hook instead of carrying its
-own excluded-directory set, source walk, or parse CLI dispatch
-— see `dead-code/audit.py` for the pattern. `auditlib.EXCLUDED_DIRS` is the
-one definition of the excluded-directory set; regenerate its JSON mirror
+own excluded-directory set, source walk, or parse CLI dispatch — see
+`dead-code/audit.py` for the pattern. `auditlib.EXCLUDED_DIRS` is the one
+definition of the excluded-directory set; regenerate its JSON mirror
 (`excluded-dirs.json`, read by the `test-audit/audit.mjs` JS twin) with
 `python3 auditlib.py --write-json-mirror excluded-dirs.json` whenever the set
-changes. `auditlib.is_test_or_fixture` is the one definition of the test-file,
-fixture and `__init__.py` check (mutation-audit's `sibling_tests` uses it
-directly rather than keeping its own copy).
+or `KEPT_DOT_DIRS` changes. `auditlib.is_test_or_fixture` is the one
+definition of the test-file, fixture and `__init__.py` check (mutation-audit's
+`sibling_tests` uses it directly rather than keeping its own copy).
 
 ## Write the findings log and render the summary — the default deliverable
 

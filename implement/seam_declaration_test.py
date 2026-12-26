@@ -60,6 +60,12 @@ def test_an_unreadable_agents_file_is_a_visual_reason(tmp_path):
     assert visual is None and "no AGENTS.md could be read" in why
 
 
+def test_an_agents_file_that_is_not_utf8_is_a_reason_not_a_crash(tmp_path):
+    (tmp_path / "AGENTS.md").write_bytes(b"## End-to-end seam\n\xff\xfe\n")
+    text, why = seam_declaration.agents_text(str(tmp_path))
+    assert text is None and "no AGENTS.md could be read" in why
+
+
 @pytest.mark.parametrize(
     "changed, touches",
     [

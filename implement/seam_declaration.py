@@ -46,7 +46,7 @@ def agents_text(root, rev=None):
     if rev is None:
         try:
             return (Path(root) / "AGENTS.md").read_text(), None
-        except OSError as exc:
+        except (OSError, UnicodeDecodeError) as exc:
             return (
                 None,
                 f"no AGENTS.md could be read at {root} ({' '.join(str(exc).split())[:100]})",

@@ -21,7 +21,6 @@ import pytest
 HERE = Path(__file__).resolve().parent
 SKILL = (HERE / "SKILL.md").read_text()
 import board_png
-import extract_puzzle
 
 EDIT = (HERE / "reference" / "edit-live-page.md").read_text()
 
@@ -30,28 +29,6 @@ def section(name):
     m = re.search(rf"^## {name}\n(.*?)(?=^## |\Z)", SKILL, re.S | re.M)
     assert m, f"SKILL.md has no '## {name}' section"
     return m.group(1)
-
-
-def test_extractor_outputs_solution_from_a_sudokumaker_blob():
-    blob = json.dumps(
-        {
-            "metadata": {
-                "title": "T",
-                "author": "A",
-                "rules": "R",
-                "solution": "123456789",
-            }
-        }
-    )
-    assert extract_puzzle.parse_blob(blob)["solution"] == "123456789"
-
-
-def test_extractor_solution_is_null_without_one():
-    no_key = json.dumps({"metadata": {"title": "T", "rules": "R"}})
-    empty = json.dumps({"metadata": {"title": "T", "rules": "R", "solution": ""}})
-    legacy = "{t:'T',rules:'R'}"
-    for blob in (no_key, empty, legacy):
-        assert extract_puzzle.parse_blob(blob)["solution"] is None, blob
 
 
 class FakeImage:

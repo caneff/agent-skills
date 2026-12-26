@@ -5,22 +5,6 @@ import types
 import extract_puzzle
 import pytest
 
-
-@pytest.mark.parametrize(
-    "blob,expected",
-    [
-        ("t:'it\\'s here',x:'y'", "it's here"),
-        ("t:'plain',x:'y'", "plain"),
-    ],
-)
-def test_field_reads_single_quoted_value(blob, expected):
-    assert extract_puzzle.field(blob, "t") == expected
-
-
-def test_field_missing_key_is_none():
-    assert extract_puzzle.field("t:'x'", "author") is None
-
-
 SHORT = (
     "Normal sudoku rules apply.\n\nHit Counts: short clue.\n\nHit Lines: short clue."
 )
@@ -32,39 +16,31 @@ def test_layout_hint(rules, expected):
     assert extract_puzzle.layout_hint(rules) == expected
 
 
-class _FakeResponse:
-    def __init__(self, text):
-        self._text = text
-
-    def read(self):
-        return self._text.encode()
-
-
-def _run_main(monkeypatch, capsys, decompressed, arg="https://sudokupad.app/abc"):
-    class FakeLZ:
-        def decompressFromBase64(self, body):
-            assert body == "BLOB"
-            return decompressed
-
-    monkeypatch.setitem(sys.modules, "lzstring", types.SimpleNamespace(LZString=FakeLZ))
+def _run_main(monkeypatch, capsys, puzzle, arg="https://sudokupad.app/abc"):
+    """`main` against a fake codec: `puzzle` is what `codec.load` returns, or an
+    exception to raise."""
     seen = {}
 
-    def fake_urlopen(req, timeout):
-        seen["url"] = req.full_url
-        return _FakeResponse("sclBLOB\n")
+    def load(src):
+        seen["src"] = src
+        if isinstance(puzzle, Exception):
+            raise puzzle
+        return puzzle
 
-    monkeypatch.setattr(extract_puzzle.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setitem(
+        sys.modules,
+        "sudokupad_render",
+        types.SimpleNamespace(codec=types.SimpleNamespace(load=load)),
+    )
     monkeypatch.setattr(sys, "argv", ["extract_puzzle.py", arg])
     extract_puzzle.main()
     return json.loads(capsys.readouterr().out), seen
 
 
 def test_main_prints_fields_and_layout(monkeypatch, capsys):
-    blob = json.dumps(
-        {"metadata": {"title": "T", "author": "A", "rules": SHORT, "solution": ""}}
-    )
-    out, seen = _run_main(monkeypatch, capsys, blob)
-    assert seen["url"] == "https://sudokupad.app/api/puzzle/abc"
+    puzzle = {"metadata": {"title": "T", "author": "A", "rules": SHORT, "solution": ""}}
+    out, seen = _run_main(monkeypatch, capsys, puzzle)
+    assert seen["src"] == "https://sudokupad.app/abc"
     assert out == {
         "title": "T",
         "author": "A",
@@ -75,28 +51,40 @@ def test_main_prints_fields_and_layout(monkeypatch, capsys):
     }
 
 
-def test_main_reads_a_legacy_blob(monkeypatch, capsys):
-    out, _ = _run_main(
-        monkeypatch,
-        capsys,
-        "{t:'T',author:'A',rules:'Rule: x',solution:'123'}",
-        arg="abc",
-    )
-    assert (out["title"], out["solution"]) == ("T", "123")
+def test_main_keeps_the_title_when_a_longer_key_ends_in_t(monkeypatch, capsys):
+    """The old string slice took `t:'` out of `text:'` and printed the wrong title."""
+    puzzle = {"metadata": {"title": "right", "rules": SHORT, "text": "wrong"}}
+    out, _ = _run_main(monkeypatch, capsys, puzzle)
+    assert out["title"] == "right"
 
 
-def test_main_exits_when_decompress_fails(monkeypatch, capsys):
-    with pytest.raises(SystemExit, match="decompress failed"):
-        _run_main(monkeypatch, capsys, None)
+def test_main_reads_an_older_blob_whose_fields_sit_at_the_top_level(
+    monkeypatch, capsys
+):
+    """What the real codec returns for `{t:'T',author:'A',rules:..,solution:'123'}`
+    (checked offline against sudokupad-render): no `metadata` key."""
+    puzzle = {"title": "T", "author": "A", "rules": SHORT, "solution": "123"}
+    out, _ = _run_main(monkeypatch, capsys, puzzle)
+    assert (out["title"], out["author"], out["solution"]) == ("T", "A", "123")
+
+
+def test_main_prints_the_solution_the_puzzle_carries(monkeypatch, capsys):
+    puzzle = {"metadata": {"title": "T", "rules": SHORT, "solution": "123456789"}}
+    out, _ = _run_main(monkeypatch, capsys, puzzle)
+    assert out["solution"] == "123456789"
+
+
+def test_main_exits_when_the_codec_cannot_read_the_puzzle(monkeypatch, capsys):
+    with pytest.raises(SystemExit, match="could not read the puzzle: bad blob"):
+        _run_main(monkeypatch, capsys, ValueError("bad blob"))
 
 
 def test_main_exits_when_no_rules(monkeypatch, capsys):
     with pytest.raises(SystemExit, match="no rules"):
-        _run_main(monkeypatch, capsys, json.dumps({"metadata": {"title": "T"}}))
+        _run_main(monkeypatch, capsys, {"metadata": {"title": "T"}})
 
 
 def test_main_usage(monkeypatch):
-    monkeypatch.setitem(sys.modules, "lzstring", types.SimpleNamespace(LZString=object))
     monkeypatch.setattr(sys, "argv", ["extract_puzzle.py"])
     with pytest.raises(SystemExit, match="usage"):
         extract_puzzle.main()
@@ -108,10 +96,10 @@ CHECKING = "Solution checking: the puzzle will check your solution and turn the 
 def test_main_leaves_solution_checking_paragraphs_out_and_lists_them(
     monkeypatch, capsys
 ):
-    blob = json.dumps(
-        {"metadata": {"title": "T", "author": "A", "rules": f"{SHORT}\n\n{CHECKING}"}}
-    )
-    out, _ = _run_main(monkeypatch, capsys, blob)
+    puzzle = {
+        "metadata": {"title": "T", "author": "A", "rules": f"{SHORT}\n\n{CHECKING}"}
+    }
+    out, _ = _run_main(monkeypatch, capsys, puzzle)
     assert out["rules"] == SHORT
     assert out["dropped_rules"] == [CHECKING]
 
@@ -146,6 +134,6 @@ def test_split_rules_splits_on_crlf_blank_lines():
 
 
 def test_main_exits_when_every_paragraph_is_about_checking(monkeypatch, capsys):
-    blob = json.dumps({"metadata": {"title": "T", "rules": CHECKING}})
+    puzzle = {"metadata": {"title": "T", "rules": CHECKING}}
     with pytest.raises(SystemExit, match="nothing left"):
-        _run_main(monkeypatch, capsys, blob)
+        _run_main(monkeypatch, capsys, puzzle)

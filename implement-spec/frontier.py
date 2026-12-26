@@ -30,7 +30,6 @@ from body_grammar import (  # noqa: F401 (re-exported: importers read them here)
     MalformedParent,
     blocked_by_section,
     key_line,
-    section,
     section_blockers,
     unfenced,
     visible,

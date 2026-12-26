@@ -29,24 +29,34 @@ PR body, applies the same two checks, and also refuses a base whose section
 declares no command (`drain/CONTRACT.md`).
 
 **The one run** is the worker's per-change command (`review.md` § Review
-step 3) on the PR merged into current `origin/<default>`. From the primary
+step 3) on the PR merged into current `origin/<default>`. For a PR into
+`spec-<p>` (a slice), read `<base>` as `spec-<p>` and add `--slice` to all three
+`selector_check.py` calls: a repo that declares a `Slice` line runs that command,
+against the spec branch, not the full per-change command with its live gate.
+Otherwise `<base>` is `<default>` and `--slice` is left off. From the primary
 checkout, with `<state>` an absolute path under `.scratch/`, outside the
 worktree the run reads:
 
 ```
-git worktree add --detach <absolute path under .scratch/> origin/<default>
+git worktree add --detach <absolute path under .scratch/> origin/<base>
 cd <that path> && git merge --no-edit <headRefOid> \
-  && cmd=$(python3 ~/.agents/skills/implement/selector_check.py command --root . --rev origin/<default> --base origin/<default>) \
-  && { python3 ~/.agents/skills/implement/selector_check.py list --root . --rev origin/<default> --base origin/<default> --state <state>; listed=$?
+  && cmd=$(python3 ~/.agents/skills/implement/selector_check.py command --root . --rev origin/<base> --base origin/<base> [--slice]) \
+  && { [ -n "$cmd" ] || { echo "selector_check.py printed no command: nothing would run" >&2; false; }; } \
+  && { python3 ~/.agents/skills/implement/selector_check.py list --root . --rev origin/<base> --base origin/<base> [--slice] --state <state>; listed=$?
        sh -c "$cmd"; ran=$?
-       [ "$listed" != 0 ] || python3 ~/.agents/skills/implement/selector_check.py comment --root . --rev origin/<default> --base origin/<default> --state <state> --pr <pr> --repo <owner/name>
+       [ "$listed" != 0 ] || python3 ~/.agents/skills/implement/selector_check.py comment --root . --rev origin/<base> --base origin/<base> [--slice] --state <state> --pr <pr> --repo <owner/name>
        (exit "$ran"); }
 ```
+
+An empty `$cmd` is refused, because `sh -c ""` exits 0 and would pass as green.
+`command --slice` prints nothing, and exits 0, when the section declares that
+its CI runs the seam on PRs into `spec-<p>`: that slice is merged on green CI
+(below), and takes no run here.
 
 Under the scope rule of `review.md` § Review step 3, a scope the repo's
 `AGENTS.md` names for this kind of change is the run, in place of the
 whole `{ ...; }` group; otherwise it is what `selector_check.py command`
-prints. `--rev` reads the section from `origin/<default>`, not the merged
+prints. `--rev` reads the section from `origin/<base>`, not the merged
 tree. A non-zero exit from the resolver names what the section
 lacks, and the chain stops there before anything runs: tell Chris and
 merge nothing on this step's say-so. State the run's worker and core

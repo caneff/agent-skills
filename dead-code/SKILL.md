@@ -67,8 +67,7 @@ run worked.
 
 1. **Scope tight.** Audit `$ARGUMENTS` if given; with no argument, scope
    defaults per `~/.agents/skills/all-audits/SKILL.md`'s Scope section. Skip
-   vendored, generated, and dependency trees (`node_modules`, `dist`, `.venv`,
-   `vendor`, build output, lockfiles) and any `.git/`, `.scratch/` or `worktrees/` tree.
+   the folders in `all-audits/harness/AUDIT-RUN.md` § Folders an audit skips.
 
 2. **Pass one — run vulture, parse it.** The `report-dir` line below prints
    `<report-dir>`, the one report folder of this run: the JavaScript pass and

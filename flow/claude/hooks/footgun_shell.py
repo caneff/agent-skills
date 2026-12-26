@@ -29,6 +29,9 @@ MAX_DEPTH = 5
 
 
 def strip_prefix(words):
+    """The list `words` without its leading prefix words: shell keywords (`PREFIX`),
+    `VAR=value` assignments, `env` with its options, and wrappers (`timeout`, `nice`, ...)
+    with their option words. What is left starts at the program being run."""
     while words:
         w = words[0]
         if Path(w).name == "env":

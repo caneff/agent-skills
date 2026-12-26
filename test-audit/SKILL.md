@@ -255,10 +255,10 @@ just no longer this test's problem.
 
 1. **Scope.** This report edits nothing, so a dirty tree does not matter.
    Scope: audit `$ARGUMENTS` if given; with no argument, scope defaults
-   per `~/.agents/skills/all-audits/SKILL.md`'s Scope section. Either way, skip vendored, generated, and dependency
-   trees (`node_modules`, `dist`, `.venv`, build output, lockfiles) and any
-   `worktrees/` tree — a git worktree mirrors the whole repo, so scanning it
-   multiplies every finding once per worktree — and leave load-bearing
+   per `~/.agents/skills/all-audits/SKILL.md`'s Scope section. Either way,
+   skip the folders in
+   `all-audits/harness/AUDIT-RUN.md` § Folders an audit skips,
+   and leave load-bearing
    scaffolding alone (see above). `audit.py` prunes these directory names
    itself; the same skip applies to the judgment sweep.
 

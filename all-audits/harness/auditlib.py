@@ -19,8 +19,8 @@ sys.path.insert(0, str(_HERE / ".." / ".." / "common"))
 sys.path.insert(0, str(_HERE / ".."))
 import shellcmd
 
-# The one definition of the excluded-directory set. `write_json_mirror`
-# below regenerates the JSON copy `test-audit/audit.mjs` reads.
+# The one definition of the excluded-directory set, with `KEPT_DOT_DIRS` below.
+# `write_json_mirror` regenerates the JSON copy `test-audit/audit.mjs` reads.
 EXCLUDED_DIRS = frozenset(
     {
         "node_modules",
@@ -62,6 +62,14 @@ def read_gap(report_dir):
 KEPT_DOT_DIRS = frozenset({".github", ".claude", ".husky", ".circleci", ".gitlab"})
 
 
+def kept_dir(name):
+    """True when an audit descends into a directory called `name`: not in
+    `EXCLUDED_DIRS`, and a dot-dir only when it is in `KEPT_DOT_DIRS`."""
+    return name not in EXCLUDED_DIRS and (
+        name in KEPT_DOT_DIRS or not name.startswith(".")
+    )
+
+
 def walk_source(root, suffix=".py"):
     """Sorted repo-relative `suffix` paths (a string or a tuple of them) under
     `root`, pruning `EXCLUDED_DIRS` and dot-dirs other than `KEPT_DOT_DIRS`
@@ -69,11 +77,7 @@ def walk_source(root, suffix=".py"):
     symlink is dropped."""
     paths = []
     for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = [
-            d
-            for d in dirnames
-            if d not in EXCLUDED_DIRS and (d in KEPT_DOT_DIRS or not d.startswith("."))
-        ]
+        dirnames[:] = [d for d in dirnames if kept_dir(d)]
         for filename in filenames:
             path = Path(dirpath, filename)
             if filename.endswith(suffix) and path.is_file():
@@ -368,7 +372,11 @@ def run_cli(argv, parse, nargs=1, usage=None):
 
 def write_json_mirror(path):
     with Path(path).open("w", encoding="utf-8") as f:
-        json.dump(sorted(EXCLUDED_DIRS), f, indent=2)
+        json.dump(
+            {"excluded": sorted(EXCLUDED_DIRS), "keptDotDirs": sorted(KEPT_DOT_DIRS)},
+            f,
+            indent=2,
+        )
         f.write("\n")
 
 

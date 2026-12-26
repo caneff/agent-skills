@@ -47,6 +47,9 @@ def statement_tail(text, start):
 
 
 def reads_after_truncate(command):
+    """Not a predicate: the path expression (a string) a `command` opens for writing with
+    `open(p, "w")` and then opens again for reading in the same statement, or None. The
+    truncating open has emptied the file by then."""
     if "open(" not in command:
         return None
     # `python3 -c "open(p,\"w\")"`: the shell's quoting layer is not python's.

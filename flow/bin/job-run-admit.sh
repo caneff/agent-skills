@@ -64,7 +64,6 @@ prune() {
 # manager through its private socket, so a job-run inside the job still caps. The launch
 # and require_cap's probe both set it as a prefix, never through a function: a
 # backgrounded function is a subshell, and the job's pid must be the job's own.
-# shellcheck disable=SC2034 # read by job-run's launch
 NO_BUS=unix:path=/nonexistent
 
 # The one spelling of a capped scope: the check reads what the launch runs.

@@ -36,12 +36,6 @@ interop) shows the job, every child it launched and anything it put on his
 screen gone. Why: killing the launcher shell leaves the real process, its
 windows and its lock running.
 
-## Editing
-
-Prefer a surgical edit over rewriting the whole file when the result is the
-same. Why: a whole-file rewrite costs output tokens and time, and can drop
-a line nobody meant to touch.
-
 ## Reading a gate exit status
 
 A pipe or a trailing command replaces a gate's exit status with its own. `bash

@@ -65,6 +65,8 @@ def _is_trivial_assert(node):
 
 
 def assertion_mechanisms(func):
+    """A mixed list of the AST nodes under `func` that assert: `ast.Assert` statements and
+    `ast.Call` nodes whose name starts with `assert` or is `raises`. Empty when it has none."""
     mechs = []
     for n in ast.walk(func):
         if isinstance(n, ast.Assert):

@@ -11,9 +11,9 @@ description: >
 
 Over-engineering audit, repo-wide. Scan the whole tree — scope
 defaults per `~/.agents/skills/all-audits/SKILL.md`'s Scope section. Rank
-findings biggest cut first. Skip vendored, generated, and dependency trees
-(`node_modules`, `dist`, `.venv`, `vendor`, build output, lockfiles) and any
-`.git/` or `worktrees/` tree — audit only the project's own tracked source.
+findings biggest cut first. Skip the folders in
+`all-audits/harness/AUDIT-RUN.md` § Folders an audit skips
+— audit only the project's own tracked source.
 
 ## Tags
 
