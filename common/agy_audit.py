@@ -199,10 +199,10 @@ def bypass_reason(log: str) -> str | None:
         if cid in seen:
             continue
         seen.add(cid)
-        system = Path.home() / agy_session.BRAIN / cid / ".system_generated"
-        path = system / "logs" / "transcript_full.jsonl"
+        path = agy_transcript.transcript_path(cid)
+        system = path.parents[1]
         try:
-            steps = [json.loads(x) for x in path.read_text().splitlines() if x.strip()]
+            steps = agy_transcript.read_steps(path)
             calls = agy_transcript.tool_calls(steps)
             used = [(t.get("name"), t.get("args") or {}) for t in calls]
             found += len(used)

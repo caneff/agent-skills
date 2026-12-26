@@ -16,8 +16,7 @@ fn husky_repo(f: &Fixture) -> std::path::PathBuf {
     std::fs::write(repo.join(".husky/_/h"), HUSKY_H).unwrap();
     for slot in ["pre-commit", "pre-push"] {
         let p = repo.join(".husky/_").join(slot);
-        std::fs::write(&p, HUSKY_STUB).unwrap();
-        std::fs::set_permissions(&p, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        install_hook(&p, HUSKY_STUB, 0o755);
     }
     std::fs::write(repo.join(".husky/_/.gitignore"), "*\n").unwrap();
     git_out(&repo, &["add", ".husky/pre-commit"]);

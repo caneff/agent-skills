@@ -23,20 +23,27 @@ def workspace_of(ctx, branch):
     return str(Path(ctx.root, ".claude", "worktrees", branch))
 
 
+def _run_of(ctx, n):
+    """`(run id, run)` of anchor `n`'s run file in this checkout, or `None` when
+    it does not exist or is another repo's (never this repo's worker). A run
+    file that exists and cannot be read raises `RunFileError`."""
+    run_id = drain_dispatch.run_id(ctx, n)
+    if not Path(runfile.path(run_id, runfile.env_root())).exists():
+        return None
+    run = runfile.load(run_id, runfile.env_root())
+    return (run_id, run) if run.get("repo") == os.path.realpath(ctx.root) else None
+
+
 def other_backend_clump(ctx, branch):
     """`(owner_backend, clump)` when `branch`'s unsettled subagent clump in this checkout
     belongs to another backend, else `None`. A run file that cannot be read raises
     `RunFileError`."""
     found = re.fullmatch(r"implement-(\d+)", branch)
-    if not found:
+    n = int(found[1]) if found else None
+    loaded = _run_of(ctx, n) if found else None
+    if not loaded:
         return None
-    n = int(found[1])
-    run_id = drain_dispatch.run_id(ctx, n)
-    if not Path(runfile.path(run_id, runfile.env_root())).exists():
-        return None
-    run = runfile.load(run_id, runfile.env_root())
-    if run.get("repo") != os.path.realpath(ctx.root):
-        return None
+    _, run = loaded
     here = drain_config.backend_of(ctx)
     for entry in run["clumps"]:
         if (
@@ -57,16 +64,13 @@ def subagent_clump(ctx, branch):
     branch is no bundle's or its run file has no clump. A run file that exists and cannot
     be read raises `RunFileError`: it is never read as no worker."""
     found = re.fullmatch(r"(?:implement|spec)-(\d+)", branch)
-    if not found:
+    n = int(found[1]) if found else None
+    loaded = _run_of(ctx, n) if found else None
+    if not loaded:
         return None
-    run_id = drain_dispatch.run_id(ctx, int(found[1]))
-    if not Path(runfile.path(run_id, runfile.env_root())).exists():
-        return None
-    run = runfile.load(run_id, runfile.env_root())
-    if run.get("repo") != os.path.realpath(ctx.root):
-        return None
+    run_id, run = loaded
     for entry in run["clumps"]:
-        if entry["kind"] == runfile.SUBAGENT and int(found[1]) in entry["tickets"]:
+        if entry["kind"] == runfile.SUBAGENT and n in entry["tickets"]:
             return run_id, entry
     return None
 

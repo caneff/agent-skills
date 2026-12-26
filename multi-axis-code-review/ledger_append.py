@@ -261,6 +261,54 @@ def cmd_append(args) -> int:
     return _write_appended(args, mine, refresh)
 
 
+def append_linked(args, *, command, row_type, link, word, check, fields) -> str | None:
+    """Append one row of `row_type` that points at `args.row` through `link`, and return its row
+    id; on a refusal print `review_ledger <command>: <why>` and return None. `check(ledger,
+    target)` raises `ValueError` when the named row cannot take it; the row must also belong to
+    `--repo` and `--ticket`. `fields(target)` is the row's own fields; `word` names it in the id."""
+    repo = fold_repo(args.repo)
+    made: list[str] = []
+
+    def add(ledger: dict) -> None:
+        target = ledger.get(args.row)
+        check(ledger, target)
+        if target.get("repo") != repo or target.get("ticket") != args.ticket:
+            raise ValueError(
+                f"{args.row} belongs to {target.get('repo')} #{target.get('ticket')}, "
+                f"not {repo} #{args.ticket}"
+            )
+        seq = 1 + max(
+            (
+                r.get("seq", 0)
+                for r in ledger.values()
+                if r.get("type") == row_type and r.get(link) == args.row
+            ),
+            default=0,
+        )
+        row_id = f"{args.row}/{word}/{seq}"
+        ledger[row_id] = {
+            "row_id": row_id,
+            "origin": "append",
+            "type": row_type,
+            "repo": repo,
+            "ticket": args.ticket,
+            "tickets": [args.ticket],
+            link: args.row,
+            "seq": seq,
+            **fields(target),
+        }
+        made.append(row_id)
+
+    try:
+        if not args.ledger.exists():
+            raise ValueError(f"no ledger at {args.ledger}")
+        update_ledger(args.ledger, add)
+    except ValueError as e:
+        print(f"review_ledger {command}: {e}", file=sys.stderr)
+        return None
+    return made[0]
+
+
 def cmd_correct(args) -> int:
     """Append a `correction` row that supersedes one mutation row's outcome. Nothing is rewritten:
     the false row stays, and `read_ledger` serves the correction in its place. The named row
@@ -271,49 +319,22 @@ def cmd_correct(args) -> int:
             file=sys.stderr,
         )
         return 2
-    repo = fold_repo(args.repo)
-    made: list[str] = []
-
-    def add(ledger: dict) -> None:
-        target = ledger.get(args.row)
-        check_correctable(target, args.row)
-        if target.get("repo") != repo or target.get("ticket") != args.ticket:
-            raise ValueError(
-                f"{args.row} belongs to {target.get('repo')} #{target.get('ticket')}, "
-                f"not {repo} #{args.ticket}"
-            )
-        seq = 1 + max(
-            (
-                r.get("seq", 0)
-                for r in ledger.values()
-                if r.get("type") == CORRECTION_TYPE and r.get("corrects") == args.row
-            ),
-            default=0,
-        )
-        row_id = f"{args.row}/correction/{seq}"
-        ledger[row_id] = {
-            "row_id": row_id,
-            "origin": "append",
-            "type": CORRECTION_TYPE,
-            "repo": repo,
-            "ticket": args.ticket,
-            "tickets": [args.ticket],
-            "corrects": args.row,
-            "seq": seq,
+    row_id = append_linked(
+        args,
+        command="correct",
+        row_type=CORRECTION_TYPE,
+        link="corrects",
+        word="correction",
+        check=lambda ledger, target: check_correctable(target, args.row),
+        fields=lambda target: {
             "outcome": args.outcome,
             "reason": args.reason.strip(),
             "target_sha256": row_digest(target),
-        }
-        made.append(row_id)
-
-    try:
-        if not args.ledger.exists():
-            raise ValueError(f"no ledger at {args.ledger}")
-        update_ledger(args.ledger, add)
-    except ValueError as e:
-        print(f"review_ledger correct: {e}", file=sys.stderr)
+        },
+    )
+    if row_id is None:
         return 2
-    print(f"appended 1 row to {args.ledger}: {made[0]} ({args.row} -> {args.outcome})")
+    print(f"appended 1 row to {args.ledger}: {row_id} ({args.row} -> {args.outcome})")
     return 0
 
 
@@ -338,11 +359,8 @@ def cmd_disposition(args) -> int:
             file=sys.stderr,
         )
         return 2
-    repo = fold_repo(args.repo)
-    made: list[str] = []
 
-    def add(ledger: dict) -> None:
-        target = ledger.get(args.row)
+    def check(ledger: dict, target: dict | None) -> None:
         if target is None:
             raise ValueError(f"no row {args.row} in the ledger")
         # The outcome a reader sees, corrections applied, not the one first written.
@@ -358,44 +376,24 @@ def cmd_disposition(args) -> int:
             raise ValueError(
                 f"{args.row} is not a green worker-mutation row; only a worker's green is disposed"
             )
-        if target.get("repo") != repo or target.get("ticket") != args.ticket:
-            raise ValueError(
-                f"{args.row} belongs to {target.get('repo')} #{target.get('ticket')}, "
-                f"not {repo} #{args.ticket}"
-            )
-        seq = 1 + max(
-            (
-                r.get("seq", 0)
-                for r in ledger.values()
-                if r.get("type") == DISPOSITION_TYPE and r.get("disposes") == args.row
-            ),
-            default=0,
-        )
-        row_id = f"{args.row}/disposition/{seq}"
-        ledger[row_id] = {
-            "row_id": row_id,
-            "origin": "append",
-            "type": DISPOSITION_TYPE,
-            "repo": repo,
-            "ticket": args.ticket,
-            "tickets": [args.ticket],
-            "disposes": args.row,
-            "seq": seq,
+
+    row_id = append_linked(
+        args,
+        command="disposition",
+        row_type=DISPOSITION_TYPE,
+        link="disposes",
+        word="disposition",
+        check=check,
+        fields=lambda target: {
             "disposition": args.disposition,
             "reason": reason,
             "sha": (args.sha or "").strip() or None,
-        }
-        made.append(row_id)
-
-    try:
-        if not args.ledger.exists():
-            raise ValueError(f"no ledger at {args.ledger}")
-        update_ledger(args.ledger, add)
-    except ValueError as e:
-        print(f"review_ledger disposition: {e}", file=sys.stderr)
+        },
+    )
+    if row_id is None:
         return 2
     print(
-        f"appended 1 row to {args.ledger}: {made[0]} ({args.row} -> {args.disposition})"
+        f"appended 1 row to {args.ledger}: {row_id} ({args.row} -> {args.disposition})"
     )
     return 0
 

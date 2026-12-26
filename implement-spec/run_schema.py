@@ -129,17 +129,9 @@ def checked_sha(sha):
 
 
 def close_reason(reason):
-    """Why a clump closed with no landing: one non-blank line with no line
-    break (a CommonMark line ends at LF or a lone CR), since `render_resume`
-    prints it on one line."""
-    if (
-        not isinstance(reason, str)
-        or not reason.strip()
-        or "\n" in reason
-        or "\r" in reason
-    ):
-        raise RunFileError(f"not a close reason: {reason!r}")
-    return reason
+    """Why a clump closed with no landing: a ruling's reason, which
+    `render_resume` prints on one line."""
+    return ruling_reason(reason, "close")
 
 
 def ruling_reason(reason, what):

@@ -44,6 +44,12 @@ fn hooks_dir(repo: &std::path::Path) -> std::path::PathBuf {
     repo.join(".git/hooks")
 }
 
+/// Write the hook `body` at `path` with file mode `mode`.
+fn install_hook(path: &std::path::Path, body: impl AsRef<[u8]>, mode: u32) {
+    std::fs::write(path, body).unwrap();
+    std::fs::set_permissions(path, std::os::unix::fs::PermissionsExt::from_mode(mode)).unwrap();
+}
+
 fn git_config(args: &[&std::ffi::OsStr]) {
     let out = std::process::Command::new("git").arg("config").args(args).output().unwrap();
     assert!(out.status.success(), "{}", out_text(&out));

@@ -14,6 +14,12 @@ pub use query::{
     stdout_bounded,
 };
 
+/// `var` in milliseconds, or `default_ms` when it is unset or not a number:
+/// a run's time bounds, which a test shortens through the variable.
+pub fn env_ms_or(var: &str, default_ms: u64) -> std::time::Duration {
+    std::time::Duration::from_millis(std::env::var(var).ok().and_then(|v| v.parse().ok()).unwrap_or(default_ms))
+}
+
 pub struct CommandOutput {
     pub success: bool,
     pub combined: String,

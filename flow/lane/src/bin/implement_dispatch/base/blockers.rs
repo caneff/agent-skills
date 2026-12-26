@@ -12,17 +12,14 @@ pub(crate) fn valid_run_id(s: &str) -> bool {
         && !s.contains("..")
 }
 
-/// Where `implement-spec/runfile.py` keeps run `id`: `$SPEC_RUN_CACHE_DIR` when
-/// set and non-empty, with a leading `~` expanded, else `~/.cache/spec-run`.
+/// Where `implement-spec/runfile.py` keeps run `id`.
 pub(crate) fn run_file_path(id: &str) -> PathBuf {
-    let home = env::var("HOME").unwrap_or_default();
-    let dir = match env::var("SPEC_RUN_CACHE_DIR") {
-        Ok(d) if d == "~" => home,
-        Ok(d) if d.starts_with("~/") => format!("{home}{}", &d[1..]),
-        Ok(d) if !d.is_empty() => d,
-        _ => format!("{home}/.cache/spec-run"),
-    };
-    Path::new(&dir).join(format!("{id}.json"))
+    run_dir().join(format!("{id}.json"))
+}
+
+/// The folder of the run files, `lane::run_file::run_dir` under `$HOME`.
+pub(crate) fn run_dir() -> PathBuf {
+    lane::run_file::run_dir(&env::var("HOME").unwrap_or_default())
 }
 
 /// The reason of the run file's `open-blocker` waiver for ticket `n`, if it
