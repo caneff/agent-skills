@@ -14,10 +14,19 @@ CLAIMED_LABEL = "in-progress"
 CONNECT_SECONDS = 5 * 60
 CONNECT_PAUSE = 15
 _CONNECTION_LOST = re.compile(
-    r"error connecting to|dial tcp|no such host|connection (?:reset|refused)|i/o timeout",
+    r"error connecting to|dial tcp|no such host|connection (?:reset|refused)|i/o timeout"
+    r"|timed out|TLS handshake timeout|network is unreachable|context deadline exceeded",
     re.IGNORECASE,
 )
 _WRITE_FLAGS = {"-X", "--method", "-f", "-F", "--field", "--raw-field", "--input"}
+
+
+def _writes(arg):
+    """Whether one `gh api` argument is a write flag, spelled `--method POST`, `--method=POST`
+    or `-XPOST`."""
+    return arg.split("=")[0] in _WRITE_FLAGS or (
+        arg[:2] in ("-X", "-f", "-F") and not arg.startswith("--")
+    )
 
 
 def connection_lost(exc):
@@ -27,11 +36,12 @@ def connection_lost(exc):
 
 def is_read(args):
     """Whether `gh <args>` only reads: `api` with no write flag, `search`, or `view`/`list`. Only a
-    read is repeated; a write is repeated only after a read shows it did not land."""
+    read is repeated by `gh_text`; `pr_settle.gh_merger` repeats the one write, a merge, and only
+    after a read shows it did not land."""
     if not args:
         return False
     if args[0] == "api":
-        return not _WRITE_FLAGS.intersection(args)
+        return not any(_writes(a) for a in args)
     return args[0] == "search" or args[1:2] in (["view"], ["list"])
 
 

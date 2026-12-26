@@ -287,21 +287,22 @@ def test_a_one_way_integration_pr_is_held_on_its_own_line():
 
 
 class LosesItsAnswer:
-    """A tracker whose merge call raises a lost connection `lost` times; the merge lands on the
-    first call when `lands`, and the PR reads MERGED from then on."""
+    """A tracker whose first merge call raises a lost connection; that merge lands when `lands`.
+    The PR reads MERGED once any merge has landed, else `state`."""
 
-    def __init__(self, lands, lost=1):
-        self.lands, self.lost, self.merges, self.state = lands, lost, [], "OPEN"
+    def __init__(self, lands, state="OPEN", refusal=None):
+        self.lands, self.state, self.refusal, self.merges = lands, state, refusal, []
 
     def merge(self, pr, head):
         self.merges.append((pr, head))
-        if self.lands and not self.merges[1:]:
+        if self.refusal:
+            raise pr_settle.tracker_core.TrackerError(self.refusal)
+        if self.lands or self.merges[1:]:
             self.state = "MERGED"
-        if len(self.merges) <= self.lost:
+        if not self.merges[1:]:
             raise pr_settle.tracker_core.TrackerError(
                 "gh pr merge: error connecting to api.github.com"
             )
-        self.state = "MERGED"
 
     def pr_view(self, pr, fields):
         return {"state": self.state}
@@ -321,3 +322,15 @@ def test_a_merge_that_never_reached_github_is_tried_again_once_the_read_says_so(
     t = LosesItsAnswer(lands=False)
     assert pr_settle.gh_merger(7, "o/r", tracker=t)(SHA) == (0, "")
     assert t.merges == [(7, SHA), (7, SHA)]
+
+
+def test_a_refused_merge_is_not_read_about_or_tried_again():
+    t = LosesItsAnswer(lands=False, refusal="Head branch was modified")
+    code, text = pr_settle.gh_merger(7, "o/r", tracker=t)(SHA)
+    assert code == 1 and "Head branch" in text and t.merges == [(7, SHA)]
+
+
+def test_a_lost_answer_followed_by_an_unreadable_state_is_not_merged_again():
+    t = LosesItsAnswer(lands=False, state=None)
+    code, text = pr_settle.gh_merger(7, "o/r", tracker=t)(SHA)
+    assert code == 1 and "not OPEN or MERGED" in text and t.merges == [(7, SHA)]

@@ -31,17 +31,19 @@ def gh_text(args, cwd=None):
     """`gh <args>`'s stdout. A read that cannot connect to GitHub is asked again for
     `CONNECT_SECONDS`, then raises with the last error; a write is never asked again here."""
     deadline = time.monotonic() + CONNECT_SECONDS
+    asked = 1
     while True:
         try:
             return shellcmd.gh(list(args), cwd=cwd).stdout
         except shellcmd.CmdError as exc:
             error = TrackerError(str(exc))
-            if not (
-                is_read(args)
-                and connection_lost(error)
-                and time.monotonic() + CONNECT_PAUSE < deadline
-            ):
+            if not (is_read(args) and connection_lost(error)):
                 raise error from None
+            if time.monotonic() + CONNECT_PAUSE >= deadline:
+                raise TrackerError(
+                    f"{error} (asked {asked} times over {CONNECT_SECONDS}s)"
+                ) from None
+        asked += 1
         time.sleep(CONNECT_PAUSE)
 
 
