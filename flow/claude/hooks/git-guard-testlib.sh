@@ -72,14 +72,19 @@ run() {
 }
 
 copy_hooks() {
-  cp "$hook" "$here/command-scan-lib.sh" "$here"/git-guard-*-lib.sh \
-    "$here/git-guard-read.py" "$here/git_guard_walk.py" "$here"/footgun_*.py "$1/"
+  cp "$hook" "$here"/git_guard*.py "$here"/footgun_*.py "$1/"
+  # The owned-owners reader sits three directories up, as in the repo.
+  case "$1" in */flow/claude/hooks)
+    mkdir -p "$1/../../../common"
+    cp "$here/../../../common/owners.py" "$1/../../../common/" ;;
+  esac
 }
 
-run_without_reader() {
+# A guard that cannot start must refuse every command: the shim's job, not a rule's.
+run_with_broken_guard() {
   rm -rf "$tmp/noreader"; mkdir -p "$tmp/noreader"
   copy_hooks "$tmp/noreader"
-  rm -f "$tmp/noreader/git-guard-read.py"
+  rm -f "$tmp/noreader/git_guard_scan.py"
   local hook="$tmp/noreader/block-dangerous-git.sh"
   run "$@"
 }

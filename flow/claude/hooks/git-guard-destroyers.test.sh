@@ -159,6 +159,28 @@ run "destroyer text: heredoc into cat naming a destroyer allowed" 0 \
   "cat > notes.md <<EOF
 never run git reset --hard here
 EOF"
+# The replay of saved chats (#3276) found the old guard refusing a python heredoc
+# that merely quoted a force-push: python reads that body as data, not as git.
+run "destroyer text: a force-push quoted in a python heredoc allowed" 0 \
+  "python3 - <<'EOF'
+print('git push --force origin main')
+EOF"
+# Text a shell reads by other routes than -c (review of #3276): a here-string, a
+# heredoc that never closes or whose delimiter is part quoted, an alias, and a
+# word that is an option's value named git.
+run "destroyer text: here-string into bash blocked" 2 "bash <<< 'git reset --hard'" "protected pattern"
+run "owner: here-string into sh, foreign merge blocked" 2 \
+  "sh <<< \"gh pr merge 3 --repo someone-else/x\"" "you don't own"
+run "destroyer text: heredoc fed to bash that never closes blocked" 2 \
+  $'bash <<EOS\ngit reset --hard' "protected pattern"
+run "destroyer text: heredoc with a part-quoted delimiter blocked" 2 \
+  $'bash <<E"O"F\ngit reset --hard\nEOF' "protected pattern"
+run "destroyer text: git named as an option value, sudo -u git, blocked" 2 \
+  "sudo -u git git reset --hard" "protected pattern"
+run "dot discard: git named as an option value, xargs -I git, blocked" 2 \
+  "xargs -I git git checkout -- ." "discards every uncommitted change"
+run "destroyer text: git alias with no ! blocked" 2 \
+  "git -c alias.nuke='reset --hard' nuke" "protected pattern"
 run "destroyer text: pattern beside a substitution allowed" 0 \
   "rg \"reset --hard\" \$(git ls-files docs)"
 run "destroyer text: message with a substitution allowed" 0 \
@@ -180,7 +202,7 @@ for cmd in "git reset --soft HEAD~1" "git reset -q HEAD file" "git reset --mixed
   run "allowed: $cmd" 0 "$cmd"
 done
 run "hard reset blocked, the cause named" 2 "git reset -q --hard" "a hard 'git reset'"
-run_without_reader "reset blocked when the flag reader cannot run" 2 "git reset -q" "for a destructive git flag"
+run_with_broken_guard "reset blocked when the guard cannot run" 2 "git reset -q" "could not scan"
 # A dot pathspec spelled `./` or `:/` discards the tree as `.` does.
 for cmd in "git checkout -- ./" "git restore ./" "git checkout :/" "git restore :/" "git restore -- :/" "git checkout -- ./." "git restore :(top)"; do
   run "dot discard blocked: $cmd" 2 "$cmd" "discards every uncommitted change"
@@ -202,12 +224,12 @@ for cmd in "git clean -n" "git clean -dn" "git clean -n -d -f" "git push -o +not
     "git commit -m 'run git clean -df and git push -uf'"; do
   run "allowed: $cmd" 0 "$cmd"
 done
-run_without_reader "clean blocked when the flag reader cannot run" 2 "git clean -d" "for a destructive git flag"
+run_with_broken_guard "clean blocked when the guard cannot run" 2 "git clean -d" "could not scan"
 run "git clean --f blocked, the cause named" 2 "git clean --f" "a forced 'git clean'"
 run "git branch --delete --force blocked, the cause named" 2 "git -C /tmp branch --delete --force foo" \
   "a forced 'git branch' delete"
 
-# Every abbreviation of each long option git-guard-read.py reads, with git
+# Every abbreviation of each long option git_guard.py reads, with git
 # itself as the oracle: each prefix runs in a throwaway repo, and the option
 # counts as read when git did what the option does.
 pr="$tmp/prefix"
@@ -270,8 +292,8 @@ for wet in "git clean -f" "git clean -fd" "git clean -f -e -n" "git clean -f -- 
   run "blocked: $wet" 2 "$wet" "protected pattern"
 done
 run "a \$'...' word keeps a dry clean refused" 2 "git clean -f -n \$'x'" "protected pattern"
-run_without_reader "a dry clean stays blocked when the reader cannot run" 2 \
-  "git clean -f -n" "protected pattern"
+run_with_broken_guard "a dry clean stays blocked when the guard cannot run" 2 \
+  "git clean -f -n" "could not scan"
 
 # A forced branch delete loses nothing when the branch's tip is reachable from a
 # remote-tracking ref; every other shape stays refused.
@@ -302,6 +324,6 @@ done
 RUN_CWD="$tmp" run "branch -D after a cd that is not leading stays refused" 2 \
   "echo x; cd $repo && git branch -D pushed" "protected pattern"
 RUN_CWD="$tmp" run "branch -D outside any checkout stays refused" 2 "git branch -D pushed" "BLOCKED"
-run_without_reader "branch -D stays refused when the reader cannot run" 2 "git branch -D pushed" "BLOCKED"
+run_with_broken_guard "branch -D stays refused when the guard cannot run" 2 "git branch -D pushed" "BLOCKED"
 
 finish

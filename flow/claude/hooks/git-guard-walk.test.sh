@@ -60,6 +60,11 @@ for shape in \
   RUN_CWD="$tmp" run "refused: $shape" 2 "$shape" "cannot tell where to"
 done
 
+# The `&` backgrounds the leading cd with its list, so the push runs where the
+# session is, not in $repo (review of #3276).
+RUN_CWD="$fork" run "a leading cd chain backgrounded, then a push: refused" 2 \
+  "cd $repo && true & git push origin main" "cannot tell where to"
+
 RUN_CWD="$tmp" run "GIT_DIR exported before the cds: the old reading refuses, the walk does not judge it" 2 \
   "export GIT_DIR=$fork/.git; cd $solo; git push upstream master" "a cd or pushd"
 

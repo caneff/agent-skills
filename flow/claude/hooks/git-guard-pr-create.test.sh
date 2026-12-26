@@ -112,6 +112,14 @@ for cmd in $'gh pr create --body "a\nb" --repo $R' \
     "$cmd" "shell expansion"
 done
 
+# A failed `git remote -v` is no empty list of remotes: no base was judged.
+mkdir -p "$tmp/gitfail"
+printf '#!/bin/sh\n[ "$3" = remote ] && [ "$4" = -v ] && exit 1\nexec %s "$@"\n' "$(command -v git)" > "$tmp/gitfail/git"
+chmod +x "$tmp/gitfail/git"
+saved=$stubdir; stubdir="$tmp/gitfail:$stubdir"
+RUN_CWD="$solo" run "a failed git remote -v refuses the PR, naming it" 2 \
+  "gh pr create --title t" "git remote -v failed"
+stubdir=$saved
 RUN_CWD="$solo" run "owned non-fork: push allowed" 0 "git push origin main"
 RUN_CWD="$solo" run "owned non-fork: gh pr create allowed" 0 "gh pr create --title t --body b"
 

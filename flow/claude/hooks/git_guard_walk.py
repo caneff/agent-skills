@@ -1,4 +1,4 @@
-"""The ordered walk behind git-guard-read.py's `walk` mode: where each
+"""The ordered walk behind git_guard.py's reading: where each
 `git push`, `git worktree` and `gh pr create` of a command runs, and the
 `-C`/`--repo` values a literal `NAME=...` fixed before it.
 
@@ -16,7 +16,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from footgun_shell import MAX_DEPTH, scan_commands
+from footgun_shell import MAX_DEPTH, launched, scan_commands
 from footgun_tokenize import REDIRECTS, SEPARATORS, tokenize
 
 CD_ENDS = {"&&", ";", "\n", None}
@@ -73,6 +73,15 @@ def statements(text):
             words.append(tok)
     close(None)
     return out
+
+
+def changes_directory(words):
+    words = launched(words)
+    while words[:1] == ["builtin"]:
+        words = launched(words[1:])
+    if words[:1] == ["function"]:  # `function f { cd x; }`
+        words = launched(words[3:] if words[2:3] == ["{"] else words[2:])
+    return bool(words) and words[0] in ("cd", "pushd")
 
 
 def interesting(words):
@@ -156,10 +165,10 @@ def place(text, st, here, swaps, depth):
     return out
 
 
-def walk(text, changes_directory):
+def walk(text):
     """The fields for `text`, as the module docstring says."""
     records, accepted, known, here = [], 0, {}, ""
-    cdepth, unread, prev_safe = 0, False, False
+    cdepth, unread, prev_safe, listed = 0, False, False, False
     for st in statements(text):
         words = st.words
         h = head(words)
@@ -182,7 +191,7 @@ def walk(text, changes_directory):
             and (target := literal_cd(words[1], text))
         ):
             accepted += 1
-            here, prev_safe = target, True
+            here, prev_safe, listed = target, True, st.after == "&&"
             continue
         assign = top and unconditional and all(ASSIGN.fullmatch(w) for w in words)
         # Anything that may write a variable drops what was known of it, and
@@ -203,6 +212,12 @@ def walk(text, changes_directory):
                     known[name] = value
         swaps = resolved_flags(st, known) if top and not assign else []
         records += place(text, st, here, swaps, 0)
+        # `cd d && x &` backgrounds the cd with the rest of its list, so the
+        # statements after it run where the walk left off, not in `d`.
+        if st.after == "&" and listed:
+            unread = True
+        if st.after in CD_STARTS:
+            listed = False
     commands = [w for w, *_ in scan_commands(text)]
     found = sum(map(interesting, commands))
     if not found:

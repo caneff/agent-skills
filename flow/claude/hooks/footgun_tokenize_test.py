@@ -42,3 +42,9 @@ def test_dollar_dollar_before_a_quote_is_not_ansi_c():
     got = words("echo $$'a\\' ; pkill -f foo #'")
     assert got[:2] == ["echo", "$$a\\"]
     assert "pkill" in got
+
+
+def test_a_backslash_newline_inside_double_quotes_is_removed():
+    # bash joins the lines, so this is the one word `-c`.
+    words = [t for k, t in tokenize('bash "\\\n-c" x', []) if k == "w"]
+    assert words == ["bash", "-c", "x"]

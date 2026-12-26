@@ -172,6 +172,9 @@ def tokenize(s, nested, ticks=None):
         elif c == '"':
             j, buf = i + 1, ""
             while j < n and s[j] != '"':
+                if s[j] == "\\" and s[j + 1 : j + 2] == "\n":
+                    j += 2  # bash removes a backslash-newline inside double quotes
+                    continue
                 if s[j] == "\\" and j + 1 < n:
                     j += 1
                 elif s[j] == "$" and s[j + 1 : j + 2] == "(":

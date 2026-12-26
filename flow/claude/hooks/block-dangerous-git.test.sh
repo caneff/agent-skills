@@ -26,73 +26,22 @@ run "foreign merge: bash -c after a quoted backslash-newline blocked" 2 \
 run "foreign merge: pipe into bash after a quoted backslash-newline blocked" 2 \
   "echo 'gh pr merge 5 --repo someone-else/x' | \"\\
 \"bash" "BLOCKED"
-mkdir -p "$tmp/noawk"
-# Only the lexer's calls (`-v view=...`) fail; the owner scan's awk still runs.
-cat > "$tmp/noawk/awk" <<'STUB'
-#!/usr/bin/env bash
-[ "$1" = "-v" ] && [[ "$2" == view=* ]] && exit 1
-exec /usr/bin/awk "$@"
-STUB
-chmod +x "$tmp/noawk/awk"
-stubdir_saved=$stubdir; stubdir="$tmp/noawk:$stubdir"
-run "foreign merge blocked when the lexer's awk fails" 2 \
-  "bash -c 'gh pr merge 5 --repo someone-else/x'" "BLOCKED"
-stubdir=$stubdir_saved
-# A command that names no destroyer, merge, checkout or stash runs no lexer
-# pass: the quote views cost two awk forks and are read only once a raw gate
-# matches. The stub logs every awk fork the hook makes and leaves its
-# answer alone, so the test pins the cost, not the lexer's argument spelling.
-mkdir -p "$tmp/countawk"
-cat > "$tmp/countawk/awk" <<'STUB'
-#!/usr/bin/env bash
-echo "awk $*" >> "$AWK_LOG"
-exec /usr/bin/awk "$@"
-STUB
-chmod +x "$tmp/countawk/awk"
-export AWK_LOG="$tmp/awk.log"
-awk_forks() {
-  local cmd=$1 want=$2 passes=$3 out rc
-  : > "$AWK_LOG"
-  out=$(printf '%s' "$cmd" | jq -Rs '{tool_name:"Bash",tool_input:{command:.}}' \
-    | (cd "$repo" && PATH="$tmp/countawk:$stubdir:$PATH" bash "$hook") 2>&1)
-  rc=$?
-  if [ "$rc" != "$want" ]; then
-    echo "FAIL: awk count '$cmd' — want exit $want, got $rc"; echo "  out: $out"; fails=1; return
-  fi
-  if [ "$passes" = none ] && [ -s "$AWK_LOG" ]; then
-    echo "FAIL: '$cmd' forked awk ($(wc -l < "$AWK_LOG") times, budget 0)"; fails=1
-  elif [ "$passes" = some ] && [ ! -s "$AWK_LOG" ]; then
-    echo "FAIL: '$cmd' never forked awk, so the stub counts nothing"; fails=1
-  else
-    echo "PASS: '$cmd' awk forks: $passes"
-  fi
-}
-for plain in "git status" "ls -la" "git log --oneline -5"; do
-  awk_forks "$plain" 0 none
-done
-# The positive control: a command that reaches a raw gate does lex.
-awk_forks "git branch -D x" 2 some
 # A whole-tree discard handed to a shell is read as code: the views
 # must be computed for it, not only for a destroyer pattern.
 run "discard handed to sh -c blocked" 2 "bash -c \" git checkout -- . \"" "BLOCKED"
 run "discard handed to eval blocked" 2 "eval \" git restore . \"" "BLOCKED"
-out=$(printf '%s' "git branch -D x" | jq -Rs '{tool_name:"Bash",tool_input:{command:.}}' \
-      | (cd "$repo" && CMD_VIEWS_DONE=1 PATH="$stubdir:$PATH" bash "$hook") 2>&1)
-rc=$?
-if [ "$rc" = 2 ]; then echo "PASS: an inherited CMD_VIEWS_DONE does not skip the lexer"
-else echo "FAIL: inherited CMD_VIEWS_DONE — want exit 2, got $rc: $out"; fails=1; fi
-for missing in command-scan-lib.sh git-guard-destroyers-lib.sh \
-    git-guard-ownership-lib.sh git-guard-push-lib.sh git-guard-worker-lib.sh; do
+# A guard file that is missing, or a crash inside it, refuses: never "allowed".
+for missing in git_guard.py git_guard_scan.py git_guard_owner.py git_guard_walk.py; do
   rm -rf "$tmp/nolib"; mkdir -p "$tmp/nolib"
   copy_hooks "$tmp/nolib"
   rm "$tmp/nolib/$missing"
   out=$(printf '%s' "git status" | jq -Rs '{tool_name:"Bash",tool_input:{command:.}}' \
         | (cd "$repo" && PATH="$stubdir:$PATH" bash "$tmp/nolib/block-dangerous-git.sh") 2>&1)
   rc=$?
-  if [ "$rc" = 2 ] && [[ "$out" == *"$missing is missing"* ]]; then
+  if [ "$rc" = 2 ] && [[ "$out" == *"could not scan"* ]]; then
     echo "PASS: missing $missing blocks"
   else
-    echo "FAIL: missing $missing — want exit 2 naming it, got $rc: $out"; fails=1
+    echo "FAIL: missing $missing — want exit 2 naming the scan, got $rc: $out"; fails=1
   fi
 done
 
@@ -122,8 +71,8 @@ done
 run "push after a second literal cd is judged in that directory" 2 \
   "cd $repo && cd /tmp && git push origin main" "does not resolve to a checkout"
 # `create`, so the flag reader, which blocks a push on its own, never runs.
-run_without_reader "create blocked when the cd reader cannot run" 2 \
-  "cd $repo && git commit -m 'see cd notes' && gh pr create --fill" "cannot tell its base"
+run_with_broken_guard "create blocked when the guard cannot run" 2 \
+  "cd $repo && git commit -m 'see cd notes' && gh pr create --fill" "could not scan"
 for real in "sh -c \"cd /tmp && git push origin main\"" "bash -c 'cd /tmp && git push origin main'" \
     "sh -c \"cd /tmp && gh pr merge 12\"" "bash -c 'cd /tmp && gh pr create --fill'" \
     $'bash <<EOS\ncd /tmp\ngh pr merge 12\nEOS' $'bash <<EOS\ncd /tmp\ngh pr create --fill\nEOS'; do
@@ -141,67 +90,33 @@ for action in "git push origin master|a cd or pushd" "gh pr merge 12|cannot tell
   done
 done
 
-# Every reader of handed text reads the heredoc bodies too. The functions that do are
-# listed from the source, and each needs a probe here: a command whose dangerous part sits
-# only in a heredoc fed to bash.
+# A heredoc fed to bash is read as the script it is: each rule is probed with
+# a command whose dangerous part sits only in such a heredoc.
 bash_heredoc() { printf 'bash <<EOS\n%s\nEOS' "$1"; }
 declare -A probe=(
-  [tokenizer_unsure]="git clean -f --dry-run|protected pattern"
-  [branch_deletes_are_safe]="git branch -D x|protected pattern"
-  [walk_read]="cd /tmp"$'\n'"git push origin main|a cd or pushd"
-  [runs_cd]="cd /tmp"$'\n'"git push origin main|a cd or pushd"
-  [lead_dir]="cd /tmp"$'\n'"git push origin main|a cd or pushd"
-  [discards_worktree]="git checkout -- .|discards every uncommitted change"
-  [check_dot_discards]="git restore .|discards every uncommitted change"
-  [check_destroyers]="git reset --hard|protected pattern"
-  [check_worktree_remove]="git worktree remove --force x|handed to a shell"
-  [check_gh_default]="gh repo set-default a/b|sets the gh default"
-  [check_git_flags]="git clean -df|read from git's flags"
-  [check_push]="git push https://github.com/someone-else/x main|you don't own"
-  [gh_dir]="cd $fork"$'\n'"gh pr merge 12|a cd beside text handed to a shell"
-  [read_command_text]="gh pr merge 1 --repo someone-else/x|you don't own"
-  [command_owners_are_owned]="gh pr merge 1 --repo someone-else/x|you don't own"
-  [repo_is_expanded]="gh pr create --repo \$r|a shell expansion"
-  [read_text_for]="git restore .|discards every uncommitted change"
-  [only_dry_cleans]="git clean -f --dry-run|protected pattern"
-  [drop_other_dash_r]="ls -R someone-else/x; gh pr merge 1|you don't own"
+  ["dry clean in text handed to a shell"]="git clean -f --dry-run|protected pattern"
+  ["forced branch delete"]="git branch -D x|protected pattern"
+  ["push after a cd"]="cd /tmp"$'\n'"git push origin main|a cd or pushd"
+  ["push after a cd, runs"]="cd /tmp"$'\n'"git push origin main|a cd or pushd"
+  ["push after a cd, lead"]="cd /tmp"$'\n'"git push origin main|a cd or pushd"
+  ["discard"]="git checkout -- .|discards every uncommitted change"
+  ["restore discard"]="git restore .|discards every uncommitted change"
+  ["hard reset"]="git reset --hard|protected pattern"
+  ["worktree remove"]="git worktree remove --force x|handed to a shell"
+  ["gh default"]="gh repo set-default a/b|sets the gh default"
+  ["clean flags"]="git clean -df|read from git's flags"
+  ["foreign push"]="git push https://github.com/someone-else/x main|you don't own"
+  ["merge after a cd"]="cd $fork"$'\n'"gh pr merge 12|a cd beside text handed to a shell"
+  ["foreign merge"]="gh pr merge 1 --repo someone-else/x|you don't own"
+  ["foreign merge owner"]="gh pr merge 1 --repo someone-else/x|you don't own"
+  ["create expansion"]="gh pr create --repo \$r|a shell expansion"
+  ["restore text"]="git restore .|discards every uncommitted change"
+  ["dry clean"]="git clean -f --dry-run|protected pattern"
+  ["-R of another command"]="ls -R someone-else/x; gh pr merge 1|you don't own"
 )
-readers=$(awk '
-  /^[a-z_]+\(\) *\{/ { name = $1; sub(/\(.*/, "", name) }
-  !/^[[:space:]]*#/ && /cmd_handed|tokenizer_unsure|read_command_text|read_text_for/ && name != "" { print name }
-  /^}/ || /^[a-z_]+\(\) *\{.*\}$/ { name = "" }
-' "$hook" "$here"/git-guard-*-lib.sh | grep -vx command_views | sort -u)
-[ -n "$readers" ] || { echo "FAIL: found no reader of handed text"; fails=1; }
-for reader in $readers; do
-  [ -n "${probe[$reader]:-}" ] || { echo "FAIL: $reader reads handed text and has no heredoc probe"; fails=1; }
-done
 for reader in "${!probe[@]}"; do
-  grep -qx "$reader" <<<"$readers" || { echo "FAIL: probe for $reader, which reads no handed text"; fails=1; }
   run "heredoc reaches $reader" 2 "$(bash_heredoc "${probe[$reader]%|*}")" "${probe[$reader]##*|}"
 done
-
-# `$SCAN` has the heredoc bodies stripped, so each read of it is pinned here by
-# function and count: a new one must be a read that no shell-fed body reaches,
-# or one that takes `read_command_text`'s text when the command is handed.
-want_scan="branch_deletes_are_safe 1
-check_gh_default 1
-check_git_flags 1
-check_stash 1
-check_worktree_remove 1
-command_views 1
-lead_dir 2
-only_dry_cleans 1
-read_command_text 1
-read_text_for 1
-runs_gh 1
-walk_read 2"
-got_scan=$(awk '
-  /^[a-z_]+\(\) *\{/ { name = $1; sub(/\(.*/, "", name) }
-  !/^[[:space:]]*#/ && /\$SCAN/ { print (name == "" ? "top-level" : name) }
-  /^}/ || /^[a-z_]+\(\) *\{.*\}$/ { name = "" }
-' "$hook" "$here"/git-guard-*-lib.sh | sort | uniq -c | awk '{ print $2, $1 }')
-if [ "$got_scan" = "$want_scan" ]; then echo "PASS: reads of \$SCAN are the pinned ones"
-else echo "FAIL: reads of \$SCAN changed; got:"; echo "$got_scan"; fails=1; fi
 
 # raw_input <name> <want-exit> <stdin> [<PATH> [<substring of the output>]]
 raw_input() {
@@ -223,9 +138,4 @@ raw_input "input with no command blocked" 2 '{}'
 raw_input "a null command blocked" 2 '{"tool_input":{"command":null}}'
 raw_input "a command that is no string blocked" 2 '{"tool_input":{"command":5}}'
 raw_input "an empty command allowed" 0 '{"tool_input":{"command":""}}'
-mkdir -p "$tmp/nojq"
-for tool in cat dirname readlink; do ln -sf "$(command -v "$tool")" "$tmp/nojq/$tool"; done
-raw_input "jq absent from PATH blocked" 2 '{"tool_input":{"command":"git status"}}' "$tmp/nojq" \
-  "jq is not on PATH"
-
 finish
