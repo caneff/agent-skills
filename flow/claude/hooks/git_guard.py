@@ -36,21 +36,29 @@ import json
 import os
 import re
 import sys
-from itertools import pairwise
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from footgun_hook_bypass import hook_bypass  # noqa: E402
-from footgun_shell import launched  # noqa: E402
-import git_guard_owner as own  # noqa: E402
-from git_guard_pr import check_pr, check_push, check_worker_pr  # noqa: E402
-from git_guard_scan import (  # noqa: E402
-    Block, Cmd, Unresolved, checkout, gh_of, git_of, in_scratch, placed,
-    shell_expands, split_heredocs, target, unit_of,
+import git_guard_owner as own
+from footgun_hook_bypass import hook_bypass
+from footgun_shell import launched
+from git_guard_pr import check_pr, check_push, check_worker_pr
+from git_guard_scan import (
+    Block,
+    Cmd,
+    Unresolved,
+    checkout,
+    gh_of,
+    git_of,
+    in_scratch,
+    placed,
+    shell_expands,
+    split_heredocs,
+    target,
+    unit_of,
 )  # fmt: skip
-
 
 # ---- tree and history destroyers ------------------------------------------
 
@@ -96,9 +104,8 @@ def has_long(long, name):
 
 
 def forced_delete(short, long):
-    return (
-        "D" in short
-        or ("d" in short or has_long(long, "--delete"))
+    return "D" in short or (
+        ("d" in short or has_long(long, "--delete"))
         and ("f" in short or has_long(long, "--force"))
     )
 
@@ -136,7 +143,7 @@ def safe_deletes(u):
         return False
     for _, g in found:
         names = flags_of("branch", g.args)[2]
-        directory = u.lead or os.getcwd()
+        directory = u.lead or str(Path.cwd())
         for d in g.dirs():
             if shell_expands(d):
                 return False
@@ -180,7 +187,7 @@ def check_discards(u):
                 continue  # `.scratch/` is throwaway by convention
         except Unresolved:
             pass
-        raise Block("BLOCKED: '%s' discards every uncommitted change under '.'. That part is the user's, not yours. HAND OFF: re-run the command without it, then give the user the exact line to run themselves. Do not attempt it yourself." % u.command)  # fmt: skip
+        raise Block(f"BLOCKED: '{u.command}' discards every uncommitted change under '.'. That part is the user's, not yours. HAND OFF: re-run the command without it, then give the user the exact line to run themselves. Do not attempt it yourself.")  # fmt: skip
 
 
 def destroyer_blocked(u, pattern):
@@ -191,7 +198,8 @@ def destroyer_blocked(u, pattern):
 
 
 def check_destroyers(u):
-    """A destroyer spelled the way the old patterns were, by its own words."""
+    """A destroyer whose own words spell one of PATTERNS: the refusal names the
+    pattern, as it always has."""
     for pattern in PATTERNS:
         for c in u.cmds:
             if pattern.startswith("git") and pattern.endswith("ctm"):
@@ -290,7 +298,9 @@ def remove_unread(u, why, real=None):
 
 
 def shlex_quote(s):
-    """As bash's `printf %q`: a backslash before each character it may read."""
+    """As bash's `printf %q` (shlex.quote would quote the path, and the line
+    handed over is read back by Chris): a backslash before each character
+    bash may read."""
     return re.sub(r"([^A-Za-z0-9_/.,:@%+=-])", r"\\\1", s)
 
 
@@ -299,7 +309,7 @@ def judge_removal(u, g, targets, why):
         remove_unread(u, why)
     if u.why or u.gitdir:
         remove_unread(u, u.why or "a GIT_DIR-style variable or flag")
-    directory = u.lead or os.getcwd()
+    directory = u.lead or str(Path.cwd())
     for d in g.dirs():
         if shell_expands(d):
             remove_unread(u, f"a -C path the shell expands, '{d}'")
@@ -310,7 +320,7 @@ def judge_removal(u, g, targets, why):
     if shell_expands(t):
         remove_unread(u, f"a path the shell expands, '{t}'")
     t = t if t.startswith("/") else f"{directory}/{t}"
-    if not os.path.exists(t):
+    if not Path(t).exists():
         remove_unread(u, f"no such path, '{t}'", t)
     real = os.path.realpath(t)
     # git takes a unique path suffix among its own worktrees before it reads the
@@ -371,7 +381,7 @@ def check_gh_default(u):
             and gh[:2] == ("repo", "set-default")
             and not {"-v", "--view"} & set(gh[2])
         )
-        sets = sets or bool(g) and g.verb == "config" and any("gh-resolved" in a for a in g.args) and not {"--get", "--get-regexp"} & set(g.args)  # fmt: skip
+        sets = sets or (bool(g) and g.verb == "config" and any("gh-resolved" in a for a in g.args) and not {"--get", "--get-regexp"} & set(g.args))  # fmt: skip
         if sets:
             raise Block(f"BLOCKED: '{u.command}' sets the gh default repo, which is what declares a fork standalone and loosens the merge check (WORKFLOW.md § Gate 1). That part is the user's, not yours. HAND OFF: re-run the command without it, then give the user the exact '! gh repo set-default <owner/name>' line to run themselves.")  # fmt: skip
 
@@ -414,7 +424,6 @@ def guard(command):
     text, fed = split_heredocs(command)
     whole = unit_of(text, fed)
     whole.command = command
-    units = None
     check_discards(whole)
     check_destroyers(whole)
     units = placed(whole)

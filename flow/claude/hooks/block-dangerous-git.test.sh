@@ -71,7 +71,7 @@ done
 run "push after a second literal cd is judged in that directory" 2 \
   "cd $repo && cd /tmp && git push origin main" "does not resolve to a checkout"
 # `create`, so the flag reader, which blocks a push on its own, never runs.
-run_without_reader "create blocked when the cd reader cannot run" 2 \
+run_with_broken_guard "create blocked when the guard cannot run" 2 \
   "cd $repo && git commit -m 'see cd notes' && gh pr create --fill" "could not scan"
 for real in "sh -c \"cd /tmp && git push origin main\"" "bash -c 'cd /tmp && git push origin main'" \
     "sh -c \"cd /tmp && gh pr merge 12\"" "bash -c 'cd /tmp && gh pr create --fill'" \
@@ -94,25 +94,25 @@ done
 # a command whose dangerous part sits only in such a heredoc.
 bash_heredoc() { printf 'bash <<EOS\n%s\nEOS' "$1"; }
 declare -A probe=(
-  [tokenizer_unsure]="git clean -f --dry-run|protected pattern"
-  [branch_deletes_are_safe]="git branch -D x|protected pattern"
-  [walk_read]="cd /tmp"$'\n'"git push origin main|a cd or pushd"
-  [runs_cd]="cd /tmp"$'\n'"git push origin main|a cd or pushd"
-  [lead_dir]="cd /tmp"$'\n'"git push origin main|a cd or pushd"
-  [discards_worktree]="git checkout -- .|discards every uncommitted change"
-  [check_dot_discards]="git restore .|discards every uncommitted change"
-  [check_destroyers]="git reset --hard|protected pattern"
-  [check_worktree_remove]="git worktree remove --force x|handed to a shell"
-  [check_gh_default]="gh repo set-default a/b|sets the gh default"
-  [check_git_flags]="git clean -df|read from git's flags"
-  [check_push]="git push https://github.com/someone-else/x main|you don't own"
-  [gh_dir]="cd $fork"$'\n'"gh pr merge 12|a cd beside text handed to a shell"
-  [read_command_text]="gh pr merge 1 --repo someone-else/x|you don't own"
-  [command_owners_are_owned]="gh pr merge 1 --repo someone-else/x|you don't own"
-  [repo_is_expanded]="gh pr create --repo \$r|a shell expansion"
-  [read_text_for]="git restore .|discards every uncommitted change"
-  [only_dry_cleans]="git clean -f --dry-run|protected pattern"
-  [drop_other_dash_r]="ls -R someone-else/x; gh pr merge 1|you don't own"
+  ["dry clean in text handed to a shell"]="git clean -f --dry-run|protected pattern"
+  ["forced branch delete"]="git branch -D x|protected pattern"
+  ["push after a cd"]="cd /tmp"$'\n'"git push origin main|a cd or pushd"
+  ["push after a cd, runs"]="cd /tmp"$'\n'"git push origin main|a cd or pushd"
+  ["push after a cd, lead"]="cd /tmp"$'\n'"git push origin main|a cd or pushd"
+  ["discard"]="git checkout -- .|discards every uncommitted change"
+  ["restore discard"]="git restore .|discards every uncommitted change"
+  ["hard reset"]="git reset --hard|protected pattern"
+  ["worktree remove"]="git worktree remove --force x|handed to a shell"
+  ["gh default"]="gh repo set-default a/b|sets the gh default"
+  ["clean flags"]="git clean -df|read from git's flags"
+  ["foreign push"]="git push https://github.com/someone-else/x main|you don't own"
+  ["merge after a cd"]="cd $fork"$'\n'"gh pr merge 12|a cd beside text handed to a shell"
+  ["foreign merge"]="gh pr merge 1 --repo someone-else/x|you don't own"
+  ["foreign merge owner"]="gh pr merge 1 --repo someone-else/x|you don't own"
+  ["create expansion"]="gh pr create --repo \$r|a shell expansion"
+  ["restore text"]="git restore .|discards every uncommitted change"
+  ["dry clean"]="git clean -f --dry-run|protected pattern"
+  ["-R of another command"]="ls -R someone-else/x; gh pr merge 1|you don't own"
 )
 for reader in "${!probe[@]}"; do
   run "heredoc reaches $reader" 2 "$(bash_heredoc "${probe[$reader]%|*}")" "${probe[$reader]##*|}"

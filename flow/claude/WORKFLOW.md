@@ -21,9 +21,9 @@ set-default <origin>`, stored as `remote.origin.gh-resolved = base`), so its
 base is origin (Chris, 2026-11-13: penpa-edit never goes upstream, #1716).
 Setting that marker is mine; the hook refuses it. Anyone else's repo → hand me the drafted title/body, the `gh pr
 create ...` line, and a compare command. The ownership-gated git hook
-(`hooks/block-dangerous-git.sh`, which runs `hooks/git_guard.py`, whose header says how each repo is
-resolved), not prose, is what blocks pushes and PRs to repos I don't own.
-Why: a push or PR to someone else's repo is seen by another human before me,
+(`hooks/block-dangerous-git.sh`, which runs `hooks/git_guard.py`, whose
+header says how each repo is resolved), not prose, is what blocks pushes and
+PRs to repos I don't own. Why: a push or PR to someone else's repo is seen by another human before me,
 and cannot be taken back.
 
 ## Undoable or not

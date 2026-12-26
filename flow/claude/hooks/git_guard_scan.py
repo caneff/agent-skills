@@ -11,8 +11,11 @@ refuse more."""
 import os
 import re
 from dataclasses import dataclass
+from itertools import pairwise
 from pathlib import Path
 
+import git_guard_owner as own
+import git_guard_walk as walk
 from footgun_hook_bypass import git_call
 from footgun_shell import (
     HEREDOC,
@@ -22,10 +25,9 @@ from footgun_shell import (
     shell_c_call,
     strip_prefix,
 )
-from footgun_tokenize import commands, tokenize
-import git_guard_owner as own
-import git_guard_walk as walk
+from footgun_tokenize import SEPARATORS, commands, tokenize
 
+GIT = ("git", "git.exe")
 RUNNERS = {"eval", "xargs", "watch", "parallel", "ssh"}
 GITDIR = re.compile(r"GIT_(DIR|WORK_TREE|COMMON_DIR)=|^--(git-dir|work-tree)")
 UNLITERAL = re.compile(r"[$`\\]")
@@ -54,7 +56,27 @@ class Git:
     cmd: Cmd
 
     def dirs(self):
-        return [b for a, b in zip(self.opts, self.opts[1:]) if a == "-C"]
+        return [b for a, b in pairwise(self.opts) if a == "-C"]
+
+
+def here_strings(tokens):
+    """The words fed to a shell by `<<<`, which `commands` leaves out as a
+    redirect target."""
+    out, cur, fed, take = [], [], [], False
+    for kind, tok in [*tokens, ("o", ";")]:
+        if kind == "o" and tok in SEPARATORS:
+            head = strip_prefix(cur)
+            if fed and head and Path(head[0]).name in SHELLS:
+                out += fed
+            cur, fed = [], []
+        elif kind == "o":
+            take = take or tok == "<<<"
+        elif take:
+            fed.append(str(tok))
+            take = False
+        else:
+            cur.append(tok)
+    return out
 
 
 def scan(text, kind="top", depth=0):
@@ -62,8 +84,12 @@ def scan(text, kind="top", depth=0):
     tokens = tokenize(text, bodies)
     words = [t for k, t in tokens if k == "w"]
     # Between two words only blanks, operators and comments can stand.
-    ends = [w.span[0] for w in words[1:]] + [len(text)]
-    marked = {id(w) for w, end in zip(words, ends) if "#" in text[w.span[1] : end]}
+    ends = [w.span[0] for w in words[1:]] + [len(text)] * bool(words)
+    marked = {
+        id(w)
+        for w, end in zip(words, ends, strict=True)
+        if "#" in text[w.span[1] : end]
+    }
     for ws, piped, stdin in commands(tokens):
         out.append(Cmd(ws, piped, stdin, kind, id(ws[-1]) in marked))
         rest = strip_prefix(ws)
@@ -72,11 +98,14 @@ def scan(text, kind="top", depth=0):
         if call := shell_c_call(rest):
             scripts.append(call[2])
         if g := git_of(out[-1]):
-            scripts += [
-                m[1]
-                for s in g.settings
-                if (m := re.match(r"alias\.[^=]+=!(.*)", s, re.I | re.S))
+            # An alias is a git command line, or a shell script after `!`.
+            aliases = [
+                re.match(r"alias\.[^=]+=(.*)", x, re.I | re.S) for x in g.settings
             ]
+            scripts += [
+                m[1][1:] if m[1][:1] == "!" else "git " + m[1] for m in aliases if m
+            ]
+    scripts += here_strings(tokens)
     if depth < MAX_DEPTH:
         for body in bodies:
             out += scan(body, "sub", depth + 1)
@@ -90,7 +119,10 @@ def git_of(cmd):
     this guard does not know (`setsid git push`) hides nothing."""
     w = cmd.words
     for i, word in enumerate(w):
-        if Path(word).name in ("git", "git.exe"):
+        # `git git` is never a call: the first is an option's value
+        # (`sudo -u git git push`, `xargs -I git git push`).
+        nxt = Path(w[i + 1]).name if i + 1 < len(w) else ""
+        if Path(word).name in GIT and nxt not in GIT:
             call = git_call(w[i:])
             if not call:
                 return None
@@ -194,6 +226,8 @@ def split_heredocs(command):
                 continue
             delim, body, run = m.group(3), [], feeds_shell(line)
             break
+    if delim is not None and run:  # never closed: bash still runs what was read
+        fed.append("\n".join(body))
     return "\n".join(out), fed
 
 
@@ -238,6 +272,13 @@ def lead_of(text, cds):
         return "", CD_WHY
     if ".." in path.split("/"):
         return "", "a '..' in the leading cd path"
+    # `cd d && x & git push`: the `&` runs the cd in a subshell, so what follows
+    # runs where it did not.
+    for i, st in enumerate(sts):
+        if st.after in (";", "\n", "&") and st.depth == 0:
+            if st.after == "&" and i + 1 < len(sts):
+                return "", "a cd beside a background '&'"
+            break
     return (path, "") if cds == 1 else ("", CD_WHY)
 
 
@@ -276,7 +317,7 @@ def placed(whole):
     walk cannot read the command (its `why` then holds)."""
     w = [x for c in whole.cmds for x in c.words]
     dollar = any(
-        a in ("-C", "-R", "--repo") and b.startswith("$") for a, b in zip(w, w[1:])
+        a in ("-C", "-R", "--repo") and b.startswith("$") for a, b in pairwise(w)
     )
     if not (dollar or (whole.cds and whole.why)):
         return [whole]
@@ -319,9 +360,7 @@ def repo_values(cmds, keep_all=False):
                 yield x[8:]
             elif x.startswith("--repo="):
                 yield x[7:]
-            elif x == "--repo":
-                yield nxt
-            elif x == "-R" and not drop:
+            elif x == "--repo" or (x == "-R" and not drop):
                 yield nxt
             elif x.startswith("-R") and not x.startswith("--") and not drop:
                 yield x[2:].removeprefix("=")

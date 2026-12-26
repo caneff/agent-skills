@@ -1,18 +1,23 @@
 """Ownership rules of git_guard.py: a merge, a PR create and a push, each gated
 on whose repo it goes to (git_guard_owner.py), and a worker's PR route."""
 
-import os
 import re
-from pathlib import Path
 
 import git_guard_owner as own
 import git_guard_walk as walk
 from git_guard_scan import (
-    Block, Unresolved, gh_of, git_of, is_create, is_merge, named_owners, repo_values, target,
+    Block,
+    Unresolved,
+    git_of,
+    is_create,
+    is_merge,
+    named_owners,
+    repo_values,
+    target,
 )  # fmt: skip
 
 
-def lookup_blocked(prefix, u):
+def lookup_blocked(prefix):
     raise Block(f"BLOCKED: {prefix}could not verify ownership of {own.S.repo or 'this checkout'} ({own.S.err or 'no error text'}) — retry once it can be verified. This is a lookup failure, not a foreign repo.")  # fmt: skip
 
 
@@ -76,11 +81,9 @@ def check_pr(u, kind):
     if not cmds:
         return
     rc, why = judge(u, cmds, kind)
-    verb, opens = (
-        ("create", "opens a PR") if kind == "create" else ("merge", "merges a PR")
-    )
+    opens = "opens a PR" if kind == "create" else "merges a PR"
     if rc == 2:
-        lookup_blocked(f"'{u.command}' {opens}; ", u)
+        lookup_blocked(f"'{u.command}' {opens}; ")
     if rc == 3:
         if kind == "merge":
             raise Block(f"BLOCKED: '{u.command}' merges a PR, and this guard cannot tell its base ({why}). Run it from the checkout itself, or as 'cd <absolute path> && gh pr merge <n> --repo <owner>/<name>' with a literal path and no other cd, or hand the user the exact '! gh pr merge ...' line.")  # fmt: skip
@@ -180,9 +183,9 @@ def check_push(u):
                 if rc := own.url_is_owned(url):
                     break
         except Unresolved as e:
-            raise Block(f"BLOCKED: '{u.command}' pushes, and this guard cannot tell where to ({e}). Give the push as 'git -C <absolute path> push <remote> <branch>' with a configured remote, and no comment or shell expansion, and no cd but a leading 'cd <absolute path> &&' (or 'cd ~/<path> &&').")  # fmt: skip
+            raise Block(f"BLOCKED: '{u.command}' pushes, and this guard cannot tell where to ({e}). Give the push as 'git -C <absolute path> push <remote> <branch>' with a configured remote, and no comment or shell expansion, and no cd but a leading 'cd <absolute path> &&' (or 'cd ~/<path> &&').") from e  # fmt: skip
         if rc == 2:
-            lookup_blocked("", u)
+            lookup_blocked("")
         if rc:
             via = f", through remote '{remote}'" if remote else ""
             raise Block(f"BLOCKED: pushing to a repo you don't own.{unseen_note()} This push goes to {own.S.repo}{via}. Hand the user the exact '! git push -u <remote> <branch>' line and a drafted '! gh pr create ...' line to run in their own shell — the outward-facing step is theirs, not yours.")  # fmt: skip

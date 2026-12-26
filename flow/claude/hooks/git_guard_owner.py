@@ -14,12 +14,8 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-_common = HERE.parents[2] / "common" if len(HERE.parents) > 2 else None
-try:
-    sys.path.insert(0, str(_common))
-    import owners
-except ImportError:
-    owners = None
+sys.path.insert(0, str(HERE.parents[2] / "common"))
+import owners
 
 
 class State:
@@ -59,8 +55,8 @@ def ieq(a, b):
 
 
 def cache_dir():
-    base = os.environ.get("XDG_CACHE_HOME") or os.path.join(
-        os.environ.get("HOME", ""), ".cache"
+    base = (
+        os.environ.get("XDG_CACHE_HOME") or Path(os.environ.get("HOME", "")) / ".cache"
     )
     return Path(base) / "claude-git-guard"
 
@@ -131,15 +127,9 @@ def owner_is_owned(owner):
     """The login's own, or on the list. An unreadable list is 2, the login's own
     repos included."""
     try:
-        if owners is None:
-            raise OSError("common/owners.py is missing")
         return 0 if owners.is_owned(owner, S.login) else 1
-    except (OSError, owners.OwnersError if owners else OSError) as exc:
-        S.err = (
-            str(exc)
-            if "owned-owners" in str(exc)
-            else f"the owned-owners list cannot be read ({exc})"
-        )
+    except owners.OwnersError as exc:
+        S.err = str(exc)
         return 2
 
 
@@ -211,16 +201,21 @@ def default_bases_are_owned(directory):
     if git_out(directory, "rev-parse", "--git-dir") is None:
         S.err = "not inside a git checkout"
         return 2
+    remotes = git_out(directory, "remote", "-v")
+    if remotes is None:  # a failed read is no empty list of remotes
+        S.err = "git remote -v failed"
+        return 2
     urls = [
-        line.split()[1]
-        for line in (git_out(directory, "remote", "-v") or "").splitlines()
-        if line.endswith("(fetch)")
+        line.split()[1] for line in remotes.splitlines() if line.endswith("(fetch)")
     ]
-    for line in (
-        git_out(directory, "config", "--get-regexp", r"^remote\..*\.gh-resolved$") or ""
-    ).splitlines():
-        if "/" in line.split()[-1]:
-            urls.append("https://github.com/" + line.split()[-1])
+    gh_resolved = git_out(
+        directory, "config", "--get-regexp", r"^remote\..*\.gh-resolved$"
+    )
+    urls += [
+        "https://github.com/" + line.split()[-1]
+        for line in (gh_resolved or "").splitlines()
+        if "/" in line.split()[-1]
+    ]
     for url in urls:
         if rc := url_is_owned(url) or base_is_owned(url):
             return rc

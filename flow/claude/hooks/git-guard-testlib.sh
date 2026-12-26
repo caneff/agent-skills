@@ -80,7 +80,8 @@ copy_hooks() {
   esac
 }
 
-run_without_reader() {
+# A guard that cannot start must refuse every command: the shim's job, not a rule's.
+run_with_broken_guard() {
   rm -rf "$tmp/noreader"; mkdir -p "$tmp/noreader"
   copy_hooks "$tmp/noreader"
   rm -f "$tmp/noreader/git_guard_scan.py"

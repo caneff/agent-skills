@@ -94,7 +94,7 @@ run "a -R after ls handed to a shell is still read" 2 \
   "sh -c 'gh pr merge 12'; ls -R someone-else/x" "you don't own"
 run "a \$'...' word keeps every -R" 2 \
   "ls -R someone-else/x \$'a' && gh pr merge 12" "BLOCKED"
-run_without_reader "a -R stays read when the reader cannot run" 2 \
+run_with_broken_guard "a -R stays read when the guard cannot run" 2 \
   "ls -R some/dir && gh pr merge 12" "BLOCKED"
 for spelled in "gh pr -R someone-else/x merge 1" "gh pr --repo=someone-else/x merge 1" \
     "gh pr -Rsomeone-else/x merge 1" "gh pr -R 'someone-else/x' merge 1" \
