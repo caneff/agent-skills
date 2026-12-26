@@ -16,6 +16,7 @@ reruns the test suite once per mutant) and only meaningful pointed at a
 single module you're actually worried about, so it is **never** part of
 `all-audits`' default sweep — it runs only when asked for by name. It mutates a
 whole repo only on the explicit ask in § Whole-repo mode, never as a fallback.
+For bugs a user would notice, across a whole product, use `/planted-bugs`.
 
 **Two passes**, mirroring `dead-code`. `audit.py` in this skill's directory
 is pass one — mechanical: run mutmut, parse `mutmut results`' stable text

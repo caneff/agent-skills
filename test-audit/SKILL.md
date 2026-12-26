@@ -30,7 +30,8 @@ Before you run, change or wire in a build gate (`--gate`, `--prose-gate`), read
 [`references/gates.md`](references/gates.md).
 
 **Name collision.** This is `test-audit` — test-*file* quality. It is not
-`ponytail-audit` (production-code over-engineering). For skill-file cost and
+`ponytail-audit` (production-code over-engineering). To learn which bugs the
+tests would let through, use `/planted-bugs`. For skill-file cost and
 staleness, use Claude Code's `/skill-doctor` (`claude -p "/skill-doctor"` for
 plain text).
 
