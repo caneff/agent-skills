@@ -111,7 +111,8 @@ an earlier pass says nothing about focus now.
 To bring any program's window to the front by its handle (for `winapp ui`, which
 refuses keys and clicks to a window behind another; microsoft/winappCli 1451),
 run `foreground-title.sh --window <hwnd>`: exit 0 when that same handle is in
-front, 1 naming what is, 2 for a handle that is not an open window.
+front, 1 naming what is, 2 for a handle that is not an open window. Remove
+this form when winappCli 1451 is fixed and `winapp ui focus` works here.
 
 ## What doesn't apply here
 

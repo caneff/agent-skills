@@ -26,7 +26,6 @@ window=""
 if [ "${1-}" = --window ]; then
   [ $# -eq 2 ] && [[ $2 =~ ^[0-9]+$ ]] || die "usage: --window <hwnd> (a number)"
   window=$2
-  expected=""
 elif [ "${1-}" = --show ]; then
   [ $# -eq 3 ] && [ -n "$2" ] || die "usage: --show <url-or-file> <title-part>"
   target=$2
@@ -64,13 +63,12 @@ script=$(wslpath -w "$here/foreground-title.ps1") || die "wslpath failed"
 answer=$("$powershell" -NoProfile -ExecutionPolicy Bypass -File "$script" "${ps_args[@]}" </dev/null)
 status=$?
 # 3: -Raise found no single window to bring forward, or could not bring it.
-# 4 (--window): the handle is not an open window.
-[ "$status" -ne 4 ] || die "$window is not an open window"
+[ -z "$window" ] || [ "$status" -ne 4 ] || die "$window is not an open window"
 [ "$status" -eq 0 ] || [ "$status" -eq 3 ] || { [ -n "$window" ] && [ "$status" -eq 1 ]; } || die "could not read the foreground window"
 answer=${answer//$'\r'/}
 process=${answer%%$'\t'*}
 title=${answer#*$'\t'}
-[[ $answer == *$'\t'* && -n $title ]] ||
+[[ $answer == *$'\t'* && ( -n $title || -n $window ) ]] ||
   die "no foreground window title was read"
 
 why=""

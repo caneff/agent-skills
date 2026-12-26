@@ -124,12 +124,16 @@ want "--window with a failed powershell is unreadable" 2 "$rc"
 for bad in abc 12x -5 ""; do
   run --window "$bad"
   want "--window '$bad' is refused" 2 "$rc"
+  has "--window '$bad' is refused as a handle" "usage: --window" "$out"
   [ -e "$tmp/ps-args" ] && fail "a bad handle reached powershell" || pass "a bad handle reaches nothing"
 done
 run --window
 want "--window with no handle is refused" 2 "$rc"
 run --window 1 2
 want "--window with two handles is refused" 2 "$rc"
+PS_ANSWER='notepad\t\r\n' run --window 4242
+want "--window passes on the handle alone, even when the title is empty" 0 "$rc"
+export PS_ANSWER='notepad\tScratch - Notepad\r\n'
 run "4242"
 want "a title-part that looks like a number still works as a title" 1 "$rc"
 
