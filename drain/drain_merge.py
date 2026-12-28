@@ -359,14 +359,14 @@ def worker_done(ctx, branch, pr):
         if not worker:
             return [], []
         run_id, clump = worker
-        lowest, root = clump["tickets"][0], runfile.env_root()
+        lowest = clump["tickets"][0]
         if runfile.settled(clump):
             pass
         elif pr:
             if not clump.get("pr_up"):
-                runfile.pr_up(run_id, lowest, pr, root)
+                runfile.pr_up(run_id, lowest, pr)
         else:
-            runfile.close(run_id, lowest, "every ticket closed with no PR", root)
+            runfile.close(run_id, lowest, "every ticket closed with no PR")
     except runfile.RunFileError as exc:
         return [], [f"run file not updated: {one_line(exc, 150)}"]
     if clump.get("backend") == drain_config.AGY:

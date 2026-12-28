@@ -1,7 +1,6 @@
 """The wait on a worker: host session, shell and job liveness. The contract: `drain/CONTRACT.md`."""
 
 import collections
-import json
 import os
 import sys
 import time
@@ -61,39 +60,17 @@ def resume(ctx, agent, kind=drain_config.TICKET):
 
 def subagent_trees(ctx):
     """`({ticket: [worktree]}, unread)`: the worktrees of the unsettled subagent clumps in every
-    run file targeting this checkout, and why the first unreadable run file could not be read,
-    else `None`. A run file is a `.json` with its `.lock` beside it: a controller keeps other
-    JSON there."""
-    cache = Path(runfile.cache_root(runfile.env_root()))
-    here = os.path.realpath(ctx.root)
-    trees, unread = {}, None
+    run file targeting this checkout, and why the first unreadable run file of this checkout
+    could not be read, else `None`. What counts as a run file is the run file module's."""
     try:
-        names = sorted(p.name for p in cache.iterdir())
-    except FileNotFoundError:  # no run has started
-        return trees, unread
-    except OSError as exc:
-        raise drain_errors.DrainError(
-            f"the run files in {cache} cannot be listed: {exc}"
-        ) from None
-    for name in names:
-        if not name.endswith(".json") or f"{name}.lock" not in names:
-            continue
-        run_id = name.removesuffix(".json")
-        try:
-            raw = json.loads((cache / name).read_text())
-            # A run file from before `repo` names no checkout, so it is not this one's.
-            if raw.get("repo") != here:
-                continue
-            clumps = runfile.load(run_id, str(cache))["clumps"]
-        except (OSError, ValueError, AttributeError, runfile.RunFileError) as exc:
-            unread = unread or f"{name}: {one_line(exc, 150)}"
-            continue
-        for entry in clumps:
-            if entry["kind"] != runfile.SUBAGENT or runfile.settled(entry):
-                continue
-            for n in entry["tickets"]:
-                trees.setdefault(n, []).append(entry["workspace"])
-    return trees, unread
+        workers, unreadable = runfile.session_workers(os.path.realpath(ctx.root))
+    except runfile.RunFileError as exc:
+        raise drain_errors.DrainError(str(exc)) from None
+    trees = {}
+    for _, entry in workers:
+        for n in entry["tickets"]:
+            trees.setdefault(n, []).append(entry["workspace"])
+    return trees, one_line(unreadable[0], 150) if unreadable else None
 
 
 def live_work(workspace, subagent=False):

@@ -72,11 +72,11 @@ def test_cli_start_refuses_a_blank_repo(cache, cli):
 
 
 def test_start_refuses_a_run_id_that_already_has_a_file(cache):
-    runfile.start("run-1", controller="ctl", root=cache, repo=REPO)
+    runfile.start("run-1", root=cache, repo=REPO)
     with pytest.raises(runfile.RunFileError) as exc:
         runfile.start("run-1", root=cache, repo=REPO)
     assert "run-1" in str(exc.value), exc.value
-    assert runfile.load("run-1", root=cache)["controller"] == "ctl"
+    assert runfile.load("run-1", root=cache)["repo"] == REPO
 
 
 def test_a_clump_records_its_tickets_workspace_and_herdr_agent_name(cache):

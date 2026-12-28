@@ -89,7 +89,7 @@ def life(tmp_path, monkeypatch):
             check=True,
         ).stdout
 
-    cli("start", RUN, "--controller", "ctl", "--repo", str(repo))
+    cli("start", RUN, "--repo", str(repo))
     return types.SimpleNamespace(
         repo=repo, tree=tree, cli=cli, hook=hook, sha=git("rev-parse", "HEAD")
     )
@@ -191,7 +191,7 @@ def test_a_plain_worker_in_its_own_run_file_is_read_by_every_reader(life):
         plain_agent,
     )
     run = runfile.load(plain_run, runfile.env_root())
-    assert run["controller"] is None
+    assert "controller" not in run
     assert [(c["tickets"], c["kind"], c["agent"]) for c in run["clumps"]] == [
         ([2905], "subagent", plain_agent)
     ]

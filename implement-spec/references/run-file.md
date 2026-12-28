@@ -6,7 +6,7 @@ A run's state lives in **one JSON file per run**, at
 own, and neither keeps state anywhere else.
 
 ```
-python3 implement-spec/runfile.py start    <run-id> --repo <checkout> [--controller <agent>]
+python3 implement-spec/runfile.py start    <run-id> --repo <checkout>
 python3 implement-spec/runfile.py clump    <run-id> --tickets 901,902 --workspace <path> --agent <name> [--backend claude|agy] [--subagent-branch <name>]
 python3 implement-spec/runfile.py job      <run-id> --clump 901 --cores 8 | --none | --done
 python3 implement-spec/runfile.py land     <run-id> --clump 901 --sha <sha>
@@ -28,7 +28,6 @@ and a run file it cannot read is named under `unreadable`, never skipped.
 ```json
 {
   "run_id": "plain-901",
-  "controller": "run-ctl-1a",
   "repo": "/home/c/src/x",
   "clumps": [
     {"tickets": [901, 902], "workspace": "/home/c/src/x/.claude/worktrees/agent-a1b2",

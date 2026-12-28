@@ -1,5 +1,6 @@
 # ruff: noqa: F811  (a test parameter naming an imported fixture)
 
+import json
 import re
 from pathlib import Path
 
@@ -49,8 +50,6 @@ def test_a_run_killed_mid_flight_is_recovered_by_a_second_process(cache, cli):
             "--repo",
             REPO,
             "run-1",
-            "--controller",
-            "run-ctl-1a",
         ).returncode
         == 0
     )
@@ -91,7 +90,7 @@ def test_a_run_killed_mid_flight_is_recovered_by_a_second_process(cache, cli):
 
 
 def test_show_prints_the_run_without_touching_it(cache, cli):
-    cli("start", "--repo", REPO, "run-1", "--controller", "ctl")
+    cli("start", "--repo", REPO, "run-1")
     cli(
         "clump",
         "run-1",
@@ -201,3 +200,13 @@ def test_resume_without_a_run_id_reports_an_unreadable_run_file(cache, cli):
     Path(cache, "broken.json").write_text("{not json")
     out = cli("resume", "--repo", REPO).stdout
     assert "unreadable   broken.json" in out, out
+
+
+def test_session_workers_reports_this_repos_broken_run_file_and_not_anothers(cache):
+    mine = json.dumps({"run_id": "mine", "repo": REPO})
+    other = json.dumps({"run_id": "theirs", "repo": "/somewhere/else"})
+    Path(cache, "mine.json").write_text(mine)
+    Path(cache, "theirs.json").write_text(other)
+    workers, unreadable = runfile.session_workers(REPO, cache)
+    assert workers == []
+    assert [line.split(":")[0] for line in unreadable] == ["mine.json"], unreadable

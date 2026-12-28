@@ -282,7 +282,9 @@ def test_unreadable_run_file_fails_closed_for_mixed_backend_guard_3018(sb):
     assert "passed over: #1 run file unreadable" in r.stdout
     assert "in-progress" in sb.labels(1)
     assert [c["n"] for c in sb.dispatch_runs()] == ["2"]
-    assert not sb.prompts()
+    # The file is a run file of this repo whether or not a `.lock` sits beside it, so the
+    # host's look at it fails and the host is told which file.
+    assert [p[3] for p in sb.prompts() if "drain-me__repo-1.json" in p[3]], sb.prompts()
 
 
 def test_mixed_backend_open_pr_that_disappears_mid_wait_passes_over_without_handing_to_chris_3018(

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """One run's state, machine-readable, at `~/.cache/spec-run/<run-id>.json`:
 
-    python3 implement-spec/runfile.py start    <run-id> --repo <checkout> [--controller <agent>]
+    python3 implement-spec/runfile.py start    <run-id> --repo <checkout>
     python3 implement-spec/runfile.py clump    <run-id> --tickets 901,902 --workspace <path> --agent <name> [--backend claude|agy] [--subagent-branch <name>]
     python3 implement-spec/runfile.py job      <run-id> --clump 901 --cores 8 | --none | --done
     python3 implement-spec/runfile.py land     <run-id> --clump 901 --sha <sha>
@@ -11,7 +11,7 @@
     python3 implement-spec/runfile.py show     <run-id>
     python3 implement-spec/runfile.py resume   [--repo <checkout>]
 
-It holds the run id, the controller's herdr agent name, the **target repo**
+It holds the run id, the **target repo**
 (the absolute path of the primary checkout of the repo the run works on), and
 one entry per clump — its ticket list, its workspace, its worker's kind (a
 `herdr` **pane** or a background **subagent**) and name (the herdr agent name,
@@ -29,6 +29,7 @@ write replaces the file in one step: `references/run-file.md`, which is where
 those reasons live rather than being restated here.
 """
 
+import json
 import re
 import sys
 from pathlib import Path
@@ -121,10 +122,19 @@ def settled(entry):
 
 
 def session_workers(repo, root=None):
+    """`(workers, unreadable)`: `(run id, clump)` for every unsettled subagent clump of `repo`'s
+    run files, and a line for each file that could not be read. A file that parses as another
+    repo's, or as no repo's, is not this repo's to report; one that is not JSON could be anyone's
+    and is reported. `root` is for a test: the module finds its own."""
     workers, unreadable = [], []
     for target, run, error in run_files(root):
         if error is not None:
-            unreadable.append(f"{target.name}: {error}")
+            try:
+                mine = json.loads(target.read_text()).get("repo") == repo
+            except (OSError, ValueError, AttributeError):
+                mine = True
+            if mine:
+                unreadable.append(f"{target.name}: {error}")
             continue
         if run.get("repo") != repo:
             continue
@@ -154,11 +164,7 @@ def render_session_workers(workers, unreadable):
 def render(run):
     """The run as the controller reads it back: one header line, one line per
     clump, landings marked with their sha and closes with their reason."""
-    lines = [
-        f"run {run['run_id']}  "
-        f"controller {run['controller'] or '-'}  "
-        f"repo {run.get('repo') or 'none recorded'}"
-    ]
+    lines = [f"run {run['run_id']}  repo {run.get('repo') or 'none recorded'}"]
     for entry in run["clumps"]:
         state = (
             f"landed {entry['landed']}"
@@ -215,7 +221,6 @@ def main(argv):
 
     new = subs.add_parser("start", help="create the run file")
     new.add_argument("run_id")
-    new.add_argument("--controller", help="the controller's herdr agent name")
     new.add_argument(
         "--repo",
         required=True,
@@ -311,7 +316,7 @@ def main(argv):
     root = env_root()
     try:
         if args.command == "start":
-            print(render(start(args.run_id, args.controller, root, args.repo)))
+            print(render(start(args.run_id, root, args.repo)))
         elif args.command == "clump":
             if args.backend == AGY and not args.workspace:
                 raise RunFileError("--backend agy requires --workspace <path>")

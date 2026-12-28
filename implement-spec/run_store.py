@@ -86,12 +86,12 @@ def checked_run_id(run_id):
 
 
 def cache_root(root=None):
-    return root or str(Path(CACHE_DIR).expanduser())
+    """`root` when a test passes one, else `SPEC_RUN_CACHE_DIR`, else the default."""
+    return root or env_root() or str(Path(CACHE_DIR).expanduser())
 
 
 def env_root():
-    """The root a CLI passes down: `SPEC_RUN_CACHE_DIR`, `~` expanded, or None for
-    the default. Resolved here once and handed to in-process calls as `root`."""
+    """`SPEC_RUN_CACHE_DIR`, `~` expanded, or None for the default."""
     override = os.environ.get("SPEC_RUN_CACHE_DIR")
     return str(Path(override).expanduser()) if override else None
 
