@@ -30,11 +30,15 @@ link() {
 }
 
 # A tool this repo deleted: its link from an earlier install would dangle.
-for gone in issue-counts repo-hygiene automode-entry; do
-  if [ "$(readlink "$HOME/.local/bin/$gone" 2>/dev/null)" = "$here/bin/$gone" ]; then
-    rm "$HOME/.local/bin/$gone"
-    echo "removed retired $HOME/.local/bin/$gone"
-  fi
+for dest in "$HOME"/.local/bin/*; do
+  case "$(readlink "$dest" 2>/dev/null)" in
+    "$here"/bin/*)
+      if [ ! -e "$dest" ]; then
+        rm "$dest"
+        echo "removed retired $dest"
+      fi
+      ;;
+  esac
 done
 
 link bin/job-run                "$HOME/.local/bin/job-run"
