@@ -344,3 +344,9 @@ def test_a_worker_idle_with_only_a_draft_pr_has_not_put_a_pr_up_3329(sb):
     assert "the PR is up but" not in prompts[0][3]
     assert "SendMessage" in prompts[0][3], "a plain bundle's nudge goes to the host"
     assert prompts[0][4:7] == ["--wait", "--until", "working"]
+
+
+def test_a_nudge_on_a_ready_pr_carries_the_reason_the_check_failed_3329():
+    text = drain_work.nudge_text("it is DIRTY", True, "ticket")
+    assert "the PR is up but drain's check of it failed: it is DIRTY" in text
+    assert "the PR is not up yet" in drain_work.nudge_text("idle", False, "ticket")

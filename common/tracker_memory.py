@@ -121,8 +121,12 @@ class MemoryTracker:
     def open_prs(self, head):
         self._check("open_prs")
         return [
-            {"number": p["number"], "url": p["url"], "baseRefName": p.get("base"),
-             "isDraft": bool(p.get("isDraft"))}
+            {
+                "number": p["number"],
+                "url": p["url"],
+                "baseRefName": p.get("base"),
+                "isDraft": bool(p.get("isDraft")),
+            }
             for p in self._prs
             if p.get("head") == head
         ]

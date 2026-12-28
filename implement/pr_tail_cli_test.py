@@ -79,7 +79,7 @@ def test_the_call_after_a_draft_reuses_the_pr_marks_it_ready_and_records_pr_up(w
     world.gh["workflow"] = CI
     world.gh["open_prs"] = [{"number": 9, "url": "u9", "baseRefName": "main"}]
     world.gh["view"]["isDraft"] = True
-    got = tail(world)
+    got = tail(world, body=BODY + f"Seam run at: {world.head}\n")
     assert got.returncode == 0, got.stdout + got.stderr
     assert world.gh_calls("pr", "create") == []
     ready = world.gh_calls("pr", "ready")
@@ -87,6 +87,40 @@ def test_the_call_after_a_draft_reuses_the_pr_marks_it_ready_and_records_pr_up(w
     assert "pr-up" in verdicts(got) and "FAIL" not in got.stdout
     calls = [c[:2] for c in json.loads(world.state.read_text())["calls"]]
     assert calls.index(["pr", "edit"]) < calls.index(["pr", "ready"])
+
+
+def test_a_draft_is_not_marked_ready_on_a_body_without_the_seam_line(world):
+    world.gh["open_prs"] = [{"number": 9, "url": "u9", "baseRefName": "main"}]
+    world.gh["view"]["isDraft"] = True
+    got = tail(world, body=BODY + "Seam run at: " + "0" * 40 + "\n")
+    assert got.returncode == 1 and "pr        FAIL:" in got.stdout, got.stdout
+    assert world.gh_calls("pr", "ready") == []
+    assert "pr-up" not in verdicts(got)
+
+
+def test_a_view_that_does_not_say_isdraft_is_read_as_a_draft(world):
+    world.gh["open_prs"] = [{"number": 9, "url": "u9", "baseRefName": "main"}]
+    del world.gh["view"]["isDraft"]
+    got = tail(world)
+    assert got.returncode == 1 and world.gh_calls("pr", "ready") == []
+
+
+def test_a_draft_call_on_an_open_draft_keeps_it_a_draft(world):
+    world.gh["workflow"] = CI
+    world.gh["open_prs"] = [{"number": 9, "url": "u9", "baseRefName": "main"}]
+    world.gh["view"]["isDraft"] = True
+    got = tail(world, "--draft")
+    assert got.returncode == 0, got.stdout + got.stderr
+    assert world.gh_calls("pr", "ready") == []
+    assert world.gh_calls("pr", "edit")[0][2] == "9"
+
+
+def test_a_draft_call_on_a_ready_pr_leaves_it_and_its_body_alone(world):
+    world.gh["workflow"] = CI
+    world.gh["open_prs"] = [{"number": 9, "url": "u9", "baseRefName": "main"}]
+    got = tail(world, "--draft")
+    assert got.returncode == 0, got.stdout + got.stderr
+    assert world.gh_calls("pr", "edit") == [] and world.gh_calls("pr", "ready") == []
 
 
 def test_a_pr_already_ready_is_not_marked_ready_again(world):

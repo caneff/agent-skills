@@ -21,8 +21,8 @@ into `origin/spec-<p>`, and has no closing-issue check.
 
 A repo that is not the user's is refused here, as is the default branch: the
 push and the create run where the git guard cannot read them. Exit 0 every step
-passed; 1 a step failed; 4 `--draft` opened nothing (no PR checks); 3 checks still running at `--checks-seconds`, none
-failed (run it again); 2 a usage error.
+passed; 1 a step failed; 4 `--draft` opened nothing (no PR checks); 3 checks
+still running at `--checks-seconds`, none failed (run it again); 2 a usage error.
 """
 
 import argparse
@@ -183,18 +183,23 @@ class Tail:
                     f"`gh pr edit {found[0]['number']} --base {wanted}`"
                 )
             self.pr = str(found[0]["number"])
+            url = found[0]["url"]
+            view = issue_tracker.GhTracker(self.slug).pr_view(self.pr, "isDraft")
+            is_draft = (
+                view.get("isDraft") is not False
+            )  # an unsure read counts as a draft
+            if self.args.draft and not is_draft:
+                say("pr", f"pass: {url} (already ready, left as it is)")
+                return
             shellcmd.gh(
                 ["pr", "edit", self.pr, "--repo", self.slug, "--body-file", self.body]
             )
-            if self.args.draft:
-                say("pr", f"pass: {found[0]['url']} (already open, body rewritten)")
+            if self.args.draft or not is_draft:
+                say("pr", f"pass: {url} (already open, body rewritten)")
                 return
-            view = issue_tracker.GhTracker(self.slug).pr_view(self.pr, "isDraft")
-            if view.get("isDraft") is not False:  # a draft, or a read that did not say
-                shellcmd.gh(["pr", "ready", self.pr, "--repo", self.slug])
-                say("pr", f"pass: {found[0]['url']} (body rewritten, marked ready)")
-            else:
-                say("pr", f"pass: {found[0]['url']} (already open, body rewritten)")
+            self.require_seam_line()
+            shellcmd.gh(["pr", "ready", self.pr, "--repo", self.slug])
+            say("pr", f"pass: {url} (body rewritten, marked ready)")
             return
         command = ["pr", "create", "--repo", self.slug, "--head", self.branch]
         command += ["--title", self.args.title, "--body-file", self.body]
@@ -208,6 +213,17 @@ class Tail:
             raise StepError(f"gh pr create printed no PR URL: {url}")
         self.pr = found[1]
         say("pr", f"pass: {url[0]}")
+
+    def require_seam_line(self):
+        """A draft turns ready only on a body that names the seam's verdict at HEAD, so a
+        red or missing seam leaves it a draft (#3329)."""
+        head = shellcmd.git(["rev-parse", "HEAD"]).stdout.strip()
+        body = Path(self.body).read_text(encoding="utf-8")
+        if not re.search(rf"^Seam (run|deferred) at: {head}\b", body, re.M):
+            raise StepError(
+                f"{self.body} has no `Seam run at: {head}` line: the draft stays a draft "
+                "until the seam has passed at HEAD"
+            )
 
     def listing(self):
         """What the nightly backstop reads. It gates nothing, so a

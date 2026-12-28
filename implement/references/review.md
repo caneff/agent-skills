@@ -97,8 +97,8 @@ round follows steps 2–3 below keyed on the spec number:
 
    Write the file even when every reviewer found nothing: it is then empty,
    and its absence is not a clean review. One line per finding id; a changed
-   disposition rewrites its line. Then commit and, **before the seam, on a plain ticket in your own repo**, open the
-   draft so CI runs beside it (#3329):
+   disposition rewrites its line. Then commit and, **before the seam, on a plain
+   ticket in your own repo**, open the draft so CI runs beside it (#3329):
 
    ```
    python3 ~/.agents/skills/implement/pr_tail.py --draft --title "<title>" --ticket <n> [--ticket <m>]
