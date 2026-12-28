@@ -141,13 +141,13 @@ def look(ctx, branch, agent, bundle, restarted, unmoved):
         owner, clump = mixed
         if live_work(clump["workspace"], subagent=True):
             return Look("working")
-        if drain_shell.open_pr(ctx, branch):
+        if drain_shell.ready_pr(ctx, branch):
             return Look("idle", "pr")
         raise drain_errors.MixedBackend(owner)
     status = host_status(ctx, agent, bundle)
     outcome, busy, lost, unpushed = None, False, False, False
     if status is None or status in drain_config.IDLE:
-        if drain_shell.open_pr(ctx, branch):
+        if drain_shell.ready_pr(ctx, branch):
             # a worker that is gone pushes nothing
             unpushed = (
                 bool(unmoved)

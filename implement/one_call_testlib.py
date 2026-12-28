@@ -27,7 +27,9 @@ def done(text="", code=0):
 if a[:2] == ["api", "user"]:
     done(st["login"])
 if a[:1] == ["api"] and a[-1].endswith("contents/.github/workflows"):
-    done("[]")
+    done(json.dumps([{"type": "file", "name": "ci.yml", "path": ".github/workflows/ci.yml"}] if st.get("workflow") else []))
+if a[:1] == ["api"] and a[-1].endswith("contents/.github/workflows/ci.yml"):
+    done(st["workflow"])
 if a[:2] == ["issue", "view"]:
     done(st["issue"])
 if a[:2] == ["issue", "comment"]:
@@ -37,6 +39,9 @@ if a[:2] == ["pr", "list"]:
 if a[:2] == ["pr", "create"]:
     done("https://github.com/o/r/pull/9")
 if a[:2] == ["pr", "edit"]:
+    done()
+if a[:2] == ["pr", "ready"]:
+    st["view"]["isDraft"] = False
     done()
 if a[:2] == ["pr", "view"]:
     wanted = a[a.index("--json") + 1].split(",")

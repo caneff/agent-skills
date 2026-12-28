@@ -11,20 +11,6 @@ from drain_sandbox import SPEC
 from drain_testlib import ResumeRig, handed
 
 
-def test_a_failed_check_prompts_the_worker_with_the_reason_and_waits_for_it_to_start_working(
-    sb,
-):
-    sb.write_state({1: {}})
-    r = sb.drain("--once", env={"DRAFT_TICKETS": "1"})
-    assert "then check again" not in r.stdout, "a draft is fixed without a push"
-    prompts = sb.prompts()
-    assert len(prompts) == 1
-    assert "the PR is up but drain's check of it failed" in prompts[0][3]
-    assert "still a draft" in prompts[0][3]
-    assert "SendMessage" in prompts[0][3], "a plain bundle's nudge goes to the host"
-    assert prompts[0][4:7] == ["--wait", "--until", "working"]
-
-
 def test_a_blocked_worker_with_no_pr_is_handed_over_and_never_prompted_2303(sb):
     sb.write_state({1: {}})
     sb.drain("--once", env={"FAIL_TICKETS": "1", "HERDR_STATUS": "blocked"})
@@ -347,3 +333,20 @@ def test_a_red_seam_failure_carries_what_main_had_red_3308():
         True,
     )
     assert not failure.door
+
+
+def test_a_worker_idle_with_only_a_draft_pr_has_not_put_a_pr_up_3329(sb):
+    sb.write_state({1: {}})
+    sb.drain("--once", env={"DRAFT_TICKETS": "1"})
+    prompts = sb.prompts()
+    assert len(prompts) == 1
+    assert "it is not done" in prompts[0][3]
+    assert "the PR is up but" not in prompts[0][3]
+    assert "SendMessage" in prompts[0][3], "a plain bundle's nudge goes to the host"
+    assert prompts[0][4:7] == ["--wait", "--until", "working"]
+
+
+def test_a_nudge_on_a_ready_pr_carries_the_reason_the_check_failed_3329():
+    text = drain_work.nudge_text("it is DIRTY", True, "ticket")
+    assert "the PR is up but drain's check of it failed: it is DIRTY" in text
+    assert "the PR is not up yet" in drain_work.nudge_text("idle", False, "ticket")

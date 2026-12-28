@@ -54,7 +54,7 @@ def nudge_text(reason, pr_up, kind, conflict_with=None):
 def nudge(ctx, agent, branch, reason, kind, conflict_with=None):
     """Prompt the worker with why the last try failed and wait for it to start
     working, so the next look at it is not the idle it was in before the prompt."""
-    pr_up = bool(drain_shell.open_pr(ctx, branch))
+    pr_up = bool(drain_shell.ready_pr(ctx, branch))
     text = nudge_text(reason, pr_up, kind, conflict_with)
     drain_worker.prompt_agent(
         ctx, agent, drain_dispatch.via_host(text, drain_config.backend_of(ctx))

@@ -61,6 +61,13 @@ def open_pr(ctx, branch):
     return prs[0] if prs else None
 
 
+def ready_pr(ctx, branch):
+    """The open PR of `branch` unless it is a draft: a worker that ends with only a draft
+    (its seam run red, or cut short) has not put a PR up (#3329)."""
+    pr = open_pr(ctx, branch)
+    return None if pr and pr.get("isDraft") else pr
+
+
 def relabel(ctx, n, add, also_remove=()):
     """Move ticket `n` from in-progress to `add`, dropping drain's assignment and `also_remove`."""
     asked(ctx.tracker.relabel, n, [add], [drain_config.CLAIMED, *also_remove], "@me")
