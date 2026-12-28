@@ -255,6 +255,15 @@ blocks "analyze with XDG_RUNTIME_DIR set to itself" 'XDG_RUNTIME_DIR=$XDG_RUNTIM
 blocks "analyze with an emptied XDG_RUNTIME_DIR" 'XDG_RUNTIME_DIR= systemd-analyze --user verify t.service' "$sa"
 blocks "analyze after an unrelated assignment" 'XDG_RUNTIME_DIR=/tmp/x true; systemd-analyze --user verify t.service' "$sa"
 blocks "analyze after an echo naming the variable" 'echo XDG_RUNTIME_DIR=x; systemd-analyze --user verify t.service' "$sa"
+blocks "analyze with the real dir spelled /run/user/UID" 'XDG_RUNTIME_DIR=/run/user/$(id -u) systemd-analyze --user verify t.service' "$sa"
+blocks "analyze with the real dir spelled /run/user/1000" 'XDG_RUNTIME_DIR=/run/user/1000 systemd-analyze --user verify t.service' "$sa"
+blocks "analyze with the real dir plus a slash" 'XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR/ systemd-analyze --user verify t.service' "$sa"
+blocks "analyze with a default-valued dir" 'XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/x} systemd-analyze --user verify t.service' "$sa"
+blocks "analyze under find -exec" 'find . -name "*.service" -exec systemd-analyze --user verify {} +' "$sa"
+blocks "analyze after a prefix on another command" 'XDG_RUNTIME_DIR=/tmp/x true && systemd-analyze --user verify t.service' "$sa"
+allows "analyze named in a heredoc body" "cat > notes.md <<'EOF'
+systemd-analyze --user verify t.service
+EOF"
 allows "analyze with its own XDG_RUNTIME_DIR" 'XDG_RUNTIME_DIR=$(mktemp -d) systemd-analyze --user verify t.service'
 allows "analyze verify --user with its own dir" 'XDG_RUNTIME_DIR=/tmp/x systemd-analyze verify --user t.service'
 allows "analyze with env and its own dir" 'env XDG_RUNTIME_DIR=/tmp/x systemd-analyze --user verify t.service'

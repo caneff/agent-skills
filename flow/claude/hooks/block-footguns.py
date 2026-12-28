@@ -58,11 +58,11 @@ block-dangerous-git.sh.
    a watch inside `job-run ... -- bash -c '...'` counts. A non-numeric interval is
    refused: it cannot be shown to be 30 or more. `--help` is not a watch.
 
-8. `systemd-analyze --user verify` or `condition` with no `XDG_RUNTIME_DIR` of its own.
+8. `systemd-analyze --user verify` or `condition` (also under `find -exec`) with no `XDG_RUNTIME_DIR` of its own.
    Both replace `$XDG_RUNTIME_DIR/systemd/private` with a socket nobody listens on
    (systemd 255.4), and `job-run` reaches the user manager only through it, so every
    capped job is refused until `systemctl --user daemon-reexec`. Passes when the
-   command is prefixed with an `XDG_RUNTIME_DIR` value other than itself (a prefix
+   command is prefixed with an `XDG_RUNTIME_DIR` value other than the real one (`$XDG_RUNTIME_DIR…`, `/run/user/…`) (a prefix
    assignment, `env`) or an earlier `export` in the call sets one. The other subcommands tried (`calendar`, `timespan`,
    `timestamp`, `unit-paths`, `syscall-filter`, `exit-status`, `capability`,
    `inspect-elf`) leave the socket alone and pass; `security` and `dump` talk to the
