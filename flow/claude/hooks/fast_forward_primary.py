@@ -22,6 +22,9 @@ from footgun_shell import launched
 from git_guard_scan import GIT, placed, pushes_of, split_heredocs, unit_of
 
 UNPLAIN = re.compile(r"[\s$`()<>~\\*?\[{]")
+# A launcher's option that moves the push: `-C`/`-D` alone, attached or in a cluster, and
+# `--chdir`, abbreviated or not.
+MOVES = re.compile(r"-[A-Za-z]*[CD].*|--ch.*")
 OPTION_VALUES = {"-o", "--push-option", "--repo", "--receive-pack", "--exec"}
 WHOLE_REPO = {"--all", "--mirror", "--tags", "--delete", "-d", "--prune"}
 
@@ -62,7 +65,7 @@ def pushes(unit):
 
 def parsed(push, unit, cwd):
     """(dir, remote, refspecs) of one push, or Skip saying why not."""
-    if any(w in ("-C", "--chdir") or w.startswith("--chdir=") for w in push.prefix):
+    if any(MOVES.fullmatch(w) for w in push.prefix):
         raise Skip("a launcher changes the directory the push runs in")
     directory = unit.lead or cwd
     for a, b in pairwise(push.opts):

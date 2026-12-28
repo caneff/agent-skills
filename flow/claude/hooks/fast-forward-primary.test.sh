@@ -223,5 +223,10 @@ out=$(event "$primary" "env -C $other_wt git push origin HEAD:main" | bash "$hoo
 grep -q "could not parse" <<<"$(ctx <<<"$out")" && [ "$(git -C "$primary" rev-parse HEAD)" = "$before_a" ] \
   && [ "$(git -C "$other_world/primary" rev-parse HEAD)" = "$before_b" ] \
   && pass "env -C is could not parse and syncs nothing" || fail "env -C: $out"
+for launcher in "env -C$other_wt" "env --chd=$other_wt"; do
+  out=$(event "$primary" "$launcher git push origin HEAD:main" | bash "$hook")
+  grep -q "could not parse" <<<"$(ctx <<<"$out")" && [ "$(git -C "$primary" rev-parse HEAD)" = "$before_a" ] \
+    && pass "an attached or abbreviated chdir syncs nothing: ${launcher%% /*}" || fail "$launcher: $out"
+done
 
 [ "$fails" = 0 ] && echo "ALL PASS" || { echo "FAILURES"; exit 1; }
