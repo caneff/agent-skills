@@ -1,3 +1,5 @@
+import inspect
+
 import drain_claims
 import drain_config
 import drain_dispatch
@@ -87,7 +89,11 @@ def test_a_host_gone_in_a_conflicts_fix_round_ends_the_wait_3072(d, ctx, monkeyp
     monkeypatch.setattr(drain_shell, "pr_head", lambda ctx, branch: "a" * 40)
     try:
         ended = drain_worker.wait_for_worker(
-            ctx, "implement-1", "repo-host", [1], unmoved="a" * 40
+            ctx,
+            "implement-1",
+            "repo-host",
+            [1],
+            wait=drain_worker.Wait(unmoved="a" * 40),
         )
     except drain_errors.DrainError as exc:
         ended = str(exc)
@@ -107,7 +113,11 @@ def test_a_push_ends_the_wait_on_an_unmoved_head_and_not_the_grace_3143(
         lambda ctx, branch: ("a" if rig.clock.tick < 5 else "b") * 40,
     )
     ended = drain_worker.wait_for_worker(
-        ctx, "implement-1", "repo-host", [1], unmoved="a" * 40
+        ctx,
+        "implement-1",
+        "repo-host",
+        [1],
+        wait=drain_worker.Wait(unmoved="a" * 40),
     )
     assert (ended, rig.clock.tick) == ("pr", 5)
 
@@ -181,11 +191,11 @@ def test_a_failed_resume_prompt_is_the_one_resume_across_a_bundles_waits(
             (1, "no start"),
         )[1],
     )
-    shared = set()
+    shared = drain_worker.Wait()
     for _ in range(2):  # work()'s two attempts: the second wait must not resume again
         with pytest.raises(drain_errors.DrainError):
             drain_worker.wait_for_worker(
-                ctx, "spec-1", "repo-host", [1], kind=drain_config.SPEC, resumed=shared
+                ctx, "spec-1", "repo-host", [1], kind=drain_config.SPEC, wait=shared
             )
     assert len(rig.prompts) == 1
 
@@ -347,3 +357,7 @@ def test_a_red_seam_failure_carries_what_main_had_red_3308():
         True,
     )
     assert not failure.door
+
+
+def test_failed_try_takes_six_parameters_or_fewer_3334():
+    assert len(inspect.signature(drain_work.failed_try).parameters) <= 6

@@ -163,11 +163,16 @@ def _start_bundle(ctx, anchor, branch, others, kind, bundle):
         raise
 
 
-def verify_and_merge(ctx, branch, anchor, kind, reran):
+def verify_and_merge(ctx, branch, anchor, kind, reran, wait=None):
     """The settled, verified and merged PR's view of `branch`, with `before` (main's sha just
     before the merge, for the deploy, #1726). A merge refused to a one-way door is a `DoorHold`
     carrying Chris's lines."""
-    view = drain_merge.verify_pr(ctx, branch, anchor, kind, reran)
+    reruns = len(reran)
+    try:
+        view = drain_merge.verify_pr(ctx, branch, anchor, kind, reran)
+    finally:
+        if wait is not None and len(reran) > reruns:
+            wait.also.append("re-ran its failed checks")
     # `{before}` of the deploy: main may have moved during the checks
     drain_shell.git(["fetch", "-q", "origin"], cwd=ctx.root)
     view["before"] = drain_finish.main_sha(ctx)
@@ -204,35 +209,21 @@ def failure_of(exc):
     return drain_errors.Failure(text, door=isinstance(exc, drain_errors.DoorHold))
 
 
-def failed_try(
-    ctx, exc, branch, bundle, started, tries, attempt, did, since, last, mixed, counts
-):
-    """`(failure, final)` for a try that raised the `DrainError` `exc`: its line is appended to
-    `tries`, and the bundle is announced if no try got that far. `final` says no second try is
-    owed: an `IdleAfterResume`, a `Hold`, a second `Conflict`, or a mixed-backend PR (never
-    cross-backend nudge). `counts` is `((resumed_agents, restarted, reran), (the sizes
-    those had before the try))`."""
+def failed_try(ctx, exc, started, bundle, tries, line):
+    """The `Failure` of a try that raised the `DrainError` `exc`: `line`, the `(attempt, did,
+    commits, also)` of the try, is appended to `tries`, and the bundle is announced if no try
+    got that far."""
     failure = failure_of(exc)
-    (resumed_agents, restarted, reran), (prompted, started_again, reruns) = counts
-    also = []
-    if len(resumed_agents) > prompted:
-        also.append("prompted it to continue while idle with no PR")
-    if len(restarted) > started_again:
-        also.append("restarted its host session")
-    if len(reran) > reruns:
-        also.append("re-ran its failed checks")
-    tries.append(
-        drain_tries.line(
-            attempt,
-            did,
-            drain_tries.commits(ctx, branch, since),
-            also,
-            one_line(failure, drain_config.REASON_CHARS),
-        )
-    )
+    tries.append(drain_tries.line(*line, one_line(failure, drain_config.REASON_CHARS)))
     if not started:  # a failure before the announce (a dispatch that failed after the claim): the bundle was still worked
         announce(ctx, bundle[0], bundle)
         started[:] = bundle
+    return failure
+
+
+def last_try(exc, failure, last, mixed):
+    """`(failure, final)`: `final` says no second try is owed: an `IdleAfterResume`, a `Hold`,
+    a second `Conflict`, or a mixed-backend PR (never cross-backend nudge)."""
     again = isinstance(exc, drain_errors.Conflict) and last > 2
     if again:
         failure = dataclasses.replace(
@@ -261,7 +252,7 @@ def work(ctx, anchor, others, resumed, started, kind, reran, tries=None):
         drain_errors.Failure(""),
         [anchor],
     )
-    resumed_agents, restarted = set(), set()
+    wait = drain_worker.Wait()
     # The worker's branch and agent are named for the lowest ticket in the
     # bundle, so every ticket bundled with the anchor is a higher number.
     others = [t for t in others if t[0] > anchor]
@@ -278,7 +269,6 @@ def work(ctx, anchor, others, resumed, started, kind, reran, tries=None):
         )
     attempt, last = 1, 2
     conflict = None  # the `Conflict` whose fix round is not over
-    unmoved = None  # the PR head that only a push can fix, while that push is awaited
     while attempt <= last:
         did = (
             f"prompted with try {attempt - 1}'s failure"
@@ -288,11 +278,7 @@ def work(ctx, anchor, others, resumed, started, kind, reran, tries=None):
             else "started the worker"
         )
         since = drain_tries.head(ctx, branch)
-        prompted, reruns, started_again = (
-            len(resumed_agents),
-            len(reran),
-            len(restarted),
-        )
+        wait.also.clear()
         try:
             if attempt > 1:
                 why = str(conflict) if conflict else str(failure)
@@ -310,38 +296,36 @@ def work(ctx, anchor, others, resumed, started, kind, reran, tries=None):
                     agent,
                     tickets,
                     kind=kind,
-                    resumed=resumed_agents,
-                    restarted=restarted,
-                    unmoved=unmoved,
+                    wait=wait,
                 )
                 == "closed"
             ):
                 return drain_finish.finish_closed(ctx, branch, tickets), None
-            conflict = unmoved = None
-            view = verify_and_merge(ctx, branch, anchor, kind, reran)
+            conflict = wait.unmoved = None
+            view = verify_and_merge(ctx, branch, anchor, kind, reran, wait)
         except drain_errors.Deferred as exc:
             return [defer(ctx, tickets, exc)], None
         except drain_errors.DrainError as exc:
-            failure, final = failed_try(
+            failure = failed_try(
                 ctx,
                 exc,
-                branch,
-                bundle,
                 started,
+                bundle,
                 tries,
-                attempt,
-                did,
-                since,
-                last,
-                mixed,
-                ((resumed_agents, restarted, reran), (prompted, started_again, reruns)),
+                (
+                    attempt,
+                    did,
+                    drain_tries.commits(ctx, branch, since),
+                    list(wait.also),
+                ),
             )
+            failure, final = last_try(exc, failure, last, mixed)
             if final:
                 return None, failure
             if isinstance(exc, drain_errors.Conflict):
                 conflict, last = exc, 3
             if isinstance(exc, (drain_errors.Conflict, drain_errors.SeamRed)):
-                unmoved = exc.head
+                wait.unmoved = exc.head
         else:
             return drain_finish.finish(ctx, anchor, branch, view), None
         attempt += 1
