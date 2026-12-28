@@ -1,13 +1,12 @@
-"""Draw a solve guide's missing grids through sudokupad-render's state mode:
+"""Draw a solve guide's missing grids through sudokupad-render:
 
     render_grids.py <puzzle.scl.txt> <grids dir> <id>...
 
 Runs under sudokupad-render's project (`uv run --project`), which `rerender.sh` does.
 `<grids dir>/grids.json` holds the requests `solve-guide --grids` wrote, each `{"id",
 "actions", "cosmetics"}` (sudoku-kit's `guide_grids`), the last two empty: a request is
-for the bare board. Per id named, one launch writes
-`<grids dir>/<id>.scl.txt` (the puzzle), `<id>.png` and
-`<id>.viewbox` (`x y w h`, 64 units per cell). `<grids dir>/board.json` holds `{"top",
+for the bare board. Per id named, one launch writes `<grids dir>/<id>.scl.txt` (the
+puzzle), `<id>.png` and `<id>.viewbox` (`x y w h`, 64 units per cell). `<grids dir>/board.json` holds `{"top",
 "left", "cellSize"}`: the regions' corner on the sheet and the puzzle's stated cell size
 (`null` when it states none), so a caller can place marks over a grid's PNG.
 
@@ -22,6 +21,7 @@ from pathlib import Path
 
 from sudokupad_render import codec
 from sudokupad_render.render_real import RenderError, screenshot
+
 
 def corner(puzzle):
     """(top, left): where the regions' square starts on the sheet; (0, 0) with no regions."""
@@ -48,7 +48,9 @@ def main(argv):
         )
         return 2
     marked = [
-        i for i in ids if requests[i].get("actions") or any(requests[i].get("cosmetics", {}).values())
+        i
+        for i in ids
+        if requests[i].get("actions") or any(requests[i].get("cosmetics", {}).values())
     ]
     if marked:
         print(

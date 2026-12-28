@@ -194,13 +194,16 @@ if [ "$rc" -ne 0 ] || [ "$(cat "$g/guide-r2.html")" != "<html>page v2</html>" ] 
   echo "FAIL: a wording-only edit launched a render or ran the guide twice (rc=$rc, launches=$(launches)): $out"; fail=1
 fi
 
-cp "$g/requests.json" "$tmp/bare.json"
 sed 's/"id": "aaaa", "actions": \[\]/"id": "aaaa", "actions": ["sl:r1c1"]/' "$g/requests.json" > "$g/grids/grids.json"
 out=$(cd "$g" && PYTHONPATH="$render/src" FAKE_RENDER_LOG="$log" python3 "$here/render_grids.py" original.scl.txt grids aaaa 2>&1); rc=$?
 if [ "$rc" -ne 2 ] || [[ "$out" != *aaaa* ]]; then
   echo "FAIL: render_grids.py did not refuse a request with actions, naming its id (rc=$rc): $out"; fail=1
 fi
-cp "$tmp/bare.json" "$g/grids/grids.json"
+sed 's/"id": "aaaa", "actions": \[\], "cosmetics": {"lines": \[\]/"id": "aaaa", "actions": [], "cosmetics": {"lines": [{"wayPoints": []}]/' "$g/requests.json" > "$g/grids/grids.json"
+out=$(cd "$g" && PYTHONPATH="$render/src" FAKE_RENDER_LOG="$log" python3 "$here/render_grids.py" original.scl.txt grids aaaa 2>&1); rc=$?
+if [ "$rc" -ne 2 ] || [[ "$out" != *aaaa* ]]; then
+  echo "FAIL: render_grids.py did not refuse a request with cosmetics, naming its id (rc=$rc): $out"; fail=1
+fi
 
 sed -i 's/"bbbb"/"cccc"/' "$g/requests.json"
 out=$(run "$g"); rc=$?
