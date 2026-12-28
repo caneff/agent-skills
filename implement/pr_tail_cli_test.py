@@ -102,7 +102,8 @@ def test_a_view_that_does_not_say_isdraft_is_read_as_a_draft(world):
     world.gh["open_prs"] = [{"number": 9, "url": "u9", "baseRefName": "main"}]
     del world.gh["view"]["isDraft"]
     got = tail(world)
-    assert got.returncode == 1 and world.gh_calls("pr", "ready") == []
+    assert got.returncode == 1 and "pr        FAIL:" in got.stdout, got.stdout
+    assert world.gh_calls("pr", "ready") == []
 
 
 def test_a_draft_call_on_an_open_draft_keeps_it_a_draft(world):
