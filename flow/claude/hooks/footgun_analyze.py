@@ -1,14 +1,10 @@
 """Guard 8 of block-footguns.py (`systemd-analyze --user`). Its rules are in that docstring."""
 
 import re
-from pathlib import Path
-
 from footgun_pkill import args_of
 from footgun_shell import scan_commands, strip_heredocs
 
-# Measured on systemd 255.4 against a scratch socket: these two replace
-# $XDG_RUNTIME_DIR/systemd/private; calendar, timespan, timestamp, unit-paths,
-# syscall-filter, exit-status, capability and inspect-elf leave it alone.
+# Which subcommands replace the socket, and how that was measured: guard 8.
 REPLACING = {"verify", "condition"}
 OWN_DIR = re.compile(r"XDG_RUNTIME_DIR=(?!\$XDG_RUNTIME_DIR$|\$\{XDG_RUNTIME_DIR\}$)(.+)")
 
