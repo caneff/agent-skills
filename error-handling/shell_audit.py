@@ -12,15 +12,12 @@ findings list."""
 import json
 import os
 import re
-import subprocess
 import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "all-audits" / "harness"))
-sys.path.insert(0, str(HERE.parent / "tests"))
 import auditlib
-import pinned_gate
 
 PREFIX = "error-handling"
 ERREXIT = re.compile(r"(?:^|\s)set\s+(?:-[a-zA-Z]*e|(?:\S+\s+)*-o\s+errexit)")
@@ -33,18 +30,6 @@ PRIORITY = ["or-true", "devnull-stderr", "no-pipefail", "no-set-e"]
 
 class AuditFailed(RuntimeError):
     """The audit could not run, so it has no findings to report."""
-
-
-def pinned_shellcheck():
-    """The shellcheck to run: the override, else the lockfile's. A pin that cannot be found is
-    `AuditFailed` (`pinned_gate` exits for its seam gates; this module raises)."""
-    override = os.environ.get("ERROR_HANDLING_SHELLCHECK")
-    if override:
-        return override
-    try:
-        return pinned_gate.pinned(PREFIX, "shellcheck", auditlib.SKILLS_ROOT)
-    except SystemExit as exc:
-        raise AuditFailed(str(exc.code)) from None
 
 
 def parse_shellcheck(json1_text):
@@ -73,16 +58,13 @@ def parse_shellcheck(json1_text):
 def run_shellcheck(binary, files, cwd):
     """Run `binary` over `files` (relative to `cwd`, at least one); rows, or
     `AuditFailed`."""
-    try:
-        r = subprocess.run(
-            [binary, "--norc", "-S", "style", "-f", "json1", "--", *files],
-            cwd=cwd,
-            capture_output=True,
-            text=True,
-            env={k: v for k, v in os.environ.items() if k != "SHELLCHECK_OPTS"},
-        )
-    except OSError as exc:
-        raise AuditFailed(f"shellcheck at {binary} could not start: {exc}") from None
+    r = auditlib.run_tool(
+        binary,
+        ["--norc", "-S", "style", "-f", "json1", "--", *files],
+        cwd,
+        AuditFailed,
+        env={k: v for k, v in os.environ.items() if k != "SHELLCHECK_OPTS"},
+    )
     if r.returncode not in (0, 1):
         cause = (
             "could not process some of the files"
@@ -227,7 +209,15 @@ def audit(root):
     files = shell_files(root)
     # shellcheck cannot parse bats; the silence scan still reads them.
     checked = [f for f in files if not f.endswith(".bats")]
-    rows = run_shellcheck(pinned_shellcheck(), checked, root) if checked else []
+    rows = (
+        run_shellcheck(
+            auditlib.python_tool("shellcheck", "ERROR_HANDLING_SHELLCHECK"),
+            checked,
+            root,
+        )
+        if checked
+        else []
+    )
     for rel in files:
         try:
             text = Path(root, rel).read_text(encoding="utf-8", errors="replace")

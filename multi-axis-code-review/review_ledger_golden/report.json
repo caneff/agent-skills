@@ -22,10 +22,7 @@
       "unknown_mutations": null,
       "cost_note": null,
       "tokens": null,
-      "wall_clock_seconds": null,
-      "dollars": null,
-      "unpriced_rows": 0,
-      "value_per_dollar": null
+      "wall_clock_seconds": null
     },
     {
       "type": "spec",
@@ -49,10 +46,7 @@
       "unknown_mutations": null,
       "cost_note": null,
       "tokens": null,
-      "wall_clock_seconds": null,
-      "dollars": null,
-      "unpriced_rows": 0,
-      "value_per_dollar": null
+      "wall_clock_seconds": null
     },
     {
       "type": "correctness",
@@ -76,10 +70,7 @@
       "unknown_mutations": null,
       "cost_note": null,
       "tokens": null,
-      "wall_clock_seconds": null,
-      "dollars": null,
-      "unpriced_rows": 0,
-      "value_per_dollar": null
+      "wall_clock_seconds": null
     },
     {
       "type": "over-engineering",
@@ -103,10 +94,7 @@
       "unknown_mutations": null,
       "cost_note": "inside standards",
       "tokens": null,
-      "wall_clock_seconds": null,
-      "dollars": null,
-      "unpriced_rows": 0,
-      "value_per_dollar": null
+      "wall_clock_seconds": null
     },
     {
       "type": "verification",
@@ -130,15 +118,11 @@
       "unknown_mutations": null,
       "cost_note": null,
       "tokens": null,
-      "wall_clock_seconds": null,
-      "dollars": null,
-      "unpriced_rows": 0,
-      "value_per_dollar": null
+      "wall_clock_seconds": null
     }
   ],
   "notes": [
-    "Reviews before #1270 carry no mutation data: a review run earlier has no mutation rows, so a mutation type's counts start at that change and a type with no rows is left out, not shown as zero. No mutation rows are in this ledger yet.",
-    "No price table: dollars and value per dollar are n/a, not zero (pass --prices)."
+    "Reviews before #1270 carry no mutation data: a review run earlier has no mutation rows, so a mutation type's counts start at that change and a type with no rows is left out, not shown as zero. No mutation rows are in this ledger yet."
   ],
   "worker_join": {
     "worker_red_targets": 0,

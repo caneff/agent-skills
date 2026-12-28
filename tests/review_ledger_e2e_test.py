@@ -11,7 +11,7 @@ follows a skill's prose, whether a present `SKILL.md` instruction is also
 unambiguous, and the harness behaviours around them (a hook denying a step, a
 worker spinning on no-op tool calls, a pane closing before a question is answered,
 #925). So a green run here does not show that a diff-reviewer axis or the
-verification pass actually ends by running `append`, or that a worker and the correctness
+review axis actually ends by running `append`, or that a worker and the correctness
 reviewer record their mutations: only that every command those steps name does
 what the step relies on. The rest is the closing ticket's
 three opens of the real thing, read off `~/.cache/agent-reviews/ledger.jsonl`.
@@ -43,8 +43,6 @@ from review_ledger_transcript_support import (
 
 MODEL = "claude-opus-5-5"
 RETIRED = "codex"
-# Dollars per million tokens: input, output, cache write, cache read.
-PRICES = {MODEL: {"input": 10, "output": 50, "cache_write": 12.5, "cache_read": 1}}
 
 
 def leftover(fid, file, title):
@@ -67,8 +65,6 @@ class LedgerEndToEnd(Env):
         super().__init__(tmp_path)
         self.cache, self.tr = self.tmp / "cache", self.tmp / "projects"
         self.skills = self.cache / "skills"
-        self.prices = self.tmp / "prices.json"
-        self.prices.write_text(json.dumps(PRICES))
 
     def ok(self, *args):
         r = self.run(*args)
@@ -80,7 +76,7 @@ class LedgerEndToEnd(Env):
         sources = []
         if not rtype.endswith("mutation") and "--skip-reason" not in args:
             sources += ["--cache", self.cache]
-        if rtype in ("spec", "standards", "correctness", "verification"):
+        if rtype in ("spec", "standards", "correctness"):
             sources += ["--transcripts", self.tr]
         return self.run(
             "append", "--repo", "skills", "--ledger", self.ledger, *sources, *args
@@ -178,27 +174,6 @@ class LedgerEndToEnd(Env):
                 ("2026-09-30T10:00:30.000Z", "m2", usage(0, 0, 0, 0)),
             ],
         )
-        write_jsonl(
-            s / "findings-verify-701.jsonl",
-            [finding("V1", "judgement", "h.py", "Hollow witness", axis="verify")],
-        )
-        write_jsonl(
-            s / "dispositions-701.jsonl",
-            [
-                fixed("V1"),
-            ],
-        )
-        transcript(
-            self.tr,
-            wt(SKILLS_PROJ, 701),
-            "ver",
-            "Verification pass",
-            "Verification of round 1",
-            [
-                ("2026-09-30T09:00:00.000Z", "m1", usage(1000, 0, 0, 0)),
-                ("2026-09-30T09:00:10.000Z", "m2", usage(0, 0, 0, 0)),
-            ],
-        )
         (self.tmp / "status").mkdir()
         for mid, text in (
             ("m1", "red\n"),
@@ -217,7 +192,6 @@ class LedgerEndToEnd(Env):
         st = self.tmp / "status"
         return [
             self.append("--ticket", 702, "--type", "spec"),
-            self.append("--ticket", 701, "--type", "verification"),
             self.append(
                 "--ticket",
                 701,
@@ -347,7 +321,7 @@ def test_backfill_then_forward_rows_then_report(e2e):
     for r in e2e.append_forward_rows():
         assert r.returncode == 0, r.stderr
     rows = e2e.rows()
-    assert len(rows) == 4 + 10
+    assert len(rows) == 4 + 9
     passed = rows["skills/701/gemini-gate/1/gemini-adversarial-701-gate"]["cost"][
         "usage_delta"
     ]
@@ -379,9 +353,7 @@ def test_backfill_then_forward_rows_then_report(e2e):
     # 4. The report, every figure worked by hand (default weights: hard 3, judgement 1,
     #    Gemini high 3, medium 2, low 1; overlap split 1/k).
     table = json.loads(
-        e2e.ok(
-            "report", "--ledger", e2e.ledger, "--prices", e2e.prices, "--format", "json"
-        ).stdout
+        e2e.ok("report", "--ledger", e2e.ledger, "--format", "json").stdout
     )["types"]
     got = {t["type"]: t for t in table}
     assert sorted(got) == [
@@ -392,7 +364,6 @@ def test_backfill_then_forward_rows_then_report(e2e):
         "over-engineering",
         "spec",
         "standards",
-        "verification",
         "witness-mutation",
         "worker-mutation",
     ]
@@ -401,7 +372,7 @@ def test_backfill_then_forward_rows_then_report(e2e):
         for key, value in want.items():
             assert got[type_][key] == value, f"{type_}.{key}"
 
-    # standards: S1 hard shared with P1 -> 3/2. Cost 1000*10 + 500*50 + 2000*12.5 + 10000*1 = $0.07, 300 s.
+    # standards: S1 hard shared with P1 -> 3/2. 300 s.
     # Its over-engineering finding (judgement, fixed, unique) is worth 1 and costs "inside standards".
     check(
         "standards",
@@ -409,15 +380,13 @@ def test_backfill_then_forward_rows_then_report(e2e):
         findings=1,
         value=1.5,
         unique_share=0.0,
-        dollars=0.07,
         wall_clock_seconds=300,
-        value_per_dollar=round((1.5 + 1.0) / 0.07, 4),
         unknown_cost_rows=0,
     )
     check(
         "over-engineering", rows=1, findings=1, value=1.0, cost_note="inside standards"
     )
-    # spec 700: P1 3/2 and P2 disputed 0; spec 702: P1 hard unique 3. Cost $0.07 + $0.06, 60 s + 30 s.
+    # spec 700: P1 3/2 and P2 disputed 0; spec 702: P1 hard unique 3. 60 s + 30 s.
     check(
         "spec",
         rows=2,
@@ -425,12 +394,10 @@ def test_backfill_then_forward_rows_then_report(e2e):
         value=4.5,
         dispute_rate=1 / 3,
         leftover_rate=0.0,
-        dollars=0.13,
         wall_clock_seconds=90,
-        value_per_dollar=round(4.5 / 0.13, 4),
     )
     assert got["spec"]["unique_share"] == pytest.approx(2 / 3)
-    # correctness: C1 hard 3, C2 leftover 0 and its own rate. Cost 1000*10 + 500*50 = $0.035.
+    # correctness: C1 hard 3, C2 leftover 0 and its own rate.
     check(
         "correctness",
         rows=1,
@@ -438,17 +405,6 @@ def test_backfill_then_forward_rows_then_report(e2e):
         value=3.0,
         leftover_rate=0.5,
         dispute_rate=0.0,
-        dollars=0.035,
-        value_per_dollar=round(3 / 0.035, 4),
-    )
-    # verification: V1 judgement 1, $0.01.
-    check(
-        "verification",
-        rows=1,
-        findings=1,
-        value=1.0,
-        dollars=0.01,
-        value_per_dollar=100.0,
     )
     # Gemini pass, from the fixture rows: #701's high is fixed (3) and its medium disputed, at
     # 12.5 - 10 points of usage. #702's pass was skipped: a known zero, not a clean pass.
@@ -482,7 +438,7 @@ def test_backfill_then_forward_rows_then_report(e2e):
     check("witness-mutation", rows=2, red_rate=1.0, unknown_mutations=1)
     check("call-site-mutation", rows=1, red_rate=0.0, unknown_mutations=0)
 
-    md = e2e.ok("report", "--ledger", e2e.ledger, "--prices", e2e.prices).stdout
+    md = e2e.ok("report", "--ledger", e2e.ledger).stdout
     assert "| standards | 1 | 1 | 1.50 |" in md
     assert "| over-engineering | 1 | 1 | 1.00 |" in md
     # The markdown row of the pass: 1 skipped, no clean pass, usage 2.5 with no reading unknown.

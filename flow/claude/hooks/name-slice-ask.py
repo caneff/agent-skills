@@ -69,7 +69,7 @@ def slice_names(agent_id):
     may be in that one."""
     return [
         f"worker {' '.join(f'#{n}' for n in clump['tickets'])} of run {run['run_id']}"
-        for run, clump in runfile.clumps_of(agent_id, runfile.env_root())
+        for run, clump in runfile.clumps_of(agent_id)
     ]
 
 

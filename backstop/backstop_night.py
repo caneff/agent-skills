@@ -20,9 +20,8 @@ from backstop_core import (
     reported_runs_path,
     seam_log,
 )
-from closing_ticket import declaration
 from scratch_run import one_line
-from seam_declaration import command_of
+from seam_declaration import command_of, declaration
 from seam_listing import failing_suites
 
 WALL_CLOCK_SECONDS = (

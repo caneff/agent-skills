@@ -28,9 +28,9 @@ def _run_of(ctx, n):
     it does not exist or is another repo's (never this repo's worker). A run
     file that exists and cannot be read raises `RunFileError`."""
     run_id = drain_dispatch.run_id(ctx, n)
-    if not Path(runfile.path(run_id, runfile.env_root())).exists():
+    if not Path(runfile.path(run_id)).exists():
         return None
-    run = runfile.load(run_id, runfile.env_root())
+    run = runfile.load(run_id)
     return (run_id, run) if run.get("repo") == os.path.realpath(ctx.root) else None
 
 
@@ -256,7 +256,6 @@ def release_handed(ctx, listing):
                     worker[1]["tickets"][0],
                     f"handed to Chris, then readied again: its worktree "
                     f"{worker[1]['workspace']} stays on {attempt}",
-                    runfile.env_root(),
                 )
         except (drain_errors.DrainError, runfile.RunFileError) as exc:
             drain_shell.say(f"not moved aside: #{n} {branch} ({one_line(exc, 200)})")

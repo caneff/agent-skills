@@ -57,15 +57,21 @@ def test_frame_color(tokens, color):
     assert ts.frame_color(tokens) == color
 
 
-def test_parse_usage_fields():
-    assert ts.parse_usage_fields("42%\t2d3h30m\t12%\t3h10m") == (
-        "42%",
-        "2d3h30m",
-        "12%",
-        "3h10m",
+def test_window_text():
+    now = 1_000_000.0
+    full = {"used_percentage": 42.9, "resets_at": now + 2 * 86400 + 3 * 3600 + 1830}
+    assert ts.window_text(full, now) == "42% 2d"
+    assert (
+        ts.window_text({"used_percentage": 12, "resets_at": now + 3 * 3600 + 630}, now)
+        == "12% 3h"
     )
-    assert ts.parse_usage_fields("\t\t12%\t3h10m") == ("", "", "12%", "3h10m")
-    assert ts.parse_usage_fields("") == ("", "", "", "")
+    assert ts.window_text({"used_percentage": 1, "resets_at": now + 90}, now) == "1% 1m"
+    assert ts.window_text({"used_percentage": 1, "resets_at": now + 30}, now) == "1% 0m"
+    assert ts.window_text({"used_percentage": 1, "resets_at": now - 5}, now) == "1% 0m"
+    assert ts.window_text({"used_percentage": 7}, now) == "7%"
+    assert ts.window_text({"resets_at": now + 90}, now) == "1m"
+    assert ts.window_text({}, now) == ""
+    assert ts.window_text(None, now) == ""
 
 
 def test_context_tokens_takes_latest_usage(tmp_path):

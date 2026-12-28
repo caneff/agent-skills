@@ -10,7 +10,7 @@ _SHA = re.compile(r"[0-9a-f]{7,40}\Z")
 # What a run file must carry to be read at all. The file outlives the code that
 # wrote it, so an unknown shape is refused here, not as a KeyError three calls
 # later in a resumed controller's first read.
-_KEYS = ("run_id", "controller", "clumps")
+_KEYS = ("run_id", "clumps")
 _CLUMP_KEYS = ("tickets", "workspace", "agent", "landed")
 
 
@@ -178,8 +178,6 @@ def validate_run(run, run_id, target):
             raise RunFileError(
                 f"{target} says it is run {run['run_id']!r}, not {run_id!r}"
             )
-        if run["controller"] is not None:
-            named(run["controller"], "herdr agent name")
         for entry in run["clumps"]:
             if not isinstance(entry, dict):
                 raise RunFileError(f"holds a clump as {type(entry).__name__}")

@@ -1,5 +1,5 @@
-"""The `--git-hook-bypass` reader of block-footguns.py: the commit-identity
-guard is a git hook."""
+"""The hook-bypass reader git_guard.py calls: the commit-identity guard is a
+git hook."""
 
 import re
 from pathlib import Path

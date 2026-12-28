@@ -29,9 +29,18 @@ link() {
   echo "linked $dest -> $src"
 }
 
-link bin/issue-counts           "$HOME/.local/bin/issue-counts"
-link bin/repo-hygiene           "$HOME/.local/bin/repo-hygiene"
-link bin/automode-entry         "$HOME/.local/bin/automode-entry"
+# A tool this repo deleted: its link from an earlier install would dangle.
+for dest in "$HOME"/.local/bin/*; do
+  case "$(readlink "$dest" 2>/dev/null)" in
+    "$here"/bin/*)
+      if [ ! -e "$dest" ]; then
+        rm "$dest"
+        echo "removed retired $dest"
+      fi
+      ;;
+  esac
+done
+
 link bin/job-run                "$HOME/.local/bin/job-run"
 link bin/drain                  "$HOME/.local/bin/drain"
 link bin/backstop-nightly       "$HOME/.local/bin/backstop-nightly"

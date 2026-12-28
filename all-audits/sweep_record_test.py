@@ -376,3 +376,17 @@ def test_a_command_failing_after_the_worktree_was_added_is_raised_not_reported_a
     run = _origin_default_with(monkeypatch, tmp_path, added, body_fails)
     with pytest.raises(shellcmd.CmdError, match="body failed"):
         run()
+
+
+def test_record_names_exit_137_for_a_claude_audit(tmp_path):
+    tmp = str(tmp_path)
+    (a,), env = _multi_fixture(tmp, ["alpha"])
+    r = _multi(
+        [a],
+        env,
+        **_record_env(tmp, [_finding(1)], FAKE_CLAUDE_EXIT_DEAD_CODE="137"),
+    )
+    assert len(_gh_calls(env, "issue create")) == 1, r.stdout + r.stderr
+    failed = _bodies(env).split("Failed audits", 1)[1].split("\n## ", 1)[0]
+    assert "dead-code" in failed and "exit 137" in failed, failed
+    assert "no manifest" not in failed, failed

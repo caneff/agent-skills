@@ -12,7 +12,7 @@ whole period at every edit rather than at the note.
 ## Method and coverage
 
 The script is [`count_automode_denials.py`](count_automode_denials.py), saved
-beside this note, with tests in `count_automode_denials_test.py`:
+beside this note (its test file was deleted later, #3339):
 
 ```
 python3 docs/research/count_automode_denials.py          # tables below

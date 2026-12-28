@@ -1,8 +1,10 @@
 # ruff: noqa: F811  (`repo` is a fixture imported from closing_ticket_testlib)
 
+import ast
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 import closing_ticket as T
 import pytest
@@ -379,3 +381,26 @@ def test_a_blank_seam_command_is_refused_where_ci_is_declared_3282(repo):
     blank = CI_DECLARED.replace("`npm run test:e2e`", "` `")
     with pytest.raises(T.SeamError):
         body(repo(blank), spec=366, surfaces=[])
+
+
+def test_only_implement_spec_imports_the_ticket_writer():
+    """It writes tickets; a reader of `AGENTS.md` or another caller takes its command line."""
+    root = Path(__file__).resolve().parent.parent
+    listed = subprocess.run(
+        ["git", "-C", root, "ls-files", "*.py"], capture_output=True, text=True
+    )
+    paths = [
+        p for p in listed.stdout.splitlines() if not p.startswith("implement-spec/")
+    ]
+    assert "drain/drain_spec.py" in paths, listed.stderr
+    # text first: a tracked fixture that is not Python never parses
+    named = [p for p in paths if "closing_ticket" in (root / p).read_text()]
+    importers = [
+        path
+        for path in named
+        for node in ast.walk(ast.parse((root / path).read_text()))
+        if isinstance(node, ast.Import | ast.ImportFrom)
+        and "closing_ticket"
+        in [getattr(node, "module", None), *(a.name for a in node.names)]
+    ]
+    assert importers == []

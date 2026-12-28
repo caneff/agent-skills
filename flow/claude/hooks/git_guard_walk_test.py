@@ -9,12 +9,10 @@ import git_guard_walk as reader
 
 
 def walked(command):
-    fields = reader.walk(command)
-    if fields[0].startswith("X"):
-        return fields[0][1:]
-    assert fields[-1] == "OK"
-    pairs = fields[:-1]
-    return [(pairs[i][1:], pairs[i + 1][1:]) for i in range(0, len(pairs), 2)]
+    try:
+        return reader.walk(command)
+    except reader.Unplaced as e:
+        return str(e)
 
 
 @pytest.fixture

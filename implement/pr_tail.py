@@ -306,9 +306,8 @@ class Tail:
         branch, so cleanup never has to read the PR number out of the worker's
         prose in the Stop hook."""
         pr_num = int(self.pr)
-        root = runfile.env_root()
         recorded = []
-        for _, run, error in runfile.run_files(root):
+        for _, run, error in runfile.run_files():
             if error is not None:
                 raise error
             repo_raw = run.get("repo")
@@ -323,7 +322,7 @@ class Tail:
                 )
                 if ws_match or branch_match:
                     if clump.get("pr_up") != pr_num:
-                        runfile.pr_up(run["run_id"], clump["tickets"][0], pr_num, root)
+                        runfile.pr_up(run["run_id"], clump["tickets"][0], pr_num)
                     recorded.append(f"{run['run_id']} #{clump['tickets'][0]}")
         if recorded:
             say("pr-up", f"pass: PR #{pr_num} in {', '.join(recorded)}")

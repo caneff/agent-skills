@@ -17,7 +17,7 @@ def ap(tmp_path):
 
 class TestHarvestAfterAppend:
     def test_a_later_harvest_leaves_exactly_the_rows_a_harvest_alone_writes(self, ap):
-        ap.ok(403, "verification")
+        ap.ok(400, "spec")
         ap.harvest()
         assert sorted(ap.rows()) == sorted(ap.harvested())
 
@@ -138,32 +138,32 @@ class TestHarvestAfterAppend:
     ):
         skills = ap.cache / "skills"
         write_jsonl(
-            skills / "findings-verify-700.jsonl",
-            [finding("V1", "judgement", "v.py", "One", axis="verify")],
+            skills / "findings-spec-700.jsonl",
+            [finding("P1", "judgement", "v.py", "One", axis="spec")],
         )
         write_jsonl(
-            skills / "findings-verify-700-r2.jsonl",
-            [finding("r2-V1", "judgement", "w.py", "Two", axis="verify")],
+            skills / "findings-spec-700-r2.jsonl",
+            [finding("r2-P1", "judgement", "w.py", "Two", axis="spec")],
         )
         transcript(
             ap.tr,
             wt(SKILLS_PROJ, 700),
-            "v1",
-            "Verification pass #700",
-            "Verification of round 1",
+            "s1",
+            "Spec review #700",
+            "Repo: x",
             [("2026-09-20T10:00:00Z", "m1", usage(100, 0, 0, 0))],
         )
         transcript(
             ap.tr,
             wt(SKILLS_PROJ, 700),
-            "v2",
-            "Verification pass round 2 #700",
-            "Verification of round 2",
+            "s2",
+            "Spec review round 2 #700",
+            "Repo: x",
             [("2026-09-21T10:00:00Z", "m1", usage(1, 0, 0, 0))],
         )
-        ap.ok(700, "verification", 1)
-        ap.ok(700, "verification", 2)
-        (skills / "findings-verify-700.jsonl").unlink()
+        ap.ok(700, "spec", 1)
+        ap.ok(700, "spec", 2)
+        (skills / "findings-spec-700.jsonl").unlink()
         ap.harvest()
         rows = [r for r in ap.rows().values() if r["ticket"] == 700]
         assert sorted(r["cost"]["tokens"]["input"] for r in rows) == [1, 100]
@@ -173,31 +173,31 @@ class TestHarvestAfterAppend:
     ):
         skills = ap.cache / "skills"
         write_jsonl(
-            skills / "findings-verify-700.jsonl",
-            [finding("V1", "judgement", "v.py", "One", axis="verify")],
+            skills / "findings-spec-700.jsonl",
+            [finding("P1", "judgement", "v.py", "One", axis="spec")],
         )
         write_jsonl(
-            skills / "findings-verify-700-r2.jsonl",
-            [finding("r2-V1", "judgement", "w.py", "Two", axis="verify")],
+            skills / "findings-spec-700-r2.jsonl",
+            [finding("r2-P1", "judgement", "w.py", "Two", axis="spec")],
         )
         transcript(
             ap.tr,
             wt(SKILLS_PROJ, 700),
-            "v1",
-            "Verification pass #700",
-            "Verification of round 1",
+            "s1",
+            "Spec review #700",
+            "Repo: x",
             [("2026-09-20T10:00:00Z", "m1", usage(100, 0, 0, 0))],
         )
         transcript(
             ap.tr,
             wt(SKILLS_PROJ, 700),
-            "v2",
-            "Verification pass round 2 #700",
-            "Verification of round 2",
+            "s2",
+            "Spec review round 2 #700",
+            "Repo: x",
             [("2026-09-21T10:00:00Z", "m1", usage(1, 0, 0, 0))],
         )
-        ap.ok(700, "verification", 1)
-        (skills / "findings-verify-700.jsonl").unlink()
+        ap.ok(700, "spec", 1)
+        (skills / "findings-spec-700.jsonl").unlink()
         ap.harvest()
         rows = [r for r in ap.rows().values() if r["ticket"] == 700]
         assert sorted(r["cost"]["tokens"]["input"] for r in rows) == [1, 100]

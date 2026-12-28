@@ -2,7 +2,7 @@
 """Review ledger: one JSONL row per review run, and a per-review-type value table.
 
     review_ledger.py harvest [--cache DIR] [--transcripts DIR] [--ledger PATH] [--review-file PATH]
-    review_ledger.py append  --repo R --ticket N --type standards|spec|correctness|verification
+    review_ledger.py append  --repo R --ticket N --type standards|spec|correctness
                              [--round K] [--cache DIR] [--transcripts DIR] [--ledger PATH]
     review_ledger.py append  --repo R --ticket N --type witness-mutation|call-site-mutation|worker-mutation
                              --mutation-id ID --seconds S --status-file PATH
@@ -14,12 +14,11 @@
     review_ledger.py disposition --repo R --ticket N --row ROW_ID --disposition strengthened|rewrote|accepted
                              --reason WHY [--sha FIX_SHA] [--ledger PATH]
     review_ledger.py cache-dir [--repo NAME]
-    review_ledger.py report  [--ledger PATH] [--weights FILE] [--prices FILE] [--split 1/k|none]
-                             [--format md|json]
+    review_ledger.py report  [--ledger PATH] [--format md|json]
 
 `harvest` reads the findings and dispositions sidecars under a review cache
 (`<cache>/<repo>/findings-*.jsonl` and `dispositions-*.jsonl`) and writes one
-row per axis run for standards, spec, correctness and verification, plus an over-engineering row
+row per axis run for standards, spec and correctness, plus an over-engineering row
 holding the standards report's `OE` findings. It joins each finding's outcome
 from `dispositions-<n>.jsonl` and its severity from the findings sidecar by id,
 normalises drifted outcome labels, and marks each finding unique or shared
@@ -45,11 +44,10 @@ appends a `correction` row naming it by id, and `read_ledger` (every reader's do
 the highest-numbered correction of a row winning. The false row's line stays in the file;
 `update_ledger` alone reads it raw. A correction holds the digest of the row it was made
 against, so a mutation re-run under the same id is not read as already corrected.
-A verification pass never counts toward overlap. Severity weights, the overlap split and
-the price table (`--prices`, dollars per million tokens by model) live in `report`, never
-in the ledger, so changing any of them needs no reharvest. `report` sums cost over known
-rows only, counts the rest, and divides value by dollars over rows whose cost and findings
-are both known.
+A stored verification row is still read and never counts toward overlap; none is
+appended. Severity weights and the overlap split live in `report`, never in the
+ledger, so changing either needs no reharvest. `report` sums tokens and wall clock
+over known rows only and counts the rest.
 
 The Gemini pass and its weekly audit were retired (#2582): no `append` writes a `gemini-gate` or
 `gemini-audit` row now, and every reader still reads the rows already written. Those rows hold what
@@ -213,14 +211,6 @@ def main(argv=None) -> int:
     d.set_defaults(func=cmd_disposition)
     r = sub.add_parser("report")
     r.add_argument("--ledger", type=Path, default=DEFAULT_LEDGER)
-    r.add_argument("--weights", type=Path)
-    r.add_argument(
-        "--prices",
-        type=Path,
-        help="JSON: model -> {input, output, cache_write, cache_read} "
-        "dollars per million tokens",
-    )
-    r.add_argument("--split", choices=("1/k", "none"), default="1/k")
     r.add_argument("--format", choices=("md", "json"), default="md")
     r.set_defaults(func=cmd_report)
     args = p.parse_args(argv)

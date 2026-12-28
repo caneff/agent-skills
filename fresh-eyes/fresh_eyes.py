@@ -124,9 +124,9 @@ def load_gate():
     return gate
 
 
-def live_reading() -> tuple[float, float] | None:
+def live_reading() -> tuple[float, float]:
     """(weekly percent used, reset epoch); raises `agy_session.UsageUnread` on a failed reading."""
-    return load_gate().reading(live_only=True)
+    return load_gate().reading()
 
 
 def weekly_remaining(floor: float) -> tuple[float, float]:

@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from ledger_schema import AXIS_TYPES, MUTATION_OUTCOMES, MUTATION_TYPES, TOKEN_KINDS
+from ledger_schema import MUTATION_OUTCOMES, MUTATION_TYPES, TOKEN_KINDS
 
 # A mutant killed at its time limit or its memory cap: the status file says
 # `red (timeout)` or `red (oom)`; the row's outcome is `red`, and `timeout: true` or `oom: true`
@@ -122,19 +122,6 @@ def with_mutation_fields(row: dict) -> dict:
     ):
         row["disposition"] = _unknown_field(_NO_DISPOSITION)
     return row
-
-
-def _unknown_cost_why(row: dict) -> str | None:
-    """Why a row cannot be appended: its cost source is missing or unreadable. None
-    for a review axis, which is appended with that cost `unknown`: the review ran,
-    and dropping the row would hide it."""
-    if row["type"] in AXIS_TYPES:
-        return None
-    for cost_field in ("tokens", "wall_clock"):
-        c = row["cost"][cost_field]
-        if c["status"] == "unknown":
-            return f"cost source missing ({cost_field}): {c['reason']}"
-    return None
 
 
 def decode_status(text: str) -> str:

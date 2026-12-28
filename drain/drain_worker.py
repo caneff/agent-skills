@@ -1,7 +1,8 @@
 """The wait on a worker: host session, shell and job liveness. The contract: `drain/CONTRACT.md`."""
 
 import collections
-import json
+import dataclasses
+import functools
 import os
 import sys
 import time
@@ -59,41 +60,30 @@ def resume(ctx, agent, kind=drain_config.TICKET):
     )
 
 
+@functools.cache
+def say_unowned(line):
+    """Name a broken file of no known owner once, not once a look."""
+    drain_shell.say(f"run file of unknown owner, not read: {one_line(line, 200)}")
+
+
 def subagent_trees(ctx):
     """`({ticket: [worktree]}, unread)`: the worktrees of the unsettled subagent clumps in every
-    run file targeting this checkout, and why the first unreadable run file could not be read,
-    else `None`. A run file is a `.json` with its `.lock` beside it: a controller keeps other
-    JSON there."""
-    cache = Path(runfile.cache_root(runfile.env_root()))
-    here = os.path.realpath(ctx.root)
-    trees, unread = {}, None
+    run file targeting this checkout, and why the first unreadable run file of this checkout
+    could not be read, else `None`. A broken file whose owner cannot be told is only said.
+    What counts as a run file, and whose, is the run file module's."""
     try:
-        names = sorted(p.name for p in cache.iterdir())
-    except FileNotFoundError:  # no run has started
-        return trees, unread
-    except OSError as exc:
-        raise drain_errors.DrainError(
-            f"the run files in {cache} cannot be listed: {exc}"
-        ) from None
-    for name in names:
-        if not name.endswith(".json") or f"{name}.lock" not in names:
-            continue
-        run_id = name.removesuffix(".json")
-        try:
-            raw = json.loads((cache / name).read_text())
-            # A run file from before `repo` names no checkout, so it is not this one's.
-            if raw.get("repo") != here:
-                continue
-            clumps = runfile.load(run_id, str(cache))["clumps"]
-        except (OSError, ValueError, AttributeError, runfile.RunFileError) as exc:
-            unread = unread or f"{name}: {one_line(exc, 150)}"
-            continue
-        for entry in clumps:
-            if entry["kind"] != runfile.SUBAGENT or runfile.settled(entry):
-                continue
-            for n in entry["tickets"]:
-                trees.setdefault(n, []).append(entry["workspace"])
-    return trees, unread
+        workers, unreadable, unowned = runfile.session_workers(
+            os.path.realpath(ctx.root), slug=ctx.repo.replace("/", "__")
+        )
+    except runfile.RunFileError as exc:
+        raise drain_errors.DrainError(str(exc)) from None
+    for line in unowned:
+        say_unowned(line)
+    trees = {}
+    for _, entry in workers:
+        for n in entry["tickets"]:
+            trees.setdefault(n, []).append(entry["workspace"])
+    return trees, one_line(unreadable[0], 150) if unreadable else None
 
 
 def live_work(workspace, subagent=False):
@@ -127,6 +117,19 @@ def host_status(ctx, agent, bundle):
     return drain_dispatch.agent_status(agent)
 
 
+@dataclasses.dataclass
+class Wait:
+    """One bundle's wait state, shared by all its waits: what drain did for the worker
+    (`resumed`, `restarted`: each once per bundle), the PR head a conflict's or a red seam's
+    fix started from (`unmoved`) and, in `also`, the hand-over comment's lines for the try
+    under way, each written by the step that acts."""
+
+    resumed: bool = False
+    restarted: bool = False
+    unmoved: str | None = None
+    also: list = dataclasses.field(default_factory=list)
+
+
 # One look at a worker: its status (`None` when the host session is gone), the wait's
 # outcome (`"pr"`, `"closed"` or `None`), whether an idle one still has live work, whether
 # its host is to be started again, and whether its PR still waits for a push.
@@ -135,7 +138,8 @@ Look = collections.namedtuple(
 )
 
 
-def look(ctx, branch, agent, bundle, restarted, unmoved):
+def look(ctx, branch, agent, bundle, wait):
+    unmoved = wait.unmoved
     mixed = drain_claims.other_backend_clump(ctx, branch)
     if mixed:
         owner, clump = mixed
@@ -161,7 +165,7 @@ def look(ctx, branch, agent, bundle, restarted, unmoved):
         ):
             outcome = "closed"
         elif status is None:
-            if agent in restarted:
+            if wait.restarted:
                 raise drain_errors.WorkerGone(
                     f"the worker {agent} is gone and the build has no PR"
                 )
@@ -177,9 +181,7 @@ def wait_for_worker(
     agent,
     bundle,
     kind=drain_config.TICKET,
-    resumed=None,
-    restarted=None,
-    unmoved=None,
+    wait=None,
 ):
     """`"pr"` once the branch has an open PR and its worker is idle or gone; `"closed"` when it
     went idle with every ticket closed and no PR (the light tier lands on main itself, or a
@@ -187,21 +189,20 @@ def wait_for_worker(
     with neither, the wall clock. A look that errors is tried again; `LOOK_ERRORS` in a row
     end the wait. `kind` is `SPEC` for a spec's finish worker. Live work in an idle worker's
     workspace restarts its idle grace; the wall clock still ends the wait. A host gone with no
-    PR is restarted once (`restarted`), and gone again is a failed build. A worker idle past
-    the grace with no PR is prompted once (`resumed`) and its grace restarts; idle again past
-    it, or blocked, is an `IdleAfterResume`. A bundle's waits share both sets, so each happens
-    once per bundle, not per wait. `unmoved` is the PR head a conflict's or a red seam's fix
+    PR is restarted once (`wait.restarted`), and gone again is a failed build. A worker idle past
+    the grace with no PR is prompted once (`wait.resumed`) and its grace restarts; idle again past
+    it, or blocked, is an `IdleAfterResume`. A bundle's waits share one `wait`, so each happens
+    once per bundle, not per wait. `wait.unmoved` is the PR head a conflict's or a red seam's fix
     started from: while the PR still has it an idle host is no sign of done, so the wait goes
     on until a push or the grace."""
     limit = drain_config.WALL_CLOCK_SECONDS
     deadline, stalled_since, errors = time.monotonic() + limit, None, 0
     drain_shell.say_where("step", "build", branch, "wall clock", limit)
     told = None
-    resumed = set() if resumed is None else resumed
-    restarted = set() if restarted is None else restarted
+    wait = Wait() if wait is None else wait
     while True:
         try:
-            seen = look(ctx, branch, agent, bundle, restarted, unmoved)
+            seen = look(ctx, branch, agent, bundle, wait)
             errors = 0
         except (drain_errors.WorkerGone, drain_errors.MixedBackend):
             raise
@@ -225,7 +226,8 @@ def wait_for_worker(
                     say_worker(branch, "PR up", told)
                 return seen.outcome
             if seen.lost:
-                restarted.add(agent)
+                wait.restarted = True
+                wait.also.append("restarted its host session")
                 drain_host.restart(ctx, min(bundle), kind)
                 stalled_since = None
             if seen.status is not None:
@@ -235,7 +237,7 @@ def wait_for_worker(
                     seen,
                     stalled_since if stalled else None,
                     deadline,
-                    agent in resumed,
+                    wait.resumed,
                 )
             if stalled and (
                 time.monotonic() - stalled_since >= drain_config.IDLE_GRACE_SECONDS
@@ -243,7 +245,7 @@ def wait_for_worker(
                 if seen.unpushed:
                     return "pr"
                 stalled_since = None
-                grace_over(ctx, agent, kind, seen.status, resumed)
+                grace_over(ctx, agent, kind, seen.status, wait)
         if time.monotonic() > deadline:
             raise drain_errors.DrainError(
                 f"the worker {agent} passed the {limit}s wall clock"
@@ -269,9 +271,10 @@ def say_state(branch, told, seen, stalled_since, deadline, was_resumed):
     return say_worker(branch, state, told, left, limit_said)
 
 
-def grace_over(ctx, agent, kind, status, resumed):
-    if status in drain_config.IDLE and agent not in resumed:
-        resumed.add(agent)  # before the prompt: one that failed was still the one
+def grace_over(ctx, agent, kind, status, wait):
+    if status in drain_config.IDLE and not wait.resumed:
+        wait.resumed = True  # before the prompt: one that failed was still the one
+        wait.also.append("prompted it to continue while idle with no PR")
         try:
             resume(ctx, agent, kind)
         except drain_errors.WorkerGone:
@@ -281,7 +284,7 @@ def grace_over(ctx, agent, kind, status, resumed):
                 f"the worker {agent} is {status} with no PR, and drain's one "
                 f"resume prompt failed: {one_line(exc, 150)}"
             ) from None
-    elif agent in resumed:
+    elif wait.resumed:
         raise drain_errors.IdleAfterResume(
             f"the worker {agent} is {status} with no PR, and drain's one "
             "resume prompt did not help"

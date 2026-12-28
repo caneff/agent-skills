@@ -63,7 +63,7 @@ def find_clump(agent_id):
     """`(run, clump)` for the clump `agent_id` works, or None. Raises when
     none is found and a run file could not be read, since the clump may be
     in that one."""
-    found = runfile.clumps_of(agent_id, runfile.env_root())
+    found = runfile.clumps_of(agent_id)
     return found[0] if found else None
 
 
@@ -102,7 +102,7 @@ def ci_runs_slice_seam(found, message):
 def hold_once(agent_id, kind, reason):
     """Print a block with `reason` unless `agent_id` was held for `kind`
     before. The mark is written before the decision goes out."""
-    marks = Path(runfile.cache_root(runfile.env_root())) / "subagent-stop-held"
+    marks = Path(runfile.cache_root()) / "subagent-stop-held"
     safe = "".join(c if c.isalnum() or c in "-_" else "_" for c in agent_id)
     mark = marks / f"{safe}.{kind}"
     if mark.exists():
@@ -121,7 +121,7 @@ def record_pr_up(found, pr):
     run, clump = found
     if pr and not runfile.settled(clump) and clump.get("pr_up") != pr:
         with contextlib.suppress(OSError, ValueError, runfile.RunFileError):
-            runfile.pr_up(run["run_id"], clump["tickets"][0], pr, runfile.env_root())
+            runfile.pr_up(run["run_id"], clump["tickets"][0], pr)
 
 
 def main():

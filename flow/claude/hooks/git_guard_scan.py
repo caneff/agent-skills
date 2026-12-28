@@ -18,9 +18,9 @@ import git_guard_owner as own
 import git_guard_walk as walk
 from footgun_hook_bypass import git_call
 from footgun_shell import (
-    HEREDOC,
     MAX_DEPTH,
     SHELLS,
+    heredocs,
     launched,
     shell_c_call,
     strip_prefix,
@@ -208,26 +208,8 @@ def feeds_shell(line):
 
 def split_heredocs(command):
     """(`command` with every heredoc body cut out, the bodies fed to a shell)."""
-    out, fed, delim, body, run = [], [], None, [], False
-    for line in command.split("\n"):
-        if delim is not None:
-            if line.strip() == delim:
-                delim = None
-                if run:
-                    fed.append("\n".join(body))
-            else:
-                body.append(line)
-            continue
-        out.append(line)
-        for m in HEREDOC.finditer(line):
-            # An arithmetic `((` still open before the `<<` makes it a shift.
-            before = line[: m.start()] + m.group(1)
-            if "((" in before and "))" not in before.rsplit("((", 1)[1]:
-                continue
-            delim, body, run = m.group(3), [], feeds_shell(line)
-            break
-    if delim is not None and run:  # never closed: bash still runs what was read
-        fed.append("\n".join(body))
+    out, found = heredocs(command)
+    fed = ["\n".join(body) for line, _, body in found if feeds_shell(line)]
     return "\n".join(out), fed
 
 
@@ -323,13 +305,16 @@ def placed(whole):
         return [whole]
     if whole.scan.handed or whole.gitdir:
         return [whole]
-    fields = walk.walk(whole.text)
-    if fields[0].startswith("X"):
+    try:
+        found = walk.walk(whole.text)
+    except walk.Unplaced:
         return [whole]
-    pairs = fields[:-1]
-    return [
-        unit_of(pairs[i + 1][1:], lead=pairs[i][1:]) for i in range(0, len(pairs), 2)
-    ]
+    return [unit_of(source, lead=dir_) for dir_, source in found]
+
+
+def pushes_of(u):
+    """The `git push` calls of the unit."""
+    return [g for c in u.cmds if (g := git_of(c)) and g.verb == "push"]
 
 
 def value_owner(v):

@@ -34,7 +34,7 @@ def repo_slug(ctx):
     return ctx.repo.replace("/", "__")
 
 
-def verify_pr(ctx, branch, anchor, kind, reran):
+def verify_pr(ctx, branch, anchor, kind, reran, wait=None):
     """The PR's settled view: not draft and CLEAN, waited for rather than
     refused on UNKNOWN or a check still running (`pr_settle.py` has the
     limits), then its closures and the seam."""
@@ -60,6 +60,8 @@ def verify_pr(ctx, branch, anchor, kind, reran):
         except pr_settle.FailedCheckError as exc:
             if not rerun_failed_checks(ctx, branch, exc, reran):
                 raise
+            if wait is not None:
+                wait.also.append("re-ran its failed checks")
             view = settle()
     except pr_settle.SettleError as exc:
         raise unsettled(exc, (exc.view or {}).get("url")) from exc
@@ -359,14 +361,14 @@ def worker_done(ctx, branch, pr):
         if not worker:
             return [], []
         run_id, clump = worker
-        lowest, root = clump["tickets"][0], runfile.env_root()
+        lowest = clump["tickets"][0]
         if runfile.settled(clump):
             pass
         elif pr:
             if not clump.get("pr_up"):
-                runfile.pr_up(run_id, lowest, pr, root)
+                runfile.pr_up(run_id, lowest, pr)
         else:
-            runfile.close(run_id, lowest, "every ticket closed with no PR", root)
+            runfile.close(run_id, lowest, "every ticket closed with no PR")
     except runfile.RunFileError as exc:
         return [], [f"run file not updated: {one_line(exc, 150)}"]
     if clump.get("backend") == drain_config.AGY:

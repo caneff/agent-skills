@@ -11,20 +11,17 @@ from ledger_fields import (
     _failing_test_field,
     _finite_nonneg,
     _tokens_arg,
-    _unknown_cost_why,
     _unknown_field,
     read_status,
 )
 from ledger_harvest import harvest_cache
-from ledger_merge import _keep_known, rescore
+from ledger_merge import rescore
 from ledger_schema import (
-    APPEND_TYPES,
+    AXIS_TYPES,
     CORRECTION_TYPE,
     DEFAULT_TRANSCRIPTS,
     DISPOSITION_TYPE,
     MUTATION_TYPES,
-    REVIEWER_TYPES,
-    SKIPPABLE_AXES,
     TOKEN_KINDS,
     new_row,
     not_launched_cost,
@@ -165,17 +162,12 @@ def cmd_append_axis_skip(args) -> int:
     return _write_appended(args, [row])
 
 
-def _write_appended(args, mine: list[dict], refresh: list[dict] = ()) -> int:
-    """Write `mine` whole. Each `refresh` row rebuilds the ledger row sharing its id
-    and is merged into it by `_keep_known`, only when `append` wrote that row."""
+def _write_appended(args, mine: list[dict]) -> int:
+    """Write `mine` whole."""
     ticket = (mine[0]["repo"], mine[0]["ticket"])
 
     def add_rows(ledger: dict) -> None:
         ledger.update({r["row_id"]: {**r, "origin": "append"} for r in mine})
-        for r in refresh:
-            old = ledger.get(r["row_id"])
-            if old and old.get("origin") == "append":
-                ledger[r["row_id"]] = _keep_known(old, r)
         # The ticket's other reviewers may have appended already: re-split credit across all of them.
         rescore(ledger, ticket)
 
@@ -205,12 +197,10 @@ def _findings_source(row: dict) -> str | None:
 
 
 def _stamp_appended_rows(cache: Path, mine: list[dict]) -> str | None:
-    """Refuse (return why) a row whose cost is unknown for a verification row; otherwise date each
-    row to the sidecar it was appended for, so a later dispatch's gate can tell this wave's
-    row from an earlier one's. None when every row is stamped."""
+    """Refuse (return why) an unreadable sidecar; otherwise date each row to the
+    sidecar it was appended for, so a later dispatch's gate can tell this wave's row
+    from an earlier one's. None when every row is stamped."""
     for r in mine:
-        if why := _unknown_cost_why(r):
-            return f"{r['row_id']}: {why}"
         source = _findings_source(r)
         if source:
             try:
@@ -223,10 +213,9 @@ def _stamp_appended_rows(cache: Path, mine: list[dict]) -> str | None:
 def cmd_append(args) -> int:
     """Write the rows of one review that just ran: what `harvest` would write for that
     ticket's sidecars and transcripts, selected by type and round. A missing cost or
-    findings sidecar is a refusal. An unattributable cost is a refusal for a
-    verification row; for an axis row it is an `unknown` cost with its reason, never
-    zero. An axis review's outcomes are `unknown` until `harvest` joins them from the
-    dispositions sidecar. `--type verification` is still accepted, for legacy runs."""
+    findings sidecar is a refusal. An unattributable cost is an `unknown` cost with
+    its reason, never zero. An axis review's outcomes are `unknown` until `harvest`
+    joins them from the dispositions sidecar."""
     family = append_family(args.type)
     if family == "axis" and args.skip_reason is not None:
         return cmd_append_axis_skip(args)
@@ -250,15 +239,7 @@ def cmd_append(args) -> int:
     if failed := _stamp_appended_rows(args.cache, mine):
         print(f"review_ledger append: {failed}", file=sys.stderr)
         return 2
-    refresh = [
-        r
-        for r in rows
-        if args.type == "verification"
-        and r["round"] == args.round
-        and r["type"] in REVIEWER_TYPES
-        and r["type"] != "verification"
-    ]
-    return _write_appended(args, mine, refresh)
+    return _write_appended(args, mine)
 
 
 def append_linked(args, *, command, row_type, link, word, check, fields) -> str | None:
@@ -403,16 +384,16 @@ def cmd_disposition(args) -> int:
 _APPEND_ARGS = {
     "--ticket": (
         {"type": int, "required": True},
-        ("axis", "verification", "mutation"),
+        ("axis", "mutation"),
     ),
-    "--round": ({"type": int, "default": 1}, ("axis", "verification", "mutation")),
+    "--round": ({"type": int, "default": 1}, ("axis", "mutation")),
     "--cache": (
         {"type": Path, "help": f"default {REVIEWS_ROOT}"},
-        ("axis", "verification"),
+        ("axis",),
     ),
     "--transcripts": (
         {"type": Path, "help": f"default {DEFAULT_TRANSCRIPTS}"},
-        ("axis", "verification"),
+        ("axis",),
     ),
     "--mutation-id": ({"help": "the id the mutation is reported by"}, ("mutation",)),
     "--status-file": (
@@ -446,11 +427,9 @@ _APPEND_ARGS = {
 
 
 # `gemini-gate` and `gemini-audit` rows are still read; the pass is retired, so none is appended.
-APPEND_CHOICES = APPEND_TYPES + MUTATION_TYPES
+APPEND_CHOICES = AXIS_TYPES + MUTATION_TYPES
 
 
 def append_family(row_type: str) -> str:
     """Which `append` writer a type goes to, and so which flags it takes (`_APPEND_ARGS`)."""
-    if row_type in MUTATION_TYPES:
-        return "mutation"
-    return "axis" if row_type in SKIPPABLE_AXES else "verification"
+    return "mutation" if row_type in MUTATION_TYPES else "axis"

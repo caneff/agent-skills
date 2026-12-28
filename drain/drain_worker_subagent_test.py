@@ -67,20 +67,52 @@ def test_a_subagent_clump_that_is_not_this_runs_live_work_is_not_working(
     assert drain_worker.host_status(ctx, "host", [2]) is None, case
 
 
-@pytest.mark.parametrize("text", ["{", '{"repo": "ROOT"}'])
+@pytest.mark.parametrize(
+    "text",
+    ['{"clumps": [], "repo": "ROOT", "run', '{"run_id": "run-2", "repo": "ROOT"}'],
+    ids=["truncated", "a-run-that-fails-to-load"],
+)
 def test_a_run_file_that_cannot_be_read_is_a_failed_look_not_an_idle_slice(
     d, ctx, subagent_run, monkeypatch, text
 ):
     (subagent_run.cache / "run-2.json").write_text(
         text.replace("ROOT", subagent_run.root)
     )
-    (subagent_run.cache / "run-2.json.lock").write_text("")
     with pytest.raises(drain_errors.DrainError, match="run-2"):
         drain_worker.host_status(ctx, "host", [3])
 
 
-def test_a_candidates_file_beside_the_run_files_is_not_read_as_a_run(
-    d, ctx, subagent_run, monkeypatch
+def test_another_repos_broken_run_file_does_not_fail_this_repos_look(
+    d, ctx, subagent_run
+):
+    (subagent_run.cache / "run-2.json").write_text(
+        json.dumps({"run_id": "run-2", "repo": "/somewhere/else"})
+    )
+    assert drain_worker.host_status(ctx, "host", [3]) is None
+
+
+def test_another_tools_torn_file_is_named_once_and_does_not_fail_the_look(
+    d, ctx, subagent_run, capsys
 ):
     (subagent_run.cache / "run-1.candidates.json").write_text("[")
+    assert drain_worker.host_status(ctx, "host", [3]) is None
+    assert drain_worker.host_status(ctx, "host", [3]) is None
+    said = capsys.readouterr().out
+    assert said.count("unknown owner") == 1, said
+    assert "run-1.candidates.json" in said, said
+
+
+def test_a_worker_whose_run_file_has_no_lock_is_still_seen(
+    d, ctx, subagent_run, monkeypatch
+):
+    monkeypatch.setattr(drain_worker, "live_job", lambda ws: "tests-2")
+    for lock in subagent_run.cache.glob("*.lock"):
+        lock.unlink()
+    assert drain_worker.host_status(ctx, "host", [2]) == "working"
+
+
+def test_a_json_file_with_no_run_id_beside_the_run_files_is_not_read_as_a_run(
+    d, ctx, subagent_run, monkeypatch
+):
+    (subagent_run.cache / "run-1.candidates.json").write_text("[1]")
     assert drain_worker.host_status(ctx, "host", [2]) is None

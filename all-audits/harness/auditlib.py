@@ -174,15 +174,16 @@ def tool_failure(path, cause):
     return f"{name} at {path} could not start: {cause}"
 
 
-def run_tool(path, args, cwd, error, stdin=None):
-    """Run the pinned tool at `path` and return the completed process. A tool
-    that cannot start raises `error` with `tool_failure`'s cause. Nothing is
-    downloaded here."""
+def run_tool(path, args, cwd, error, stdin=None, env=None):
+    """Run the pinned tool at `path` and return the completed process, in `env`
+    when given (default: ours). A tool that cannot start raises `error` with
+    `tool_failure`'s cause. Nothing is downloaded here."""
     try:
         return subprocess.run(
             [path, *args],
             cwd=cwd,
             input=stdin,
+            env=env,
             capture_output=True,
             text=True,
             check=False,

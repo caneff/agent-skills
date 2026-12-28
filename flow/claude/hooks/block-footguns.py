@@ -3,11 +3,10 @@
 hang, get denied or skip permissions, and say what to run instead. Exit 2
 with the reason on stderr blocks; every other path of the guard exits 0.
 
-It is also the shell reader for three other hooks, each reading a command on
+It is also the shell reader for two other hooks, each reading a command on
 stdin: `--c-scripts` prints the `-c` scripts for flag-masked-exit.sh
-(`script_records` gives the format), `--starts-job-run` exits 0 or 3 for
-wrap-background-jobs.sh, and `--git-hook-bypass` exits 3 or 0 for
-block-dangerous-git.sh.
+(`script_records` gives the format), and `--starts-job-run` exits 0 or 3 for
+wrap-background-jobs.sh.
 
 1. A bare `rg` the shell function cannot reach. `rg <pattern>` with no path reads stdin
    when stdin is not a tty, and the harness's stdin is a socket, so the call hangs until
@@ -88,7 +87,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 try:
     from footgun_analyze import replaces_user_socket
     from footgun_ghwatch import fast_watch
-    from footgun_hook_bypass import hook_bypass
     from footgun_open import reads_after_truncate
     from footgun_pkill import full_match_kill
     from footgun_records import script_records, starts_job_run
@@ -137,12 +135,6 @@ def main():
         return 0
     if sys.argv[1:] == ["--starts-job-run"]:
         return 0 if starts_job_run(sys.stdin.read()) else 3
-    if sys.argv[1:] == ["--git-hook-bypass"]:
-        found = hook_bypass(sys.stdin.read())
-        if found:
-            print(found)
-            return 3
-        return 0
     try:
         data = json.load(sys.stdin)
         if data.get("tool_name") != "Bash":

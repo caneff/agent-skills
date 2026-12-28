@@ -587,12 +587,6 @@ def cost_rows():
             [],
             "unknown",
         ),
-        # H: a priced run whose sidecar was never written; its $3 must stay out of value per dollar.
+        # H: a run whose sidecar was never written.
         row("H", "spec", "m-sonnet", tok(1_000_000), 10, [], "unknown"),
     ]
-
-
-PRICES = {
-    "m-opus": {"input": 15, "output": 75, "cache_write": 18.75, "cache_read": 1.5},
-    "m-sonnet": {"input": 3, "output": 15, "cache_write": 3.75, "cache_read": 0.3},
-}

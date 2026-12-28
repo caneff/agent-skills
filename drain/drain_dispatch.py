@@ -44,12 +44,11 @@ def run_id(ctx, anchor):
     file is used only while the new one is absent and its `repo` is this checkout;
     another repo's is never read."""
     fresh = scoped_run_id(ctx, anchor)
-    root = runfile.env_root()
-    if Path(runfile.path(fresh, root)).exists():
+    if Path(runfile.path(fresh)).exists():
         return fresh
     legacy = f"drain-{anchor}"
-    if Path(runfile.path(legacy, root)).exists():
-        mine = runfile.load(legacy, root).get("repo") == os.path.realpath(ctx.root)
+    if Path(runfile.path(legacy)).exists():
+        mine = runfile.load(legacy).get("repo") == os.path.realpath(ctx.root)
         if mine:
             return legacy
     return fresh
@@ -320,19 +319,18 @@ def ensure_run(ctx, anchor):
     """The id of the run file the bundle's worker is recorded in, started when there is none
     (a retried bundle reuses its run). One that cannot be read or is another repo's stops the
     drain."""
-    root = runfile.env_root()
     try:
         run = run_id(ctx, anchor)
     except runfile.RunFileError as exc:
         raise drain_errors.DrainStop(f"run file: {one_line(exc, 200)}") from None
-    if not Path(runfile.path(run, root)).exists():
+    if not Path(runfile.path(run)).exists():
         try:
-            runfile.start(run, repo=ctx.root, root=root)
+            runfile.start(run, repo=ctx.root)
         except runfile.RunFileError as exc:
             raise drain_errors.DrainStop(f"run file: {one_line(exc, 200)}") from None
     else:
         try:
-            owner = runfile.load(run, root).get("repo")
+            owner = runfile.load(run).get("repo")
         except runfile.RunFileError as exc:
             raise drain_errors.DrainStop(f"run file: {one_line(exc, 200)}") from None
         if owner != os.path.realpath(ctx.root):

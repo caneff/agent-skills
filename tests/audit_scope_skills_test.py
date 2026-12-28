@@ -8,6 +8,7 @@ working directory in for `<scope>`, runs it from the working directory, and
 checks the rows name a file of that folder only.
 """
 
+import ast
 import os
 import shlex
 import subprocess
@@ -96,3 +97,36 @@ def test_mechanism_audit_scans_the_named_folder(folders):
     assert done.returncode == 0, done.stderr
     assert "Always run the gate first" in done.stdout
     assert "Never commit here" not in done.stdout
+
+
+def _tracked(*patterns):
+    listed = subprocess.run(
+        ["git", "-C", str(ROOT), "ls-files", *patterns],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return listed.stdout.splitlines()
+
+
+def _imported(path):
+    for node in ast.walk(ast.parse((ROOT / path).read_text())):
+        if isinstance(node, ast.Import):
+            yield from (a.name for a in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            yield node.module
+
+
+def test_no_audit_skill_imports_from_the_test_tree():
+    """An audit runs against any repo, so it cannot lean on this repo's test helpers."""
+    test_modules = {Path(p).stem for p in _tracked("tests/*.py")}
+    audits = {p.split("/")[0] for p in _tracked("*/audit.py", "*/*_audit.py")}
+    assert "error-handling" in audits, audits
+    bad = [
+        (path, name)
+        for path in _tracked(*[f"{a}/*.py" for a in audits - {"tests"}])
+        if not path.endswith("_test.py")
+        for name in _imported(path)
+        if name in test_modules
+    ]
+    assert bad == []

@@ -36,12 +36,12 @@ def _readers():
         if path.endswith(("_test.py", "testlib.py")):
             continue
         source = (ROOT / path).read_text()
-        if "closing_ticket" not in source and "declaration" not in source:
+        if "declaration" not in source:
             continue  # no reader, and some tracked fixtures do not parse
         tree = ast.parse(source)
-        if path == "implement-spec/closing_ticket.py" or any(
+        if path == "implement/seam_declaration.py" or any(
             isinstance(node, ast.ImportFrom)
-            and node.module == "closing_ticket"
+            and node.module == "seam_declaration"
             and "declaration" in [a.name for a in node.names]
             for node in ast.walk(tree)
         ):

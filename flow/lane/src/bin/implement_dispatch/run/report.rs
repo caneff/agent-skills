@@ -12,7 +12,7 @@ pub(super) fn subagent(dispatch: &Dispatch, claim: &Claim) -> Result<(), ExitCod
     let chris_merges = tickets.iter().any(|t| t.chris_merges);
     let (what, from) = match base {
         Base::Slice { spec } => {
-            claim.step("recording the slice's base", record_base(&primary, &branch, spec), None)?;
+            claim.step("recording the slice's base", record_base(&primary, &branch, spec))?;
             (format!("slice of #{spec} on spec-{spec}"), format!("spec-{spec}"))
         }
         _ => ("plain".to_string(), default.clone()),
