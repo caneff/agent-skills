@@ -454,6 +454,8 @@ def test_a_one_slice_spec_in_a_repo_with_no_seam_goes_straight_to_chris(sb):
 def test_a_closing_check_command_that_prints_nothing_is_not_posted(monkeypatch):
     silent = subprocess.CompletedProcess([], 0, stdout="", stderr="")
     monkeypatch.setattr(drain_spec.subprocess, "run", lambda *a, **k: silent)
+    posted = {"comments": [{"body": ""}]}
+    monkeypatch.setattr(drain_spec.drain_shell, "issue_view", lambda *a: posted)
     ctx = type("Ctx", (), {"root": "/x", "spec": 1, "default": "main"})()
     with pytest.raises(drain_errors.Hold, match="exit 0 and no section"):
         drain_spec.post_closing_check(ctx, 2)
