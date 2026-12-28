@@ -4,35 +4,24 @@
 
 Runs under sudokupad-render's project (`uv run --project`), which `rerender.sh` does.
 `<grids dir>/grids.json` holds the requests `solve-guide --grids` wrote, each `{"id",
-"actions", "cosmetics"}` (sudoku-kit's `guide_grids`). Per id named, one launch writes
-`<grids dir>/<id>.scl.txt` (the puzzle plus the request's cosmetics), `<id>.png` and
+"actions", "cosmetics"}` (sudoku-kit's `guide_grids`), the last two empty: a request is
+for the bare board. Per id named, one launch writes
+`<grids dir>/<id>.scl.txt` (the puzzle), `<id>.png` and
 `<id>.viewbox` (`x y w h`, 64 units per cell). `<grids dir>/board.json` holds `{"top",
 "left", "cellSize"}`: the regions' corner on the sheet and the puzzle's stated cell size
 (`null` when it states none), so a caller can place marks over a grid's PNG.
 
-A request counts cells as the rules file does: the square the puzzle's regions cover
-starts at r1c1 (sudoku-kit's `sudokupad_import`). SudokuPad counts the whole sheet, so
-on a puzzle drawn inside a ring of outside cells every `sl:` cell, line point and
-overlay centre moves by the regions' top-left corner. An arrow
-line (one with `headLength`, in cells) gets its head from `cosmetics.add_line`;
-overlays are SudokuPad's own fields and go in as they are.
-
 Exit codes: 0 drawn; 1 a render failed (the message names the output, or every id of the
 launch when the renderer names none; that PNG is not written); 2 an id is not in
-grids.json.
+grids.json, or its request has actions or cosmetics.
 """
 
-import copy
 import json
-import re
 import sys
 from pathlib import Path
 
-from sudokupad_render import codec, cosmetics
+from sudokupad_render import codec
 from sudokupad_render.render_real import RenderError, screenshot
-
-SELECT = re.compile(r"sl:r(\d+)c(\d+)")
-
 
 def corner(puzzle):
     """(top, left): where the regions' square starts on the sheet; (0, 0) with no regions."""
@@ -40,36 +29,6 @@ def corner(puzzle):
     if not cells:
         return 0, 0
     return min(r for r, _ in cells), min(c for _, c in cells)
-
-
-def _action(action, top, left):
-    m = SELECT.fullmatch(action)
-    if not m:
-        return action
-    return f"sl:r{int(m[1]) + top}c{int(m[2]) + left}"
-
-
-def _point(point, top, left):
-    return [point[0] + top, point[1] + left]
-
-
-def grid_puzzle(puzzle, request):
-    top, left = corner(puzzle)
-    puzzle = copy.deepcopy(puzzle)
-    for line in request["cosmetics"]["lines"]:
-        head = {"head_length": line["headLength"]} if "headLength" in line else {}
-        cosmetics.add_line(
-            puzzle,
-            [_point(p, top, left) for p in line["wayPoints"]],
-            color=line["color"],
-            thickness=line["thickness"],
-            arrowhead="headLength" in line,
-            **head,
-        )
-    for overlay in request["cosmetics"]["overlays"]:
-        moved = {**overlay, "center": _point(overlay["center"], top, left)}
-        puzzle.setdefault("overlays", []).append(moved)
-    return puzzle, [_action(a, top, left) for a in request["actions"]]
 
 
 def main(argv):
@@ -88,12 +47,21 @@ def main(argv):
             file=sys.stderr,
         )
         return 2
+    marked = [
+        i for i in ids if requests[i].get("actions") or any(requests[i].get("cosmetics", {}).values())
+    ]
+    if marked:
+        print(
+            f"render_grids.py: only a bare board is drawn; actions or cosmetics in: {', '.join(marked)}",
+            file=sys.stderr,
+        )
+        return 2
     puzzle = codec.load(source)
     shots = []
     for grid_id in ids:
-        marked, actions = grid_puzzle(puzzle, requests[grid_id])
-        scl = cosmetics.save_scl(marked, grids / f"{grid_id}.scl.txt")
-        shots.append((scl, grids / f"{grid_id}.png", actions))
+        scl = grids / f"{grid_id}.scl.txt"
+        scl.write_text(codec.dump_scl(puzzle))
+        shots.append((scl, grids / f"{grid_id}.png"))
     top, left = corner(puzzle)
     board = {"top": top, "left": left, "cellSize": puzzle.get("cellSize")}
     (grids / "board.json").write_text(json.dumps(board) + "\n")
