@@ -64,13 +64,25 @@ def pad(s: str, width: int) -> str:
     return s + " " * max(0, width - dwidth(s))
 
 
-def parse_usage_fields(line: str) -> tuple[str, str, str, str]:
-    """Split `usage-segment.sh all`'s tab-separated line into its 4 fields.
-
-    Pads with blanks: a failed helper gives an empty line, which is four blank fields.
-    """
-    weekly, wreset, session, breset = (line.split("\t") + [""] * 4)[:4]
-    return weekly, wreset, session, breset
+def window_text(block, now: float) -> str:
+    """`42% 2d` for one `rate_limits` window: used percent and the first unit of the countdown;
+    either part is left out when its field is absent."""
+    if not isinstance(block, dict):
+        return ""
+    parts = []
+    pct = block.get("used_percentage")
+    if isinstance(pct, (int, float)) and not isinstance(pct, bool):
+        parts.append(f"{math.floor(pct)}%")
+    resets = block.get("resets_at")
+    if isinstance(resets, (int, float)) and not isinstance(resets, bool):
+        left = resets - now
+        for size, unit in ((86400, "d"), (3600, "h"), (60, "m")):
+            if left > 0 and left // size:
+                parts.append(f"{int(left // size)}{unit}")
+                break
+        else:
+            parts.append("0m")
+    return " ".join(parts)
 
 
 def git(cwd: str) -> tuple[str, str, str]:
@@ -305,13 +317,6 @@ def main() -> None:
         tokens = context_tokens(transcript)
     frame = frame_color(tokens)
 
-    def lead(reset: str) -> str:
-        m = re.match(r"\d+[dhm]", reset)
-        return m.group() if m else reset
-
-    def win(pct: str, reset: str) -> str:
-        return " ".join(x for x in (pct, lead(reset)) if x)
-
     def model_cell() -> str:
         # Claude: "Opus 4.8" -> "O 4.8 (M)".
         # agy: "Gemini 4 Neon (High)" -> "Neon (H)" (drop "Gemini <ver>").
@@ -326,20 +331,16 @@ def main() -> None:
         return f"{short} {effort}".strip()
 
     def usage_cell() -> str:
-        # One spawn for all four fields (not `run()`: its `.strip()` would eat
-        # a leading/trailing empty field's tab along with it).
-        try:
-            out = subprocess.run(
-                [str(CFG / "usage-segment.sh"), "all"],
-                input=raw,
-                capture_output=True,
-                timeout=1.5,
-            ).stdout
-            line = ANSI.sub("", out.decode("utf-8", "replace")).rstrip("\n")
-        except (OSError, subprocess.SubprocessError):
-            line = ""
-        weekly, wreset, session, breset = parse_usage_fields(line)
-        return " · ".join(x for x in (win(weekly, wreset), win(session, breset)) if x)
+        limits = data.get("rate_limits")
+        limits = limits if isinstance(limits, dict) else {}
+        now = time.time()
+        return " · ".join(
+            c
+            for c in (
+                window_text(limits.get(k), now) for k in ("seven_day", "five_hour")
+            )
+            if c
+        )
 
     def ctx_cell() -> str:
         if tokens is None:

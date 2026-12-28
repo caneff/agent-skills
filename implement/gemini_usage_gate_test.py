@@ -23,135 +23,100 @@ from gemini_usage_fixtures import (
 GATE = str(HERE / "gemini-usage-gate.py")
 
 
-def test_a_fresh_cache_gives_its_weekly_reading(monkeypatch, tmp_path):
-    resets = time.time() + 2 * DAY
-    live_home(monkeypatch, tmp_path)
-    put_cache(tmp_path, cache(44, resets=resets))
-    pct, reset = gate_module().reading()
-    assert (pct, int(reset)) == (44, int(resets))
-
-
 def stale():
     return cache(5, fetched=time.time() - 3600)
 
 
-def test_weekly_governs_not_the_five_hour_bucket(monkeypatch, tmp_path):
-    live_home(monkeypatch, tmp_path)
-    put_cache(tmp_path, cache(10, five_hour=100))
-    assert gate_module().reading()[0] == 10
-
-
-@pytest.mark.parametrize(
-    "make",
-    [
-        pytest.param(lambda: cache(items=buckets()[:1]), id="no five-hour bucket"),
-        pytest.param(
-            lambda: broken(1, remaining_fraction=None), id="no five-hour fraction"
-        ),
-        pytest.param(
-            lambda: broken(1, reset_time=EPOCH_ZERO), id="1970 five-hour reset"
-        ),
-    ],
-)
-def test_a_five_hour_bucket_with_no_reading_still_reads(monkeypatch, tmp_path, make):
-    live_home(monkeypatch, tmp_path)
-    put_cache(tmp_path, make())
-    assert gate_module().reading() is not None
-    assert not (tmp_path / "agy-called").exists(), (
-        "a fresh weekly reading needs no refresh"
-    )
-
-
-# `agy` reports a week nothing has drawn on as a fraction of exactly 1 with a
-# 1970 reset: 0% used, not "no reading". A 1970 reset beside any other fraction
-# stays unknown.
-def test_an_unused_week_in_the_cache_reads_zero(monkeypatch, tmp_path):
-    live_home(monkeypatch, tmp_path)
-    put_cache(tmp_path, cache(items=unused_week()))
-    assert gate_module().reading() == (0, 0)
-
-
-def test_an_unused_week_read_live_reads_zero_and_is_cached(monkeypatch, tmp_path):
-    live_home(monkeypatch, tmp_path, live=reply(unused_week()))
-    path = put_cache(tmp_path, stale())
-    assert gate_module().reading() == (0, 0)
-    after = json.loads(path.read_text())
-    assert after["buckets"]["gemini-weekly"]["reset_time"] == EPOCH_ZERO, after
-
-
-@pytest.mark.parametrize("pct", [1, 50, 100], ids=["99% left", "50% left", "none left"])
-def test_a_1970_reset_beside_any_other_fraction_is_unknown(monkeypatch, tmp_path, pct):
-    live_home(monkeypatch, tmp_path)
-    items = [bucket("gemini-weekly", pct, EPOCH_ZERO), bucket("gemini-5h", 0)]
-    put_cache(tmp_path, cache(items=items))
-    assert gate_module().reading() is None
-
-
 def broken(index, **changes):
-    """A fresh cache whose bucket `index` (0 weekly, 1 five-hour) has `changes`; None drops the key."""
+    """Buckets whose bucket `index` (0 weekly, 1 five-hour) has `changes`; None drops the key."""
     items = buckets()
     for key, value in changes.items():
         if value is None:
             del items[index][key]
         else:
             items[index][key] = value
-    return cache(items=items)
+    return items
+
+
+def test_a_live_reading_gives_its_weekly_window(monkeypatch, tmp_path):
+    resets = time.time() + 2 * DAY
+    live_home(monkeypatch, tmp_path, live=reply(buckets(44, resets=resets)))
+    pct, reset = gate_module().reading()
+    assert (pct, int(reset)) == (44, int(resets))
+
+
+def test_a_fresh_cache_is_ignored(monkeypatch, tmp_path):
+    live_home(monkeypatch, tmp_path, live=reply(buckets(100)))
+    put_cache(tmp_path, cache(5))
+    assert gate_module().reading()[0] == 100
+    assert (tmp_path / "agy-called").exists(), "the cache answered, not agy"
+
+
+def test_weekly_governs_not_the_five_hour_bucket(monkeypatch, tmp_path):
+    live_home(monkeypatch, tmp_path, live=reply(buckets(10, five_hour=100)))
+    assert gate_module().reading()[0] == 10
 
 
 @pytest.mark.parametrize(
-    "make",
+    "items",
     [
-        pytest.param(lambda: None, id="no cache"),
-        pytest.param(stale, id="stale cache"),
-        pytest.param(lambda: "not json", id="corrupt cache"),
-        pytest.param(lambda: "[]", id="list cache"),
-        pytest.param(lambda: "5", id="scalar cache"),
-        pytest.param(lambda: {"fetchedAt": time.time()}, id="no buckets"),
-        pytest.param(lambda: cache(items=buckets()[1:]), id="no weekly bucket"),
+        pytest.param(buckets()[:1], id="no five-hour bucket"),
+        pytest.param(broken(1, remaining_fraction=None), id="no five-hour fraction"),
+        pytest.param(broken(1, reset_time=EPOCH_ZERO), id="1970 five-hour reset"),
+    ],
+)
+def test_a_five_hour_bucket_with_no_reading_still_reads(monkeypatch, tmp_path, items):
+    live_home(monkeypatch, tmp_path, live=reply(items))
+    assert gate_module().reading() is not None
+
+
+# `agy` reports a week nothing has drawn on as a fraction of exactly 1 with a
+# 1970 reset: 0% used, not "no reading". A 1970 reset beside any other fraction
+# stays unknown.
+def test_an_unused_week_reads_zero_and_is_cached(monkeypatch, tmp_path):
+    live_home(monkeypatch, tmp_path, live=reply(unused_week()))
+    path = put_cache(tmp_path, stale())
+    assert gate_module().reading() == (0, 0)
+    after = json.loads(path.read_text())
+    assert after["buckets"]["gemini-weekly"]["reset_time"] == EPOCH_ZERO, after
+    assert time.time() - after["fetchedAt"] < 60, f"fetchedAt not renewed: {after}"
+
+
+@pytest.mark.parametrize("pct", [1, 50, 100], ids=["99% left", "50% left", "none left"])
+def test_a_1970_reset_beside_any_other_fraction_raises(monkeypatch, tmp_path, pct):
+    items = [bucket("gemini-weekly", pct, EPOCH_ZERO), bucket("gemini-5h", 0)]
+    live_home(monkeypatch, tmp_path, live=reply(items))
+    gate = gate_module()
+    assert "no current reading" in failure_of(gate, gate.reading)
+
+
+@pytest.mark.parametrize(
+    "items",
+    [
+        pytest.param(buckets()[1:], id="no weekly bucket"),
+        pytest.param(broken(0, remaining_fraction=None), id="no weekly fraction"),
+        pytest.param(broken(0, remaining_fraction="1"), id="string fraction"),
+        pytest.param(broken(0, remaining_fraction=True), id="bool fraction"),
+        pytest.param(broken(0, remaining_fraction=float("nan")), id="NaN fraction"),
+        pytest.param(broken(0, remaining_fraction=1.5), id="fraction over 1"),
+        pytest.param(broken(0, remaining_fraction=-0.1), id="negative fraction"),
+        pytest.param(broken(0, reset_time=None), id="no reset time"),
+        pytest.param(broken(0, reset_time=EPOCH_ZERO), id="1970 reset"),
+        pytest.param(broken(0, reset_time="soon"), id="unparsable reset"),
         pytest.param(
-            lambda: broken(0, remaining_fraction=None), id="no weekly fraction"
+            broken(0, reset_time="2999-01-01T00:00:00"), id="reset with no zone"
         ),
-        pytest.param(lambda: broken(0, remaining_fraction="1"), id="string fraction"),
-        pytest.param(lambda: broken(0, remaining_fraction=True), id="bool fraction"),
         pytest.param(
-            lambda: broken(0, remaining_fraction=float("nan")), id="NaN fraction"
-        ),
-        pytest.param(lambda: broken(0, remaining_fraction=1.5), id="fraction over 1"),
-        pytest.param(
-            lambda: broken(0, remaining_fraction=-0.1), id="negative fraction"
-        ),
-        pytest.param(lambda: broken(0, reset_time=None), id="no reset time"),
-        pytest.param(lambda: broken(0, reset_time=EPOCH_ZERO), id="1970 reset"),
-        pytest.param(lambda: broken(0, reset_time="soon"), id="unparsable reset"),
-        pytest.param(
-            lambda: broken(0, reset_time="2999-01-01T00:00:00"), id="reset with no zone"
-        ),
-        pytest.param(
-            lambda: cache(100, resets=time.time() - 60), id="rolled-over window"
-        ),
-        pytest.param(
-            lambda: json.dumps(cache()).replace(
-                '"fetchedAt": ', '"fetchedAt": NaN, "x": '
-            ),
-            id="NaN fetch time",
+            [bucket("gemini-weekly", 0, "2020-01-01T00:00:00Z")], id="rolled over"
         ),
     ],
 )
-def test_absent_or_malformed_cache_is_unknown(monkeypatch, tmp_path, make):
-    live_home(monkeypatch, tmp_path)
-    content = make()
-    if content is not None:
-        put_cache(tmp_path, content)
-    assert gate_module().reading() is None
-
-
-def test_a_stale_cache_is_read_live(monkeypatch, tmp_path):
-    live_home(monkeypatch, tmp_path, live=reply(buckets(100)))
-    path = put_cache(tmp_path, stale())
-    assert gate_module().reading()[0] == 100
-    after = json.loads(path.read_text())
-    assert after["buckets"]["gemini-weekly"]["remaining_fraction"] == 0, after
-    assert time.time() - after["fetchedAt"] < 60, f"fetchedAt not renewed: {after}"
+def test_a_malformed_live_reading_raises_and_never_returns_none(
+    monkeypatch, tmp_path, items
+):
+    live_home(monkeypatch, tmp_path, live=reply(items))
+    gate = gate_module()
+    assert failure_of(gate, gate.reading)
 
 
 @pytest.mark.parametrize(
@@ -164,36 +129,19 @@ def test_a_stale_cache_is_read_live(monkeypatch, tmp_path):
             dict(reply(buckets(5)), status="ERROR"), id="error status beside a reading"
         ),
         pytest.param(reply([]), id="empty group"),
-        pytest.param(
-            reply([bucket("gemini-weekly", 5, EPOCH_ZERO), bucket("gemini-5h", 0)]),
-            id="1970 reset",
-        ),
     ],
 )
-def test_a_stale_cache_with_no_live_reading_is_unknown_and_left_alone(
+def test_a_failed_live_read_raises_and_leaves_the_cache_alone(
     monkeypatch, tmp_path, live
 ):
     live_home(monkeypatch, tmp_path, live=live)
     before = stale()
     path = put_cache(tmp_path, before)
-    assert gate_module().reading() is None
+    gate = gate_module()
+    assert failure_of(gate, gate.reading)
     assert (tmp_path / "agy-called").exists(), "the live read missed the stub"
     after = json.loads(path.read_text())
-    assert after == before, f"a failed refresh must leave the cache alone: {after}"
-
-
-def test_a_fresh_cache_never_calls_agy(monkeypatch, tmp_path):
-    live_home(monkeypatch, tmp_path)
-    put_cache(tmp_path, cache(5))
-    assert gate_module().reading()[0] == 5
-    assert not (tmp_path / "agy-called").exists()
-
-
-def test_a_fresh_cache_answers_even_without_a_login(monkeypatch, tmp_path):
-    live_home(monkeypatch, tmp_path, login=False)
-    put_cache(tmp_path, cache(5))
-    assert gate_module().reading()[0] == 5
-    assert not (tmp_path / "agy-called").exists()
+    assert after == before, f"a failed read must leave the cache alone: {after}"
 
 
 def gate_module():
@@ -260,7 +208,7 @@ def test_live_reading_names_its_failure(monkeypatch, tmp_path, case):
     live_home(monkeypatch, tmp_path, **setup)
     gate = gate_module()
     gate.AGY_TIMEOUT = 0.5 if case == "timeout" else 30
-    for call in (lambda: gate.reading(live_only=True), gate.live_windows):
+    for call in (gate.reading, gate.live_windows):
         why = failure_of(gate, call)
         assert want in why, f"{case}: {why!r}"
         others = [text for name, (_, text) in FAILURES.items() if name != case]
@@ -271,9 +219,7 @@ def test_three_failed_readings_are_named_in_the_unmetered_refusal(
     monkeypatch, tmp_path
 ):
     gate = gate_module()
-    budget = agy_budget.Budget(
-        15, (7.0, time.time() + DAY), lambda: gate.reading(live_only=True), 0
-    )
+    budget = agy_budget.Budget(15, (7.0, time.time() + DAY), gate.reading, 0)
     cases = ["non-zero exit", "unparseable", "no weekly bucket"]
     refusals = []
     for k, case in enumerate(cases):

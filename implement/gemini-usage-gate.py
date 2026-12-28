@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Gemini usage reader: the weekly window's percent used, read from `agy -p /usage`.
-It gates nothing; the refresh timer and fresh-eyes (`reading`, `live_windows`) use it.
+It gates nothing; the refresh timer and fresh-eyes (`reading`, `live_windows`) use it; both read live.
 
 Percent used is `1 - remaining_fraction` of the `gemini-weekly` bucket.
 
@@ -16,7 +16,7 @@ time names the window, so two readings of different windows are never subtracted
 Any other argument list, none included, is 30 with a usage line.
 
 A live reading that fails raises `agy_session.UsageUnread` naming the case, for
-`reading(live_only=True)` and `live_windows`; `reading()` on the cached path answers None.
+`reading` and `live_windows`; neither answers None.
 `--percent` puts the reason on stderr, `--refresh` in its line.
 
 A missing, stale or malformed weekly reading is no reading, never headroom: a missing
@@ -158,30 +158,15 @@ def write_cache(path: Path, buckets: dict, now: float) -> None:
         pass
 
 
-def reading(live_only: bool = False) -> tuple[float, float] | None:
-    """`(weekly percent used, its reset time)` from the cache, refreshed from `agy`
-    when missing or stale, or None when there is no fresh weekly reading.
-    `live_only` skips the cache, since a reading taken around an event must not be
-    older than it, and raises UsageUnread on failure instead of returning None."""
-    helper = load_helper()
-    now = time.time()
-    buckets = None if live_only else helper.read_cache(now)
-    weekly = helper.window(buckets, helper.WEEKLY, now)
-    if weekly is None:
-        try:
-            buckets, weekly = fetch_weekly(helper, now)
-        except agy_session().UsageUnread:
-            if live_only:
-                raise
-            return None
-        write_cache(helper.CACHE_PATH, buckets, now)
-    return weekly
+def reading() -> tuple[float, float]:
+    """`(weekly percent used, its reset time)` of one live read; raises UsageUnread without one."""
+    return live_windows()[0]
 
 
 def live_windows() -> tuple[tuple[float, float], tuple[float, float] | None]:
     """One live `agy -p /usage`: (weekly, five-hour), each (percent used, reset time), the
-    five-hour one None when that window holds no reading. Skips the cache, raises UsageUnread
-    with no weekly reading and writes the cache with one, as `reading(live_only=True)` does."""
+    five-hour one None when that window holds no reading. Never reads the cache, raises UsageUnread
+    with no weekly reading and writes the cache with one."""
     helper = load_helper()
     now = time.time()
     buckets, weekly = fetch_weekly(helper, now)
@@ -254,7 +239,7 @@ def main() -> int:
         return UNKNOWN
     if args.percent:
         try:
-            weekly = reading(live_only=True)
+            weekly = reading()
         except Exception as exc:
             weekly = None
             print(f"gemini usage unknown: {type(exc).__name__}: {exc}", file=sys.stderr)
