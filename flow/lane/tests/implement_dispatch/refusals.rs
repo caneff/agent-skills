@@ -54,14 +54,14 @@ fn a_git_failure_on_the_repo_is_reported_with_gits_own_words_1254() {
 }
 
 #[test]
-fn refuses_when_flock_is_not_on_path() {
+fn runs_with_no_flock_on_path() {
     let f = Fixture::new();
     f.reset_home(true);
     let repo = f.mkfixture("sudokumaker-custom-constraints", "main");
     seed_run_file(&f, None, "run-1");
     let noflock = f.tmp.path().join("noflock");
     std::fs::create_dir_all(&noflock).unwrap();
-    for t in ["git"] {
+    for t in ["git", "python3", "timeout"] {
         let p = which(t);
         std::os::unix::fs::symlink(p, noflock.join(t)).unwrap();
     }
@@ -75,7 +75,8 @@ fn refuses_when_flock_is_not_on_path() {
         .envs(default_scenario())
         .output()
         .unwrap();
-    assert!(refused(&out, &f.calls(), &repo, "395", "flock is not on path"), "{}", out_text(&out));
+    assert!(out.status.success(), "{}", out_text(&out));
+    assert!(out_text(&out).contains("prepared #395"), "{}", out_text(&out));
 }
 
 #[test]

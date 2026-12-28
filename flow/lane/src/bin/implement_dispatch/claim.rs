@@ -111,15 +111,11 @@ pub(crate) fn release_claimed(claimed: &[&Ticket], slug: &str) -> bool {
 pub(crate) struct Claim<'a> {
     pub(crate) tickets: &'a [Ticket],
     pub(crate) slug: &'a str,
-    pub(crate) wt: &'a Path,
 }
 
 impl Claim<'_> {
     pub(crate) fn fail(&self, what: &str, out: &str) -> ExitCode {
         eprintln!("implement-dispatch: {what} failed: {out}");
-        if self.wt.exists() {
-            eprintln!("workspace left in place at {}", self.wt.display());
-        }
         for t in self.tickets {
             eprintln!("release the ticket: gh {}", release_args(t, self.slug).join(" "));
         }
@@ -127,13 +123,12 @@ impl Claim<'_> {
     }
 
     /// Runs one post-claim step: on success, the combined output; on failure,
-    /// prints via `fail` and returns the exit code. `empty_timeout` is the wording
-    /// for a failure with no output.
-    pub(crate) fn step(&self, what: &str, res: std::io::Result<CommandOutput>, empty_timeout: Option<&str>) -> Result<String, ExitCode> {
+    /// prints via `fail` and returns the exit code.
+    pub(crate) fn step(&self, what: &str, res: std::io::Result<CommandOutput>) -> Result<String, ExitCode> {
         match res {
             Ok(o) if o.success => Ok(o.combined),
             Ok(o) if o.combined.is_empty() => {
-                Err(self.fail(what, empty_timeout.unwrap_or("(no output)")))
+                Err(self.fail(what, "(no output)"))
             }
             Ok(o) => Err(self.fail(what, &o.combined)),
             Err(e) => Err(self.fail(what, &e.to_string())),
