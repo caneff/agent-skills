@@ -158,17 +158,16 @@ def launched(words):
 HEREDOC = re.compile(r"""(^|[^<])<<-?\s*(["'`]?)([A-Za-z_][A-Za-z0-9_]*)""")
 
 
-def strip_heredocs(command, expanded=None):
-    """`command` without its heredoc bodies. A body whose delimiter is not
-    quoted is expanded by bash, so when `expanded` is a list its lines are
-    appended to it."""
-    out, delim, quoted = [], None, True
+def heredocs(command):
+    """(the lines of `command` outside heredoc bodies, one (opener line, quoted
+    delimiter, body lines) per heredoc). A body never closed runs to the end."""
+    out, found, delim = [], [], None
     for line in command.split("\n"):
         if delim is not None:
             if line.strip() == delim:
                 delim = None
-            elif not quoted and expanded is not None:
-                expanded.append(line)
+            else:
+                found[-1][2].append(line)
             continue
         out.append(line)
         for m in HEREDOC.finditer(line):
@@ -176,6 +175,19 @@ def strip_heredocs(command, expanded=None):
             before = line[: m.start()] + m.group(1)
             if "((" in before and "))" not in before.rsplit("((", 1)[1]:
                 continue
-            delim, quoted = m.group(3), bool(m.group(2))
+            delim = m.group(3)
+            found.append((line, bool(m.group(2)), []))
             break
+    return out, found
+
+
+def strip_heredocs(command, expanded=None):
+    """`command` without its heredoc bodies. A body whose delimiter is not
+    quoted is expanded by bash, so when `expanded` is a list its lines are
+    appended to it."""
+    out, found = heredocs(command)
+    if expanded is not None:
+        for _, quoted, body in found:
+            if not quoted:
+                expanded.extend(body)
     return "\n".join(out)

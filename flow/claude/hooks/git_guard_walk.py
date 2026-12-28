@@ -7,9 +7,9 @@ statements after it when it runs whatever came before it (it opens an and-or
 list, or follows a cd or an assignment), ends with `&&`, `;` or a newline and
 names a directory that exists. Every other cd (a subshell, an `if` or loop
 body, after `||` or a pipe, behind `pushd`, with an expansion or `..`) makes
-the walk refuse, as does anything it cannot place. The answer is fields for
-the caller to cut: `D<dir>`, `S<statement>` per command and `OK`, or `X<why>`
-alone. A walk that did not print `OK` has told nothing."""
+the walk refuse, as does anything it cannot place. The answer is a list of
+(directory, statement) pairs, one per command; a command it cannot place raises
+Unplaced, which says why."""
 
 import os
 import re
@@ -36,6 +36,10 @@ WRITERS = {"declare", "typeset", "local", "read", "mapfile", "readarray", "getop
 }  # fmt: skip
 FUNCTION = re.compile(r"\(\s*\)|(^|[\s;&|])function\s")
 REPO_FLAGS = ("-C", "--repo", "-R")
+
+
+class Unplaced(Exception):
+    pass
 
 
 @dataclass
@@ -166,7 +170,7 @@ def place(text, st, here, swaps, depth):
 
 
 def walk(text):
-    """The fields for `text`, as the module docstring says."""
+    """The (directory, statement) pairs of `text`, as the module docstring says."""
     records, accepted, known, here = [], 0, {}, ""
     cdepth, unread, prev_safe, listed = 0, False, False, False
     for st in statements(text):
@@ -221,20 +225,17 @@ def walk(text):
     commands = [w for w, *_ in scan_commands(text)]
     found = sum(map(interesting, commands))
     if not found:
-        return ["OK"]
+        return []
     if unread or cdepth:
-        return [
-            "Xa case, select or function the walk does not read, or an unclosed block"
-        ]
+        raise Unplaced(
+            "a case, select or function the walk does not read, or an unclosed block"
+        )
     if found != len(records):
-        return [
-            "Xa command the walk cannot place (handed to a shell, or in a redirect)"
-        ]
+        raise Unplaced(
+            "a command the walk cannot place (handed to a shell, or in a redirect)"
+        )
     if sum(map(changes_directory, commands)) != accepted:
-        return [
-            "Xa cd that is not a literal top-level `cd <absolute path>` before the command"
-        ]
-    out = []
-    for dir_, source in records:
-        out += [f"D{dir_}", f"S{source}"]
-    return [*out, "OK"]
+        raise Unplaced(
+            "a cd that is not a literal top-level `cd <absolute path>` before the command"
+        )
+    return records

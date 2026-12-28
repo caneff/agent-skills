@@ -21,7 +21,7 @@ else echo "FAIL: broken sibling module — got $rc: $out $err"; fails=1; fi
 broken 'claude --dangerously-skip-permissions'
 if [ "$rc" = 2 ] && [[ "$err" == *"permission-skipping flag"* ]]; then echo "PASS: permission guard needs no sibling module"
 else echo "FAIL: permission guard with a broken sibling — got $rc: $out $err"; fails=1; fi
-for mode in --git-hook-bypass --starts-job-run --c-scripts; do
+for mode in --starts-job-run --c-scripts; do
   broken 'ls' "$mode"
   if [ "$rc" = 1 ] && [[ "$err" == *"ImportError: planted"* ]]; then echo "PASS: $mode fails on a broken sibling module"
   else echo "FAIL: $mode with a broken sibling — got $rc: $out $err"; fails=1; fi
