@@ -26,7 +26,11 @@ def replaces_user_socket(command):
     )
     for words in cmds:
         args = args_of(words, "systemd-analyze")
-        if args is None and Path(words[0]).name == "find" and "systemd-analyze" in words:
+        if (
+            args is None
+            and Path(words[0]).name == "find"
+            and "systemd-analyze" in words
+        ):
             # `find ... -exec systemd-analyze ...`
             k = words.index("systemd-analyze")
             args = words[k + 1 :]
