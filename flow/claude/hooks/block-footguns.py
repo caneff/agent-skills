@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Footgun guard (PreToolUse, Bash): refuse seven command shapes that destroy,
+"""Footgun guard (PreToolUse, Bash): refuse eight command shapes that destroy,
 hang, get denied or skip permissions, and say what to run instead. Exit 2
 with the reason on stderr blocks; every other path of the guard exits 0.
 
@@ -57,6 +57,16 @@ wrap-background-jobs.sh.
    a watch inside `job-run ... -- bash -c '...'` counts. A non-numeric interval is
    refused: it cannot be shown to be 30 or more. `--help` is not a watch.
 
+8. `systemd-analyze --user verify` or `condition` (also under `find -exec`) with no `XDG_RUNTIME_DIR` of its own.
+   Both replace `$XDG_RUNTIME_DIR/systemd/private` with a socket nobody listens on
+   (systemd 255.4), and `job-run` reaches the user manager only through it, so every
+   capped job is refused until `systemctl --user daemon-reexec`. Passes when the
+   command is prefixed with an `XDG_RUNTIME_DIR` value other than the real one (`$XDG_RUNTIME_DIR…`, `/run/user/…`) (a prefix
+   assignment, `env`) or an earlier `export` in the call sets one. The other subcommands tried (`calendar`, `timespan`,
+   `timestamp`, `unit-paths`, `syscall-filter`, `exit-status`, `capability`,
+   `inspect-elf`) leave the socket alone and pass; `security` and `dump` talk to the
+   manager and were not shown to replace it.
+
 A failure of the guard itself is said out loud (a systemMessage, exit 0): a guard that
 crashed quietly would read as a command with nothing wrong in it. It does not block on its
 own fault, since none of these shapes is a loss that justifies refusing every Bash call. A
@@ -75,6 +85,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 # A module that fails to import is held for `main` to report, not left to exit
 # 1 with a traceback, which Claude Code reads as a hook that does not block.
 try:
+    from footgun_analyze import replaces_user_socket
     from footgun_ghwatch import fast_watch
     from footgun_open import reads_after_truncate
     from footgun_pkill import full_match_kill
@@ -195,6 +206,17 @@ def main():
                 f"BLOCKED: '{command[:200]}' runs `{watch[0]}` and it {watch[1]}: "
                 "it polls the shared 5,000-an-hour GitHub REST "
                 "budget and starves every agent. Add `-i 60`.",
+                file=sys.stderr,
+            )
+            return 2
+        if replaces_user_socket(command):
+            print(
+                f"BLOCKED: '{command[:200]}' runs systemd-analyze --user verify or "
+                "condition, which replaces $XDG_RUNTIME_DIR/systemd/private with a "
+                "socket nobody listens on and cuts every job-run off from the user "
+                "manager. Give it a runtime dir of its own: "
+                "`XDG_RUNTIME_DIR=$(mktemp -d) systemd-analyze --user verify <unit>`. "
+                "If it already ran: `systemctl --user daemon-reexec`.",
                 file=sys.stderr,
             )
             return 2

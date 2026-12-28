@@ -1,5 +1,6 @@
 # ruff: noqa: F811 (a test takes the imported `world` fixture by name)
 
+import json
 import sys
 from pathlib import Path
 
@@ -59,6 +60,91 @@ def test_an_open_pr_is_reused_and_its_body_rewritten(world):
     assert got.returncode == 0, got.stdout + got.stderr
     assert world.gh_calls("pr", "create") == []
     assert world.gh_calls("pr", "edit")[0][2] == "9"
+
+
+CI = "on:\n  pull_request:\n"
+
+
+def test_a_draft_call_opens_a_draft_and_runs_nothing_after_the_push(world):
+    world.gh["workflow"] = CI
+    got = tail(world, "--draft")
+    assert got.returncode == 0, got.stdout + got.stderr
+    assert verdicts(got) == ["preflight", "ci", "stale", "gate", "push", "pr"]
+    assert "--draft" in world.gh_calls("pr", "create")[0]
+    assert world.remote_has("work")
+    assert world.gh_calls("pr", "view") == [], "nothing settled"
+
+
+def test_the_call_after_a_draft_reuses_the_pr_marks_it_ready_and_records_pr_up(world):
+    world.gh["workflow"] = CI
+    world.gh["open_prs"] = [{"number": 9, "url": "u9", "baseRefName": "main"}]
+    world.gh["view"]["isDraft"] = True
+    got = tail(world, body=BODY + f"Seam run at: {world.head}\n")
+    assert got.returncode == 0, got.stdout + got.stderr
+    assert world.gh_calls("pr", "create") == []
+    ready = world.gh_calls("pr", "ready")
+    assert [c[2] for c in ready] == ["9"]
+    assert "pr-up" in verdicts(got) and "FAIL" not in got.stdout
+    calls = [c[:2] for c in json.loads(world.state.read_text())["calls"]]
+    assert calls.index(["pr", "edit"]) < calls.index(["pr", "ready"])
+
+
+def test_a_draft_is_not_marked_ready_on_a_body_without_the_seam_line(world):
+    world.gh["open_prs"] = [{"number": 9, "url": "u9", "baseRefName": "main"}]
+    world.gh["view"]["isDraft"] = True
+    got = tail(world, body=BODY + "Seam run at: " + "0" * 40 + "\n")
+    assert got.returncode == 1 and "pr        FAIL:" in got.stdout, got.stdout
+    assert world.gh_calls("pr", "ready") == []
+    assert "pr-up" not in verdicts(got)
+
+
+def test_a_view_that_does_not_say_isdraft_is_read_as_a_draft(world):
+    world.gh["open_prs"] = [{"number": 9, "url": "u9", "baseRefName": "main"}]
+    del world.gh["view"]["isDraft"]
+    got = tail(world)
+    assert got.returncode == 1 and "pr        FAIL:" in got.stdout, got.stdout
+    assert world.gh_calls("pr", "ready") == []
+
+
+def test_a_draft_call_on_an_open_draft_keeps_it_a_draft(world):
+    world.gh["workflow"] = CI
+    world.gh["open_prs"] = [{"number": 9, "url": "u9", "baseRefName": "main"}]
+    world.gh["view"]["isDraft"] = True
+    got = tail(world, "--draft")
+    assert got.returncode == 0, got.stdout + got.stderr
+    assert world.gh_calls("pr", "ready") == []
+    assert world.gh_calls("pr", "edit")[0][2] == "9"
+
+
+def test_a_draft_call_on_a_ready_pr_leaves_it_and_its_body_alone(world):
+    world.gh["workflow"] = CI
+    world.gh["open_prs"] = [{"number": 9, "url": "u9", "baseRefName": "main"}]
+    got = tail(world, "--draft")
+    assert got.returncode == 0, got.stdout + got.stderr
+    assert world.gh_calls("pr", "edit") == [] and world.gh_calls("pr", "ready") == []
+
+
+def test_a_pr_already_ready_is_not_marked_ready_again(world):
+    world.gh["open_prs"] = [{"number": 9, "url": "u9", "baseRefName": "main"}]
+    got = tail(world)
+    assert got.returncode == 0, got.stdout + got.stderr
+    assert world.gh_calls("pr", "ready") == []
+
+
+def test_a_draft_call_on_a_repo_with_no_pr_checks_pushes_and_opens_nothing(world):
+    got = tail(world, "--draft")
+    assert got.returncode == 4, got.stdout + got.stderr
+    assert "ci        n/a" in got.stdout
+    assert not world.remote_has("work")
+    assert world.gh_calls("pr", "create") == []
+
+
+def test_a_draft_call_with_a_dirty_tree_pushes_nothing(world):
+    world.gh["workflow"] = CI
+    (world.repo / "stray.txt").write_text("x")
+    got = tail(world, "--draft")
+    assert got.returncode == 1 and "gate      FAIL:" in got.stdout
+    assert not world.remote_has("work")
 
 
 def test_a_slice_opens_into_its_base_and_has_no_closing_check(world):

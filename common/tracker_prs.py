@@ -64,7 +64,7 @@ class PullRequests:
                 "--state",
                 "open",
                 "--json",
-                "number,url,baseRefName",
+                "number,url,baseRefName,isDraft",
             ]
         )
         if not isinstance(prs, list):

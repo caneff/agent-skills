@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Blind to: the library's own checks and drawing, sudokupad-render's own
-# cosmetics and SudokuPad itself, and Chrome.
+# code and SudokuPad itself, and Chrome.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d)
@@ -41,18 +41,6 @@ def load(src):
 def dump_scl(puzzle):
     return "scl" + json.dumps(puzzle, sort_keys=True)
 PY
-cat > "$render/src/sudokupad_render/cosmetics.py" <<'PY'
-from pathlib import Path
-from sudokupad_render import codec
-def add_line(puzzle, way_points, *, color, thickness, arrowhead=False, head_length=0.3):
-    puzzle.setdefault("lines", []).append({"wayPoints": [list(p) for p in way_points], "color": color,
-        "thickness": thickness, "arrowhead": arrowhead, "head_length": head_length})
-def save_scl(puzzle, path):
-    out = Path(path)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(codec.dump_scl(puzzle))
-    return out
-PY
 cat > "$render/src/sudokupad_render/render_real.py" <<'PY'
 import json, os
 from pathlib import Path
@@ -61,14 +49,14 @@ class RenderError(Exception):
         super().__init__(reason)
         self.png = png
 def screenshot(shots, *, grid=False, viewbox=False):
-    shots = [(str(s), str(p), list(a)) for s, p, a in shots]
+    shots = [(str(s), str(p)) for s, p in shots]
     with open(os.environ["FAKE_RENDER_LOG"], "a") as f:
         f.write(json.dumps({"grid": grid, "viewbox": viewbox, "shots": shots}) + "\n")
     if os.environ.get("FAKE_RENDER_FAIL"):
         raise RenderError(Path(shots[0][1]), "action vl:x rejected")
     if os.environ.get("FAKE_RENDER_NOTHING"):
         return
-    for src, png, _ in shots:
+    for src, png in shots:
         Path(png).write_bytes(b"\x89PNG" + Path(src).read_bytes())
 PY
 cat > "$tmp/bin/shot-scraper" <<'EOF'
@@ -161,18 +149,14 @@ if [ "$rc" -ne 0 ]; then
   echo "FAIL: a work directory outside the cache was refused (rc=$rc): $out"; fail=1
 fi
 
-# Grids. The puzzle's sheet has a ring of outside cells: its regions start at
-# sheet row 1, column 1, so the rules file's r1c1 is SudokuPad's r2c2.
+# Grids: bare boards only.
 launches() { wc -l < "$log"; }
 g="$tmp/grids-puzzle"
 mkdir -p "$g"; echo v1 > "$g/guide.json"
 printf 'scl{"regions": [[[1, 1], [1, 2]], [[2, 1], [2, 2]]], "cells": []}' > "$g/original.scl.txt"
 cat > "$g/requests.json" <<'JSON'
-[{"id": "aaaa", "actions": ["sl:r1c1", "vl:5", "ds"],
-  "cosmetics": {"lines": [{"wayPoints": [[0.5, 0.5], [1.5, 0.5]], "color": "#d0342c", "thickness": 4, "headLength": 0.3}],
-                "overlays": [{"center": [0.5, 1.5], "width": 0.9, "height": 0.9, "rounded": true,
-                              "backgroundColor": "#00000000", "borderColor": "#d0342c"}]}},
- {"id": "bbbb", "actions": ["sl:r2c1", "co:q", "ds"], "cosmetics": {"lines": [], "overlays": []}}]
+[{"id": "aaaa", "actions": [], "cosmetics": {"lines": [], "overlays": []}},
+ {"id": "bbbb", "actions": [], "cosmetics": {"lines": [], "overlays": []}}]
 JSON
 out=$(run "$g"); rc=$?
 if [ "$rc" -ne 0 ] || [ "${out##*$'\n'}" != "$g/guide-r1.html" ] || [ "$(wc -l < "$g/calls.txt")" -ne 2 ] || [ "$(launches)" -ne 1 ]; then
@@ -184,10 +168,10 @@ launch = json.loads(open(sys.argv[1]).read().splitlines()[0])
 grids = sys.argv[2]
 def scl(name):
     return json.loads(open(f"{grids}/{name}.scl.txt").read()[3:])
-want_shots = [["grids/aaaa.scl.txt", "grids/aaaa.png", ["sl:r2c2", "vl:5", "ds"]],
-              ["grids/bbbb.scl.txt", "grids/bbbb.png", ["sl:r3c2", "co:q", "ds"]]]
+want_shots = [["grids/aaaa.scl.txt", "grids/aaaa.png"],
+              ["grids/bbbb.scl.txt", "grids/bbbb.png"]]
 if launch["shots"] != want_shots:
-    print("shots (sources, pngs, actions shifted onto the sheet):", launch["shots"])
+    print("shots (source and png pairs):", launch["shots"])
 if launch["grid"] is not True:
     print("the launch hid SudokuPad's cell grid")
 if launch["viewbox"] is not True:
@@ -195,17 +179,10 @@ if launch["viewbox"] is not True:
 board = json.load(open(f"{grids}/board.json"))
 if board != {"top": 1, "left": 1, "cellSize": None}:
     print("board.json is not the regions' corner with no stated cell size:", board)
-a = scl("aaaa")
-if a.get("regions") != [[[1, 1], [1, 2]], [[2, 1], [2, 2]]]:
-    print("the per-grid puzzle lost the original's fields:", a)
-if a.get("lines") != [{"wayPoints": [[1.5, 1.5], [2.5, 1.5]], "color": "#d0342c", "thickness": 4,
-                       "arrowhead": True, "head_length": 0.3}]:
-    print("the arrow was not added as a shifted line with an arrowhead:", a.get("lines"))
-if a.get("overlays") != [{"center": [1.5, 2.5], "width": 0.9, "height": 0.9, "rounded": True,
-                          "backgroundColor": "#00000000", "borderColor": "#d0342c"}]:
-    print("the circle was not added as a shifted overlay:", a.get("overlays"))
-if "lines" in scl("bbbb") or "overlays" in scl("bbbb"):
-    print("a grid with no cosmetics gained some:", scl("bbbb"))
+for name in ("aaaa", "bbbb"):
+    got = scl(name)
+    if got.get("regions") != [[[1, 1], [1, 2]], [[2, 1], [2, 2]]] or "lines" in got or "overlays" in got:
+        print("the per-grid puzzle is not the bare original:", got)
 PY
 ) || problems="$problems (the check script crashed)"
 if [ -n "$problems" ]; then echo "FAIL: grid requests were not drawn as asked: $problems"; fail=1; fi
@@ -215,6 +192,17 @@ out=$(run "$g"); rc=$?
 if [ "$rc" -ne 0 ] || [ "$(cat "$g/guide-r2.html")" != "<html>page v2</html>" ] || [ "$(launches)" -ne 1 ] \
    || [ "$(wc -l < "$g/calls.txt")" -ne 1 ]; then
   echo "FAIL: a wording-only edit launched a render or ran the guide twice (rc=$rc, launches=$(launches)): $out"; fail=1
+fi
+
+sed 's/"id": "aaaa", "actions": \[\]/"id": "aaaa", "actions": ["sl:r1c1"]/' "$g/requests.json" > "$g/grids/grids.json"
+out=$(cd "$g" && PYTHONPATH="$render/src" FAKE_RENDER_LOG="$log" python3 "$here/render_grids.py" original.scl.txt grids aaaa 2>&1); rc=$?
+if [ "$rc" -ne 2 ] || [[ "$out" != *aaaa* ]]; then
+  echo "FAIL: render_grids.py did not refuse a request with actions, naming its id (rc=$rc): $out"; fail=1
+fi
+sed 's/"id": "aaaa", "actions": \[\], "cosmetics": {"lines": \[\]/"id": "aaaa", "actions": [], "cosmetics": {"lines": [{"wayPoints": []}]/' "$g/requests.json" > "$g/grids/grids.json"
+out=$(cd "$g" && PYTHONPATH="$render/src" FAKE_RENDER_LOG="$log" python3 "$here/render_grids.py" original.scl.txt grids aaaa 2>&1); rc=$?
+if [ "$rc" -ne 2 ] || [[ "$out" != *aaaa* ]]; then
+  echo "FAIL: render_grids.py did not refuse a request with cosmetics, naming its id (rc=$rc): $out"; fail=1
 fi
 
 sed -i 's/"bbbb"/"cccc"/' "$g/requests.json"

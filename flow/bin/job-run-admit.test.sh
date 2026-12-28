@@ -151,6 +151,13 @@ for fake in nobus nocap; do
     && ok "a systemd-run that cannot cap ($fake) refuses the launch" \
     || no "a systemd-run that cannot cap ($fake) refuses the launch" "rc=$rc out=$out"
 done
+# A refused connection to the manager names the repair; a cap the kernel does not hold does not.
+out=$(PATH="$tmp/nobus:$PATH" "$job_run" --name hint -- echo ran 2>&1)
+[[ "$out" == *"systemctl --user daemon-reexec"* ]] && ok "a refused bus connection names daemon-reexec" \
+  || no "a refused bus connection names daemon-reexec" "$out"
+out=$(PATH="$tmp/nocap:$PATH" "$job_run" --name nohint -- echo ran 2>&1)
+[[ "$out" != *"daemon-reexec"* ]] && ok "a cap that is not held does not name daemon-reexec" \
+  || no "a cap that is not held does not name daemon-reexec" "$out"
 out=$(env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS "$job_run" --name no-env -- echo ran 2>&1)
 [ "$out" = ran ] && ok "a caller with no XDG_RUNTIME_DIR is still capped" || no "a caller with no XDG_RUNTIME_DIR is still capped" "$out"
 

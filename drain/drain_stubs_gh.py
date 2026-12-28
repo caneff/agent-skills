@@ -117,7 +117,7 @@ elif args[:2] == ["pr", "list"]:
     if fails in ("1", "dispatched", opt("--head")):
         sys.stderr.write("fake gh: pr list failed\n"); sys.exit(1)
     pr = state["prs"].get(opt("--head"))
-    out([dict(number=pr["number"], url=pr["url"])] if pr and not pr.get("merged") else [])
+    out([dict(number=pr["number"], url=pr["url"], isDraft=pr["draft"])] if pr and not pr.get("merged") else [])
 elif args[:2] == ["pr", "view"]:
     pr = next(p for b, p in state["prs"].items() if args[2] in (b, str(p["number"])))
     # `STATUS_SEQ` ("UNKNOWN UNKNOWN CLEAN"): one state per `pr view`, the last repeating.
