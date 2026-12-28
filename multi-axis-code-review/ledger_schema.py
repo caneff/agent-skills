@@ -36,9 +36,6 @@ REVIEW_TYPES = (
 MUTATION_TYPES = ("witness-mutation", "call-site-mutation", "worker-mutation")
 
 
-GATE_TYPE = "gemini-gate"
-
-
 AUDIT_TYPE = "gemini-audit"
 
 
@@ -167,19 +164,13 @@ def _dict_line(raw: str):
 CORRECTION_TYPE = "correction"
 
 
-APPEND_TYPES = ("standards", "spec", "correctness", "verification")
-
-
-# The reviews a caller may switch off and record as skipped (the ablation): the axes, not the
-# verification pass, which no worker runs any more.
-SKIPPABLE_AXES = ("standards", "spec", "correctness")
-
-
-# The reviews whose row is kept when its cost cannot be attributed.
+# The review axes: the types `append` writes as reviews, that may be recorded as skipped, and whose
+# row is kept when its cost cannot be attributed.
 AXIS_TYPES = ("standards", "spec", "correctness")
 
 
-REVIEWER_TYPES = (*APPEND_TYPES, "over-engineering")
+# A stored `verification` row is still read; no worker runs that pass or appends it.
+REVIEWER_TYPES = (*AXIS_TYPES, "verification", "over-engineering")
 
 
 MUTATION_OUTCOMES = ("red", "green", "unknown")

@@ -1,30 +1,21 @@
 import json
 
-from review_ledger_support import PRICES, cost_rows, report_rows
+from review_ledger_support import cost_rows, report_rows
 from review_ledger_transcript_support import write_jsonl
 
 
 class TestCostReport:
-    def report(self, env, prices=PRICES, *extra, fmt="json"):
+    def report(self, env, fmt="json"):
         ledger = env.tmp / "in.jsonl"
         write_jsonl(ledger, cost_rows())
-        args = ["report", "--ledger", ledger, "--format", fmt, *extra]
-        if prices is not None:
-            pf = env.tmp / "prices.json"
-            pf.write_text(json.dumps(prices))
-            args += ["--prices", pf]
-        result = env.run(*args)
+        result = env.run("report", "--ledger", ledger, "--format", fmt)
         assert result.returncode == 0, result.stderr
         if fmt != "json":
             return result.stdout
-        out = json.loads(result.stdout)
-        self.notes = out["notes"]
-        return {t["type"]: t for t in out["types"]}
+        return {t["type"]: t for t in json.loads(result.stdout)["types"]}
 
-    def test_dollars_match_the_hand_computed_fixture(self, env):
-        # A: 15 + 7.5 + 3.75 + 4.5 = 30.75.  B: 2 x 15 = 30.  D has no price, C no tokens.
+    def test_tokens_and_wall_clock_sum_over_known_rows(self, env):
         std = self.report(env)["standards"]
-        assert std["dollars"] == 60.75
         assert std["tokens"] == {
             "input": 3_000_010,
             "output": 100_000,
@@ -32,43 +23,20 @@ class TestCostReport:
             "cache_read": 3_000_000,
         }
         assert std["wall_clock_seconds"] == 155
-        # F: 3 + 15 = 18.
-        assert self.report(env)["spec"]["dollars"] == 21.0  # plus H: 3
 
-    def test_changing_a_price_changes_the_dollars(self, env):
-        dearer = {**PRICES, "m-opus": {**PRICES["m-opus"], "input": 30}}
-        # A: 30 + 7.5 + 3.75 + 4.5 = 45.75.  B: 60.
-        assert self.report(env, dearer)["standards"]["dollars"] == 105.75
+    def test_unknown_cost_rows_are_counted_never_averaged_as_zero(self, env):
+        assert self.report(env)["standards"]["unknown_cost_rows"] == 1
+        assert self.report(env)["spec"]["unknown_cost_rows"] == 1
 
-    def test_value_per_dollar_uses_only_rows_with_known_cost_and_findings(self, env):
-        # A (3) + its over-engineering E (1) + B (1) over 60.75. C (unknown cost) and D
-        # (unpriced) are out, with their OE rows E3 and E4: OE cost is inside the
-        # standards dollars, so OE value counts only when that row does.
-        assert self.report(env)["standards"]["value_per_dollar"] == round(5 / 60.75, 4)
-        # F: 3 / k=2 = 1.5 over 18 dollars; G has no cost, and H has cost but unknown findings.
-        assert self.report(env)["spec"]["value_per_dollar"] == round(1.5 / 18, 4)
-
-    def test_unknown_and_unpriced_rows_are_counted_never_averaged_as_zero(self, env):
+    def test_the_report_carries_no_dollar_columns(self, env):
         std = self.report(env)["standards"]
-        assert (std["unknown_cost_rows"], std["unpriced_rows"]) == (1, 1)
-        spec = self.report(env)["spec"]
-        assert spec["unknown_cost_rows"] == 1
-
-    def test_rows_on_an_unpriced_model_are_named_in_a_note(self, env):
-        self.report(env)
-        assert any(n.startswith("standards: 1 row(s)") for n in self.notes), self.notes
-
-    def test_no_price_table_means_no_dollars_not_zero_dollars(self, env):
-        std = self.report(env, None)["standards"]
-        assert std["dollars"] is None
-        assert std["value_per_dollar"] is None
-        assert "n/a" in self.report(env, None, fmt="md")
+        assert not {"dollars", "unpriced_rows", "value_per_dollar"} & set(std)
+        head = self.report(env, fmt="md").splitlines()[0]
+        assert "dollars" not in head and "value per dollar" not in head
 
     def test_over_engineering_cost_is_inside_standards(self, env):
         oe = self.report(env)["over-engineering"]
         assert oe["cost_note"] == "inside standards"
-        assert oe["dollars"] is None
-        assert oe["value_per_dollar"] is None
         assert oe["unknown_cost_rows"] == 0
         assert (
             oe["value"] == 1.0 + 3.0 + 3.0
@@ -82,12 +50,8 @@ class TestCostReport:
 
     def test_markdown_table_carries_the_cost_columns(self, env):
         head = self.report(env, fmt="md").splitlines()[0]
-        for col in ("tokens", "wall clock", "dollars", "value per dollar"):
+        for col in ("tokens", "wall clock"):
             assert col in head
-        line = next(
-            x for x in self.report(env, fmt="md").splitlines() if x.startswith("| spec")
-        )
-        assert "$21.00" in line
 
 
 COUNT_COLUMNS = (
@@ -145,19 +109,8 @@ class TestReport:
             "unknown_cost_rows": 1,
         }
 
-    def test_severity_weights_are_a_parameter(self, env):
-        weights = env.tmp / "w.json"
-        weights.write_text(json.dumps({"hard": 10, "judgement": 2}))
-        types = self.report(env, "--weights", weights)
-        # a hard fixed 10 + b judgement filed shared 2/2
-        assert types["standards"]["value"] == 11.0
-        assert types["spec"]["value"] == 5.0
-
-    def test_overlap_split_divides_a_shared_finding_by_k(self, env):
-        types = self.report(env)
-        assert types["spec"]["value"] == 1.5
-        types = self.report(env, "--split", "none")
-        assert types["spec"]["value"] == 3.0
+    def test_a_shared_finding_is_worth_its_weight_over_k(self, env):
+        assert self.report(env)["spec"]["value"] == 1.5
 
     def test_leftover_carries_no_value(self, env):
         only_leftover = [
@@ -243,9 +196,10 @@ class TestReport:
         assert "worker-mutation" in result.stdout, result.stdout
         assert "No mutation rows" not in result.stdout
 
-    def test_a_prices_file_that_is_not_an_object_fails_loud(self, env):
-        ledger, prices = env.tmp / "in.jsonl", env.tmp / "p.json"
+    def test_the_removed_price_weight_and_split_flags_are_refused(self, env):
+        ledger = env.tmp / "in.jsonl"
         write_jsonl(ledger, report_rows())
-        prices.write_text("[1, 2]")
-        result = env.run("report", "--ledger", ledger, "--prices", prices)
-        assert result.returncode == 2
+        for flag, arg in (("--prices", "p"), ("--weights", "w"), ("--split", "none")):
+            result = env.run("report", "--ledger", ledger, flag, arg)
+            assert result.returncode == 2, flag
+            assert "unrecognized arguments" in result.stderr, flag
