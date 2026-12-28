@@ -138,7 +138,7 @@ run "4242"
 want "a title-part that looks like a number still works as a title" 1 "$rc"
 
 # The rule's only entry points are prose.
-has "SKILL.md's pre-Type section runs this script" "computer-use/foreground-title.sh" \
-  "$(sed -n '/^## Before each Type$/,/^## What/p' "$here/SKILL.md")"
+has "SKILL.md's pre-input section runs this script" "computer-use/foreground-title.sh" \
+  "$(sed -n '/^## Before each input$/,/^## What/p' "$here/SKILL.md")"
 
 exit "$fails"

@@ -2,7 +2,7 @@
 # Is the window in front on the Windows desktop the one meant?
 #
 #   foreground-title.sh <title-part>
-#       the check before a Type (SKILL.md § Before each Type)
+#       the check before input (SKILL.md § Before each input)
 #   foreground-title.sh --show <url-or-file> <title-part>
 #       open it in Chris's personal Chrome profile, raise that window, and
 #       confirm it (flow/claude/VISUAL-INSPECTION.md § Showing me a file)

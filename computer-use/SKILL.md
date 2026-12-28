@@ -37,14 +37,14 @@ $wa send-keys "ctrl+s" -w <hwnd> --via send-input
 ```
 
 Name the window with `-w <hwnd>` on every call. `$wa <verb> --help` has the
-rest. A missing exe names its own fix:
-`winget.exe install --id Microsoft.WinAppCli`.
+rest.
 
+- **`--at` takes screen coordinates**, as `inspect` reports them, never pixels
+  read off a screenshot. The check of the front window does not cover the point.
 - **Raise first for real input.** `click`, `drag` and
   `send-keys --via send-input` are refused (exit 1, `foreground_not_target`)
-  while their window is not in front, and `winapp` cannot raise it here:
-  § Before each Type. `inspect`, `search`, `get-value`, `invoke` and
-  `set-value` need no raise.
+  while their window is not in front: § Before each input. `inspect`, `search`,
+  `get-value`, `invoke` and `set-value` need no raise.
 - **Send keys with `--via send-input`.** The default does not check that the
   window came to the front.
 - **A key name it does not know is typed as text**, and the call exits 0.
@@ -76,7 +76,7 @@ A one-liner works too, but heredoc quoting crosses the WSL/Windows boundary
 badly — write the script to a file and pass `-File` rather than fighting
 `-Command` quoting.
 
-## Before each Type
+## Before each input
 
 Real input lands on the desktop Chris may be using. Before **each** real input
 (a `click` or `drag`, and each send of keys, `send-keys` or PowerShell
@@ -89,10 +89,8 @@ one in front:
 ~/.agents/skills/computer-use/foreground-title.sh --window <hwnd>
 ```
 
-Exit 0: that handle is in front. 1: it is not, naming what is. 2: the handle is
-not an open window, or the front could not be read. `winapp` cannot raise it
-itself (microsoft/winappCli 1451): remove this form when winappCli 1451 is
-fixed and `winapp ui focus` works here.
+`winapp` cannot raise it itself (microsoft/winappCli 1451): remove this form
+when winappCli 1451 is fixed and `winapp ui focus` works here.
 
 PowerShell `SendKeys` names no window, so compare the title in front with the
 window you mean to type into:

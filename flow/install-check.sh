@@ -94,7 +94,7 @@ if [ -e "$claude_json" ]; then
       grep -qiIE '\.exe\b' "$file" 2>/dev/null || continue
       grep -q windows-session-exec "$file" && continue
     fi
-    problem "MCP server $name starts a Windows program outside $want_launcher, so it can land in session 0 with no desktop: make that its command, with the old command line as its args (flow/bin/windows-session-exec)"
+    problem "MCP server $name starts a Windows program outside $want_launcher, so it can land in session 0 with no desktop: make that its command, with the old command line as its args"
   done <<< "$servers"
 fi
 
