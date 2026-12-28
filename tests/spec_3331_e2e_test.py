@@ -17,6 +17,7 @@ import sys
 import time
 from pathlib import Path
 
+import fixture_identity
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -39,10 +40,7 @@ def git(cwd, *args):
         ["git", "-c", "init.defaultBranch=main", *args],
         cwd,
         GIT_CONFIG_GLOBAL="/dev/null",
-        GIT_AUTHOR_NAME="a",
-        GIT_AUTHOR_EMAIL="a@example.invalid",
-        GIT_COMMITTER_NAME="a",
-        GIT_COMMITTER_EMAIL="a@example.invalid",
+        **fixture_identity.env("a", "a@example.invalid"),
     )
     assert done.returncode == 0, done.stderr
     return done.stdout.strip()
@@ -133,24 +131,25 @@ def test_3333_resume_reads_run_files_by_whose_they_are(tmp_path):
 
 def slice_tests(*nodes):
     """The slice's own sandbox tests, each run again: a node that is gone fails the run."""
-    done = run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *nodes])
-    assert done.returncode == 0, done.stdout + done.stderr
+    return run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *nodes])
 
 
 def test_3334_the_hand_over_comment_names_each_prompt_restart_and_rerun():
-    slice_tests(
+    done = slice_tests(
         "drain/drain_work_test.py::test_the_comment_says_the_idle_worker_was_resumed",
         "drain/drain_work_test.py::test_the_comment_says_the_failed_checks_were_rerun",
         "drain/drain_host_test.py::test_a_host_lost_a_second_time_is_a_failed_build",
     )
+    assert done.returncode == 0, done.stdout + done.stderr
 
 
 def test_3335_audits_record_the_real_failure_on_both_backends():
-    slice_tests(
+    done = slice_tests(
         "all-audits/sweep_record_test.py::test_record_names_exit_137_for_a_claude_audit",
         "all-audits/agy_only_test.py::test_an_agy_audit_exiting_137_is_indexed_with_that_reason",
         "error-handling/shell_audit_test.py::test_a_missing_pinned_shellcheck_fails_the_audit_naming_uv_sync",
     )
+    assert done.returncode == 0, done.stdout + done.stderr
 
 
 def tracked(*patterns):
@@ -206,11 +205,12 @@ def test_3336_the_report_has_no_dollar_columns_and_counts_stored_verification_ro
 
 
 def test_3337_only_implement_spec_imports_the_ticket_writer():
-    slice_tests(
+    done = slice_tests(
         "implement-spec/closing_ticket_test.py::test_only_implement_spec_imports_the_ticket_writer",
         "implement-spec/closing_ticket_declaration_test.py",
         "drain/drain_spec_test.py::test_a_one_slice_spec_lands_on_main_with_its_closing_check_and_closes",
     )
+    assert done.returncode == 0, done.stdout + done.stderr
 
 
 @pytest.mark.parametrize(
@@ -239,10 +239,11 @@ def test_3338_the_usage_cell(tmp_path, windows, cell):
 
 
 def test_3338_an_unread_gemini_figure_raises():
-    slice_tests(
+    done = slice_tests(
         "implement/gemini_usage_gate_test.py::test_a_malformed_live_reading_raises_and_never_returns_none",
         "implement/gemini_usage_gate_test.py::test_a_failed_live_read_raises_and_leaves_the_cache_alone",
     )
+    assert done.returncode == 0, done.stdout + done.stderr
 
 
 DELETED = [
@@ -263,7 +264,8 @@ def test_3339_nothing_still_names_a_deleted_tool():
     kept = [":!docs/research", ":!.out-of-scope", ":!.audit-ignore.md"]
     kept.append(":!tests/spec_3331_e2e_test.py")
     done = run(["git", "grep", "-nE", "|".join(DELETED), "--", ".", *kept])
-    assert done.returncode == 1, done.stdout + done.stderr
+    assert done.returncode == 1, done.stdout
+    assert (done.stdout, done.stderr) == ("", ""), done.stderr
 
 
 def test_3339_a_gate_fixture_writes_no_real_run_record():
