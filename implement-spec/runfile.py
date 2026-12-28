@@ -29,6 +29,7 @@ write replaces the file in one step: `references/run-file.md`, which is where
 those reasons live rather than being restated here.
 """
 
+import contextlib
 import json
 import re
 import sys
@@ -119,21 +120,24 @@ def settled(entry):
     return bool(entry.get("landed") or entry.get("closed"))
 
 
-def session_workers(repo, root=None):
-    """`(workers, unreadable)`: `(run id, clump)` for every unsettled subagent
-    clump of `repo`'s run files, and a line for each file that could not be read.
-    A file that parses as another repo's, or as no repo's, is not this repo's to
-    report; one that is not JSON could be anyone's and is reported. `root` is for
-    a test: the module finds its own."""
-    workers, unreadable = [], []
+def session_workers(repo, root=None, slug=None):
+    """`(workers, unreadable, unowned)`: `(run id, clump)` for every unsettled
+    subagent clump of `repo`'s run files, a line for each broken file that is or
+    may be `repo`'s, and a line for each other broken file whose owner cannot be
+    told. Another repo's broken file is not reported. `slug` is the repo's
+    `owner__name`, for a caller that knows it. `root` is for a test: the module
+    finds its own."""
+    workers, unreadable, unowned = [], [], []
     for target, run, error in run_files(root):
         if error is not None:
-            try:
-                mine = json.loads(target.read_text()).get("repo") == repo
-            except (OSError, ValueError, AttributeError):
-                mine = True
-            if mine:
-                unreadable.append(f"{target.name}: {error}")
+            owned = owned_by(target, repo, slug)
+            line = f"{target.name}: {error}"
+            if owned:
+                unreadable.append(line)
+            elif owned is None:
+                # only a run file has a lock beside it, so a locked one may be ours
+                locked_one = Path(f"{target}.lock").exists()
+                (unreadable if locked_one else unowned).append(line)
             continue
         if run.get("repo") != repo:
             continue
@@ -142,10 +146,53 @@ def session_workers(repo, root=None):
             for entry in run["clumps"]
             if entry["kind"] == SUBAGENT and not settled(entry)
         )
-    return workers, unreadable
+    return workers, unreadable, unowned
 
 
-def render_session_workers(workers, unreadable):
+def owned_by(target, repo, slug=None):
+    """Whether the broken run file at `target` is `repo`'s: True, False, or None
+    when it cannot be told. It is read by the `repo` it names, else by the
+    worktrees its clumps name, else by the `slug` in a drain run's file name."""
+    told = told_by_content(target, repo)
+    drains = re.fullmatch(r"drain-(.+__.+)-[0-9]+", target.stem)
+    if told is None and slug and drains:
+        return drains[1] == slug
+    return told
+
+
+def told_by_content(target, repo):
+    """`owned_by`'s answer from what the file holds, torn or not."""
+    try:
+        text = target.read_text(errors="replace")
+    except OSError:
+        return None
+    try:
+        data = json.loads(text)
+    except ValueError:
+        pass
+    else:
+        named_repo = data.get("repo") if isinstance(data, dict) else None
+        return named_repo == repo if isinstance(named_repo, str) else None
+    repos = _strings_of("repo", text)
+    if repos:
+        return repo in repos
+    trees = [t for t in _strings_of("workspace", text) if "/.claude/worktrees/" in t]
+    if trees:
+        return any(t.startswith(f"{repo}/.claude/worktrees/") for t in trees)
+    return None
+
+
+def _strings_of(key, text):
+    """Every whole string value of `key` in the JSON `text`, torn or not."""
+    found = re.findall(rf'"{key}"\s*:\s*("(?:[^"\\\n]|\\.)*")', text)
+    values = []
+    for literal in found:
+        with contextlib.suppress(ValueError):
+            values.append(json.loads(literal))
+    return values
+
+
+def render_session_workers(workers, unreadable, unowned):
     if not workers:
         lines = ["no unsettled subagent workers in this repo's run files"]
     else:
@@ -157,6 +204,7 @@ def render_session_workers(workers, unreadable):
             for run_id, entry in workers
         )
     lines.extend(f"unreadable   {line}" for line in unreadable)
+    lines.extend(f"owner unknown   {line}" for line in unowned)
     return "\n".join(lines)
 
 

@@ -2,6 +2,7 @@
 
 import collections
 import dataclasses
+import functools
 import os
 import sys
 import time
@@ -59,14 +60,25 @@ def resume(ctx, agent, kind=drain_config.TICKET):
     )
 
 
+@functools.cache
+def say_unowned(line):
+    """Name a broken file of no known owner once, not once a look."""
+    drain_shell.say(f"run file of unknown owner, not read: {one_line(line, 200)}")
+
+
 def subagent_trees(ctx):
     """`({ticket: [worktree]}, unread)`: the worktrees of the unsettled subagent clumps in every
     run file targeting this checkout, and why the first unreadable run file of this checkout
-    could not be read, else `None`. What counts as a run file is the run file module's."""
+    could not be read, else `None`. A broken file whose owner cannot be told is only said.
+    What counts as a run file, and whose, is the run file module's."""
     try:
-        workers, unreadable = runfile.session_workers(os.path.realpath(ctx.root))
+        workers, unreadable, unowned = runfile.session_workers(
+            os.path.realpath(ctx.root), slug=ctx.repo.replace("/", "__")
+        )
     except runfile.RunFileError as exc:
         raise drain_errors.DrainError(str(exc)) from None
+    for line in unowned:
+        say_unowned(line)
     trees = {}
     for _, entry in workers:
         for n in entry["tickets"]:

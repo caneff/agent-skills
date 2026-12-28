@@ -137,7 +137,7 @@ def test_a_subagent_slice_is_read_the_same_way_by_every_reader(life):
     assert any(AGENT in line and f"run {RUN}" in line for line in lines), resumed
 
     trees, unread = drain_worker.subagent_trees(
-        types.SimpleNamespace(root=str(life.repo))
+        types.SimpleNamespace(root=str(life.repo), repo="me/repo")
     )
     assert unread is None
     assert trees == {7: [str(life.tree)], 8: [str(life.tree)]}
@@ -163,7 +163,7 @@ def test_a_subagent_slice_is_read_the_same_way_by_every_reader(life):
     resumed = life.cli("resume", "--repo", str(life.repo))
     assert AGENT not in resumed, resumed
     trees, unread = drain_worker.subagent_trees(
-        types.SimpleNamespace(root=str(life.repo))
+        types.SimpleNamespace(root=str(life.repo), repo="me/repo")
     )
     assert trees == {} and unread is None
 
@@ -201,7 +201,7 @@ def test_a_plain_worker_in_its_own_run_file_is_read_by_every_reader(life):
     assert f"subagent   {plain_agent}  #2905  in flight" in listed
     assert f"run {plain_run}" in listed
     trees, unread = drain_worker.subagent_trees(
-        types.SimpleNamespace(root=str(life.repo))
+        types.SimpleNamespace(root=str(life.repo), repo="me/repo")
     )
     assert unread is None
     assert trees[2905] == [str(tree)]

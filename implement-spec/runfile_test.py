@@ -199,7 +199,7 @@ def test_resume_without_a_run_id_ignores_other_repos_and_says_when_empty(
 def test_resume_without_a_run_id_reports_an_unreadable_run_file(cache, cli):
     Path(cache, "broken.json").write_text("{not json")
     out = cli("resume", "--repo", REPO).stdout
-    assert "unreadable   broken.json" in out, out
+    assert "owner unknown   broken.json" in out, out
 
 
 def test_session_workers_reports_this_repos_broken_run_file_and_not_anothers(cache):
@@ -207,6 +207,66 @@ def test_session_workers_reports_this_repos_broken_run_file_and_not_anothers(cac
     other = json.dumps({"run_id": "theirs", "repo": "/somewhere/else"})
     Path(cache, "mine.json").write_text(mine)
     Path(cache, "theirs.json").write_text(other)
-    workers, unreadable = runfile.session_workers(REPO, cache)
-    assert workers == []
+    workers, unreadable, unowned = runfile.session_workers(REPO, cache)
+    assert workers == [] and unowned == []
     assert [line.split(":")[0] for line in unreadable] == ["mine.json"], unreadable
+
+
+def _torn(repo, cut):
+    """A run file of `repo` as `save` writes it, cut off before the key `cut`."""
+    entry = {"agent": "a1", "workspace": f"{repo}/.claude/worktrees/agent-a1"}
+    run = {"clumps": [entry], "repo": repo, "run_id": "torn", "waivers": []}
+    text = json.dumps(run, indent=2, sort_keys=True)
+    return text[: text.index(f'"{cut}"')]
+
+
+def _reported(cache, text, lock):
+    Path(cache, "torn.json").write_text(text)
+    if lock:
+        Path(cache, "torn.json.lock").write_text("")
+    _, unreadable, unowned = runfile.session_workers(REPO, cache)
+    names = [[line.split(":")[0] for line in got] for got in (unreadable, unowned)]
+    return tuple(names)
+
+
+MINE, UNKNOWN, NEITHER = (["torn.json"], []), ([], ["torn.json"]), ([], [])
+
+
+@pytest.mark.parametrize(
+    ("text", "lock", "want"),
+    [
+        (_torn(REPO, "run_id"), False, MINE),  # names this repo
+        (_torn(REPO, "repo"), False, MINE),  # names this repo's worktree
+        (_torn("/somewhere/else", "run_id"), True, NEITHER),
+        (_torn("/somewhere/else", "repo"), True, NEITHER),
+        ("[", False, UNKNOWN),  # another tool's, torn
+        (_torn(REPO, "clumps"), False, UNKNOWN),
+        (_torn(REPO, "clumps"), True, MINE),  # a run file, maybe ours
+        ('{"run_id": "torn"}', False, UNKNOWN),
+    ],
+    ids=[
+        "torn-after-repo",
+        "torn-before-repo",
+        "anothers-torn-after-repo",
+        "anothers-torn-before-repo",
+        "another-tools",
+        "nothing-to-tell-by",
+        "nothing-to-tell-by-but-locked",
+        "no-repo-recorded",
+    ],
+)
+def test_a_broken_file_is_reported_by_whose_it_is(cache, text, lock, want):
+    assert _reported(cache, text, lock) == want
+
+
+@pytest.mark.parametrize(
+    ("name", "want"),
+    [("drain-o__r-4", MINE), ("drain-o__other-4", NEITHER)],
+    ids=["this-repos-drain-run", "another-repos-drain-run"],
+)
+def test_a_broken_drain_run_file_is_owned_by_the_repo_its_name_holds(cache, name, want):
+    Path(cache, f"{name}.json").write_text("[")
+    Path(cache, f"{name}.json.lock").write_text("")
+    _, unreadable, unowned = runfile.session_workers(REPO, cache, slug="o__r")
+    got = tuple([line.split(":")[0] for line in g] for g in (unreadable, unowned))
+    assert got == tuple([f"{name}.json" for _ in g] for g in want)

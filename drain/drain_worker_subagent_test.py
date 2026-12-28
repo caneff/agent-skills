@@ -69,8 +69,8 @@ def test_a_subagent_clump_that_is_not_this_runs_live_work_is_not_working(
 
 @pytest.mark.parametrize(
     "text",
-    ["{", '{"run_id": "run-2", "repo": "ROOT"}'],
-    ids=["not-json", "a-run-that-fails-to-load"],
+    ['{"clumps": [], "repo": "ROOT", "run', '{"run_id": "run-2", "repo": "ROOT"}'],
+    ids=["truncated", "a-run-that-fails-to-load"],
 )
 def test_a_run_file_that_cannot_be_read_is_a_failed_look_not_an_idle_slice(
     d, ctx, subagent_run, monkeypatch, text
@@ -89,6 +89,17 @@ def test_another_repos_broken_run_file_does_not_fail_this_repos_look(
         json.dumps({"run_id": "run-2", "repo": "/somewhere/else"})
     )
     assert drain_worker.host_status(ctx, "host", [3]) is None
+
+
+def test_another_tools_torn_file_is_named_once_and_does_not_fail_the_look(
+    d, ctx, subagent_run, capsys
+):
+    (subagent_run.cache / "run-1.candidates.json").write_text("[")
+    assert drain_worker.host_status(ctx, "host", [3]) is None
+    assert drain_worker.host_status(ctx, "host", [3]) is None
+    said = capsys.readouterr().out
+    assert said.count("unknown owner") == 1, said
+    assert "run-1.candidates.json" in said, said
 
 
 def test_a_worker_whose_run_file_has_no_lock_is_still_seen(
