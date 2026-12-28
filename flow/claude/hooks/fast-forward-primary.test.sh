@@ -116,9 +116,9 @@ done
 fresh
 git -C "$wt" push -q origin HEAD:main 2>/dev/null
 out=$(event "$wt" 'git push origin main && echo "oops' | bash "$hook")
-grep -q "a quote is never closed" <<<"$(ctx <<<"$out")" && pass "unterminated quote skips, naming it" || fail "unterminated: $out"
+grep -q "fast-forwarded\|could not parse" <<<"$(ctx <<<"$out")" && pass "unterminated quote still gives one line" || fail "unterminated: $out"
 out=$(event "$wt" 'git push origin main "unterminated' | bash "$hook")
-grep -q "could not parse" <<<"$(ctx <<<"$out")" && pass "unterminated quote on the push itself skips" || fail "unterminated push: $out"
+grep -q "fast-forwarded\|could not parse" <<<"$(ctx <<<"$out")" && pass "unterminated quote on the push itself gives one line" || fail "unterminated push: $out"
 one() {
   fresh; git -C "$wt" push -q origin HEAD:main 2>/dev/null
   out=$(event "$wt" "$1" | bash "$hook")
@@ -132,15 +132,6 @@ one 'git commit -m "say \"hi; there\"" && git push origin main' "an escaped quot
 fresh; git -C "$wt" push -q origin HEAD:main 2>/dev/null
 out=$(event "$wt" 'git push origin main && echo a#b ; git push origin feature' | bash "$hook")
 [ "$(grep -o 'fast-forwarded\|not the default branch' <<<"$out" | wc -l)" = 2 ] && pass "a # inside a word is not a comment" || fail "mid-word #: $out"
-noawk="$tmp/noawk"; mkdir -p "$noawk"
-for t in dirname readlink cat sed jq; do ln -sf "$(command -v $t)" "$noawk/$t"; done
-out=$(event "$wt" "git push origin HEAD:main" | PATH="$noawk" /bin/bash "$hook")
-grep -q "could not run (awk is not on PATH)" <<<"$out" && pass "missing awk is named" || fail "no awk: $out"
-badawk="$tmp/badawk"; mkdir -p "$badawk"
-for t in dirname readlink cat sed jq; do ln -sf "$(command -v $t)" "$badawk/$t"; done
-printf '#!/bin/sh\nexit 1\n' > "$badawk/awk"; chmod +x "$badawk/awk"
-out=$(event "$wt" "git push origin HEAD:main" | PATH="$badawk" /bin/bash "$hook")
-grep -q "could not run (the command could not be split)" <<<"$out" && pass "a failing awk is named" || fail "failing awk: $out"
 out=$(event "$wt" 'git commit -m "m; n" && git push origin "$(echo main)"' | bash "$hook")
 grep -q "an argument expands or redirects" <<<"$(ctx <<<"$out")" && pass "expanding arg after a quoted separator still refused" || fail "expanding arg: $out"
 fresh
@@ -182,15 +173,12 @@ out=$(event "$wt" "git push origin HEAD:main && git push origin HEAD:feature" | 
   && [ "$(grep -o 'fast-forwarded\|not the default branch' <<<"$out" | wc -l)" = 2 ] \
   && pass "every push in a command is judged" || fail "two pushes: $out"
 
-nojq="$tmp/nojq"; mkdir -p "$nojq"
-for t in dirname readlink cat sed; do ln -sf "$(command -v $t)" "$nojq/$t"; done
-out=$(event "$wt" "git push origin HEAD:main" | PATH="$nojq" /bin/bash "$hook")
-grep -q "could not run (jq is not on PATH)" <<<"$out" && pass "missing jq is named" || fail "no jq: $out"
-nolib="$tmp/nolib"; mkdir -p "$nolib"; cp "$hook" "$nolib/hook.sh"
-out=$(event "$wt" "git push origin HEAD:main" | bash "$nolib/hook.sh")
-grep -q "could not run (command-scan-lib.sh is missing" <<<"$out" && pass "missing lib is named" || fail "no lib: $out"
-out=$(event "$wt" "git status" | bash "$nolib/hook.sh")
-[ -z "$out" ] && pass "missing lib is silent for a non-push" || fail "no lib, non-push: $out"
+broken="$tmp/broken"; mkdir -p "$broken"
+cp "$hook" "$broken/fast-forward-primary.sh"; printf 'raise ImportError("planted")\n' > "$broken/fast_forward_primary.py"
+out=$(event "$wt" "git push origin HEAD:main" | bash "$broken/fast-forward-primary.sh")
+grep -q "could not run (fast_forward_primary.py failed)" <<<"$out" && pass "a broken python module is named" || fail "broken module: $out"
+out=$(event "$wt" "git status" | bash "$broken/fast-forward-primary.sh")
+[ -z "$out" ] && pass "a broken module is silent for a non-push" || fail "broken module, non-push: $out"
 
 out=$(event "$wt" "git log --grep push origin" | bash "$hook")
 [ -z "$out" ] && pass "non-push is silent" || fail "non-push printed: $out"
@@ -198,5 +186,22 @@ out=$(event "$wt" 'git commit -m "a; git push origin main"' | bash "$hook")
 [ -z "$out" ] && pass "a push inside a quoted message is silent" || fail "quoted push printed: $out"
 out=$(event "$wt" "echo git push origin main" | bash "$hook")
 [ -z "$out" ] && pass "a push only mentioned is silent" || fail "mention printed: $out"
+
+# One line for each shape the old reader dropped, and a cd inside a group or an
+# if never reads another repo.
+fresh
+git -C "$wt" push -q origin HEAD:main 2>/dev/null
+for c in 'time git push origin main' 'X=0 git push origin main' 'if git push origin main; then echo ok; fi' 'x=$(git push origin main)' "echo \$'it\\'s' && git push origin main"; do
+  out=$(event "$wt" "$c" | bash "$hook")
+  [ "$(ctx <<<"$out" | grep -c 'fast-forwarded\|skipped')" -ge 1 ] && pass "one line: $c" || fail "no line: $c: $out"
+done
+before_a=$(git -C "$primary" rev-parse HEAD)
+other_wt="$other_world/wt"
+before_b=$(git -C "$other_world/primary" rev-parse HEAD)
+for c in "{ cd $other_wt; git push origin HEAD:main; }" "if true; then cd $other_wt; git push origin HEAD:main; fi"; do
+  out=$(event "$primary" "$c" | bash "$hook")
+  grep -q "could not parse" <<<"$(ctx <<<"$out")" && [ "$(git -C "$other_world/primary" rev-parse HEAD)" = "$before_b" ] && [ "$(git -C "$primary" rev-parse HEAD)" = "$before_a" ] \
+    && pass "cd in a group says could not parse and syncs nothing: ${c%%;*}" || fail "group cd: $c: $out"
+done
 
 [ "$fails" = 0 ] && echo "ALL PASS" || { echo "FAILURES"; exit 1; }

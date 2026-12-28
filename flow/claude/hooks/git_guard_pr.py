@@ -12,6 +12,7 @@ from git_guard_scan import (
     is_create,
     is_merge,
     named_owners,
+    pushes_of,
     repo_values,
     target,
 )  # fmt: skip
@@ -171,10 +172,7 @@ def push_urls(g, u):
 
 
 def check_push(u):
-    for c in u.cmds:
-        g = git_of(c)
-        if not g or g.verb != "push":
-            continue
+    for g in pushes_of(u):
         own.reset()
         remote, rc = "", 0
         try:

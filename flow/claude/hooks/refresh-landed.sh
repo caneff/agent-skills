@@ -9,7 +9,7 @@ repo_root="$(cd "$(dirname "$hook_path")/../../.." && pwd)"
 
 cmd="$(jq -r '.tool_input.command // ""' 2>/dev/null)"
 
-# The git guard's own `push_re`, so `git stash push` and `pushd` start no
+# command-scan-lib.sh's `push_re`, so `git stash push` and `pushd` start no
 # regeneration. Without command-scan-lib.sh, any `push` counts.
 # shellcheck source=command-scan-lib.sh
 if . "$(dirname "$hook_path")/command-scan-lib.sh" 2>/dev/null; then

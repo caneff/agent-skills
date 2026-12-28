@@ -90,5 +90,6 @@ BEGIN { q = ""; word_start = 1 }
 
 # A `git push`, global options before the verb included. Match it against a
 # command's unquoted words: `git stash push`, `pushd` and the word in a message
-# are no push. Shared by the git guard's push check and refresh-landed.sh.
+# are no push. Read by refresh-landed.sh alone; the git guard reads pushes with
+# git_guard_scan.py.
 push_re='(^|[;&|(`[:space:]])git([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+push([[:space:]]|$)'
