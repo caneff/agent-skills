@@ -47,7 +47,7 @@ def scanned():
     [
         "common/shellcmd.py",
         "implement/seam_listing.py",
-        "implement-spec/closing_ticket.py",
+        "implement/seam_declaration.py",
     ],
 )
 def test_a_change_to_a_file_the_backstop_imports_selects_the_backstop(touched, scanned):
@@ -62,7 +62,7 @@ def test_a_change_to_a_file_the_backstop_imports_selects_the_backstop(touched, s
     [
         "common/shellcmd.py",
         "implement/seam_listing.py",
-        "implement-spec/closing_ticket.py",
+        "implement/seam_declaration.py",
     ],
 )
 def test_the_edge_finder_sees_the_backstops_own_import(imported, scanned):

@@ -4,9 +4,8 @@ from pathlib import Path
 
 _HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(_HERE.parent / "implement-spec"))
-from closing_ticket import SEAM_HEADING
 from frontier import HEADING, key_line, unfenced
-from seam_declaration import agents_text, command_of
+from seam_declaration import SEAM_HEADING, agents_text, command_of
 
 sys.path.insert(0, str(_HERE.parent / "common"))
 import shellcmd

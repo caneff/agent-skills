@@ -10,8 +10,7 @@ from pathlib import Path
 
 _HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(_HERE.parent / "implement-spec"))
-from closing_ticket import declaration
-from seam_declaration import agents_text, command_of, leading_spans
+from seam_declaration import agents_text, command_of, declaration, leading_spans
 
 sys.path.insert(0, str(_HERE.parent / "common"))
 import scratch_run
