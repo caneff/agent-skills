@@ -9,7 +9,6 @@ from pathlib import Path
 for _dir in ("drain", "implement-spec", "implement", "common"):
     sys.path.insert(0, str(Path(__file__).absolute().parent / ".." / _dir))
 
-import closing_ticket
 import drain_claims
 import drain_config
 import drain_dispatch
@@ -24,6 +23,10 @@ from scratch_run import one_line
 # `number`: the slice (`kind` `TICKET`) or the spec itself for its finish (`SPEC`); `None`
 # when nothing can be worked now, and `why` says so. `ctx` carries the base the PR goes to.
 Step = collections.namedtuple("Step", "number kind resumed ctx why")
+
+CLOSING_TICKET = (
+    Path(__file__).absolute().parent / ".." / "implement-spec" / "closing_ticket.py"
+)
 
 # A one-slice spec's closing check must name a surface or say there is none; drain cannot
 # judge either, so the worker answers.
@@ -189,18 +192,28 @@ def post_closing_check(ctx, n):
     """Post the closing check on the only slice `n` of a one-slice spec before its worker starts:
     no integration PR carries it (`implement-spec/references/finish.md` § The closing check).
     A repo that declares no seam is a `Hold`: no worker can fix that."""
-    try:
-        section = closing_ticket.body(
+    out = subprocess.run(
+        [
+            sys.executable,
+            str(CLOSING_TICKET),
             ctx.root,
-            ctx.spec,
-            [SURFACE],
-            default=drain_config.base_name(ctx),
-            one_slice=True,
-        )
-    except closing_ticket.SeamError as exc:
+            str(ctx.spec),
+            "--one-slice",
+            "--surface",
+            SURFACE,
+            "--default",
+            drain_config.base_name(ctx),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    section = out.stdout
+    if out.returncode or not section.strip():
+        said = out.stderr.strip().removeprefix("closing_ticket.py: ")
         raise drain_errors.Hold(
-            f"the closing check could not be written: {exc}"
-        ) from exc
+            "the closing check could not be written: "
+            f"{said or f'exit {out.returncode} and no section'}"
+        )
     view = drain_shell.issue_view(ctx, n, "comments")
     if not any(c["body"].strip() == section.strip() for c in view["comments"]):
         drain_shell.asked(ctx.tracker.comment, n, section)

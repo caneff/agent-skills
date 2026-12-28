@@ -1,7 +1,10 @@
 import re
 import signal
+import subprocess
 from pathlib import Path
 
+import drain_errors
+import drain_spec
 import pytest
 from drain_sandbox import SPEC
 from drain_testlib import AT_HEAD, declare, handed, merged_into
@@ -411,6 +414,7 @@ def test_a_one_slice_spec_lands_on_main_with_its_closing_check_and_closes(sb):
         b for n, b in sb.state()["comments"] if n == "2" and "## Closing check" in b
     ]
     assert "only slice of spec #1" in check and "agent-status" not in check
+    assert "- each user-visible surface of this spec" in check
     assert [i["state"] for i in sb.state()["issues"].values()] == ["closed"] * 2
     assert finishes(sb) == []
 
@@ -442,8 +446,17 @@ def test_a_one_slice_spec_in_a_repo_with_no_seam_goes_straight_to_chris(sb):
     sb.drain("--anchor", "1")
     comment = handed(sb, 2)
     assert "the closing check could not be written" in comment
+    assert "declares no `## End-to-end seam`" in comment
     assert "- try 1" in comment and "- try 2" not in comment
     assert sb.dispatch_runs() == []
+
+
+def test_a_closing_check_command_that_prints_nothing_is_not_posted(monkeypatch):
+    silent = subprocess.CompletedProcess([], 0, stdout="", stderr="")
+    monkeypatch.setattr(drain_spec.subprocess, "run", lambda *a, **k: silent)
+    ctx = type("Ctx", (), {"root": "/x", "spec": 1, "default": "main"})()
+    with pytest.raises(drain_errors.Hold, match="exit 0 and no section"):
+        drain_spec.post_closing_check(ctx, 2)
 
 
 def test_a_one_slice_pr_that_does_not_close_its_spec_is_not_merged(sb):
