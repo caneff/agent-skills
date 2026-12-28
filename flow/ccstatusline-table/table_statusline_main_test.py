@@ -168,17 +168,16 @@ def test_main_new_session_keeps_no_data_marker(env, repo):
     assert out.startswith(frame_top(ts.PURPLE))
 
 
-def test_usage_cell_does_not_swallow_programming_errors(monkeypatch, capsys, env, repo):
-    real = ts.subprocess.run
-
-    def run(cmd, *a, **k):
-        if str(cmd[0]).endswith("usage-segment.sh"):
-            raise TypeError("bug")
-        return real(cmd, *a, **k)
-
-    monkeypatch.setattr(ts.subprocess, "run", run)
-    with pytest.raises(TypeError):
-        run_main(monkeypatch, capsys, env, {"cwd": str(repo)})
+def test_main_usage_cell_full_payload_shows_both_windows(env, repo):
+    now = time.time()
+    session = {
+        "cwd": str(repo),
+        "rate_limits": {
+            "seven_day": {"used_percentage": 42.1, "resets_at": now + 2 * 86400 + 1830},
+            "five_hour": {"used_percentage": 12.9, "resets_at": now + 3 * 3600 + 630},
+        },
+    }
+    assert "42% 2d · 12% 3h" in render(env, session, repo)
 
 
 def test_failed_helper_load_is_logged(monkeypatch, tmp_path, capsys):

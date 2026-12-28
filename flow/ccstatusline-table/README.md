@@ -52,11 +52,6 @@ in `helpers/` (versioned here):
 
 - `helpers/effort-abbrev.py` — thinking-effort abbreviation (`effort.level`,
   then `model.effort` for `agy`; skips `~/.claude/settings.json` under `agy`)
-- `helpers/usage-segment.sh` — weekly/session %, resets (Claude only; omitted
-  under `agy`). The usage cell calls its `all` mode once per tick and splits
-  the tab-separated line; the single-field modes
-  (`weekly`/`session`/`wreset`/`breset`) still work standalone for
-  compatibility.
 - `helpers/gemini-usage.py` — the Gemini quota, preferring live `quota`
   buckets on stdin under `agy` with per-bucket fallback to
   `~/.cache/agent-skills/gemini-usage.json`. Renders as `Gem 5h 3% · 7d 12% 6d`
@@ -94,7 +89,7 @@ CLIs.
 ## Test
 
 From the repo root, the gate's own runner, which finds every `*_test.py` and
-`*.test.sh` here (`helpers/usage-segment.test.sh` covers the shell helper):
+`*.test.sh` here:
 
 ```
 bash tests/all.sh --changed origin/main

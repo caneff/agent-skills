@@ -5,7 +5,7 @@ Claude Code hands `rate_limits.five_hour` / `.seven_day` (`used_percentage`, `re
 epoch seconds) only to the status-line command, never to a script. `table-statusline.py`
 calls `write_cache` on every render; `multi-axis-code-review/claude-usage-gate.py` imports
 this file and calls `read_windows`. No credential read and no OAuth usage endpoint
-(see `usage-segment.sh`).
+(see `table-statusline.py`'s `window_text`).
 
 The file is `~/.cache/agent-skills/claude-usage.json`:
 `{"fetched": <epoch>, "rate_limits": {"five_hour": {...}, "seven_day": {...}},
