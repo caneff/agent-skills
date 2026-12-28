@@ -243,11 +243,11 @@ def parse_pip_outdated(text, manifest="pyproject.toml"):
         ) from None
 
 
-def run_tool(name, args, cwd, ok, path=None):
-    """Run `name` (found on `path`, default PATH) and return its stdout;
+def run_tool(name, args, cwd, ok):
+    """Run `name` (found on PATH) and return its stdout;
     a missing tool, a failed start or an exit outside `ok` raises
     `ToolFailed`."""
-    found = shutil.which(name, path=path)
+    found = shutil.which(name)
     if not found and Path(name).is_absolute():
         raise ToolFailed(
             f"{name} is not installed; run `uv sync` in ~/.agents/skills "
@@ -274,7 +274,7 @@ def _stdout(name, done, ok):
     return done.stdout
 
 
-def _pinned_set(root, tmp, path):
+def _pinned_set(root, tmp):
     """The requirements file pip-audit reads: `uv.lock` exported to `tmp`,
     else the repo's `requirements.txt`; no venv is needed. A repo with
     neither fails."""
@@ -294,7 +294,6 @@ def _pinned_set(root, tmp, path):
             ],
             root,
             ok=(0,),
-            path=path,
         )
         if not out.is_file():
             raise ToolFailed("uv export wrote no requirements file")
@@ -308,13 +307,14 @@ def _pinned_set(root, tmp, path):
     )
 
 
-def _pinned(name, env_var, path):
-    """`name` for `run_tool`: the skills repo's pinned copy, unless a caller
-    passes its own `path` to search (a test's fake tools)."""
-    return name if path is not None else auditlib.python_tool(name, env_var)
+def _pinned_run(name, env_var, args, cwd):
+    """Run the skills repo's pinned `name` (`$env_var` overrides) and return
+    its stdout; exit 0 or 1 is a report."""
+    done = auditlib.run_tool(auditlib.python_tool(name, env_var), args, cwd, ToolFailed)
+    return _stdout(name, done, (0, 1))
 
 
-def _run_python(root, path):
+def _run_python(root):
     manifest = (
         "pyproject.toml"
         if (Path(root) / "pyproject.toml").is_file()
@@ -322,22 +322,17 @@ def _run_python(root, path):
     )
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp) / "deptry.json"
-        run_tool(
-            _pinned("deptry", "DEPTRY_BIN", path),
-            [".", "--json-output", str(out)],
-            root,
-            ok=(0, 1),
-            path=path,
-        )
+        _pinned_run("deptry", "DEPTRY_BIN", [".", "--json-output", str(out)], root)
         if not out.is_file():
             raise ToolFailed("deptry wrote no --json-output file")
         rows = parse_deptry(out.read_text(encoding="utf-8"))
         rows += parse_pip_audit(
-            run_tool(
-                _pinned("pip-audit", "PIP_AUDIT_BIN", path),
+            _pinned_run(
+                "pip-audit",
+                "PIP_AUDIT_BIN",
                 [
                     "-r",
-                    _pinned_set(root, tmp, path),
+                    _pinned_set(root, tmp),
                     "--no-deps",
                     "--disable-pip",
                     "-f",
@@ -346,8 +341,6 @@ def _run_python(root, path):
                     "off",
                 ],
                 root,
-                ok=(0, 1),
-                path=path,
             ),
             manifest,
         )
@@ -383,27 +376,22 @@ def _run_python(root, path):
             ],
             root,
             ok=(0,),
-            path=path,
         ),
         manifest,
     )
     return rows
 
 
-def _run_js(root, path):
+def _run_js(root):
     knip = auditlib.node_tool("knip", "KNIP_BIN")
     done = auditlib.run_tool(knip, ["--reporter", "json"], root, ToolFailed)
     rows = parse_knip(_stdout("knip", done, (0, 1)))
-    rows += parse_npm_audit(
-        run_tool("npm", ["audit", "--json"], root, ok=(0, 1), path=path)
-    )
-    rows += parse_npm_outdated(
-        run_tool("npm", ["outdated", "--json"], root, ok=(0, 1), path=path)
-    )
+    rows += parse_npm_audit(run_tool("npm", ["audit", "--json"], root, ok=(0, 1)))
+    rows += parse_npm_outdated(run_tool("npm", ["outdated", "--json"], root, ok=(0, 1)))
     return rows
 
 
-def run_audit(root, path=None):
+def run_audit(root):
     """Every pass for the ecosystems `root` declares. Any tool failing fails
     the whole run; a repo that declares neither ecosystem fails too, since "no
     dependencies audited" is not "none found"."""
@@ -415,9 +403,9 @@ def run_audit(root, path=None):
         )
     rows = []
     if py:
-        rows += _run_python(root, path)
+        rows += _run_python(root)
     if js:
-        rows += _run_js(root, path)
+        rows += _run_js(root)
     return rows
 
 

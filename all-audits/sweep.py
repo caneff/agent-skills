@@ -219,8 +219,8 @@ def execute(repo, plan, run, jobs, agy=None):
     rejects the `-p` slash invocation, every audit would fail the same way, so
     the sweep aborts instead. With `agy` (`agy_limits()`), the plan's
     `agy_to_run` also runs on `agy`, in a pool of its own that starts once the
-    smoke test ends. Returns the names of the audits that failed and the `agy`
-    outcomes, which never fail a sweep.
+    smoke test ends. Returns `{audit: why it failed}` and the `agy` outcomes,
+    which never fail a sweep.
     """
     half = (
         agy_half.Half(repo, plan.agy_to_run, plan.not_applicable, run, run_one, *agy)
@@ -228,7 +228,7 @@ def execute(repo, plan, run, jobs, agy=None):
         else None
     )
     if not plan.to_run:
-        return [], half.finish() if half else {}
+        return {}, half.finish() if half else {}
     _write_plan(run, plan)
 
     def one(name):
@@ -238,12 +238,13 @@ def execute(repo, plan, run, jobs, agy=None):
 
     # The smoke audit must spawn `claude`, or it proves nothing about the guard.
     smoke = next((n for n in plan.to_run if n not in plan.not_applicable), None)
-    failed = []
+    failed = {}
     if smoke is None:
         print("== no smoke test: no planned audit starts claude ==")
     else:
         print(f"== smoke test: {smoke} ==")
-        failed = [smoke] if one(smoke) else []
+        if why := one(smoke):
+            failed[smoke] = why
         log_text = Path(run.logs, f"{smoke}.log").read_text(
             encoding="utf-8", errors="replace"
         )
@@ -270,7 +271,7 @@ def execute(repo, plan, run, jobs, agy=None):
             max_workers=min(jobs, len(rest))
         ) as ex:
             results = list(ex.map(one, rest))
-        failed += [n for n, reason in zip(rest, results, strict=True) if reason]
+        failed |= {n: why for n, why in zip(rest, results, strict=True) if why}
     return failed, half.finish() if half else {}
 
 
@@ -285,10 +286,9 @@ def _announce(run, repo):
 class SweepResult:
     run: RunDir
     plan: Plan
-    failed: list
+    failed: dict  # audit -> why it failed
     agy: dict = dataclasses.field(default_factory=dict)
     backend: str = CLAUDE
-    reasons: dict = dataclasses.field(default_factory=dict)  # agy run: audit -> why
 
 
 def load_ignore(repo):
@@ -321,12 +321,11 @@ def run_sweep(
     for error in ignore.errors:
         print(f"{ignore_match.IGNORE_FILE} {error}: drops nothing")
     plan = plan_sweep(repo, selected, second_opinion=second_opinion)
-    reasons, second, pacer = {}, {}, None
+    second, pacer = {}, None
     if backend == AGY:
         print("backend: agy")
         pacer = agy_quota.QuotaPacer()
-        reasons = _execute_agy(repo, plan, run, jobs, timeout, pacer)
-        failed = list(reasons)
+        failed = _execute_agy(repo, plan, run, jobs, timeout, pacer)
     else:
         failed, second = execute(repo, plan, run, jobs, agy)
     index = collect(
@@ -341,13 +340,12 @@ def run_sweep(
         matches=ignore.matches,
         agy=second,
         backend=backend,
-        reasons=reasons,
         synth_timeout=timeout,
         pacer=pacer,
     )
     if standalone:
         open_index(index)
-    return SweepResult(run, plan, failed, second, backend, reasons)
+    return SweepResult(run, plan, failed, second, backend)
 
 
 def sweep(repo, out, only, short, second_opinion=False, backend=CLAUDE):

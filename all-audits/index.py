@@ -222,7 +222,7 @@ def collect(
     plan,
     reuse_synthesis=False,
     index_label="index",
-    failed=(),
+    failed=None,
     stored_name=None,
     sweep_id=None,
     recompute_numbers=True,
@@ -230,7 +230,6 @@ def collect(
     matches=(),
     agy=None,
     backend=CLAUDE,
-    reasons=None,
     synth_timeout=None,
     pacer=None,
 ):
@@ -246,11 +245,11 @@ def collect(
     within `synth_timeout` seconds, once the `pacer` lets it start.
     """
     collection = run.collection
-    reasons = reasons or {}
+    failed = failed or {}
     manifest_note = {}
     for name in plan.to_run:
-        if name in reasons:
-            manifest_note[name] = f"FAILED: {html.escape(reasons[name])}"
+        if name in failed and backend == AGY:
+            manifest_note[name] = f"FAILED: {html.escape(failed[name])}"
             shutil.rmtree(Path(collection, name), ignore_errors=True)
             continue
         reason = collect_from_manifest(run.manifests, name, collection, name)

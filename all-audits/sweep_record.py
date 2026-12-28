@@ -11,7 +11,7 @@ import findings_log
 import ignore_match
 import shellcmd
 import sweep_numbers
-from audit_run import manifest_failure, read_manifest
+from audit_run import read_manifest
 from audits_data import AUDIT_NAMES
 from index import SYNTHESIS_FILE
 from procs import AGY, CLAUDE
@@ -61,8 +61,8 @@ def _report_headings(collection, name):
 def record_model(result, sweep_id, sha, clean, stored, has_ignore_file, open_record=""):
     run, plan = result.run, result.plan
     failed = {
-        n: f"{result.reasons.get(n) or manifest_failure(run.manifests, n) or 'nonzero exit'}\n{log_tail(str(Path(run.logs, n + '.log')))}"
-        for n in result.failed
+        n: f"{why}\n{log_tail(str(Path(run.logs, n + '.log')))}"
+        for n, why in result.failed.items()
     }
     findings, no_log, headings, suppressed, unreported = {}, {}, {}, 0, []
     dropped = 0
@@ -276,9 +276,8 @@ def _sweep_checkout(
             outcome.reason = (
                 f"{len(result.failed)} audit(s) failed: {', '.join(result.failed)}"
             )
-            why = dict.fromkeys(result.reasons.values())
-            if why:
-                outcome.reason += f" ({'; '.join(why)})"
+            why = dict.fromkeys(result.failed.values())
+            outcome.reason += f" ({'; '.join(why)})"
     model.match_errors = ignore.errors
     if not audit_record.worth_filing(model):
         return outcome  # stored with no record: `prune_closed_sweeps` drops it after RUN_TTL_DAYS
