@@ -67,7 +67,7 @@ def test_weekly_governs_not_the_five_hour_bucket(monkeypatch, tmp_path):
 )
 def test_a_five_hour_bucket_with_no_reading_still_reads(monkeypatch, tmp_path, items):
     live_home(monkeypatch, tmp_path, live=reply(items))
-    assert gate_module().reading() is not None
+    assert gate_module().reading()[0] == 5
 
 
 # `agy` reports a week nothing has drawn on as a fraction of exactly 1 with a
