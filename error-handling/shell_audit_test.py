@@ -123,7 +123,9 @@ def fake_tool(tmp_path, body):
 
 def test_real_shellcheck_reproduces_the_answer_key(monkeypatch):
     monkeypatch.delenv("ERROR_HANDLING_SHELLCHECK", raising=False)
-    binary = shell_audit.pinned_shellcheck()
+    binary = shell_audit.auditlib.python_tool(
+        "shellcheck", "ERROR_HANDLING_SHELLCHECK"
+    )
     rows = shell_audit.run_shellcheck(binary, [REL], str(HERE.parent))
     assert key(rows) == [(19, "shellcheck")]
 
@@ -146,7 +148,19 @@ def test_a_missing_binary_fails_the_audit(tmp_path):
         shell_audit.run_shellcheck(str(tmp_path / "absent"), [REL], str(tmp_path))
 
 
+def test_a_missing_pinned_shellcheck_fails_the_audit_naming_uv_sync(
+    tmp_path, monkeypatch
+):
+    monkeypatch.delenv("ERROR_HANDLING_SHELLCHECK", raising=False)
+    monkeypatch.setattr(shell_audit.auditlib, "SKILLS_ROOT", str(tmp_path / "none"))
+    root = tracked_repo(tmp_path / "repo")
+    with pytest.raises(SystemExit) as exc:
+        shell_audit.main(["shell_audit.py", root])
+    assert "uv sync" in str(exc.value.code)
+
+
 def tracked_repo(tmp_path):
+    tmp_path.mkdir(exist_ok=True)
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     (tmp_path / "a.sh").write_text("#!/bin/sh\nset -e\ncp a b || true\n")
     subprocess.run(["git", "-C", str(tmp_path), "add", "a.sh"], check=True)

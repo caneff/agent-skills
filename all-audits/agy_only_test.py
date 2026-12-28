@@ -355,3 +355,10 @@ def test_mutation_prepass_and_modules_run_on_agy(tmp_path, token):
     assert len(box.agy_starts()) == 2 and box.agy_starts()[1] == "/mutation-audit m.py"
     page = Path(box.out, "collection", "mutation", "index.html")
     assert "Run on agy: m.py" in page.read_text()
+
+
+def test_an_agy_audit_exiting_137_is_indexed_with_that_reason(tmp_path):
+    box = Box(tmp_path)
+    r = box.sweep("dead-code", "--backend", "agy", FAKE_AGY_EXIT="137")
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "FAILED: `agy` exited 137" in box.index(), box.index()

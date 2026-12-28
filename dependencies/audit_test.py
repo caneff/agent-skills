@@ -141,25 +141,26 @@ def test_output_that_is_not_the_report_is_a_failure_not_no_findings(parse, text)
         parse(text)
 
 
-def test_a_missing_tool_fails_naming_it(tmp_path):
-    with pytest.raises(ToolFailed, match="deptry is not on PATH"):
-        run_tool(
-            "deptry", ["."], str(tmp_path), ok=(0, 1), path=str(tmp_path / "empty")
-        )
+def test_a_missing_tool_fails_naming_it(tmp_path, monkeypatch):
+    monkeypatch.setenv("PATH", str(tmp_path / "empty"))
+    with pytest.raises(ToolFailed, match="uv is not on PATH"):
+        run_tool("uv", ["."], str(tmp_path), ok=(0, 1))
 
 
-def test_a_failing_tool_fails_naming_it_and_its_stderr(tmp_path):
-    tool = tmp_path / "pip-audit"
-    tool.write_text("#!/bin/sh\necho boom >&2\nexit 3\n")
-    tool.chmod(0o755)
-    with pytest.raises(ToolFailed, match="pip-audit exited 3: boom"):
-        run_tool("pip-audit", [], str(tmp_path), ok=(0, 1), path=str(tmp_path))
+def test_a_failing_tool_fails_naming_it_and_its_stderr(tmp_path, monkeypatch):
+    _fake(tmp_path, "npm", "echo boom >&2\nexit 3\n")
+    monkeypatch.setenv("PATH", str(tmp_path))
+    with pytest.raises(ToolFailed, match="npm exited 3: boom"):
+        run_tool("npm", [], str(tmp_path), ok=(0, 1))
 
 
-def test_a_repo_with_python_deps_and_no_tools_fails_the_audit_with_no_rows(tmp_path):
+def test_a_repo_with_python_deps_and_no_tools_fails_the_audit_with_no_rows(
+    tmp_path, monkeypatch
+):
     (tmp_path / "pyproject.toml").write_text("[project]\nname='x'\n")
-    with pytest.raises(ToolFailed, match="deptry is not on PATH"):
-        run_audit(str(tmp_path), path=str(tmp_path / "empty"))
+    monkeypatch.setenv("DEPTRY_BIN", str(tmp_path / "empty" / "deptry"))
+    with pytest.raises(ToolFailed, match="deptry"):
+        run_audit(str(tmp_path))
 
 
 def _fake(bindir, name, body):
@@ -168,7 +169,7 @@ def _fake(bindir, name, body):
     tool.chmod(0o755)
 
 
-def _python_repo(tmp_path, *manifests):
+def _python_repo(tmp_path, monkeypatch, *manifests):
     repo = tmp_path / "repo"
     (repo / ".venv").mkdir(parents=True)
     for name in manifests:
@@ -196,6 +197,9 @@ def _python_repo(tmp_path, *manifests):
         f'cp {FIX / "py" / "uv-export.txt"} "$out"; exit 0; fi\n'
         f"cat {FIX / 'py' / 'pip-outdated.json'}\n",
     )
+    monkeypatch.setenv("DEPTRY_BIN", str(bindir / "deptry"))
+    monkeypatch.setenv("PIP_AUDIT_BIN", str(bindir / "pip-audit"))
+    monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{os.environ['PATH']}")
     return repo, str(bindir), log
 
 
@@ -213,9 +217,9 @@ _PY_ROWS = sorted(
 )
 
 
-def test_a_uv_lock_repo_audits_its_exported_pins_without_a_venv_build(tmp_path):
-    repo, bindir, log = _python_repo(tmp_path, "pyproject.toml", "uv.lock")
-    rows = run_audit(str(repo), path=bindir)
+def test_a_uv_lock_repo_audits_its_exported_pins_without_a_venv_build(tmp_path, monkeypatch):
+    repo, bindir, log = _python_repo(tmp_path, monkeypatch, "pyproject.toml", "uv.lock")
+    rows = run_audit(str(repo))
     assert _rows_by_tool(rows) == _PY_ROWS
     calls = log.read_text().splitlines()
     (export,) = [c for c in calls if c.startswith("uv export")]
@@ -228,9 +232,9 @@ def test_a_uv_lock_repo_audits_its_exported_pins_without_a_venv_build(tmp_path):
     )
 
 
-def test_a_requirements_txt_only_repo_audits_that_file(tmp_path):
-    repo, bindir, log = _python_repo(tmp_path, "requirements.txt")
-    rows = run_audit(str(repo), path=bindir)
+def test_a_requirements_txt_only_repo_audits_that_file(tmp_path, monkeypatch):
+    repo, bindir, log = _python_repo(tmp_path, monkeypatch, "requirements.txt")
+    rows = run_audit(str(repo))
     assert _rows_by_tool(rows) == _PY_ROWS
     assert {
         r["file"]
@@ -245,18 +249,18 @@ def test_a_requirements_txt_only_repo_audits_that_file(tmp_path):
     )
 
 
-def test_a_repo_with_no_lock_or_requirements_fails_naming_both(tmp_path):
-    repo, bindir, _ = _python_repo(tmp_path, "pyproject.toml")
+def test_a_repo_with_no_lock_or_requirements_fails_naming_both(tmp_path, monkeypatch):
+    repo, bindir, _ = _python_repo(tmp_path, monkeypatch, "pyproject.toml")
     with pytest.raises(ToolFailed, match=r"needs a uv\.lock or requirements\.txt"):
-        run_audit(str(repo), path=bindir)
+        run_audit(str(repo))
 
 
 def test_a_repo_with_no_venv_keeps_its_rows_and_says_outdated_was_not_checked(
-    tmp_path,
+    tmp_path, monkeypatch
 ):
-    repo, bindir, _ = _python_repo(tmp_path, "requirements.txt")
+    repo, bindir, _ = _python_repo(tmp_path, monkeypatch, "requirements.txt")
     (repo / ".venv").rmdir()
-    rows = run_audit(str(repo), path=bindir)
+    rows = run_audit(str(repo))
     not_checked = [
         r for r in rows if "not checked for major-version lag" in r["summary"]
     ]
@@ -264,18 +268,18 @@ def test_a_repo_with_no_venv_keeps_its_rows_and_says_outdated_was_not_checked(
     assert any(r["category"] == "unused-dependency" for r in rows), rows
 
 
-def test_deptry_writing_no_json_output_fails_rather_than_no_findings(tmp_path):
-    repo, bindir, _ = _python_repo(tmp_path, "requirements.txt")
+def test_deptry_writing_no_json_output_fails_rather_than_no_findings(tmp_path, monkeypatch):
+    repo, bindir, _ = _python_repo(tmp_path, monkeypatch, "requirements.txt")
     _fake(tmp_path / "bin", "deptry", "exit 0\n")
     with pytest.raises(ToolFailed, match="deptry wrote no --json-output file"):
-        run_audit(str(repo), path=bindir)
+        run_audit(str(repo))
 
 
 def test_a_repo_with_no_manifest_fails_rather_than_returning_no_findings(tmp_path):
     with pytest.raises(
         ToolFailed, match=r"no pyproject\.toml, requirements\.txt or package\.json"
     ):
-        run_audit(str(tmp_path), path=os.environ["PATH"])
+        run_audit(str(tmp_path))
 
 
 def test_cli_exits_non_zero_with_no_stdout_when_a_tool_is_missing(tmp_path):
@@ -291,8 +295,7 @@ def test_cli_exits_non_zero_with_no_stdout_when_a_tool_is_missing(tmp_path):
         },
     )
     assert r.returncode == 2 and r.stdout == "", r.stdout + r.stderr
-    assert "deptry" in r.stderr
-    assert "uv sync" in r.stderr
+    assert "deptry" in r.stderr and "could not start" in r.stderr
 
 
 @pytest.mark.parametrize(
@@ -321,34 +324,20 @@ def test_a_report_with_nothing_in_it_is_an_empty_list(parse, text):
     assert parse(text) == []
 
 
-def test_python_tools_default_to_the_skills_pinned_copies(monkeypatch):
-    """With no `path` override deptry and pip-audit are looked up under the
-    skills repo's `.venv/bin`, never on PATH (#3270)."""
+def test_run_python_starts_the_pinned_deptry_first(tmp_path, monkeypatch):
+    """With no override `_run_python` starts the skills repo's `.venv/bin/deptry`
+    through the production lookup, never one found on PATH (#3270)."""
     import audit
 
     monkeypatch.delenv("DEPTRY_BIN", raising=False)
-    monkeypatch.delenv("PIP_AUDIT_BIN", raising=False)
-    for name, var in (("deptry", "DEPTRY_BIN"), ("pip-audit", "PIP_AUDIT_BIN")):
-        found = audit._pinned(name, var, None)
-        assert found.endswith(f"/.venv/bin/{name}")
-        assert audit._pinned(name, var, "/x") == name
-
-
-def test_run_python_starts_the_pinned_deptry_and_pip_audit(tmp_path, monkeypatch):
-    """The call site, not just `_pinned`: with no `path`, `_run_python` hands
-    `run_tool` the skills repo's `.venv/bin` copies (#3270)."""
-    import audit
-
-    monkeypatch.delenv("DEPTRY_BIN", raising=False)
-    monkeypatch.delenv("PIP_AUDIT_BIN", raising=False)
     started = []
 
-    def stop(name, *_args, **_kw):
-        started.append(name)
+    def stop(path, *_args, **_kw):
+        started.append(path)
         raise ToolFailed("stop")
 
-    monkeypatch.setattr(audit, "run_tool", stop)
+    monkeypatch.setattr(audit.auditlib, "run_tool", stop)
     (tmp_path / "pyproject.toml").write_text("[project]\nname='x'\n")
     with pytest.raises(ToolFailed):
-        audit._run_python(str(tmp_path), None)
+        audit._run_python(str(tmp_path))
     assert started and started[0].endswith("/.venv/bin/deptry")
