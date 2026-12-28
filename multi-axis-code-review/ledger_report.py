@@ -18,7 +18,7 @@ from ledger_schema import (
 )
 from ledger_store import read_ledger
 
-DEFAULT_WEIGHTS = {"hard": 3, "judgement": 1, "high": 3, "medium": 2, "low": 1}
+WEIGHTS = {"hard": 3, "judgement": 1, "high": 3, "medium": 2, "low": 1}
 
 
 def _row_value(row: dict) -> tuple[float, int]:
@@ -26,7 +26,7 @@ def _row_value(row: dict) -> tuple[float, int]:
     for f in row["findings"]:
         if f["outcome"] not in VALUE_OUTCOMES or f["overlap"] == "restated":
             continue
-        weight = DEFAULT_WEIGHTS.get(f["severity"])
+        weight = WEIGHTS.get(f["severity"])
         if weight is None:
             unweighted += 1
             continue

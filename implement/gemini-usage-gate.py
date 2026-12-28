@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Gemini usage reader: the weekly window's percent used, read from `agy -p /usage`.
-It gates nothing; the refresh timer and fresh-eyes (`reading`, `live_windows`) use it; both read live.
+It gates nothing; the refresh timer and fresh-eyes (`reading`, `live_windows`)
+use it; both read live.
 
 Percent used is `1 - remaining_fraction` of the `gemini-weekly` bucket.
 
@@ -159,14 +160,16 @@ def write_cache(path: Path, buckets: dict, now: float) -> None:
 
 
 def reading() -> tuple[float, float]:
-    """`(weekly percent used, its reset time)` of one live read; raises UsageUnread without one."""
+    """`(weekly percent used, its reset time)` of one live read; raises
+    UsageUnread without one."""
     return live_windows()[0]
 
 
 def live_windows() -> tuple[tuple[float, float], tuple[float, float] | None]:
-    """One live `agy -p /usage`: (weekly, five-hour), each (percent used, reset time), the
-    five-hour one None when that window holds no reading. Never reads the cache, raises UsageUnread
-    with no weekly reading and writes the cache with one."""
+    """One live `agy -p /usage`: (weekly, five-hour), each (percent used, reset
+    time), the five-hour one None when that window holds no reading. Never reads
+    the cache, raises UsageUnread with no weekly reading and writes the cache with
+    one."""
     helper = load_helper()
     now = time.time()
     buckets, weekly = fetch_weekly(helper, now)

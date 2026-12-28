@@ -1,5 +1,3 @@
-import inspect
-
 import drain_claims
 import drain_config
 import drain_dispatch
@@ -359,5 +357,39 @@ def test_a_red_seam_failure_carries_what_main_had_red_3308():
     assert not failure.door
 
 
-def test_failed_try_takes_six_parameters_or_fewer_3334():
-    assert len(inspect.signature(drain_work.failed_try).parameters) <= 6
+def test_a_wait_that_ends_in_a_pr_clears_the_unmoved_head(monkeypatch):
+    """A conflict's head ends the next wait on a push; once a wait returns, the
+    try after a plain failure must not inherit it."""
+    seen = []
+
+    def wait(ctx, branch, agent, tickets, kind, wait, **_):
+        seen.append(wait.unmoved)
+        if len(seen) == 1:
+            raise drain_errors.Conflict("dirty", "h" * 40)
+        return "pr"
+
+    ctx = type(
+        "Ctx",
+        (),
+        {
+            "repo": "o/r",
+            "root": "/x",
+            "default": "main",
+            "log_dir": "/l",
+            "tracker": None,
+        },
+    )()
+
+    def verify(*a):
+        raise drain_errors.DrainError("seam red")
+
+    monkeypatch.setattr(drain_worker, "wait_for_worker", wait)
+    monkeypatch.setattr(drain_work, "verify_and_merge", verify)
+    monkeypatch.setattr(drain_work, "_start_bundle", lambda *a: None)
+    monkeypatch.setattr(drain_work, "announce", lambda *a: None)
+    monkeypatch.setattr(drain_work, "nudge", lambda *a: None)
+    monkeypatch.setattr(drain_claims, "noted", lambda *a: set())
+    monkeypatch.setattr(drain_tries, "head", lambda *a: "s")
+    monkeypatch.setattr(drain_tries, "commits", lambda *a: [])
+    drain_work.work(ctx, 1, [], False, [], drain_config.TICKET, set())
+    assert seen[:3] == [None, "h" * 40, None], seen

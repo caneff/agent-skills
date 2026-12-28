@@ -29,6 +29,14 @@ link() {
   echo "linked $dest -> $src"
 }
 
+# A tool this repo deleted: its link from an earlier install would dangle.
+for gone in issue-counts repo-hygiene automode-entry; do
+  if [ "$(readlink "$HOME/.local/bin/$gone" 2>/dev/null)" = "$here/bin/$gone" ]; then
+    rm "$HOME/.local/bin/$gone"
+    echo "removed retired $HOME/.local/bin/$gone"
+  fi
+done
+
 link bin/job-run                "$HOME/.local/bin/job-run"
 link bin/drain                  "$HOME/.local/bin/drain"
 link bin/backstop-nightly       "$HOME/.local/bin/backstop-nightly"

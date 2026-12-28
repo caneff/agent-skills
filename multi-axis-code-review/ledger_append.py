@@ -197,9 +197,9 @@ def _findings_source(row: dict) -> str | None:
 
 
 def _stamp_appended_rows(cache: Path, mine: list[dict]) -> str | None:
-    """Refuse (return why) an unreadable sidecar; otherwise date each
-    row to the sidecar it was appended for, so a later dispatch's gate can tell this wave's
-    row from an earlier one's. None when every row is stamped."""
+    """Refuse (return why) an unreadable sidecar; otherwise date each row to the
+    sidecar it was appended for, so a later dispatch's gate can tell this wave's row
+    from an earlier one's. None when every row is stamped."""
     for r in mine:
         source = _findings_source(r)
         if source:
@@ -213,9 +213,9 @@ def _stamp_appended_rows(cache: Path, mine: list[dict]) -> str | None:
 def cmd_append(args) -> int:
     """Write the rows of one review that just ran: what `harvest` would write for that
     ticket's sidecars and transcripts, selected by type and round. A missing cost or
-    findings sidecar is a refusal. An unattributable cost is an `unknown` cost with its reason, never
-    zero. An axis review's outcomes are `unknown` until `harvest` joins them from the
-    dispositions sidecar."""
+    findings sidecar is a refusal. An unattributable cost is an `unknown` cost with
+    its reason, never zero. An axis review's outcomes are `unknown` until `harvest`
+    joins them from the dispositions sidecar."""
     family = append_family(args.type)
     if family == "axis" and args.skip_reason is not None:
         return cmd_append_axis_skip(args)

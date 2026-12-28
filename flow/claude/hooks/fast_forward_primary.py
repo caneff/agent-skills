@@ -160,7 +160,9 @@ def notes_for(event):
     command = (event.get("tool_input") or {}).get("command")
     if not isinstance(command, str) or "push" not in command:
         return []
-    syntax = subprocess.run(["bash", "-n", "-c", command], capture_output=True, check=False)
+    syntax = subprocess.run(
+        ["bash", "-n", "-c", command], capture_output=True, check=False
+    )
     if syntax.returncode:
         return ["skipped: could not parse the push command (bash reports a syntax error, so the push never ran); nothing synced."]  # fmt: skip
     text, fed = split_heredocs(command)

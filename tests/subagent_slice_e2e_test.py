@@ -96,7 +96,7 @@ def life(tmp_path, monkeypatch):
 
 
 def clumps():
-    return runfile.load(RUN, runfile.env_root())["clumps"]
+    return runfile.load(RUN)["clumps"]
 
 
 def test_a_subagent_slice_is_read_the_same_way_by_every_reader(life):
@@ -114,7 +114,7 @@ def test_a_subagent_slice_is_read_the_same_way_by_every_reader(life):
     life.cli(
         "clump", RUN, "--tickets", "9", "--workspace", str(pane), "--agent", "skills-9"
     )
-    make_pane(RUN, runfile.env_root(), 9)
+    make_pane(RUN, None, 9)
     refused = life.cli(
         "clump",
         RUN,
@@ -190,7 +190,7 @@ def test_a_plain_worker_in_its_own_run_file_is_read_by_every_reader(life):
         "--agent",
         plain_agent,
     )
-    run = runfile.load(plain_run, runfile.env_root())
+    run = runfile.load(plain_run)
     assert "controller" not in run
     assert [(c["tickets"], c["kind"], c["agent"]) for c in run["clumps"]] == [
         ([2905], "subagent", plain_agent)
@@ -231,12 +231,12 @@ def test_a_clump_with_no_backend_key_loads_as_claude(life):
         "--agent",
         AGENT,
     )
-    run_path = Path(runfile.path(RUN, runfile.env_root()))
+    run_path = Path(runfile.path(RUN))
     raw = json.loads(run_path.read_text())
     raw["clumps"][0].pop("backend", None)
     raw["clumps"][0].pop("subagent_branch", None)
     run_path.write_text(json.dumps(raw))
-    assert runfile.load(RUN, runfile.env_root())["clumps"][0]["backend"] == "claude"
+    assert runfile.load(RUN)["clumps"][0]["backend"] == "claude"
 
 
 def test_an_agy_subagent_clump_is_refused_without_workspace_or_branch_and_records_backend_kind_and_branch(
@@ -306,7 +306,7 @@ def test_an_agy_subagent_clump_is_refused_without_workspace_or_branch_and_record
             ok=False,
         )
         assert want in refused, (bad_args, refused)
-    assert runfile.load(agy_run, runfile.env_root())["clumps"] == []
+    assert runfile.load(agy_run)["clumps"] == []
 
     claude_refused = life.cli(
         "clump",
@@ -339,7 +339,7 @@ def test_an_agy_subagent_clump_is_refused_without_workspace_or_branch_and_record
         "--subagent-branch",
         branch,
     )
-    loaded = runfile.load(agy_run, runfile.env_root())["clumps"][0]
+    loaded = runfile.load(agy_run)["clumps"][0]
     assert loaded["backend"] == "agy"
     assert loaded["kind"] == "subagent"
     assert loaded["subagent_branch"] == branch

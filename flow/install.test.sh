@@ -21,6 +21,7 @@ ln -s "$repo/flow/../tests/all.sh" "$repo/.git/hooks/pre-push"
 # longer has; the install must replace that dangling link with the binary.
 mkdir -p "$tmp/home/.local/bin"
 ln -s "$repo/flow/bin/merge-cleanup" "$tmp/home/.local/bin/merge-cleanup"
+ln -s "$repo/flow/bin/issue-counts" "$tmp/home/.local/bin/issue-counts"
 
 # This scratch repo has no commits, so HEAD does not resolve: the install must
 # still succeed and leave no build-sha record, not the stale sha or the literal
@@ -31,6 +32,12 @@ printf '%s\n' deadbeef > "$sha_file"
 
 fails=0
 out=$(HOME="$tmp/home" bash "$repo/flow/install.sh" 2>&1) || { echo "FAIL install.sh exited non-zero"; printf '%s\n' "$out"; fails=1; }
+
+if [ ! -L "$tmp/home/.local/bin/issue-counts" ]; then
+  echo "PASS the link of a deleted tool is removed, not left dangling"
+else
+  echo "FAIL a deleted tool's link was left in ~/.local/bin"; fails=1
+fi
 
 if [ ! -e "$sha_file" ]; then
   echo "PASS an unresolvable HEAD clears the build-sha record instead of recording a bad one"

@@ -167,12 +167,7 @@ def verify_and_merge(ctx, branch, anchor, kind, reran, wait=None):
     """The settled, verified and merged PR's view of `branch`, with `before` (main's sha just
     before the merge, for the deploy, #1726). A merge refused to a one-way door is a `DoorHold`
     carrying Chris's lines."""
-    reruns = len(reran)
-    try:
-        view = drain_merge.verify_pr(ctx, branch, anchor, kind, reran)
-    finally:
-        if wait is not None and len(reran) > reruns:
-            wait.also.append("re-ran its failed checks")
+    view = drain_merge.verify_pr(ctx, branch, anchor, kind, reran, wait)
     # `{before}` of the deploy: main may have moved during the checks
     drain_shell.git(["fetch", "-q", "origin"], cwd=ctx.root)
     view["before"] = drain_finish.main_sha(ctx)

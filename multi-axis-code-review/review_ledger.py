@@ -44,9 +44,10 @@ appends a `correction` row naming it by id, and `read_ledger` (every reader's do
 the highest-numbered correction of a row winning. The false row's line stays in the file;
 `update_ledger` alone reads it raw. A correction holds the digest of the row it was made
 against, so a mutation re-run under the same id is not read as already corrected.
-A stored verification row is still read and never counts toward overlap; none is appended. Severity weights and the overlap split live in `report`, never
-in the ledger, so changing either needs no reharvest. `report` sums tokens and wall clock over known
-rows only and counts the rest.
+A stored verification row is still read and never counts toward overlap; none is
+appended. Severity weights and the overlap split live in `report`, never in the
+ledger, so changing either needs no reharvest. `report` sums tokens and wall clock
+over known rows only and counts the rest.
 
 The Gemini pass and its weekly audit were retired (#2582): no `append` writes a `gemini-gate` or
 `gemini-audit` row now, and every reader still reads the rows already written. Those rows hold what

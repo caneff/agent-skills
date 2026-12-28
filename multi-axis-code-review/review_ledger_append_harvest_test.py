@@ -139,16 +139,16 @@ class TestHarvestAfterAppend:
         skills = ap.cache / "skills"
         write_jsonl(
             skills / "findings-spec-700.jsonl",
-            [finding("V1", "judgement", "v.py", "One", axis="spec")],
+            [finding("P1", "judgement", "v.py", "One", axis="spec")],
         )
         write_jsonl(
             skills / "findings-spec-700-r2.jsonl",
-            [finding("r2-V1", "judgement", "w.py", "Two", axis="spec")],
+            [finding("r2-P1", "judgement", "w.py", "Two", axis="spec")],
         )
         transcript(
             ap.tr,
             wt(SKILLS_PROJ, 700),
-            "v1",
+            "s1",
             "Spec review #700",
             "Repo: x",
             [("2026-09-20T10:00:00Z", "m1", usage(100, 0, 0, 0))],
@@ -174,16 +174,16 @@ class TestHarvestAfterAppend:
         skills = ap.cache / "skills"
         write_jsonl(
             skills / "findings-spec-700.jsonl",
-            [finding("V1", "judgement", "v.py", "One", axis="spec")],
+            [finding("P1", "judgement", "v.py", "One", axis="spec")],
         )
         write_jsonl(
             skills / "findings-spec-700-r2.jsonl",
-            [finding("r2-V1", "judgement", "w.py", "Two", axis="spec")],
+            [finding("r2-P1", "judgement", "w.py", "Two", axis="spec")],
         )
         transcript(
             ap.tr,
             wt(SKILLS_PROJ, 700),
-            "v1",
+            "s1",
             "Spec review #700",
             "Repo: x",
             [("2026-09-20T10:00:00Z", "m1", usage(100, 0, 0, 0))],

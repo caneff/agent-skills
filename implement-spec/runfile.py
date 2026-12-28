@@ -61,7 +61,6 @@ from run_store import (
     checked_run_id,
     checkout_top,
     clumps_of,
-    env_root,
     load,
     path,
     run_files,
@@ -78,7 +77,6 @@ __all__ = [
     "close",
     "clump",
     "clumps_of",
-    "env_root",
     "job",
     "land",
     "load",
@@ -122,10 +120,11 @@ def settled(entry):
 
 
 def session_workers(repo, root=None):
-    """`(workers, unreadable)`: `(run id, clump)` for every unsettled subagent clump of `repo`'s
-    run files, and a line for each file that could not be read. A file that parses as another
-    repo's, or as no repo's, is not this repo's to report; one that is not JSON could be anyone's
-    and is reported. `root` is for a test: the module finds its own."""
+    """`(workers, unreadable)`: `(run id, clump)` for every unsettled subagent
+    clump of `repo`'s run files, and a line for each file that could not be read.
+    A file that parses as another repo's, or as no repo's, is not this repo's to
+    report; one that is not JSON could be anyone's and is reported. `root` is for
+    a test: the module finds its own."""
     workers, unreadable = [], []
     for target, run, error in run_files(root):
         if error is not None:
@@ -313,14 +312,13 @@ def main(argv):
     back.add_argument("--repo", help="the checkout to list (default: the cwd's)")
 
     args = parser.parse_args(argv[1:])
-    root = env_root()
     try:
         if args.command == "start":
-            print(render(start(args.run_id, root, args.repo)))
+            print(render(start(args.run_id, repo=args.repo)))
         elif args.command == "clump":
             if args.backend == AGY and not args.workspace:
                 raise RunFileError("--backend agy requires --workspace <path>")
-            ws = args.workspace or agent_tree(args.run_id, args.agent, root)
+            ws = args.workspace or agent_tree(args.run_id, args.agent)
             print(
                 render(
                     clump(
@@ -328,30 +326,29 @@ def main(argv):
                         parse_tickets(args.tickets),
                         ws,
                         args.agent,
-                        root,
                         backend=args.backend,
                         subagent_branch=args.subagent_branch,
                     )
                 )
             )
         elif args.command == "land":
-            print(render(land(args.run_id, args.clump, args.sha, root)))
+            print(render(land(args.run_id, args.clump, args.sha)))
         elif args.command == "close":
-            print(render(close(args.run_id, args.clump, args.reason, root)))
+            print(render(close(args.run_id, args.clump, args.reason)))
         elif args.command == "job":
             state = (
                 "running" if args.cores is not None else "none" if args.none else "done"
             )
-            print(render(job(args.run_id, args.clump, state, args.cores or 0, root)))
+            print(render(job(args.run_id, args.clump, state, args.cores or 0)))
         elif args.command == "pr-up":
-            print(render(pr_up(args.run_id, args.clump, args.pr, root)))
+            print(render(pr_up(args.run_id, args.clump, args.pr)))
         elif args.command == "waive":
-            print(render(waive(args.run_id, args.ticket, args.hold, args.reason, root)))
+            print(render(waive(args.run_id, args.ticket, args.hold, args.reason)))
         elif args.command == "show":
-            print(render(load(args.run_id, root)))
+            print(render(load(args.run_id)))
         elif args.command == "resume":
             repo = checkout_top(args.repo or ".")
-            print(render_session_workers(*session_workers(repo, root)))
+            print(render_session_workers(*session_workers(repo)))
     except RunFileError as exc:
         print(f"runfile.py: {exc}", file=sys.stderr)
         return 1

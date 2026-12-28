@@ -34,7 +34,7 @@ def repo_slug(ctx):
     return ctx.repo.replace("/", "__")
 
 
-def verify_pr(ctx, branch, anchor, kind, reran):
+def verify_pr(ctx, branch, anchor, kind, reran, wait=None):
     """The PR's settled view: not draft and CLEAN, waited for rather than
     refused on UNKNOWN or a check still running (`pr_settle.py` has the
     limits), then its closures and the seam."""
@@ -60,6 +60,8 @@ def verify_pr(ctx, branch, anchor, kind, reran):
         except pr_settle.FailedCheckError as exc:
             if not rerun_failed_checks(ctx, branch, exc, reran):
                 raise
+            if wait is not None:
+                wait.also.append("re-ran its failed checks")
             view = settle()
     except pr_settle.SettleError as exc:
         raise unsettled(exc, (exc.view or {}).get("url")) from exc

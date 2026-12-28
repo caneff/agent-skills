@@ -105,9 +105,6 @@ def host_status(ctx, agent, bundle):
     return drain_dispatch.agent_status(agent)
 
 
-# One look at a worker: its status (`None` when the host session is gone), the wait's
-# outcome (`"pr"`, `"closed"` or `None`), whether an idle one still has live work, whether
-# its host is to be started again, and whether its PR still waits for a push.
 @dataclasses.dataclass
 class Wait:
     """One bundle's wait state, shared by all its waits: what drain did for the worker
@@ -121,6 +118,9 @@ class Wait:
     also: list = dataclasses.field(default_factory=list)
 
 
+# One look at a worker: its status (`None` when the host session is gone), the wait's
+# outcome (`"pr"`, `"closed"` or `None`), whether an idle one still has live work, whether
+# its host is to be started again, and whether its PR still waits for a push.
 Look = collections.namedtuple(
     "Look", "status outcome busy lost unpushed", defaults=(None, False, False, False)
 )
