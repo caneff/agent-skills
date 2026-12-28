@@ -1,6 +1,7 @@
 """The wait on a worker: host session, shell and job liveness. The contract: `drain/CONTRACT.md`."""
 
 import collections
+import dataclasses
 import os
 import sys
 import time
@@ -107,12 +108,26 @@ def host_status(ctx, agent, bundle):
 # One look at a worker: its status (`None` when the host session is gone), the wait's
 # outcome (`"pr"`, `"closed"` or `None`), whether an idle one still has live work, whether
 # its host is to be started again, and whether its PR still waits for a push.
+@dataclasses.dataclass
+class Wait:
+    """One bundle's wait state, shared by all its waits: what drain did for the worker
+    (`resumed`, `restarted`: each once per bundle), the PR head a conflict's or a red seam's
+    fix started from (`unmoved`) and, in `also`, the hand-over comment's lines for the try
+    under way, each written by the step that acts."""
+
+    resumed: bool = False
+    restarted: bool = False
+    unmoved: str | None = None
+    also: list = dataclasses.field(default_factory=list)
+
+
 Look = collections.namedtuple(
     "Look", "status outcome busy lost unpushed", defaults=(None, False, False, False)
 )
 
 
-def look(ctx, branch, agent, bundle, restarted, unmoved):
+def look(ctx, branch, agent, bundle, wait):
+    unmoved = wait.unmoved
     mixed = drain_claims.other_backend_clump(ctx, branch)
     if mixed:
         owner, clump = mixed
@@ -138,7 +153,7 @@ def look(ctx, branch, agent, bundle, restarted, unmoved):
         ):
             outcome = "closed"
         elif status is None:
-            if agent in restarted:
+            if wait.restarted:
                 raise drain_errors.WorkerGone(
                     f"the worker {agent} is gone and the build has no PR"
                 )
@@ -154,9 +169,7 @@ def wait_for_worker(
     agent,
     bundle,
     kind=drain_config.TICKET,
-    resumed=None,
-    restarted=None,
-    unmoved=None,
+    wait=None,
 ):
     """`"pr"` once the branch has an open PR and its worker is idle or gone; `"closed"` when it
     went idle with every ticket closed and no PR (the light tier lands on main itself, or a
@@ -164,21 +177,20 @@ def wait_for_worker(
     with neither, the wall clock. A look that errors is tried again; `LOOK_ERRORS` in a row
     end the wait. `kind` is `SPEC` for a spec's finish worker. Live work in an idle worker's
     workspace restarts its idle grace; the wall clock still ends the wait. A host gone with no
-    PR is restarted once (`restarted`), and gone again is a failed build. A worker idle past
-    the grace with no PR is prompted once (`resumed`) and its grace restarts; idle again past
-    it, or blocked, is an `IdleAfterResume`. A bundle's waits share both sets, so each happens
-    once per bundle, not per wait. `unmoved` is the PR head a conflict's or a red seam's fix
+    PR is restarted once (`wait.restarted`), and gone again is a failed build. A worker idle past
+    the grace with no PR is prompted once (`wait.resumed`) and its grace restarts; idle again past
+    it, or blocked, is an `IdleAfterResume`. A bundle's waits share one `wait`, so each happens
+    once per bundle, not per wait. `wait.unmoved` is the PR head a conflict's or a red seam's fix
     started from: while the PR still has it an idle host is no sign of done, so the wait goes
     on until a push or the grace."""
     limit = drain_config.WALL_CLOCK_SECONDS
     deadline, stalled_since, errors = time.monotonic() + limit, None, 0
     drain_shell.say_where("step", "build", branch, "wall clock", limit)
     told = None
-    resumed = set() if resumed is None else resumed
-    restarted = set() if restarted is None else restarted
+    wait = Wait() if wait is None else wait
     while True:
         try:
-            seen = look(ctx, branch, agent, bundle, restarted, unmoved)
+            seen = look(ctx, branch, agent, bundle, wait)
             errors = 0
         except (drain_errors.WorkerGone, drain_errors.MixedBackend):
             raise
@@ -202,7 +214,8 @@ def wait_for_worker(
                     say_worker(branch, "PR up", told)
                 return seen.outcome
             if seen.lost:
-                restarted.add(agent)
+                wait.restarted = True
+                wait.also.append("restarted its host session")
                 drain_host.restart(ctx, min(bundle), kind)
                 stalled_since = None
             if seen.status is not None:
@@ -212,7 +225,7 @@ def wait_for_worker(
                     seen,
                     stalled_since if stalled else None,
                     deadline,
-                    agent in resumed,
+                    wait.resumed,
                 )
             if stalled and (
                 time.monotonic() - stalled_since >= drain_config.IDLE_GRACE_SECONDS
@@ -220,7 +233,7 @@ def wait_for_worker(
                 if seen.unpushed:
                     return "pr"
                 stalled_since = None
-                grace_over(ctx, agent, kind, seen.status, resumed)
+                grace_over(ctx, agent, kind, seen.status, wait)
         if time.monotonic() > deadline:
             raise drain_errors.DrainError(
                 f"the worker {agent} passed the {limit}s wall clock"
@@ -246,9 +259,10 @@ def say_state(branch, told, seen, stalled_since, deadline, was_resumed):
     return say_worker(branch, state, told, left, limit_said)
 
 
-def grace_over(ctx, agent, kind, status, resumed):
-    if status in drain_config.IDLE and agent not in resumed:
-        resumed.add(agent)  # before the prompt: one that failed was still the one
+def grace_over(ctx, agent, kind, status, wait):
+    if status in drain_config.IDLE and not wait.resumed:
+        wait.resumed = True  # before the prompt: one that failed was still the one
+        wait.also.append("prompted it to continue while idle with no PR")
         try:
             resume(ctx, agent, kind)
         except drain_errors.WorkerGone:
@@ -258,7 +272,7 @@ def grace_over(ctx, agent, kind, status, resumed):
                 f"the worker {agent} is {status} with no PR, and drain's one "
                 f"resume prompt failed: {one_line(exc, 150)}"
             ) from None
-    elif agent in resumed:
+    elif wait.resumed:
         raise drain_errors.IdleAfterResume(
             f"the worker {agent} is {status} with no PR, and drain's one "
             "resume prompt did not help"
