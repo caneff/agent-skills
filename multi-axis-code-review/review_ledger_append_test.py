@@ -310,6 +310,28 @@ class TestAppendRefusal:
         assert r.returncode == 2
         assert ap.ledger.read_text() == "not json\n"
 
+    def test_a_stored_verification_row_is_still_rescored_when_an_axis_appends(self, ap):
+        stored = {
+            "row_id": "skills/400/verification/1/x",
+            "origin": "append",
+            "repo": "skills",
+            "ticket": 400,
+            "type": "verification",
+            "findings": [
+                {
+                    "id": "V1",
+                    "file": "a.py",
+                    "title": "Thing 400",
+                    "overlap": "unique",
+                    "k": 1,
+                }
+            ],
+        }
+        write_jsonl(ap.ledger, [stored])
+        ap.ok(400, "standards")
+        # It restates the standards finding S1 on the same file and title.
+        assert ap.rows()[stored["row_id"]]["findings"][0]["overlap"] == "restated"
+
     def test_the_retired_verification_type_is_refused(self, ap):
         self.assert_refused(
             ap,
