@@ -21,7 +21,9 @@
    the create, made once you have written the body file (§ The PR). It prints one
    verdict line a step; a failed step stops the ones after it, which it lists
    as not run. Fix the cause, commit and make the same call again: it reuses
-   the open PR and rewrites its body from the file.
+   the open PR and rewrites its body from the file. When the draft of `review.md`
+   § Review step 3 is open (#3329), this call, made once the seam is green, also
+   marks it ready before `settle`; its body now names `Seam run at:`.
 
    ```
    python3 ~/.agents/skills/implement/pr_tail.py --title "<title>" --ticket <n> [--ticket <m>]

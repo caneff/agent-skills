@@ -134,7 +134,7 @@ def test_a_bundle_handed_to_chris_gets_an_end_line_with_the_reason(sb):
     ended = sb.ended_lines(r)
     assert len(ended) == 1, r.stdout
     assert "handed to Chris" in ended[0]
-    assert "draft" in ended[0]
+    assert "idle with no PR" in ended[0], "a draft is no PR (#3329)"
 
 
 def test_a_herdr_that_cannot_find_the_host_stops_the_drain_before_the_bundle_starts(sb):

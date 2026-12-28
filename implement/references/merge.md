@@ -174,7 +174,7 @@ gives it (`pr.md` § The PR), with `<before>` read from `git rev-parse
 origin/<default>` when it is handed over: a sha at or before Chris's merge, so
 the deploy covers it. The line prints the owed `Still owed, by eye:` lines for
 Chris to read. A PR whose diff touches a userscript (twitch-rules-scroller's
-`sudokupad-sync.user.js` or `sudokupad-sync.stub.user.js`) also gets the
+folder `sudokupad-sync/` or `sudokupad-sync.stub.user.js`) also gets the
 reminder: "reload the puzzle tab so it runs the new userscript".
 Why: Chris marked that work for his own hands, or a revert would not undo it,
 so he sees it before it lands.

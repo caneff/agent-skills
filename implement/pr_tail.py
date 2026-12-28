@@ -9,12 +9,19 @@ In order: `stale_refs.py`, `pre-report-gate.sh` on HEAD, `git push`, the PR
 closing-issue check and `merge-cleanup --dry-run`. One verdict line per step; a
 failed step stops the ones after it, which are listed as not run.
 
+`--draft` runs only the first half, the PR opened as a draft, so CI starts while the
+seam runs (`implement/references/review.md` § Review step 3): preflight, `ci`, stale,
+gate, push, pr. It settles nothing, posts nothing and records no "PR up". The same
+call without `--draft`, once the seam is green, rewrites the body, marks the draft
+ready and goes on as above. A repo whose workflows never run on a pull request opens
+no draft: exit 4, and the call is made once, after the seam, as before.
+
 A branch recording `branch.<name>.base` is a slice: it diffs against and opens
 into `origin/spec-<p>`, and has no closing-issue check.
 
 A repo that is not the user's is refused here, as is the default branch: the
 push and the create run where the git guard cannot read them. Exit 0 every step
-passed; 1 a step failed; 3 checks still running at `--checks-seconds`, none
+passed; 1 a step failed; 4 `--draft` opened nothing (no PR checks); 3 checks still running at `--checks-seconds`, none
 failed (run it again); 2 a usage error.
 """
 
@@ -30,6 +37,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "common"))
 sys.path.insert(0, str(HERE.parent / "multi-axis-code-review"))
 sys.path.insert(0, str(HERE.parent / "implement-spec"))
+import pr_checks
 import pr_door
 import pr_settle
 import review_cache
@@ -43,9 +51,14 @@ from frontier import visible
 from holds import LoopError
 
 CLOSE_READS = 3
+NO_DRAFT_EXIT = 4
 ONE_WAY_DOOR = re.compile(r"\s*one-way\s*:.*")
 # A line of capitals alone: a placeholder (`SEAMLINE`) left where the test results go.
 PLACEHOLDER_LINE = re.compile(r"\s*[A-Z]{5,}\s*")
+
+
+class NoDraft(Exception):
+    """`--draft` on a repo with no PR checks: nothing to start early, nothing opened."""
 
 
 class StepError(Exception):
@@ -119,6 +132,13 @@ class Tail:
         check_placeholders(body, self.body)
         say("preflight", "pass")
 
+    def ci(self):
+        """A draft only pays where CI runs on the PR; a lookup that cannot answer counts
+        as CI (`pr_checks.runs_on_pull_request`)."""
+        if not pr_checks.runs_on_pull_request(issue_tracker.GhTracker(self.slug)):
+            raise NoDraft("no workflow runs on a pull request")
+        say("ci", "pass: the repo runs checks on its PRs")
+
     def stale(self):
         command = [sys.executable, str(HERE / "stale_refs.py")]
         if self.base:
@@ -166,10 +186,20 @@ class Tail:
             shellcmd.gh(
                 ["pr", "edit", self.pr, "--repo", self.slug, "--body-file", self.body]
             )
-            say("pr", f"pass: {found[0]['url']} (already open, body rewritten)")
+            if self.args.draft:
+                say("pr", f"pass: {found[0]['url']} (already open, body rewritten)")
+                return
+            view = issue_tracker.GhTracker(self.slug).pr_view(self.pr, "isDraft")
+            if view.get("isDraft") is not False:  # a draft, or a read that did not say
+                shellcmd.gh(["pr", "ready", self.pr, "--repo", self.slug])
+                say("pr", f"pass: {found[0]['url']} (body rewritten, marked ready)")
+            else:
+                say("pr", f"pass: {found[0]['url']} (already open, body rewritten)")
             return
         command = ["pr", "create", "--repo", self.slug, "--head", self.branch]
         command += ["--title", self.args.title, "--body-file", self.body]
+        if self.args.draft:
+            command += ["--draft"]
         if self.base:
             command += ["--base", self.base]
         url = shellcmd.gh(command).stdout.strip().splitlines()[-1:]
@@ -334,6 +364,7 @@ def closing_numbers(listed, slug):
     return numbers
 
 
+DRAFT_STEPS = ("preflight", "ci", "stale", "gate", "push", "pr")
 STEPS = (
     "preflight",
     "stale",
@@ -349,9 +380,10 @@ STEPS = (
 
 
 def run_tail(args):
-    step, tail = STEPS[0], None
+    steps = DRAFT_STEPS if args.draft else STEPS
+    step, tail = steps[0], None
     try:
-        for step in STEPS:
+        for step in steps:
             if tail is None:
                 tail = Tail(args)
                 tail.preflight()
@@ -364,6 +396,9 @@ def run_tail(args):
                     else step
                 )
                 getattr(tail, method)()
+    except NoDraft as exc:
+        say(step, f"n/a: {exc}; no draft opened, make this call once after the seam")
+        return NO_DRAFT_EXIT
     except (
         StepError,
         LoopError,
@@ -374,7 +409,7 @@ def run_tail(args):
         json.JSONDecodeError,
     ) as exc:
         say(step, f"FAIL: {exc}")
-        left = STEPS[STEPS.index(step) + 1 :]
+        left = steps[steps.index(step) + 1 :]
         if left:
             print(f"not run: {', '.join(left)}")
         return getattr(exc, "status", 1)
@@ -390,6 +425,11 @@ def main(argv):
         "--stale-ok",
         action="store_true",
         help="go on past stale_refs hits, each named under Decisions made",
+    )
+    ap.add_argument(
+        "--draft",
+        action="store_true",
+        help="open the PR as a draft and stop, so CI runs beside the seam",
     )
     ap.add_argument("--checks-seconds", type=pr_settle.positive_seconds)
     return run_tail(ap.parse_args(argv))

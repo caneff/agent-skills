@@ -58,7 +58,7 @@ def test_memory_tracker_parent_and_state_and_prs():
     assert t.parent_link(issue(1))["number"] == 2
     assert t.parent_link(issue(2)) is None
     assert t.state(2) == "open" and t.state(99) is None
-    assert t.open_prs("b") == [{"number": 5, "url": "u", "baseRefName": None}]
+    assert t.open_prs("b") == [{"number": 5, "url": "u", "baseRefName": None, "isDraft": False}]
     assert t.open_prs("zzz") == []
 
 
@@ -168,7 +168,7 @@ def test_memory_tracker_open_prs_name_their_base():
     t = tracker_memory.MemoryTracker(
         prs=[{"number": 5, "url": "u", "head": "b", "base": "spec-3"}]
     )
-    assert t.open_prs("b") == [{"number": 5, "url": "u", "baseRefName": "spec-3"}]
+    assert t.open_prs("b") == [{"number": 5, "url": "u", "baseRefName": "spec-3", "isDraft": False}]
 
 
 @pytest.fixture

@@ -36,7 +36,7 @@ counts as a failed build. A blocked one is handed over without the prompt.
 
 Drain merges a PR when all of these hold:
 
-- It is not a draft, reads CLEAN bar the checks its base declares advisory, and closes the anchor.
+- It is not a draft (a worker that ends with only a draft PR has not put one up: it is idle with no PR, #3329), reads CLEAN bar the checks its base declares advisory, and closes the anchor.
 - The repo's per-change command (`AGENTS.md` § End-to-end seam: `Narrowed`, else `Seam`, read from
   current main) is green: the worker's run, when the PR body's `Seam run at:` names the head and
   the PR leaves the gate text alone, else one run on the PR merged into main. A main that moved

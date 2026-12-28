@@ -97,7 +97,18 @@ round follows steps 2–3 below keyed on the spec number:
 
    Write the file even when every reviewer found nothing: it is then empty,
    and its absence is not a clean review. One line per finding id; a changed
-   disposition rewrites its line. Then commit, and run the seam in one call:
+   disposition rewrites its line. Then commit and, **before the seam, on a plain ticket in your own repo**, open the
+   draft so CI runs beside it (#3329):
+
+   ```
+   python3 ~/.agents/skills/implement/pr_tail.py --draft --title "<title>" --ticket <n> [--ticket <m>]
+   ```
+
+   It needs the body file of `pr.md` § The PR, written without the `Seam run at:`
+   line, and runs the gate (clean tree, `fix-check.sh`) before it pushes. Exit 4
+   means the repo runs no checks on its PRs: skip the draft and go on as before. A
+   slice, a light ticket and someone else's repo never make this call. Then run the
+   seam in one call:
 
    ```
    job-run --name seam-<n> -- python3 ~/.agents/skills/implement/revalidate.py --cores <k> [--run <run-id> --clump <n>]
@@ -111,7 +122,9 @@ round follows steps 2–3 below keyed on the spec number:
    the `**Narrowed**` command of its `AGENTS.md` § End-to-end seam, else its
    `**Seam**` (#1593). Its last line is the verdict: `Seam run at: <sha>`,
    `Seam deferred at: <sha> | <line>` (exit 75, not red: the end of this step),
-   or red, which you fix, commit and run again with the same call. A merge
+   or red, which you fix, commit and run again with the same call (with a draft
+   open, `git push` the fix first so CI follows it; the draft stays a draft and
+   no "PR up" goes out until a green seam). A merge
    conflict is left in the tree: resolve it, commit, run it again. A resolver
    refusal names what the section lacks: send it to the controller and run
    nothing on a guess. Read the run's result from `job-run --status seam-<n>`
