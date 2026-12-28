@@ -27,7 +27,7 @@ from run_schema import (
 from run_store import checkout_top, load, locked, path, save, target_repo
 
 
-def start(run_id, controller=None, root=None, repo=None):
+def start(run_id, root=None, repo=None):
     """Create the run file of `run_id` with no clumps and return it. `repo` is
     recorded as its primary checkout (`checkout_top`). Raises `RunFileError` on a
     `repo` that is not a checkout, or a run file that already exists, which a
@@ -35,8 +35,6 @@ def start(run_id, controller=None, root=None, repo=None):
     if repo is None:
         raise RunFileError("start needs --repo <checkout>: the run's target repo")
     repo = checkout_top(repo)
-    if controller is not None:
-        controller = named(controller, "herdr agent name")
     target = path(run_id, root)
     with locked(run_id, root):
         if Path(target).exists():
@@ -46,7 +44,6 @@ def start(run_id, controller=None, root=None, repo=None):
             )
         run = {
             "run_id": run_id,
-            "controller": controller,
             "repo": repo,
             "clumps": [],
             "waivers": [],

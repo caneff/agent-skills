@@ -225,3 +225,9 @@ def test_load_refuses_invalid_agy_or_backend_clump_fields(
     hand_edit_clump(0, **fields)
     with pytest.raises(runfile.RunFileError, match=needle):
         runfile.load("run-1", root=three_clumps)
+
+
+def test_a_stored_run_file_that_carries_a_controller_still_loads(cache):
+    with Path(cache, "run-1.json").open("w") as fh:
+        fh.write('{"run_id": "run-1", "controller": "run-ctl-1a", "clumps": []}')
+    assert runfile.load("run-1", root=cache)["clumps"] == []
