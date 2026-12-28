@@ -21,31 +21,17 @@ from ledger_store import read_ledger
 DEFAULT_WEIGHTS = {"hard": 3, "judgement": 1, "high": 3, "medium": 2, "low": 1}
 
 
-def _row_value(row: dict, weights: dict, split: str) -> tuple[float, int]:
+def _row_value(row: dict) -> tuple[float, int]:
     value, unweighted = 0.0, 0
     for f in row["findings"]:
         if f["outcome"] not in VALUE_OUTCOMES or f["overlap"] == "restated":
             continue
-        weight = weights.get(f["severity"])
+        weight = DEFAULT_WEIGHTS.get(f["severity"])
         if weight is None:
             unweighted += 1
             continue
-        value += weight / (f["k"] if split == "1/k" else 1)
+        value += weight / f["k"]
     return value, unweighted
-
-
-def _row_dollars(row: dict, prices: dict | None) -> float | None:
-    """Dollars of one row from its token kinds and its model's price per million tokens, or
-    None when the tokens are unknown or the model has no price."""
-    tokens = row["cost"].get("tokens", {})
-    price = (prices or {}).get(row.get("model"))
-    if (
-        tokens.get("status") != "known"
-        or not isinstance(price, dict)
-        or not all(isinstance(price.get(k), (int, float)) for k in TOKEN_KINDS)
-    ):
-        return None
-    return sum(tokens[k] * price[k] for k in TOKEN_KINDS) / 1_000_000
 
 
 # The report's columns, in output order, with the value a family that does not carry the column
@@ -74,17 +60,14 @@ _TYPE_DEFAULTS = {
     "cost_note": None,
     "tokens": None,
     "wall_clock_seconds": None,
-    "dollars": None,
-    "unpriced_rows": 0,
-    "value_per_dollar": None,
 }
 
 
 def _review_columns(mine: list[dict], per_row: list) -> dict:
     findings = [f for r in mine for f in r["findings"]]
     value, unweighted = (
-        sum(v for _, v, _, _ in per_row),
-        sum(u for _, _, u, _ in per_row),
+        sum(v for _, v, _ in per_row),
+        sum(u for _, _, u in per_row),
     )
     known = [f for f in findings if f["outcome"] != "unknown"]
     rate = lambda outcome: (
@@ -129,7 +112,7 @@ def _gemini_columns(mine: list[dict]) -> dict:
     }
 
 
-def _cost_columns(t: str, mine: list[dict], per_row: list, oe_value: dict) -> dict:
+def _cost_columns(mine: list[dict]) -> dict:
     costs = [r["cost"] for r in mine]
     token_rows = [
         c["tokens"] for c in costs if c.get("tokens", {}).get("status") == "known"
@@ -139,20 +122,6 @@ def _cost_columns(t: str, mine: list[dict], per_row: list, oe_value: dict) -> di
         for c in costs
         if c.get("wall_clock", {}).get("status") == "known"
     ]
-    priced = [(r, v, d) for r, v, _, d in per_row if d is not None]
-    # Value per dollar counts only rows whose cost and findings are both known:
-    # an unknown row is left out, never counted as free.
-    rated = []
-    for r, v, d in priced:
-        if _findings_state(r) == "known":
-            # Over-engineering cost is inside its standards row's dollars, so its value joins the numerator.
-            oe = (
-                oe_value.pop((r["repo"], r["ticket"], r["round"]), 0.0)
-                if t == "standards"
-                else 0.0
-            )
-            rated.append((v + oe, d))
-    rated_dollars = sum(d for _, d in rated)
     return {
         "unknown_cost_rows": sum(
             any(
@@ -167,19 +136,10 @@ def _cost_columns(t: str, mine: list[dict], per_row: list, oe_value: dict) -> di
         "wall_clock_seconds": sum(c["seconds"] for c in wall_rows)
         if wall_rows
         else None,
-        "dollars": round(sum(d for _, _, d in priced), 4) if priced else None,
-        "unpriced_rows": sum(
-            1
-            for r, _, _, d in per_row
-            if r["cost"].get("tokens", {}).get("status") == "known" and d is None
-        ),
-        "value_per_dollar": round(sum(v for v, _ in rated) / rated_dollars, 4)
-        if rated_dollars
-        else None,
     }
 
 
-def _type_columns(t: str, mine: list[dict], per_row: list, oe_value: dict) -> dict:
+def _type_columns(t: str, mine: list[dict], per_row: list) -> dict:
     skipped = sum(_findings_state(r) == "skipped" for r in mine)
     cols = {
         "type": t,
@@ -203,7 +163,7 @@ def _type_columns(t: str, mine: list[dict], per_row: list, oe_value: dict) -> di
     if t == "over-engineering":
         cols["cost_note"] = "inside standards"
     else:
-        cols.update(_cost_columns(t, mine, per_row, oe_value))
+        cols.update(_cost_columns(mine))
     return {**_TYPE_DEFAULTS, **cols}
 
 
@@ -265,24 +225,14 @@ def rounds_split(rows: list[dict]) -> dict:
     }
 
 
-def summarise(
-    rows: list[dict], weights: dict, split: str, prices: dict | None = None
-) -> dict:
+def summarise(rows: list[dict]) -> dict:
     types = []
-    oe_value: dict[tuple, float] = {}
-    for r in rows:
-        if r["type"] == "over-engineering":
-            key = (r["repo"], r["ticket"], r["round"])
-            oe_value[key] = oe_value.get(key, 0.0) + _row_value(r, weights, split)[0]
     present = {r["type"] for r in rows}
     for t in [t for t in REVIEW_TYPES if t in present]:
         mine = [r for r in rows if r["type"] == t]
-        per_row = [
-            (r, *_row_value(r, weights, split), _row_dollars(r, prices)) for r in mine
-        ]
-        types.append(_type_columns(t, mine, per_row, oe_value))
-    notes = []
-    notes.append(
+        per_row = [(r, *_row_value(r)) for r in mine]
+        types.append(_type_columns(t, mine, per_row))
+    notes = [
         "Reviews before #1270 carry no mutation data: a review run earlier has no mutation rows, "
         "so a mutation type's counts start at that change and a type with no rows is left out, not shown as zero."
         + (
@@ -290,17 +240,7 @@ def summarise(
             if present & set(MUTATION_TYPES)
             else " No mutation rows are in this ledger yet."
         )
-    )
-    notes.extend(
-        f"{t['type']}: {t['unpriced_rows']} row(s) have tokens but no price for their model; "
-        "left out of dollars and value per dollar, not counted as free."
-        for t in types
-        if prices is not None and t["unpriced_rows"]
-    )
-    if prices is None:
-        notes.append(
-            "No price table: dollars and value per dollar are n/a, not zero (pass --prices)."
-        )
+    ]
     return {
         "types": types,
         "notes": notes,
@@ -319,39 +259,31 @@ def _pct(x):
 
 def _cost_cells(t: dict) -> list[str]:
     if t["cost_note"]:
-        return [t["cost_note"]] * 3 + ["n/a"]
+        return [t["cost_note"]] * 2
     tokens = "n/a" if t["tokens"] is None else f"{sum(t['tokens'].values()):,}"
     wall = (
         "n/a" if t["wall_clock_seconds"] is None else f"{t['wall_clock_seconds']:.0f}s"
     )
-    dollars = "n/a" if t["dollars"] is None else f"${t['dollars']:.2f}"
-    vpd = "n/a" if t["value_per_dollar"] is None else f"{t['value_per_dollar']:.4f}"
-    return [tokens, wall, dollars, vpd]
+    return [tokens, wall]
 
 
 def cmd_report(args) -> int:
     try:
         rows = read_ledger(args.ledger)
-        prices = json.loads(args.prices.read_text()) if args.prices else None
-        if prices is not None and not isinstance(prices, dict):
-            raise ValueError(
-                f"{args.prices}: a price table is a JSON object of model -> prices"
-            )
     except (FileNotFoundError, ValueError) as e:
         print(f"review_ledger: {e}", file=sys.stderr)
         return 2
-    weights = json.loads(args.weights.read_text()) if args.weights else DEFAULT_WEIGHTS
-    result = summarise(rows, weights, args.split, prices)
+    result = summarise(rows)
     if args.format == "json":
         print(json.dumps(result, indent=2))
         return 0
     print(
         "| type | rows | findings | value | unique share | leftover rate | dispute rate "
         "| unknown outcomes | unweighted | unknown-findings rows | unknown-cost rows "
-        "| refused | skipped | clean passes | audited PRs | usage % | unknown usage | tokens | wall clock | dollars | value per dollar | red rate | unknown mutations |"
+        "| refused | skipped | clean passes | audited PRs | usage % | unknown usage | tokens | wall clock | red rate | unknown mutations |"
     )
     print(
-        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"
     )
     for t in result["types"]:
         print(

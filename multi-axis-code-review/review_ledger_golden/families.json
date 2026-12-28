@@ -27,10 +27,7 @@
         "cache_write": 81519,
         "cache_read": 620040
       },
-      "wall_clock_seconds": 148.46,
-      "dollars": null,
-      "unpriced_rows": 2,
-      "value_per_dollar": null
+      "wall_clock_seconds": 148.46
     },
     {
       "type": "correctness",
@@ -59,10 +56,7 @@
         "cache_write": 68286,
         "cache_read": 1153036
       },
-      "wall_clock_seconds": 521.031,
-      "dollars": null,
-      "unpriced_rows": 1,
-      "value_per_dollar": null
+      "wall_clock_seconds": 521.031
     },
     {
       "type": "over-engineering",
@@ -86,10 +80,7 @@
       "unknown_mutations": null,
       "cost_note": "inside standards",
       "tokens": null,
-      "wall_clock_seconds": null,
-      "dollars": null,
-      "unpriced_rows": 0,
-      "value_per_dollar": null
+      "wall_clock_seconds": null
     },
     {
       "type": "witness-mutation",
@@ -113,10 +104,7 @@
       "unknown_mutations": 1,
       "cost_note": null,
       "tokens": null,
-      "wall_clock_seconds": 3,
-      "dollars": null,
-      "unpriced_rows": 0,
-      "value_per_dollar": null
+      "wall_clock_seconds": 3
     },
     {
       "type": "call-site-mutation",
@@ -140,10 +128,7 @@
       "unknown_mutations": 1,
       "cost_note": null,
       "tokens": null,
-      "wall_clock_seconds": 5,
-      "dollars": null,
-      "unpriced_rows": 0,
-      "value_per_dollar": null
+      "wall_clock_seconds": 5
     },
     {
       "type": "gemini-gate",
@@ -167,10 +152,7 @@
       "unknown_mutations": null,
       "cost_note": null,
       "tokens": null,
-      "wall_clock_seconds": 370.0,
-      "dollars": null,
-      "unpriced_rows": 0,
-      "value_per_dollar": null
+      "wall_clock_seconds": 370.0
     },
     {
       "type": "gemini-audit",
@@ -194,10 +176,7 @@
       "unknown_mutations": null,
       "cost_note": null,
       "tokens": null,
-      "wall_clock_seconds": 131.0,
-      "dollars": null,
-      "unpriced_rows": 0,
-      "value_per_dollar": null
+      "wall_clock_seconds": 131.0
     },
     {
       "type": "worker-mutation",
@@ -221,15 +200,11 @@
       "unknown_mutations": 1,
       "cost_note": null,
       "tokens": null,
-      "wall_clock_seconds": 6,
-      "dollars": null,
-      "unpriced_rows": 0,
-      "value_per_dollar": null
+      "wall_clock_seconds": 6
     }
   ],
   "notes": [
-    "Reviews before #1270 carry no mutation data: a review run earlier has no mutation rows, so a mutation type's counts start at that change and a type with no rows is left out, not shown as zero.",
-    "No price table: dollars and value per dollar are n/a, not zero (pass --prices)."
+    "Reviews before #1270 carry no mutation data: a review run earlier has no mutation rows, so a mutation type's counts start at that change and a type with no rows is left out, not shown as zero."
   ],
   "worker_join": {
     "worker_red_targets": 0,

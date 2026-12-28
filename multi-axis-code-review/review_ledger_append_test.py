@@ -47,18 +47,18 @@ class TestAppendRow:
         assert oe["cost"]["tokens"]["status"] == "inside-standards"
         assert len(ap.rows()) == 2
 
-    def test_the_verification_pass_and_a_later_round_append_too(self, ap):
-        ap.ok(403, "verification")
+    def test_a_first_round_and_a_later_round_append_too(self, ap):
+        ap.ok(400, "spec")
         ap.ok(404, "standards", 2)
         assert sorted(ap.rows()) == [
-            "skills/403/verification/1/findings-verify-403",
+            "skills/400/spec/1/findings-spec-400",
             "skills/404/standards/2/findings-standards-404-r2",
         ]
 
     def test_appending_the_same_run_twice_leaves_one_row(self, ap):
-        ap.ok(403, "verification")
+        ap.ok(400, "spec")
         first = ap.ledger.read_text()
-        ap.ok(403, "verification")
+        ap.ok(400, "spec")
         assert ap.ledger.read_text() == first
         assert len(first.splitlines()) == 1
 
@@ -66,7 +66,7 @@ class TestAppendRow:
         write_jsonl(
             ap.ledger, [{"row_id": "keep", "origin": "harvest", "type": "spec"}]
         )
-        ap.ok(403, "verification")
+        ap.ok(400, "spec")
         assert "keep" in ap.rows()
 
     def test_overlap_is_recomputed_across_the_ticket_as_each_reviewer_appends(self, ap):
@@ -85,84 +85,6 @@ class TestAppendRow:
                 "shared",
                 2,
             )
-
-    def test_the_verification_append_fills_the_outcomes_of_the_rounds_axis_rows(
-        self, ap
-    ):
-        # The axes append before dispositions exist; the verification pass writes them, then appends.
-        skills = ap.cache / "skills"
-        write_jsonl(
-            skills / "findings-standards-430.jsonl",
-            [finding("S1", "hard", "a.py", "Early thing")],
-        )
-        transcript(
-            ap.tr,
-            wt(SKILLS_PROJ, 430),
-            "s",
-            "Standards review #430",
-            "Repo: x",
-            [("2026-09-20T10:00:00Z", "m1", usage(1, 1, 1, 1))],
-        )
-        ap.ok(430, "standards")
-        row_id = "skills/430/standards/1/findings-standards-430"
-        assert ap.rows()[row_id]["findings"][0]["outcome"] == "unknown"
-        cost = ap.rows()[row_id]["cost"]
-        # A round-2 axis row of the same ticket is not this verification's round.
-        write_jsonl(
-            skills / "findings-standards-430-r2.jsonl",
-            [finding("r2-S1", "hard", "b.py", "Later thing")],
-        )
-        transcript(
-            ap.tr,
-            wt(SKILLS_PROJ, 430),
-            "s2",
-            "Standards review round-2 #430",
-            "Repo: x",
-            [("2026-09-20T10:30:00Z", "m1", usage(1, 1, 1, 1))],
-        )
-        ap.ok(430, "standards", 2)
-        write_jsonl(
-            skills / "dispositions-430.jsonl",
-            [
-                {"id": "S1", "outcome": "fixed", "sha": "e"},
-                {"id": "r2-S1", "outcome": "fixed", "sha": "e"},
-            ],
-        )
-        write_jsonl(skills / "findings-verify-430.jsonl", [])
-        transcript(
-            ap.tr,
-            wt(SKILLS_PROJ, 430),
-            "v",
-            "Verification pass",
-            "Verification of round 1",
-            [("2026-09-20T11:00:00Z", "m1", usage(1, 1, 1, 1))],
-        )
-        ap.ok(430, "verification")
-        row = ap.rows()[row_id]
-        assert row["findings"][0]["outcome"] == "fixed"
-        assert "skills/dispositions-430.jsonl" in row["status"]["sources"]
-        assert row["cost"] == cost
-        assert row["origin"] == "append"
-        later = ap.rows()["skills/430/standards/2/findings-standards-430-r2"]
-        assert later["findings"][0]["outcome"] == "unknown"
-
-    def test_the_verification_append_adds_no_axis_row_that_was_never_appended(self, ap):
-        ap.ok(400, "standards")
-        write_jsonl(ap.cache / "skills" / "findings-verify-400.jsonl", [])
-        transcript(
-            ap.tr,
-            wt(SKILLS_PROJ, 400),
-            "v",
-            "Verification pass",
-            "Verification of round 1",
-            [("2026-09-20T11:00:00Z", "m1", usage(1, 1, 1, 1))],
-        )
-        ap.ok(400, "verification")
-        assert sorted(ap.rows()) == [
-            "skills/400/over-engineering/1/findings-standards-400",
-            "skills/400/standards/1/findings-standards-400",
-            "skills/400/verification/1/findings-verify-400",
-        ]
 
     def hold_ledger_lock(self, ap, request):
         # Held past this function on purpose: the finalizer closes it.
@@ -198,9 +120,9 @@ class TestAppendRow:
                 "--repo",
                 "skills",
                 "--ticket",
-                403,
+                400,
                 "--type",
-                "verification",
+                "spec",
                 "--cache",
                 ap.cache,
                 "--transcripts",
@@ -261,15 +183,15 @@ class TestAppendRow:
         self, ap
     ):
         foreign = {
-            "row_id": "skills/403/witness-mutation/1/x",
+            "row_id": "skills/400/witness-mutation/1/x",
             "origin": "append",
             "repo": "skills",
-            "ticket": 403,
+            "ticket": 400,
             "type": "witness-mutation",
             "findings": [{"id": "m1", "overlap": "unique", "k": 1}],
         }
         write_jsonl(ap.ledger, [foreign])
-        ap.ok(403, "verification")
+        ap.ok(400, "spec")
         assert ap.rows()[foreign["row_id"]] == foreign
 
     def test_another_ticket_spoken_to_from_the_primary_checkout_is_not_appended(
@@ -346,12 +268,6 @@ class TestAppendRefusal:
             ap, ap.append(404, "standards", 1), "findings sidecar", "round 1"
         )
 
-    def test_a_verification_run_with_an_unattributed_cost_is_still_refused(self, ap):
-        write_jsonl(ap.cache / "skills" / "findings-verification-407.jsonl", [])
-        self.assert_refused(
-            ap, ap.append(407, "verification"), "tokens", "no transcript"
-        )
-
     def test_a_missing_transcripts_tree_is_refused(self, ap):
         self.assert_refused(
             ap,
@@ -383,9 +299,6 @@ class TestAppendRefusal:
     def test_a_sidecar_for_another_type_does_not_satisfy_the_append(self, ap):
         self.assert_refused(ap, ap.append(405, "standards"), "findings sidecar")
 
-    def test_a_run_with_a_transcript_and_no_sidecar_is_refused(self, ap):
-        self.assert_refused(ap, ap.append(406, "verification"), "findings sidecar")
-
     def test_a_missing_cache_is_refused(self, ap):
         self.assert_refused(
             ap, ap.append(400, "standards", cache=ap.tmp / "absent"), "absent"
@@ -393,9 +306,16 @@ class TestAppendRefusal:
 
     def test_a_corrupt_ledger_is_refused_and_left_alone(self, ap):
         ap.ledger.write_text("not json\n")
-        r = ap.append(403, "verification")
+        r = ap.append(400, "spec")
         assert r.returncode == 2
         assert ap.ledger.read_text() == "not json\n"
+
+    def test_the_retired_verification_type_is_refused(self, ap):
+        self.assert_refused(
+            ap,
+            ap.append(400, "verification"),
+            "invalid choice: 'verification'",
+        )
 
     def test_a_type_outside_append_choices_is_refused(self, ap):
         self.assert_refused(

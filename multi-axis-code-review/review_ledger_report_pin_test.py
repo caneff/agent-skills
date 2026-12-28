@@ -31,10 +31,6 @@ def test_every_row_family_reports_byte_identical_to_the_pre_refactor_ledger(env)
     for args, golden in (
         (["--format", "md"], "families.md"),
         (["--format", "json"], "families.json"),
-        (
-            ["--prices", str(GOLDEN / "prices.json"), "--split", "none"],
-            "families-priced.md",
-        ),
     ):
         done = env.run("report", "--ledger", ledger, *args)
         assert done.returncode == 0, done.stderr
