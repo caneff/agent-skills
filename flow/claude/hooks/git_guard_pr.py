@@ -8,7 +8,6 @@ import git_guard_walk as walk
 from git_guard_scan import (
     Block,
     Unresolved,
-    git_of,
     is_create,
     is_merge,
     named_owners,

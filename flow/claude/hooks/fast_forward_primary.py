@@ -18,8 +18,8 @@ from itertools import pairwise
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from footgun_shell import launched  # noqa: E402
-from git_guard_scan import GIT, placed, pushes_of, split_heredocs, unit_of  # noqa: E402
+from footgun_shell import launched
+from git_guard_scan import GIT, placed, pushes_of, split_heredocs, unit_of
 
 UNPLAIN = re.compile(r"[\s$`()<>~\\*?\[{]")
 OPTION_VALUES = {"-o", "--push-option", "--repo", "--receive-pack", "--exec"}
@@ -54,7 +54,9 @@ def pushes(unit):
     """The pushes that run: the guard reads `echo git push` as one too, to
     over-block, where this hook would sync for a push that never ran."""
     return [
-        g for g in pushes_of(unit) if Path((launched(g.cmd.words) or [""])[0]).name in GIT
+        g
+        for g in pushes_of(unit)
+        if Path((launched(g.cmd.words) or [""])[0]).name in GIT
     ]
 
 
@@ -65,8 +67,8 @@ def parsed(push, unit, cwd):
         if a == "-C":
             if UNPLAIN.search(b):
                 raise Skip("could not parse the push command (-C target)")
-            directory = os.path.realpath(os.path.join(directory, b))
-            if not os.path.isdir(directory):
+            directory = os.path.realpath(Path(directory) / b)
+            if not Path(directory).is_dir():
                 raise Skip("could not parse the push command (-C target is not a directory)")  # fmt: skip
     options = [o for o in push.opts if o.startswith("-") and o not in ("-C", "-c")]
     if options:
@@ -128,7 +130,7 @@ def sync(directory, remote, specs):
     if not common.endswith("/.git"):
         return "skipped: no primary checkout (the repo is bare or its git dir is not .git); nothing synced."  # fmt: skip
     primary = common.removesuffix("/.git")
-    if not os.path.isdir(primary):
+    if not Path(primary).is_dir():
         return f"skipped: primary checkout {primary} is gone; nothing synced."
     on = git(primary, "symbolic-ref", "--short", "-q", "HEAD") or ""
     if on != default:
@@ -166,7 +168,7 @@ def notes_for(event):
     if notes:
         return notes
     cwd = event.get("cwd")
-    if not isinstance(cwd, str) or not os.path.isdir(cwd):
+    if not isinstance(cwd, str) or not Path(cwd).is_dir():
         return ["skipped: could not read the push's working directory from the event; nothing synced."]  # fmt: skip
     resp = event.get("tool_response")
     if not (
