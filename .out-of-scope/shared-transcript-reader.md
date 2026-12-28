@@ -13,7 +13,7 @@ files it named were read on 2026-12-23, and none has that bug:
 
 - `flow/claude/hooks/restart_reprompt.py` and `flow/harness_cost.py` pair by
   `tool_use_id`.
-- `session-retro/retro.py` prints records in order and pairs nothing.
+- The session-retro script (deleted later, #3339) printed records in order and paired nothing.
 - `flow/agy/hooks/claude_hook_adapter.py` copies one hook event's call id and
   passes the transcript path on. It pairs nothing.
 - `worker-stop-transcript-lib.sh` and `worker-stop-outstanding-lib.sh` were

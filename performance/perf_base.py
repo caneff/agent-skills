@@ -29,11 +29,11 @@ def check_load(load):
     return load
 
 
-def lens_not_run(lens, why, file=""):
+def lens_not_run(lens, why):
     """The one row a lens emits when it produced no timing or read."""
     return auditlib.finding(
         "unsure",
-        file,
+        "",
         1,
         "lens-not-run",
         f"{lens}: not run: {why}",

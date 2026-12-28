@@ -79,8 +79,5 @@ pub(super) fn read(args: &Args) -> Result<Request, ExitCode> {
             }
         }
     }
-    if !runner::on_path("flock") {
-        return Err(die("flock is not on PATH"));
-    }
     Ok(Request { n, ns, backend, model })
 }

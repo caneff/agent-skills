@@ -154,15 +154,20 @@ if [ "$list_only" = 1 ]; then selected | cut -f1; exit "${PIPESTATUS[0]}"; fi
 
 tmp=$(mktemp -d) || exit 1
 trap 'rm -rf "$tmp"' EXIT
-# Run records (fields: tests/run_summary.py). The writer is inline because a
-# gate fixture copies this file alone. `begin_record` appends an `incomplete`
-# record and `finish_run` rewrites it from the EXIT trap, so a kill leaves
-# `incomplete`. The default directory needs the reader beside this file, so a
-# fixture repo never writes to the real cache.
+# Run records, one JSON object per run in `$TESTS_RUN_DIR/runs.jsonl`, the last
+# `TESTS_RUN_KEEP` (default 50) kept. Fields: id "<pid>-<epoch>"; mode "full" |
+# "narrowed"; selected (suites selected); load1 (1-minute load at the start, null
+# when unreadable); wall_total (seconds); status "pass" | "fail" | "incomplete";
+# suites [{label, verdict "pass"|"fail", wall, cpu}], wall and cpu null when
+# unmeasured. A run killed part-way stays `incomplete`; a damaged line is skipped.
+# The writer is inline because a gate fixture copies this file alone.
+# `begin_record` appends an `incomplete` record and `finish_run` rewrites it from
+# the EXIT trap, so a kill leaves `incomplete`. The default directory needs
+# `flow/install.sh` beside this file, so a fixture repo never writes to the real cache.
 elapsed() { awk -v a="$1" -v b="$EPOCHREALTIME" 'BEGIN { printf "%.1f", b - a }'; }
 run_dir=${TESTS_RUN_DIR:-}
 if [ -z "$run_dir" ]; then
-  if [ -f "$root/tests/run_summary.py" ]; then run_dir=$HOME/.cache/test-runs; else run_dir=off; fi
+  if [ -f "$root/flow/install.sh" ]; then run_dir=$HOME/.cache/test-runs; else run_dir=off; fi
 fi
 run_keep=${TESTS_RUN_KEEP:-50}
 case $run_keep in ''|*[!0-9]*|0) echo "tests/all.sh: TESTS_RUN_KEEP must be a positive integer, got '$run_keep'" >&2; exit 2 ;; esac

@@ -69,11 +69,11 @@ rm -f "$repo/tests/env.test.sh.seen"; git -C "$repo" rm -qf tests/env.test.sh
 
 home=$scratch/home; mkdir -p "$home"
 ( cd "$repo" && unset TESTS_RUN_DIR && HOME=$home bash tests/all.sh >/dev/null 2>&1 )
-check "no reader beside the script: nothing is written under HOME" "$([ ! -e "$home/.cache/test-runs" ]; echo $?)"
-cp "$root/tests/run_summary.py" "$repo/tests/run_summary.py"; git -C "$repo" add -A
+check "no flow/install.sh beside the script: nothing is written under HOME" "$([ ! -e "$home/.cache/test-runs" ]; echo $?)"
+mkdir -p "$repo/flow"; : >"$repo/flow/install.sh"; git -C "$repo" add -A
 ( cd "$repo" && unset TESTS_RUN_DIR && HOME=$home bash tests/all.sh >/dev/null 2>&1 )
-check "reader beside the script: the default directory gets the record" "$([ -s "$home/.cache/test-runs/runs.jsonl" ]; echo $?)"
-git -C "$repo" rm -qf tests/run_summary.py
+check "flow/install.sh beside the script: the default directory gets the record" "$([ -s "$home/.cache/test-runs/runs.jsonl" ]; echo $?)"
+git -C "$repo" rm -qf flow/install.sh
 
 # A hang that expires by itself: nothing here kills any process but the runner.
 printf '#!/usr/bin/env bash\nsleep 6\n' >"$repo/tests/hang.test.sh"

@@ -48,7 +48,7 @@ pub(crate) fn run() -> Result<(), ExitCode> {
 
     claim::take(&tickets, &site.slug)?;
     drop(claim_lock);
-    let claim = Claim { tickets: &tickets, slug: &site.slug, wt: &site.wt };
+    let claim = Claim { tickets: &tickets, slug: &site.slug };
     let dispatch = Dispatch { args: &args, request: &request, site: &site, tickets: &tickets, base: &base, facts: &facts };
 
     report::subagent(&dispatch, &claim)
