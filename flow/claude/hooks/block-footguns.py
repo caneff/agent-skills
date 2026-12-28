@@ -61,9 +61,9 @@ block-dangerous-git.sh.
 8. `systemd-analyze --user verify` or `condition` with no `XDG_RUNTIME_DIR` of its own.
    Both replace `$XDG_RUNTIME_DIR/systemd/private` with a socket nobody listens on
    (systemd 255.4), and `job-run` reaches the user manager only through it, so every
-   capped job is refused until `systemctl --user daemon-reexec`. Passes when any
-   command in the call assigns `XDG_RUNTIME_DIR` a value other than itself (a prefix
-   assignment, `env`, `export`). The other subcommands tried (`calendar`, `timespan`,
+   capped job is refused until `systemctl --user daemon-reexec`. Passes when the
+   command is prefixed with an `XDG_RUNTIME_DIR` value other than itself (a prefix
+   assignment, `env`) or an earlier `export` in the call sets one. The other subcommands tried (`calendar`, `timespan`,
    `timestamp`, `unit-paths`, `syscall-filter`, `exit-status`, `capability`,
    `inspect-elf`) leave the socket alone and pass; `security` and `dump` talk to the
    manager and were not shown to replace it.

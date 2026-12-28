@@ -253,6 +253,8 @@ blocks "analyze after cd" 'cd /x && systemd-analyze --user verify t.service' "$s
 blocks "analyze under timeout" 'timeout 5 systemd-analyze --user verify t.service' "$sa"
 blocks "analyze with XDG_RUNTIME_DIR set to itself" 'XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR systemd-analyze --user verify t.service' "$sa"
 blocks "analyze with an emptied XDG_RUNTIME_DIR" 'XDG_RUNTIME_DIR= systemd-analyze --user verify t.service' "$sa"
+blocks "analyze after an unrelated assignment" 'XDG_RUNTIME_DIR=/tmp/x true; systemd-analyze --user verify t.service' "$sa"
+blocks "analyze after an echo naming the variable" 'echo XDG_RUNTIME_DIR=x; systemd-analyze --user verify t.service' "$sa"
 allows "analyze with its own XDG_RUNTIME_DIR" 'XDG_RUNTIME_DIR=$(mktemp -d) systemd-analyze --user verify t.service'
 allows "analyze verify --user with its own dir" 'XDG_RUNTIME_DIR=/tmp/x systemd-analyze verify --user t.service'
 allows "analyze with env and its own dir" 'env XDG_RUNTIME_DIR=/tmp/x systemd-analyze --user verify t.service'

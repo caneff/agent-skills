@@ -15,10 +15,17 @@ def replaces_user_socket(command):
     if "systemd-analyze" not in command:
         return False
     cmds = [w for w, _, _, _ in scan_commands(strip_heredocs(command))]
-    if any(OWN_DIR.fullmatch(w) for words in cmds for w in words):
-        return False
+    # An `export` earlier in the call sets it for every later command; any other
+    # assignment counts only in front of systemd-analyze itself.
+    exported = any(
+        words[:1] == ["export"] and any(OWN_DIR.fullmatch(w) for w in words)
+        for words in cmds
+    )
     for words in cmds:
         args = args_of(words, "systemd-analyze")
-        if args is not None and "--user" in args and REPLACING & set(args):
+        if args is None or "--user" not in args or not REPLACING & set(args):
+            continue
+        before = words[: len(words) - len(args) - 1]
+        if not exported and not any(OWN_DIR.fullmatch(w) for w in before):
             return True
     return False
