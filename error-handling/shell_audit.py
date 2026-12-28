@@ -209,9 +209,15 @@ def audit(root):
     files = shell_files(root)
     # shellcheck cannot parse bats; the silence scan still reads them.
     checked = [f for f in files if not f.endswith(".bats")]
-    rows = run_shellcheck(
-        auditlib.python_tool("shellcheck", "ERROR_HANDLING_SHELLCHECK"), checked, root
-    ) if checked else []
+    rows = (
+        run_shellcheck(
+            auditlib.python_tool("shellcheck", "ERROR_HANDLING_SHELLCHECK"),
+            checked,
+            root,
+        )
+        if checked
+        else []
+    )
     for rel in files:
         try:
             text = Path(root, rel).read_text(encoding="utf-8", errors="replace")

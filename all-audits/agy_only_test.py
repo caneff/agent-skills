@@ -360,5 +360,5 @@ def test_mutation_prepass_and_modules_run_on_agy(tmp_path, token):
 def test_an_agy_audit_exiting_137_is_indexed_with_that_reason(tmp_path):
     box = Box(tmp_path)
     r = box.sweep("dead-code", "--backend", "agy", FAKE_AGY_EXIT="137")
-    assert r.returncode == 1, r.stdout + r.stderr
+    assert r.returncode == 1 and "Traceback" not in r.stderr, r.stdout + r.stderr
     assert "FAILED: `agy` exited 137" in box.index(), box.index()

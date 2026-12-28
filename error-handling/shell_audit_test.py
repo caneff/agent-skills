@@ -123,9 +123,7 @@ def fake_tool(tmp_path, body):
 
 def test_real_shellcheck_reproduces_the_answer_key(monkeypatch):
     monkeypatch.delenv("ERROR_HANDLING_SHELLCHECK", raising=False)
-    binary = shell_audit.auditlib.python_tool(
-        "shellcheck", "ERROR_HANDLING_SHELLCHECK"
-    )
+    binary = shell_audit.auditlib.python_tool("shellcheck", "ERROR_HANDLING_SHELLCHECK")
     rows = shell_audit.run_shellcheck(binary, [REL], str(HERE.parent))
     assert key(rows) == [(19, "shellcheck")]
 

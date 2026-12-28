@@ -310,9 +310,7 @@ def _pinned_set(root, tmp):
 def _pinned_run(name, env_var, args, cwd):
     """Run the skills repo's pinned `name` (`$env_var` overrides) and return
     its stdout; exit 0 or 1 is a report."""
-    done = auditlib.run_tool(
-        auditlib.python_tool(name, env_var), args, cwd, ToolFailed
-    )
+    done = auditlib.run_tool(auditlib.python_tool(name, env_var), args, cwd, ToolFailed)
     return _stdout(name, done, (0, 1))
 
 
@@ -388,12 +386,8 @@ def _run_js(root):
     knip = auditlib.node_tool("knip", "KNIP_BIN")
     done = auditlib.run_tool(knip, ["--reporter", "json"], root, ToolFailed)
     rows = parse_knip(_stdout("knip", done, (0, 1)))
-    rows += parse_npm_audit(
-        run_tool("npm", ["audit", "--json"], root, ok=(0, 1))
-    )
-    rows += parse_npm_outdated(
-        run_tool("npm", ["outdated", "--json"], root, ok=(0, 1))
-    )
+    rows += parse_npm_audit(run_tool("npm", ["audit", "--json"], root, ok=(0, 1)))
+    rows += parse_npm_outdated(run_tool("npm", ["outdated", "--json"], root, ok=(0, 1)))
     return rows
 
 

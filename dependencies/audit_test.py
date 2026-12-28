@@ -200,7 +200,7 @@ def _python_repo(tmp_path, monkeypatch, *manifests):
     monkeypatch.setenv("DEPTRY_BIN", str(bindir / "deptry"))
     monkeypatch.setenv("PIP_AUDIT_BIN", str(bindir / "pip-audit"))
     monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{os.environ['PATH']}")
-    return repo, str(bindir), log
+    return repo, log
 
 
 def _rows_by_tool(rows):
@@ -217,8 +217,10 @@ _PY_ROWS = sorted(
 )
 
 
-def test_a_uv_lock_repo_audits_its_exported_pins_without_a_venv_build(tmp_path, monkeypatch):
-    repo, bindir, log = _python_repo(tmp_path, monkeypatch, "pyproject.toml", "uv.lock")
+def test_a_uv_lock_repo_audits_its_exported_pins_without_a_venv_build(
+    tmp_path, monkeypatch
+):
+    repo, log = _python_repo(tmp_path, monkeypatch, "pyproject.toml", "uv.lock")
     rows = run_audit(str(repo))
     assert _rows_by_tool(rows) == _PY_ROWS
     calls = log.read_text().splitlines()
@@ -233,7 +235,7 @@ def test_a_uv_lock_repo_audits_its_exported_pins_without_a_venv_build(tmp_path, 
 
 
 def test_a_requirements_txt_only_repo_audits_that_file(tmp_path, monkeypatch):
-    repo, bindir, log = _python_repo(tmp_path, monkeypatch, "requirements.txt")
+    repo, log = _python_repo(tmp_path, monkeypatch, "requirements.txt")
     rows = run_audit(str(repo))
     assert _rows_by_tool(rows) == _PY_ROWS
     assert {
@@ -250,7 +252,7 @@ def test_a_requirements_txt_only_repo_audits_that_file(tmp_path, monkeypatch):
 
 
 def test_a_repo_with_no_lock_or_requirements_fails_naming_both(tmp_path, monkeypatch):
-    repo, bindir, _ = _python_repo(tmp_path, monkeypatch, "pyproject.toml")
+    repo, _ = _python_repo(tmp_path, monkeypatch, "pyproject.toml")
     with pytest.raises(ToolFailed, match=r"needs a uv\.lock or requirements\.txt"):
         run_audit(str(repo))
 
@@ -258,7 +260,7 @@ def test_a_repo_with_no_lock_or_requirements_fails_naming_both(tmp_path, monkeyp
 def test_a_repo_with_no_venv_keeps_its_rows_and_says_outdated_was_not_checked(
     tmp_path, monkeypatch
 ):
-    repo, bindir, _ = _python_repo(tmp_path, monkeypatch, "requirements.txt")
+    repo, _ = _python_repo(tmp_path, monkeypatch, "requirements.txt")
     (repo / ".venv").rmdir()
     rows = run_audit(str(repo))
     not_checked = [
@@ -268,8 +270,10 @@ def test_a_repo_with_no_venv_keeps_its_rows_and_says_outdated_was_not_checked(
     assert any(r["category"] == "unused-dependency" for r in rows), rows
 
 
-def test_deptry_writing_no_json_output_fails_rather_than_no_findings(tmp_path, monkeypatch):
-    repo, bindir, _ = _python_repo(tmp_path, monkeypatch, "requirements.txt")
+def test_deptry_writing_no_json_output_fails_rather_than_no_findings(
+    tmp_path, monkeypatch
+):
+    repo, _ = _python_repo(tmp_path, monkeypatch, "requirements.txt")
     _fake(tmp_path / "bin", "deptry", "exit 0\n")
     with pytest.raises(ToolFailed, match="deptry wrote no --json-output file"):
         run_audit(str(repo))
