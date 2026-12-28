@@ -1,7 +1,12 @@
-import frontier
+import sys
+from pathlib import Path
+
 import pytest
 import seam_declaration
 from selector_check_testlib import SEAM_HEAD, run_script
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "implement-spec"))
+import frontier
 
 VISUAL = (
     "- **Visual**: `node shots.mjs --out {out}`\n"
