@@ -5,87 +5,20 @@ one-slice spec's slice, never a ticket of its own. Grammar and evidence:
 """
 
 import argparse
-import importlib
 import re
 import sys
 from pathlib import Path
 
-# `visible()`, not bare `unfenced()`: an indented quotation is quoted material
-# too, and this reader has no filter of its own.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from frontier import HEADING, key_line, unfenced, visible
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "implement"))
 from holds import LoopError
+from seam_declaration import ci_of, command_of, declaration
 from seat_box import origin_default
-
-# A list item's marker: a bare `**Key**:` line also matches `key_line`, by
-# its first `*`, but is no list item.
-_LIST_ITEM = re.compile(r"^[ \t]*[-*+][ \t]+")
-SEAM_HEADING = re.compile(
-    r"^ {0,3}#{1,6}[ \t]+end-to-end seam[ \t]*:?[ \t]*$", re.IGNORECASE
-)
 
 
 class SeamError(Exception):
     """No seam to name. Fatal: a closing check naming no seam is what this module
     exists to stop."""
-
-
-def _indent(line):
-    return len(line) - len(line.lstrip(" \t"))
-
-
-def _continuation(raw, start, reachable):
-    """The stripped lines wrapping the list item at `raw[start]`, and the index after
-    the last. A blank line under a list item is skipped when the next line continues
-    it; under a bare key line it ends the value. A key line always ends the item,
-    deeper or not. Reads raw lines: `visible()` drops
-    a four-space continuation as quoted material, truncating the value."""
-    depth = _indent(raw[start])
-    loose = bool(_LIST_ITEM.match(raw[start]))
-    wrapped = []
-    end = start + 1
-    for index in range(start + 1, len(raw)):
-        line = raw[index]
-        if not line.strip():
-            if loose:
-                continue
-            break
-        if (
-            index not in reachable
-            or _indent(line) <= depth
-            or HEADING.match(line)
-            or key_line(line)
-        ):
-            break
-        wrapped.append(line.strip())
-        end = index + 1
-    return wrapped, end
-
-
-def declaration(text):
-    """`{seam, blind to}` from a document's `## End-to-end seam` section, or `None`
-    when it has none. A wrapped value is read whole: a partial blind spot
-    stated as the whole one is worse than none."""
-    raw = (text or "").splitlines()
-    lines = visible(raw)
-    reachable = {index for index, _ in unfenced(raw)}
-    for pos, (_, line) in enumerate(lines):
-        if not SEAM_HEADING.match(line):
-            continue
-        found = {}
-        skip_to = 0
-        for index, rest in lines[pos + 1 :]:
-            if HEADING.match(rest):
-                break
-            if index < skip_to:
-                continue
-            pair = key_line(rest)
-            if pair:
-                key, value = pair
-                wrapped, skip_to = _continuation(raw, index, reachable)
-                found[key] = " ".join([value, *wrapped]).strip()
-        return found
-    return None
 
 
 def seam_of(root, seam=None, blind_to=None):
@@ -141,34 +74,13 @@ def _settled(key, root, declared, given):
     return value
 
 
-def _implement_module(name):
-    """A module of `implement/`, imported inside the caller: `selector_check`
-    imports this module at its top, so a module-level import is circular."""
-    implement_dir = str(Path(__file__).resolve().parent.parent / "implement")
-    if implement_dir not in sys.path:
-        sys.path.insert(0, implement_dir)
-    return importlib.import_module(name)
-
-
 def seam_command(seam):
     """The command the acceptance line quotes, read by `seam_declaration.command_of`
-    so the ticket and the backstop name one command.
-
-    Imported inside the function: `seam_declaration` imports this module at its
-    top, so a module-level import here would be circular.
-    """
-    command = _implement_module("seam_declaration").command_of(seam)
+    so the ticket and the backstop name one command."""
+    command = command_of(seam)
     if command is None:
         raise SeamError(f"**Seam** reads {seam!r}, whose command is empty")
     return command
-
-
-def ci_declared(root):
-    """Whether the repo's `AGENTS.md` declares that its CI runs the seam on PRs
-    into a spec's integration branch (`- **CI**: runs the seam on PRs into
-    spec-<p>`): then the full seam is CI's and the closing check runs none
-    locally (#3282)."""
-    return _implement_module("seam_declaration").ci_of(root)[0]
 
 
 def _after_it_passes(spec, one_slice):
@@ -250,7 +162,7 @@ def body(
     # Read in both cases: a blank command span is refused even where CI is
     # declared (#2049).
     command = seam_command(seam)
-    in_ci = ci_declared(root)
+    in_ci = ci_of(root)[0]
     # In a declared repo the full seam is CI's; the worker runs the new test
     # and the per-change command only.
     full_run = (

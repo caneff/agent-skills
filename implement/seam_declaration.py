@@ -6,10 +6,77 @@ from pathlib import Path
 
 _HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(_HERE.parent / "implement-spec"))
-from closing_ticket import declaration
+# `visible()`, not bare `unfenced()`: an indented quotation is quoted material
+# too, and this reader has no filter of its own.
+from frontier import HEADING, key_line, unfenced, visible
 
 sys.path.insert(0, str(_HERE.parent / "common"))
 import shellcmd
+
+# A list item's marker: a bare `**Key**:` line also matches `key_line`, by
+# its first `*`, but is no list item.
+_LIST_ITEM = re.compile(r"^[ \t]*[-*+][ \t]+")
+SEAM_HEADING = re.compile(
+    r"^ {0,3}#{1,6}[ \t]+end-to-end seam[ \t]*:?[ \t]*$", re.IGNORECASE
+)
+
+
+def _indent(line):
+    return len(line) - len(line.lstrip(" \t"))
+
+
+def _continuation(raw, start, reachable):
+    """The stripped lines wrapping the list item at `raw[start]`, and the index after
+    the last. A blank line under a list item is skipped when the next line continues
+    it; under a bare key line it ends the value. A key line always ends the item,
+    deeper or not. Reads raw lines: `visible()` drops
+    a four-space continuation as quoted material, truncating the value."""
+    depth = _indent(raw[start])
+    loose = bool(_LIST_ITEM.match(raw[start]))
+    wrapped = []
+    end = start + 1
+    for index in range(start + 1, len(raw)):
+        line = raw[index]
+        if not line.strip():
+            if loose:
+                continue
+            break
+        if (
+            index not in reachable
+            or _indent(line) <= depth
+            or HEADING.match(line)
+            or key_line(line)
+        ):
+            break
+        wrapped.append(line.strip())
+        end = index + 1
+    return wrapped, end
+
+
+def declaration(text):
+    """`{seam, blind to}` from a document's `## End-to-end seam` section, or `None`
+    when it has none. A wrapped value is read whole: a partial blind spot
+    stated as the whole one is worse than none."""
+    raw = (text or "").splitlines()
+    lines = visible(raw)
+    reachable = {index for index, _ in unfenced(raw)}
+    for pos, (_, line) in enumerate(lines):
+        if not SEAM_HEADING.match(line):
+            continue
+        found = {}
+        skip_to = 0
+        for index, rest in lines[pos + 1 :]:
+            if HEADING.match(rest):
+                break
+            if index < skip_to:
+                continue
+            pair = key_line(rest)
+            if pair:
+                key, value = pair
+                wrapped, skip_to = _continuation(raw, index, reachable)
+                found[key] = " ".join([value, *wrapped]).strip()
+        return found
+    return None
 
 
 def command_of(value):
