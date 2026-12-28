@@ -9,11 +9,15 @@ set -u
 here="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 event="$(cat)"
 
-if out="$(printf '%s' "$event" | python3 -I "$here/fast_forward_primary.py" 2>/dev/null)"; then
+errs="$(mktemp)"
+trap 'rm -f "$errs"' EXIT
+if out="$(printf '%s' "$event" | python3 -I "$here/fast_forward_primary.py" 2>"$errs")"; then
   [ -z "$out" ] || printf '%s\n' "$out"
   exit 0
 fi
 case "$event" in
-  *push*) printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"fast-forward-primary: could not run (fast_forward_primary.py failed); nothing synced."}}' ;;
+  *push*)
+    why="$(tail -n 1 "$errs" | tr -d '"\\' | cut -c1-200)"
+    printf '{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"fast-forward-primary: could not run (fast_forward_primary.py failed: %s); nothing synced."}}\n' "$why" ;;
 esac
 exit 0

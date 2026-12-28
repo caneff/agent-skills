@@ -116,9 +116,9 @@ done
 fresh
 git -C "$wt" push -q origin HEAD:main 2>/dev/null
 out=$(event "$wt" 'git push origin main && echo "oops' | bash "$hook")
-grep -q "fast-forwarded\|could not parse" <<<"$(ctx <<<"$out")" && pass "unterminated quote still gives one line" || fail "unterminated: $out"
+grep -q "could not parse" <<<"$(ctx <<<"$out")" && [ "$(git -C "$primary" rev-parse HEAD)" != "$(git -C "$wt" rev-parse HEAD)" ] && pass "unterminated quote: no sync" || fail "unterminated: $out"
 out=$(event "$wt" 'git push origin main "unterminated' | bash "$hook")
-grep -q "fast-forwarded\|could not parse" <<<"$(ctx <<<"$out")" && pass "unterminated quote on the push itself gives one line" || fail "unterminated push: $out"
+grep -q "could not parse" <<<"$(ctx <<<"$out")" && pass "unterminated quote on the push itself: could not parse" || fail "unterminated push: $out"
 one() {
   fresh; git -C "$wt" push -q origin HEAD:main 2>/dev/null
   out=$(event "$wt" "$1" | bash "$hook")
@@ -176,7 +176,7 @@ out=$(event "$wt" "git push origin HEAD:main && git push origin HEAD:feature" | 
 broken="$tmp/broken"; mkdir -p "$broken"
 cp "$hook" "$broken/fast-forward-primary.sh"; printf 'raise ImportError("planted")\n' > "$broken/fast_forward_primary.py"
 out=$(event "$wt" "git push origin HEAD:main" | bash "$broken/fast-forward-primary.sh")
-grep -q "could not run (fast_forward_primary.py failed)" <<<"$out" && pass "a broken python module is named" || fail "broken module: $out"
+grep -q "could not run (fast_forward_primary.py failed: ImportError: planted)" <<<"$out" && pass "a broken python module and its error are named" || fail "broken module: $out"
 out=$(event "$wt" "git status" | bash "$broken/fast-forward-primary.sh")
 [ -z "$out" ] && pass "a broken module is silent for a non-push" || fail "broken module, non-push: $out"
 
@@ -203,5 +203,25 @@ for c in "{ cd $other_wt; git push origin HEAD:main; }" "if true; then cd $other
   grep -q "could not parse" <<<"$(ctx <<<"$out")" && [ "$(git -C "$other_world/primary" rev-parse HEAD)" = "$before_b" ] && [ "$(git -C "$primary" rev-parse HEAD)" = "$before_a" ] \
     && pass "cd in a group says could not parse and syncs nothing: ${c%%;*}" || fail "group cd: $c: $out"
 done
+
+# Where a push runs: placed by the walk, by a relative -C, or moved by a launcher.
+land_b() {  # a new commit on the other repo's main, its primary left behind
+  echo "$RANDOM" > "$other_world/wt/n"; git -C "$other_world/wt" add n; git -C "$other_world/wt" commit -qm n
+  git -C "$other_world/wt" push -q origin HEAD:main 2>/dev/null
+  before_b=$(git -C "$other_world/primary" rev-parse HEAD); before_a=$(git -C "$primary" rev-parse HEAD)
+}
+b_synced() { [ "$(git -C "$other_world/primary" rev-parse HEAD)" = "$(git -C "$other_world/wt" rev-parse HEAD)" ]; }
+land_b
+out=$(event "$primary" "cd $other_wt; git push origin HEAD:main" | bash "$hook")
+b_synced && [ "$(git -C "$primary" rev-parse HEAD)" = "$before_a" ] \
+  && pass "a push the walk places syncs the repo it ran in" || fail "walk-placed: $out"
+land_b
+out=$(event "$other_world" "git -C wt push origin HEAD:main" | bash "$hook")
+b_synced && pass "a relative -C is read against the event's directory" || fail "relative -C: $out"
+land_b
+out=$(event "$primary" "env -C $other_wt git push origin HEAD:main" | bash "$hook")
+grep -q "could not parse" <<<"$(ctx <<<"$out")" && [ "$(git -C "$primary" rev-parse HEAD)" = "$before_a" ] \
+  && [ "$(git -C "$other_world/primary" rev-parse HEAD)" = "$before_b" ] \
+  && pass "env -C is could not parse and syncs nothing" || fail "env -C: $out"
 
 [ "$fails" = 0 ] && echo "ALL PASS" || { echo "FAILURES"; exit 1; }

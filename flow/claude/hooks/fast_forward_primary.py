@@ -62,27 +62,29 @@ def pushes(unit):
 
 def parsed(push, unit, cwd):
     """(dir, remote, refspecs) of one push, or Skip saying why not."""
+    if any(w in ("-C", "--chdir") or w.startswith("--chdir=") for w in push.prefix):
+        raise Skip("a launcher changes the directory the push runs in")
     directory = unit.lead or cwd
     for a, b in pairwise(push.opts):
         if a == "-C":
             if UNPLAIN.search(b):
-                raise Skip("could not parse the push command (-C target)")
+                raise Skip("-C target")
             directory = os.path.realpath(Path(directory) / b)
             if not Path(directory).is_dir():
-                raise Skip("could not parse the push command (-C target is not a directory)")  # fmt: skip
+                raise Skip("-C target is not a directory")
     options = [o for o in push.opts if o.startswith("-") and o not in ("-C", "-c")]
     if options:
-        raise Skip(f"could not parse the push command (git option {options[0]})")
+        raise Skip(f"git option {options[0]}")
     remote, specs, skip = "", [], False
     for w in push.args:
         if skip:
             skip = False
         elif UNPLAIN.search(w):
-            raise Skip("could not parse the push command (an argument expands or redirects)")  # fmt: skip
+            raise Skip("an argument expands or redirects")
         elif w in WHOLE_REPO:
-            raise Skip(f"could not parse the push command ({w})")
+            raise Skip(f"{w}")
         elif w in OPTION_VALUES:
-            raise Skip(f"could not parse the push command ({w} takes a separate value)")  # fmt: skip
+            raise Skip(f"{w} takes a separate value")
         elif w.startswith("-"):
             continue
         elif not remote:
@@ -99,7 +101,7 @@ def sync(directory, remote, specs):
     up = git(directory, "rev-parse", "--abbrev-ref", "@{upstream}") or ""
     remote = remote or up.partition("/")[0] or "origin"
     if "/" in remote or ":" in remote:
-        raise Skip(f"could not parse the push command (remote {remote} is a URL, not a name)")  # fmt: skip
+        raise Skip(f"remote {remote} is a URL, not a name")
     current = git(directory, "symbolic-ref", "--short", "-q", "HEAD") or ""
     targets = []
     if not specs:
@@ -108,16 +110,16 @@ def sync(directory, remote, specs):
         elif current:
             targets.append(current)
         else:
-            raise Skip("could not parse the push command (no refspec, no upstream and a detached HEAD)")  # fmt: skip
+            raise Skip("no refspec, no upstream and a detached HEAD")
     for s in specs:
         s = s.removeprefix("+")
         src, colon, dst = s.partition(":")
         dst = dst if colon else s
         if not src:
-            raise Skip("could not parse the push command (a delete refspec)")
+            raise Skip("a delete refspec")
         if dst == "HEAD":
             if not current:
-                raise Skip("could not parse the push command (HEAD is detached)")
+                raise Skip("HEAD is detached")
             dst = current
         targets.append(dst.removeprefix("refs/heads/"))
     default = git(directory, "symbolic-ref", "--short", "-q", f"refs/remotes/{remote}/HEAD") or ""  # fmt: skip
@@ -127,6 +129,8 @@ def sync(directory, remote, specs):
     if default not in targets:
         return f"skipped: pushed {' '.join(targets)}, not the default branch {default}; primary checkout untouched."  # fmt: skip
     common = git(directory, "rev-parse", "--path-format=absolute", "--git-common-dir") or ""  # fmt: skip
+    if not common:
+        return "skipped: could not read the git common dir; nothing synced."
     if not common.endswith("/.git"):
         return "skipped: no primary checkout (the repo is bare or its git dir is not .git); nothing synced."  # fmt: skip
     primary = common.removesuffix("/.git")
@@ -156,6 +160,9 @@ def notes_for(event):
     command = (event.get("tool_input") or {}).get("command")
     if not isinstance(command, str) or "push" not in command:
         return []
+    syntax = subprocess.run(["bash", "-n", "-c", command], capture_output=True, check=False)
+    if syntax.returncode:
+        return ["skipped: could not parse the push command (bash reports a syntax error, so the push never ran); nothing synced."]  # fmt: skip
     text, fed = split_heredocs(command)
     units = [u for u in placed(unit_of(text, fed)) if pushes(u)]
     if not units:
@@ -184,7 +191,7 @@ def notes_for(event):
             try:
                 notes.append(sync(*parsed(push, u, cwd)))
             except Skip as s:
-                notes.append(f"skipped: {s}; nothing synced.")
+                notes.append(f"skipped: could not parse the push command ({s}); nothing synced.")  # fmt: skip
     return notes
 
 
