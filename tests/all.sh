@@ -163,8 +163,8 @@ trap 'rm -rf "$tmp"' EXIT
 # The writer is inline because a gate fixture copies this file alone.
 # `begin_record` appends an `incomplete` record and `finish_run` rewrites it from
 # the EXIT trap, so a kill leaves `incomplete`. The default directory needs
-# `flow/install.sh` under the repo root, so a fixture repo never writes to the real
-# cache.
+# `flow/install.sh` under the repo root, so a fixture repo never writes to the
+# real cache.
 elapsed() { awk -v a="$1" -v b="$EPOCHREALTIME" 'BEGIN { printf "%.1f", b - a }'; }
 run_dir=${TESTS_RUN_DIR:-}
 if [ -z "$run_dir" ]; then

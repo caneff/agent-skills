@@ -69,10 +69,10 @@ rm -f "$repo/tests/env.test.sh.seen"; git -C "$repo" rm -qf tests/env.test.sh
 
 home=$scratch/home; mkdir -p "$home"
 ( cd "$repo" && unset TESTS_RUN_DIR && HOME=$home bash tests/all.sh >/dev/null 2>&1 )
-check "no flow/install.sh beside the script: nothing is written under HOME" "$([ ! -e "$home/.cache/test-runs" ]; echo $?)"
+check "no flow/install.sh under the repo root: nothing is written under HOME" "$([ ! -e "$home/.cache/test-runs" ]; echo $?)"
 mkdir -p "$repo/flow"; : >"$repo/flow/install.sh"; git -C "$repo" add -A
 ( cd "$repo" && unset TESTS_RUN_DIR && HOME=$home bash tests/all.sh >/dev/null 2>&1 )
-check "flow/install.sh beside the script: the default directory gets the record" "$([ -s "$home/.cache/test-runs/runs.jsonl" ]; echo $?)"
+check "flow/install.sh under the repo root: the default directory gets the record" "$([ -s "$home/.cache/test-runs/runs.jsonl" ]; echo $?)"
 git -C "$repo" rm -qf flow/install.sh
 
 # A hang that expires by itself: nothing here kills any process but the runner.

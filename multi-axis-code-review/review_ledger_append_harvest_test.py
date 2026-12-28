@@ -156,7 +156,7 @@ class TestHarvestAfterAppend:
         transcript(
             ap.tr,
             wt(SKILLS_PROJ, 700),
-            "v2",
+            "s2",
             "Spec review round 2 #700",
             "Repo: x",
             [("2026-09-21T10:00:00Z", "m1", usage(1, 0, 0, 0))],
@@ -191,7 +191,7 @@ class TestHarvestAfterAppend:
         transcript(
             ap.tr,
             wt(SKILLS_PROJ, 700),
-            "v2",
+            "s2",
             "Spec review round 2 #700",
             "Repo: x",
             [("2026-09-21T10:00:00Z", "m1", usage(1, 0, 0, 0))],
