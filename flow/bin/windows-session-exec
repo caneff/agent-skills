@@ -8,8 +8,8 @@
 # So this drops the inherited socket and lets wsl-interop-repoint.sh choose. When nothing
 # reaches a user session the inherited value comes back and the program runs unchanged.
 #
-# The registration command, and the install check that names a Windows MCP server started
-# without this: computer-use/SKILL.md § Backends.
+# A Windows MCP server is registered with this as its command and the old command line as
+# its args; flow/install-check.sh names one registered without it.
 [ $# -gt 0 ] || { echo "usage: windows-session-exec <program> [args...]" >&2; exit 2; }
 inherited_set=${WSL_INTEROP+1}
 inherited=${WSL_INTEROP-}

@@ -6,7 +6,7 @@ description: Drive or inspect a visible Windows window from WSL — read a windo
 # computer-use
 
 Chris's desktop is Windows; WSL is the shell only. This skill reaches the real
-Windows desktop from here — three backends, in order of preference. Load it
+Windows desktop from here — two backends, in order of preference. Load it
 when Chris names a window, app, or on-screen thing for you to look at or
 drive, and on your own when your task needs a visible window inspected or
 driven (`~/.agents/skills/flow/claude/VISUAL-INSPECTION.md` § A visible
@@ -20,45 +20,49 @@ can't see. Never `wsl --shutdown`.
 
 ## Backends
 
-**1. Windows-MCP — primary.** MCP server (CursorTouch, MIT, pinned `0.8.5`)
-run as `windows-mcp.exe` over WSL interop. Covers both native windows and, via
-`use_dom=True`, the DOM of a real Chrome/Edge/Firefox window — the one thing
-PowerShell UI Automation can't do. Tools: `Snapshot`/`Screenshot` for state,
-`Click`/`Type`/`Scroll`/`Move`/`Shortcut`/`WaitFor` for input, `App` for
-launching and resizing. Install it on the Windows side with
-`uv.exe tool install windows-mcp==0.8.5`, then register it from WSL (get
-`<user>` with `powershell.exe -NoProfile -Command '$env:USERNAME'`):
+**1. `winapp ui` — primary.** Microsoft's `winapp` CLI (MIT, checked at
+`0.9.0`): a plain command with no server, run through this skill's
+`winapp-ui.sh`, which starts it in the signed-in session with telemetry off.
 
+```bash
+wa=~/.agents/skills/computer-use/winapp-ui.sh
+$wa list-windows                          # HWNDs and titles; -a <app> filters
+$wa inspect -w <hwnd> --interactive       # the controls and their selectors
+$wa get-value <selector> -w <hwnd>        # also: search <text>
+$wa invoke <selector> -w <hwnd>           # press by name: no mouse, no focus
+$wa set-value <selector> "<text>" -w <hwnd>
+$wa screenshot -w <hwnd> -o "$(wslpath -w <png>)"   # also when covered
+$wa click <selector> -w <hwnd>            # or --at x,y for what is not in the tree
+$wa send-keys "ctrl+s" -w <hwnd> --via send-input
 ```
-claude mcp add windows-mcp --transport stdio -s user \
-  -e OPENBLAS_NUM_THREADS=1 -e WSLENV=OPENBLAS_NUM_THREADS -- "$HOME/.agents/skills/flow/bin/windows-session-exec" "$HOME/.agents/skills/flow/bin/mcp-exit-log" windows-mcp /mnt/c/Users/<user>/.local/bin/windows-mcp.exe serve
-```
 
-`windows-session-exec` puts the server on a socket reaching the signed-in
-session; without it a session-0 server finds no desktop (#2201).
-The two `-e` values stop numpy's OpenBLAS (imported by the server's
-`dxcam`) from committing about 0.9 GB of Windows memory per server, 171 MB
-with them (#3129).
-`flow/install-check.sh` names a Windows MCP server registered without the
-launcher, and `windows-mcp` registered without those two values.
+Name the window with `-w <hwnd>` on every call. `$wa <verb> --help` has the
+rest.
 
-**When a call fails with `Connection closed`**, the server has ended. Read
-`~/.cache/mcp-exit/windows-mcp.log` before reconnecting. Every session appends
-to it, so take the line whose `client` is your Claude process (`echo $PPID` in
-a Bash call). It holds the time, the exit code or signal and the last stderr
-lines (`flow/bin/mcp-exit-log`'s docstring names the fields). No line for that
-death means the wrapper was killed, never ran or could not write the log.
-
-It also ships `PowerShell`, `Registry`, `Process` and `FileSystem` tools — a
-wide grant. Treat those four as arbitrary-code-execution-on-Windows; don't
-reach for them casually. First run installs Windows-side dependencies and can
-time out — that's not a broken server, restart it.
+- **`--at` takes screen coordinates**, as `inspect` reports them, never pixels
+  read off a screenshot. The check of the front window does not cover the point.
+- **Raise first for real input.** `click`, `drag` and
+  `send-keys --via send-input` are refused (exit 1, `foreground_not_target`)
+  while their window is not in front: § Before each input. `inspect`, `search`,
+  `get-value`, `invoke` and `set-value` need no raise.
+- **Send keys with `--via send-input`.** The default does not check that the
+  window came to the front.
+- **A key name it does not know is typed as text**, and the call exits 0.
+  Named keys stop at `f16`: `send-keys f24` types the letters `f24`. Write
+  `enter`, not `{Enter}`.
+- **A Chrome checkbox can report failure and be on.**
+  `invoke <box> --action toggle-on` exits 1 with "did not reach the requested
+  ToggleState_On state". Read the state with `search` before repeating, or the
+  second try switches it off.
+- **Reading a Chrome window turns on its accessibility mode**, probably until
+  that Chrome restarts: do not read a browser this way while timing it.
+- **No move or resize verb.** Use a few lines of PowerShell.
 
 **2. PowerShell UI Automation — the zero-install floor.** In-box on Windows
-PowerShell 5.1, no `uv`, no MCP, nothing to register. Reaches window
+PowerShell 5.1, nothing to install. Reaches window
 enumeration, control-pattern inspection, `SendKeys` input, and
 `System.Drawing` capture — window-level only, no browser DOM. Use this when
-Windows-MCP isn't registered yet, or for anything that's just "is the window
+`winapp` isn't installed, or for anything that's just "is the window
 there / bring it forward / read its title / screenshot it." `inspect-windows.ps1`
 in this skill's own directory enumerates every top-level window's
 `Name`/`ClassName`; run it (or any other `.ps1`) with an absolute path so the
@@ -72,47 +76,35 @@ A one-liner works too, but heredoc quoting crosses the WSL/Windows boundary
 badly — write the script to a file and pass `-File` rather than fighting
 `-Command` quoting.
 
-**3. Terminator (mediar-ai) — second choice for the browser half.** Rust
-UI-automation engine with an MCP server and a Chrome extension that drives
-the real, already-logged-in browser session — no relogin, keeps cookies and
-auth, and sidesteps both Chrome 136+'s default-profile block and the NAT
-loopback problem that rules out CDP. Reach for it only if Windows-MCP's
-`use_dom=True` doesn't read a page well enough. No documented WSL bridge (its
-README never mentions WSL); the Windows-side npm package trails its own repo
-by two tags. Register with the Windows-side npm binary through the same
-`powershell.exe` bridge pattern as Windows-MCP:
+## Before each input
 
+Real input lands on the desktop Chris may be using. Before **each** real input
+(a `click` or `drag`, and each send of keys, `send-keys` or PowerShell
+`SendKeys`), check the window in front.
+
+With `winapp`, raise the target by its handle, which also confirms it is the
+one in front:
+
+```bash
+~/.agents/skills/computer-use/foreground-title.sh --window <hwnd>
 ```
-claude mcp add terminator --transport stdio -s user -- powershell.exe -Command "npx.cmd -y terminator-mcp-agent@0.24.28"
-```
 
-Pinned to the npm version the line actually fetches (`0.24.28`, itself two
-tags behind the repo's `v0.24.32`) rather than `@latest` — the skew is the
-whole reason this is second choice, and `@latest` would silently outrun the
-number this file cites.
+`winapp` cannot raise it itself (microsoft/winappCli 1451): remove this form
+when winappCli 1451 is fixed and `winapp ui focus` works here.
 
-## Before each Type
-
-Keystrokes land in whatever window has focus, and Chris may be using the
-desktop. Before **each** `Type` (and each `Shortcut` or `SendKeys` that sends
-keys), whichever backend sends it, read the foreground window title and
-compare it with the window you mean to type into:
+PowerShell `SendKeys` names no window, so compare the title in front with the
+window you mean to type into:
 
 ```bash
 ~/.agents/skills/computer-use/foreground-title.sh "<part of the target's title>"
 ```
 
-Type only on exit 0. **On any other exit, stop**: send no keys, and tell Chris
-which window the command says is in front. Exit 2 means the title could not be
-read, which is not a match. Give the most specific part of the title (the page
-or file name, not `Chrome`), and run the check again before the next `Type`:
-an earlier pass says nothing about focus now.
+Give the most specific part of the title (the page or file name, not `Chrome`).
 
-To bring any program's window to the front by its handle (for `winapp ui`, which
-refuses keys and clicks to a window behind another; microsoft/winappCli 1451),
-run `foreground-title.sh --window <hwnd>`: exit 0 when that same handle is in
-front, 1 naming what is, 2 for a handle that is not an open window. Remove
-this form when winappCli 1451 is fixed and `winapp ui focus` works here.
+Either way, go on only on exit 0. **On any other exit, stop**: send no input,
+and tell Chris which window the command says is in front. A title that could
+not be read is not a match. Run the check again before the next input: an
+earlier pass says nothing about focus now.
 
 ## What doesn't apply here
 
@@ -128,11 +120,8 @@ this form when winappCli 1451 is fixed and `winapp ui focus` works here.
 
 ## The destination: Windows' own first-party MCP servers
 
-Build `26200.9445` staged first-party `WindowUnderstanding` and
-`Windowing` MCP manifests (MIT, Microsoft) declaring `get_window_list`,
-`get_window_ui_context`, `invoke_control`, `invoke_action`, `snap_window`,
-`close_window` — real window inspection and input, no third party. Not
-reachable on 2026-12-23: the build, now `26300.10253`, meets the MCP-host
-quickstart's `26220.7262+`, but `odr.exe` is still absent. No first-party
-server covers a browser DOM. Re-check when `Get-Command odr.exe` finds it, and
-drop Windows-MCP and Terminator in its favor if it clears the same bar.
+Further off than it looked. On build `26300.10253` (2026-12-25) `odr.exe` was
+not found and the `Windowing` and `WindowUnderstanding` files were gone, and
+Microsoft's containment runs its servers in a separate session with no access to
+the windows the user is using
+(`docs/research/2026-12-25-windows-desktop-control.md`).

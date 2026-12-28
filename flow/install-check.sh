@@ -94,25 +94,8 @@ if [ -e "$claude_json" ]; then
       grep -qiIE '\.exe\b' "$file" 2>/dev/null || continue
       grep -q windows-session-exec "$file" && continue
     fi
-    problem "MCP server $name starts a Windows program outside $want_launcher, so it can land in session 0 with no desktop: make that its command, with the old command line as its args (computer-use/SKILL.md § Backends)"
+    problem "MCP server $name starts a Windows program outside $want_launcher, so it can land in session 0 with no desktop: make that its command, with the old command line as its args"
   done <<< "$servers"
-fi
-
-# windows-mcp carries the OpenBLAS thread cap in its env, forwarded to Windows
-# through WSLENV: without it the server commits about 0.9 GB there (its
-# `dxcam` imports numpy). WSLENV is a colon list; a flagged entry does not count.
-if [ -e "$claude_json" ]; then
-  nocap=$(jq -r '
-    [.mcpServers // {}, (.projects // {} | .[] | .mcpServers // {})] | .[] | to_entries[]
-    | select(.key == "windows-mcp")
-    | select((.value.env.OPENBLAS_NUM_THREADS // "") != "1"
-        or (((.value.env.WSLENV // "") | split(":")) | index("OPENBLAS_NUM_THREADS")) == null)
-    | .key' "$claude_json") ||
-    { echo "cannot read MCP servers from $claude_json" >&2; exit 2; }
-  while IFS= read -r name; do
-    [ -n "$name" ] || continue
-    problem "MCP server $name is registered without OPENBLAS_NUM_THREADS=1 in its env and OPENBLAS_NUM_THREADS in its WSLENV, so it commits about 0.9 GB of Windows memory (computer-use/SKILL.md § Backends)"
-  done <<< "$nocap"
 fi
 
 drops=$(bash "$(dirname "${BASH_SOURCE[0]}")/settings-hook-drops.sh" "$flow" 2>&1); rc=$?
