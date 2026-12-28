@@ -36,8 +36,6 @@ REVIEW_TYPES = (
 MUTATION_TYPES = ("witness-mutation", "call-site-mutation", "worker-mutation")
 
 
-
-
 AUDIT_TYPE = "gemini-audit"
 
 
