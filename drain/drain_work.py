@@ -204,12 +204,10 @@ def failure_of(exc):
     return drain_errors.Failure(text, door=isinstance(exc, drain_errors.DoorHold))
 
 
-def failed_try(ctx, exc, started, bundle, tries, line):
-    """The `Failure` of a try that raised the `DrainError` `exc`: `line`, the `(attempt, did,
-    commits, also)` of the try, is appended to `tries`, and the bundle is announced if no try
-    got that far."""
+def failed_try(ctx, exc, started, bundle):
+    """The `Failure` of a try that raised the `DrainError` `exc`; the bundle is announced if no
+    try got that far."""
     failure = failure_of(exc)
-    tries.append(drain_tries.line(*line, one_line(failure, drain_config.REASON_CHARS)))
     if not started:  # a failure before the announce (a dispatch that failed after the claim): the bundle was still worked
         announce(ctx, bundle[0], bundle)
         started[:] = bundle
@@ -301,18 +299,15 @@ def work(ctx, anchor, others, resumed, started, kind, reran, tries=None):
         except drain_errors.Deferred as exc:
             return [defer(ctx, tickets, exc)], None
         except drain_errors.DrainError as exc:
-            failure = failed_try(
-                ctx,
-                exc,
-                started,
-                bundle,
-                tries,
-                (
+            failure = failed_try(ctx, exc, started, bundle)
+            tries.append(
+                drain_tries.line(
                     attempt,
                     did,
                     drain_tries.commits(ctx, branch, since),
-                    list(wait.also),
-                ),
+                    wait.also,
+                    one_line(failure, drain_config.REASON_CHARS),
+                )
             )
             failure, final = last_try(exc, failure, last, mixed)
             if final:
