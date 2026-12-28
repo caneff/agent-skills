@@ -16,7 +16,7 @@ import shellcmd
 from scratch_run import one_line
 
 # No drain, implement or spec path calls these; each costs a server per host.
-MCP_HOST_DENY = ("nvidia-broadcast", "google-docs")
+MCP_HOST_DENY = ("windows-mcp", "nvidia-broadcast", "google-docs")
 ONBOARDING = Path(".gemini") / "antigravity-cli" / "cache" / "onboarding.json"
 
 
