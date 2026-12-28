@@ -93,9 +93,12 @@ capped_scope_works() {
 }
 
 require_cap() {
-  local got
-  capped_scope_works "$cap" \
-    || die "cannot cap this job's memory at $memory (systemd-run --user --scope answered: ${got//$'\n'/ }). To run it uncapped, pass --memory 0"
+  local got hint=
+  capped_scope_works "$cap" && return
+  # A bus that cannot be reached is often the user manager's private socket, left dead by
+  # `systemd-analyze --user verify`; re-executing the manager brings it back, scopes alive.
+  case $got in *"Failed to connect to bus"*) hint=" If the user manager's socket is dead, repair it with: systemctl --user daemon-reexec." ;; esac
+  die "cannot cap this job's memory at $memory (systemd-run --user --scope answered: ${got//$'\n'/ }).$hint To run it uncapped, pass --memory 0"
 }
 
 mem_available_kb() {

@@ -243,6 +243,35 @@ allows "perl -Mstrict reads" "perl -Mstrict -ne 'print' ~/.claude/settings.json"
 allows "perl -I path reads" "perl -I/usr/lib -ne 'print' ~/.claude/settings.json"
 export HOME="$real_home"
 
+# Guard 8: systemd-analyze --user verify/condition replaces the user manager's private socket.
+sa="XDG_RUNTIME_DIR=\$(mktemp -d) systemd-analyze --user verify"
+blocks "analyze --user verify" 'systemd-analyze --user verify /x/t.service' "$sa"
+blocks "analyze verify --user, flags the other way" 'systemd-analyze verify --user /x/t.service' "$sa"
+blocks "analyze --user condition" 'systemd-analyze --user condition ConditionPathExists=/' "private"
+blocks "analyze in a bash -c script" "bash -c 'systemd-analyze --user verify t.service'" "$sa"
+blocks "analyze after cd" 'cd /x && systemd-analyze --user verify t.service' "$sa"
+blocks "analyze under timeout" 'timeout 5 systemd-analyze --user verify t.service' "$sa"
+blocks "analyze with XDG_RUNTIME_DIR set to itself" 'XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR systemd-analyze --user verify t.service' "$sa"
+blocks "analyze with an emptied XDG_RUNTIME_DIR" 'XDG_RUNTIME_DIR= systemd-analyze --user verify t.service' "$sa"
+blocks "analyze after an unrelated assignment" 'XDG_RUNTIME_DIR=/tmp/x true; systemd-analyze --user verify t.service' "$sa"
+blocks "analyze after an echo naming the variable" 'echo XDG_RUNTIME_DIR=x; systemd-analyze --user verify t.service' "$sa"
+blocks "analyze with the real dir spelled /run/user/UID" 'XDG_RUNTIME_DIR=/run/user/$(id -u) systemd-analyze --user verify t.service' "$sa"
+blocks "analyze with the real dir spelled /run/user/1000" 'XDG_RUNTIME_DIR=/run/user/1000 systemd-analyze --user verify t.service' "$sa"
+blocks "analyze with the real dir plus a slash" 'XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR/ systemd-analyze --user verify t.service' "$sa"
+blocks "analyze with a default-valued dir" 'XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/x} systemd-analyze --user verify t.service' "$sa"
+blocks "analyze under find -exec" 'find . -name "*.service" -exec systemd-analyze --user verify {} +' "$sa"
+blocks "analyze after a prefix on another command" 'XDG_RUNTIME_DIR=/tmp/x true && systemd-analyze --user verify t.service' "$sa"
+allows "analyze named in a heredoc body" "cat > notes.md <<'EOF'
+systemd-analyze --user verify t.service
+EOF"
+allows "analyze with its own XDG_RUNTIME_DIR" 'XDG_RUNTIME_DIR=$(mktemp -d) systemd-analyze --user verify t.service'
+allows "analyze verify --user with its own dir" 'XDG_RUNTIME_DIR=/tmp/x systemd-analyze verify --user t.service'
+allows "analyze with env and its own dir" 'env XDG_RUNTIME_DIR=/tmp/x systemd-analyze --user verify t.service'
+allows "analyze with an exported dir" 'export XDG_RUNTIME_DIR=$(mktemp -d); systemd-analyze --user verify t.service'
+allows "analyze --user calendar leaves the socket alone" 'systemd-analyze --user calendar daily'
+allows "system-wide analyze verify" 'systemd-analyze verify t.service'
+allows "analyze named in a quoted string" "echo 'systemd-analyze --user verify t.service'"
+
 terminates() {
   run "$2"
   if [ "$rc" = 0 ] || [ "$rc" = 2 ]; then echo "PASS: $1"
