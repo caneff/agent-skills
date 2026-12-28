@@ -216,7 +216,10 @@ def test_3337_only_implement_spec_imports_the_ticket_writer():
 @pytest.mark.parametrize(
     ("windows", "cell"),
     [
-        ({"seven_day": (42.1, 2 * 86400), "five_hour": (12.9, 3 * 3600)}, "42% 2d · 12% 3h"),
+        (
+            {"seven_day": (42.1, 2 * 86400), "five_hour": (12.9, 3 * 3600)},
+            "42% 2d · 12% 3h",
+        ),
         ({"five_hour": (7, 3600)}, "7% 1h"),
         ({}, ""),
     ],
@@ -230,9 +233,7 @@ def test_3338_the_usage_cell(tmp_path, windows, cell):
     }
     session = {"cwd": str(tmp_path), "rate_limits": limits}
     script = ROOT / "flow/ccstatusline-table/table-statusline.py"
-    done = run(
-        [sys.executable, script], stdin=json.dumps(session), HOME=str(tmp_path)
-    )
+    done = run([sys.executable, script], stdin=json.dumps(session), HOME=str(tmp_path))
     assert done.returncode == 0, done.stderr
     assert (cell in done.stdout) if cell else ("%" not in done.stdout), done.stdout
 
@@ -259,11 +260,9 @@ DELETED = [
 
 
 def test_3339_nothing_still_names_a_deleted_tool():
-    done = run(
-        ["git", "grep", "-nE", "|".join(DELETED), "--", "."]
-        + [":!docs/research", ":!.out-of-scope", ":!.audit-ignore.md"]
-        + [":!tests/spec_3331_e2e_test.py"]
-    )
+    kept = [":!docs/research", ":!.out-of-scope", ":!.audit-ignore.md"]
+    kept.append(":!tests/spec_3331_e2e_test.py")
+    done = run(["git", "grep", "-nE", "|".join(DELETED), "--", ".", *kept])
     assert done.returncode == 1, done.stdout + done.stderr
 
 

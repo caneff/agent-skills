@@ -389,7 +389,9 @@ def test_only_implement_spec_imports_the_ticket_writer():
     listed = subprocess.run(
         ["git", "-C", root, "ls-files", "*.py"], capture_output=True, text=True
     )
-    paths = [p for p in listed.stdout.splitlines() if not p.startswith("implement-spec/")]
+    paths = [
+        p for p in listed.stdout.splitlines() if not p.startswith("implement-spec/")
+    ]
     assert "drain/drain_spec.py" in paths, listed.stderr
     # text first: a tracked fixture that is not Python never parses
     named = [p for p in paths if "closing_ticket" in (root / p).read_text()]
