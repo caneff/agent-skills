@@ -264,6 +264,30 @@ What to know when using it:
 - A Qt popup menu (OBS) is a window of its own: find it with `list-windows -a obs64`, then pass its `-w`.
 - Not tested by either session: a name with several matches, page scrolling.
 
+## Update 2026-12-28: OpenAI Skydive, and what is left for `winapp`
+
+**Skydive** is the launch that prompted this look: 2026-12-14 on macOS, 2026-12-18 on Windows
+([Meet Skydive](https://openai.com/index/meet-skydive/)). You talk or type, and it works the screen while
+you watch. It gets a live video feed instead of a screenshot per step. OpenAI reports about 2 minutes a task on
+OSWorld 2.1 against 11 for its older computer use, at similar accuracy, and credits a rebuilt inference stack.
+
+- It runs in the ChatGPT desktop app, on Windows 10 2004 or later
+  ([docs](https://learn.chatgpt.com/docs/features/skydive)). None of the OpenAI pages opened (the launch post,
+  the docs, the [help page](https://help.openai.com/en/articles/20001745-using-skydive-on-mac-and-windows))
+  mentions an API or a way for another agent to call it.
+- It uses the real desktop: moving the mouse can pause it, and it may take the pointer back (help page).
+- Pro and Business Premium. Plus gets 60 free minutes a week until 2027-01-02, 10:00 PT (help page).
+
+**Anthropic's nearest thing on Windows** is still computer use in Claude Desktop. The
+[CLI page](https://code.claude.com/docs/en/computer-use), read again today, still says macOS only. Claude Duet
+has voice calls and app control, but its [desktop app](https://support.claude.com/en/articles/18942477-install-and-use-claude-duet-for-mac)
+is for Mac only.
+
+**`winapp`:** 0.9.0 is still the latest, and #1451, #1595 and #1453 are still open. The gap that kept
+windows-mcp registered has a workaround since #3316: `foreground-title.sh --window <hwnd>`. That form followed by
+a real `winapp` click or key send has not been tested as a pair. `click --at x,y` exists (its `--help`), which should cover
+controls with no name; not tested. `list-windows` took 0.17 s from WSL (measured, one run).
+
 ## Not verified
 
 - Why OBS's background Properties press opened no dialog.
