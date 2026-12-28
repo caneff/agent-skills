@@ -284,9 +284,11 @@ has voice calls and app control, but its [desktop app](https://support.claude.co
 is for Mac only.
 
 **`winapp`:** 0.9.0 is still the latest, and #1451, #1595 and #1453 are still open. The gap that kept
-windows-mcp registered has a workaround since #3316: `foreground-title.sh --window <hwnd>`. That form followed by
-a real `winapp` click or key send has not been tested as a pair. `click --at x,y` exists (its `--help`), which should cover
-controls with no name; not tested. `list-windows` took 0.17 s from WSL (measured, one run).
+windows-mcp registered has a workaround since #3316: `foreground-title.sh --window <hwnd>`. Tested as a pair
+later that day on two scratch windows: 3 of 3 raised clicks landed, 3 of 3 without the raise were refused.
+`click --at x,y` reached a painted shape that is not in the tree, 2 of 2; in the third round Chris pressed Alt+Tab and
+`winapp` refused both remaining actions. Trap: `send-keys f24` typed the letters and exited 0, because named keys stop at
+`f16`. Chris chose the switch: #3359, with 0.9.0 installed through winget. `list-windows` took 0.17 s from WSL (measured, one run).
 
 ## Not verified
 
