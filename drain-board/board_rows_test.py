@@ -143,9 +143,7 @@ def test_hovercards_are_prefetched_for_handed_and_deferred_done_bundles_too():
 
 
 def test_two_live_drains_of_one_repo_each_show_their_own_bundle():
-    agy = job(
-        [(500, "bundle started: #9 Other  host session a-host-agy")], repo="/r/a"
-    )
+    agy = job([(500, "bundle started: #9 Other  host session a-host-agy")], repo="/r/a")
     agy["name"] = "drain-a-agy"
     v = view_of([job(RUNNING), agy])
     assert v["status"] == "running" and v["bundle"]["tickets"] == [5, 6]

@@ -7,6 +7,7 @@ import contextlib
 import fcntl
 import os
 from pathlib import Path
+from types import SimpleNamespace
 
 import drain_hold
 import pytest
@@ -62,7 +63,9 @@ def test_with_the_agy_drain_dead_its_anchored_ticket_is_taken_as_before(sb):
     assert [c["n"] for c in sb.dispatch_runs()] == ["1"], r.stdout
 
 
-def test_a_live_drain_of_the_same_backend_does_not_hide_a_ticket_anchored_by_this_one(sb):
+def test_a_live_drain_of_the_same_backend_does_not_hide_a_ticket_anchored_by_this_one(
+    sb,
+):
     """A note naming the drain's own backend is its own to resume, whoever else is live."""
     sb.write_state({1: {}}, comments=[anchor(1, "claude")])
     with other_drain(sb, "agy"):
@@ -204,7 +207,15 @@ def test_an_anchor_the_other_backends_live_drain_noted_first_is_not_noted_again(
     monkeypatch.setattr(
         drain_claims.drain_shell, "asked", lambda fn, *args: posted.append(args)
     )
-    ctx = type("Ctx", (), {"repo": REPO, "backend": drain_config.CLAUDE, "tracker": None})()
+    ctx = type(
+        "Ctx",
+        (),
+        {
+            "repo": REPO,
+            "backend": drain_config.CLAUDE,
+            "tracker": SimpleNamespace(comment=None),
+        },
+    )()
     with other_drain(sb, "agy"):
         assert drain_claims.note_anchor(ctx, 1, drain_config.TICKET) is False
     assert posted == []

@@ -60,7 +60,9 @@ def twin(repo, backend):
     me = os.getpid()
     for pid, theirs in sorted(run_hold.live_on(repo, backend, exclude=me).items()):
         if not theirs or int(pid) < me:
-            return f"a drain of --backend {backend} is already live on {repo} (pid {pid})"
+            return (
+                f"a drain of --backend {backend} is already live on {repo} (pid {pid})"
+            )
     return None
 
 
