@@ -143,6 +143,7 @@ and up-next line are in § Opt-in shell blocks.
 | reveal      | free-recall prompt with a click-to-reveal answer (active recall, self-graded — vs quiz's recognition)                                                                                                                                                                    | [components/reveal/demo.html](components/reveal/demo.html)           |
 | checklist   | a step-by-step procedure with persisted progress                                                                                                                                                                                                                         | [components/checklist/demo.html](components/checklist/demo.html)     |
 | diagram     | visualizing structure, flow, comparisons, or abstract concepts                                                                                                                                                                                                           | [components/diagram/demo.html](components/diagram/demo.html)         |
+| vt-mermaid  | a computed graph (sequence, state, ER) that the diagram blocks cannot draw; link `../assets/mermaid.js`                                                                                                                                                                  | [§ Mermaid diagrams](#mermaid-diagrams)                              |
 | bpmn        | the lesson explains who-hands-what-to-whom across actors (request lifecycles, auth flows, producer/queue/consumer, CI pipelines, branch-with-consequences) — not for single-actor pipelines (diagram's vt-flow), state machines (mermaid state), or >5 lanes / >12 nodes | [components/bpmn/demo.html](components/bpmn/demo.html)               |
 | math        | equations, formulas, or symbolic notation (KaTeX)                                                                                                                                                                                                                        | [components/math/demo.html](components/math/demo.html)               |
 | sandbox     | the win is to **produce or manipulate** something live — type a regex, enter a value, see an instant result (free-input tester)                                                                                                                                          | [components/sandbox/demo.html](components/sandbox/demo.html)         |
@@ -164,6 +165,15 @@ there; only blocks whose content actually overflows break out.
 - **Layout shift:** only the wide minority jump on first load; this is accepted.
 - **Wide diagrams with SVG:** a wide SVG keeps full size and scrolls within the frame
   (does not shrink to mush). Normal diagrams keep their shrink-to-fit mobile behavior.
+
+## Mermaid diagrams
+
+Put the source in `<div class="vt-mermaid">` inside a `vt-diagram`, and link
+`../assets/mermaid.js`. The source is read as HTML, so `<br/>` in a label breaks
+the line.
+
+Mermaid drops anything in a label that looks like a tag, escaped or not. To show
+`List<T>`, write `A["List#lt;T#gt;"]`.
 
 ## Quiz authoring rules
 

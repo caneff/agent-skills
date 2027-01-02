@@ -42,25 +42,15 @@
     }
   }
 
-  /* Reuses an existing tag if a consumer already included it. */
   function loadScript(src) {
     return new Promise(function (resolve) {
-      var existing = document.querySelector('script[src="' + src + '"]');
-      if (existing) {
-        if (existing.dataset.vtLoaded) return resolve();
-        return existing.addEventListener("load", function () {
-          resolve();
-        });
-      }
       var el = document.createElement("script");
       el.src = src;
-      el.addEventListener("load", function () {
-        el.dataset.vtLoaded = "1";
-        resolve();
-      });
-      el.addEventListener("error", function () {
-        resolve();
-      }); // renderKatex() no-ops if katex never loaded
+      el.onload = resolve;
+      el.onerror = function () {
+        console.warn("visual-teach math: could not load " + src);
+        resolve(); // renderKatex() no-ops if katex never loaded
+      };
       document.head.appendChild(el);
     });
   }
@@ -94,17 +84,11 @@
     ensureKatex().then(renderKatex);
   }
 
-  if (typeof window !== "undefined" && window.vtBase?.register) {
+  if (window.vtBase?.register) {
     window.vtBase.register(null, initKatex, "math");
-  } else if (typeof window !== "undefined") {
+  } else {
     console.warn(
       "visual-teach: math.js loaded without visual-teach base.js — not wired"
     );
-  }
-
-  if (typeof module !== "undefined" && module.exports) {
-    module.exports = { initKatex: initKatex, renderKatex: renderKatex };
-  } else if (typeof window !== "undefined") {
-    window.vtMath = { initKatex: initKatex, renderKatex: renderKatex };
   }
 })();

@@ -21,11 +21,6 @@
   -webkit-mask: var(--cal-icon) no-repeat center / contain;
   mask: var(--cal-icon) no-repeat center / contain;
 }
-.vt-callout.warn {
-  background: var(--vt-warn-soft);
-  --cal-color: var(--vt-warn);
-  --cal-icon: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnIHZpZXdCb3g9JzAgMCAyNCAyNCcgZmlsbD0nbm9uZScgc3Ryb2tlPSdibGFjaycgc3Ryb2tlLXdpZHRoPScyJyBzdHJva2UtbGluZWNhcD0ncm91bmQnIHN0cm9rZS1saW5lam9pbj0ncm91bmQnPjxwYXRoIGQ9J00xMiA5djQnLz48cGF0aCBkPSdNMTIgMTdoLjAxJy8+PHBhdGggZD0nTTEwLjMgNC4zIDEuOCAxOWEyIDIgMCAwIDAgMS43IDNoMTYuOWEyIDIgMCAwIDAgMS43IC0zTDEzLjcgNC4zYTIgMiAwIDAgMCAtMy40IDB6Jy8+PC9zdmc+");
-}
 .vt-callout.info {
   background: var(--vt-accent-soft);
   --cal-color: var(--vt-accent);

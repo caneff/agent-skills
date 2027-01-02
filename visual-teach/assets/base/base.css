@@ -7,10 +7,7 @@
   color-scheme: light dark;
   --vt-ink: light-dark(#1a1f2b, #e6e9ee);
   --vt-muted: light-dark(#5b6472, #97a2b2);
-  --vt-accent: light-dark(
-    #1a73e8,
-    #5b9dff
-  );
+  --vt-accent: light-dark(#1a73e8, #5b9dff);
   --vt-accent-fg: light-dark(#ffffff, #0b1220);
   --vt-rule: light-dark(#e3e6ea, #2b313b);
   --vt-paper: light-dark(#ffffff, #13171d);
@@ -114,12 +111,6 @@ h1 {
   color: var(--vt-muted);
   font-style: italic;
   margin-bottom: 0.5rem;
-}
-.vt-meta {
-  font-family: var(--vt-ui-font);
-  font-size: 0.85rem;
-  color: var(--vt-muted);
-  margin-bottom: 2.5rem;
 }
 h2 {
   font-family: var(--vt-ui-font);
@@ -377,26 +368,9 @@ a code {
     color-scheme: light;
   }
 
-  .vt-theme-toggle,
-  .vt-code-copy {
+  /* The fixed theme toggle would print over the lesson. */
+  .vt-theme-toggle {
     display: none;
-  }
-
-  .vt-quiz button,
-  .vt-reset {
-    display: none;
-  }
-
-  .vt-diagram {
-    border: 1px solid #ccc;
-    background: none;
-  }
-  .vt-node,
-  .vt-box {
-    border: 1px solid #ccc;
-  }
-  .vt-split {
-    grid-template-columns: 1fr 1fr;
   }
 }
 

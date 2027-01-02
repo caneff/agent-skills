@@ -93,25 +93,13 @@
     }
   }
 
-  if (typeof window !== "undefined" && window.vtBase?.register) {
+  if (window.vtBase?.register) {
     window.vtBase.register(".vt-code", wireCodeBlock, "code");
     window.vtBase.register(".vt-io", wireIO, "io");
     window.vtBase.register(null, initPrism, "prism");
-  } else if (typeof window !== "undefined") {
+  } else {
     console.warn(
       "visual-teach: code.js loaded without visual-teach base.js — not wired"
     );
-  }
-
-  var api = {
-    wireCopyButton: wireCopyButton,
-    wireCodeBlock: wireCodeBlock,
-    wireIO: wireIO,
-    initPrism: initPrism,
-  };
-  if (typeof module !== "undefined" && module.exports) {
-    module.exports = api;
-  } else if (typeof window !== "undefined") {
-    window.vtCode = api;
   }
 })();
