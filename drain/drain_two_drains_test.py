@@ -9,8 +9,6 @@ import os
 from pathlib import Path
 from types import SimpleNamespace
 
-import drain_hold
-import pytest
 import run_hold
 from drain_work_handoff_test import _seed_mixed_clump, add_worktree, push_open_pr
 
@@ -190,21 +188,21 @@ def test_a_drains_own_mark_records_its_repo_and_backend_and_an_old_one_records_n
     sb, monkeypatch
 ):
     monkeypatch.setenv("HOME", str(sb.home))
-    with run_hold.drain_mark(pid=5, repo=REPO, backend="agy"):
-        with (
-            other_drain(sb, None, pid=2),
-            other_drain(sb, "agy", pid=3, repo="me/else"),
-        ):
-            assert run_hold.live_marks() == {
-                "5": (REPO, "agy"),
-                "2": (REPO, ""),
-                "3": ("me/else", "agy"),
-            }
-            assert set(run_hold.live_on(REPO, "claude")) == {"2"}
-            assert set(run_hold.live_on(REPO, "agy")) == {"5", "2"}
-            assert set(run_hold.live_on(REPO, "agy", exclude=5)) == {"2"}
-            assert set(run_hold.live_on(REPO, None)) == {"5", "2"}
-            assert run_hold.live_drains() == {"5": REPO, "2": REPO, "3": "me/else"}
+    with (
+        run_hold.drain_mark(pid=5, repo=REPO, backend="agy"),
+        other_drain(sb, None, pid=2),
+        other_drain(sb, "agy", pid=3, repo="me/else"),
+    ):
+        assert run_hold.live_marks() == {
+            "5": (REPO, "agy"),
+            "2": (REPO, ""),
+            "3": ("me/else", "agy"),
+        }
+        assert set(run_hold.live_on(REPO, "claude")) == {"2"}
+        assert set(run_hold.live_on(REPO, "agy")) == {"5", "2"}
+        assert set(run_hold.live_on(REPO, "agy", exclude=5)) == {"2"}
+        assert set(run_hold.live_on(REPO, None)) == {"5", "2"}
+        assert run_hold.live_drains() == {"5": REPO, "2": REPO, "3": "me/else"}
 
 
 def test_an_anchor_the_other_backends_live_drain_noted_first_is_not_noted_again(
@@ -304,7 +302,7 @@ def test_a_clump_of_the_other_backend_under_a_note_naming_none_is_its_drains(sb)
     assert [m[0] for m in sb.state()["merged"]] == [[2]], r.stdout
 
 
-def test_taking_over_a_dead_agy_drains_pr_is_recorded_and_the_restarted_agy_drain_leaves_it(
+def test_resuming_a_dead_agy_drains_pr_posts_a_takeover_note(
     sb,
 ):
     clump_case(sb, "agy", pr=True)
