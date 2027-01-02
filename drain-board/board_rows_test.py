@@ -140,3 +140,26 @@ def test_hovercards_are_prefetched_for_handed_and_deferred_done_bundles_too():
     state = board_state.build([("a", "/r/a")], jobs, counts, NOW)
     assert len(state["rows"]) == 2
     assert board_server.shown_tickets(state) == {("/r/a", 7), ("/r/a", 8), ("/r/a", 9)}
+
+
+def test_two_live_drains_of_one_repo_each_show_their_own_bundle():
+    agy = job(
+        [(500, "bundle started: #9 Other  host session a-host-agy")], repo="/r/a"
+    )
+    agy["name"] = "drain-a-agy"
+    v = view_of([job(RUNNING), agy])
+    assert v["status"] == "running" and v["bundle"]["tickets"] == [5, 6]
+    assert [(a["job"], a["bundle"]["tickets"]) for a in v["also"]] == [
+        ("drain-a-agy", [9])
+    ]
+
+
+def test_a_finished_drain_beside_a_live_one_is_the_repos_view_and_its_bundle_is_no_second():
+    done = job(
+        [(900, "bundle started: #3 Old  host session a-host"), (800, "ended: x")],
+        status="finished",
+        exit_info={"rc": "0", "ended": at(700)},
+    )
+    v = view_of([done, job(RUNNING)])
+    assert v["status"] == "running" and v["bundle"]["tickets"] == [5, 6]
+    assert v["also"] == []

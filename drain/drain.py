@@ -233,6 +233,8 @@ def main(argv):
     limit = 1 if args.once else (args.max or sys.maxsize)
     limit_name = "--once" if args.once else f"--max {args.max}"
 
+    backend = args.backend or drain_config.default_backend()
+
     def run():
         run_ = drain(
             drain_config.Ctx(
@@ -243,7 +245,7 @@ def main(argv):
                 args.bundle_max,
                 args.anchor,
                 issues,
-                args.backend or drain_config.default_backend(),
+                backend,
             ),
             limit,
             limit_name,
@@ -251,7 +253,7 @@ def main(argv):
         drain_shell.say(drain_summary.summary(run_))
         return 1 if run_.stop else 0
 
-    return drain_hold.guarded(repo, root, run)
+    return drain_hold.guarded(repo, root, run, backend)
 
 
 if __name__ == "__main__":

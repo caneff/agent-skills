@@ -67,6 +67,10 @@ def find(ctx, queue, ended, want):
             continue
         if not drain_claims.handed_over(ctx, n):
             continue
+        held = drain_claims.held_by_other(ctx, n)
+        if held:
+            drain_claims.say_kept(n, f"{branch} is another backend's: {held}")
+            continue
         try:
             pr = drain_shell.open_pr(ctx, branch)
             if not pr:

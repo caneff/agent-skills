@@ -56,3 +56,7 @@ cleans unlocked `agy` `share` worktrees and their recorded `subagent-*` branches
   if the PR is already open without sending cross-backend nudges; when no PR is open, it passes
   over the ticket naming the owning backend (`passed over: #<n> in-progress under --backend
   <owner> with no open PR`).
+- **Two drains on a repo:** an `agy` drain runs under the job name `drain-<repo-short>-agy`
+  beside the `claude` one's `drain-<repo-short>`; while the drain that owns a ticket is live the
+  other leaves it alone in every state, and the guard above applies only once that drain is dead
+  (`CONTRACT.md` § Two drains on one repo).

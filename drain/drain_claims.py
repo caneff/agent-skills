@@ -15,6 +15,7 @@ import drain_errors
 import drain_shell
 import drain_slices
 import frontier
+import run_hold
 import runfile
 from scratch_run import one_line
 
@@ -94,9 +95,14 @@ def kept_workspace(ctx, n, kind):
 
 def anchors(ctx, queue):
     """The queue's tickets that may anchor a bundle: those with no kept
-    workspace. `implement-dispatch` refuses to start where one exists, so a
+    workspace, and none the other backend's live drain has just picked (its anchor note, no
+    claim yet). `implement-dispatch` refuses to start where a workspace exists, so a
     re-readied handed-over ticket would stop every later drain at it."""
-    return [t for t in queue if kept_workspace(ctx, t[0], t[2]) is None]
+    return [
+        t
+        for t in queue
+        if kept_workspace(ctx, t[0], t[2]) is None and not held_by_other(ctx, t[0])
+    ]
 
 
 def marks(view):
@@ -114,16 +120,22 @@ def last_mark(view):
     return (marks(view) or [""])[-1]
 
 
-def handed_over(ctx, n):
-    """Whether drain's latest note on ticket `n` is its hand-over, not counting an anchor whose
-    dispatch claimed nothing: the ticket was relabelled after it."""
+def standing_marks(view):
+    """`marks` of `view` less each anchor whose dispatch claimed nothing (its withdrawal)."""
     standing = []
-    for note in marks(drain_shell.issue_view(ctx, n, "comments")):
+    for note in marks(view):
         if note.startswith(drain_config.WITHDRAWN_NOTE):
             if standing and standing[-1].startswith(drain_config.ANCHOR_NOTE):
                 standing.pop()
         else:
             standing.append(note)
+    return standing
+
+
+def handed_over(ctx, n):
+    """Whether drain's latest note on ticket `n` is its hand-over, not counting an anchor whose
+    dispatch claimed nothing: the ticket was relabelled after it."""
+    standing = standing_marks(drain_shell.issue_view(ctx, n, "comments"))
     return bool(standing) and standing[-1].startswith(drain_config.HANDED_NOTE)
 
 
@@ -223,6 +235,10 @@ def release_handed(ctx, listing):
             has_branch = False
         if not (has_workspace or has_branch or worker):
             continue
+        held = held_by_other(ctx, n, clump=worker and worker[1])
+        if held:
+            say_kept(n, f"is another backend's: {held}")
+            continue
         handed = handed_over(ctx, n)
         try:  # a read that fails is never read as no PR: a rebuild goes over it
             pr, why = pr_kept_for(ctx, branch)
@@ -309,8 +325,45 @@ def claim_lock(ctx):
 
 
 _ANCHOR_NOTE = re.compile(
-    re.escape(drain_config.ANCHOR_NOTE) + r" (implement|spec)-(\d+)"
+    re.escape(drain_config.ANCHOR_NOTE)
+    + r" (implement|spec)-(\d+)(?: \(backend (claude|agy)\))?"
 )
+
+
+def anchor_backend(note):
+    """The backend an anchor note names, `""` for one that names none (written before two
+    drains could share a repo) or that is no anchor note."""
+    m = _ANCHOR_NOTE.fullmatch(
+        note.strip().removesuffix(drain_config.STATUS_MARKER).strip()
+    )
+    return (m and m.group(3)) or ""
+
+
+def held_by_other(ctx, n, view=None, clump=None):
+    """A line naming the live drain of another backend that owns ticket `n`, else `None`. The
+    owner is the backend its latest anchor note names, else its unsettled clump's, else unknown;
+    an unknown owner is any live drain's. Nothing is read while no other drain is live on the
+    repo, so a lone drain pays no call. `view` carries the ticket's comments, read when not
+    given; `clump` is the unsettled run-file clump of a kept worker, when the caller has it."""
+    mine, repo = drain_config.backend_of(ctx), getattr(ctx, "repo", "")
+    others = {
+        pid: theirs
+        for pid, theirs in run_hold.live_on(repo, None, exclude=os.getpid()).items()
+        if repo and theirs != mine
+    }
+    if not others:
+        return None
+    view = view or drain_shell.issue_view(ctx, n, "comments")
+    notes = [c for c in standing_marks(view) if c.startswith(drain_config.ANCHOR_NOTE)]
+    owner = anchor_backend(notes[-1]) if notes else None
+    if not owner and clump:
+        owner = clump.get("backend", drain_config.CLAUDE)
+    if owner is None or owner == mine:
+        return None  # nobody's ticket, or this drain's own
+    for pid, theirs in sorted(others.items()):
+        if not owner or theirs in (owner, ""):
+            return f"its drain is live (pid {pid}, --backend {theirs or 'unrecorded'})"
+    return None
 
 
 def anchor_kind(note, n):
@@ -341,8 +394,11 @@ def note_anchor(ctx, anchor, kind):
             or drain_config.CLAIMED in drain_shell.labels_of(view)
         ):
             return False
+        if held_by_other(ctx, anchor):  # the other drain has just picked it
+            return False
         note = drain_config.status(
             f"{drain_config.ANCHOR_NOTE} {drain_slices.branch_of(anchor, kind)}"
+            f" (backend {drain_config.backend_of(ctx)})"
         )
         drain_shell.asked(ctx.tracker.comment, anchor, note)
     return True
@@ -422,6 +478,10 @@ def resumable(ctx, ended):
                 reason = f"run file unreadable ({one_line(exc, 150)})"
                 drain_shell.say(f"passed over: #{issue['number']} {reason}")
                 mixed_tickets[issue["number"]] = reason
+                continue
+            held = held_by_other(ctx, issue["number"], view, mixed and mixed[1])
+            if held:  # the owner may still be working, PR or no PR
+                say_kept(issue["number"], f"is another backend's: {held}")
                 continue
             if mixed and not drain_shell.open_pr(ctx, branch):
                 reason = f"in-progress under --backend {mixed[0]} with no open PR"

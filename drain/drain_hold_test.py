@@ -218,6 +218,20 @@ def test_the_hold_is_written_before_the_signal(home, monkeypatch):
     assert len(held_at_signal) == 1 and WHY in (held_at_signal[0] or "")
 
 
+def test_a_stop_of_a_repo_signals_its_drain_of_each_backend_and_no_other_repos(
+    home, monkeypatch
+):
+    signalled = []
+    monkeypatch.setattr(
+        run_hold,
+        "live_drains",
+        lambda: {"1": "me/repo", "2": "me/Repo", "3": "me/else"},
+    )
+    monkeypatch.setattr(os, "kill", lambda pid, _: signalled.append(pid))
+    assert drain_hold.command(stop_args(), "me/repo", "/x") == 0
+    assert signalled == [1, 2]
+
+
 def test_a_print_that_fails_still_leaves_no_drain_running(home, monkeypatch):
     signalled = []
     monkeypatch.setattr(run_hold, "live_drains", lambda: {"4242": "me/repo"})
@@ -243,7 +257,7 @@ def test_a_stop_during_start_up_still_ends_on_the_held_line(home, monkeypatch, c
 
     monkeypatch.setattr(drain_hold, "held", signalled_on_first_read)
     with pytest.raises(SystemExit):
-        drain_hold.guarded("me/repo", "/x", lambda: 0)
+        drain_hold.guarded("me/repo", "/x", lambda: 0, "claude")
     last = capsys.readouterr().out.splitlines()[-1]
     assert last.startswith("stopped: held since ") and last.endswith(WHY)
 

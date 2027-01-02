@@ -120,6 +120,24 @@ reason as its last line, opening `stopped:`. A hold file that is there but canno
 `--all` hold and a repo's own are lifted separately. A live drain whose mark records no repo
 (started before holds) is named and not signalled by `--stop --repo`, which then exits 1.
 
+## Two drains on one repo
+
+One drain per backend may run on a repo at once, a `claude` one and an `agy` one, each on its
+own tickets. A second drain of the same backend is refused before it claims, moves or resumes
+anything: it exits 1 naming the live one (its mark in `~/.cache/drain/alive/` records the repo
+and the backend; a mark that records no backend counts as any backend's, and of two started
+together the lower pid stays). Ownership is the backend in the ticket's latest standing
+`drain anchor:` note, else its run-file clump's; a note that names none (written before this)
+is owned by any live drain. While the owner is live the other drain never takes the ticket up
+again, resumes it, nudges its worker, checks, merges or cleans up its PR, moves its kept
+workspace aside or lands its handed-over PR: from the moment the anchor note is written, whether
+or not a clump or PR exists yet, and for a PR the seam deferred. `note_anchor` also refuses a ticket
+the other's anchor note already holds, so two drains started together never claim one ticket.
+With the owner dead, every state is handled as before (`AGY.md` § mixed backends). Each merge still
+runs the seam against the default branch as it then stands. `drain --stop --repo` ends both.
+On the skills repo itself a machinery merge (`run_hold.MACHINERY`) is deferred while any other
+drain is alive, so each of the two defers the other's merges of the run scripts.
+
 ## A spec parent
 
 `drain --repo <checkout> --anchor <spec>` is the one way to run a spec (ADR 0010). `--backend agy`
