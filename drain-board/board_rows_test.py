@@ -140,3 +140,59 @@ def test_hovercards_are_prefetched_for_handed_and_deferred_done_bundles_too():
     state = board_state.build([("a", "/r/a")], jobs, counts, NOW)
     assert len(state["rows"]) == 2
     assert board_server.shown_tickets(state) == {("/r/a", 7), ("/r/a", 8), ("/r/a", 9)}
+
+
+def agy_job(lines, **kw):
+    j = job(lines, repo="/r/a", **kw)
+    j["name"] = "drain-a-agy"
+    return j
+
+
+def test_two_live_drains_of_one_repo_each_show_their_own_bundle():
+    other = agy_job([(500, "bundle started: #9 Other  host session a-host-agy")])
+    v = view_of([job(RUNNING), other])
+    assert v["status"] == "running" and v["bundle"]["tickets"] == [5, 6]
+    (also,) = v["also"]
+    assert (also["job"], also["state"], also["stalled"]) == (
+        "drain-a-agy",
+        "running",
+        False,
+    )
+    assert also["bundle"]["tickets"] == [9]
+
+
+def test_a_second_live_drain_between_bundles_and_its_stall_are_shown_and_its_done_bundles_counted():
+    late = [
+        (900, "bundle started: #3 Old  host session a-host-agy"),
+        (800, "bundle ended: #3  merged  https://x/pull/30  m1"),
+        (700, f"step: seam x  until {at(100)} (wall clock)"),
+    ]
+    v = view_of([job(RUNNING), agy_job(late)])
+    (also,) = v["also"]
+    assert also["bundle"] is None and also["stalled"] is True
+    assert [b["tickets"] for b in v["done"]] == [[3]]
+
+
+def test_a_finished_drain_that_ended_later_than_a_live_one_never_outranks_it():
+    done = agy_job(
+        [(100, "bundle started: #3 Old  host session a-host"), (50, "ended: x")],
+        status="finished",
+        exit_info={"rc": "0", "ended": at(10)},
+    )
+    v = view_of([done, job(RUNNING)])
+    assert v["status"] == "running" and v["bundle"]["tickets"] == [5, 6]
+    assert v["also"] == []
+
+
+def test_a_second_drains_hand_over_is_a_card_of_the_repo():
+    failed = agy_job(
+        [
+            (900, "bundle started: #3 Old  host session a-host"),
+            (800, "bundle ended: #3  handed to Chris: why"),
+        ],
+        status="finished",
+        exit_info={"rc": "0", "ended": at(700)},
+    )
+    counts = {"/r/a": {"ready": 1, "human": 0, "triage": {"total": 1}}}
+    state = board_state.build([("a", "/r/a")], [job(RUNNING), failed], counts, NOW)
+    assert [c["job"] for c in state["needs_you"]] == ["drain-a-agy"]

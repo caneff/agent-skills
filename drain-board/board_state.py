@@ -229,6 +229,7 @@ def row_view(drain, queued, triage):
         "step": wait["step"] if wait else None,
         "why": wait["sentence"] if wait else None,
         "bundle": drain.get("bundle"),
+        "also": drain.get("also", []),
         "started": drain.get("started"),
         "last_line": drain.get("last_line"),
         "done": drain.get("done_bundles", []),
@@ -316,6 +317,7 @@ def drain_view(job, now):
         "started": epoch(began) if maybe_live and began else None,
         "last_line": epoch(progress[-1][0]) if recent and progress else None,
         "done_bundles": done_bundles(progress) if recent else [],
+        "also": [],
     }
     return view, cards
 
@@ -432,11 +434,18 @@ def build(
     whose progress a restart emptied). A card is dropped when its key is in `dismissed`, or when
     every ticket it names is closed (`closed`). A row's `drain` is its `{state}`, which Drain all
     plans from, or None; all the page draws is in its `view`."""
-    by_repo = {}
+    # A repo may have a drain per backend: the row reads the one that is or may be live, then the
+    # latest ended, and lists the bundle of each other live one beside it.
+    runs = {}
     for job in jobs:
-        old = by_repo.get(job["repo"])
-        if old is None or (ended_at(job) or 0) >= (ended_at(old) or 0):
-            by_repo[job["repo"]] = job
+        runs.setdefault(job["repo"], []).append(job)
+    by_repo = {
+        repo: max(
+            reversed(group),
+            key=lambda j: (j["status"] in ("alive", "unknown"), ended_at(j) or 0),
+        )
+        for repo, group in runs.items()
+    }
     listed = {path for _, path in repos}
     entries = [(n, p, True) for n, p in repos] + [
         (p.rstrip("/").rsplit("/", 1)[-1] or p, p, False)
@@ -448,6 +457,25 @@ def build(
     for name, path, active in entries:
         job = by_repo.get(path)
         view, job_cards = drain_view(job, now) if job else (None, [])
+        for other in runs.get(path, ()):
+            if other is job:
+                continue
+            extra, more = drain_view(other, now)
+            job_cards += more
+            view["done_bundles"] = sorted(
+                view["done_bundles"] + extra["done_bundles"],
+                key=lambda b: -b["at"],
+            )
+            if extra["state"] in ("running", "unknown"):
+                wait = extra["wait"]
+                view["also"].append(
+                    {
+                        "job": other["name"],
+                        "state": extra["state"],
+                        "stalled": bool(wait and wait["stalled"]),
+                        "bundle": extra["bundle"],
+                    }
+                )
         c = counts.get(path)
         queued = queue.index(path) + 1 if path in queue else None
         shown = row_view(view, queued, c["triage"] if c else None)

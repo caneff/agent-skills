@@ -13,9 +13,16 @@ import drain_finish
 import drain_queue
 import drain_shell
 import drain_work
+import pytest
 from drain_sandbox import DRAIN, HERE, write
 
 import drain
+
+
+@pytest.fixture(autouse=True)
+def no_takeover_note(monkeypatch):
+    """These tests stub the tracker out; `take_over` posts to it (`drain_two_drains_test.py`)."""
+    monkeypatch.setattr(drain_claims, "take_over", lambda *args: None)
 
 
 def test_a_failed_hand_off_still_prints_the_bundle_ended_line_for_the_stopped_bundle(

@@ -63,12 +63,13 @@ def _drain_dir():
 
 
 @contextlib.contextmanager
-def drain_mark(pid=None, repo=""):
-    """Held by `drain.py` for as long as it runs, on `repo`."""
+def drain_mark(pid=None, repo="", backend=""):
+    """Held by `drain.py` for as long as it runs, on `repo`, under `backend` (line 2)."""
     path = _drain_dir() / f"{pid or os.getpid()}.lock"
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w") as file:
-        file.write(repo)  # before the lock: a mark seen locked already names its repo
+        # before the lock: a mark seen locked already names its repo and backend
+        file.write(f"{repo}\n{backend}")
         file.flush()
         fcntl.flock(file, fcntl.LOCK_EX)
         try:
@@ -77,9 +78,33 @@ def drain_mark(pid=None, repo=""):
             path.unlink(missing_ok=True)
 
 
-def live_drains():
-    """`{pid: repo}` of every drain whose mark somebody holds locked; `repo` is "" on a mark that
-    records none."""
+@contextlib.contextmanager
+def drain_slot(repo, backend):
+    """Yields `None` once this process holds the one slot of `backend` on `repo`, else the pid of
+    the drain that holds it (or "?" when it wrote none). The lock is atomic, so of two drains
+    started together exactly one gets it, and it goes when its process does."""
+    path = (
+        _drain_dir().parent
+        / "slots"
+        / f"{repo.casefold().replace('/', '__')}.{backend}.lock"
+    )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a+") as file:
+        try:
+            fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            file.seek(0)
+            yield file.read().strip() or "?"
+            return
+        file.truncate(0)
+        file.write(str(os.getpid()))
+        file.flush()
+        yield None
+
+
+def live_marks():
+    """`{pid: (repo, backend)}` of every drain whose mark somebody holds locked; either is ""
+    on a mark that records none, and a mark with no backend counts as any backend's."""
     live = {}
     try:
         paths = list(_drain_dir().iterdir())
@@ -91,10 +116,28 @@ def live_drains():
                 try:
                     fcntl.flock(file, fcntl.LOCK_SH | fcntl.LOCK_NB)
                 except BlockingIOError:
-                    live[path.stem] = file.read().strip()
+                    repo, _, backend = file.read().partition("\n")
+                    live[path.stem] = (repo.strip(), backend.strip())
         except FileNotFoundError:
             continue  # its drain ended between the listing and the look
     return live
+
+
+def live_drains():
+    """`{pid: repo}` of `live_marks`."""
+    return {pid: repo for pid, (repo, _) in live_marks().items()}
+
+
+def live_on(repo, backend, exclude=None):
+    """`{pid: backend}` of the live drains on `repo` that `backend` names, bar pid `exclude`:
+    those of that backend and those whose mark records none. `backend` None names every one."""
+    return {
+        pid: theirs
+        for pid, (there, theirs) in live_marks().items()
+        if pid != str(exclude)
+        and there.casefold() == repo.casefold()
+        and (backend is None or theirs in (backend, ""))
+    }
 
 
 def reason(pr, repo, tracker=None):

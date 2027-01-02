@@ -70,6 +70,12 @@ test("a collapsed row is one line: pill, step, in-flight ticket and title, ticki
   assert.doesNotMatch(html, /strip|<button/);
 });
 
+test("a repo's second live drain shows its bundle beside the first in the one flight cell", () => {
+  const html = renderRow(running({ bundle: { tickets: [5], title: "Mine" }, also: [{ job: "drain-a-agy", stalled: false, bundle: { tickets: [9], title: "Theirs" } }, { job: "drain-b", stalled: true, bundle: null }] }));
+  const flight = html.match(/<td class="flight">(.*?)<\/td>/)[1];
+  assert.match(flight, /data-n="5".*Mine<br>.*drain-a-agy.*data-n="9".*Theirs<br>.*drain-b \(stalled\).*between bundles/);
+});
+
 test("the collapsed row's step is one word, the strip's short label", () => {
   const word = (step) => renderRow(running({ step })).match(/<span class="muted">([^<]*)<\/span><\/td><td class="flight"/)[1];
   assert.deepEqual(["PR checks", "live gate", "deploy", "cleanup", "seam"].map(word), ["checks", "live", "merge", "merge", "seam"]);

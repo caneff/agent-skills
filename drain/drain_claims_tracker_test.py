@@ -145,7 +145,7 @@ def test_once_drains_a_ticket_through_the_in_memory_tracker_with_no_gh(
     ]
     assert mem.merges == [(101, view["headRefOid"])]
     assert [body for n, body in mem.comments if n == 1] == [
-        "drain anchor: implement-1" + STATUS_TAIL,
+        "drain anchor: implement-1 (backend claude)" + STATUS_TAIL,
         "drain bundle: 1 (of 0 candidates)" + STATUS_TAIL,
     ]
     assert result.passed == []

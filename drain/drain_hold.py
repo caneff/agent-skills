@@ -52,14 +52,41 @@ def held(repo, root=None):
     return "; ".join(found) or None
 
 
-def guarded(repo, root, run):
-    """`run()` under drain's mark, and its exit code. A held `repo` is refused first. The mark
-    is taken before the hold is read, and `--stop` writes the hold before it reads the marks, so
-    a drain starting during a stop is either refused or signalled. A SIGTERM under a hold, from
-    the moment the mark is taken, ends on a line with the hold's time and reason."""
+def legacy_twin(repo, backend):
+    """A line naming a live drain on `repo` whose mark records no backend, else None: it may be
+    `backend`'s, and what it owns cannot be told, so this one yields."""
+    for pid, theirs in sorted(
+        run_hold.live_on(repo, backend, exclude=os.getpid()).items()
+    ):
+        if not theirs:
+            return (
+                f"a live drain (pid {pid}) on {repo} records no backend, so it may be "
+                f"--backend {backend}'s; `drain --stop --repo` ends it"
+            )
+    return None
+
+
+def guarded(repo, root, run, backend):
+    """`run()` under drain's mark, and its exit code. A held `repo` is refused first, and so is a
+    second drain of the same `backend` on it (`run_hold.drain_slot`, taken before anything is
+    read). The mark is taken before the hold is read, and `--stop` writes the hold before it
+    reads the marks, so a drain starting during a stop is either refused or signalled. A SIGTERM
+    under a hold, from the moment the mark is taken, ends on a line with the hold's time and
+    reason."""
     try:
-        with run_hold.drain_mark(repo=repo):  # a machinery merge elsewhere waits on it
-            why = held(repo, root)
+        # a machinery merge elsewhere waits on it
+        with (
+            run_hold.drain_mark(repo=repo, backend=backend),
+            run_hold.drain_slot(repo, backend) as holder,
+        ):
+            why = (
+                held(repo, root)
+                or (
+                    holder
+                    and f"a drain of --backend {backend} is already live on {repo} (pid {holder})"
+                )
+                or legacy_twin(repo, backend)
+            )
             if why:
                 print(f"drain.py: {why}", file=sys.stderr)
                 return 1
