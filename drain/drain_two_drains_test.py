@@ -345,3 +345,13 @@ def test_a_takeover_note_starts_no_bundle_and_does_not_undo_a_hand_over(monkeypa
     assert drain_claims.handed_over(None, 1) is True
     assert drain_claims.anchor_kind(took, 1) == "ticket"
     assert drain_claims.anchor_backend(took) == "claude"
+
+
+def test_an_anchor_its_dispatch_withdrew_is_nobodys_and_the_next_drain_takes_the_ticket(
+    sb,
+):
+    withdrawn = ["1", "drain anchor withdrawn: its dispatch claimed nothing"]
+    sb.write_state({1: {}}, comments=[anchor(1), withdrawn])
+    with other_drain(sb, "agy"):
+        r = sb.drain("--once")
+    assert [c["n"] for c in sb.dispatch_runs()] == ["1"], r.stdout
