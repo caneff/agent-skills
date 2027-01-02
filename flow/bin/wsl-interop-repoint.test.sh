@@ -112,7 +112,31 @@ if [ "$took" -ge 2 ]; then pass "the limit, not a missing probe, ended that run"
 else fail "that run ended in ${took}s, so no probe hung"; fi
 
 fixture hung-then-good 10='1\r\n' 20=hang
-want "a hung socket is passed over for a good one" "$SOCKETS/10_interop" "$(start "$DIR/gone")"
+# Start late in a second (.92) with a hung probe that takes 0.15 s to exit on
+# TERM (as a real process can, well inside -k 1). That pushes past the second
+# boundary reliably, past EPOCHSECONDS's coarse-clock lag, so a whole-second
+# deadline expires with 0 s left before trying 10_interop.
+cat > "$DIR/slow-term" <<WRAP
+#!/usr/bin/env bash
+if [ "\$(basename "\$WSL_INTEROP")" = 20_interop ]; then
+  echo 20_interop >> "\$STUB_DIR/calls"
+  trap 'kill \$p 2>/dev/null; sleep 0.15; exit 143' TERM
+  sleep 100 >/dev/null 2>&1 & p=\$!; wait "\$p"
+fi
+exec '$tmp/powershell' "\$@"
+WRAP
+chmod +x "$DIR/slow-term"
+got=$(with_fixture env WSL_INTEROP_POWERSHELL="$DIR/slow-term" python3 -c '
+import os, subprocess, sys, time
+rem = 0.92 - (time.time() % 1)
+time.sleep(rem if rem >= 0 else rem + 1)
+env = dict(os.environ, WSL_INTEROP=sys.argv[1])
+with open(os.devnull) as dn:
+    r = subprocess.run(["bash", "-c", "printf %s \"$WSL_INTEROP\""],
+                       env=env, stdin=dn, stdout=subprocess.PIPE, text=True)
+print(r.stdout, end="")
+' "$DIR/gone")
+want "a hung socket is passed over for a good one" "$SOCKETS/10_interop" "$got"
 
 fixture stubborn 20=stubborn
 started=$EPOCHSECONDS

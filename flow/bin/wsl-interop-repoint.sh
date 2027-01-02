@@ -39,7 +39,7 @@ __wsl_interop_repoint() {
   [ -d "$socket_dir" ] || return 0
   local powershell="${WSL_INTEROP_POWERSHELL:-/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe}"
   local record="${WSL_INTEROP_RECORD_DIR:-${XDG_RUNTIME_DIR:-/run/user/$UID}}/wsl-interop-repoint"
-  local stamp="" entry="" hold=0 socket="" limit="" session="" chosen=""
+  local stamp="" entry="" hold=0 socket="" limit="" left="" session="" chosen=""
   local verdict=no-user-session
 
   if [ -r "$record" ]; then
@@ -60,14 +60,15 @@ __wsl_interop_repoint() {
     fi
   fi
 
-  local deadline=$((EPOCHSECONDS + 3))
+  local deadline=$((10#${EPOCHREALTIME//[!0-9]/} + 3000000))
   for socket in $(ls -t "$socket_dir"/*_interop 2>/dev/null); do
-    limit=$((deadline - EPOCHSECONDS))
-    if [ "$limit" -le 0 ]; then
+    left=$((deadline - 10#${EPOCHREALTIME//[!0-9]/}))
+    if [ "$left" -le 0 ]; then
       verdict=unanswered
       break
     fi
-    [ "$limit" -le 2 ] || limit=2
+    [ "$left" -le 2000000 ] || left=2000000
+    printf -v limit '%d.%06d' $((left / 1000000)) $((left % 1000000))
     if ! session=$(WSL_INTEROP="$socket" timeout -k 1 "$limit" "$powershell" \
         -NoProfile -NonInteractive -Command '(Get-Process -Id $PID).SessionId' \
         </dev/null 2>/dev/null); then
