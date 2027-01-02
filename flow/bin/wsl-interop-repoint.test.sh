@@ -111,8 +111,46 @@ else fail "hung probes took ${took}s, past the 4 s limit"; fi
 if [ "$took" -ge 2 ]; then pass "the limit, not a missing probe, ended that run"
 else fail "that run ended in ${took}s, so no probe hung"; fi
 
-fixture hung-then-good 10='1\r\n' 20=hang
-want "a hung socket is passed over for a good one" "$SOCKETS/10_interop" "$(start "$DIR/gone")"
+fixture hung-then-good 10='1\r\n' 20=slow-term
+# Start in [.90, .96) with a hung probe that takes 0.15 s to exit on TERM (as
+# a real process can, well inside -k 1). That crosses the second boundary past
+# EPOCHSECONDS's coarse-clock lag so a whole-second deadline expires at 0 s left
+# before trying 10_interop, while leaving margin before .000.
+got=""
+for _ in 1 2 3; do
+  frac=$((10#${EPOCHREALTIME#*[.,]}))
+  if [ "$frac" -ge 960000 ]; then
+    printf -v wait_s '0.%06d' $((1000000 - frac))
+    sleep "$wait_s"
+    frac=$((10#${EPOCHREALTIME#*[.,]}))
+  fi
+  if [ "$frac" -lt 900000 ]; then
+    printf -v wait_s '0.%06d' $((900000 - frac))
+    sleep "$wait_s"
+  fi
+  rm -f "$RECORD_DIR/wsl-interop-repoint" "$DIR/calls"
+  t0=$((10#${EPOCHREALTIME//[!0-9]/}))
+  start_frac=$((10#${EPOCHREALTIME#*[.,]}))
+  got=$(start "$DIR/gone")
+  t1=$((10#${EPOCHREALTIME//[!0-9]/}))
+  [ "$start_frac" -ge 900000 ] && [ "$start_frac" -lt 960000 ] && break
+done
+if [ "$start_frac" -ge 900000 ]; then pass "hung-then-good started late in a second (.$start_frac)"
+else fail "hung-then-good never started at .9 or later (last .$start_frac)"; fi
+want "a hung socket is passed over for a good one" "$SOCKETS/10_interop" "$got"
+want "the hung socket was probed before the good one" "20 10" "$(calls)"
+if [ $((t1 - t0)) -ge 2000000 ]; then pass "the first socket actually hung ($(( (t1 - t0) / 1000 ))ms)"
+else fail "hung-then-good finished in $(( (t1 - t0) / 1000 ))ms, so no probe hung"; fi
+
+fixture frac-limit 20=hang 30=sleep1.91
+t0=$((10#${EPOCHREALTIME//[!0-9]/}))
+got=$(start "$DIR/gone")
+t1=$((10#${EPOCHREALTIME//[!0-9]/}))
+took_ms=$(((t1 - t0) / 1000))
+want "a sub-second remainder with a leading zero stays inside budget" "$DIR/gone" "$got"
+want "both sockets were probed" "30 20" "$(calls)"
+if [ "$took_ms" -le 3400 ]; then pass "leading-zero microsecond limit stops near 3 s (${took_ms}ms)"
+else fail "leading-zero microsecond limit took ${took_ms}ms, past 3.4 s"; fi
 
 fixture stubborn 20=stubborn
 started=$EPOCHSECONDS
