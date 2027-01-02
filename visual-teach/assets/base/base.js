@@ -46,11 +46,9 @@
     document.querySelectorAll("h2, h3").forEach(function (h) {
       if (h.querySelector(".vt-anchor")) return;
       var clone = h.cloneNode(true);
-      clone
-        .querySelectorAll(".vt-num, .sc-sub, .vt-anchor")
-        .forEach(function (n) {
-          n.remove();
-        });
+      clone.querySelectorAll(".vt-num, .vt-anchor").forEach(function (n) {
+        n.remove();
+      });
       var base = slugify(clone.textContent || "");
       if (!base) return;
       var slug = h.id || base,
@@ -75,21 +73,14 @@
     var main = doc.querySelector("main");
     if (!main) return;
 
-    function applyBreakout() {
-      var candidates = main.querySelectorAll(
-        ".vt-table-wrap, .vt-code, .vt-diagram"
-      );
-      if (!candidates.length) return;
+    // Direct children only: base.css widens nothing nested.
+    var BLOCKS = ":scope > :is(.vt-table-wrap, .vt-code, .vt-diagram)";
 
-      // Strip any stale .vt-wide so getBoundingClientRect gives the at-rest column width.
-      candidates.forEach(function (el) {
+    function applyBreakout(blocks) {
+      blocks.forEach(function (el) {
+        // Strip a stale .vt-wide so this gives the at-rest column width.
         el.classList.remove("vt-wide");
-      });
-
-      // All candidates share the same prose column — measure once.
-      var columnWidth = candidates[0].getBoundingClientRect().width;
-
-      candidates.forEach(function (el) {
+        var columnWidth = el.getBoundingClientRect().width;
         var clone = el.cloneNode(true);
         clone.style.cssText =
           "position:absolute;top:-9999px;left:-9999px;" +
@@ -106,12 +97,38 @@
       });
     }
 
-    applyBreakout();
+    function applyAll() {
+      applyBreakout(main.querySelectorAll(BLOCKS));
+    }
+
+    applyAll();
+
+    // A diagram drawn after load (Mermaid) is measured again, and only that
+    // one: narrowing a wide block for a moment loses the reader's scroll.
+    new MutationObserver(function (records) {
+      var drawn = records
+        .filter(function (record) {
+          return Array.from(record.addedNodes).some(function (node) {
+            return node.nodeName.toLowerCase() === "svg";
+          });
+        })
+        .map(function (record) {
+          return record.target.closest(".vt-diagram");
+        });
+      applyBreakout(
+        Array.from(main.querySelectorAll(BLOCKS)).filter(function (el) {
+          return drawn.indexOf(el) !== -1;
+        })
+      );
+    }).observe(main, {
+      childList: true,
+      subtree: true,
+    });
 
     var resizeTimer;
     window.addEventListener("resize", function () {
       clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(applyBreakout, 150);
+      resizeTimer = setTimeout(applyAll, 150);
     });
   }
 

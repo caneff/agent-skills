@@ -26,9 +26,9 @@
     }
   }
 
-  if (typeof window !== "undefined" && window.vtBase?.register) {
+  if (window.vtBase?.register) {
     window.vtBase.register(".vt-flow", wireFlow, "diagram");
-  } else if (typeof window !== "undefined") {
+  } else {
     console.warn(
       "visual-teach: diagram.js loaded without visual-teach base.js — not wired"
     );
@@ -36,7 +36,5 @@
 
   if (typeof module !== "undefined" && module.exports) {
     module.exports = { markFlowRows: markFlowRows, wireFlow: wireFlow };
-  } else if (typeof window !== "undefined") {
-    window.vtDiagram = { markFlowRows: markFlowRows, wireFlow: wireFlow };
   }
 })();

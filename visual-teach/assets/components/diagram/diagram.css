@@ -164,15 +164,6 @@
   flex: 1 1 8rem;
 }
 
-.vt-row.nowrap {
-  flex-wrap: nowrap;
-  justify-content: center;
-  overflow-x: auto;
-}
-.vt-row.nowrap > .vt-col {
-  flex: 0 0 auto;
-}
-
 .vt-col-label,
 .vt-split-label {
   font-family: var(--vt-ui-font);
@@ -219,7 +210,6 @@
 .vt-split-panel.after .vt-split-label {
   color: var(--vt-good);
 }
-
 
 .vt-mermaid {
   margin: 1.4rem 0;

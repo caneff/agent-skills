@@ -3,13 +3,26 @@
     var ensure = window.vtBase.ensure;
     if (!ensure(list, ['input[type="checkbox"]'])) return;
 
-    var key = "vt-checklist:" + (list.dataset.key || location.pathname);
+    /* Every list gets its own ids, and a list with no data-key its own storage
+       key. The first keyless list keeps the bare pathname, so progress saved
+       before lists were numbered stays. */
+    var all = Array.from(document.querySelectorAll(".vt-checklist"));
+    var n = all.indexOf(list);
+    var keyless = all
+      .filter(function (l) {
+        return !l.dataset.key;
+      })
+      .indexOf(list);
+    var key =
+      "vt-checklist:" +
+      (list.dataset.key ||
+        location.pathname + (keyless > 0 ? "#" + keyless : ""));
     var boxes = list.querySelectorAll('input[type="checkbox"]');
     var total = boxes.length;
 
     boxes.forEach(function (b, i) {
       if (!b.dataset.i) b.dataset.i = String(i);
-      if (!b.id) b.id = "vt-cl-" + (list.dataset.key || "x") + "-" + i;
+      if (!b.id) b.id = "vt-cl-" + n + "-" + i;
       if (!b.labels || b.labels.length === 0) {
         var lbl = document.createElement("label");
         lbl.setAttribute("for", b.id);
@@ -41,6 +54,7 @@
 
     var progress = document.createElement("p");
     progress.className = "vt-progress";
+    progress.setAttribute("aria-live", "polite");
 
     var reset = document.createElement("button");
     reset.className = "vt-reset";
@@ -96,9 +110,9 @@
     render();
   }
 
-  if (typeof window !== "undefined" && window.vtBase?.register) {
+  if (window.vtBase?.register) {
     window.vtBase.register(".vt-checklist", wireChecklist, "checklist");
-  } else if (typeof window !== "undefined") {
+  } else {
     console.warn(
       "visual-teach: checklist.js loaded without visual-teach base.js — not wired"
     );
@@ -106,7 +120,5 @@
 
   if (typeof module !== "undefined" && module.exports) {
     module.exports = { wireChecklist: wireChecklist };
-  } else if (typeof window !== "undefined") {
-    window.vtChecklist = { wireChecklist: wireChecklist };
   }
 })();
