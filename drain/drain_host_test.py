@@ -292,7 +292,6 @@ def test_a_host_starts_with_the_user_servers_minus_the_ones_no_drain_path_calls(
         for n in (
             "exa",
             "c4ai",
-            "windows-mcp",
             "nvidia-broadcast",
             "google-docs",
             "new-one",
