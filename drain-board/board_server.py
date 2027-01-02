@@ -44,6 +44,11 @@ def shown_tickets(state):
                 (r["path"], n)
                 for n in [
                     *((v["bundle"] or {}).get("tickets") or []),
+                    *(
+                        n
+                        for a in v["also"]
+                        for n in (a["bundle"] or {}).get("tickets", [])
+                    ),
                     *(n for b in v["done"] for n in b["tickets"]),
                 ]
             )

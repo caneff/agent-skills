@@ -205,9 +205,16 @@ const doneLine = (b, repo) => {
 
 export function renderRow(row, open = false, pending = null) {
   const v = row.view;
-  const flight = [v.bundle, ...(v.also || []).map((a) => a.bundle)]
+  const bundleOf = (b) => `${refs(b.tickets, row.path)} ${escapeHtml(b.title)}`;
+  const flight = [
+    v.bundle ? bundleOf(v.bundle) : "",
+    ...(v.also || []).map(
+      (a) =>
+        `<span class="muted">${escapeHtml(a.job)}${a.stalled ? " (stalled)" : ""}</span> ` +
+        (a.bundle ? bundleOf(a.bundle) : "between bundles"),
+    ),
+  ]
     .filter(Boolean)
-    .map((b) => `${refs(b.tickets, row.path)} ${escapeHtml(b.title)}`)
     .join("<br>");
   const elapsed = v.started ? `<span data-since="${v.started}">${formatElapsed(Date.now() / 1000 - v.started)}</span>` : "";
   const queued = row.queued ? ` <span class="muted">(${row.queued})</span>` : "";

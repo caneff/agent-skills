@@ -4,8 +4,10 @@ description: Start a drain (work the ready-for-agent queue unattended, one PR at
 disable-model-invocation: true
 ---
 
-`<suffix>` is empty, and `-agy` under `--backend agy`: a `claude` and an `agy` drain may
-run on one repo side by side (`drain/CONTRACT.md` § Two drains on one repo), each under its own job name.
+`<suffix>` is empty for a `claude` drain and `-agy` for an `agy` one:
+`--backend agy`, or no `--backend` with `ANTIGRAVITY_AGENT` set in this session.
+A `claude` and an `agy` drain may run on one repo side by side
+(`drain/CONTRACT.md` § Two drains on one repo), each under its own job name.
 
 `/drain [--once] [--max <n>] [--anchor <n>] [--bundle-max <k>]
 [--repo <path>] [--backend claude|agy]` starts `drain`. What a drain does,
@@ -116,9 +118,9 @@ A drain that is not alive has no batch to list: say so, quoting
 
 ## Stopping a drain
 
-Stop a drain with `drain --stop --repo <repo> --reason "<why>"` (ends both backends' drains of the repo; `--all` for
-every repo), never with a bare kill: the hold it leaves is the record that the
-stop was asked for. Never restart a drain whose repo is held, and run
+Stop a drain with `drain --stop --repo <repo> --reason "<why>"` (it ends both
+backends' drains of the repo; `--all` for every repo), never with a bare kill:
+the hold it leaves is the record that the stop was asked for. Never restart a drain whose repo is held, and run
 `drain --resume --repo <repo>` (or `--all`) only on Chris's word. What a hold
 does: `drain/CONTRACT.md` § A held stop.
 

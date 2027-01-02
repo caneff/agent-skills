@@ -12,7 +12,7 @@ from types import SimpleNamespace
 import drain_hold
 import pytest
 import run_hold
-from drain_work_handoff_test import add_worktree, push_open_pr
+from drain_work_handoff_test import _seed_mixed_clump, add_worktree, push_open_pr
 
 REPO = "me/repo"
 
@@ -121,13 +121,6 @@ def test_a_live_agy_drain_keeps_a_readied_ticket_s_workspace_where_it_is(sb):
     assert "another backend's" in r.stdout
 
 
-def test_a_mark_with_no_backend_is_any_drains_owner(sb):
-    sb.write_state({1: {}, 2: {}}, comments=[anchor(1)])
-    with other_drain(sb, None):
-        r = sb.drain("--once")
-    assert r.returncode == 1 and "already live" in r.stderr, r.stdout
-
-
 def test_a_note_naming_no_backend_belongs_to_any_live_drain(sb):
     sb.write_state({1: {}, 2: {}}, comments=[anchor(1, "")])
     with other_drain(sb, "agy"):
@@ -135,21 +128,46 @@ def test_a_note_naming_no_backend_belongs_to_any_live_drain(sb):
     assert [c["n"] for c in sb.dispatch_runs()] == ["2"], r.stdout
 
 
-@pytest.mark.parametrize("theirs", ["claude", None], ids=["recorded", "unrecorded"])
 def test_a_second_drain_of_the_same_backend_exits_naming_the_live_one_before_anything_else(
-    sb, theirs
+    sb, monkeypatch
 ):
     sb.write_state({1: {}}, comments=[anchor(1, "claude")])
     hand_dispatch(sb, 1)
     before = sb.raw_state()
-    with other_drain(sb, theirs, pid=4242):
+    monkeypatch.setenv("HOME", str(sb.home))
+    with run_hold.drain_slot(REPO, "claude") as holder:
+        assert holder is None
         r = sb.drain("--once", env={"HERDR_GONE": "1"})
     assert r.returncode == 1, r.stdout + r.stderr
     assert (
-        f"drain.py: a drain of --backend claude is already live on {REPO} (pid 4242)"
-        in r.stderr
+        f"drain.py: a drain of --backend claude is already live on {REPO} "
+        f"(pid {os.getpid()})" in r.stderr
     )
     assert sb.raw_state() == before and sb.dispatch_runs() == []
+
+
+def test_the_slot_of_a_backend_is_taken_once_whatever_the_pids_and_goes_with_its_holder(
+    sb, monkeypatch
+):
+    monkeypatch.setenv("HOME", str(sb.home))
+    with run_hold.drain_slot(REPO, "claude") as first:
+        with run_hold.drain_slot(REPO, "claude") as second:
+            assert (first, second) == (None, str(os.getpid()))
+        with run_hold.drain_slot(REPO, "agy") as other:
+            assert other is None, "the other backend has its own"
+        with run_hold.drain_slot("me/else", "claude") as elsewhere:
+            assert elsewhere is None, "so has another repo"
+    with run_hold.drain_slot(REPO, "claude") as again:
+        assert again is None
+
+
+def test_a_live_drain_whose_mark_records_no_backend_is_yielded_to(sb):
+    sb.write_state({1: {}})
+    with other_drain(sb, None, pid=4242):
+        r = sb.drain("--once")
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "a live drain (pid 4242)" in r.stderr and "records no backend" in r.stderr
+    assert sb.dispatch_runs() == []
 
 
 def test_a_drain_of_the_other_backend_is_no_reason_to_refuse(sb):
@@ -160,33 +178,33 @@ def test_a_drain_of_the_other_backend_is_no_reason_to_refuse(sb):
     assert [m[0] for m in sb.state()["merged"]] == [[1]]
 
 
-def test_the_agy_backend_is_refused_beside_another_agy_drain(sb):
+def test_the_agy_backend_is_refused_beside_another_agy_drain(sb, monkeypatch):
     sb.write_state({1: {}})
-    with other_drain(sb, "agy", pid=4242):
+    monkeypatch.setenv("HOME", str(sb.home))
+    with run_hold.drain_slot(REPO, "agy"):
         r = sb.drain("--once", "--backend", "agy")
     assert r.returncode == 1 and "--backend agy is already live" in r.stderr
 
 
-def test_of_two_started_together_the_lower_pid_stays(sb, monkeypatch):
-    monkeypatch.setenv("HOME", str(sb.home))
-    me = os.getpid()
-    with other_drain(sb, "claude", pid=me + 1):
-        assert drain_hold.twin(REPO, "claude") is None, "the higher pid yields to us"
-    with other_drain(sb, "claude", pid=me - 1):
-        assert f"(pid {me - 1})" in drain_hold.twin(REPO, "claude")
-    with other_drain(sb, "claude", pid=me + 1, repo="me/else"):
-        assert drain_hold.twin(REPO, "claude") is None, "another repo's"
-
-
-def test_a_mark_records_its_repo_and_backend_and_an_old_one_records_no_backend(
+def test_a_drains_own_mark_records_its_repo_and_backend_and_an_old_one_records_no_backend(
     sb, monkeypatch
 ):
     monkeypatch.setenv("HOME", str(sb.home))
-    with other_drain(sb, "agy", pid=1), other_drain(sb, None, pid=2):
-        assert run_hold.live_marks() == {"1": (REPO, "agy"), "2": (REPO, "")}
-        assert set(run_hold.live_on(REPO, "claude")) == {"2"}
-        assert set(run_hold.live_on(REPO, "agy")) == {"1", "2"}
-        assert run_hold.live_drains() == {"1": REPO, "2": REPO}
+    with run_hold.drain_mark(pid=5, repo=REPO, backend="agy"):
+        with (
+            other_drain(sb, None, pid=2),
+            other_drain(sb, "agy", pid=3, repo="me/else"),
+        ):
+            assert run_hold.live_marks() == {
+                "5": (REPO, "agy"),
+                "2": (REPO, ""),
+                "3": ("me/else", "agy"),
+            }
+            assert set(run_hold.live_on(REPO, "claude")) == {"2"}
+            assert set(run_hold.live_on(REPO, "agy")) == {"5", "2"}
+            assert set(run_hold.live_on(REPO, "agy", exclude=5)) == {"2"}
+            assert set(run_hold.live_on(REPO, None)) == {"5", "2"}
+            assert run_hold.live_drains() == {"5": REPO, "2": REPO, "3": "me/else"}
 
 
 def test_an_anchor_the_other_backends_live_drain_noted_first_is_not_noted_again(
@@ -221,3 +239,111 @@ def test_an_anchor_the_other_backends_live_drain_noted_first_is_not_noted_again(
     assert posted == []
     assert drain_claims.note_anchor(ctx, 1, drain_config.TICKET) is True
     assert "(backend claude)" in posted[0][1]
+
+
+def clump_case(sb, owner, *, pr, note=None):
+    """In-progress #1 of `owner`, its clump unsettled, with or without an open PR."""
+    sb.write_state(
+        {1: {"labels": ["in-progress"]}, 2: {}}, comments=[note or anchor(1, owner)]
+    )
+    _seed_mixed_clump(sb, 1, owner)
+    if pr:
+        push_open_pr(sb, 1)
+
+
+def test_a_live_agy_drain_keeps_its_clump_with_no_pr_and_the_claude_drain_takes_the_next(
+    sb,
+):
+    clump_case(sb, "agy", pr=False)
+    with other_drain(sb, "agy"):
+        r = sb.drain("--once")
+    assert "in-progress under" not in r.stdout
+    assert "kept: #1 is another backend's" in r.stdout
+    assert [m[0] for m in sb.state()["merged"]] == [[2]], r.stdout
+
+
+def test_a_live_agy_drain_keeps_its_clump_with_an_open_pr_and_runs_the_seam_for_the_next_only(
+    sb,
+):
+    clump_case(sb, "agy", pr=True)
+    sb.set_seam(f"echo ran >> {sb.seam_log}")
+    with other_drain(sb, "agy"):
+        r = sb.drain("--once")
+    assert sb.seam_runs() == ["ran"], "#2's run, and none for #1's PR"
+    assert [m[0] for m in sb.state()["merged"]] == [[2]], r.stdout
+
+
+def test_a_live_agy_drain_keeps_its_pr_the_seam_deferred(sb):
+    clump_case(sb, "agy", pr=True)
+    sb.set_seam("echo not now; exit 75")
+    with other_drain(sb, "agy"):
+        r = sb.drain("--once")
+    assert "kept: #1 is another backend's" in r.stdout
+    assert not [b for pr, b in sb.raw_state().get("pr_comments", []) if pr == "101"], (
+        "no deferred note on the PR of #1"
+    )
+
+
+def test_with_the_agy_drain_dead_the_clump_with_an_open_pr_is_merged_as_before(sb):
+    clump_case(sb, "agy", pr=True)
+    r = sb.drain("--once", env={"HERDR_STATUS": "working"})
+    assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout
+
+
+def test_a_claude_drains_own_clump_under_a_note_naming_no_backend_is_still_resumed(sb):
+    clump_case(sb, "claude", pr=True, note=anchor(1, ""))
+    with other_drain(sb, "agy"):
+        r = sb.drain("--once")
+    assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout
+
+
+def test_a_clump_of_the_other_backend_under_a_note_naming_none_is_its_drains(sb):
+    clump_case(sb, "agy", pr=True, note=anchor(1, ""))
+    with other_drain(sb, "agy"):
+        r = sb.drain("--once")
+    assert [m[0] for m in sb.state()["merged"]] == [[2]], r.stdout
+
+
+def test_taking_over_a_dead_agy_drains_pr_is_recorded_and_the_restarted_agy_drain_leaves_it(
+    sb,
+):
+    clump_case(sb, "agy", pr=True)
+    r = sb.drain("--once", env={"HERDR_STATUS": "working"})
+    assert [m[0] for m in sb.state()["merged"]] == [[1]], r.stdout
+    notes = [b for n, b in sb.state()["comments"] if n == "1"]
+    assert "drain anchor: implement-1 (backend claude) taken over" in notes
+
+
+def test_a_restarted_agy_drain_leaves_a_ticket_the_claude_drain_took_over(sb):
+    sb.write_state(
+        {1: {"labels": ["in-progress"]}},
+        comments=[
+            anchor(1),
+            ["1", "drain anchor: implement-1 (backend claude) taken over"],
+        ],
+    )
+    _seed_mixed_clump(sb, 1, "agy")
+    push_open_pr(sb, 1)
+    with other_drain(sb, "claude"):
+        r = sb.drain("--once", "--backend", "agy", env={"HERDR_STATUS": "working"})
+    assert not sb.state().get("merged"), r.stdout
+    assert "kept: #1 is another backend's" in r.stdout
+
+
+def test_a_takeover_note_starts_no_bundle_and_does_not_undo_a_hand_over(monkeypatch):
+    import drain_claims
+
+    took = "drain anchor: implement-1 (backend claude) taken over"
+    comments = [
+        {"body": "drain anchor: implement-1 (backend agy)"},
+        {"body": "drain bundle: 1 2 (of 1 candidates)"},
+        {"body": "drain could not land this ticket (x)"},
+        {"body": took},
+    ]
+    monkeypatch.setattr(
+        drain_claims.drain_shell, "issue_view", lambda ctx, n, f: {"comments": comments}
+    )
+    assert drain_claims.noted(None, 1) == {2}
+    assert drain_claims.handed_over(None, 1) is True
+    assert drain_claims.anchor_kind(took, 1) == "ticket"
+    assert drain_claims.anchor_backend(took) == "claude"

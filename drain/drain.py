@@ -73,6 +73,8 @@ def drain(ctx, limit, limit_name):
                             )
                         continue
                 prog.ended.add(anchor)
+                if resumed:
+                    drain_claims.take_over(bundle_ctx, anchor, kind)
                 if landing:  # no worker
                     results, reason = drain_landing.land(
                         bundle_ctx, landing, prog.started, prog.reran, prog.tries

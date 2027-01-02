@@ -78,6 +78,30 @@ def drain_mark(pid=None, repo="", backend=""):
             path.unlink(missing_ok=True)
 
 
+@contextlib.contextmanager
+def drain_slot(repo, backend):
+    """Yields `None` once this process holds the one slot of `backend` on `repo`, else the pid of
+    the drain that holds it (or "?" when it wrote none). The lock is atomic, so of two drains
+    started together exactly one gets it, and it goes when its process does."""
+    path = (
+        _drain_dir().parent
+        / "slots"
+        / f"{repo.casefold().replace('/', '__')}.{backend}.lock"
+    )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a+") as file:
+        try:
+            fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            file.seek(0)
+            yield file.read().strip() or "?"
+            return
+        file.truncate(0)
+        file.write(str(os.getpid()))
+        file.flush()
+        yield None
+
+
 def live_marks():
     """`{pid: (repo, backend)}` of every drain whose mark somebody holds locked; either is ""
     on a mark that records none, and a mark with no backend counts as any backend's."""

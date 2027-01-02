@@ -462,8 +462,20 @@ def build(
                 continue
             extra, more = drain_view(other, now)
             job_cards += more
-            if extra["state"] in ("running", "unknown") and extra["bundle"]:
-                view["also"].append({"job": other["name"], "bundle": extra["bundle"]})
+            view["done_bundles"] = sorted(
+                view["done_bundles"] + extra["done_bundles"],
+                key=lambda b: -b["at"],
+            )
+            if extra["state"] in ("running", "unknown"):
+                wait = extra["wait"]
+                view["also"].append(
+                    {
+                        "job": other["name"],
+                        "state": extra["state"],
+                        "stalled": bool(wait and wait["stalled"]),
+                        "bundle": extra["bundle"],
+                    }
+                )
         c = counts.get(path)
         queued = queue.index(path) + 1 if path in queue else None
         shown = row_view(view, queued, c["triage"] if c else None)

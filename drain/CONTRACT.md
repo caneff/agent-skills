@@ -110,7 +110,7 @@ Logs are in `DRAIN_LOG_DIR`, else `~/.cache/drain`: `<branch>-seam.log` for the 
 ## A held stop
 
 `drain --stop --repo <checkout> --reason "<why>"` writes a hold file for that repo under
-`~/.cache/drain/holds/`, then sends SIGTERM to that repo's live drain, if there is one; `--all`
+`~/.cache/drain/holds/`, then sends SIGTERM to each live drain of that repo, of either backend, if there is one; `--all`
 in place of `--repo` holds every repo and signals every live drain. It leaves workers, worktrees
 and claims as they are. A drain refuses a held repo, or any repo under an `--all` hold, before it
 claims, moves or resumes anything, and exits 1 naming when it was stopped, the reason and the
@@ -124,19 +124,29 @@ reason as its last line, opening `stopped:`. A hold file that is there but canno
 
 One drain per backend may run on a repo at once, a `claude` one and an `agy` one, each on its
 own tickets. A second drain of the same backend is refused before it claims, moves or resumes
-anything: it exits 1 naming the live one (its mark in `~/.cache/drain/alive/` records the repo
-and the backend; a mark that records no backend counts as any backend's, and of two started
-together the lower pid stays). Ownership is the backend in the ticket's latest standing
-`drain anchor:` note, else its run-file clump's; a note that names none (written before this)
-is owned by any live drain. While the owner is live the other drain never takes the ticket up
-again, resumes it, nudges its worker, checks, merges or cleans up its PR, moves its kept
-workspace aside or lands its handed-over PR: from the moment the anchor note is written, whether
-or not a clump or PR exists yet, and for a PR the seam deferred. `note_anchor` also refuses a ticket
-the other's anchor note already holds, so two drains started together never claim one ticket.
-With the owner dead, every state is handled as before (`AGY.md` § mixed backends). Each merge still
-runs the seam against the default branch as it then stands. `drain --stop --repo` ends both.
-On the skills repo itself a machinery merge (`run_hold.MACHINERY`) is deferred while any other
-drain is alive, so each of the two defers the other's merges of the run scripts.
+anything: it exits 1 naming the live one. The refusal is an atomic per-repo, per-backend lock
+(`run_hold.drain_slot`), so of two started together exactly one runs. Its mark in
+`~/.cache/drain/alive/` records the repo and the backend; a drain that finds a live mark
+recording no backend (written before this) yields to it, since it may be its own backend's.
+
+Ownership is the backend in the ticket's latest standing `drain anchor:` note, else (a note
+naming none) its unsettled run-file clump's, else unknown; an unknown owner is any live drain's.
+A drain that resumes or lands a ticket whose note names another backend posts a `taken over`
+anchor note that moves ownership, so the other drain, restarted, finds it held. While the
+owner is live the other drain never takes the ticket up again, resumes it, nudges its worker,
+checks, merges or cleans up its PR, moves its kept workspace aside, bundles it or lands its
+handed-over PR: from the moment the anchor note is written, whether or not a clump or PR exists
+yet, and for a PR the seam deferred. A ticket so held is passed over with a line naming the live
+drain. `note_anchor` also refuses a ticket the other's anchor note already holds, so two drains
+started together never claim one ticket. The other tickets of a bundle a drain handed over
+carry no note of their own: readied again while their anchor's drain is live, they are built
+afresh, as they are with one drain.
+
+With the owner dead, every state is handled as before (`AGY.md` § Live shells, judges, specs,
+and mixed backends). Each merge still runs the seam against the default branch as it then
+stands. `drain --stop --repo` ends both. On the skills repo itself a machinery merge
+(`run_hold.MACHINERY`) is deferred while any other drain is alive, so each of the two defers the
+other's merges of the run scripts.
 
 ## A spec parent
 

@@ -390,13 +390,18 @@ def survey(ctx, retry=True):
     also names the queued ones whose workspace is kept; `behind` is `read_queue`'s."""
     queue, waiting, stranded, passed, behind = drain_queue.read_frontier(ctx, retry)
     candidates = drain_claims.anchors(ctx, queue)
-    kept = sorted({t[0] for t in queue} - {t[0] for t in candidates})
+    kept = {t[0] for t in queue} - {t[0] for t in candidates}
     return (
         queue,
         waiting,
         stranded,
         candidates,
-        passed + [(n, "workspace kept") for n in kept],
+        passed
+        + [
+            (t[0], drain_claims.passed_over(ctx, t[0], t[2]))
+            for t in queue
+            if t[0] in kept
+        ],
         behind,
     )
 
