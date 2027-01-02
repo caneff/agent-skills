@@ -137,9 +137,9 @@ def test_a_second_drain_of_the_same_backend_exits_naming_the_live_one_before_any
         assert holder is None
         r = sb.drain("--once", env={"HERDR_GONE": "1"})
     assert r.returncode == 1, r.stdout + r.stderr
-    assert (
+    assert r.stderr == (
         f"drain.py: a drain of --backend claude is already live on {REPO} "
-        f"(pid {os.getpid()})" in r.stderr
+        f"(pid {os.getpid()})\n"
     )
     assert sb.raw_state() == before and sb.dispatch_runs() == []
 
@@ -164,7 +164,9 @@ def test_a_live_drain_whose_mark_records_no_backend_is_yielded_to(sb):
     with other_drain(sb, None, pid=4242):
         r = sb.drain("--once")
     assert r.returncode == 1, r.stdout + r.stderr
-    assert "a live drain (pid 4242)" in r.stderr and "records no backend" in r.stderr
+    assert r.stderr.startswith(
+        "drain.py: a live drain (pid 4242) on me/repo records no backend"
+    )
     assert sb.dispatch_runs() == []
 
 
@@ -181,7 +183,8 @@ def test_the_agy_backend_is_refused_beside_another_agy_drain(sb, monkeypatch):
     monkeypatch.setenv("HOME", str(sb.home))
     with run_hold.drain_slot(REPO, "agy"):
         r = sb.drain("--once", "--backend", "agy")
-    assert r.returncode == 1 and "--backend agy is already live" in r.stderr
+    assert r.returncode == 1
+    assert r.stderr.startswith("drain.py: a drain of --backend agy is already live")
 
 
 def test_a_drains_own_mark_records_its_repo_and_backend_and_an_old_one_records_no_backend(
