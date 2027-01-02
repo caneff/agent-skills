@@ -387,8 +387,6 @@ def held_by_other(ctx, n, view=None):
             found = None  # unreadable: owner unknown
         if found and not runfile.settled(found[1]):
             owner = found[1].get("backend", drain_config.CLAUDE)
-    if owner == mine:
-        return None
     for pid, theirs in sorted(others.items()):
         if not owner or theirs in (owner, ""):
             named = f"--backend {theirs}" if theirs else "backend not recorded"
